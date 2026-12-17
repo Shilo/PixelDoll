@@ -82,11 +82,13 @@
 	},
 	"librarySettings": {
 		"title": "Pustaka",
-		"scope": "Cadangkan karakter tersimpan, karya seni, dan data arsip. Preferensi, draf, dan tugas tidak disertakan.",
+		"scope": "Mencadangkan karakter tersimpan, artnya, tampilan Coba yang sudah selesai, dan data arsip. Hasil yang belum Anda simpan, preferensi, dan riwayat Aktivitas tidak disertakan.",
 		"backupWithDebug": "Termasuk detail debugging",
 		"debugDetails": "Sertakan detail debugging",
 		"debugDetailsHint": "Menambahkan log error, riwayat permintaan, draf, pekerjaan, dan status aplikasi ke setiap cadangan agar masalah bisa didiagnosis. Error dari tab ini disertakan, dan mulai sekarang error juga disimpan antar-muat ulang dan antar-tab. Kunci PixelLab Anda tidak pernah disertakan.",
 		"scopeDebug": "Cadangkan karakter, artwork, data arsip, dan detail debugging.",
+		"lastBackup": "Cadangan terakhir di perangkat ini: {date}",
+		"noBackup": "Belum ada cadangan di perangkat ini.",
 		"debugNotSaved": "Browser tidak dapat menyimpan pengaturan ini.",
 		"backup": "Cadangkan pustaka",
 		"downloadBackup": "Unduh cadangan",
@@ -387,6 +389,10 @@
 		"notAnOfficialApp": "Bukan aplikasi resmi."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"other": "Bagian berlebih dihapus dari {count} item."
+		},
+		"noExtraParts": "Tidak ada item terpakai yang memiliki bagian berlebih untuk dihapus.",
 		"costEstimate": "Perkiraan biaya…",
 		"adjustFrame": "Sesuaikan frame…",
 		"directions": "Arah…",
@@ -561,6 +567,15 @@
 		"restoreStandingHint": {
 			"other": "Memakai desain tersimpan untuk {directions}. Tidak perlu pembuatan."
 		},
+		"extraParts": "Bagian berlebih",
+		"removeExtraParts": "Hapus bagian berlebih",
+		"removeExtraPartsDetail": {
+			"other": "Menghapus sepatu bot, celana, atau senjata yang tergambar di luar desain tersimpan pada {count} frame."
+		},
+		"extraPartsRemoved": {
+			"other": "Bagian berlebih dihapus dari {count} frame {name}."
+		},
+		"noExtraParts": "{name} tidak memiliki bagian berlebih untuk dihapus.",
 		"hiddenByAnotherItem": "Tertutup oleh item lain",
 		"hiddenByItem": "Tertutup oleh {name}",
 		"layerHiddenHint": "Tampilkan item ini untuk mengubah urutan lapisannya.",
@@ -568,7 +583,9 @@
 		"acceptedAppearanceWarnings": "Peringatan desain yang diterima",
 		"titleShowThisFrame": "Tampilkan di panggung",
 		"acceptAsIs": "Terima apa adanya",
-		"pendingWorkBusy": "Gerakan atau penyiapan sedang memblokir tindakan ini. Selesaikan atau buang dulu.",
+		"waitsForMove": "Tindakan ini menunggu gerakan {move} selesai, karena gerakan itu mengubah item ini atau karakternya. Pantau di Aktivitas.",
+		"waitsForSetup": "Tindakan ini menunggu penyiapan karakter selesai, karena penyiapan mengubah setiap item. Pantau di Aktivitas.",
+		"waitsForStoppedMove": "Gerakan {move} yang dihentikan masih mencakup item ini. Selesaikan atau buang dulu di Aktivitas.",
 		"acceptsTheCurrentArtworkWithoutSpendingCredits": "Mempertahankan gambar ini. Peringatannya tetap tercantum.",
 		"keepWithoutMovesDetail": "Membuang frame parsialnya di {moves}, tempat item tetap tersembunyi sampai Anda membuatnya.",
 		"youAcceptedThisArtworkWithItsRecorded": "Anda menerima gambar ini. Catatannya tetap tercantum.",
@@ -813,22 +830,25 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "Siap diperbarui. Memuat ulang…",
 		"readyToUpdate": "Siap diperbarui.",
+		"reloadToUpdate": "Muat ulang PixelDoll untuk memperbarui.",
 		"downloadingUpdate": "Mengunduh pembaruan…"
 	},
 	"pwaRuntime": {
 		"stillDownloading": "Pembaruan masih diunduh. Sambungkan kembali dan coba lagi setelah siap.",
 		"automaticPaused": "Pembaruan otomatis dijeda: {reason}",
-		"installationHelp": "Bantuan pemasangan",
+		"webAppInstallHelp": "Bantuan pemasangan aplikasi web",
 		"updatingPixelDoll": "Memperbarui PixelDoll",
 		"updateReady": "Pembaruan siap",
 		"updatePaused": "Pembaruan dijeda",
-		"yourBrowserIsReadyToInstallPixelDoll": "Browser Anda siap memasang PixelDoll di perangkat ini.",
-		"installPixelDoll": "Pasang PixelDoll",
-		"aBrowserInstallPromptIsnTAvailable": "Dialog pemasangan browser tidak tersedia di jendela ini. Jika PixelDoll sudah terpasang, buka dari daftar aplikasi Anda.",
+		"yourBrowserIsReadyToInstallPixelDoll": "Browser Anda siap memasang aplikasi web PixelDoll di perangkat ini.",
+		"installWebApp": "Pasang aplikasi web",
+		"webAppNotice": "Berjalan di jendelanya sendiri. Aplikasi AI memerlukan PixelDoll Desktop.",
+		"aBrowserInstallPromptIsnTAvailable": "Dialog pemasangan browser tidak tersedia di jendela ini. Jika aplikasi web PixelDoll sudah terpasang, buka dari daftar aplikasi Anda.",
 		"onIPhoneOrIPadOpenPixelDollIn": "Di iPhone atau iPad, buka PixelDoll di Safari, ketuk Bagikan, lalu Tambahkan ke Layar Utama dan Buka sebagai App Web jika tersedia.",
 		"ifYourBrowserOffersInstallAppAdd": "Jika browser menawarkan Pasang aplikasi, Tambahkan ke Dock, atau Tambahkan ke Layar Utama, pilih perintah tersebut. Anda juga dapat membuka PixelDoll di browser yang mendukung pemasangan.",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "Setelah file aplikasi selesai diunduh, karakter tersimpan, pemakaian perlengkapan, pewarnaan ulang, impor dari perangkat, dan ekspor bisa digunakan tanpa koneksi. Generasi PixelLab, informasi akun, dan pustaka PixelLab memerlukan koneksi.",
 		"appFilesAreReadyForOfflineLaunches": "Aplikasi siap dibuka dalam bahasa Inggris tanpa koneksi. Untuk menggunakan bahasa lain tanpa koneksi, buka dulu aplikasi dalam bahasa tersebut saat terhubung ke internet.",
+		"offlineLaunchNeedsConnection": "Browser ini memerlukan koneksi untuk membuka PixelDoll.",
 		"offlineFilesAreNotReadyYetKeep": "File untuk penggunaan offline belum siap. Biarkan PixelDoll terbuka selama Anda terhubung.",
 		"openTheUpdatedAppInANew": "Buka aplikasi yang sudah diperbarui di tab baru agar pekerjaan Anda tetap terbuka di sini.",
 		"openUpdatedApp": "Buka aplikasi yang diperbarui",
@@ -1885,6 +1905,7 @@
 			"fill": "Item berlubang di beberapa frame, hanya tersisa garis luarnya; periksa bentuknya",
 			"lowerClothing": "Sebagian pakaian bawah hilang dibandingkan dengan desain pose berdiri",
 			"footwear": "Alas kaki berbeda dari desain pose berdiri. Periksa bagian kaki",
+			"extraParts": "Bagian yang tidak ada di desain pose berdiri dihapus atau dipertahankan di sebagian frame. Periksa item ini",
 			"bodyPixels": "Model mengubah sebagian piksel tubuh",
 			"missing": "Item tidak terlihat di sebagian frame",
 			"size": "Ukuran item berubah antar-frame",
@@ -2743,6 +2764,7 @@
 			"appearanceHelp": "Deskripsikan ciri khas karakter, lalu pilih petunjuk penampilan di bawah. Pilihan ini menyusun prompt yang tertaut. Rambut, pakaian, dan perlengkapan ditambahkan nanti.",
 			"promptHelp": "Teks ini dikirim apa adanya ke model yang dipilih. Baris lengkap seperti Kind: Elf memperbarui Penampilan. Teks lain tetap berada di Detail. Kalimat bebas tidak pernah ditafsirkan sebagai ciri karakter.",
 			"selectToCopy": "Pilih teks untuk menyalinnya.",
+			"pasteTrimmed": "Hanya {max} karakter pertama yang muat, jadi akhir teks yang ditempel dihilangkan.",
 			"settingsChanged": "Pengaturan berubah. Teks Anda tetap disimpan.",
 			"noDetails": "PixelLab tidak mengembalikan detail. Teks Anda tetap disimpan.",
 			"tooLong": "Teks hasil penyempurnaan terlalu panjang. Teks Anda tetap disimpan.",
@@ -3423,6 +3445,8 @@
 		"openSource": "Sumber terbuka",
 		"description": "Dandani karakter game 2D dengan lapisan boneka kertas yang presisi hingga ke piksel. Buat lapisan perlengkapan yang dapat ditukar dan selaras di setiap bingkai, lalu ekspor ke mesin game apa pun.",
 		"viewCommit": "Lihat commit",
+		"privacy": "Privasi",
+		"terms": "Ketentuan",
 		"copyDetails": "Salin detail",
 		"copyFailed": "Detail aplikasi tidak dapat disalin.",
 		"checkForUpdates": "Periksa pembaruan",
@@ -3478,7 +3502,8 @@
 			"enlarge": "Perbesar",
 			"open": "Buka di editor gambar…",
 			"demoLocked": "Buat salinan yang bisa diedit untuk mengubah gambar demo",
-			"standingLocked": "Berdiri adalah pose acuan dan tidak bisa diubah di sini",
+			"standingLocked": "Berdiri adalah pose acuan dan tidak bisa diubah di sini. Untuk memberi tampilan baru pada gerakan baru, gunakan Buat salinan dengan tampilan baru",
+			"standingItemNote": "Frame yang sudah dimiliki item ini di gerakan lain tetap memakai gambarnya sendiri: untuk mengubah tampilannya di sana juga, gunakan Buat salinan dengan tampilan baru",
 			"alignItem": "Sesuaikan posisi",
 			"editJoints": "Edit sendi",
 			"importAndEdit": "Impor dan edit",
@@ -3501,6 +3526,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Koreksi posisi sendi yang terukur pada frame ini.",
 			"draftConflict": "Draf edit yang tersimpan telah berubah.",
+			"fittingUnchecked": "Catatan penyesuaian perlengkapan karakter ini tidak bisa diperiksa, jadi tidak ada yang disimpan. Drafmu masih tersedia.",
 			"draftLimit": "Edit ini terlalu besar untuk dipulihkan secara otomatis.",
 			"projectLimit": "Karakter ini terlalu besar untuk editor gambar.",
 			"unavailable": "Gambar ini tidak dapat diedit.",
@@ -3995,6 +4021,7 @@
 			"other": "Menambahkan {n} item yang sedang dikenakan setelahnya: sekitar {gens} gen."
 		},
 		"noStandingDesign": "Tidak ada desain berdiri yang tersimpan untuk gerakan ini.",
+		"noDesign": "Item ini tidak memiliki desain berdiri yang tersimpan, jadi tidak dapat disesuaikan ke gerakan.",
 		"borrowed": "Digambar untuk tubuh {from}. Buat salinan untuk karakter ini agar bisa ditambahkan ke gerakan.",
 		"reviewsInTurn": "Item yang digambar ulang di semua arah sekaligus berjalan terakhir, satu per satu: masing-masing menunggu tinjauan Anda sebelum yang berikutnya dimulai.",
 		"fromCharacter": "{name} (dari {from})",
@@ -4301,6 +4328,7 @@
 			"pro": "Perlengkapan untuk semua karakter",
 			"proDetail": "Berfungsi dengan karakter yang didukung dan dapat mengikuti gambar referensi.",
 			"proLimit": "Membuat satu tampilan dalam sekali proses.",
+			"oneLookOnly": "Membuat satu tampilan dalam sekali proses. Atur Berapa desain? ke 1 untuk menggunakannya.",
 			"unavailable": "Pro Flash tidak tersedia untuk item ini.",
 			"categoryLimit": "Gunakan Pro Flash untuk item yang dikenakan karakter.",
 			"sizeLimit": "Pro Flash tidak tersedia pada ukuran bingkai ini.",
@@ -4317,7 +4345,7 @@
 		"price": {
 			"pending": "Memeriksa biaya…",
 			"unavailable": "Tidak tersedia",
-			"unfit": "Belum ada harga",
+			"unfit": "Tidak untuk pengaturan ini",
 			"connect": "Hubungkan untuk cek",
 			"varies": "Tergantung pekerjaan",
 			"none": "Tidak ada yang perlu disesuaikan"
@@ -4436,13 +4464,16 @@
 		"title": "Aplikasi AI",
 		"desktop": "Aplikasi AI seperti Claude Code dan Codex terhubung ke PixelDoll Desktop. Instal aplikasinya, lalu atur di pengaturan Aplikasi AI di sana.",
 		"library": "Desktop punya pustaka sendiri. Pindahkan karakter ke sana dengan cadangan pustaka.",
-		"install": "Instal PixelDoll Desktop",
+		"getDesktop": "Dapatkan PixelDoll Desktop",
 		"downloadWindows": "Unduh untuk Windows",
 		"downloadMac": "Unduh untuk Mac",
 		"downloadLinux": "Unduh untuk Linux (.deb)",
 		"open": "Buka PixelDoll Desktop",
 		"checking": "Memeriksa unduhan desktop…",
 		"failed": "PixelDoll tidak dapat memuat unduhan desktop.",
+		"viewReleases": "Lihat rilis di GitHub",
+		"notYet": "PixelDoll Desktop belum bisa diunduh.",
+		"noInstaller": "Belum ada penginstal PixelDoll Desktop untuk komputer ini.",
 		"otherDownloads": "Unduhan lainnya",
 		"installHelp": "Bantuan instalasi",
 		"desktopOnly": "PixelDoll Desktop berjalan di komputer Windows, Mac, dan Linux.",
@@ -4543,14 +4574,14 @@
 			"forgetTab": "Putuskan PixelLab di tab ini. Kunci yang diingat di perangkat ini tetap tersimpan. Alasan: {reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "Simpan versi perangkat ini dari “{what}”. Cloud Sync mengganti versi lainnya di perangkat Anda yang lain.",
+			"keepThis": "Simpan versi perangkat ini dari “{what}”. Sinkronisasi Cloud mengganti versi lainnya di perangkat Anda yang lain.",
 			"keepOther": "Simpan versi perangkat lain dari “{what}”. Versi perangkat ini diganti.",
 			"keepDeletion": "Pertahankan penghapusan “{what}”. Ini dihapus dari semua perangkat Anda.",
-			"keepBoth": "Simpan kedua versi “{what}”, yang lain sebagai salinan. Cloud Sync mengirimkannya ke perangkat Anda yang lain.",
+			"keepBoth": "Simpan kedua versi “{what}”, yang lain sebagai salinan. Sinkronisasi Cloud mengirimkannya ke perangkat Anda yang lain.",
 			"restore": "Pulihkan “{character}” ke versinya dari {date} bagi semua yang memakai pustaka tim. Versi saat ini tetap ada di riwayatnya.",
-			"connect": "Hubungkan Cloud Sync dengan {provider}. Browser kamu membuka halaman masuknya.",
-			"connectReload": "Hubungkan Cloud Sync dengan {provider}. Tab ini membuka halaman masuknya dan dimuat ulang saat kamu kembali.",
-			"disconnect": "Hentikan Cloud Sync di perangkat ini untuk {destination}. Salinan cloud dan perangkat lainmu tetap ada; untuk menyambung lagi kamu perlu masuk.",
+			"connect": "Hubungkan Sinkronisasi Cloud dengan {provider}. Browser Anda membuka halaman masuknya.",
+			"connectReload": "Hubungkan Sinkronisasi Cloud dengan {provider}. Tab ini membuka halaman masuknya dan dimuat ulang saat Anda kembali.",
+			"disconnect": "Hentikan Sinkronisasi Cloud di perangkat ini untuk {destination}. Salinan cloud dan perangkat Anda yang lain tetap ada; untuk menyambung lagi Anda perlu masuk.",
 			"rebuild": "Bangun ulang salinan cloud yang hilang di {destination} dari karakter di perangkat ini. Beberapa versi lama mungkin tidak tersedia.",
 			"deleteCloud": "Hapus seluruh salinan cloud di {destination}, beserta versi lama dan karakter yang dihapus, lalu putuskan sambungan. Pekerjaanmu di perangkat ini tetap ada.",
 			"joinLibrary": "Sambungkan perangkat ini ke pustaka tim di {destination}. Karakternya disinkronkan dengan perangkat ini.",
@@ -4798,6 +4829,11 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Cadangkan karakter secara online dan gunakan di perangkat lain.",
+			"claudeBrowser": "Browser bawaan Claude dapat menghapus karakter Anda saat Claude dimulai ulang. Aktifkan Sinkronisasi Cloud, cadangkan pustaka Anda, atau buka PixelDoll di browser biasa Anda.",
+			"claudeBrowserDesktop": "Browser bawaan Claude dapat menghapus karakter Anda saat Claude dimulai ulang. PixelDoll Desktop menyimpannya di komputer Anda: cadangkan pustaka Anda di sini, lalu pulihkan di sana. Anda juga bisa menyalakan Sinkronisasi Cloud.",
+			"claudeBrowserNewWork": "Hasil baru Anda belum ada di cadangan. Browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Cadangkan pustaka Anda atau aktifkan Sinkronisasi Cloud.",
+			"claudeBrowserKeep": "Anda punya hasil baru di Aktivitas yang belum Anda simpan. Sampai Anda menyimpannya, hasil itu tidak ada di cadangan maupun Sinkronisasi Cloud, dan browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Simpan yang Anda inginkan, lalu cadangkan pustaka Anda.",
+			"claudeBrowserLooks": "Sinkronisasi Cloud tidak menyertakan tampilan Coba. Browser bawaan Claude dapat menghapusnya saat Claude dimulai ulang. Cadangkan pustaka Anda untuk menyimpannya.",
 			"action": "Sinkronisasi Cloud",
 			"later": "Ingatkan saya nanti",
 			"stop": "Jangan ingatkan",
@@ -4809,6 +4845,10 @@
 		"rebuildHint": "Unggah karakter di perangkat ini. Beberapa versi sebelumnya mungkin tidak tersedia.",
 		"title": "Sinkronisasi Cloud",
 		"intro": "Cadangkan karakter dan sinkronkan di semua perangkat Anda. Cadangan tersimpan di akun cloud Anda sendiri.",
+		"keyNotRemembered": "Masuk akan memuat ulang tab ini, dan kunci PixelLab Anda tidak diingat, jadi Anda harus menghubungkan PixelLab lagi. Ingat kunci di perangkat ini terlebih dahulu agar tetap terhubung.",
+		"rememberKey": "Ingat kunci PixelLab",
+		"keyRemembered": "Kunci PixelLab diingat di perangkat ini.",
+		"rememberKeyFailed": "Browser ini tidak dapat mengingat kunci. Hubungkan PixelLab lagi setelah masuk.",
 		"connectGoogle": "Hubungkan Google Drive",
 		"connectDropbox": "Hubungkan Dropbox",
 		"notConfigured": "Versi PixelDoll ini belum memiliki pengaturan masuk ke cloud.",
@@ -4816,7 +4856,7 @@
 		"noDriveAccess": "PixelDoll memerlukan izin untuk menyimpan filenya di Google Drive Anda. Hubungkan lagi dan biarkan izin itu tetap dicentang.",
 		"dropboxSignInFailed": "Proses masuk ke Dropbox tidak selesai. Coba lagi nanti.",
 		"signInContextMissing": "Proses masuk tidak dapat diselesaikan di sini. Mulai lagi di tab browser atau aplikasi layar utama yang ingin kamu hubungkan.",
-		"locksRequired": "Cloud Sync memerlukan browser yang mendukung Web Locks. Pekerjaan Anda tetap tersimpan di perangkat ini.",
+		"locksRequired": "Sinkronisasi Cloud memerlukan browser yang mendukung Web Locks. Pekerjaan Anda tetap tersimpan di perangkat ini.",
 		"attention": "Sinkronisasi Cloud memerlukan perhatian Anda",
 		"status": {
 			"local": "Tersimpan di perangkat ini",
@@ -4882,7 +4922,16 @@
 			"none": "Tidak ada karakter baru yang ditemukan.",
 			"invalid": "File ini bukan folder PixelDoll yang diunduh."
 		},
-		"returnToDesktop": "Kamu sudah masuk. Kembali ke PixelDoll Desktop untuk menyelesaikan koneksi Cloud Sync.",
+		"returnToDesktop": "Anda sudah masuk. Kembali ke PixelDoll Desktop untuk menyelesaikan koneksi Sinkronisasi Cloud.",
 		"openDesktop": "Buka PixelDoll"
+	},
+	"storageRisk": {
+		"title": "Browser Claude dapat menghapus ini",
+		"body": "Browser bawaan Claude mungkin tidak menyimpan data PixelDoll setelah Claude dimulai ulang, jadi hasil baru dan semua karakter di sini bisa hilang. Siapkan Sinkronisasi Cloud atau cadangkan pustaka Anda terlebih dahulu. Untuk pindah ke browser biasa, cadangkan di sini lalu pulihkan cadangannya di sana.",
+		"cloudSync": "Siapkan Sinkronisasi Cloud",
+		"continue": "Tetap lanjutkan",
+		"canceled": "Tidak dikirim. Siapkan Sinkronisasi Cloud atau cadangkan pustaka Anda terlebih dahulu.",
+		"continueBackedUp": "Lanjutkan",
+		"desktop": "Untuk pindah ke PixelDoll Desktop, yang menyimpan karakter di komputermu, cadangkan pustakamu di sini lalu pulihkan di sana."
 	}
 }

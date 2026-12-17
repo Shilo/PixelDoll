@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Notice } from '@shilo/bronze-ui/svelte';
+	import { desktopOffer } from './desktopOffer.svelte.ts';
+	import { Notice, Ring } from '@shilo/bronze-ui/svelte';
 	import { Cloud } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
 	import { displayNestedMessage } from './nestedMessage.ts';
@@ -10,9 +11,13 @@
 	import { updateNotice } from './updateNotice.svelte.ts';
 	import PwaNotice from './PwaNotice.svelte';
 	import { pwa } from '../lib/pwa.ts';
-	import PendingIndicator from './PendingIndicator.svelte';
 	import ReportButton from './ReportButton.svelte';
-	import { snoozeCloudSyncReminder, stopCloudSyncReminders } from './cloudSyncReminder.svelte.ts';
+	import {
+		snoozeCloudSyncReminder,
+		stopCloudSyncReminders,
+		storageWarning,
+		storageWarningCopy
+	} from './cloudSyncReminder.svelte.ts';
 	import BackupNoticeActions from './BackupNoticeActions.svelte';
 
 	let {
@@ -177,7 +182,7 @@
 	});
 </script>
 
-{#snippet pendingIndicator()}<PendingIndicator />{/snippet}
+{#snippet pendingIndicator()}<Ring />{/snippet}
 {#snippet cloudIndicator()}<Cloud size={20} />{/snippet}
 
 <svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
@@ -249,12 +254,30 @@
 		{#if showCloudReminder}
 			<Notice
 				class="bu-toast cloud-reminder"
-				tone="info"
+				tone={storageWarning() ? 'warning' : 'info'}
 				indicator={cloudIndicator}
 				ondismiss={() => dismissCloudReminder(false)}
 			>
-				<span class="cloud-reminder-message" role="status">{t('cloudSync.reminder.body')}</span>
-				<BackupNoticeActions bind:pending={backingUp} onstop={() => dismissCloudReminder(true)} />
+				<span class="cloud-reminder-message" role="status"
+					>{t(
+						!storageWarning()
+							? 'cloudSync.reminder.body'
+							: storageWarningCopy() === 'keep'
+								? 'cloudSync.reminder.claudeBrowserKeep'
+								: storageWarningCopy() === 'newWork'
+									? 'cloudSync.reminder.claudeBrowserNewWork'
+									: storageWarningCopy() === 'looks'
+										? 'cloudSync.reminder.claudeBrowserLooks'
+										: desktopOffer()
+											? 'cloudSync.reminder.claudeBrowserDesktop'
+											: 'cloudSync.reminder.claudeBrowser'
+					)}</span
+				>
+				<BackupNoticeActions
+					bind:pending={backingUp}
+					atRisk={storageWarning()}
+					onstop={() => dismissCloudReminder(true)}
+				/>
 			</Notice>
 		{/if}
 	</div>

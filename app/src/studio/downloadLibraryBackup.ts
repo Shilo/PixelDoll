@@ -7,6 +7,7 @@ import { readSavedKey } from '../lib/shared-auth.ts';
 import { exportBackup } from '../lib/store/backup.ts';
 import { debugBackupOn } from './developerMode.svelte.ts';
 import { saveZip } from './download.svelte.ts';
+import { noteLibraryBackup } from './lastBackup.svelte.ts';
 import { getLocale } from 'whisper-i18n/svelte';
 import { doc, prepareWorkspaceExport, toast, ui } from './state.svelte.ts';
 
@@ -37,6 +38,7 @@ const tooLarge = (error: unknown) =>
 
 export async function downloadLibraryBackup() {
 	await prepareWorkspaceExport();
+	const readAt = Date.now();
 	const keys = [app.key, readSavedKey()];
 	let debug: { name: string; data: Uint8Array }[] = [];
 	if (debugBackupOn())
@@ -62,6 +64,7 @@ export async function downloadLibraryBackup() {
 	}
 	const date = new Date().toISOString().slice(0, 10);
 	saveZip(result.bytes, `pixeldoll-${date}${debug.length ? '.debug' : ''}.backup.zip`);
+	noteLibraryBackup(readAt);
 	return result.hasOmissions;
 }
 

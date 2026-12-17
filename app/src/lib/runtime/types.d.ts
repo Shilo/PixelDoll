@@ -228,6 +228,7 @@ export interface QaSummary {
 	missingLowerFrames?: number; // distinct frames missing lower-garment coverage compared with their standing design
 	footwearReviewFrames?: number; // distinct frames whose observed foot coverage needs review; one frame counts once even if both feet differ
 	waistReviewFrames?: number; // visible waist-band omissions relative to a dressed reference that clearly has the requested detail
+	extraPartsReviewFrames?: number; // posed frames that lost a large share to parts past their standing design, or kept too many (G18 review note)
 	facingReviewFrames?: number; // observable upper-torso matches to the opposite standing view
 	jointReviewFrames?: number; // posed on imported joints that look reversed or stretched; the fit may need a look
 	detailReviewFrames?: number; // posed frames missing a same-color detail patch of their dressed design (G15 review note)

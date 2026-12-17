@@ -153,6 +153,19 @@ test.each(['item', 'body', 'missing'] as const)(
 	}
 );
 
+test('colors derived on open and outfit rules saved meanwhile neither refuse nor revert the acceptance', async () => {
+	// An edited copy is saved without colors; the Studio derives them in memory on open, so the review carries them.
+	const stored = state.record!.manifest.items[0];
+	stored.materials = [];
+	const reviewed = { ...structuredClone(stored), materials: ['hat_1'], hides: ['hair'] };
+	state.record!.manifest.items[0].follow = 'turn';
+	await acceptItemReview('character', reviewed.id, reviewed);
+	expect(state.saved!.qa!.status).toBe('accepted');
+	expect(state.saved!.materials).toEqual([]);
+	expect(state.saved!.hides).toBeUndefined();
+	expect(state.saved!.follow).toBe('turn');
+});
+
 test('an edit racing the atomic save cannot accept a newer set of warnings', async () => {
 	const reviewed = structuredClone(state.record!.manifest.items[0]);
 	state.changedAtSave = true;
@@ -258,43 +271,72 @@ test('an item with frames only in the moves it is missing frames in is not offer
 	expect(state.saved).toBeNull();
 });
 
-test('free accepts wait only for work on this character that involves the item', async () => {
+test('free accepts wait only for work on this character that changes the item or its rig', async () => {
 	const { itemAcceptWaits } = await import('../../src/studio/model.ts');
 	const idle = { spec: null, projectId: '', done: false, error: '' },
 		noSetup = { spec: null, done: false, error: '' };
-	const move = (projectId: string, items: string[], error = '') => ({
-		spec: { items },
-		projectId,
-		done: false,
-		error
-	});
-	expect(itemAcceptWaits('hat', 'character', idle, noSetup)).toBe(false);
+	const move = (
+		projectId: string,
+		items: string[],
+		error = '',
+		kind: { itemsOnly?: boolean; measureItemJoints?: boolean } = {}
+	) => ({ spec: { id: 'walk', items, ...kind }, projectId, done: false, error });
+	expect(itemAcceptWaits('hat', 'character', idle, noSetup)).toBeUndefined();
 	// A stopped move on another character, or one here for other items, never blocks the free accept.
-	expect(itemAcceptWaits('hat', 'character', move('other', ['hat'], 'stopped'), noSetup)).toBe(
-		false
-	);
-	expect(itemAcceptWaits('hat', 'character', move('character', [], 'stopped'), noSetup)).toBe(
-		false
-	);
-	// A stopped move whose review involves the item, a move running here, or a running setup here waits.
-	expect(itemAcceptWaits('hat', 'character', move('character', ['hat'], 'stopped'), noSetup)).toBe(
-		true
-	);
-	expect(itemAcceptWaits('hat', 'character', move('character', []), noSetup)).toBe(true);
+	expect(
+		itemAcceptWaits('hat', 'character', move('other', ['hat'], 'stopped'), noSetup)
+	).toBeUndefined();
+	expect(
+		itemAcceptWaits('hat', 'character', move('character', [], 'stopped'), noSetup)
+	).toBeUndefined();
+	// Dead Zone report 3c: an items-only fit of other items writes only those items, so Keep works meanwhile.
+	expect(
+		itemAcceptWaits(
+			'hat',
+			'character',
+			move('character', ['coat'], '', { itemsOnly: true }),
+			noSetup
+		)
+	).toBeUndefined();
+	// A stopped move whose review involves the item, a body move or joint measurement here, a fit of this item or a running
+	// setup here waits, and says which.
+	expect(
+		itemAcceptWaits('hat', 'character', move('character', ['hat'], 'stopped'), noSetup)
+	).toEqual({ move: 'walk', stopped: true });
+	expect(itemAcceptWaits('hat', 'character', move('character', []), noSetup)).toEqual({
+		move: 'walk',
+		stopped: false
+	});
+	expect(
+		itemAcceptWaits(
+			'hat',
+			'character',
+			move('character', ['coat'], '', { itemsOnly: true, measureItemJoints: true }),
+			noSetup
+		)
+	).toEqual({ move: 'walk', stopped: false });
+	expect(
+		itemAcceptWaits(
+			'hat',
+			'character',
+			move('character', ['hat'], '', { itemsOnly: true }),
+			noSetup
+		)
+	).toEqual({ move: 'walk', stopped: false });
 	expect(
 		itemAcceptWaits('hat', 'character', idle, {
 			spec: { projectId: 'character' },
 			done: false,
 			error: ''
 		})
-	).toBe(true);
+	).toEqual({ setup: true });
 	expect(
 		itemAcceptWaits('hat', 'character', idle, {
 			spec: { projectId: 'character' },
 			done: false,
 			error: 'stopped'
 		})
-	).toBe(false);
+	).toBeUndefined();
 });
 
 test('an item that names no standing move is never kept without the rig standing move', async () => {

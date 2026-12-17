@@ -54,7 +54,7 @@ vi.mock(import('../../src/lib/store/db.ts'), async (original) => {
 		...(await original()),
 		get: async <T>(_store: string, key: string) =>
 			structuredClone(saved.projects.get(key)) as T | undefined,
-		askPersist() {},
+		askPersist: async () => undefined,
 		readCharacters: async (hashes: readonly string[]) => snapshot(hashes),
 		async addCharacters(
 			hashes: readonly string[],

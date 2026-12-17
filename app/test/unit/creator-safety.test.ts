@@ -128,3 +128,25 @@ test('empty animation art fails even if the estimator incorrectly claims perfect
 	const empty = clipQa({ anim: 'walk', rest, frames: [], measured: [] as Keypoint[][], stray: 0 });
 	expect(empty.fails).toContain('empty animation frame');
 });
+
+test('a body frame that loses a standing part, such as hair, gets a review note', () => {
+	const withHair = () => {
+		const image = frame();
+		for (let y = 6; y < 10; y++)
+			for (let x = 26; x < 34; x++) image.data.set([40, 30, 200, 255], (y * 64 + x) * 4);
+		return image;
+	};
+	const rest = withHair(),
+		measured = [points(), points(), points()];
+	const result = clipQa({
+		anim: 'idle',
+		rest,
+		frames: [withHair(), frame(), withHair()],
+		measured,
+		stray: 0
+	});
+	expect(result.warnings).toContain(
+		'colors of the standing body are missing in frame 2; check for a lost part such as hair'
+	);
+	expect(result.fails).toEqual([]);
+});

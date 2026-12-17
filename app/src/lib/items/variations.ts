@@ -712,8 +712,8 @@ export async function planItemVariants(
 		const frames = reference ? [bytesToBase64(await encodePngBytes(reference)), image] : [image];
 		const description =
 			(reference
-				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. ${REFERENCE_FIT} Frame 2 is the only target. ${cellsNote([cell], undefined, rig.sideFacingAngle)}`
-				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell], undefined, rig.sideFacingAngle)}All input frames show that same pose. `) +
+				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. ${REFERENCE_FIT} Frame 2 is the only target. ${cellsNote([cell], undefined, rig.sideFacingAngle, slot.class === 'held')}`
+				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell], undefined, rig.sideFacingAngle, slot.class === 'held')}All input frames show that same pose. `) +
 			`${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
 		request = itemRoute.edit(frames, description, seed, size);
 	}

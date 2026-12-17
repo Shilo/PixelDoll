@@ -72,3 +72,19 @@ export function footwearWarnings(
 	}
 	return warnings;
 }
+
+/** Whether a side's shin (knee to ankle) keeps its standing direction within `degrees`: the sample below the ankle holds the
+ *  shoe only then. A kick, a kneel or a fall turns the foot away from it and would read an intact shoe as missing. */
+export function shinNearRest(rest: Skeleton, pose: Skeleton, side: FootwearSide, degrees = 30) {
+	const S = side.toUpperCase(),
+		angle = (s: Skeleton) => {
+			const k = s[`${S} KNEE`],
+				a = s[`${S} LEG`];
+			// A shin seen end-on (under 2 px) has no direction to compare.
+			return k && a && Math.hypot(a.x - k.x, a.y - k.y) >= 2
+				? Math.atan2(a.y - k.y, a.x - k.x)
+				: NaN;
+		},
+		turn = Math.abs(angle(pose) - angle(rest)) % (2 * Math.PI);
+	return Math.min(turn, 2 * Math.PI - turn) <= (degrees * Math.PI) / 180;
+}

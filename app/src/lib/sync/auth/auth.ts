@@ -7,7 +7,7 @@ import { SYNC_CONFIG, redirectUri } from '../config.ts';
 import type { IndexedSyncStore } from '../core/store.ts';
 import { browserTransport, type Transport } from '../providers/http.ts';
 import { SyncError, type TokenSource } from '../providers/types.ts';
-import { challenge, randomToken } from './pkce.ts';
+import { challenge, fromBase64url, randomToken } from './pkce.ts';
 
 /** Key-value storage for pending sign-ins (the Lead backs it with IndexedDB "pixeldoll-sync"). */
 export interface AuthKV {
@@ -46,10 +46,11 @@ export async function invalidateSignIn(scope: SignInScope, kv: AuthKV): Promise<
 
 export interface Credentials {
 	provider: SignInProvider;
+	/** Empty when the saved token can no longer be read on this device: connect again. */
 	refreshToken: string;
 	/** Provider-issued immutable ID. The address shown in Settings can change. */
 	accountId: string;
-	/** Shown next to the connection; never verified. */
+	/** Google only, shown next to the connection; never verified. Dropbox does not allow storing it. */
 	email?: string;
 }
 
@@ -320,8 +321,7 @@ async function exchangeSignIn(
 	return {
 		provider: 'dropbox',
 		accountId: requireString(account.account_id, 'account ID'),
-		refreshToken: requireString(tokens.refresh_token, 'refresh token'),
-		email: typeof account.email === 'string' ? account.email : undefined
+		refreshToken: requireString(tokens.refresh_token, 'refresh token')
 	};
 }
 
@@ -333,6 +333,8 @@ export function tokenSource(
 ): TokenSource {
 	return accessTokens(async () => {
 		requireConfig(credentials.provider, config);
+		if (!credentials.refreshToken)
+			throw new SyncError('reconnect', 'The cloud sign-in has ended. Please connect again.');
 		return credentials.provider === 'google'
 			? await call(
 					`${config.tokenEndpoint}/refresh`,
@@ -496,8 +498,5 @@ function requireString(value: unknown, what: string): string {
 
 /** Identity returned directly by the Google token endpoint over TLS, used to key this device's sync metadata. */
 function googleIdentity(idToken: string) {
-	const payload = idToken.split('.')[1] ?? '';
-	const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-	const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-	return parseObject(new TextDecoder().decode(bytes));
+	return parseObject(new TextDecoder().decode(fromBase64url(idToken.split('.')[1] ?? '')));
 }
