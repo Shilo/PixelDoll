@@ -16,7 +16,7 @@
 		selected: string | number;
 		count: number;
 		frames?: boolean;
-		/** Many small choices: the label and arrows sit above the row, so every pixel of its width holds choices. */
+		/** Many small choices: the section title and arrows sit above the row, so every pixel of its width holds choices. */
 		compact?: boolean;
 		children: Snippet;
 	} = $props();
@@ -75,7 +75,7 @@
 
 {#if compact}
 	<div class="strip-head">
-		<span class="label" aria-hidden="true">{label}</span>
+		<span class="bu-section-title" aria-hidden="true">{label}</span>
 		{#if paged}{@render previous()}{@render next()}{/if}
 	</div>
 {/if}
@@ -148,7 +148,7 @@
 		align-items: center;
 		min-height: 36px;
 	}
-	.strip-head > .label {
+	.strip-head > .bu-section-title {
 		flex: 1;
 		min-width: 0;
 	}

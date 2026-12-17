@@ -36,7 +36,6 @@
 </script>
 
 <div class="field">
-	<span class="label" id="{id}-source-label">{label}</span>
 	<ChoiceStrip id="{id}-sources" count={tiles.length} {label} {selected}>
 		{#each tiles as tile, index (tile.key)}
 			{@const checked = tile.key === selected}

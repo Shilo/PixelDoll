@@ -1615,19 +1615,16 @@
 		{
 			id: 'motion',
 			label: t('creation.motion'),
-			value: id ? nice(id) : undefined,
 			changed: copyName !== initialCopyName || action !== initial.action || text !== initial.text
 		},
 		{
 			id: 'start',
 			label: t('moveSheet.startFrom.label'),
-			value: startText,
 			changed: chosen
 		},
 		{
 			id: 'timing',
 			label: t('creation.timing'),
-			value: t('creation.values', { first: loopText, second: framesText }),
 			changed: loopChoice !== initial.loop || frameChoice !== initial.frames
 		},
 		{
@@ -1770,20 +1767,7 @@
 				else if (!waiting) go();
 			}}
 		>
-			{#if copyOf}
-				<label class="field">
-					<span class="label">{t('common.name')}</span>
-					<input
-						id="move-copy-name"
-						class="bu-input input"
-						bind:value={copyName}
-						maxlength="64"
-						aria-invalid={!!copyNameIssue}
-					/>
-				</label>
-				<p class="faint small">{t('moveSheet.copyMotionHint', { move: nice(copyOf) })}</p>
-			{/if}
-			<label class="label bu-focus" tabindex="-1" data-reveal-focus for="move-description"
+			<label class="bu-sr" for="move-description"
 				>{replacing ? t('moveSheet.describeReplacement') : t('moveSheet.describeMotion')}</label
 			>
 			<PromptField
@@ -1830,6 +1814,19 @@
 			{#if have.size}<p class="faint small">
 					{t('creation.hasMoves', { moves: formatList([...have].map(nice)) })}
 				</p>{/if}
+			{#if copyOf}
+				<label class="field">
+					<span class="label">{t('common.name')}</span>
+					<input
+						id="move-copy-name"
+						class="bu-input input"
+						bind:value={copyName}
+						maxlength="64"
+						aria-invalid={!!copyNameIssue}
+					/>
+				</label>
+				<p class="faint small">{t('moveSheet.copyMotionHint', { move: nice(copyOf) })}</p>
+			{/if}
 		</div>
 		{#if replacing}
 			<div class="field">

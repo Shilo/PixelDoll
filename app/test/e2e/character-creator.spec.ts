@@ -716,7 +716,7 @@ test('visible size fields, auto frame, preset deselection and stage positions st
 
 test('appearance tooltips stay next to their trigger and inside the viewport', async ({ page }) => {
 	const sheet = await open(page);
-	for (const name of ['Appearance help', 'Kind']) {
+	for (const name of ['Directions', 'Kind']) {
 		const trigger = sheet.getByRole('button', { name, exact: true });
 		await trigger.scrollIntoViewIfNeeded();
 		await trigger.click();
@@ -803,23 +803,24 @@ test('linked prompt is lossless, copy is exact, and trait choices follow the exa
 test('editor help opens only from its help icons', async ({ page }) => {
 	const sheet = await open(page),
 		details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true }),
-		appearanceHelp = sheet.getByRole('button', { name: 'Appearance help', exact: true });
+		directionsHelp = sheet.getByRole('button', { name: 'Directions', exact: true });
 	await details.hover();
 	await expect(sheet.getByRole('tooltip')).toHaveCount(0);
 	await details.focus();
 	await expect(sheet.getByRole('tooltip')).toHaveCount(0);
+	await sheet.getByRole('radio', { name: 'Top-down 8', exact: true }).focus();
 	await page.keyboard.press('Shift+Tab');
-	await expect(appearanceHelp).toBeFocused();
-	await expect(sheet.getByRole('tooltip')).toContainText('Describe distinctive features');
+	await expect(directionsHelp).toBeFocused();
+	await expect(sheet.getByRole('tooltip')).toContainText('Choose the views to keep and animate');
 	await page.keyboard.press('Escape');
 	await expect(sheet.getByRole('tooltip')).toHaveCount(0);
-	await appearanceHelp.hover();
-	await expect(sheet.getByRole('tooltip')).toContainText('Describe distinctive features');
-	await expect(appearanceHelp).toHaveAccessibleDescription(/Describe distinctive features/);
+	await directionsHelp.hover();
+	await expect(sheet.getByRole('tooltip')).toContainText('Choose the views to keep and animate');
+	await expect(directionsHelp).toHaveAccessibleDescription(/Choose the views to keep and animate/);
 	await page.mouse.move(0, 0);
 	await expect(sheet.getByRole('tooltip')).toHaveCount(0);
-	await appearanceHelp.click();
-	await expect(sheet.getByRole('tooltip')).toContainText('Describe distinctive features');
+	await directionsHelp.click();
+	await expect(sheet.getByRole('tooltip')).toContainText('Choose the views to keep and animate');
 	await page.keyboard.press('Escape');
 	await expect(sheet.getByRole('tooltip')).toHaveCount(0);
 	await advanced(sheet);

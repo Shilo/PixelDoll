@@ -161,8 +161,13 @@
 
 	const slotName = $derived(displayMessage(slotLabelMessage(manifest, slot)));
 	const sections = $derived<CreationSection[]>([
-		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
-		{ id: 'slot', label: t('creation.slot'), value: slotName, changed: slot !== defaultSlot?.key },
+		{ id: 'describe', label: t('creation.appearance') },
+		{
+			id: 'slot',
+			label: t('creation.slot'),
+			hideHeading: true,
+			changed: slot !== defaultSlot?.key
+		},
 		{
 			id: 'looks',
 			label: t('itemDrafts.previews'),
@@ -287,9 +292,7 @@
 		{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
 	{:else if id === 'describe'}
 		<div class="field">
-			<label class="label bu-focus" tabindex="-1" data-reveal-focus for={promptId}
-				>{t('newItem.what')}</label
-			>
+			<label class="bu-sr" for={promptId}>{t('newItem.what')}</label>
 			<PromptField
 				id={promptId}
 				value={form.prompt}
@@ -345,7 +348,7 @@
 		<p class="muted small">{t('itemDrafts.newLooksDescription')}</p>
 		{#if automaticQuote}
 			<div class="field">
-				<label class="label" for={countId}>{t('itemDrafts.quantity')}</label>
+				<label class="bu-sr" for={countId}>{t('itemDrafts.quantity')}</label>
 				<input
 					id={countId}
 					class="bu-focus draft-count"

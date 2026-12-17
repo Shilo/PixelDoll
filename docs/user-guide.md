@@ -104,7 +104,7 @@ Already have artwork? Use **Import character** in the top bar to choose a file o
 The same position offers **Import items** in New item and New try on, **Import moves** in New move and
 **Import states** in New state. On phones, look for the arrow pointing into a tray. Cancel to return to your draft.
 
-1. Fill in **Describe the character** or pick an idea. The empty **Character name** field previews the library name
+1. In **Appearance**, describe the character or pick an idea. The empty **Character name** field previews the library name
    from your description. Type your own to override it. Clear the field to follow the prompt again. Your name stays
    out of the prompt. Drop an image on **Reference** or choose **Add image**. V3 starts from a front-facing sprite sized
    for the Frame. Pro draws from a sketch or design. Pro Flash uses artwork as a style guide sized for the Body.
@@ -268,15 +268,15 @@ one item of each can be worn together.
   hand…** (or **…the Main hand…**) in the item's ⋮ menu: it opens New item with the same description for the other hand, at
   the usual price. It is drawn again, so small details can differ.
 
-1. Choose a **Slot**. Scroll the row for more choices. For held items, check the hand in the slot picker.
-   When space and pose information allow, a subtle mark on the character shows the target area. Use the facing buttons to check other views.
-   On a small stage, tap the direction letter to cycle through them.
-2. In **Describe**, describe the item, for example "leather hat", or tap an idea.
+1. In **Appearance**, describe the item, for example "leather hat", or tap an idea.
    **Item name** shows the suggested name until you type your own.
-3. To guide the design with artwork, optionally drop one image on **Reference** or choose **Add image**. Use an image of
+2. To guide the design with artwork, optionally drop one image on **Reference** or choose **Add image**. Use an image of
    the item by itself. Uploads bigger than the shown canvas are downscaled proportionally with a notice.
    A reference can change the estimate if it requires an extra batch.
-4. Add an optional **Color hint**. Review your selections and the estimate on **Make item**. Check the actual fit after generation.
+3. Choose a **Slot**. Scroll the row for more choices. For held items, check the hand in the slot picker.
+   When space and pose information allow, a subtle mark on the character shows the target area. Use the facing buttons to check other views.
+   On a small stage, tap the direction letter to cycle through them.
+4. Add an optional **Color**. Review your selections and the estimate on **Make item**. Check the actual fit after generation.
 
 References accept PNG, JPEG or WebP up to 8 MB and the dimensions shown in the form. PixelDoll sends the image to PixelLab
 when you generate. Removing an attachment from the form does not erase a previously submitted request.
@@ -300,7 +300,7 @@ In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New
 The creator takes over the stage and sidebar, just like **New item**. Use **Back to Try on** to return to Wardrobe.
 Reopen **New try on** for the same character to resume your draft before you reload or close the tab.
 
-1. Pick a **Slot**. In **Describe**, enter the item details and optionally attach a reference image.
+1. In **Appearance**, describe the item and optionally attach a reference image. Then pick a **Slot**.
    **Item name** follows the description unless you type your own. A batch numbers its individual looks.
 2. Scroll to **Looks** or select its section link. Use the slider to choose how many previews to make.
    A 64 × 64 character starts with 16 looks for about 10 gens without a reference.
@@ -434,13 +434,13 @@ Visual warnings don't stop you from saving or replacing a move. Missing frames o
 Choose **⋮ → Make copy with new pose…** on a saved State to use that pose as the source for a new one. Leave the description and reference empty to redraw the same pose, or describe a new one. Check the estimate, generate, and review the result before saving. For Standing artwork, use the character's **Make copy with new look…** action.
 
 Choose **States → New state**, or use **Create state from…** in a Move's menu to start with that Move.
-**New state** opens on **Make a new pose**; **Create state from…** opens on **Keep this pose**. Switch between them at the top.
-Pick a **Starting pose** and, for a Move, choose a frame by thumbnail or use the stage arrows on wide screens. Check the facings. The optional **State name** previews an available name based on the source,
+The description decides what happens: leave it empty to save the starting pose as it is, or fill it in to draw a new one.
+Under **Start from**, pick the starting pose and, for a Move, choose a frame by thumbnail or use the stage arrows on wide screens. Check the facings. The optional **State name** previews an available name based on the source,
 pose idea or description. Enter a different unique name to override it.
 
-- **Keep this pose** saves the selected body frame locally with **Create state**. This is free. Studio switches to
+- **Left empty**, it saves the selected body frame locally with **Create state**. This is free. Studio switches to
   **States** and previews the saved pose. Equipment isn't copied or borrowed from Standing.
-- **Make a new pose** opens the paid options. It saves a new state and leaves the original alone. Describe the pose or choose a pose idea and optionally attach a reference.
+- **With a description, a pose idea or a reference**, PixelLab draws a new pose and charges for it. It saves a new state and leaves the original alone.
   **Advanced** offers **Consistent pose changes** (Pro), **Clean pose edits** (Pro Flash) and **Rough pose drafts** (Pixen).
   Pro Flash uses an attached reference in place of written instructions. Pixen does not take a reference.
   Connect to see the estimate. Check the source, model, any joint checks and price before **Generate state**.

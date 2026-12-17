@@ -6378,15 +6378,28 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
 	const state = creationPanel(page);
-	await state.getByRole('radio', { name: 'Make a new pose', exact: true }).click();
+	const pose = state.getByRole('textbox', { name: 'Describe the pose' });
+	// A saved model other than the default opens Advanced, so its price is never a surprise.
 	await expect(modelPicker(state)).toHaveAttribute('value', 'pixen');
 	await modelPicker(state).selectOption('pro');
+	await pose.fill('Crouch low');
+	await expect(state.getByRole('button', { name: 'Create state', exact: true })).toHaveCount(0);
 	await page.getByRole('button', { name: /^Back to /, exact: false }).click();
 	// New state keeps its input for the session, the chosen model included.
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
-	await expect(state.getByRole('radio', { name: 'Make a new pose', exact: true })).toBeChecked();
+	await expect(pose).toHaveValue('Crouch low');
 	await expect(modelPicker(state)).toHaveAttribute('value', 'pro');
 	await page.getByRole('button', { name: /^Back to /, exact: false }).click();
+	// Opened from a move, that input stays behind: the free copy never becomes a paid edit.
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	const stateSource = await openClipTool(page, /^Create state from/);
+	await expect(pose).toHaveValue('');
+	await expect(
+		state.getByRole('button', { name: 'Create state', exact: true }).locator('.creation-estimate')
+	).toHaveText('· Free');
+	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
+	await stateSource.getByRole('button', { name: 'Close', exact: true }).click();
 	await newItem(page, 'Head');
 	const item = creationPanel(page, 'New item');
 	await item.getByRole('button', { name: /^Advanced/ }).click();
@@ -10538,7 +10551,7 @@ test('a State menu makes a reviewed copy while keeping the original pose', async
 	await page.getByRole('menuitem', { name: 'Make copy with new pose…', exact: true }).click();
 	const dialog = page.getByRole('region', { name: 'Make copy with new pose', exact: true });
 	await expect(
-		dialog.locator('#creation-pose').getByText('Practice pose', { exact: true })
+		dialog.locator('#creation-start').getByText('Practice pose', { exact: true })
 	).toBeVisible();
 	await expect(
 		dialog.getByRole('textbox', { name: 'State name (optional)', exact: true })
@@ -10553,7 +10566,7 @@ test('a State menu makes a reviewed copy while keeping the original pose', async
 	await page.getByRole('button', { name: 'Connect', exact: true }).click();
 	const generate = dialog.getByRole('button', { name: 'Generate state', exact: true });
 	await expect(
-		dialog.locator('#creation-pose').getByText('Updated pose', { exact: true })
+		dialog.locator('#creation-start').getByText('Updated pose', { exact: true })
 	).toBeVisible();
 	await expect(
 		page.getByRole('button', { name: 'Back to Updated pose', exact: true })
@@ -11555,7 +11568,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			const pro = models.getByRole('menuitemradio', { name: /Gear for any character, Pro/ });
 			await expect(pro).toHaveAttribute('aria-disabled', 'true');
 			await expect(
-				pro.getByText('Makes one look at a time. Set How many looks? to 1 to use it.')
+				pro.getByText('Makes one look at a time. Set Looks to 1 to use it.')
 			).toBeVisible();
 			await page.keyboard.press('Escape');
 			await quantity.press('Home');

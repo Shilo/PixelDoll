@@ -576,7 +576,7 @@
 		)
 	);
 	const sections = $derived<CreationSection[]>([
-		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
+		{ id: 'describe', label: t('creation.appearance') },
 		{
 			id: 'game',
 			label: t('creation.gameView'),
@@ -589,7 +589,7 @@
 		{
 			id: 'body',
 			label: t('creation.body'),
-			value: traits || t('create.form.notSet'),
+			value: traits,
 			changed: !!traits !== !!isNudeBase(defaults) || TRAIT_KEYS.some((key) => d[key] !== UNSET)
 		},
 		{
@@ -782,14 +782,7 @@
 					describing = false;
 			}}
 		>
-			<div class="field-head">
-				<label class="label" for="{formId}-details">{t('create.form.describeCharacter')}</label>
-				<Help
-					iconOnly
-					title={t('create.form.appearanceHelpTitle')}
-					text={t('create.form.appearanceHelp')}
-				/>
-			</div>
+			<label class="bu-sr" for="{formId}-details">{t('create.form.describeCharacter')}</label>
 			<PromptField
 				bind:this={detailsField}
 				bind:busy={enhancing}
@@ -828,6 +821,7 @@
 				suggestions={lookIdeas}
 				onpick={(idea) => details(idea.prompt)}
 			/>
+			<p class="faint small">{t('create.form.appearanceHelp')}</p>
 		</div>
 		{#if note}<p class="creator-message" role="status">{displayMessage(note)}</p>{/if}
 		<p class="bu-sr" id="{formId}-submit-hint">{t('creation.characterShortcut')}</p>
@@ -1531,9 +1525,6 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
-	}
-	.field[hidden] {
-		display: none;
 	}
 	.input {
 		min-width: 0;

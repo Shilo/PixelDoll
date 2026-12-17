@@ -8,9 +8,10 @@
 </script>
 
 <script lang="ts">
-	// New state, a creation screen: Pose (source move or state, frame) and Change (name, keep the pose free, or edit it
-	// with PixelLab). The stage shows the chosen frame through the presentation override (experience.frozen), which the
-	// source bar and the Pose section share. The input stays in formDrafts.state when the screen is left (Back, Escape,
+	// New state, a creation screen: Pose (instructions, name, reference), Start from (source move or state, frame) and
+	// Advanced (model). Without instructions or a reference it saves the source frame as it is, free; with either, PixelLab
+	// draws a new pose. The stage shows the chosen frame through the presentation override (experience.frozen), which the
+	// source bar and Start from share. The input stays in formDrafts.state when the screen is left (Back, Escape,
 	// browser Back, Connect) and comes back when it opens again for the same character.
 	import { untrack } from 'svelte';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
@@ -37,7 +38,6 @@
 	import { choiceLabel, MODEL_NAMES, type OptionPrice } from '../modelPickers.ts';
 	import { displayDirectionList } from '../displayDirectionProblem.ts';
 	import { displayMove } from '../displayMove.ts';
-	import { Copy, WandSparkles } from '../icons.ts';
 	import {
 		captureState,
 		captureStateBlocked,
@@ -98,7 +98,10 @@
 			: undefined;
 	const saved = copy
 		? savedCopy
-		: formDrafts.state?.projectId === projectId
+		: formDrafts.state?.projectId === projectId &&
+			  // Opened on another move's frame, an earlier description must not turn the free copy into a paid edit.
+			  (!untrack(() => ui.stateCaptureMove) ||
+					formDrafts.state.source.clip === untrack(() => ui.stateCaptureMove))
 			? formDrafts.state
 			: undefined;
 
@@ -162,9 +165,6 @@
 				)
 			: undefined);
 	let customName = $state(saved?.name ?? '');
-	// Opened on a move's frame, saving that frame as it is leads. Otherwise the description does, like the other screens.
-	const startsEditing = copy || (saved?.editing ?? !untrack(() => ui.stateCaptureMove));
-	let editing = $state(startsEditing);
 	let description = $state(saved?.description ?? '');
 	// The Riding idea stays pressed through edits, like a move template, until it is pressed again, another pose is
 	// picked or the instructions are cleared. The instructions stay editable and are sent as shown.
@@ -189,6 +189,13 @@
 	let modelEdited = $state(saved?.modelEdited ?? false);
 	let reference = $state.raw(saved?.reference);
 	let referenceLoading = $state(false);
+	/** PixelLab draws a new pose. Otherwise the source frame is saved as it is, free. */
+	const editing = $derived(
+		copy || !!description.trim() || (model !== 'pixen' && !!reference) || referenceLoading
+	);
+	// A model other than the default changes the price, so Advanced opens with it in view.
+	const modelFallback = savedModel !== undefined && initialModel !== savedModel;
+	let advanced = $state(saved?.advanced ?? (initialModel !== 'pro' || modelFallback));
 
 	// Kept for this session: Back, Connect and every other way out leave the input as it is.
 	let draft: StateDraft;
@@ -198,7 +205,7 @@
 			projectId,
 			source: { clip, frame },
 			name: customName,
-			editing,
+			advanced,
 			description,
 			riding: ridingIdea,
 			model,
@@ -319,8 +326,6 @@
 		if (!views) return { text: t('creation.blockers.frame'), field: checkedFrame };
 		if (nameIssue) return { text: t('creation.blockers.name'), field: byId('name') };
 		if (captureBlock) return { text: displayError(captureBlock), field: () => null };
-		if (editing && !editReady && !referenceLoading)
-			return { text: t('creation.blockers.describe'), field: byId('instructions') };
 	});
 	const checkedFrame = () => checkedSourceFrame(formId);
 
@@ -594,17 +599,29 @@
 
 	const sections = $derived<CreationSection[]>([
 		{
-			id: 'change',
-			label: t('creation.change'),
-			value: compact ? undefined : t(editing ? 'creation.editValue' : 'creation.keepValue'),
-			changed: editing !== startsEditing || !!customName.trim()
-		},
-		{
 			id: 'pose',
 			label: t('creation.pose'),
-			value: poseValue(),
+			changed: !!description.trim() || !!reference || !!customName.trim()
+		},
+		{
+			id: 'start',
+			label: t('moveSheet.startFrom.label'),
+			// A copy's source is fixed, so it has no tiles to show it.
+			value: copy ? poseValue() : undefined,
 			changed: clip !== start.clip || frame !== start.frame
-		}
+		},
+		// A guided Riding pose always uses the skeleton model.
+		...(guided
+			? []
+			: [
+					{
+						id: 'advanced',
+						label: t('common.advanced'),
+						value: choiceLabel('state', model),
+						changed: model !== 'pro',
+						disclosure: { open: advanced, ontoggle: (open: boolean) => (advanced = open) }
+					}
+				])
 	]);
 	function poseValue() {
 		return total > 1
@@ -635,7 +652,7 @@
 </script>
 
 <CreationPanel
-	oninspect={() => void panel?.jump('pose', checkedFrame())}
+	oninspect={() => void panel?.jump('start', checkedFrame())}
 	importShortcut={() =>
 		copy || isDemo()
 			? undefined
@@ -652,12 +669,8 @@
 />
 
 {#snippet section(sectionId: string)}
-	{#if sectionId === 'pose'}
-		{#if copy}
-			<div class="field">
-				<span class="label">{t('stateCapture.source')}</span><span>{clipName(clip)}</span>
-			</div>
-		{:else}<SourceFrames
+	{#if sectionId === 'start'}
+		{#if !copy}<SourceFrames
 				id={formId}
 				label={t('stateCapture.source')}
 				tiles={sourceTiles.map((option) => ({
@@ -691,71 +704,51 @@
 				{t('stateCapture.unavailable')}
 			</p>
 		{/if}
-	{:else}
-		{#if !copy}<div class="change-tiles" role="radiogroup" aria-label={t('creation.change')}>
-				{#each [false, true] as edit (edit)}
-					{@const label = t(edit ? 'stateCapture.changePose' : 'creation.keepPose')}
-					<button
-						class="bu-tile change-tile"
-						type="button"
-						role="radio"
-						aria-checked={editing === edit}
-						tabindex={editing === edit ? 0 : -1}
-						aria-disabled={!!busy}
-						aria-label={label}
-						aria-describedby="{formId}-change-{edit ? 'paid' : 'free'}"
-						data-trail="newState.change"
-						onclick={() => {
-							if (!busy) editing = edit;
-						}}
-						><span class="bu-tile-art"
-							>{#if edit}<WandSparkles size={24} />{:else}<Copy size={24} />{/if}</span
-						><span class="bu-tile-label">{label}</span><span
-							class="bu-tile-note"
-							id="{formId}-change-{edit ? 'paid' : 'free'}"
-							>{t(edit ? 'creation.paid' : 'creation.free')}</span
-						></button
-					>
-				{/each}
+	{:else if sectionId === 'pose'}
+		{#if !flashReference}
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="field"
+				onkeydown={(event) => {
+					if (!(event.target instanceof HTMLTextAreaElement) || !isSubmitShortcut(event)) return;
+					event.preventDefault();
+					if (blocker) blocker.field()?.focus();
+					else press();
+				}}
+			>
+				<label class="bu-sr" for="{formId}-instructions">{t('stateGeneration.description')}</label>
+				<PromptField
+					id="{formId}-instructions"
+					value={description}
+					onvalue={describe}
+					spec={enhanceSpec}
+					activity={{ scope: enhanceScope, label: 'Enhance State instructions' }}
+					maxOutput={model === 'pixen' && !guided ? 500 : 2000}
+					enhanceDisabled={!!busy}
+					disabled={!!busy}
+					keyshortcuts="Control+Enter Meta+Enter"
+					describedby="{formId}-outcome"
+					placeholder={t('stateGeneration.placeholder')}
+				/>
+				<PromptSuggestions
+					label={t('stateCapture.poseIdeas')}
+					value={description}
+					suggestions={promptSuggestions('state.pose')}
+					active={ridingIdea ? RIDING_STATE : undefined}
+					onpick={pickIdea}
+				/>
 			</div>
 		{/if}
-		{#if !editing}<p class="muted small">{t('stateCapture.noCredits')}</p>{/if}
-		{#if editing}
-			<p class="muted small">{t(copy ? 'stateCapture.copyPoseHint' : 'stateCapture.changeHint')}</p>
-			{#if !flashReference}
-				<!-- svelte-ignore a11y_no_static_element_interactions -->
-				<div
-					class="field"
-					onkeydown={(event) => {
-						if (!(event.target instanceof HTMLTextAreaElement) || !isSubmitShortcut(event)) return;
-						event.preventDefault();
-						if (blocker) blocker.field()?.focus();
-						else press();
-					}}
-				>
-					<label class="label" for="{formId}-instructions">{t('stateGeneration.description')}</label
-					>
-					<PromptField
-						id="{formId}-instructions"
-						value={description}
-						onvalue={describe}
-						spec={enhanceSpec}
-						activity={{ scope: enhanceScope, label: 'Enhance State instructions' }}
-						maxOutput={model === 'pixen' && !guided ? 500 : 2000}
-						enhanceDisabled={!!busy}
-						disabled={!!busy}
-						keyshortcuts="Control+Enter Meta+Enter"
-					/>
-					<PromptSuggestions
-						label={t('stateCapture.poseIdeas')}
-						value={description}
-						suggestions={promptSuggestions('state.pose')}
-						active={ridingIdea ? RIDING_STATE : undefined}
-						onpick={pickIdea}
-					/>
-				</div>
-			{/if}
-		{/if}
+		<!-- What the action will do and whether it is paid, always in view and changing with the input. -->
+		<p class="muted small" id="{formId}-outcome" role="status">
+			{t(
+				copy
+					? 'stateCapture.copyPoseHint'
+					: editing
+						? 'stateCapture.changeHint'
+						: 'stateCapture.emptyHint'
+			)}
+		</p>
 		<div class="field">
 			<CreationName
 				id="{formId}-name"
@@ -775,82 +768,78 @@
 				<p class="muted small">{t('stateCapture.savedAs', { name: moveLabel(id) })}</p>
 			{/if}
 		</div>
-		{#if editing}
-			<ReferenceField
-				bind:value={reference}
-				bind:loading={referenceLoading}
-				max={referenceMax}
-				hint={t(
-					model === 'pixen'
-						? 'stateGeneration.pixenReference'
-						: model === 'pro-flash'
-							? 'stateGeneration.flashReference'
-							: 'stateGeneration.reference'
-				)}
-				disabled={!!busy || model === 'pixen'}
-			/>
-			{#if !guided}
-				{#if !modelEdited && savedModel !== undefined && initialModel !== savedModel}
-					<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
-						{t('creationSettings.fallback', {
-							setting: t('modelPicker.title'),
-							value: choiceLabel('state', 'pro')
-						})}
-					</p>
-				{/if}
-				<div class="field">
-					<label class="label" for={`${formId}-model`}>{t('modelPicker.title')}</label>
-					<ModelPicker
-						picker="state"
-						id={`${formId}-model`}
-						value={model}
-						prices={modelPrices}
-						unavailable={copy && reference
-							? { pixen: t('stateGeneration.pixenReference') }
-							: undefined}
-						onopen={() => (listOpen = true)}
-						onclose={() => (listOpen = false)}
-						onpick={(next) => {
-							modelEdited = true;
-							model = next;
-						}}
-						disabled={!!busy || referenceLoading}
-					/>
-				</div>
-			{/if}
-			{#if quote}
-				{@const managed = quote.plan?.endpoint === '/create-character-state'}
-				<div class="bu-notice" data-size="compact" data-tone="neutral" role="status">
-					<div>
-						{#if managed}
+		<ReferenceField
+			bind:value={reference}
+			bind:loading={referenceLoading}
+			max={referenceMax}
+			sideBySide
+			hint={t(
+				model === 'pixen'
+					? 'stateGeneration.pixenReference'
+					: model === 'pro-flash'
+						? 'stateGeneration.flashReference'
+						: 'stateGeneration.reference'
+			)}
+			disabled={!!busy || model === 'pixen'}
+		/>
+		{#if quote}
+			{@const managed = quote.plan?.endpoint === '/create-character-state'}
+			<div class="bu-notice" data-size="compact" data-tone="neutral" role="status">
+				<div>
+					{#if managed}
+						<p>
+							{t('stateGeneration.managed', { parent: quote.parentName || clipName(clip) })}
+						</p>
+					{:else}
+						<p>{t('stateGeneration.localOnly')}</p>
+						{#if guided}<p>{MODEL_NAMES.skeletonV3}</p>{/if}
+						{#if quote.jointFit?.directions.length}
 							<p>
-								{t('stateGeneration.managed', { parent: quote.parentName || clipName(clip) })}
+								{t('stateGeneration.ridingJointChecks', {
+									directions: displayDirectionList(quote.jointFit.directions),
+									gens: formatNumber(quote.jointFit.quote.generations)
+								})}
 							</p>
-						{:else}
-							<p>{t('stateGeneration.localOnly')}</p>
-							{#if guided}<p>{MODEL_NAMES.skeletonV3}</p>{/if}
-							{#if quote.jointFit?.directions.length}
-								<p>
-									{t('stateGeneration.ridingJointChecks', {
-										directions: displayDirectionList(quote.jointFit.directions),
-										gens: formatNumber(quote.jointFit.quote.generations)
-									})}
-								</p>
-							{/if}
 						{/if}
-						{#if quote.measureJoints}<p>
-								{t('stateGeneration.jointChecks', { gens: formatNumber(quote.measureJoints) })}
-							</p>{/if}
-						{#if quote.plan?.endpoint === '/transfer-outfit-v2'}<p>
-								{t('stateGeneration.transfer')}
-							</p>{/if}
-						{#if quote.plan?.warnings.includes('sheet-quality-unverified')}<p>
-								{t('stateGeneration.sheetWarning')}
-							</p>{/if}
-					</div>
+					{/if}
+					{#if quote.measureJoints}<p>
+							{t('stateGeneration.jointChecks', { gens: formatNumber(quote.measureJoints) })}
+						</p>{/if}
+					{#if quote.plan?.endpoint === '/transfer-outfit-v2'}<p>
+							{t('stateGeneration.transfer')}
+						</p>{/if}
+					{#if quote.plan?.warnings.includes('sheet-quality-unverified')}<p>
+							{t('stateGeneration.sheetWarning')}
+						</p>{/if}
 				</div>
-			{/if}
+			</div>
 		{/if}
+	{:else}
+		{#if !modelEdited && modelFallback}
+			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+				{t('creationSettings.fallback', {
+					setting: t('modelPicker.title'),
+					value: choiceLabel('state', 'pro')
+				})}
+			</p>
+		{/if}
+		<div class="field">
+			<label class="label" for={`${formId}-model`}>{t('modelPicker.title')}</label>
+			<ModelPicker
+				picker="state"
+				id={`${formId}-model`}
+				value={model}
+				prices={modelPrices}
+				unavailable={copy && reference ? { pixen: t('stateGeneration.pixenReference') } : undefined}
+				onopen={() => (listOpen = true)}
+				onclose={() => (listOpen = false)}
+				onpick={(next) => {
+					modelEdited = true;
+					model = next;
+				}}
+				disabled={!!busy || referenceLoading}
+			/>
+		</div>
 	{/if}
 {/snippet}
 
@@ -859,7 +848,7 @@
 		recap={[
 			{
 				text: poseValue(),
-				onclick: () => void panel?.jump('pose', checkedFrame())
+				onclick: () => void panel?.jump('start', checkedFrame())
 			}
 		]}
 		{note}
@@ -911,41 +900,6 @@
 <style>
 	.field p {
 		margin: 0;
-	}
-	/* Room for each choice's whole name. */
-	.change-tiles {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 8px;
-		padding: 4px;
-		margin: -4px;
-	}
-	.change-tile {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		align-content: center;
-		gap: 2px 8px;
-		text-align: start;
-		min-height: 64px;
-		padding: 8px;
-	}
-	.change-tile .bu-tile-art {
-		grid-row: span 2;
-		align-self: center;
-	}
-	@container (max-width: 320px) {
-		.change-tile {
-			grid-template-columns: 1fr;
-			text-align: center;
-		}
-		.change-tile .bu-tile-art {
-			display: none;
-		}
-	}
-	.change-tile .bu-tile-label,
-	.change-tile .bu-tile-note {
-		white-space: normal;
-		overflow-wrap: anywhere;
 	}
 	.source-changed {
 		display: grid;

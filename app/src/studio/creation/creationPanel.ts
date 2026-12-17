@@ -2,7 +2,7 @@
 export interface CreationSection {
 	id: string;
 	label: string;
-	/** The field label already introduces the section. Keep the heading for navigation only. */
+	/** Its one control draws the title beside its own arrows. Keep the heading for navigation only. */
 	hideHeading?: boolean;
 	/** The section's current value in words, shown on its header. */
 	value?: string;

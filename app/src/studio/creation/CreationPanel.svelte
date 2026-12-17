@@ -169,14 +169,6 @@
 			if (page !== scroller || request !== jumpRequest) return;
 		}
 		const row = entry.disclosure ? document.getElementById(`creation-${id}-row`) : undefined;
-		// When a prompt label replaces the heading, focus that visible label without
-		// opening a keyboard. This also works when the whole form fits on screen.
-		target ??= sectionNode.querySelector<HTMLElement>('[data-reveal-focus]');
-		if (!target && entry === sections[0]) {
-			target = sectionNode.querySelector<HTMLElement>(
-				'[role=radiogroup] [role=radio][tabindex="0"]'
-			);
-		}
 		(target ?? row ?? heading(id))?.focus({ preventScroll: true, focusVisible: true });
 		// Focusing a field on a short panel can hide the index and resize the page before the jump.
 		await tick();
@@ -368,10 +360,9 @@
 	.creation-gate:not(:last-child) {
 		padding-bottom: 8px;
 	}
-	/* The first row starts at the underline. Only an exposed button needs an inset
-	   there; strips and suggestions already include room for focus. */
-	.creation-section:first-child:has(:global(.field:first-child > .help-title:first-child)) {
-		padding-top: 4px;
+	/* The first field's focus ring clears the underline. */
+	.creation-section:first-child {
+		padding-top: 6px;
 	}
 	.creation-section + .creation-section {
 		margin-top: 4px;

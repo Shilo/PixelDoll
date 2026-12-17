@@ -467,17 +467,17 @@
 	}
 
 	const sections = $derived<CreationSection[]>([
-		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
+		{ id: 'describe', label: t('creation.appearance') },
 		{
 			id: 'slot',
 			label: t('creation.slot'),
-			value: slotName(slot),
+			hideHeading: true,
 			changed: group !== opened.group
 		},
 		{
 			id: 'color',
 			label: t('creation.color'),
-			value: color ? displaySwatch(color) : t('newItem.anyColor'),
+			value: color ? displaySwatch(color) : undefined,
 			changed: !!color
 		},
 		{
@@ -548,13 +548,7 @@
 				{t('newItem.replaces', { name: replacing.name })}
 			</p>{/if}
 		<div class="field">
-			<label
-				class="label bu-focus"
-				tabindex="-1"
-				data-reveal-focus
-				for="{formId}-prompt"
-				title={t('newItem.shortcut')}>{t('newItem.what')}</label
-			>
+			<label class="bu-sr" for="{formId}-prompt">{t('newItem.what')}</label>
 			<PromptField
 				id="{formId}-prompt"
 				value={prompt}
@@ -635,9 +629,6 @@
 			{#if handNote}<p class="faint small">{handNote}</p>{/if}{/if}
 	{:else if sectionId === 'color'}
 		<div class="field">
-			<span class="label" id="{formId}-color-label"
-				>{t('newItem.colorHint')} <span class="faint">{t('common.optional')}</span></span
-			>
 			<!-- svelte-ignore a11y_interactive_supports_focus -->
 			<div id="{formId}-colors" class="dots" role="radiogroup" aria-label={t('newItem.colorHint')}>
 				<button
