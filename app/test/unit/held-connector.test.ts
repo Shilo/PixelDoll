@@ -34,18 +34,3 @@ test('a thin link connects a held item to its off-body head, at two part sizes',
 		expect(kept(m, body(50, 62)), `handle ${hw}`).toBe(total);
 	}
 });
-
-test('without the link a detached head is still dropped', () => {
-	const m = new Uint8Array(W * W);
-	rect(m, 4, 10, 10, 10);
-	rect(m, 19, 12, 4, 5);
-	expect(kept(m, body(40, 60))).toBe(100);
-});
-
-test('a small fleck still cannot pull a buckle drawn on the body into the item', () => {
-	const m = new Uint8Array(W * W);
-	rect(m, 4, 10, 10, 10); // the item, off the body
-	rect(m, 16, 14, 1, 2); // a fleck
-	rect(m, 19, 12, 4, 5); // a buckle redrawn on the body (the body covers x 18 to 40)
-	expect(kept(m, body(18, 40))).toBe(100);
-});

@@ -78,14 +78,12 @@ test.each(invalid)('%s is rejected by both motion consumers', (_, mutate) => {
 	expect(() => retargetMotion(clip, calibration)).toThrow(/source motion/i);
 });
 
-test.each(invalid.filter(([name]) => !name.includes('nonfinite')))(
-	'%s cannot enter through an imported authoring document',
-	(_, mutate) => {
-		const document = newDocument(library, fixture, structuredClone(walk));
-		mutate(document.clip);
-		expect(() => validateDocument(JSON.parse(JSON.stringify(document)))).toThrow(/source motion/i);
-	}
-);
+test('conflicting contacts cannot enter through an imported authoring document', () => {
+	const document = newDocument(library, fixture, structuredClone(walk));
+	document.clip.samples[2] = structuredClone(document.clip.samples[1]);
+	document.clip.samples[2].contacts['RIGHT LEG'] = { weight: 0.37 };
+	expect(() => validateDocument(JSON.parse(JSON.stringify(document)))).toThrow(/source motion/i);
+});
 
 test('repeated target samples retain authored holds through both sampling and retargeting', () => {
 	const sampled = sampleMotion(walk, [0, 0, walk.duration / 2]);

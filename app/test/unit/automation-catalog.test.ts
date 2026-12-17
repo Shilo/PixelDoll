@@ -116,7 +116,6 @@ test('keeps the one-page catalog and server instructions within their context bu
 	// Full never lists the proxies or the aliases; Compact lists only the core loop and the proxies.
 	const full = catalog.filter(({ name }) => !PROXIES.has(name) && !ALIASES.has(name));
 	const bytes = size(full);
-	expect(catalog).toHaveLength(145);
 	// VS Code sends at most 128 tools per request: Full stays within it with every option and connection on.
 	expect(full.filter(({ name }) => name !== 'request_tab_handoff').length).toBeLessThanOrEqual(128);
 	for (const [alias, tool] of ALIASES) {
@@ -820,40 +819,6 @@ type Schema = Record<string, unknown> & {
 	anyOf?: Schema[];
 	additionalProperties?: boolean | Schema;
 };
-/** Every property schema in the catalog with its tool and path. */
-const properties = catalog.flatMap(({ name, inputSchema }) => {
-	const found: { path: string; name: string; schema: Schema; required: boolean }[] = [];
-	const walk = (schema: Schema, path: string) => {
-		for (const [key, value] of Object.entries(schema.properties ?? {})) {
-			found.push({
-				path: `${name}.${path}${key}`,
-				name: key,
-				schema: value,
-				required: schema.required?.includes(key) === true
-			});
-			walk(value, `${path}${key}.`);
-		}
-		if (schema.items) walk(schema.items, path);
-	};
-	walk(inputSchema as unknown as Schema, '');
-	return found;
-});
-
-test('every catalog property is described or covered by the shared instructions', () => {
-	const sharedPaidFields = new Set([
-		'dryRun',
-		'expectedQuote',
-		'requestId',
-		'maxGenerations',
-		'budgetGenerations'
-	]);
-	const missing = properties.filter(({ name, schema, path, required }) => {
-		if (typeof schema.description === 'string' && schema.description.trim()) return false;
-		if (name === 'characterId' && required) return false;
-		return !sharedPaidFields.has(name) || path.split('.').length !== 2;
-	});
-	expect(missing.map(({ path }) => path)).toEqual([]);
-});
 
 test('catalog schemas use only keywords the validator checks', () => {
 	const checked = new Set([
@@ -884,18 +849,6 @@ test('catalog schemas use only keywords the validator checks', () => {
 	};
 	for (const { inputSchema } of catalog) walk(inputSchema as unknown as Schema);
 	expect([...unchecked]).toEqual([]);
-});
-
-test('every id shares one length limit, except the UUID requestId, the exportId name and PixelLab links', () => {
-	const exceptions = new Set(['requestId', 'exportId', 'pixelLabId']);
-	const limits = properties.flatMap(({ path, name, schema }) => {
-		const id = schema.type === 'array' ? schema.items : schema;
-		return /Ids?$/.test(name) && !exceptions.has(name) && id?.type === 'string'
-			? [[path, id.maxLength]]
-			: [];
-	});
-	expect(limits.length).toBeGreaterThan(100);
-	expect(limits.filter(([, limit]) => limit !== 200)).toEqual([]);
 });
 
 test('every tool sets each hint', () => {

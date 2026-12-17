@@ -32,6 +32,7 @@
 
 	let dialog: HTMLDialogElement;
 	let mode = $state<'update' | 'install' | null>(null);
+	let reloadOnly = $state(false);
 	let busy = $state(false),
 		error = $state<Message | string>('');
 	let updateUrl = $state(''),
@@ -58,6 +59,7 @@
 		// Like every sheet, start on the title rather than the X.
 		dialog.querySelector<HTMLElement>('.sheet-title')?.focus({ preventScroll: true });
 		if (next === 'update') {
+			reloadOnly = $pwa.reloadOnly;
 			const allowAbout = () =>
 				source === 'about' && updateNotice.aboutOpen && !settingsNavigation.fromExport;
 			if (isHostedDesktop()) prepareDesktopRecovery = () => prepareForUpdate(allowAbout);
@@ -66,7 +68,7 @@
 				error = reason;
 				return;
 			}
-			if (!$pwa.ready) {
+			if (!$pwa.ready && !reloadOnly) {
 				error = message('pwaRuntime.stillDownloading');
 				return;
 			}
@@ -199,7 +201,7 @@
 	{#if mode}
 		<SurfaceHeader
 			title={mode === 'install'
-				? t('pwaRuntime.installationHelp')
+				? t('pwaRuntime.webAppInstallHelp')
 				: busy
 					? t('pwaRuntime.updatingPixelDoll')
 					: updateUrl
@@ -218,7 +220,7 @@
 						class="bu-action"
 						data-variant="primary"
 						disabled={$pwa.installing}
-						onclick={install}>{t('pwaRuntime.installPixelDoll')}</button
+						onclick={install}>{t('pwaRuntime.installWebApp')}</button
 					>
 				{:else if !$pwa.installed}
 					<p>
@@ -237,9 +239,11 @@
 				<p role="status">
 					{$pwa.offlineReady
 						? t('pwaRuntime.appFilesAreReadyForOfflineLaunches')
-						: t('pwaRuntime.offlineFilesAreNotReadyYetKeep')}
+						: $pwa.reloadOnly
+							? t('pwaRuntime.offlineLaunchNeedsConnection')
+							: t('pwaRuntime.offlineFilesAreNotReadyYetKeep')}
 				</p>
-				{#if $pwa.error}<p role="status">{displayPwaError($pwa.error)}</p>{/if}
+				{#if $pwa.error && !$pwa.reloadOnly}<p role="status">{displayPwaError($pwa.error)}</p>{/if}
 			{:else if updateUrl}
 				<p role="status">{t('pwaRuntime.openTheUpdatedAppInANew')}</p>
 				<a
@@ -254,16 +258,18 @@
 				>
 			{:else if error}
 				<p role="alert">{displayNestedMessage(error)}</p>
-				{#if !isHostedDesktop()}
-					<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
+				{#if !reloadOnly}
+					{#if !isHostedDesktop()}
+						<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
+					{/if}
+					<button
+						type="button"
+						class="bu-action"
+						data-variant="primary"
+						disabled={!$pwa.ready}
+						onclick={updateInNewTab}>{t('pwaRuntime.updateNow')}</button
+					>
 				{/if}
-				<button
-					type="button"
-					class="bu-action"
-					data-variant="primary"
-					disabled={!$pwa.ready}
-					onclick={updateInNewTab}>{t('pwaRuntime.updateNow')}</button
-				>
 			{:else}<p role="status">
 					{$pwa.reloading
 						? t('pwaNotice.readyToUpdateReloading')

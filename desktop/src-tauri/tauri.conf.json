@@ -21,6 +21,10 @@
   "bundle": {
     "active": true,
     "externalBin": ["../bin/pixeldoll-mcp"],
+    "resources": {
+      "../../LICENSE": "LICENSE.txt",
+      "THIRD-PARTY-NOTICES-RUST.txt": "THIRD-PARTY-NOTICES-RUST.txt"
+    },
     "icon": ["icons/icon.png", "icons/icon.ico", "icons/icon.icns"],
     "publisher": "Shilo",
     "homepage": "https://pixeldoll.app/",

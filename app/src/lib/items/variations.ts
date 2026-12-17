@@ -42,6 +42,12 @@ import {
 	type StandingItemModel
 } from './items.ts';
 import { availableStandingCoverage } from './coverage.ts';
+import {
+	bodyLayer,
+	itemVariantVersionInput,
+	refreshLookVersion,
+	slotVersion
+} from './look-version.ts';
 import type { RigCtx } from './run.ts';
 import { behaviorOf, handOf, requireSlot, SLOTS, specSlot } from './slots.ts';
 
@@ -76,29 +82,7 @@ export interface ItemVariantPlan {
 	minimumTier: number;
 }
 
-const bodyLayer = ({ manifest }: StoredProject) =>
-	manifest.items.find((item) => item.id === manifest.rig.baseItem)?.layers[0];
-
-const slotVersion = (slot: Slot) => ({
-	id: slot.id,
-	behavior: behaviorOf(slot),
-	class: slot.class,
-	anchor: slot.anchor,
-	band: slot.band,
-	promptTemplate: slot.promptTemplate,
-	z: slot.z,
-	bgZ: slot.bgZ,
-	clips: slot.clips,
-	zOverrides: slot.zOverrides
-});
-
-export const itemVariantVersionInput = (rec: StoredProject, slot: string) =>
-	stableStringify({
-		rig: rigArtworkVersion(rec.manifest.rig, rec.character),
-		body: bodyLayer(rec)?.cells,
-		skeletons: rec.skeletons,
-		slot: slotVersion(requireSlot(rec.manifest, slot))
-	});
+export { itemVariantVersionInput };
 
 export const changedItemVariant = () =>
 	new LocalizedError(
@@ -186,16 +170,7 @@ export async function prepareRigSetupLooks(before: StoredProject, after: StoredP
 				itemVariantVersionInput(source, change.slot) !== change.input
 			)
 				continue;
-			batch.plan = { ...batch.plan, version: change.version };
-			for (const { draft } of Object.values(batch.finishes)) {
-				const stored = draft.variation?.plan;
-				if (
-					draft.variation &&
-					stored?.version === change.old &&
-					stored.requestHash === change.request
-				)
-					draft.variation.plan = { ...stored, version: change.version };
-			}
+			refreshLookVersion(batch, change.version);
 		}
 	};
 }
@@ -712,8 +687,8 @@ export async function planItemVariants(
 		const frames = reference ? [bytesToBase64(await encodePngBytes(reference)), image] : [image];
 		const description =
 			(reference
-				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. ${REFERENCE_FIT} Frame 2 is the only target. ${cellsNote([cell], undefined, rig.sideFacingAngle)}`
-				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell], undefined, rig.sideFacingAngle)}All input frames show that same pose. `) +
+				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. ${REFERENCE_FIT} Frame 2 is the only target. ${cellsNote([cell], undefined, rig.sideFacingAngle, slot.class === 'held')}`
+				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell], undefined, rig.sideFacingAngle, slot.class === 'held')}All input frames show that same pose. `) +
 			`${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
 		request = itemRoute.edit(frames, description, seed, size);
 	}

@@ -71,7 +71,12 @@ function downloadOf(platform: string, entry: Record<string, unknown>, tag: strin
 		return value;
 }
 
-export async function desktopRelease(platforms: string[], signal?: AbortSignal) {
+/** This system's newest release; `null` when a release is published with nothing for this system, `undefined` when
+ *  none is published (or for a phone, which has no desktop system). */
+export async function desktopRelease(
+	platforms: string[],
+	signal?: AbortSignal
+): Promise<DesktopRelease | null | undefined> {
 	if (!platforms.length) return;
 	const timeout = AbortSignal.timeout(10_000);
 	const response = await fetch('https://pixeldoll.app/releases/desktop.json', {
@@ -85,7 +90,7 @@ export async function desktopRelease(platforms: string[], signal?: AbortSignal) 
 	const manifest: unknown = await response.json();
 	if (!isObject(manifest) || manifest.schema !== 1 || !isObject(manifest.platforms))
 		throw new Error('Invalid desktop release manifest');
-	let best: DesktopRelease | undefined;
+	let best: DesktopRelease | null = null;
 	for (const platform of platforms) {
 		if (!Object.hasOwn(manifest.platforms, platform)) continue;
 		const entry = manifest.platforms[platform];
@@ -98,12 +103,11 @@ export async function desktopRelease(platforms: string[], signal?: AbortSignal) 
 			(entry.tag.startsWith('desktop-') && entry.tag !== `desktop-v${entry.version}`)
 		)
 			throw new Error('Invalid desktop release entry');
-		if (!best || compareVersions(entry.version, best.version) > 0)
-			best = {
-				version: entry.version,
-				url: `${repository}/releases/tag/${entry.tag}`,
-				download: downloadOf(platform, entry, entry.tag)
-			};
+		const download = downloadOf(platform, entry, entry.tag),
+			newer = best ? compareVersions(entry.version, best.version) : 1;
+		// Of two builds at one version (Apple silicon and Intel), one this computer can install wins.
+		if (newer > 0 || (newer === 0 && download && !best?.download))
+			best = { version: entry.version, url: `${repository}/releases/tag/${entry.tag}`, download };
 	}
 	return best;
 }

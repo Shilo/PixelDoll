@@ -1,4 +1,4 @@
-# CI on every push and PR that changes what ships (check, unit tests, keyless browser tests, build + dist guard).
+# CI on main and each PR that changes what ships (check, unit tests, keyless browser tests, build + dist guard).
 # Pushes to main deploy app/dist to GitHub Pages. Manual runs deploy only from main with deploy=true.
 # Enable Pages once: Settings > Pages > Source = "GitHub Actions". No secrets or env: the PixelLab key never touches CI.
 name: CI and Pages
@@ -7,10 +7,10 @@ name: CI and Pages
 run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy && 'Deploy release notes' || '' }}
 
 # The site is built from app/ alone. Keep these paths equal to SHIPPED in app/version.ts so every deploy bumps the version.
-# GitHub checks only a push's first 300 changed files against them, so push large docs-only sweeps apart from app/ changes.
+# GitHub checks only a push's first 3,000 changed files against them, so push large docs-only sweeps apart from app/ changes.
 on:
   push:
-    branches: ["**"] # GitHub ignores `paths` for tag pushes, so tags would run everything
+    branches: [main] # PR updates already test the proposed merge. Avoid a second full run on the branch.
     paths: [app/**, services/**, .github/workflows/pages.yml]
   pull_request:
     paths: [app/**, services/**, .github/workflows/pages.yml]
@@ -67,23 +67,25 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v7
+      - &checkout-app
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0 # the build counts commits for the app version (app/version.ts); it needs commits and trees, not old files
           filter: blob:none
-      - uses: actions/setup-node@v7
+      - &setup-node
+        uses: actions/setup-node@v7
         with:
           node-version: "24.22.1"
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Install dependencies
+      - &install-app
+        name: Install dependencies
         env:
           PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
           PIXIFUL_RELEASE_VERSION: ${{ needs.pixiful.outputs.version }}
         run: npm run pixiful:install # installs PIXIFUL_COMMIT; the committed lock keeps following main
       - run: npm run check
-      - run: npm test
       - run: npm run build:pages
       - name: Verify root build, Desktop, and browser tools
         run: |
@@ -104,6 +106,20 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: app/dist
+
+  # Keep the full unit gate off the check/build critical path.
+  unit:
+    needs: pixiful
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - *checkout-app
+      - *setup-node
+      - *install-app
+      - run: npm test
 
   oldest-desktop:
     name: Pages with oldest Windows installer
@@ -150,44 +166,34 @@ jobs:
           BASELINE_VERSION: ${{ steps.baseline.outputs.version }}
         run: ./desktop/test/pages-compatibility-run.ps1
 
-  # Sixteen one-worker shards on separate 4-vCPU runners, in parallel with build (Playwright's CI advice: shard, don't overload).
+  # Budget 20 standard jobs. Reserve two for build and unit, plus three for Desktop on app PRs.
   # Benchmarked 2026-10-25: 16x1 = 147-151 s, 8x1 = 175-182 s, 8x2 = 128-200 s with a load flake (docs/testing/test-performance.md).
   # Shards are balanced by recorded test durations (scripts/e2e-shard.mjs), not by Playwright's equal-count --shard slices.
   e2e:
-    name: e2e ${{ matrix.shard }}/16
+    name: e2e ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: pixiful
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]') }}
     defaults:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0 # the build counts commits for the app version (app/version.ts); it needs commits and trees, not old files
-          filter: blob:none
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24.22.1"
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - name: Install dependencies
-        env:
-          PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
-          PIXIFUL_RELEASE_VERSION: ${{ needs.pixiful.outputs.version }}
-        run: npm run pixiful:install # installs PIXIFUL_COMMIT; the committed lock keeps following main
+      - *checkout-app
+      - *setup-node
+      - *install-app
       # Fails before any test runs unless every test has exactly one shard and Playwright selects exactly this one's tests.
       # The total comes from the matrix, so removing a shard entry reassigns its tests instead of dropping them.
       - name: e2e-shard
+        id: plan
         run: node scripts/e2e-shard.mjs ${{ matrix.shard }}/${{ strategy.job-total }} "$RUNNER_TEMP/e2e-shard.txt"
       # No --with-deps: the runner already has Chromium's libraries, and the apt mirror it used stalled shards for up to
       # 10 min. Fonts the app's stacks resolve to are identical either way (docs/testing/test-performance.md).
-      - run: npx playwright install chromium # native crash profiles use full Chromium; ordinary tests use the headless shell
+      # The native crash profile needs full Chromium. Default to both downloads if the plan output is missing.
+      - run: npx playwright install chromium ${{ steps.plan.outputs.shell_only == 'true' && '--only-shell' || '' }}
         timeout-minutes: 5 # usually under 15 s; a stalled download fails here instead of holding the job for 15 minutes
       - run: npm run e2e -- --test-list "$RUNNER_TEMP/e2e-shard.txt" # list + GitHub annotations for failures and flakes (playwright.config.ts)
         timeout-minutes: 10 # a step timeout fails the step (job timeouts cancel it), so traces still upload
@@ -203,9 +209,9 @@ jobs:
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy)) &&
-      needs.build.result == 'success' && needs.e2e.result == 'success' &&
+      needs.build.result == 'success' && needs.unit.result == 'success' && needs.e2e.result == 'success' &&
       (vars.PIXELDOLL_OLDEST_WINDOWS_RELEASE == '' || needs.oldest-desktop.result == 'success') }}
-    needs: [build, e2e, oldest-desktop]
+    needs: [build, unit, e2e, oldest-desktop]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

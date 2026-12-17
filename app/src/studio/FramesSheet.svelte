@@ -82,7 +82,7 @@
 	});
 	const changed = $derived(new Set(prepared?.plan.changed.map((c) => `${c.dir}/${c.cell}`) ?? []));
 	const edited = $derived(
-		m && item && !prepared ? editedFrames(m, item, frames.anim) : new Set<string>()
+		m && item && !prepared ? editedFrames(m, item, frames.anim, true) : new Set<string>()
 	);
 	const restorable = $derived(m && item ? editedCount(m, item) : 0);
 	const rows = $derived.by(() => {

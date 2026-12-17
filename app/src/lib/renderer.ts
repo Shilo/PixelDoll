@@ -6,6 +6,10 @@ export function isDesktop() {
 	);
 }
 
+/** The browser pane of Claude's desktop app, which names itself in the user agent. It refuses persistent storage and keeps
+ *  site data in memory, so the library is gone once Claude restarts (Claude 19.28495.1 on Windows, 2026-12-15). */
+export const isClaudeAppBrowser = (userAgent: string) => /\bClaude\/\d/.test(userAgent);
+
 /** Native abilities a shell may advertise in `rendererFeatures` (desktop/mcp/src/lib.rs RENDERER_FEATURES). Kept here,
  *  not in desktop/native.ts, so web chunks can ask without pulling in a desktop chunk. */
 export type DesktopFeature = 'native-save-as' | 'native-project-folder';

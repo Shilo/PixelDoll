@@ -14,6 +14,7 @@ export { SLOTS, slotOf, slotLadder } from './slots.ts';
 import { artFacing, type SideFacingAngle } from '../rig/sideFacing.ts';
 import { opaqueBox } from '../rig/normalize.ts';
 import { centroid, maskOf, simAligned } from '../image/similarity.ts';
+import { cdist, colors, detailColors, lostDetails } from '../image/details.ts';
 export { simAligned } from '../image/similarity.ts';
 // Item lab core (architecture §3.1–3.4, §4): slot ladder, call packing, prompts, per-cell extraction, gates G1–G8, fg/bg split,
 // manifest Item. Pure over Img; the UI (ui/M3.svelte) only runs calls through the queue and persists.
@@ -61,6 +62,7 @@ import type { StoredProject } from '../store/project.ts';
 import { backView, fromApi, hasAll } from '../rig/poses.ts';
 import {
 	actionOf,
+	wornActionOf,
 	moveWords,
 	RUN_WORDS,
 	WALK_WORDS,
@@ -97,7 +99,8 @@ import {
 } from '../pixellab/plans.ts';
 import { clipOf, summaryOf } from './qa-summary.ts';
 import { missingLowerGarment } from './garment-coverage.ts';
-import { footwearWarnings } from './footwear-review.ts';
+import { footwearWarnings, shinNearRest } from './footwear-review.ts';
+import { beyondExtent, limbsMatch, partExtent, PAST, type PartExtent } from './part-extent.ts';
 import { expectsWaistBand, waistBandEvidence } from './design-consistency.ts';
 import { torsoConsistency } from './torso-consistency.ts';
 import { importedPoseIssues } from '../rig/pose-review.ts';
@@ -134,7 +137,7 @@ export const ITEM_GRID_REGISTRATION_NOTICE =
  * - `skel` (default on v1.3 rigs): ONE edit-animation-v2 call dresses the chroma REST VIEWS (S/E/N), then each clip ×
  *   direction poses its dressed keyframe via raw animate-with-skeleton-v3 with EXACTLY the stored keypoint sequence the base
  *   clip was rendered from (rig.animations[].sources[dir].keypoints, first frame keypoints = rig.rest[dir].keypoints): same
- *   request shape as the base, so the layers align (S3). No estimated fallback: rigs without stored sources use `anchor`.
+ *   keypoints as the base, so the layers align (S3; worn items name only the gait, see wornActionOf). No estimated fallback: rigs without stored sources use `anchor`.
  * - `anchor` (S2): edit-animation-v2 on ≤16 packed chroma cells per call, later calls carry one dressed anchor cell.
  */
 export type Method = 'skel' | 'anchor';
@@ -204,7 +207,9 @@ export const itemRoute = {
 			// B7 live: "slash" drew a blade into a helmet layer although the action said "no weapon" -> say it in the looks too
 			description: `solid ${KEY_NAME[o.key]} mannequin (chroma key color) ${held ? `holding ${item} in the ${handOf(o.slot)} hand; ${ONE_HELD}` : `wearing ${item}, empty hands, no weapon`}`,
 			// M3: a "slash" pose made the model draw a sword into a helmet layer -> unarmed unless the item is the held object
-			action: actionOf(o.anim) + (held ? '' : ', empty hands, no weapon, no effects'),
+			action: held
+				? actionOf(o.anim)
+				: `${wornActionOf(o.anim)}, empty hands, no weapon, no effects`,
 			dir: o.dir,
 			first: o.keyframePngB64,
 			rest: k(o.rest),
@@ -460,7 +465,7 @@ export function gridPrompt(o: {
 		: `Draw the identical ${item} on every animation frame, following each frame's pose${behaviorOf(o.slot) === 'back' ? '; it never wraps around or follows the arms' : ''}; empty hands, no weapon, no effects. `;
 	return (
 		`This image is a sprite sheet: a ${cols}x${rows} grid of ${o.cell.w}x${o.cell.h} px frames of the same pixel art character, a solid ${color} mannequin. ` +
-		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${actionOf(p.anim)} animation`).join(', ')} ${facing(o.dir, o.sideFacingAngle)}. ` +
+		`The first ${o.n} frames (left to right, top to bottom) are ${(o.parts && o.parts.length > 1 ? o.parts : [{ anim: o.anim, n: o.n }]).map((p, i) => `${i ? 'then ' : ''}a ${p.n}-frame ${(held ? actionOf : wornActionOf)(p.anim)} animation`).join(', ')} ${facing(o.dir, o.sideFacingAngle)}. ` +
 		`The next ${o.refs.length} frames show the reference design (${o.refs.map((d) => facing(d, o.sideFacingAngle)).join(', ')}): ${item}. ` +
 		`The ${color} color is intentional (a chroma key) and must stay exactly the same ${color}. ` +
 		`Every target keeps ${facing(o.dir, o.sideFacingAngle)} throughout the animation. Match that reference's front or back features; never turn around or swap front and back details between frames. ` +
@@ -1343,7 +1348,7 @@ export function itemSheetPrompt(o: {
 }): string {
 	const item = creativePrompt(o.item, slotOf(o.slot)),
 		color = KEY_NAME[o.key],
-		action = actionOf(o.anim);
+		action = wornActionOf(o.anim);
 	return (
 		`This image is a sprite sheet: a ${o.frames + 1}x${o.dirs.length} grid of ${o.cell.w}x${o.cell.h} px frames of the same pixel art character, a solid ${color} mannequin. ` +
 		o.dirs
@@ -1540,21 +1545,31 @@ export const facing = (direction: string, sideFacingAngle?: SideFacingAngle) => 
 	const d = horizontal ? artFacing({ sideFacingAngle }, direction) : direction;
 	return `facing ${d}${d === 'south' ? ' (front view)' : d === 'north' ? ' (back view)' : d.includes('-') ? ` (${d.startsWith('south') ? 'front' : 'back'} three-quarter view)` : ' (side view)'}`;
 };
+/** A worn item's cell names keep one-word gait moves ("walk", the wording the paid A/B tests chose); any other move is
+ *  named by wornActionOf, so "run-slash" never asks for a blade. */
+const wornCellMove = (anim: string) => {
+	const words = moveWords(anim);
+	return words.length === 1 && [...WALK_WORDS, ...RUN_WORDS, 'idle'].includes(words[0])
+		? anim
+		: wornActionOf(anim);
+};
 /** "Cells in order: 8 cells walk facing south (front view), …" */
 export function cellsNote(
 	cells: string[],
 	anchor?: string,
-	sideFacingAngle?: SideFacingAngle
+	sideFacingAngle?: SideFacingAngle,
+	held = false
 ): string {
+	const move = held ? (anim: string) => anim : wornCellMove;
 	const groups: [string, number][] = [];
 	for (const k of cells) {
 		const [a, d] = k.split('/'),
-			g = `${a} ${facing(d, sideFacingAngle)}`;
+			g = `${move(a)} ${facing(d, sideFacingAngle)}`;
 		if (groups.at(-1)?.[0] === g) groups.at(-1)![1]++;
 		else groups.push([g, 1]);
 	}
 	const ref = anchor
-		? `frame 1 = reference (${anchor.split('/')[0]} ${facing(anchor.split('/')[1], sideFacingAngle)}), then `
+		? `frame 1 = reference (${move(anchor.split('/')[0])} ${facing(anchor.split('/')[1], sideFacingAngle)}), then `
 		: '';
 	return `Cells in order: ${ref}${groups.map(([g, n]) => `${n} cells ${g}`).join(', ')}. `;
 }
@@ -1565,18 +1580,19 @@ export function itemPrompt(
 	cells: string[],
 	anchor?: string,
 	concept = false,
-	sideFacingAngle?: SideFacingAngle
+	sideFacingAngle?: SideFacingAngle,
+	held = false
 ): string {
 	if (concept)
-		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle)}`;
+		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle, held)}`;
 	if (route !== 'none')
-		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle), !!anchor);
+		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle, held), !!anchor);
 	return (
 		`Add only ${item} to this pixel art character, drawn in its own colors, identical design in all frames. ` +
 		(anchor
 			? `Frame 1 already wears ${item}: copy exactly that design, colors and size onto the other frames. `
 			: '') +
-		`${cellsNote(cells, anchor, sideFacingAngle)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
+		`${cellsNote(cells, anchor, sideFacingAngle, held)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
 	);
 }
 
@@ -1648,6 +1664,7 @@ export interface CellOut {
 	clipY?: number; // posed clip: item px at rows >= clipY are joined to the item above the band; postProcess keeps them only where the dressed keyframe has them
 	posed: boolean;
 	repaired?: boolean; // held: dressed keyframe pasted (S5 frame-0 repair)
+	beyond?: { removed: number; left: number; share: number; flicker: boolean }; // parts past the standing design (trimBeyondDesign): px removed, px left as drawn, larger share of the frame
 	cut?: Uint8Array; // base px this item hides (round 3 baseCut): PixelLab erased them under the item (ear tips under a hood)
 }
 
@@ -2317,6 +2334,145 @@ export function postProcess(
 	return { removed: removed + cells.reduce((n, c) => n + clipToStencil(c), 0), repaired };
 }
 
+/** Parts past the standing design: a clip is trimmed when one of its frames has a mostly-past part of at least minPx px per
+ *  64 × 64 px of cell area (posed hems and cuffs stray 0-4 px past their design on 24 good posed items of one user's library,
+ *  2026-12-16; both parts and drift grow with the area), then each of its frames loses its parts of half that size, so a boot
+ *  partly hidden in one frame does not flicker back. A frame with more than maxShare of its px past the design is kept as
+ *  drawn: the design no longer describes it. Removing more than reviewShare of a frame (a jacket loses full pants drawn under
+ *  it, about half its px) or keeping one is a review note. */
+export const EXTRA = { minPx: 8, maxShare: 0.75, reviewShare: 0.2 };
+/** Slots that hug the body along its parts. Belts, pauldrons, capes and custom accessories swing away from the skeleton. */
+const TRIMMED = new Set([
+	'underwear',
+	'feet',
+	'legs',
+	'torso_inner',
+	'torso_outer',
+	'arms',
+	'arm_acc'
+]);
+export const trimsBeyondDesign = (slot: Slot) =>
+	slot.class === 'worn' && slot.bgZ == null && TRIMMED.has(behaviorOf(slot));
+/**
+ * Skeleton-posed body-hugging items: removes whole parts that sit on a body part the dressed keyframe leaves bare, or past
+ * the end of the span it covers (beyondExtent PAST), which Reuse the design draws onto the bare mannequin: boots under a pants
+ * hem, pants below a jacket, a pistol past a sleeve (Dead Zone report 2026-12-16: QA accepted all three, the user cut them
+ * with a script). Parts only wider than the design (a coat flaring in a stride) stay. `designs` are the padded joints each
+ * direction's keyframe was drawn on; a frame whose limbs were not measured or do not match them keeps its parts (G18 when they
+ * are large or its clip lost them elsewhere). Frames kept from earlier runs on a partial redo (`retained` clips) are not
+ * judged again, so a clip that loses parts in its new frames is noted for review. Returns px removed.
+ */
+export function trimBeyondDesign(
+	rig: Rig,
+	slot: Slot,
+	cells: CellOut[],
+	keys: Partial<Record<DirectionName, Img>>,
+	designs: Partial<Record<DirectionName, Skeleton>>,
+	pad = 0,
+	retained = new Set<string>()
+) {
+	if (!trimsBeyondDesign(slot)) return 0;
+	const h = rig.cell.h,
+		tol = Math.max(1.5, h / 48),
+		// Area: a part and a hem's drift both grow with the cell's area.
+		min = EXTRA.minPx * Math.max(1, (h / 64) ** 2),
+		clips = new Map<string, CellOut[]>();
+	for (const c of cells)
+		if (c.posed && c.area) {
+			const k = c.key.split('/').slice(0, 2).join('/');
+			clips.set(k, [...(clips.get(k) ?? []), c]);
+		}
+	let removed = 0;
+	for (const [clip, list] of clips) {
+		const [anim, dir] = clip.split('/') as [string, DirectionName],
+			design = keys[dir],
+			joints = designs[dir],
+			extent = design && joints && partExtent(design, joints, Math.max(2, h / 24));
+		if (!extent || !Object.keys(extent).length) continue;
+		const frames = list.map((c) => {
+			const k = observedKeypoints(rig, anim, dir, +c.key.split('/')[2]),
+				pose =
+					k &&
+					(Object.fromEntries(
+						Object.entries(fromApi(k, rig.cell)).map(([l, p]) => [
+							l,
+							{ ...p, x: p.x + pad, y: p.y + pad }
+						])
+					) as Skeleton);
+			if (!pose) return { all: [], past: [], mixed: [], cuttable: false };
+			// Read only at past px, which beyondExtent always fills.
+			const nearest = new Uint8Array(c.mask.length),
+				kind = beyondExtent(c.layer, pose, extent, tol, c.base, nearest),
+				w = c.layer.w;
+			const all = components(
+				kind.map((v) => (v ? 1 : 0)),
+				w,
+				kind.length / w
+			).map((px) => {
+				const past = px.filter((p) => kind[p] === PAST);
+				// The body parts its past px sit on: boots on the shins, pants on the thighs and shins, a pistol past a forearm.
+				return { px, past: past.length, parts: new Set(past.map((p) => nearest[p])) };
+			});
+			// Mostly past (a strict majority): a coat flare that brushes a bare thigh with a few px stays whole.
+			const past = all.filter((p) => p.past * 2 > p.px.length && p.px.length * 2 >= min);
+			return {
+				all,
+				past,
+				// Partly past and left whole: a boot whose toe runs off the body.
+				mixed: all.filter((p) => p.past * 2 <= p.px.length && p.past >= min),
+				// Joints measured on the drawn frame (requested ones can sit a few px off the art) that match the design's, and a frame
+				// the design still describes.
+				cuttable:
+					hasAll(
+						rig.animations.find((a) => a.id === anim)?.sources?.[dir]?.measured?.[
+							+c.key.split('/')[2]
+						]
+					) &&
+					limbsMatch(joints, pose) &&
+					past.reduce((s, p) => s + p.px.length, 0) <= EXTRA.maxShare * c.area
+			};
+		});
+		// Body parts a trusted frame shows a whole extra part on: the other frames lose smaller parts there only.
+		const parts = new Set(
+			frames.flatMap((f) =>
+				f.cuttable ? f.past.filter((p) => p.px.length >= min).flatMap((p) => [...p.parts]) : []
+			)
+		);
+		for (const [i, c] of list.entries()) {
+			const f = frames[i],
+				cut = f.cuttable ? f.past.filter((p) => [...p.parts].every((q) => parts.has(q))) : [],
+				// Parts its clip loses elsewhere but this frame keeps (untrusted joints, or kept whole as a boot half off the body,
+				// where a quarter past is enough) would flash in against its cut frames.
+				flashing = f.all.filter(
+					(p) =>
+						!cut.includes(p) &&
+						p.past * 4 >= p.px.length &&
+						p.px.length * 2 >= min &&
+						[...p.parts].every((q) => parts.has(q))
+				),
+				left = [
+					...new Set([
+						...f.mixed,
+						...f.past.filter((p) => !cut.includes(p) && p.px.length >= min),
+						...flashing
+					])
+				].reduce((s, p) => s + p.px.length, 0),
+				n = cut.reduce((s, p) => s + p.px.length, 0),
+				area = c.area,
+				flicker = (!!n && retained.has(clip)) || flashing.length > 0;
+			if (!n && !left && !flicker) continue;
+			if (n) {
+				const keep = new Uint8Array(c.mask.length).fill(1);
+				for (const p of cut) for (const q of p.px) keep[q] = 0;
+				// No off-body cleanup after the cut: a wider tail joined through a cut boot is the design's own and stays.
+				removed += setMask(c, keep);
+			}
+			c.beyond = { removed: n, left, share: Math.max(n, left) / area, flicker };
+		}
+	}
+	return removed;
+}
+
 /**
  * Body-hugging worn items (torso, legs, feet, arms; not capes or hair, which swing away from the body): a detached component
  * with fewer than half its px on the body silhouette is a motion smear the pose drew (T3 live: chest armor slash E gray swoosh
@@ -2470,6 +2626,92 @@ export function registerTryOnFrame(base: Img, output: Img, key: Key): Img {
 	return translate(output, -dx, -dy);
 }
 
+/** Clears near-white px on a worn layer's outline that lie just outside the body (touching it) and have no light neighbor.
+ *  PixelLab leaves such lone highlights on the chroma mannequin's edge (2026-12-16: 39 of 41 lone white px on 32 worn items in
+ *  one library touched the body, at pants hems, waists and chins; reported as stray white px at hems; the other 2 were jacket
+ *  studs). A white garment keeps its edge (light neighbors), and details away from the body (cape trim, crown tips) stay.
+ *  Held items are not cleaned: their lone white px lie over the body, where a blade or shield glint looks the same. */
+export function dropLoneWhite(layer: Img, mask: Uint8Array, body: Img): number {
+	const { w, h, data } = layer,
+		light = (p: number, min: number) =>
+			data[p * 4 + 3] > 0 && Math.min(data[p * 4], data[p * 4 + 1], data[p * 4 + 2]) >= min;
+	const lone: number[] = [];
+	for (let y = 0; y < h; y++)
+		for (let x = 0; x < w; x++) {
+			const p = y * w + x,
+				c = data.subarray(p * 4, p * 4 + 3);
+			if (!data[p * 4 + 3] || body.data[p * 4 + 3] || !light(p, 230)) continue;
+			if (Math.max(...c) - Math.min(...c) > 25) continue;
+			let edge = false,
+				lit = false,
+				touches = false;
+			for (let dy = -1; dy <= 1; dy++)
+				for (let dx = -1; dx <= 1; dx++) {
+					if (!dx && !dy) continue;
+					const nx = x + dx,
+						ny = y + dy,
+						inside = nx >= 0 && ny >= 0 && nx < w && ny < h,
+						q = ny * w + nx;
+					if (!inside || !data[q * 4 + 3]) edge ||= !dx || !dy;
+					else lit ||= light(q, 200);
+					touches ||= inside && (!dx || !dy) && body.data[q * 4 + 3] > 0;
+				}
+			if (edge && !lit && touches) lone.push(p);
+		}
+	for (const p of lone) {
+		mask[p] = 0;
+		data.fill(0, p * 4, p * 4 + 4);
+	}
+	return lone.length;
+}
+
+/** Clears the pure white px PixelLab paints on the chroma mannequin's outline in a grid of Try on looks, which `dropLoneWhite`
+ *  cannot tell from a held item's glint inside one cell. Across one grid they sit at the same cell-local spots: on 2026-12-16 a
+ *  16-look Inpaint V3 grid had all 104 of its light px pure #FFFFFF, at spots repeated in up to 16 cells (shoulder, hip, feet).
+ *  A px goes only when its spot is white in at least a quarter of the cells (3 or more), it touches the background or the key,
+ *  and no light px beside it is at a spot of its own: four looks of one design kept their shared glint, which only touched the
+ *  item's own colors, and a white item keeps its edge. Returns the px cleared. */
+export function dropRepeatedWhite(cells: Img[], key: Key): number {
+	if (!cells.length) return 0;
+	const { w, h } = cells[0],
+		min = Math.max(3, Math.ceil(cells.length / 4)),
+		white = (c: Img, p: number) =>
+			c.data[p * 4 + 3] > 0 && c.data[p * 4] + c.data[p * 4 + 1] + c.data[p * 4 + 2] === 765,
+		count = new Uint16Array(w * h);
+	for (const c of cells) for (let p = 0; p < w * h; p++) if (white(c, p)) count[p]++;
+	let removed = 0;
+	for (const c of cells) {
+		const clear: number[] = [];
+		for (let y = 0; y < h; y++)
+			for (let x = 0; x < w; x++) {
+				const p = y * w + x;
+				if (count[p] < min || !white(c, p)) continue;
+				let edge = false,
+					kept = false;
+				for (let dy = -1; dy <= 1; dy++)
+					for (let dx = -1; dx <= 1; dx++) {
+						if (!dx && !dy) continue;
+						const nx = x + dx,
+							ny = y + dy,
+							q = ny * w + nx,
+							d = c.data;
+						if (nx < 0 || ny < 0 || nx >= w || ny >= h || !d[q * 4 + 3]) {
+							edge ||= !dx || !dy;
+							continue;
+						}
+						if ((!dx || !dy) && keyScore(key, d[q * 4], d[q * 4 + 1], d[q * 4 + 2]) >= KT)
+							edge = true;
+						else if (count[q] < min && Math.min(d[q * 4], d[q * 4 + 1], d[q * 4 + 2]) >= 200)
+							kept = true;
+					}
+				if (edge && !kept) clear.push(p);
+			}
+		for (const p of clear) c.data.fill(0, p * 4, p * 4 + 4);
+		removed += clear.length;
+	}
+	return removed;
+}
+
 export function extractCell(o: {
 	key: string;
 	call: number;
@@ -2496,6 +2738,7 @@ export function extractCell(o: {
 	const shifted = (out === o.out ? rawShift : bestShift(base, out, route)).some(Boolean);
 	let r: { layer: Img; mask: Uint8Array; stray?: number } =
 		route === 'none' ? diffLayer(base, out, band, o.useCc) : chromaLayer(out, route, base);
+	if (route !== 'none' && !o.held) r.stray = (r.stray ?? 0) + dropLoneWhite(r.layer, r.mask, base);
 	let clipY: number | undefined;
 	if (o.posed && o.clip) {
 		// head items live above the neck: detached px below the band are smears/props the pose invented (B7 live)
@@ -2543,7 +2786,21 @@ export function extractCell(o: {
 	const fx = detachedOf(base),
 		skip = qm.map((v, p) => v | (cut?.[p] ?? 0) | fx[p]);
 	const tol = o.posed ? posedTol(w, h, o.pad) : 0,
-		kk = route === 'none' ? null : keyKept(base, out, route, skip, undefined, tol);
+		// A posed stand-in is its own render of the pose, 1-3 px off the stored body in places, and the frame shows the stored
+		// body: a thin lost strip counts next to the item (a sliver of leg behind pants) but not elsewhere. Live 2026-12-16: a
+		// 2 px strip along the back of the torso failed G2 on pants that cover none of it. Holes count anywhere (keyKept).
+		kk =
+			route === 'none'
+				? null
+				: keyKept(
+						base,
+						out,
+						route,
+						skip,
+						undefined,
+						tol,
+						o.posed ? dilate(qm, w, tol + 1) : undefined
+					);
 	const cell: CellOut = {
 		key: o.key,
 		call: o.call,
@@ -2828,18 +3085,6 @@ export interface QaResult {
 	splitExact: boolean;
 }
 
-const colors = (im: Img) => {
-	const s = new Set<number>();
-	for (let i = 0; i < im.data.length; i += 4)
-		if (im.data[i + 3]) s.add((im.data[i] << 16) | (im.data[i + 1] << 8) | im.data[i + 2]);
-	return [...s];
-};
-const cdist = (a: number, b: number) =>
-	Math.max(
-		Math.abs((a >> 16) - (b >> 16)),
-		Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)),
-		Math.abs((a & 255) - (b & 255))
-	);
 /** Pixel-weighted mean distance (max-channel RGB) from each layer px to the nearest color of `ref` (design lock; 0 = same
  * palette). S2 averaged over the color SET, where one 2-px highlight outlier reads as drift (51 on a visibly identical vest). */
 export function paletteDistance(ref: number[], cells: Img[]): number {
@@ -3834,79 +4079,6 @@ function headOcclusion(c: CellOut, rig: Rig): { mask: Uint8Array; shift: [number
 // (round 5: steady earrings from behind scored 0.47–0.58); a frame that grew past 1.5× its keyframe is still judged
 export const H4 = { own: 0.75, oppMargin: 0.1, soft: 0.5, cover: 0.5, minPx: 12 };
 /**
- * G15: a color of the dressed design that is gone from a posed frame (a lost or recolored emblem or buckle in its own color).
- * A presence test per color, not a placement match: a detail that shares any shade with other parts, a recolor into a nearby
- * shade, a motif under `minPx` and 1 px line art cannot be seen. Colors the body also has are skipped (skin the provider drew
- * inside the item can rightly vanish: bench b-tunic). Actions are judged only for the authored slash on items drawn over the
- * body: the only attack the bench covers (0 of 72 helmet, tunic and boot frames flagged; worst nearest color 14). Capes and
- * hair swing to their darker side (bench a-cape slash/north/3; hair by analogy), and casts, deaths and described moves can
- * turn the front away. Review note only. On the frozen bench it flags 0 of 400 judged frames; no real frame above 128 px
- * was available (an upscale reproduces the 1x verdict by construction) (2026-11-07).
- */
-const DETAIL = { minPx: 4, tol: 32, bodyTol: 13 };
-/** Patch size that counts as a detail: `DETAIL.minPx` at a 64 px cell, scaled with the cell area. */
-export const detailMinPx = (im: Img) =>
-	Math.max(DETAIL.minPx, Math.round((DETAIL.minPx * (im.w * im.h)) / (64 * 64)));
-/** Colors of the layer's same-color 4-connected patches of at least `minPx` px, with the largest patch size. */
-export function detailColors(im: Img, minPx = detailMinPx(im)): Map<number, number> {
-	const rgb = (p: number) =>
-		(im.data[p * 4] << 16) | (im.data[p * 4 + 1] << 8) | im.data[p * 4 + 2];
-	const seen = new Uint8Array(im.w * im.h),
-		out = new Map<number, number>();
-	for (let p = 0; p < seen.length; p++) {
-		if (seen[p] || !im.data[p * 4 + 3]) continue;
-		const c = rgb(p),
-			stack = [p];
-		let n = 0;
-		seen[p] = 1;
-		while (stack.length) {
-			const q = stack.pop()!,
-				x = q % im.w,
-				y = (q / im.w) | 0;
-			n++;
-			for (const [X, Y] of [
-				[x - 1, y],
-				[x + 1, y],
-				[x, y - 1],
-				[x, y + 1]
-			]) {
-				const r = Y * im.w + X;
-				if (
-					X >= 0 &&
-					Y >= 0 &&
-					X < im.w &&
-					Y < im.h &&
-					!seen[r] &&
-					im.data[r * 4 + 3] &&
-					rgb(r) === c
-				) {
-					seen[r] = 1;
-					stack.push(r);
-				}
-			}
-		}
-		if (n >= minPx) out.set(c, Math.max(out.get(c) ?? 0, n));
-	}
-	return out;
-}
-/** Design detail colors (from detailColors) with no color within `tol` in the frame layer, skipping colors within `bodyTol`
- * of the frame's body. */
-export function lostDetails(
-	design: Map<number, number>,
-	layer: Img,
-	body?: Img,
-	tol = DETAIL.tol,
-	bodyTol = DETAIL.bodyTol
-): { color: number; px: number }[] {
-	const frame = colors(layer),
-		skin = body ? colors(body) : [];
-	return [...design]
-		.filter(
-			([c]) => !frame.some((f) => cdist(c, f) <= tol) && !skin.some((b) => cdist(c, b) <= bodyTol)
-		)
-		.map(([color, px]) => ({ color, px }));
-}
-/**
  * H4: a posed layer must look like its own direction's dressed keyframe layer. Band items (helmet, face): own < 0.75 fails in every
  * view (S5: a visor on a back view; B7 live: a blade drawn into a helmet's slash frames). Soft items (worn torso/back, hair) only
  * warn, and only where the item covers ≥ 50 % of the body in some frame of the clip and own < 0.5 (B14 on the Ranger's stored
@@ -3927,6 +4099,7 @@ export function dirGate(
 	missingLowerFrames: number;
 	footwearReviewFrames: number;
 	waistReviewFrames: number;
+	extraPartsReviewFrames: number;
 	facingReviewFrames: number;
 	detailReviewFrames: number;
 } {
@@ -3936,7 +4109,8 @@ export function dirGate(
 		footwearReview = new Set<string>(),
 		waistReview = new Set<string>(),
 		facingReview = new Set<string>(),
-		detailReview = new Set<string>();
+		detailReview = new Set<string>(),
+		extraReview = new Set<string>();
 	let maxPaletteDist = 0;
 	const result = () => ({
 		fails,
@@ -3946,7 +4120,8 @@ export function dirGate(
 		footwearReviewFrames: footwearReview.size,
 		waistReviewFrames: waistReview.size,
 		facingReviewFrames: facingReview.size,
-		detailReviewFrames: detailReview.size
+		detailReviewFrames: detailReview.size,
+		extraPartsReviewFrames: extraReview.size
 	});
 	// A cape can swing above the knees or behind the body. This check is for body-covering garments.
 	const actions = new Map<string, boolean>(),
@@ -3959,10 +4134,19 @@ export function dirGate(
 		for (const c of cells) {
 			const [anim, dir, frame] = c.key.split('/') as [string, DirectionName, string],
 				design = keys[dir];
-			if (!c.posed || !design || action(anim, dir)) continue;
+			if (!c.posed || !design) continue;
+			// Small parts kept on untrusted joints or left whole are not worth a review of their own, unless the clip lost them elsewhere.
+			if (c.beyond && (c.beyond.share > EXTRA.reviewShare || c.beyond.flicker)) {
+				extraReview.add(c.key);
+				warnings.push(
+					`G18 ${c.key}: parts past the standing design, ${c.beyond.removed} px removed and ${c.beyond.left} px left; inspect the item`
+				);
+			}
 			const rest = rig.rest?.[dir]?.keypoints,
-				observed = observedKeypoints(rig, anim, dir, +frame);
+				observed = observedKeypoints(rig, anim, dir, +frame),
+				acting = action(anim, dir);
 			if (
+				!acting &&
 				missingLowerGarment(
 					design,
 					c.layer,
@@ -3985,12 +4169,19 @@ export function dirGate(
 					c.layer,
 					fromApi(rest, rig.cell),
 					fromApi(observed, rig.cell)
+				).filter(
+					(side) =>
+						!acting || shinNearRest(fromApi(rest, rig.cell), fromApi(observed, rig.cell), side)
 				)) {
 					footwearReview.add(c.key);
 					warnings.push(
 						`G12 ${c.key}: clothing coverage near the ${side} foot differs from the standing design; inspect the footwear`
 					);
 				}
+			// Feet follow their observed ankles in every move (Dead Zone report: one shoe dropped in pistol, bow and hit moves); in
+			// an action only while the shin keeps its standing angle, since the sample below the ankle misses a kicked or lying foot.
+			// The other checks below compare body shapes that actions legitimately change.
+			if (acting) continue;
 			if (
 				expectsWaistBand(prompt) &&
 				referenceBody &&

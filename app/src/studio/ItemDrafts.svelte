@@ -289,7 +289,7 @@
 	const model = $derived(multipleLooks || savedModelUnavailable ? 'automatic' : preferredModel);
 	const flashReason = $derived(
 		multipleLooks
-			? t('modelPicker.itemStanding.proLimit')
+			? t('modelPicker.itemStanding.oneLookOnly')
 			: !flashQuote
 				? t(
 						itemVariationFlashReason(slot, !!form.reference) ??
@@ -1173,7 +1173,7 @@
 						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
 						unavailable={{
 							'pro-flash': flashReason,
-							pro: multipleLooks ? t('modelPicker.itemStanding.proLimit') : undefined
+							pro: multipleLooks ? t('modelPicker.itemStanding.oneLookOnly') : undefined
 						}}
 						disabled={form.creating}
 						onpick={(next) => (form.model = next)}

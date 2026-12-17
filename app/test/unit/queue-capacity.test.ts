@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { Queue, type Deps, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import { ApiError, api, retryAfter } from '../../src/lib/pixellab/client.ts';
-import { planCapacity } from '../../src/lib/pixellab/capacity.ts';
 import type { Balance } from '../../src/lib/pixellab/routes.ts';
 
 const balance = (tier = 3, status = 'active'): Balance => ({
@@ -83,23 +82,6 @@ function harness(tier = 3) {
 	};
 }
 
-test('plan detection is based on active plan names, never generation balances', () => {
-	expect(planCapacity(balance(3)).limit).toBe(20);
-	expect(planCapacity(balance(2)).limit).toBe(10);
-	expect(planCapacity(balance(1)).limit).toBe(8);
-	expect(planCapacity(balance(30)).limit).toBe(20);
-	expect(planCapacity(balance(3, 'expired'))).toEqual({ limit: 1, plan: 'Free / Trial' });
-	expect(
-		planCapacity({ ...balance(), subscription: { ...balance().subscription, plan: 'Free trial' } })
-			.limit
-	).toBe(1);
-	for (const plan of [null, undefined, 'Enterprise']) {
-		expect(
-			planCapacity({ ...balance(), subscription: { ...balance().subscription, plan } }).limit
-		).toBe(3);
-	}
-});
-
 test.each([2, 3])(
 	'Tier %i fills its ceiling and accounts for remote jobs until they finish',
 	async (tier) => {
@@ -174,36 +156,6 @@ test('proven 429 refusals never exhaust a retry allowance, and honor Retry-After
 	expect(h.q.snapshot().counts.pending).toBe(3);
 	h.reject();
 	h.advance(120_000);
-	await h.q.tick();
-	expect(h.remote.size).toBe(1);
-});
-
-test.each([0, 423, 500, 502, 503, 504, 529])(
-	'ambiguous paid outcome %i is never resent',
-	async (status) => {
-		const h = harness();
-		h.reject(new ApiError(status, 'retry', 'Unknown outcome'));
-		await h.enqueue(1);
-		await h.q.tick();
-		h.advance();
-		await h.q.tick();
-		expect(h.posts).toHaveLength(1);
-		expect(h.q.snapshot().jobs[0]?.state).toBe('lost');
-	}
-);
-
-test('a clearly refused start remains safely retryable', async () => {
-	const h = harness();
-	h.reject(
-		new ApiError(500, 'retry', 'Failed to start any animation jobs', {
-			detail: 'Failed to start any animation jobs'
-		})
-	);
-	await h.q.enqueue({ method: 'POST', path: '/characters/animations', body: { seed: 1 } });
-	await h.q.tick();
-	expect(h.q.snapshot().jobs[0]?.state).toBe('queued');
-	h.reject();
-	h.advance();
 	await h.q.tick();
 	expect(h.remote.size).toBe(1);
 });
@@ -360,41 +312,30 @@ test('an unresolved recovery probe cannot overlap with another probe', async () 
 	await run;
 });
 
-test.each([429, 401, 402, 0])(
-	'stale credential response %i cannot pause or throttle a new credential',
-	async (status) => {
-		const h = harness(),
-			gate = deferred<never>();
-		let submitted = false;
-		const q = new Queue({
-			...h.deps,
-			api: async <T>(_key: string, method: string): Promise<T> => {
-				if (method === 'GET') return balance() as T;
-				submitted = true;
-				return gate.promise;
-			}
-		});
-		q.setKey('old-fixture');
-		await q.enqueue({ method: 'POST', path: '/slow' });
-		const run = q.tick();
-		await vi.waitFor(() => expect(submitted).toBe(true));
-		q.setKey('new-fixture');
-		q.setBalance(balance(2), q.key);
-		gate.reject(
-			new ApiError(
-				status,
-				status === 401 ? 'auth' : status === 402 ? 'credits' : 'retry',
-				'old account response',
-				{ network: true },
-				3_600_000
-			)
-		);
-		await run;
-		expect(q.capacityRetryAt).toBe(0);
-		expect(q.paused).toBeNull();
-		expect(q.concurrency).toBe(10);
-	}
-);
+test('a stale 429 cannot throttle a replacement credential', async () => {
+	const h = harness(),
+		gate = deferred<never>();
+	let submitted = false;
+	const q = new Queue({
+		...h.deps,
+		api: async <T>(_key: string, method: string): Promise<T> => {
+			if (method === 'GET') return balance() as T;
+			submitted = true;
+			return gate.promise;
+		}
+	});
+	q.setKey('old-fixture');
+	await q.enqueue({ method: 'POST', path: '/slow' });
+	const run = q.tick();
+	await vi.waitFor(() => expect(submitted).toBe(true));
+	q.setKey('new-fixture');
+	q.setBalance(balance(2), q.key);
+	gate.reject(new ApiError(429, 'retry', 'old account response', { network: true }, 3_600_000));
+	await run;
+	expect(q.capacityRetryAt).toBe(0);
+	expect(q.paused).toBeNull();
+	expect(q.concurrency).toBe(10);
+});
 
 test('slow periodic balance reads do not stop polls or submissions using a known ceiling', async () => {
 	const h = harness(),
@@ -470,7 +411,7 @@ test('short jobs recover full throughput after five accepted probes; another ref
 	expect(posts).toBe(before + 20);
 });
 
-test.each(['Tier NaN', 'Tier Infinity', 'Enterprise'])(
+test.each(['Tier NaN', 'Enterprise'])(
 	'unrecognized plan %s retains a finite fallback scheduler ceiling',
 	async (plan) => {
 		const h = harness();

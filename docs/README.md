@@ -75,6 +75,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 ## Current review handoffs and research
 
 - [Player-selected colors in games](research/dynamic-colors/README.md) benchmarks ways for exported games to recolor hair, skin and gear while running and proposes a color API; research only, not implemented.
+- [PixelDoll in AI apps' built-in browsers](handoff/embedded-browser-storage-test.md): prompt for a Claude Desktop, Codex Desktop or T3 Code session to test storage safety, Cloud Sync across a restart, install and AI apps wording, updates and the item editing and Keep fixes in its browser pane.
 - [Holstering held items on the back](research/2026-12-07-weapon-holstering/README.md) researches how games stow weapons, tests generated back art and plans Stow; implemented (MVP), see its implementation log.
 - [Held Try on wording](research/2026-12-04-held-try-on-wording/README.md) tests held-specific fit and design wording for Main hand and Off hand looks against the current prompt and keeps the current prompt.
 - [Cost estimate receipts](research/2026-12-04-cost-estimate-receipts.md) prices every endpoint the Cost estimate uses against live charges and records the pricing rules and remaining gaps.

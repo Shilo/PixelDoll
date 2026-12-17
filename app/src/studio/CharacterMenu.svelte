@@ -6,7 +6,14 @@
 	import { t } from 'whisper-i18n/svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { doc, openAppearance, openRename, store, ui } from './state.svelte.ts';
+	import {
+		doc,
+		openAppearance,
+		openRename,
+		removeAllExtraParts,
+		store,
+		ui
+	} from './state.svelte.ts';
 	import { openSource } from '../lib/dress/project.ts';
 	import OpenInEditorRow from './OpenInEditorRow.svelte';
 	import {
@@ -15,8 +22,9 @@
 		itemEditIntent
 	} from './unifiedEditorLaunch.svelte.ts';
 	import { downloadCharacterZip } from './download.svelte.ts';
-	import { Download, Eye, Sparkles } from './icons.ts';
+	import { Download, Eye, Scissors, Sparkles } from './icons.ts';
 	import DeleteRow from './DeleteRow.svelte';
+	import { cleansExtraParts } from '../lib/items/extra-parts.ts';
 	import DemoCopyRow from './DemoCopyRow.svelte';
 	import RenameRow from './RenameRow.svelte';
 
@@ -35,6 +43,11 @@
 		leave?: () => void;
 	} = $props();
 	const editable = $derived(id.startsWith('rig-') || id.startsWith('fixture:'));
+	// Only when some worn item could have extra parts: the check reads item records, never pixels.
+	const cleanable = $derived.by(() => {
+		const project = id === doc.id ? store.project : null;
+		return !!project?.manifest.items.some((item) => cleansExtraParts(project, item));
+	});
 	// The open character's artwork is checked here; another character's is checked when it loads.
 	const editLock = $derived.by(() => {
 		const lock = editorLock(id);
@@ -88,6 +101,13 @@
 		data-trail="characterMenu.appearance"
 		onclick={() => go(() => openAppearance(id))}
 		><Sparkles size={16} aria-hidden="true" />{t('appearance.action')}<SurfaceChevron /></button
+	>{/if}
+{#if id.startsWith('rig-') && cleanable}<button
+		class="row"
+		role="menuitem"
+		data-trail="characterMenu.removeExtraParts"
+		onclick={() => go(() => void removeAllExtraParts())}
+		><Scissors size={16} aria-hidden="true" />{t('itemPane.removeExtraParts')}</button
 	>{/if}
 <DemoCopyRow {id} {close} />
 <RenameRow

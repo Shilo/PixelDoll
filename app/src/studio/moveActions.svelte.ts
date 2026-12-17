@@ -361,7 +361,7 @@ export function moveDeletionBlocked(
 		return new LocalizedError('The demo’s moves can’t be moved to the Trash', 'moveRemoval.demo');
 	if (gens.some((generation) => generation.draft.rigId === doc.id && !generation.draft.acceptedAt))
 		return new LocalizedError(
-			"Finish or discard this character's item drafts before moving a move to the Trash.",
+			'Keep or discard this character’s newly made items before moving a move to the Trash.',
 			'moveRemoval.resolveDrafts'
 		);
 	if (

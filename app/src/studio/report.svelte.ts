@@ -15,6 +15,7 @@ import { get } from 'svelte/store';
 import { errorRecordId, privateDetails, type PrivateDetailId } from '../lib/report/private.ts';
 import { queue, queueErrorParts, type JobRec } from '../lib/pixellab/queue.ts';
 import { app } from '../lib/app.svelte.ts';
+import { storagePersisted } from '../lib/store/db.ts';
 import type { Message } from '../lib/message.ts';
 import { captureProblem } from './problemCapture.svelte.ts';
 import { settledAt } from './trail.svelte.ts';
@@ -40,7 +41,7 @@ function captured(problem: Problem): Problem {
 
 function reportContext(): ReportContext {
 	return {
-		env: browserEnvironment(getLocale() || 'en'),
+		env: browserEnvironment(getLocale() || 'en', storagePersisted()),
 		english: englishMessage,
 		// The folder of the page, so a copy served from a subpath still finds its own files.
 		base: new URL('.', location.href).href.replace(/\/$/, ''),

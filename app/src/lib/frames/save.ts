@@ -9,6 +9,7 @@ import { stateColorMatcher } from '../dress/stateColors.ts';
 import {
 	ANCHORS,
 	baseHashOf,
+	cellHash,
 	cellKey,
 	DEFAULT_MOVE,
 	rigArtworkVersion,
@@ -33,7 +34,9 @@ import {
 	type StoredProject
 } from '../store/project.ts';
 import { unzip } from '../store/zip.ts';
-import { standingHistory, type FrameHistory } from './history.ts';
+import { carryTryOnLooks } from '../items/look-version.ts';
+import { extraPartsCell, extraPartsMoves, extraPartsSheets } from '../items/extra-parts.ts';
+import { EXTRA_PARTS_EDIT, standingHistory, type FrameHistory } from './history.ts';
 import {
 	applyPlan,
 	frameSheets,
@@ -276,6 +279,7 @@ async function saveTarget(
 		);
 	if (item.id === rec.manifest.rig.baseItem) {
 		const next = await bodyRecord(rec, item, reverted);
+		carryTryOnLooks(rec, next);
 		// Standing views the save changes must be stored, like the frames it points back to.
 		const standing = Object.entries(next.manifest.rig.rest ?? {}).flatMap(([dir, view]) =>
 			view && view.image !== rec.manifest.rig.rest?.[dir as DirectionName]?.image
@@ -356,4 +360,80 @@ export async function restoreFrames(
 		beforeWrite
 	);
 	return result.count;
+}
+
+/** The free extra-parts cleanup of one item (extraPartsMoves) as a Fix frames save of every move it changes, planned one
+ *  after another on the updated item so they save as one edit. Null when nothing would change. */
+export async function prepareExtraParts(
+	projectId: string,
+	itemId: string
+): Promise<PreparedExtraParts | null> {
+	assertEditable(projectId);
+	const { rec, project } = await loadProject(projectId);
+	const moves = extraPartsMoves(project, itemId);
+	if (!moves.length) return null;
+	let current = project,
+		item: Item | undefined,
+		frames = 0;
+	const images = new Map<Sha256, Img>();
+	for (const move of moves) {
+		const plan = await planFrames(
+			current,
+			itemId,
+			move.anim,
+			extraPartsSheets(project, itemId, move)
+		);
+		// Only the layers the cut reaches, with their exact px: planning a sheet rounds soft alpha (fix.ts binaryAlpha),
+		// which would change px the cleanup never meant to touch.
+		plan.images.clear();
+		for (const c of plan.changed) {
+			const layers = [];
+			for (const l of c.layers) {
+				const exact = extraPartsCell(project, itemId, move, l.id, c.dir, c.cell);
+				if (!exact) continue;
+				const after = exact.data.some((v, k) => k % 4 === 3 && v) ? await cellHash(exact) : null;
+				if (after) plan.images.set(after, exact);
+				layers.push({ ...l, after });
+			}
+			c.layers = layers;
+		}
+		plan.changed = plan.changed.filter((c) => c.layers.length);
+		if (!plan.changed.length) continue;
+		item = applyPlan(current, plan, `${EXTRA_PARTS_EDIT}${crypto.randomUUID()}`);
+		frames += move.frames;
+		for (const [h, im] of plan.images) images.set(h, im);
+		current = {
+			...current,
+			manifest: {
+				...current.manifest,
+				items: current.manifest.items.map((i) => (i.id === itemId ? item! : i))
+			},
+			images: new Map([...current.images, ...plan.images])
+		};
+	}
+	return item ? { projectId, rec, item, images, frames } : null;
+}
+
+export interface PreparedExtraParts {
+	projectId: string;
+	rec: StoredProject;
+	item: Item;
+	images: Map<Sha256, Img>;
+	/** Frames changed across every move, as the item pane counts them (mirrored rows follow their source). */
+	frames: number;
+}
+
+export async function saveExtraParts(
+	prepared: PreparedExtraParts,
+	beforeWrite?: BeforeWrite
+): Promise<void> {
+	await saveTarget(
+		prepared.projectId,
+		prepared.rec,
+		prepared.item,
+		prepared.images,
+		[],
+		[],
+		beforeWrite
+	);
 }

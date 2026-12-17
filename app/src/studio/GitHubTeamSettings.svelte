@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Settings › Cloud Sync › GitHub: one sign-in for both GitHub features. Signing in lets Export commit to the user's
 	// repositories; a team library is a separate, optional setup.
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
 	import { displayError } from '../lib/i18n.ts';
 	import { disconnectGitHub, githubSession } from '../lib/sync/github-connection.ts';
@@ -18,12 +18,15 @@
 		disabled,
 		libraryActive,
 		connecting = $bindable(),
-		onsignin
+		onsignin,
+		beforeSignIn
 	}: {
 		disabled: boolean;
 		libraryActive: boolean;
 		connecting: boolean;
 		onsignin: () => void;
+		/** Shown above the sign-in button, such as what signing in will reload away. */
+		beforeSignIn?: Snippet;
 	} = $props();
 
 	const id = $props.id();
@@ -97,6 +100,7 @@
 		</SettingsItemButton>
 	{:else if !loading}
 		<p class="bu-muted settings-description">{t('github.intro')}</p>
+		{@render beforeSignIn?.()}
 		<SettingsItemButton disabled={busy} onclick={onsignin}>
 			<Github size={18} />
 			{t('github.connect')}
