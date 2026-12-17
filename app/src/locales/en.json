@@ -4142,6 +4142,7 @@
 			"other": "Adding your {n} worn items afterward: about {gens} gens."
 		},
 		"noStandingDesign": "There’s no saved standing design for this move.",
+		"noDesign": "This item has no saved standing design, so it can’t be fitted to moves.",
 		"borrowed": "Drawn for {from}’s body. Make a copy for this character to add it to moves.",
 		"reviewsInTurn": "Items redrawn with all directions at once run last, one at a time: each waits for your review before the next starts.",
 		"fromCharacter": "{name} (from {from})",
@@ -4982,6 +4983,7 @@
 		"intro": "Back up your characters and keep them in sync across your devices. Your backup lives in your own cloud account.",
 		"keyNotRemembered": "Signing in reloads this tab, and your PixelLab key isn’t remembered, so you’d have to connect PixelLab again. Remember it on this device first to stay connected.",
 		"rememberKey": "Remember PixelLab key",
+		"keyRemembered": "PixelLab key remembered on this device.",
 		"rememberKeyFailed": "This browser could not remember the key. Connect PixelLab again after signing in.",
 		"connectGoogle": "Connect Google Drive",
 		"connectDropbox": "Connect Dropbox",

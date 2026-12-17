@@ -4142,6 +4142,7 @@
 			"other": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim."
 		},
 		"noStandingDesign": "Bu hareket için kayıtlı bir duruş tasarımı yok.",
+		"noDesign": "Bu eşyanın kayıtlı bir duruş tasarımı yok, bu yüzden hareketlere uydurulamaz.",
 		"borrowed": "{from} karakterinin vücudu için çizildi. Hareketlere eklemek için bu karakter için bir kopya oluşturun.",
 		"reviewsInTurn": "Tüm yönleri aynı anda yeniden çizilen eşyalar en son ve tek tek çalışır: her biri bir sonraki başlamadan önce incelemenizi bekler.",
 		"fromCharacter": "{name} ({from} karakterinden)",
@@ -4699,14 +4700,14 @@
 			"forgetTab": "Bu sekmede PixelLab bağlantısını kes. Bu cihazda hatırlanan anahtar kayıtlı kalır. Belirtilen neden: {reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "“{what}” için bu cihazın sürümünü koru. Cloud Sync diğer cihazlarındaki diğer sürümü değiştirir.",
+			"keepThis": "“{what}” için bu cihazın sürümünü koruyun. Bulut Eşitleme diğer cihazlarınızdaki diğer sürümü değiştirir.",
 			"keepOther": "“{what}” için diğer cihazın sürümünü koru. Bu cihazın sürümü değiştirilir.",
 			"keepDeletion": "“{what}” silinmesini koru. Tüm cihazlarından kaldırılır.",
-			"keepBoth": "“{what}” için iki sürümü de koru, diğerini kopya olarak. Cloud Sync bunu diğer cihazlarına gönderir.",
+			"keepBoth": "“{what}” için iki sürümü de koruyun, diğerini kopya olarak. Bulut Eşitleme bunu diğer cihazlarınıza gönderir.",
 			"restore": "Ekip kitaplığını kullanan herkes için “{character}” karakterini {date} tarihli sürümüne geri yükle. Geçerli sürüm geçmişte kalır.",
-			"connect": "Cloud Sync’i {provider} ile bağla. Tarayıcın oturum açma sayfasını açar.",
-			"connectReload": "Cloud Sync’i {provider} ile bağla. Bu sekme oturum açma sayfasına gider ve döndüğünde yeniden yüklenir.",
-			"disconnect": "{destination} için bu cihazda Cloud Sync durdurulsun. Bulut kopyası ve diğer cihazların olduğu gibi kalır; yeniden bağlanmak için oturum açman gerekir.",
+			"connect": "Bulut Eşitleme’yi {provider} ile bağlayın. Tarayıcınız oturum açma sayfasını açar.",
+			"connectReload": "Bulut Eşitleme’yi {provider} ile bağlayın. Bu sekme oturum açma sayfasına gider ve döndüğünüzde yeniden yüklenir.",
+			"disconnect": "{destination} için bu cihazda Bulut Eşitleme durdurulsun. Bulut kopyası ve diğer cihazlarınız olduğu gibi kalır; yeniden bağlanmak için oturum açmanız gerekir.",
 			"rebuild": "{destination} içindeki eksik bulut kopyası bu cihazdaki karakterlerden yeniden oluşturulsun. Bazı eski sürümler kullanılamayabilir.",
 			"deleteCloud": "{destination} içindeki bulut kopyasının tamamı, eski sürümleri ve silinen karakterleriyle birlikte silinsin ve bağlantı kesilsin. Bu cihazdaki çalışman kalır.",
 			"joinLibrary": "Bu cihaz {destination} içindeki ekip kitaplığına bağlansın. Kitaplığın karakterleri bu cihazla eşitlenir.",
@@ -4982,6 +4983,7 @@
 		"intro": "Karakterlerinizi yedekleyin ve tüm cihazlarınızda eşitleyin. Yedekler kendi bulut hesabınızda saklanır.",
 		"keyNotRemembered": "Oturum açmak bu sekmeyi yeniden yükler ve PixelLab anahtarınız hatırlanmıyor, bu yüzden PixelLab’i yeniden bağlamanız gerekir. Bağlı kalmak için önce bu cihazda hatırlayın.",
 		"rememberKey": "PixelLab anahtarını hatırla",
+		"keyRemembered": "PixelLab anahtarı bu cihazda hatırlandı.",
 		"rememberKeyFailed": "Bu tarayıcı anahtarı hatırlayamadı. Oturum açtıktan sonra PixelLab’i yeniden bağlayın.",
 		"connectGoogle": "Google Drive bağla",
 		"connectDropbox": "Dropbox bağla",
@@ -4990,7 +4992,7 @@
 		"noDriveAccess": "PixelDoll, dosyalarını Google Drive’ınızda tutmak için izin istiyor. Yeniden bağlanın ve bu izni işaretli bırakın.",
 		"dropboxSignInFailed": "Dropbox oturumu açılamadı. Daha sonra tekrar dene.",
 		"signInContextMissing": "Oturum açma burada tamamlanamadı. Bağlanmak istediğin tarayıcı sekmesinde veya ana ekran uygulamasında yeniden başlat.",
-		"locksRequired": "Cloud Sync, Web Locks destekleyen bir tarayıcı gerektirir. Çalışmanız bu cihazda kalır.",
+		"locksRequired": "Bulut Eşitleme, Web Locks destekleyen bir tarayıcı gerektirir. Çalışmanız bu cihazda kalır.",
 		"attention": "Bulut Eşitleme ilginizi bekliyor",
 		"status": {
 			"local": "Bu cihaza kaydedildi",
@@ -5057,7 +5059,7 @@
 			"none": "Yeni karakter bulunamadı.",
 			"invalid": "Bu dosyalar indirilmiş bir PixelDoll klasörü değil."
 		},
-		"returnToDesktop": "Oturum açtın. Cloud Sync bağlantısını bitirmek için PixelDoll Desktop’a dön.",
+		"returnToDesktop": "Oturum açtınız. Bulut Eşitleme bağlantısını bitirmek için PixelDoll Desktop’a dönün.",
 		"openDesktop": "PixelDoll’u aç"
 	},
 	"storageRisk": {

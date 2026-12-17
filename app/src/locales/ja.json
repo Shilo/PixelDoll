@@ -4027,6 +4027,7 @@
 			"other": "着用中のアイテム{n}個をあとで追加：約{gens}生成分。"
 		},
 		"noStandingDesign": "この動きに使える立ちポーズのデザインが保存されていません。",
+		"noDesign": "このアイテムには立ちポーズのデザインが保存されていないため、動きに合わせられません。",
 		"borrowed": "{from}の体用に描かれています。モーションに追加するには、このキャラクター用のコピーを作成してください。",
 		"reviewsInTurn": "全方向を一度に描き直すアイテムは最後に1つずつ実行されます。それぞれ確認が済むまで次は始まりません。",
 		"fromCharacter": "{name}（{from}から）",
@@ -4579,14 +4580,14 @@
 			"forgetTab": "このタブの PixelLab 接続を解除します。このデバイスに保存されたキーは残ります。理由：{reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "「{what}」について、この端末のバージョンを残します。Cloud Sync がほかの端末のバージョンを置き換えます。",
+			"keepThis": "「{what}」について、この端末のバージョンを残します。クラウド同期がほかの端末のバージョンを置き換えます。",
 			"keepOther": "「{what}」について、ほかの端末のバージョンを残します。この端末のバージョンは置き換えられます。",
 			"keepDeletion": "「{what}」の削除を確定します。すべての端末から削除されます。",
-			"keepBoth": "「{what}」の両方のバージョンを残し、もう一方をコピーにします。Cloud Sync がほかの端末に送ります。",
+			"keepBoth": "「{what}」の両方のバージョンを残し、もう一方をコピーにします。クラウド同期がほかの端末に送ります。",
 			"restore": "チームライブラリを使う全員に対して、「{character}」を {date} のバージョンに戻します。現在のバージョンは履歴に残ります。",
-			"connect": "Cloud Sync を {provider} に接続します。ブラウザーでサインインページが開きます。",
-			"connectReload": "Cloud Sync を {provider} に接続します。このタブはサインインページに移動し、戻ると再読み込みされます。",
-			"disconnect": "このデバイスで {destination} の Cloud Sync を停止します。クラウドのコピーと他のデバイスはそのままです。再接続にはサインインが必要です。",
+			"connect": "クラウド同期を {provider} に接続します。ブラウザーでサインインページが開きます。",
+			"connectReload": "クラウド同期を {provider} に接続します。このタブはサインインページに移動し、戻ると再読み込みされます。",
+			"disconnect": "このデバイスで {destination} のクラウド同期を停止します。クラウドのコピーと他のデバイスはそのままです。再接続にはサインインが必要です。",
 			"rebuild": "見つからない {destination} のクラウドのコピーを、このデバイスのキャラクターから作り直します。以前のバージョンの一部は使えなくなる場合があります。",
 			"deleteCloud": "{destination} のクラウドのコピー全体を、以前のバージョンと削除したキャラクターも含めて削除し、接続を解除します。このデバイスの作業は残ります。",
 			"joinLibrary": "このデバイスを {destination} のチームライブラリに接続します。そのキャラクターがこのデバイスと同期されます。",
@@ -4852,6 +4853,7 @@
 		"intro": "キャラクターをバックアップし、デバイス間で同期します。バックアップはご自身のクラウドアカウントに保存されます。",
 		"keyNotRemembered": "サインインするとこのタブが再読み込みされます。PixelLab のキーが記憶されていないため、PixelLab を再接続する必要があります。接続を保つには、先にこのデバイスに記憶してください。",
 		"rememberKey": "PixelLab のキーを記憶する",
+		"keyRemembered": "PixelLab のキーをこのデバイスに記憶しました。",
 		"rememberKeyFailed": "このブラウザーはキーを記憶できませんでした。サインイン後に PixelLab を再接続してください。",
 		"connectGoogle": "Google Drive に接続",
 		"connectDropbox": "Dropbox に接続",
@@ -4860,7 +4862,7 @@
 		"noDriveAccess": "PixelDoll が Google Drive にファイルを保存するには許可が必要です。もう一度接続し、その許可にチェックを入れたままにしてください。",
 		"dropboxSignInFailed": "Dropbox へのログインを完了できませんでした。後でもう一度お試しください。",
 		"signInContextMissing": "ここではログインを完了できませんでした。接続したいブラウザーのタブかホーム画面のアプリで、もう一度ログインしてください。",
-		"locksRequired": "Cloud Sync には Web Locks に対応したブラウザーが必要です。作業内容はこの端末に残ります。",
+		"locksRequired": "クラウド同期には Web Locks に対応したブラウザーが必要です。作業内容はこの端末に残ります。",
 		"attention": "クラウド同期の確認が必要です",
 		"status": {
 			"local": "このデバイスに保存済み",
@@ -4926,7 +4928,7 @@
 			"none": "新しいキャラクターは見つかりませんでした。",
 			"invalid": "これらのファイルはダウンロードした PixelDoll フォルダーではありません。"
 		},
-		"returnToDesktop": "サインインしました。PixelDoll Desktop に戻って Cloud Sync の接続を完了してください。",
+		"returnToDesktop": "サインインしました。PixelDoll Desktop に戻ってクラウド同期の接続を完了してください。",
 		"openDesktop": "PixelDoll を開く"
 	},
 	"storageRisk": {

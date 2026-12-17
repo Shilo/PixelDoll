@@ -4142,6 +4142,7 @@
 			"other": "Deine {n} getragenen Gegenstände danach hinzufügen: ca. {gens} Gen."
 		},
 		"noStandingDesign": "Für diese Bewegung gibt es kein gespeichertes Design in Standpose.",
+		"noDesign": "Für diesen Gegenstand ist kein Design in Standpose gespeichert, daher kann er nicht an Bewegungen angepasst werden.",
 		"borrowed": "Für den Körper von {from} gezeichnet. Erstelle eine Kopie für diese Figur, um es zu Bewegungen hinzuzufügen.",
 		"reviewsInTurn": "Gegenstände, die in allen Richtungen auf einmal neu gezeichnet werden, laufen zuletzt und einzeln: Jeder wartet auf deine Prüfung, bevor der nächste startet.",
 		"fromCharacter": "{name} (von {from})",
@@ -4699,14 +4700,14 @@
 			"forgetTab": "PixelLab in diesem Tab trennen. Ein auf diesem Gerät gespeicherter Schlüssel bleibt erhalten. Angegebener Grund: {reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "Die Version dieses Geräts von „{what}“ behalten. Cloud Sync ersetzt die andere Version auf deinen anderen Geräten.",
+			"keepThis": "Die Version dieses Geräts von „{what}“ behalten. Die Cloud-Synchronisierung ersetzt die andere Version auf deinen anderen Geräten.",
 			"keepOther": "Die Version des anderen Geräts von „{what}“ behalten. Die Version dieses Geräts wird ersetzt.",
 			"keepDeletion": "Das Löschen von „{what}“ übernehmen. Es wird von all deinen Geräten entfernt.",
-			"keepBoth": "Beide Versionen von „{what}“ behalten, die andere als Kopie. Cloud Sync überträgt das auf deine anderen Geräte.",
+			"keepBoth": "Beide Versionen von „{what}“ behalten, die andere als Kopie. Die Cloud-Synchronisierung überträgt das auf deine anderen Geräte.",
 			"restore": "„{character}“ für alle, die die Teambibliothek nutzen, auf die Version vom {date} zurücksetzen. Die aktuelle Version bleibt im Verlauf.",
-			"connect": "Cloud Sync mit {provider} verbinden. Dein Browser öffnet die Anmeldeseite.",
-			"connectReload": "Cloud Sync mit {provider} verbinden. Dieser Tab wechselt zur Anmeldeseite und lädt neu, wenn du zurückkommst.",
-			"disconnect": "Cloud Sync auf diesem Gerät für {destination} beenden. Die Cloud-Kopie und deine anderen Geräte bleiben; zum erneuten Verbinden musst du dich anmelden.",
+			"connect": "Die Cloud-Synchronisierung mit {provider} verbinden. Dein Browser öffnet die Anmeldeseite.",
+			"connectReload": "Die Cloud-Synchronisierung mit {provider} verbinden. Dieser Tab wechselt zur Anmeldeseite und lädt neu, wenn du zurückkommst.",
+			"disconnect": "Die Cloud-Synchronisierung auf diesem Gerät für {destination} beenden. Die Cloud-Kopie und deine anderen Geräte bleiben; zum erneuten Verbinden musst du dich anmelden.",
 			"rebuild": "Die fehlende Cloud-Kopie in {destination} aus den Charakteren auf diesem Gerät neu aufbauen. Manche früheren Versionen sind dann eventuell nicht verfügbar.",
 			"deleteCloud": "Die gesamte Cloud-Kopie in {destination} samt früheren Versionen und gelöschten Charakteren löschen und trennen. Deine Arbeit auf diesem Gerät bleibt.",
 			"joinLibrary": "Dieses Gerät mit der Teambibliothek in {destination} verbinden. Ihre Charaktere werden mit diesem Gerät synchronisiert.",
@@ -4982,6 +4983,7 @@
 		"intro": "Sichere deine Figuren und halte sie auf allen Geräten synchron. Die Sicherung liegt in deinem eigenen Cloud-Konto.",
 		"keyNotRemembered": "Die Anmeldung lädt diesen Tab neu. Dein PixelLab-Schlüssel ist nicht gemerkt, also müsstest du PixelLab danach erneut verbinden. Merke ihn vorher auf diesem Gerät, um verbunden zu bleiben.",
 		"rememberKey": "PixelLab-Schlüssel merken",
+		"keyRemembered": "PixelLab-Schlüssel auf diesem Gerät gemerkt.",
 		"rememberKeyFailed": "Dieser Browser konnte den Schlüssel nicht merken. Verbinde PixelLab nach der Anmeldung erneut.",
 		"connectGoogle": "Google Drive verbinden",
 		"connectDropbox": "Dropbox verbinden",
@@ -4990,7 +4992,7 @@
 		"noDriveAccess": "PixelDoll braucht die Berechtigung, seine Dateien in deinem Google Drive abzulegen. Verbinde erneut und lass diese Berechtigung aktiviert.",
 		"dropboxSignInFailed": "Die Dropbox-Anmeldung konnte nicht abgeschlossen werden. Versuche es später erneut.",
 		"signInContextMissing": "Die Anmeldung konnte hier nicht abgeschlossen werden. Starte sie erneut im Browser-Tab oder in der Home-Bildschirm-App, die du verbinden möchtest.",
-		"locksRequired": "Cloud Sync benötigt einen Browser mit Web Locks. Deine Arbeit bleibt auf diesem Gerät.",
+		"locksRequired": "Die Cloud-Synchronisierung benötigt einen Browser mit Web Locks. Deine Arbeit bleibt auf diesem Gerät.",
 		"attention": "Cloud-Synchronisierung braucht deine Aufmerksamkeit",
 		"status": {
 			"local": "Auf diesem Gerät gespeichert",
@@ -5057,7 +5059,7 @@
 			"none": "Keine neuen Figuren gefunden.",
 			"invalid": "Diese Dateien sind kein heruntergeladener PixelDoll-Ordner."
 		},
-		"returnToDesktop": "Du bist angemeldet. Kehre zu PixelDoll Desktop zurück, um Cloud Sync fertig zu verbinden.",
+		"returnToDesktop": "Du bist angemeldet. Kehre zu PixelDoll Desktop zurück, um die Cloud-Synchronisierung fertig zu verbinden.",
 		"openDesktop": "PixelDoll öffnen"
 	},
 	"storageRisk": {

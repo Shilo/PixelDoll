@@ -4150,6 +4150,7 @@
 			"other": "Adicionar depois seus {n} itens equipados: cerca de {gens} gerações."
 		},
 		"noStandingDesign": "Não há um desenho em pé salvo para este movimento.",
+		"noDesign": "Este item não tem um desenho em pé salvo, então não pode ser ajustado aos movimentos.",
 		"borrowed": "Desenhado para o corpo de {from}. Faça uma cópia para este personagem para adicioná-lo aos movimentos.",
 		"reviewsInTurn": "Itens redesenhados em todas as direções de uma vez rodam por último, um de cada vez: cada um aguarda sua revisão antes que o próximo comece.",
 		"fromCharacter": "{name} (de {from})",
@@ -4707,14 +4708,14 @@
 			"forgetTab": "Desconectar o PixelLab nesta aba. Uma chave lembrada neste dispositivo continua salva. Motivo informado: {reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "Manter a versão deste dispositivo de “{what}”. O Cloud Sync substitui a outra versão nos seus outros dispositivos.",
+			"keepThis": "Manter a versão deste dispositivo de “{what}”. A Sincronização na nuvem substitui a outra versão nos seus outros dispositivos.",
 			"keepOther": "Manter a versão do outro dispositivo de “{what}”. A versão deste dispositivo é substituída.",
 			"keepDeletion": "Manter a exclusão de “{what}”. Isso é removido de todos os seus dispositivos.",
-			"keepBoth": "Manter as duas versões de “{what}”, a outra como cópia. O Cloud Sync envia isso aos seus outros dispositivos.",
+			"keepBoth": "Manter as duas versões de “{what}”, a outra como cópia. A Sincronização na nuvem envia isso aos seus outros dispositivos.",
 			"restore": "Restaurar “{character}” para a versão de {date} para todos que usam a biblioteca de equipe. A versão atual fica no histórico.",
-			"connect": "Conectar o Cloud Sync ao {provider}. Seu navegador abre a página de login.",
-			"connectReload": "Conectar o Cloud Sync ao {provider}. Esta aba vai para a página de login e recarrega quando você voltar.",
-			"disconnect": "Parar o Cloud Sync neste dispositivo para {destination}. A cópia na nuvem e seus outros dispositivos continuam; para conectar de novo, você precisa entrar.",
+			"connect": "Conectar a Sincronização na nuvem ao {provider}. Seu navegador abre a página de login.",
+			"connectReload": "Conectar a Sincronização na nuvem ao {provider}. Esta aba vai para a página de login e recarrega quando você voltar.",
+			"disconnect": "Parar a Sincronização na nuvem neste dispositivo para {destination}. A cópia na nuvem e seus outros dispositivos continuam; para conectar de novo, você precisa entrar.",
 			"rebuild": "Recriar a cópia na nuvem ausente em {destination} com os personagens deste dispositivo. Algumas versões anteriores podem ficar indisponíveis.",
 			"deleteCloud": "Excluir toda a cópia na nuvem em {destination}, com suas versões anteriores e personagens excluídos, e desconectar. Seu trabalho neste dispositivo continua.",
 			"joinLibrary": "Conectar este dispositivo à biblioteca da equipe em {destination}. Os personagens dela sincronizam com este dispositivo.",
@@ -4990,6 +4991,7 @@
 		"intro": "Faça backup dos seus personagens e sincronize-os entre seus dispositivos. A cópia fica na sua própria conta na nuvem.",
 		"keyNotRemembered": "Entrar recarrega esta aba, e sua chave do PixelLab não está salva, então você teria que conectar o PixelLab de novo. Salve-a neste dispositivo antes para continuar conectado.",
 		"rememberKey": "Salvar chave do PixelLab",
+		"keyRemembered": "Chave do PixelLab salva neste dispositivo.",
 		"rememberKeyFailed": "Este navegador não conseguiu salvar a chave. Conecte o PixelLab de novo depois de entrar.",
 		"connectGoogle": "Conectar Google Drive",
 		"connectDropbox": "Conectar Dropbox",
@@ -4998,7 +5000,7 @@
 		"noDriveAccess": "O PixelDoll precisa de permissão para guardar os arquivos dele no seu Google Drive. Conecte de novo e deixe essa permissão marcada.",
 		"dropboxSignInFailed": "Não foi possível concluir o login no Dropbox. Tente novamente mais tarde.",
 		"signInContextMissing": "Não foi possível concluir o login aqui. Comece de novo na aba do navegador ou no app da tela inicial que você quer conectar.",
-		"locksRequired": "O Cloud Sync precisa de um navegador compatível com Web Locks. Seu trabalho permanece neste dispositivo.",
+		"locksRequired": "A Sincronização na nuvem precisa de um navegador compatível com Web Locks. Seu trabalho permanece neste dispositivo.",
 		"attention": "A sincronização na nuvem precisa da sua atenção",
 		"status": {
 			"local": "Salvo neste dispositivo",
@@ -5065,7 +5067,7 @@
 			"none": "Nenhum personagem novo foi encontrado.",
 			"invalid": "Estes arquivos não são uma pasta do PixelDoll baixada."
 		},
-		"returnToDesktop": "Você entrou. Volte ao PixelDoll Desktop para concluir a conexão do Cloud Sync.",
+		"returnToDesktop": "Você entrou. Volte ao PixelDoll Desktop para concluir a conexão da Sincronização na nuvem.",
 		"openDesktop": "Abrir o PixelDoll"
 	},
 	"storageRisk": {

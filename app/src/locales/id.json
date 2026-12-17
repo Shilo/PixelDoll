@@ -4027,6 +4027,7 @@
 			"other": "Menambahkan {n} item yang sedang dikenakan setelahnya: sekitar {gens} gen."
 		},
 		"noStandingDesign": "Tidak ada desain berdiri yang tersimpan untuk gerakan ini.",
+		"noDesign": "Item ini tidak memiliki desain berdiri yang tersimpan, jadi tidak dapat disesuaikan ke gerakan.",
 		"borrowed": "Digambar untuk tubuh {from}. Buat salinan untuk karakter ini agar bisa ditambahkan ke gerakan.",
 		"reviewsInTurn": "Item yang digambar ulang di semua arah sekaligus berjalan terakhir, satu per satu: masing-masing menunggu tinjauan Anda sebelum yang berikutnya dimulai.",
 		"fromCharacter": "{name} (dari {from})",
@@ -4579,14 +4580,14 @@
 			"forgetTab": "Putuskan PixelLab di tab ini. Kunci yang diingat di perangkat ini tetap tersimpan. Alasan: {reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "Simpan versi perangkat ini dari “{what}”. Cloud Sync mengganti versi lainnya di perangkat Anda yang lain.",
+			"keepThis": "Simpan versi perangkat ini dari “{what}”. Sinkronisasi Cloud mengganti versi lainnya di perangkat Anda yang lain.",
 			"keepOther": "Simpan versi perangkat lain dari “{what}”. Versi perangkat ini diganti.",
 			"keepDeletion": "Pertahankan penghapusan “{what}”. Ini dihapus dari semua perangkat Anda.",
-			"keepBoth": "Simpan kedua versi “{what}”, yang lain sebagai salinan. Cloud Sync mengirimkannya ke perangkat Anda yang lain.",
+			"keepBoth": "Simpan kedua versi “{what}”, yang lain sebagai salinan. Sinkronisasi Cloud mengirimkannya ke perangkat Anda yang lain.",
 			"restore": "Pulihkan “{character}” ke versinya dari {date} bagi semua yang memakai pustaka tim. Versi saat ini tetap ada di riwayatnya.",
-			"connect": "Hubungkan Cloud Sync dengan {provider}. Browser kamu membuka halaman masuknya.",
-			"connectReload": "Hubungkan Cloud Sync dengan {provider}. Tab ini membuka halaman masuknya dan dimuat ulang saat kamu kembali.",
-			"disconnect": "Hentikan Cloud Sync di perangkat ini untuk {destination}. Salinan cloud dan perangkat lainmu tetap ada; untuk menyambung lagi kamu perlu masuk.",
+			"connect": "Hubungkan Sinkronisasi Cloud dengan {provider}. Browser Anda membuka halaman masuknya.",
+			"connectReload": "Hubungkan Sinkronisasi Cloud dengan {provider}. Tab ini membuka halaman masuknya dan dimuat ulang saat Anda kembali.",
+			"disconnect": "Hentikan Sinkronisasi Cloud di perangkat ini untuk {destination}. Salinan cloud dan perangkat Anda yang lain tetap ada; untuk menyambung lagi Anda perlu masuk.",
 			"rebuild": "Bangun ulang salinan cloud yang hilang di {destination} dari karakter di perangkat ini. Beberapa versi lama mungkin tidak tersedia.",
 			"deleteCloud": "Hapus seluruh salinan cloud di {destination}, beserta versi lama dan karakter yang dihapus, lalu putuskan sambungan. Pekerjaanmu di perangkat ini tetap ada.",
 			"joinLibrary": "Sambungkan perangkat ini ke pustaka tim di {destination}. Karakternya disinkronkan dengan perangkat ini.",
@@ -4852,6 +4853,7 @@
 		"intro": "Cadangkan karakter dan sinkronkan di semua perangkat Anda. Cadangan tersimpan di akun cloud Anda sendiri.",
 		"keyNotRemembered": "Masuk akan memuat ulang tab ini, dan kunci PixelLab Anda tidak diingat, jadi Anda harus menghubungkan PixelLab lagi. Ingat kunci di perangkat ini terlebih dahulu agar tetap terhubung.",
 		"rememberKey": "Ingat kunci PixelLab",
+		"keyRemembered": "Kunci PixelLab diingat di perangkat ini.",
 		"rememberKeyFailed": "Browser ini tidak dapat mengingat kunci. Hubungkan PixelLab lagi setelah masuk.",
 		"connectGoogle": "Hubungkan Google Drive",
 		"connectDropbox": "Hubungkan Dropbox",
@@ -4860,7 +4862,7 @@
 		"noDriveAccess": "PixelDoll memerlukan izin untuk menyimpan filenya di Google Drive Anda. Hubungkan lagi dan biarkan izin itu tetap dicentang.",
 		"dropboxSignInFailed": "Proses masuk ke Dropbox tidak selesai. Coba lagi nanti.",
 		"signInContextMissing": "Proses masuk tidak dapat diselesaikan di sini. Mulai lagi di tab browser atau aplikasi layar utama yang ingin kamu hubungkan.",
-		"locksRequired": "Cloud Sync memerlukan browser yang mendukung Web Locks. Pekerjaan Anda tetap tersimpan di perangkat ini.",
+		"locksRequired": "Sinkronisasi Cloud memerlukan browser yang mendukung Web Locks. Pekerjaan Anda tetap tersimpan di perangkat ini.",
 		"attention": "Sinkronisasi Cloud memerlukan perhatian Anda",
 		"status": {
 			"local": "Tersimpan di perangkat ini",
@@ -4926,7 +4928,7 @@
 			"none": "Tidak ada karakter baru yang ditemukan.",
 			"invalid": "File ini bukan folder PixelDoll yang diunduh."
 		},
-		"returnToDesktop": "Kamu sudah masuk. Kembali ke PixelDoll Desktop untuk menyelesaikan koneksi Cloud Sync.",
+		"returnToDesktop": "Anda sudah masuk. Kembali ke PixelDoll Desktop untuk menyelesaikan koneksi Sinkronisasi Cloud.",
 		"openDesktop": "Buka PixelDoll"
 	},
 	"storageRisk": {

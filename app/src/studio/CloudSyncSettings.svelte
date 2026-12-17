@@ -48,19 +48,9 @@
 	import { displayDate, displayError } from '../lib/i18n.ts';
 	import { openSettings } from './settingsNavigation.svelte.ts';
 	import { store } from './state.svelte.ts';
-	import {
-		ExternalLink,
-		KeyRound,
-		LogOut,
-		RefreshCw,
-		TriangleAlert,
-		Unplug,
-		Upload
-	} from './icons.ts';
-	import { app, rememberKey } from '../lib/app.svelte.ts';
-	import { isDesktop } from '../lib/renderer.ts';
-	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import { ExternalLink, LogOut, RefreshCw, TriangleAlert, Unplug, Upload } from './icons.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
+	import KeyReloadNote from './KeyReloadNote.svelte';
 	// Direct imports keep these brand marks in this lazy chunk; via icons.ts they land in the main bundle.
 	import GoogleDrive from './GoogleDriveIcon.svelte';
 	import Dropbox from './DropboxIcon.svelte';
@@ -373,29 +363,7 @@
 	{#if problem}<p class="notice bad small action-problem" role="alert" bind:this={problemNotice}>
 			<TriangleAlert size={14} aria-hidden="true" />{problem}
 		</p>{/if}
-	{#snippet keyNote()}
-		<!-- Signing in reloads a browser tab, and a key that is not remembered lives only in this page. Agent mode connects
-		     again by itself, and its dev server's key must never be saved. -->
-		{#if !isDesktop() && !workspaceCopy && import.meta.env.MODE !== 'agent' && app.key && !app.remembered}
-			<p class="bu-muted settings-description">{t('cloudSync.keyNotRemembered')}</p>
-			<SettingsItemButton
-				disabled={busy || connectingTeam}
-				onclick={(event: MouseEvent) => {
-					// This button goes away once the key is remembered, so focus moves on to the sign-in it was for.
-					const task = (event.currentTarget as HTMLElement).closest('section');
-					void run(
-						async () => rememberKey(),
-						() => t('connectSheet.connectedRemembered')
-					).then(async () => {
-						await tick();
-						task?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
-					});
-				}}
-			>
-				<KeyRound size={18} aria-hidden="true" />{t('cloudSync.rememberKey')}
-			</SettingsItemButton>
-		{/if}
-	{/snippet}
+	{#snippet keyNote()}<KeyReloadNote disabled={busy || connectingTeam} />{/snippet}
 	{#if !provider}
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.intro')}</p>
