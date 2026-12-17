@@ -74,6 +74,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 ## Current review handoffs and research
 
+- [Player-selected colors in games](research/dynamic-colors/README.md) benchmarks ways for exported games to recolor hair, skin and gear while running and proposes a color API; research only, not implemented.
 - [PixelDoll in AI apps' built-in browsers](handoff/embedded-browser-storage-test.md): prompt for a Claude Desktop, Codex Desktop or T3 Code session to test storage safety, Cloud Sync across a restart, install and AI apps wording, updates and the item editing and Keep fixes in its browser pane.
 - [Holstering held items on the back](research/2026-12-07-weapon-holstering/README.md) researches how games stow weapons, tests generated back art and plans Stow; implemented (MVP), see its implementation log.
 - [Try on looks with Pro and Pro Flash](research/2026-12-04-try-on-models/README.md) tests several looks per request on Pro Flash sheets and multi-frame Pro edits against Inpaint V3, and sets their limits.

@@ -77,7 +77,7 @@ export function itemFixChoice(fix: ItemFix) {
 				label: english('itemPane.redrawFeature'),
 				bestFor: english('itemPane.redrawHelp'),
 				tradeoff:
-					'Needs Tier 1 or higher, and the result always waits for review: review_item_fix, then accept_item_fix after the user agrees.'
+					'The result always waits for review: review_item_fix, then accept_item_fix after the user agrees.'
 			}
 		: {
 				id: fix,
@@ -114,7 +114,7 @@ const workflows = {
 		'Redraw the body (such as in underwear, for paper dolling) or a saved item as a new copy; the original stays. The result waits for review: review_appearance_edit, then accept_appearance_edit or delete_result.',
 	stateFit:
 		'Measure the joints of a saved generated State, as Studio does when it saves one, so worn items that follow a joint show on it and line up with the body. It saves the joints when the checks finish; there is nothing to review.',
-	stow: 'Draw how a held item looks put away on the back (Studio: Sheathed look), in each direction the character is drawn in. Exports and Play then show it while the character is stowed; without one the item hides while stowed. It saves when the requests finish; there is nothing to review.'
+	stow: 'Draw how a held item looks put away on the back (Studio: Sheathed look), in each direction the character is drawn in. Exports and Play then show it while the character is stowed; without one the item hides while stowed. It saves when the request finishes; there is nothing to review.'
 } satisfies Record<Kind, string>;
 
 /** Approximate USD beside a generation count, with its basis. An unknown plan gets no number. `checks` counts the joint
@@ -139,6 +139,7 @@ export type DefaultSource =
 	| 'stateSettings'
 	| 'retained'
 	| 'sourceFallback'
+	| 'bodyFallback'
 	| 'automatic'
 	| 'characterDefault'
 	| 'appearance'
@@ -151,6 +152,8 @@ const defaultReasons: Record<DefaultSource, string> = {
 	retained: 'Keeps the route this saved Move already uses in these directions.',
 	sourceFallback:
 		'The first model that fits the saved starting pose, its motion and the kept frame count.',
+	bodyFallback:
+		'The default from Studio Settings for Moves, Skeleton V3, needs a humanoid body. This is V3, or PixMiniMax when only it keeps the saved frame count.',
 	automatic:
 		'The Try On default. Automatic uses Inpaint V3, the most reliable route for several looks, or Pro when Inpaint V3 does not fit the frame or plan.',
 	characterDefault:
@@ -368,12 +371,12 @@ export function modelGuidance(
 					{
 						model: MODEL_NAMES.proFlash,
 						bestFor:
-							'Draws the item on the back of the body in up to three directions per request, from its held art.'
+							'Draws the whole item once, upright, from its held art. PixelDoll then places that one drawing on the back in every direction.'
 					}
 				],
-				cost: 'Priced by the number and size of the requests, not per view. A view whose request returns nothing usable stays without art (hidden while stowed); nothing is ever resent automatically.',
+				cost: 'One request, priced by its size, whatever the number of views. It is never resent automatically.',
 				after:
-					'Studio flags views that look off (wrong shoulder, loose parts, very small, length or colors differ); flagged views still show. Check with render_frames stowed true and inspect_item. Fix a view for free with read_frame_pixels and edit_frame_pixels layer stow on the Standing frame, or draw every view again with fix redraw (paid).',
+					'Studio flags views that look off (loose parts, length or colors differ, cut off at the frame); flagged views still show. Check with render_frames stowed true and inspect_item. Fix a view for free with read_frame_pixels and edit_frame_pixels layer stow on the Standing frame, or draw the whole look again with fix redraw (paid; it replaces every view).',
 				alternative:
 					'Skip it: nothing is charged, and the item hides while the character is stowed.'
 			};

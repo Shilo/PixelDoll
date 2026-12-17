@@ -602,18 +602,14 @@ function stowSteps(entry: Data, characterId: string): NextStep[] | undefined {
 		return [
 			{
 				...show(characterId, { stowed: true }),
-				why: `See the character with held items put away, in every direction. ${
-					isData(entry.stowViews)
-						? 'stowViews names the views this run left without new art: notDrawn hide the item while stowed, keptEarlier still show their earlier art. Tell the user. '
-						: ''
-				}inspect_item with this itemId lists views that have no art (missing) and views Studio flagged.`
+				why: 'See the character with held items put away, in every direction. inspect_item with this itemId lists views that have no art (missing) and views Studio flagged.'
 			}
 		];
 	if (entry.outcome === 'stopped')
 		return [
 			{
 				tool: 'pose_equipment',
-				why: 'The look was drawn and charged but not saved. While PixelDoll stays open, this call saves it at no charge. maxGenerations 0 lets it buy nothing: if PixelDoll was closed since, the drawn look is gone and the call is refused with the price of drawing it again. Tell the user before buying it again.',
+				why: 'Read error first: when it says no usable look came back, there is nothing to save. Otherwise the look was drawn and charged but not saved. This call saves it at no charge, also after PixelDoll was closed; maxGenerations 0 lets it buy nothing. If the item changed since, it changes nothing and returns the choices: ask the user. If the look is no longer waiting, it returns the price of drawing it again: tell the user before buying it.',
 				args: { characterId, itemId, stowed: true, maxGenerations: 0 }
 			}
 		];

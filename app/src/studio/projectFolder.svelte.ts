@@ -71,10 +71,12 @@ import { SHEET_LAYOUT, type Engine } from '../lib/store/manifest.ts';
 import { editableData } from './download.svelte.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { characterZipId, exportSource } from './download.svelte.ts';
+import { exportMountPair } from './mountExportPair.ts';
 import { exportActionLayering } from './exportLayering.ts';
 import {
 	currentLiveLayering,
 	currentLiveRoleChoices,
+	currentRidingPose,
 	exportPlayRoles
 } from './experience/liveViews.ts';
 import { openSettings } from './settingsNavigation.svelte.ts';
@@ -86,6 +88,7 @@ import {
 	openingProjectId,
 	openProject,
 	prepareWorkspaceExport,
+	linkedRevision,
 	store,
 	toast,
 	ui
@@ -308,7 +311,8 @@ async function snapshot(id: string, savedOnly = false) {
 		look,
 		projectData: editableData(record),
 		actionLayering: exportActionLayering(id, manifest.rig.animations, true),
-		roles: exportPlayRoles(id, copy)
+		roles: exportPlayRoles(id, copy),
+		mount: await exportMountPair(id, copy, look.items)
 	};
 }
 type Snapshot = NonNullable<Awaited<ReturnType<typeof snapshot>>>;
@@ -333,7 +337,8 @@ const fingerprint = (
 			input.look,
 			savedOnly ? input.projectData : input.projectData?.bodyFitting,
 			input.actionLayering,
-			input.roles
+			input.roles,
+			input.mount
 		])
 	);
 
@@ -344,12 +349,22 @@ export type FolderPublishBinding = {
 	digest: string;
 };
 
+/** What mount.json reads beyond the rider's own saved character: its Riding pose, and the linked mount as saved with its
+ *  Play clips. Reactive, so automatic updates follow it. */
+export const mountExportRevision = (id: string, mountId: string | undefined) =>
+	mountId && [
+		currentRidingPose(id) ?? null,
+		linkedRevision(mountId),
+		currentLiveRoleChoices(mountId) ?? null
+	];
+
 const previewRevision = (id: string) =>
 	stableStringify([
 		doc.rev,
 		characterEditRevision(),
 		currentLiveRoleChoices(id),
-		currentLiveLayering(id)
+		currentLiveLayering(id),
+		mountExportRevision(id, store.project?.manifest.rig.mount?.character) ?? null
 	]);
 
 const canReadPreview = (id: string) =>
@@ -439,6 +454,7 @@ async function buildFiles(
 				? input.actionLayering
 				: undefined,
 		roles: input.roles,
+		mount: input.mount,
 		exportedAt,
 		filesOnly: true,
 		layout: 'folder'

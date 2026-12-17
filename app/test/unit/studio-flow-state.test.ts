@@ -88,6 +88,7 @@ vi.mock('../../src/lib/store/db.ts', async (original) => ({
 	CREATE_DRAFT_PREFIX: (await original<typeof import('../../src/lib/store/db.ts')>())
 		.CREATE_DRAFT_PREFIX,
 	REQUEST_TEXT: (await original<typeof import('../../src/lib/store/db.ts')>()).REQUEST_TEXT,
+	requestTextOf: (await original<typeof import('../../src/lib/store/db.ts')>()).requestTextOf,
 	withoutCharacters: (await original<typeof import('../../src/lib/store/db.ts')>())
 		.withoutCharacters,
 	asLoaded: (await original<typeof import('../../src/lib/store/db.ts')>()).asLoaded,
@@ -2302,7 +2303,13 @@ describe('undo history', () => {
 			await beforeWrite({ before, after }, new Map([[matched, new Blob(['png'])]]));
 			saved.set('rig-a', structuredClone(after));
 		});
+		mocks.all.mockResolvedValue([saved.get('rig-a')]);
+		await s.refreshProjects();
+		const revision = s.savedRevision('rig-a');
+		expect(revision).toBeDefined();
 		await s.matchItemPalette('rig-a', 'hat_wizard', 'walk', 'south', itemColorPlan);
+		// Characters riding this one reload its new artwork.
+		expect(s.savedRevision('rig-a')).not.toBe(revision);
 		expect(s.doc.undo.map((step) => step.label)).toEqual([message('itemPane.matchItemColors')]);
 		// Changes since to other items and to this item's name stay.
 		itemIn(saved.get('rig-a'), 'hat_wizard').name = 'Pointy hat';
@@ -2401,6 +2408,88 @@ describe('undo history', () => {
 		const { savedAt: _openedAt, dress: _openedDress, ...opened2 } = saved.get('rig-b');
 		const { savedAt: _splitAt, dress: _splitDress, ...before } = split;
 		expect(opened2).toEqual(before);
+	});
+
+	test('a mount choice never replaces one another tab saved, shows it here and keeps the unsaved outfit', async () => {
+		const { s, saved } = await opened('rig-a');
+		const { update } = await import('../../src/lib/store/db.ts');
+		const shown = () => s.store.project?.manifest.rig.mount?.character;
+		const stored = () => saved.get('rig-a').manifest.rig.mount?.character;
+		await s.saveMountLink('rig-a', { character: 'rig-horse' });
+		expect([stored(), shown()]).toEqual(['rig-horse', 'rig-horse']);
+
+		// Another tab picks a different mount; this one still shows the first while an outfit change waits to save.
+		saved.get('rig-a').manifest.rig.mount = { character: 'rig-griffin' };
+		s.wear('hat_wizard');
+		const before = vi.mocked(update).mock.calls.length;
+		await expect(s.saveMountLink('rig-a', null)).rejects.toThrow('another tab');
+		expect(vi.mocked(update).mock.calls.length).toBeGreaterThan(before);
+		expect([stored(), shown()]).toEqual(['rig-griffin', 'rig-griffin']);
+		expect(s.doc.items.head).toBe('hat_wizard');
+
+		// Seen now, so choosing again replaces it.
+		await s.saveMountLink('rig-a', null);
+		expect([stored(), shown()]).toEqual([undefined, undefined]);
+	});
+
+	test('a tab showing a character follows the mount another tab chose for it', async () => {
+		vi.stubGlobal('addEventListener', vi.fn());
+		vi.stubGlobal('removeEventListener', vi.fn());
+		vi.stubGlobal('document', {
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+			documentElement: { dataset: {}, style: {} }
+		});
+		const channel = {
+			onmessage: (_event: MessageEvent) => {},
+			postMessage: vi.fn(),
+			close: vi.fn()
+		};
+		vi.stubGlobal(
+			'BroadcastChannel',
+			vi.fn(function () {
+				return channel;
+			})
+		);
+		const { s, saved } = await opened('rig-a');
+		const dispose = s.initUi();
+		try {
+			s.wear('hat_wizard');
+			saved.get('rig-a').manifest.rig.mount = { character: 'rig-horse' };
+			channel.onmessage(
+				new MessageEvent('message', { data: { mountLink: true, projectId: 'rig-a' } })
+			);
+			await vi.waitFor(() =>
+				expect(s.store.project?.manifest.rig.mount).toEqual({ character: 'rig-horse' })
+			);
+			expect(s.doc.items.head).toBe('hat_wizard');
+			await s.saveMountLink('rig-a', null);
+			expect(channel.postMessage).toHaveBeenCalledWith({ mountLink: true, projectId: 'rig-a' });
+
+			// With the list unread, a mount's saves still reach its riders, and so does the next read of the list.
+			const unread = s.linkedRevision('rig-horse');
+			mocks.all.mockRejectedValueOnce(new Error('IndexedDB unavailable'));
+			expect(await s.refreshProjects()).toBe(false);
+			expect(s.savedRevision('rig-horse')).toBeUndefined();
+			const before = s.linkedRevision('rig-horse');
+			expect(before).not.toBe(unread);
+			channel.onmessage(
+				new MessageEvent('message', { data: { contentSaved: true, projectId: 'rig-horse' } })
+			);
+			expect(s.linkedRevision('rig-horse')).not.toBe(before);
+			// A save that reloads the open character announces it too, with no outfit left to save and announce itself.
+			await s.flushSave();
+			const shown = s.linkedRevision('rig-a');
+			channel.postMessage.mockClear();
+			await s.openProject('rig-a', { quiet: true });
+			expect(channel.postMessage).toHaveBeenCalledWith({
+				contentSaved: true,
+				projectId: 'rig-a'
+			});
+			expect(s.linkedRevision('rig-a')).not.toBe(shown);
+		} finally {
+			dispose();
+		}
 	});
 
 	test('a mount seat write checks the stored rig and preserves offsets for other facings', async () => {
@@ -2645,6 +2734,23 @@ test('Try again keeps the draft when Connect is closed without a key', async () 
 	expect(draftsSaved()).toHaveLength(0);
 });
 
+test('Connect names a stopped draft and its price before either paid retry', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const g = {
+		draft: { spec: { id: 'hat' }, rigId: 'project', calls: [], log: [] },
+		input: { name: 'Hat', slot: 'head', prompt: 'a hat' },
+		phase: 'failed',
+		status: ''
+	} as unknown as (typeof s.gens)[number];
+	s.gens.push(g);
+	for (const retry of [() => s.retryGen(g, 10), () => s.rerollGen(g, [0], 10, 1)]) {
+		retry();
+		expect(s.ui.sheet).toBe('connect');
+		expect(s.pendingConnectionPurchase()).toEqual(s.generationPurchase('Hat', 10));
+		s.clearPendingConnection();
+	}
+});
+
 const finishedJob = (id: string): JobRec => ({ id, state: 'done', createdAt: 0 }) as JobRec;
 
 test('Clear finished waits for the stored drafts, so their records are kept', async () => {
@@ -2807,12 +2913,13 @@ test('a character that cannot open says why before the demo replaces it', async 
 	);
 });
 
-test('an unreadable character list is reported instead of showing only the demo silently', async () => {
+test('an unreadable character list is reported instead of showing only the demos silently', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	mocks.all.mockRejectedValue(new Error('storage unavailable'));
 	await s.refreshProjects(); // listing throws
-	expect(s.store.projects.map((p) => p.id)).toEqual([s.DEMO]);
+	// Only the bundled characters: the Adventurer and the Griffin it rides.
+	expect(s.store.projects.map((p) => p.id)).toEqual([s.DEMO, 'fixture:griffin']);
 	expect(s.ui.toast).toEqual(
 		message('state.couldNotReadYourSavedCharactersReason', { reason: 'storage unavailable' })
 	);
@@ -3508,6 +3615,125 @@ describe('move queue', () => {
 		// It was saved as REQUEST_TEXT + 1, which runningFlow never matched
 		expect(runningFlow(saved)).toBe(true);
 	});
+
+	test('builds without four-legged bodies cannot see a four-legged create, and one whose results they cleared never buys again by itself', async () => {
+		const records = storage();
+		mocks.all.mockImplementation(async () => [...records.values()].map((r) => structuredClone(r)));
+		mocks.create.mockReturnValue(new Promise(() => {}));
+		const { generationWork } = await vi.importActual<typeof import('../../src/lib/store/db.ts')>(
+			'../../src/lib/store/db.ts'
+		);
+		const first = await import('../../src/studio/state.svelte.ts');
+		const four = { ...specA, bodyType: 'four-legged' as const };
+		void first.startCreate(four);
+		await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+		const key = 'studio-create:rig-a';
+		const saved = structuredClone(records.get(key));
+		// Those builds list a create by the character ID inside its spec, and would retry it as a humanoid.
+		expect(saved.spec).not.toHaveProperty('projectId');
+		expect(saved).toMatchObject({ projectId: 'rig-a', status: 'running' });
+		expect(generationWork([saved], [], (r) => r.projectId === 'rig-a')).toBe(true);
+		const scope = saved.spec.activityScope;
+
+		const reopen = async (jobs: object[]) => {
+			vi.resetModules();
+			mocks.create.mockClear();
+			ledger.jobs = jobs as typeof ledger.jobs;
+			const s = await import('../../src/studio/state.svelte.ts');
+			await s.resumeCreate();
+			return s;
+		};
+		const base = { id: 'base', state: 'done', tag: 'studio-base', activityScope: scope };
+		await reopen([base]);
+		await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+		expect(mocks.create.mock.calls[0][0]).toMatchObject({
+			projectId: 'rig-a',
+			bodyType: 'four-legged'
+		});
+
+		// Its base drawing is gone: another create's is no sign of it.
+		const stopped = await reopen([{ ...base, activityScope: 'create:other' }]);
+		expect(mocks.create).not.toHaveBeenCalled();
+		expect(stopped.creates).toMatchObject([
+			{ id: 'rig-a', running: false, spec: { projectId: 'rig-a' } }
+		]);
+		expect(stopped.creates[0].error).toMatchObject({
+			translation: message('generation.outcome.stopped')
+		});
+		expect(records.get(key)).toMatchObject({ status: 'failed', projectId: 'rig-a' });
+		expect(records.get(key).spec).not.toHaveProperty('projectId');
+		stopped.doc.loading = false;
+		stopped.startupResumed();
+		await expect(stopped.prepareForUpdate()).resolves.toBeUndefined();
+		ledger.jobs = [];
+	});
+
+	test.each([
+		['finishes its own', false],
+		['sends nothing for a different', true]
+	])(
+		'a connected reload %s published character when its results were cleared and its draft was not',
+		async (_name, differs) => {
+			const { createCharacter } = await vi.importActual<
+				typeof import('../../src/studio/create.ts')
+			>('../../src/studio/create.ts');
+			const { sha256, stableStringify } = await vi.importActual<
+				typeof import('../../src/lib/image/hash.ts')
+			>('../../src/lib/image/hash.ts');
+			const records = storage();
+			mocks.all.mockImplementation(async () =>
+				[...records.values()].map((r) => structuredClone(r))
+			);
+			const { projectId, ...spec } = {
+				...specA,
+				bodyType: 'four-legged' as const,
+				activityScope: 'create:1:a'
+			};
+			const key = 'studio-create:rig-a';
+			mockAccount.key = mockQueueKey.current = 'synthetic-queue-key';
+			const s = await import('../../src/studio/state.svelte.ts');
+			records.set(key, {
+				id: key,
+				projectId,
+				spec,
+				status: 'running',
+				requestText: s.requestTextOf(spec)
+			});
+			// What createCharacter publishes, and the receipt it finds again.
+			const receipt = await sha256(stableStringify({ ...spec, activityScope: undefined }));
+			const published = {
+				id: projectId,
+				creationSpec: differs ? 'another creation' : receipt,
+				savedAt: '',
+				manifest: { name: 'A' }
+			};
+			records.set(projectId, published);
+			ledger.jobs = [];
+			const enqueue = vi.fn();
+			const { queue } = await import('../../src/lib/pixellab/queue.ts');
+			Object.assign(queue, { enqueue });
+			mocks.create.mockImplementation(createCharacter as never);
+			await s.resumeCreate();
+			await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+			expect(mocks.create.mock.calls[0][4]).toBe(true); // published only: nothing may be requested
+			if (differs) {
+				await vi.waitFor(() =>
+					expect(s.creates[0].error).toMatchObject({
+						translation: message('create.errors.creationIdentityBelongsAnother')
+					})
+				);
+				// Trying the same creation again is refused the same way.
+				await s.startCreate(s.creates[0].spec);
+				expect(mocks.create).toHaveBeenCalledTimes(2);
+				expect(records.get(key)).toMatchObject({ status: 'failed' });
+			} else {
+				await vi.waitFor(() => expect(records.has(key)).toBe(false));
+				expect(s.creates).toHaveLength(0);
+			}
+			expect(enqueue).not.toHaveBeenCalled();
+			expect(records.get(projectId)).toEqual(published);
+		}
+	);
 
 	test('a waiting Create starts independently after takeover restores the closed tab create', async () => {
 		const records = storage();

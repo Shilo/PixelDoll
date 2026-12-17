@@ -2138,6 +2138,8 @@ test('copying the demo again says it returned the existing copy', async () => {
 		characterId: 'rig-demo-copy',
 		reused: false
 	});
+	// Named as the demo's copy, so a demo that rides itself stays riding itself.
+	expect(saveCopy.mock.calls[0][3]).toBe('fixture:s2');
 	get.mockResolvedValue({ id: 'rig-demo-copy' });
 	expect((await callTool('copy_demo_character', {}, signal)).data).toMatchObject({
 		reused: true,

@@ -223,6 +223,9 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			{ exact: true }
 		)
 	).toBeVisible();
+	await page.evaluate(() =>
+		localStorage.setItem('pixeldoll.studio.creatorDraft', '{"prompt":"private unsent hero"}')
+	);
 	const waitDebug = page.waitForEvent('download');
 	await backUp.click();
 	const debugDownload = await waitDebug;
@@ -246,6 +249,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		.map(([, data]) => new TextDecoder().decode(data))
 		.join('\n');
 	expect(debugText).not.toContain('fake-workspace-test-key-no-network');
+	expect(debugText).not.toContain('private unsent hero');
 	expect(debugText).toContain('/edit-animation-v2');
 	expect(
 		JSON.parse(new TextDecoder().decode(debugZip.get('debug/storage.json'))).local.pixellabApiKey

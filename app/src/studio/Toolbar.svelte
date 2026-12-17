@@ -58,12 +58,15 @@
 		PanelBottomClose
 	} from './icons.ts';
 	let {
+		preparing,
 		panelOpen,
 		panelSide,
 		onpanel,
 		onmode,
 		oncharacteractions
 	}: {
+		/** Saved work is still opening: actions that need it wait. */
+		preparing: boolean;
 		panelOpen: boolean;
 		panelSide: PanelSide | 'bottom';
 		onpanel: () => void;
@@ -219,7 +222,11 @@
 		views?.style.removeProperty('--view-shift');
 		const crowded = () =>
 			header.scrollWidth > header.clientWidth + 1 ||
-			(!!name && name.clientWidth < Math.min(name.scrollWidth, MIN_NAME));
+			(!!name &&
+				name.clientWidth <
+					(name.classList.contains('name-waiting')
+						? MIN_NAME
+						: Math.min(name.scrollWidth, MIN_NAME)));
 		const moved: string[] = [];
 		delete root.dataset.overflow;
 		if (experience.screen === 'studio')
@@ -308,7 +315,7 @@
 				onclick={characters}><ChevronLeft size={20} /></button
 			><!-- The page heading sits beside the menu button: a heading is not allowed inside a button. -->
 			{#if panelSide === 'left'}{@render panelToggle()}{/if}
-			<h1 class="sr">{name}</h1>
+			<h1 class="sr">{m ? name : t('experience.customization')}</h1>
 			<button
 				class="name-menu project-btn bu-action"
 				{@attach contextMenu(oncharacteractions)}
@@ -318,7 +325,9 @@
 				disabled={!m}
 				onclick={() => void refreshProjects()}
 				><span class="name-line"
-					><span class="name-text"><CharacterName id={doc.id} {name} /></span>
+					><span class="name-text" class:name-waiting={!m}
+						>{#if m}<CharacterName id={doc.id} {name} />{/if}</span
+					>
 					<ChevronDown size={16} aria-hidden="true" /></span
 				>{#if facts}<span class="name-facts"
 						>{t('characterFacts.frame', { measure: facts.frame })} · {facts.counts
@@ -335,6 +344,7 @@
 				aria-haspopup="dialog"
 				aria-label={t('settings.about')}
 				title={`v${__APP_VERSION__}\n${t('settings.about')}`}
+				inert={preparing}
 				onclick={() => openSettings('about')}
 			>
 				<PixelDollLogo />
@@ -366,7 +376,7 @@
 				>{/each}
 		</div>
 	{/if}
-	<div class="header-actions">
+	<div class="header-actions" inert={preparing}>
 		{#if experience.screen === 'characters'}
 			<AudioSettingsButton />
 			<NewCharacterButton />

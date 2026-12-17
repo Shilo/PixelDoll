@@ -199,7 +199,9 @@ export async function splitBase(
 		oldHash = rig.baseHash;
 	const images = new Map<Sha256, Img>();
 	let changed = 0;
-	if (!base) return { changed, dirty: false, oldHash, images };
+	// The shirt and shorts line runs between a humanoid's hip and neck; a four-legged body has neither garment.
+	if (!base || (rig.template && rig.template !== 'mannequin'))
+		return { changed, dirty: false, oldHash, images };
 	const kept = base.regions === 'shirt-shorts' ? only : undefined;
 	const jobs: { anim: string; cells: (Sha256 | null)[]; i: number; im: Img; line: BodyLine }[] = [];
 	for (const l of base.layers)

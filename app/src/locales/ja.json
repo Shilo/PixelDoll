@@ -193,6 +193,8 @@
 		"seatRight": "座る位置を右に移動",
 		"seatAuto": "自動配置に戻す",
 		"seatChanged": "保存した座る位置が変更されました。編集を閉じてから、もう一度お試しください。",
+		"mountLinkChanged": "キャラクターが変更されました。もう一度開いてからやり直してください。",
+		"mountConflict": "乗り物が別のタブで変更されました。置き換えるには、ここでもう一度選んでください。",
 		"audio": {
 			"title": "オーディオ",
 			"open": "オーディオ設定",
@@ -270,6 +272,8 @@
 		"downloadZip": "ZIPをダウンロード",
 		"free": "無料",
 		"loading": "読み込み中…",
+		"stillLoading": "まだ読み込んでいます。もう少し待つか、ページを再読み込みしてください。",
+		"reload": "再読み込み",
 		"move": "モーション",
 		"name": "名前",
 		"new": "新規",
@@ -438,7 +442,7 @@
 		"connectedRemembered": "接続済みです。キーはこのデバイスに記憶しました。",
 		"connectedForTab": "このタブで接続済みです。",
 		"thisGeneration": "今回の生成",
-		"freePlanNotice": "キーは有効です。装備の生成にはPixelLabのTier 1以上が必要です。Free/Trialでも、キャラクターや素体のモーションの作成、インポート、着せ替え、色の変更、エクスポートができます。生成回数の上限や料金は、Free/Trialでも適用されます。",
+		"freePlanNotice": "キーは有効です。新しい装備の生成にはPixelLabのTier 1以上が必要です。Free/Trialでも、キャラクターや素体のモーションの作成、インポート、着せ替え、色の変更、エクスポートができます。生成回数の上限や料金は、Free/Trialでも適用されます。",
 		"sharedOriginWarning": "このPixelDollは、他のGitHub Pagesプロジェクトと同じサイト（{host}）内のフォルダーで動作しています。キーを記憶すると、それらのプロジェクトのページからも読み取れます。ここでは「このデバイスに記憶する」をオフのままにするか、PixelDollの専用アドレスから使ってください。",
 		"titleConnectPixelLab": "PixelLabに接続",
 		"generationProvider": "PixelDoll の AI 生成には PixelLab を使用します。",
@@ -450,6 +454,7 @@
 		"copyKey": "コピー",
 		"demoNoAccount": "デモにアカウントは不要です。",
 		"resumePurchase": "接続すると「{name}」の生成が始まります。",
+		"confirmGeneration": "生成を確認",
 		"sentOnlyToApiPixellabAi": "api.pixellab.aiにのみ送信されます。",
 		"agentAsks": "{app} が PixelLab への接続を求めています。キーが {app} に見えることはありません。理由：{reason}",
 		"agentAsksReplace": "{app} が PixelLab キーの変更を求めています。キーが {app} に見えることはありません。理由：{reason}",
@@ -763,11 +768,17 @@
 			"hiddenHelp": "納めた姿がないと、持ち物をしまったときにこのアイテムは消えます。",
 			"add": "納めた姿を追加",
 			"redraw": "描き直す",
-			"drawMissing": "足りない向きを描く",
 			"retrySave": "もう一度保存",
-			"unsaved": "この納めた姿は描画されましたが保存されていません。PixelDoll を閉じるまでここに残り、もう一度保存するのは無料です。",
+			"unsaved": "この納めた姿は描画されましたが保存されていません。もう一度保存するのは無料です。破棄すると元に戻せません。",
+			"conflict": "新しい納めた姿が描画されましたが、依頼後に {name} またはその納めた姿が変更されました。新しい描画を使うのは無料で、元に戻せます。今のものを残すと、新しい描画は完全に破棄されます。",
+			"notSaved": "未保存",
+			"notWaiting": "この描画はもう保存待ちではありません。",
+			"useNew": "新しい描画を使う",
+			"keepMine": "今のものを残す",
+			"discard": "破棄",
 			"remove": "削除",
 			"drawing": "描画中",
+			"redrawHelp": "描き直すと、編集した向きも含めてすべての向きが置き換わります。元に戻すと以前の姿に戻ります。",
 			"drawingHelp": "納めた姿を描画しています。アクティビティにリクエストが表示されます。",
 			"needsLook": "要確認",
 			"stale": "以前の絵から描画",
@@ -780,22 +791,17 @@
 			"preview": "{name} 納めた姿、{direction}向き",
 			"edit": "納めた姿を編集、{direction}向き",
 			"purchase": "{name} 納めた姿",
-			"partial": "一部の向きは描画されませんでした: {directions}。その向きでは納めるとアイテムが表示されません。もう一度試すには「足りない向きを描画」を使ってください。",
-			"keptEarlier": "一部の向きは描き直せませんでした: {directions}。以前の絵をそのまま残しました。",
 			"historyAdd": "{name} に納めた姿を追加",
 			"historyRedraw": "{name} の納めた姿を描き直す",
 			"historyRemove": "{name} の納めた姿を削除",
 			"checks": {
-				"side": "肩が逆",
 				"detached": "離れたパーツ",
-				"small": "とても小さい",
 				"length": "長さが違う",
-				"palette": "色が違う"
+				"palette": "色が違う",
+				"frame": "フレームの端で切れている"
 			},
 			"errors": {
 				"notHeld": "しまえるのは手に持つアイテムだけです。",
-				"frameHeight": "納めた姿にはフレームの高さが 256 px 以下である必要があります。現在は {size} px です。",
-				"tooWide": "このキャラクターは納めた姿には幅が広すぎます。",
 				"noArt": "{name} に納めた姿を付けるには、先に立ちの絵が必要です。",
 				"unfitted": "{name} は別のキャラクター用に描かれたまま着用しているため、ここでは納めた姿を付けられません。",
 				"stale": "{name} は別の体のために作られました。先にフィットを確認してください。",
@@ -803,7 +809,10 @@
 				"nothingDrawn": "PixelLab から使える納めた姿が返されませんでした。何も保存されていません。",
 				"saveChanged": "保存中にこのアイテムが変更されました。もう一度お試しください。",
 				"missing": "このアイテムはもうありません。",
-				"artChanged": "納めた姿を描画している間に {name} が変更されたため、保存されませんでした。アイテムを確認してから、もう一度保存するか描き直してください。",
+				"artChanged": "{name} またはその納めた姿が変更されたため、何も保存されませんでした。アイテムの詳細で確認してから、もう一度選んでください。",
+				"locksRequired": "納めた姿を描画したり、まだ保存されていないものを完了したりするには、Web Locks に対応したブラウザーが必要です。保存済みの姿はここでもそのまま使えます。",
+				"unfinished": "このアイテムの以前の描画は支払い済みですが、まだ保存されていません。新しいリクエストは送信されていません。",
+				"unconfirmed": "PixelDoll はこの描画を確認できなかったため、何も保存されていません。料金が発生した可能性があります。もう一度描画する前にアクティビティを確認してください。",
 				"characterChanged": "描き始める前に開いているキャラクターが変わりました。費用はかかっていません。アイテムを開き直して価格を確認してください。"
 			}
 		}
@@ -1015,6 +1024,15 @@
 		"hideLegs": "脚を隠す",
 		"farLeg": "奥の脚",
 		"bothLegs": "両脚",
+		"mount": "乗り物",
+		"testSaddle": "テスト用の鞍",
+		"mountItself": "{name}（自分自身）",
+		"mountMissing": "利用できないキャラクター",
+		"mountGone": "リンクした乗り物は削除されました。別の乗り物を選んでください。",
+		"mountUnread": "リンクした乗り物を読み込めませんでした。再読み込みしてもう一度お試しください。",
+		"mountNeeded": "テスト用の鞍はこのキャラクターに合いません。乗るキャラクターを選んでください。",
+		"flying": "飛行",
+		"flyingUnavailable": "{name}には飛行モーションがありません。Fly または Hover という名前のモーションかステートを追加してください。",
 		"riderPose": "騎乗ポーズ",
 		"riderPoseRide": "自動",
 		"riderPoseMissing": "{directions}なし",
@@ -1131,6 +1149,7 @@
 		"generationProgress": "{percent}、{status}",
 		"itemDrawing": "{move}用に描画中、{percent}",
 		"itemQueued": "{move}用に待機中",
+		"tileKeyboard": "矢印キーでタイルを移動。Enter で選択します。",
 		"equippedTitle": "装備中",
 		"wornCount": {
 			"other": "{n}個を装備中"
@@ -1614,6 +1633,9 @@
 			"itemReferences": "{item}：見つからなかった参照画像は、編集用のコピーから除外しました。",
 			"stowDropped": "{item}：破損した背中の見た目を除外しました。",
 			"skippedSources": "一部の元画像を含められませんでした。",
+			"mountMissing": "リンクした乗り物が削除されたため、mount.jsonを含めませんでした。乗り物の設定で別の乗り物を選んでください。",
+			"mountUnreadable": "リンクした乗り物を読み込めなかったため、mount.jsonを含めませんでした。含めるには、もう一度書き出してください。",
+			"mountNoArt": "リンクした乗り物に乗るための画像がないため、mount.jsonを含めませんでした。",
 			"rpgNoWalk": "RPG Maker：歩きのモーションがないため、シートは静止したままです。アニメーションさせるには歩きのモーションを追加してください。",
 			"rpgWalkViews": {
 				"other": "RPG Maker：歩きのモーションに{directions}向きの画像がないため、該当する行は静止画になります。"
@@ -2052,6 +2074,7 @@
 		}
 	},
 	"tierNotice": {
+		"usdFunding": "生成の利用枠でこのリクエストをまかなえない場合、PixelLabは米ドルクレジットを使用することがあります。",
 		"unverifiedTitle": "プランを確認できません",
 		"checkingTitle": "PixelLabのプランを確認中",
 		"unverified": "プランを確認できませんでした。制限のあるリクエストは、アカウントの確認が成功するまで待機します。",
@@ -2248,10 +2271,10 @@
 			"pollNote": "この送信済みジョブの確認を続けます。",
 			"conceptNote": "アップロードしたアートワークがキャラクターのフレームより先に送られます。その出力は使用しません。",
 			"redrawEquipment": "{item} {direction}・装備を描き直す",
-			"redrawEquipmentNote": "{width}×{height}、フレーム {from}–{to}。マスクなしのシートと一致する参照画像を送信します。PixelDollは保持する内容を制限し、フレームを置き換える前に必ず確認します。PixelDollにはTier 1が必要です。ドル課金の場合、最低額は{minimum}で、実際の請求はそれより高くなる場合があります。",
+			"redrawEquipmentNote": "{width}×{height}、フレーム {from}–{to}。マスクなしのシートと一致する参照画像を送信します。PixelDollは保持する内容を制限し、フレームを置き換える前に必ず確認します。米ドル課金の場合の見積もりは{estimatedUsd}です。実際の請求額は異なる場合があります。",
 			"gridRepairNote": "{width}×{height}、フレーム {from}–{to}。同じ向きの保護された参照画像1枚を使います。素体は変更しません。視覚的な問題が残る修復は確認用に保留されます。",
 			"itemSheet": "{item}：{directions}、シート1枚",
-			"itemSheetNote": "{width}×{height}：向きごとに1行で、最初に立ち姿のデザイン、続いてモーションの{frames}フレームを、それぞれ{cellWidth}×{cellHeight} pxに切り出して並べます。体は変わりません。PixelDollは保存前に確認し、チェックに合格した向きだけを残して、ほかの向きを一覧にします。PixelDollにはTier 1が必要です。1回だけ試行し、有料の再試行にはあなたの操作が必要です。"
+			"itemSheetNote": "{width}×{height}：向きごとに1行で、最初に立ち姿のデザイン、続いてモーションの{frames}フレームを、それぞれ{cellWidth}×{cellHeight} pxに切り出して並べます。体は変わりません。PixelDollは保存前に確認し、チェックに合格した向きだけを残して、ほかの向きを一覧にします。1回だけ試行し、有料の再試行にはあなたの操作が必要です。"
 		},
 		"copyEndpointTitle": "エンドポイントをコピー",
 		"manualCopyLabel": "手動でコピーするエンドポイント",
@@ -2367,7 +2390,7 @@
 		"titleItemViews": {
 			"other": "{item}：{move}、{count}方向"
 		},
-		"titleStowCall": "{name} しまった姿: リクエスト {index}/{total}"
+		"titleStowCall": "{name} しまった姿"
 	},
 	"genCard": {
 		"retryKey": "再生成と、このデザインの色から算出した{color}の背景を使用します",
@@ -2660,6 +2683,9 @@
 			"invalidSeed": "シードが無効です。",
 			"invalidCamera": "カメラが無効です。",
 			"invalidModel": "モデルが無効です。",
+			"invalidBodyType": "体のタイプが無効です。",
+			"skeletonNeedsHumanoid": "Skeleton V3 のモーションには人型の体が必要です。このキャラクターには V3 か PixMiniMax を選んでください。",
+			"skeletonNeedsHumanoidBlocked": "Skeleton V3 のモーションには人型の体が必要です。このキャラクターには V3 か PixMiniMax を選んでください。生成はリクエストされていません。",
 			"styleUnsupported": "アウトラインとディテールは{model}には適用されません。",
 			"invalidOutline": "アウトラインが無効です。",
 			"invalidDetail": "ディテールが無効です。",
@@ -2796,7 +2822,14 @@
 			},
 			"copyPrompt": "プロンプトをそのままコピー",
 			"detailsPlaceholder": "そばかすのある、優しい顔のエルフ",
+			"detailsPlaceholderCreature": "琥珀色の目をした毛むくじゃらの灰色のオオカミ",
 			"notSet": "未設定",
+			"bodyType": {
+				"label": "体",
+				"help": "人型は二本足で立ち、着せ替え用の素体が付きます。四足は馬、狼、グリフォンなどの生き物を描きます。乗り物にも使えます。アイテムを身に着けられますが、Skeleton V3 のモーションとリグの設定には人型が必要です。",
+				"humanoid": "人型",
+				"fourLegged": "四足"
+			},
 			"baseClothing": "素体の服装",
 			"baseClothingHelp": "白い無地の下着は素体の一部で、前の開いた服から見える場合があります。プロンプトを直接編集すると、この指定より優先されることがあります。生成された露出の範囲を確認してください。",
 			"nothingWorn": "何も着ていない",
@@ -2847,6 +2880,8 @@
 				"frontFacing": "正面を向いたスプライトを使ってください。",
 				"characterSprite": "キャラクタースプライト",
 				"concept": "スケッチやキャラクターのデザイン画を使ってください。",
+				"chooseAgain": "参考画像をもう一度選んでください。保存されたのはテキストと選択内容だけです。",
+				"continueWithout": "画像なしで続ける",
 				"style": "作風の参考になる画像を使ってください。",
 				"tooLarge": "{max} × {max} px 以下の参考画像を選んでください。",
 				"increaseBody": "この参考画像が収まるように体のサイズを大きくするか、小さい画像を選んでください。",
@@ -2857,6 +2892,12 @@
 		"sheet": {
 			"gensRange": "{lo}～{hi}回分",
 			"title": "キャラクター作成",
+			"replaceDraft": {
+				"title": "未作成のキャラクターを置き換えますか？",
+				"body": "まだ作成していないキャラクターは失われます。代わりに、この試行の設定が開きます。",
+				"action": "置き換える",
+				"newer": "未作成のキャラクターが変更されました。新しい方を置き換えますか？"
+			},
 			"nameTitle": "ライブラリとエクスポートで使う名前です。プロンプトには含まれません",
 			"resultLabel": "完了したキャラクター生成",
 			"ready": "{name}の準備ができました",
@@ -2886,6 +2927,10 @@
 		"startFrom": {
 			"savedSource": "元の開始フレーム",
 			"label": "開始位置",
+			"checkOpening": "このモーションはどのポーズから始めますか？動作の途中から始めるなら、「開始位置」で合うステートを選びます。",
+			"matchingOpening": "開始ポーズに合うステートを使うと、このモーションがうまくいく場合があります。",
+			"findOpening": "開始ポーズに合うステートを使うと、このモーションがうまくいく場合があります。「開始位置」で選ぶか、「ステート」で追加します。",
+			"useState": "{state}から開始",
 			"frame": "フレーム{number}",
 			"unavailable": "このフレームを使うには、選択したすべての向きに素体画像と計測済みの関節位置が必要です。",
 			"missingViews": "このフレームには{directions}向きのビューがないため、ここからモーションを始められません。別のフレームを選んでください。",
@@ -4134,6 +4179,8 @@
 		"automaticFaster": "自動：{clip}（速く）",
 		"attack": "攻撃",
 		"jump": "ジャンプ",
+		"fly": "飛ぶ",
+		"land": "着地",
 		"attackUp": "上攻撃",
 		"attackDown": "下攻撃",
 		"automaticClip": "自動：{clip}",
@@ -4865,6 +4912,7 @@
 		"noDriveAccess": "PixelDoll が Google Drive にファイルを保存するには許可が必要です。もう一度接続し、その許可にチェックを入れたままにしてください。",
 		"dropboxSignInFailed": "Dropbox へのログインを完了できませんでした。後でもう一度お試しください。",
 		"signInContextMissing": "ここではログインを完了できませんでした。接続したいブラウザーのタブかホーム画面のアプリで、もう一度ログインしてください。",
+		"signInInterrupted": "ログインが中断されました。選んだアカウントが接続されていない場合は、もう一度ログインしてください。",
 		"locksRequired": "クラウド同期には Web Locks に対応したブラウザーが必要です。作業内容はこの端末に残ります。",
 		"attention": "クラウド同期の確認が必要です",
 		"status": {

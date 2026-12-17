@@ -11,12 +11,15 @@ export interface MountPreferences {
 	poses: Record<string, string>;
 	/** Stow (R): held items are put away in every character view, kept like the mount's show choice. */
 	stowed: boolean;
+	/** A linked mount that can fly carries its rider in the air (characterMount.ts); kept like Show mount. */
+	flying: boolean;
 }
 export const MOUNT_DEFAULTS: Readonly<MountPreferences> = Object.freeze({
 	show: false,
 	legs: 'far',
 	poses: {},
-	stowed: false
+	stowed: false,
+	flying: false
 });
 
 /** Validates every field on its own, so one bad value never discards the others. */
@@ -33,7 +36,8 @@ export function parseMountPreferences(text: string | null): MountPreferences {
 						Object.entries(value.poses).filter(([, clip]) => typeof clip === 'string')
 					)
 				: {},
-		stowed: value.stowed === true
+		stowed: value.stowed === true,
+		flying: value.flying === true
 	};
 }
 

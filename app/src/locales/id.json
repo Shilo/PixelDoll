@@ -193,6 +193,8 @@
 		"seatRight": "Geser posisi duduk ke kanan",
 		"seatAuto": "Gunakan posisi otomatis",
 		"seatChanged": "Posisi duduk yang tersimpan telah berubah. Tutup editor posisi duduk dan coba lagi.",
+		"mountLinkChanged": "Karakter sudah berubah. Buka lagi lalu coba lagi.",
+		"mountConflict": "Tunggangan telah diubah di tab lain. Pilih lagi di sini untuk menggantinya.",
 		"audio": {
 			"title": "Audio",
 			"open": "Pengaturan audio",
@@ -270,6 +272,8 @@
 		"downloadZip": "Unduh ZIP",
 		"free": "Gratis",
 		"loading": "Memuat…",
+		"stillLoading": "Masih memuat. Tunggu sebentar lagi atau muat ulang halaman.",
+		"reload": "Muat ulang",
 		"move": "Animasi",
 		"name": "Nama",
 		"new": "Baru",
@@ -438,7 +442,7 @@
 		"connectedRemembered": "Terhubung dan kunci tersimpan di perangkat ini.",
 		"connectedForTab": "Terhubung untuk tab ini.",
 		"thisGeneration": "Generasi ini",
-		"freePlanNotice": "Kunci Anda valid. Pembuatan perlengkapan memerlukan PixelLab Tier 1 atau lebih tinggi. Dengan paket Gratis/Uji coba, Anda dapat membuat karakter dan animasi tubuh, mengimpor, memasang perlengkapan, mewarnai ulang, serta mengekspor. Batas dan biaya generasi tetap berlaku.",
+		"freePlanNotice": "Kunci Anda valid. Pembuatan perlengkapan baru memerlukan PixelLab Tier 1 atau lebih tinggi. Dengan paket Gratis/Uji coba, Anda dapat membuat karakter dan animasi tubuh, mengimpor, memasang perlengkapan, mewarnai ulang, serta mengekspor. Batas dan biaya generasi tetap berlaku.",
 		"sharedOriginWarning": "Salinan PixelDoll ini berjalan di folder {host}, situs yang juga dipakai proyek GitHub Pages lain. Halaman proyek tersebut dapat membaca kunci yang disimpan. Jangan aktifkan penyimpanan kunci di sini, atau buka PixelDoll dari alamat resminya sendiri.",
 		"titleConnectPixelLab": "Hubungkan PixelLab",
 		"generationProvider": "PixelLab mendukung pembuatan konten AI di PixelDoll.",
@@ -450,6 +454,7 @@
 		"copyKey": "Salin",
 		"demoNoAccount": "Demo tidak memerlukan akun.",
 		"resumePurchase": "Menyambungkan akun akan mulai membuat {name}.",
+		"confirmGeneration": "Konfirmasi generasi",
 		"sentOnlyToApiPixellabAi": "Hanya dikirim ke api.pixellab.ai.",
 		"agentAsks": "{app} meminta Anda menghubungkan PixelLab dan tidak pernah melihat kunci Anda. Alasan: {reason}",
 		"agentAsksReplace": "{app} meminta Anda mengganti kunci PixelLab dan tidak pernah melihatnya. Alasan: {reason}",
@@ -763,11 +768,17 @@
 			"hiddenHelp": "Tanpa tampilan tersarung, item ini hilang saat item-item disimpan.",
 			"add": "Tambah tampilan tersarung",
 			"redraw": "Gambar ulang",
-			"drawMissing": "Gambar tampilan yang kurang",
 			"retrySave": "Coba simpan lagi",
-			"unsaved": "Tampilan tersarung ini sudah digambar tetapi belum disimpan. Tampilan ini tetap di sini sampai kamu menutup PixelDoll, dan menyimpannya lagi gratis.",
+			"unsaved": "Tampilan tersarung ini sudah digambar tetapi belum disimpan. Menyimpannya lagi gratis. Membuangnya tidak dapat diurungkan.",
+			"conflict": "Tampilan tersarung baru sudah digambar, tetapi {name} atau tampilan tersarungnya berubah sejak Anda memesannya. Memakai gambar baru gratis dan dapat diurungkan. Jika Anda mempertahankan milik Anda, gambar baru dibuang selamanya.",
+			"notSaved": "Belum disimpan",
+			"notWaiting": "Gambar ini tidak lagi menunggu untuk disimpan.",
+			"useNew": "Pakai gambar baru",
+			"keepMine": "Pertahankan milik saya",
+			"discard": "Buang",
 			"remove": "Hapus",
 			"drawing": "Menggambar",
+			"redrawHelp": "Gambar ulang mengganti semua tampilan, termasuk yang Anda edit. Urungkan mengembalikan tampilan lama.",
 			"drawingHelp": "Menggambar tampilan tersarung. Aktivitas menampilkan permintaannya.",
 			"needsLook": "Perlu dicek",
 			"stale": "Digambar dari gambar lama",
@@ -780,22 +791,17 @@
 			"preview": "{name} tersarung, menghadap {direction}",
 			"edit": "Edit tampilan tersarung, menghadap {direction}",
 			"purchase": "Tampilan tersarung {name}",
-			"partial": "Beberapa tampilan tidak tergambar: {directions}. Di sana item tersembunyi saat tersarung; gambar tampilan yang hilang untuk mencoba lagi.",
-			"keptEarlier": "Beberapa tampilan tidak bisa digambar ulang: {directions}. Gambar sebelumnya tetap dipakai.",
 			"historyAdd": "Tambah tampilan tersarung ke {name}",
 			"historyRedraw": "Gambar ulang tampilan tersarung {name}",
 			"historyRemove": "Hapus tampilan tersarung dari {name}",
 			"checks": {
-				"side": "Bahu salah",
 				"detached": "Bagian lepas",
-				"small": "Sangat kecil",
 				"length": "Panjang berbeda",
-				"palette": "Warna berbeda"
+				"palette": "Warna berbeda",
+				"frame": "Terpotong di tepi bingkai"
 			},
 			"errors": {
 				"notHeld": "Hanya item yang dipegang di tangan yang bisa disimpan.",
-				"frameHeight": "Tampilan tersarung memerlukan tinggi frame paling tinggi 256 px, bukan {size} px.",
-				"tooWide": "Karakter ini terlalu lebar untuk tampilan tersarung.",
 				"noArt": "{name} memerlukan gambar Berdiri sebelum bisa mendapat tampilan tersarung.",
 				"unfitted": "{name} dipakai seperti digambar untuk karakter lain, jadi tidak bisa mendapat tampilan tersarung di sini.",
 				"stale": "{name} dibuat untuk tubuh lain. Periksa kecocokannya dulu.",
@@ -803,7 +809,10 @@
 				"nothingDrawn": "PixelLab tidak mengembalikan tampilan tersarung yang bisa dipakai. Tidak ada yang disimpan.",
 				"saveChanged": "Item ini berubah saat disimpan. Coba lagi.",
 				"missing": "Item ini sudah tidak ada.",
-				"artChanged": "{name} berubah saat tampilan tersarungnya digambar, jadi tidak disimpan. Periksa itemnya, lalu coba simpan lagi atau gambar ulang.",
+				"artChanged": "{name} atau tampilan tersarungnya berubah, jadi tidak ada yang disimpan. Periksa di detail item, lalu pilih lagi.",
+				"locksRequired": "Menggambar tampilan tersarung, atau menyelesaikan yang belum disimpan, memerlukan browser yang mendukung Web Locks. Tampilan yang tersimpan tetap berfungsi di sini.",
+				"unfinished": "Gambar sebelumnya untuk item ini sudah dibayar tetapi belum disimpan. Tidak ada yang baru dikirim.",
+				"unconfirmed": "PixelDoll tidak dapat memastikan gambar ini, jadi tidak ada yang disimpan. Mungkin sudah ditagih; periksa Aktivitas sebelum menggambar lagi.",
 				"characterChanged": "Karakter yang terbuka berubah sebelum menggambar dimulai. Tidak ada biaya; buka item lagi untuk memeriksa harganya."
 			}
 		}
@@ -1015,6 +1024,15 @@
 		"hideLegs": "Sembunyikan kaki",
 		"farLeg": "Kaki di sisi jauh",
 		"bothLegs": "Kedua kaki",
+		"mount": "Tunggangan",
+		"testSaddle": "Pelana uji",
+		"mountItself": "{name} (dirinya sendiri)",
+		"mountMissing": "Karakter tidak tersedia",
+		"mountGone": "Tunggangan yang ditautkan telah dihapus. Pilih tunggangan lain.",
+		"mountUnread": "Tunggangan yang ditautkan tidak dapat dibaca. Muat ulang untuk mencoba lagi.",
+		"mountNeeded": "Pelana uji tidak cocok untuk karakter ini. Pilih karakter untuk ditunggangi.",
+		"flying": "Terbang",
+		"flyingUnavailable": "{name} tidak punya animasi terbang. Tambahkan animasi atau keadaan bernama Fly atau Hover.",
 		"riderPose": "Pose penunggang",
 		"riderPoseRide": "Otomatis",
 		"riderPoseMissing": "Tanpa {directions}",
@@ -1131,6 +1149,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "sedang digambar untuk {move}, {percent}",
 		"itemQueued": "dalam antrean untuk {move}",
+		"tileKeyboard": "Jelajahi ubin dengan tombol panah. Tekan Enter untuk memilih.",
 		"equippedTitle": "Terpasang",
 		"wornCount": {
 			"other": "{n} item terpasang"
@@ -1614,6 +1633,9 @@
 			"itemReferences": "{item}: Gambar referensi yang tidak tersedia tidak disertakan dalam salinan yang bisa diedit.",
 			"stowDropped": "{item}: Tampilan di punggung yang rusak tidak disertakan.",
 			"skippedSources": "Sebagian gambar sumber tidak dapat disertakan.",
+			"mountMissing": "Tunggangan yang ditautkan telah dihapus, jadi mount.json tidak disertakan. Pilih tunggangan lain di pengaturan tunggangan.",
+			"mountUnreadable": "Tunggangan yang ditautkan tidak dapat dibaca, jadi mount.json tidak disertakan. Ekspor lagi untuk menyertakannya.",
+			"mountNoArt": "Tunggangan yang ditautkan tidak punya gambar untuk ditunggangi, jadi mount.json tidak disertakan.",
 			"rpgNoWalk": "RPG Maker: tidak ada animasi berjalan, jadi sprite sheet hanya menampilkan pose diam. Tambahkan animasi berjalan agar bisa bergerak.",
 			"rpgWalkViews": {
 				"other": "RPG Maker: animasi berjalan tidak memiliki tampilan {directions}, jadi baris tersebut hanya menampilkan pose diam."
@@ -2052,6 +2074,7 @@
 		}
 	},
 	"tierNotice": {
+		"usdFunding": "PixelLab dapat memakai kredit USD jika kuota generasi Anda tidak mencukupi untuk permintaan ini.",
 		"unverifiedTitle": "Paket belum terverifikasi",
 		"checkingTitle": "Memeriksa paket PixelLab",
 		"unverified": "Paket Anda tidak dapat diverifikasi. Permintaan dengan akses terbatas menunggu hingga pemeriksaan akun berhasil.",
@@ -2248,10 +2271,10 @@
 			"pollNote": "Melanjutkan pemeriksaan pekerjaan yang sudah dikirim ini.",
 			"conceptNote": "Gambar yang diunggah dikirim lebih dulu, sebelum frame karakter. Hasilnya tidak dipakai.",
 			"redrawEquipment": "{item} {direction} · gambar ulang perlengkapan",
-			"redrawEquipmentNote": "{width}×{height}, frame {from}–{to}. Mengirim sheet tanpa masker dengan referensi yang cocok. PixelDoll membatasi apa yang disimpan dan selalu bertanya sebelum mengganti frame Anda. PixelDoll memerlukan Tier 1. Jika ditagih dalam dolar, minimumnya {minimum}; biaya sebenarnya bisa lebih tinggi.",
+			"redrawEquipmentNote": "{width}×{height}, frame {from}–{to}. Mengirim sheet tanpa masker dengan referensi yang cocok. PixelDoll membatasi apa yang disimpan dan selalu bertanya sebelum mengganti frame Anda. Perkiraan biaya jika ditagih dalam USD: {estimatedUsd}. Biaya sebenarnya bisa berbeda.",
 			"gridRepairNote": "{width}×{height}, frame {from}–{to}. Memakai satu referensi searah yang dilindungi. Tubuh tetap sama. Perbaikan lengkap dengan masalah visual yang menghalangi disimpan untuk Anda tinjau.",
 			"itemSheet": "{item}: {directions}, satu sheet",
-			"itemSheetNote": "{width}×{height}: satu baris per tampilan, desain berdirinya lebih dulu, lalu {frames} frame animasi, masing-masing dipotong menjadi {cellWidth}×{cellHeight} px. Tubuh tidak berubah. PixelDoll bertanya sebelum menyimpan, hanya menyimpan tampilan yang lolos pemeriksaan, dan mencantumkan yang lain. PixelDoll memerlukan Tier 1. Satu percobaan; setiap percobaan ulang berbayar memerlukan tindakan Anda."
+			"itemSheetNote": "{width}×{height}: satu baris per tampilan, desain berdirinya lebih dulu, lalu {frames} frame animasi, masing-masing dipotong menjadi {cellWidth}×{cellHeight} px. Tubuh tidak berubah. PixelDoll bertanya sebelum menyimpan, hanya menyimpan tampilan yang lolos pemeriksaan, dan mencantumkan yang lain. Satu percobaan; setiap percobaan ulang berbayar memerlukan tindakan Anda."
 		},
 		"copyEndpointTitle": "Salin endpoint",
 		"manualCopyLabel": "Endpoint untuk salin manual",
@@ -2367,7 +2390,7 @@
 		"titleItemViews": {
 			"other": "{item}: {move}, {count} tampilan"
 		},
-		"titleStowCall": "{name} disimpan: permintaan {index} dari {total}"
+		"titleStowCall": "{name} disimpan"
 	},
 	"genCard": {
 		"retryKey": "Percobaan ulang memakai latar belakang {color}, berdasarkan pengukuran warna desain ini",
@@ -2660,6 +2683,9 @@
 			"invalidSeed": "Seed tidak valid.",
 			"invalidCamera": "Sudut kamera tidak valid.",
 			"invalidModel": "Model tidak valid.",
+			"invalidBodyType": "Jenis tubuh tidak valid.",
+			"skeletonNeedsHumanoid": "Animasi Skeleton V3 memerlukan tubuh humanoid. Pilih V3 atau PixMiniMax untuk karakter ini.",
+			"skeletonNeedsHumanoidBlocked": "Animasi Skeleton V3 memerlukan tubuh humanoid. Pilih V3 atau PixMiniMax untuk karakter ini. Tidak ada pembuatan yang diminta.",
 			"styleUnsupported": "Garis tepi dan detail tidak berlaku untuk {model}.",
 			"invalidOutline": "Garis tepi tidak valid.",
 			"invalidDetail": "Detail tidak valid.",
@@ -2796,7 +2822,14 @@
 			},
 			"copyPrompt": "Salin prompt final",
 			"detailsPlaceholder": "Elf berwajah ramah dengan bintik-bintik di wajah",
+			"detailsPlaceholderCreature": "Serigala abu-abu berbulu lebat dengan mata kuning keemasan",
 			"notSet": "Tidak diatur",
+			"bodyType": {
+				"label": "Tubuh",
+				"help": "Humanoid berdiri dengan dua kaki dan mendapat tubuh dasar untuk didandani. Berkaki empat menggambar makhluk seperti kuda, serigala, atau griffin, misalnya sebagai tunggangan. Ia bisa memakai item, tetapi animasi Skeleton V3 dan penyiapan rig memerlukan humanoid.",
+				"humanoid": "Humanoid",
+				"fourLegged": "Berkaki empat"
+			},
 			"baseClothing": "Pakaian dasar",
 			"baseClothingHelp": "Pakaian dalam putih polos adalah bagian dari tubuh dasar dan mungkin terlihat melalui pakaian yang terbuka. Mengedit prompt final dapat mengesampingkan petunjuk ini. Periksa bagian tubuh yang tertutup pada hasilnya.",
 			"nothingWorn": "Tanpa pakaian",
@@ -2847,6 +2880,8 @@
 				"frontFacing": "Gunakan sprite yang menghadap ke depan.",
 				"characterSprite": "Sprite karakter",
 				"concept": "Gunakan sketsa atau desain karakter.",
+				"chooseAgain": "Pilih lagi gambar referensi Anda. Hanya teks dan pilihan yang disimpan.",
+				"continueWithout": "Lanjutkan tanpa gambar",
 				"style": "Gunakan ilustrasi sebagai acuan gaya.",
 				"tooLarge": "Pilih referensi berukuran maksimal {max} × {max} px.",
 				"increaseBody": "Perbesar ukuran tubuh agar referensi ini muat, atau pilih gambar yang lebih kecil.",
@@ -2857,6 +2892,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} generasi",
 			"title": "Karakter baru",
+			"replaceDraft": {
+				"title": "Ganti karakter yang belum dibuat?",
+				"body": "Karakter yang belum Anda buat akan hilang. Pengaturan percobaan ini akan dibuka sebagai gantinya.",
+				"action": "Ganti",
+				"newer": "Karakter yang belum dibuat baru saja berubah. Ganti versi yang lebih baru?"
+			},
 			"nameTitle": "Nama di pustaka dan hasil ekspor, bukan bagian dari prompt",
 			"resultLabel": "Pembuatan karakter selesai",
 			"ready": "{name} siap",
@@ -2886,6 +2927,10 @@
 		"startFrom": {
 			"savedSource": "Bingkai awal asli",
 			"label": "Mulai dari",
+			"checkOpening": "Pose apa yang harus mengawali animasi ini? Jika dimulai saat aksi sudah berlangsung, pilih keadaan yang sesuai di Mulai dari.",
+			"matchingOpening": "Animasi ini mungkin lebih baik jika dimulai dari keadaan yang sesuai dengan pose awalnya.",
+			"findOpening": "Animasi ini mungkin lebih baik jika dimulai dari keadaan yang sesuai dengan pose awalnya. Pilih satu di Mulai dari atau tambahkan di Keadaan.",
+			"useState": "Mulai dari {state}",
 			"frame": "Frame {number}",
 			"unavailable": "Frame ini memerlukan gambar tubuh dan sendi yang sudah diukur untuk setiap arah yang dipilih.",
 			"missingViews": "Frame ini tidak punya tampilan untuk arah {directions}, jadi gerakan tidak bisa dimulai darinya. Pilih frame lain.",
@@ -4134,6 +4179,8 @@
 		"automaticFaster": "Otomatis: {clip}, lebih cepat",
 		"attack": "Serangan",
 		"jump": "Lompat",
+		"fly": "Terbang",
+		"land": "Mendarat",
 		"attackUp": "Serangan ke atas",
 		"attackDown": "Serangan ke bawah",
 		"automaticClip": "Otomatis: {clip}",
@@ -4865,6 +4912,7 @@
 		"noDriveAccess": "PixelDoll memerlukan izin untuk menyimpan filenya di Google Drive Anda. Hubungkan lagi dan biarkan izin itu tetap dicentang.",
 		"dropboxSignInFailed": "Proses masuk ke Dropbox tidak selesai. Coba lagi nanti.",
 		"signInContextMissing": "Proses masuk tidak dapat diselesaikan di sini. Mulai lagi di tab browser atau aplikasi layar utama yang ingin kamu hubungkan.",
+		"signInInterrupted": "Proses masuk terputus. Jika akun yang Anda pilih belum terhubung, mulai lagi.",
 		"locksRequired": "Sinkronisasi Cloud memerlukan browser yang mendukung Web Locks. Pekerjaan Anda tetap tersimpan di perangkat ini.",
 		"attention": "Sinkronisasi Cloud memerlukan perhatian Anda",
 		"status": {

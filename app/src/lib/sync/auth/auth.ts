@@ -422,24 +422,6 @@ export function githubTokenSource(
 	};
 }
 
-const CALLBACK_PARAMS = [
-	'code',
-	'state',
-	'scope',
-	'authuser',
-	'prompt',
-	'hd',
-	'error',
-	'error_description'
-];
-
-/** The callback URL without the sign-in parameters, for history.replaceState. */
-export function stripCallback(url: URL): URL {
-	const clean = new URL(url);
-	for (const name of CALLBACK_PARAMS) clean.searchParams.delete(name);
-	return clean;
-}
-
 function json(body: Record<string, string>): RequestInit {
 	return {
 		method: 'POST',

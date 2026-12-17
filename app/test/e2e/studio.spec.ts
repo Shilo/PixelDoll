@@ -14,7 +14,8 @@ import {
 	pickItem,
 	section,
 	playbackPicker,
-	selectPlaybackClip
+	selectPlaybackClip,
+	DEMO_COUNT
 } from './immersive-helpers.ts';
 import {
 	expect,
@@ -26,6 +27,7 @@ import {
 } from '@playwright/test';
 import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 import { modelPicker } from './model-picker.ts';
+import { mockStowDrawing, openItemDetails } from './stow-drawing.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
@@ -3618,6 +3620,113 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	finish();
 });
 
+test('Wardrobe keyboard navigation browses without edits and uses one Tab stop for Equipped', async ({
+	context,
+	page
+}) => {
+	const finish = await demoGuard(context);
+	await openDemo(page);
+	const grid = page.getByRole('grid', { name: 'Equipped', exact: true });
+	const cell = (slot: string) => grid.locator(`[data-equipped-slot="${slot}"]`);
+	const head = cell('head');
+	const hair = cell('hair');
+	const category = section(page, 'Head');
+	const helmet = category.getByRole('button', { name: 'Steel helmet', exact: true });
+	const hat = category.getByRole('button', { name: /^Wizard hat(,|$)/ });
+	const undo = page.locator('.header-undo');
+
+	await expect(grid.locator('button[tabindex="0"]')).toHaveCount(1);
+	await expect(grid.getByRole('gridcell')).toHaveCount(10);
+	await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).focus();
+	await page.keyboard.press('Tab');
+	await expect(head).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	await expect(hair).toBeFocused();
+	await expect(hair).toHaveAttribute('tabindex', '0');
+	await page.keyboard.press('Tab');
+	await expect(category.getByRole('button', { name: 'Head', exact: true })).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(hair).toBeFocused();
+	await page.keyboard.press('Control+End');
+	await expect(cell('off_hand')).toBeFocused();
+	const viewport = page.viewportSize()!;
+	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(grid.getByRole('row')).toHaveCount(3);
+	await expect(cell('off_hand')).toBeFocused();
+	await page.setViewportSize(viewport);
+	await page.keyboard.press('Control+Home');
+	await expect(head).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(head).toBeFocused();
+	await page.keyboard.press('Enter');
+	const picker = page.getByRole('dialog', { name: 'Head items', exact: true });
+	const pickerHelmet = picker.getByRole('button', { name: 'Steel helmet', exact: true });
+	await expect(pickerHelmet).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	const pickerEmpty = picker.getByRole('button', { name: 'Empty head', exact: true });
+	await expect(pickerEmpty).toBeFocused();
+	await expect(undo).toBeHidden();
+	await page.keyboard.press('Escape');
+	await expect(head).toBeFocused();
+
+	await helmet.focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(hat).toBeFocused();
+	await expect(helmet).toHaveAttribute('aria-pressed', 'true');
+	await expect(undo).toBeHidden();
+	// Held, Enter wears it once and does not take it off again.
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(hat).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Space');
+	await expect(category.getByRole('button', { name: 'Empty head' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await expect(hat).toBeFocused();
+
+	// The rail's Enter lands on Try on's first action, which must wait for its own press.
+	await page.getByRole('tab', { name: 'Try on', exact: true }).click();
+	const firstAction = page
+		.getByRole('tabpanel', { name: 'Try on', exact: true })
+		.getByRole('button')
+		.first();
+	await page.locator('[data-rail-equipped]').focus();
+	await page.keyboard.down('Enter');
+	await expect(firstAction).toBeFocused();
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(firstAction).toBeFocused();
+	await expect(page.locator('.project-btn')).toContainText('(demo)');
+	await page.getByRole('tab', { name: 'Equipped', exact: true }).click();
+
+	// Resizing moves this slot to another row while its picker is open. The picker stays, and focus returns to the slot.
+	const mainHand = cell('main_hand');
+	const weapons = page.locator('#equipped-picker');
+	const sword = weapons.getByRole('button', { name: 'Steel longsword', exact: true });
+	await mainHand.focus();
+	await page.keyboard.press('Enter');
+	await expect(sword).toBeFocused();
+	await page.setViewportSize({ width: 900, height: 800 });
+	await expect(grid.getByRole('row')).toHaveCount(3);
+	await expect(sword).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(weapons).toBeHidden();
+	await expect(mainHand).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(sword).toBeFocused();
+	await page.setViewportSize(viewport);
+	await expect(grid.getByRole('row')).toHaveCount(2);
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('Enter');
+	await expect(weapons).toBeHidden();
+	await expect(mainHand).toHaveAccessibleName('Main hand: empty');
+	await expect(mainHand).toBeFocused();
+	await finish();
+});
+
 test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme survive a reload and export', async ({
 	context,
 	page
@@ -3689,7 +3798,7 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 
 	// Equipped holds one cell per shown slot; a cell's picker wears in place, a header reset takes off its slot, and the
 	// Equipped reset takes off everything in one Undo step.
-	const equipped = page.getByRole('list', { name: 'Equipped', exact: true });
+	const equipped = page.getByRole('grid', { name: 'Equipped', exact: true });
 	await expect(equipped.getByRole('button')).toHaveCount(10);
 	const wardrobeList = page.locator('#wardrobe-list');
 	await wardrobeList.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
@@ -5229,6 +5338,37 @@ test('Advanced picks a qualified template for a registered character and shows i
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
 	await targetedRepairFixture(page);
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const { store } = await import(path);
+		const project = store.project;
+		const manifest = structuredClone(project.manifest);
+		const { rig } = manifest;
+		const base = manifest.items.find((item: { id: string }) => item.id === rig.baseItem);
+		const directions = rig.directions as { id: string }[];
+		const sources = Object.fromEntries(
+			directions.map(({ id }) => {
+				const image: string = base.layers[0].cells.walk[id][1];
+				return [
+					id,
+					{ route: 'import', reference: image, measured: [rig.rest[id].keypoints] }
+				] as const;
+			})
+		);
+		base.layers[0].cells.seated = Object.fromEntries(
+			Object.entries(sources).map(([dir, view]) => [dir, [view.reference]])
+		);
+		rig.animations.push({
+			id: 'seated',
+			name: 'Seated',
+			kind: 'state',
+			cells: 1,
+			loop: false,
+			frames: [{ cell: 0, ms: 100 }],
+			sources
+		});
+		store.project = { ...project, manifest };
+	});
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
@@ -5238,6 +5378,7 @@ test('Advanced picks a qualified template for a registered character and shows i
 	await picker.selectOption('getting-up');
 	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await expect(description).toHaveValue('getting up from the ground');
+	await expect(description).not.toHaveAccessibleDescription(/start in\?/);
 	await expect(move.getByRole('slider', { name: 'Frames', exact: true })).toHaveAttribute(
 		'aria-valuetext',
 		'5 frames'
@@ -5263,6 +5404,35 @@ test('Advanced picks a qualified template for a registered character and shows i
 	// The picker belongs to Skeleton V3 alone.
 	await modelPicker(move).selectOption('pixminimax');
 	await expect(move.getByRole('combobox', { name: 'More templates', exact: true })).toHaveCount(0);
+
+	const offer = move.getByRole('button', { name: 'Start from Seated', exact: true });
+	const start = move.getByRole('button', { name: /^Start from: / });
+	await description.fill('Start seated: Actually start standing, then sit.');
+	await expect(description).toHaveAccessibleDescription(/What pose should this move start in\?/);
+	await expect(offer).toHaveCount(0);
+	const prompt = 'Start seated, then wave one hand.';
+	await description.fill(prompt);
+	// The whole action shows above the footer without scrolling, and typing keeps the keyboard.
+	await expect(offer).toBeInViewport({ ratio: 1 });
+	const [action, footer] = await Promise.all([
+		offer.boundingBox(),
+		move.locator('.sheet-foot').boundingBox()
+	]);
+	expect(action!.y + action!.height).toBeLessThanOrEqual(footer!.y);
+	await expect(description).toBeFocused();
+	await expect(start).toHaveAccessibleName('Start from: Standing');
+	await offer.click();
+	await expect(start).toHaveAccessibleName('Start from: Seated');
+	await expect(start).toBeFocused();
+	await expect(description).toHaveValue(prompt);
+	await expect(offer).toHaveCount(0);
+	await start.click();
+	await move
+		.getByRole('menu', { name: 'Start from' })
+		.getByRole('menuitemradio', { name: 'Standing', exact: true })
+		.click();
+	await expect(start).toHaveAccessibleName('Start from: Standing');
+	await expect(offer).toHaveCount(0);
 });
 
 test('a picked template registers an unlinked character before requesting motion', async ({
@@ -6637,6 +6807,33 @@ test('a draft can be worn while it loads: landed views show, pending ones say lo
 	await studio((s) => {
 		s.gens.find((g) => g.draft.spec.id === 'loading_helm').phase = 'review';
 	});
+	// Beside a narrow stage Play, the move and its warning share a row however long the name, so none adds a row that
+	// lifts the character.
+	const renameWalk = (name = '') =>
+		studio((s, name) => {
+			const { manifest } = s.store.project;
+			const animations = manifest.rig.animations.map((a: { id: string }) =>
+				a.id === 'walk' ? { ...a, name: name || undefined } : a
+			);
+			s.store.project = {
+				...s.store.project,
+				manifest: { ...manifest, rig: { ...manifest.rig, animations } }
+			};
+		}, name);
+	const longName = 'The character reacts to sudden impact by bracing their entire body';
+	await renameWalk(longName);
+	const fullSize = page.viewportSize()!;
+	await page.setViewportSize({ width: 667, height: 320 });
+	await expect(page.locator('.experience.compact-playback')).toBeVisible();
+	await expect(coverage).toBeVisible();
+	const top = async (control: Locator) => (await control.boundingBox())?.y;
+	const move = page.locator('.playback-bar .clip-trigger');
+	await expect(move).toContainText(longName);
+	const play = page.locator('.playback-bar [data-trail="playback.play"]');
+	await expect.poll(async () => (await top(play)) === (await top(move))).toBe(true);
+	expect(await top(coverage)).toBe(await top(move));
+	await renameWalk();
+	await page.setViewportSize(fullSize);
 	await expect(coverage).toBeInViewport();
 	await coverage.click();
 	await expect(page.locator('#preview-coverage')).toContainText('Loading helm');
@@ -8713,7 +8910,20 @@ test('reload restores failed create, move and setup for review without paid subm
 	expect(posts).toEqual([]);
 });
 
-test('moves waiting behind another character’s failed move point to it', async ({ page }, info) => {
+test('moves waiting behind another character’s failed move point to it', async ({
+	page,
+	context
+}, info) => {
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		expect(route.request().method()).toBe('GET');
+		expect(new URL(route.request().url()).pathname).toBe('/v2/balance');
+		return route.fulfill({
+			json: {
+				subscription: { type: 'generations', status: 'trial', generations: 0, total: 40 },
+				credits: { type: 'usd', usd: 2 }
+			}
+		});
+	});
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
@@ -8769,6 +8979,13 @@ test('moves waiting behind another character’s failed move point to it', async
 	const cancel = sheet.getByRole('button', { name: 'Discard', exact: true });
 	const startNew = sheet.getByRole('button', { name: 'New move…', exact: true });
 	const retry = sheet.getByRole('button', { name: /^Generate again · ~[1-9]\d* gens$/ });
+	await expect(retry).not.toHaveAccessibleDescription(/PixelLab may use USD credits/);
+	await page.evaluate(async () => {
+		const appPath = '/src/lib/app.svelte.ts';
+		const { setKey } = await import(/* @vite-ignore */ appPath);
+		await setKey('offline-trial-with-credits', false);
+	});
+	await expect(retry).toHaveAccessibleDescription(/PixelLab may use USD credits/);
 	for (const viewport of [page.viewportSize()!, { width: 320, height: 568 }]) {
 		await page.setViewportSize(viewport);
 		await expect(retry).toBeVisible();
@@ -8793,7 +9010,19 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 	context
 }, info) => {
 	const posts: string[] = [];
-	await context.route('https://api.pixellab.ai/**', (route) => {
+	let usd = 2;
+	let releaseBalance!: () => void;
+	const balanceReady = new Promise<void>((resolve) => (releaseBalance = resolve));
+	await context.route('https://api.pixellab.ai/**', async (route) => {
+		if (route.request().url() === 'https://api.pixellab.ai/v2/balance') {
+			await balanceReady;
+			return route.fulfill({
+				json: {
+					subscription: { type: 'generations', status: 'trial', generations: 0, total: 40 },
+					credits: { type: 'usd', usd }
+				}
+			});
+		}
 		if (route.request().method() === 'POST') posts.push(new URL(route.request().url()).pathname);
 		return route.abort();
 	});
@@ -8848,6 +9077,27 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 			{ exact: true }
 		)
 	).toBeVisible();
+	const funding = /PixelLab may use USD credits/;
+	const start = setup.locator('[data-trail="setup.start"]');
+	const connect = (key: string) =>
+		page.evaluate(async (key) => {
+			const appPath = '/src/lib/app.svelte.ts';
+			const { setKey } = await import(/* @vite-ignore */ appPath);
+			await setKey(key, false);
+		}, key);
+	await expect(setup.getByText(funding)).toHaveCount(0);
+	const pending = connect('offline-trial-with-credits');
+	try {
+		await expect(start).toHaveAccessibleDescription(funding);
+	} finally {
+		releaseBalance();
+		await pending;
+	}
+	await expect(setup.getByText(funding)).toBeVisible();
+	await expect(start).toHaveAccessibleDescription(funding);
+	usd = 0;
+	await connect('offline-trial-without-credits');
+	await expect(setup.getByText(funding)).toHaveCount(0);
 	expect(posts).toEqual([]);
 });
 
@@ -10482,6 +10732,22 @@ test('targeted move replacement names mirrored effects without offering a separa
 	await expect(directions).toHaveAccessibleDescription(/Mirrored views also change: West/);
 	await directions.getByRole('button', { name: 'East direction', exact: true }).click();
 	await expect(directions).not.toHaveAccessibleDescription(/Mirrored views also change/);
+
+	// A copy keeps its original starting frame, so its description suggests no State to replace it.
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts',
+			s = await import(path);
+		s.ui.sheet = null;
+	});
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Make copy with new motion…', exact: true }).click();
+	const copy = page.getByRole('dialog', { name: 'Make copy with new motion', exact: true });
+	await expect(copy.getByRole('button', { name: /^Start from: / })).toHaveAccessibleName(
+		'Start from: Original starting frame'
+	);
+	const motion = copy.getByRole('textbox', { name: 'Describe the motion', exact: true });
+	await motion.fill('Start seated, then wave one hand.');
+	await expect(motion).not.toHaveAccessibleDescription(/opening pose/);
 });
 
 async function openFrameReplacement(details: Locator) {
@@ -10652,7 +10918,9 @@ test('stage makes all missing item views while explicit repair stays on the curr
 	) => {
 		await simulateRepairPlan(0);
 		await expect(repair).toBeDisabled();
-		await expect(redraw).toBeDisabled();
+		// Redraw uses the Pro image edit, which Trial accounts may run.
+		await expect(redraw).toBeEnabled();
+		await expect(redraw).toContainText(`~${redrawGens} gens`);
 		await expect(repair).toHaveAttribute('aria-describedby', /(^| )item-repair-tier( |$)/);
 		await expect(page.locator('#item-repair-tier')).toContainText('Tier 1 required');
 		for (const [tier, gens] of [
@@ -10864,7 +11132,7 @@ test('paid item repair review survives reload and both decisions send no extra r
 					subscription: {
 						plan,
 						type: 'generations',
-						status: 'active',
+						status: plan === 'Free' ? 'trial' : 'active',
 						generations: 100,
 						total: 100
 					},
@@ -10972,6 +11240,8 @@ test('paid item repair review survives reload and both decisions send no extra r
 	expect(after.west).not.toEqual(before.west);
 	expect(after.provenance).toBe(before.provenance + 1);
 	expect(posts).toEqual(['/v2/inpaint-v3', '/v2/inpaint-v3']);
+	plan = 'Free';
+	await reloadStudio(page);
 	await page.evaluate(() => {
 		const put = IDBObjectStore.prototype.put;
 		IDBObjectStore.prototype.put = function (value, key) {
@@ -10986,7 +11256,6 @@ test('paid item repair review survives reload and both decisions send no extra r
 		redrawReview.getByRole('img', { name: 'Redrawn frame 1', exact: true })
 	).toBeVisible();
 	await expect(redrawReview).toContainText('its review could not be saved');
-	plan = 'Free';
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: /Failed: tap for details/ }).click();
@@ -11205,14 +11474,14 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(railOverview).toHaveAttribute('data-filled');
 	await expect(railOverview.locator('.bu-rail-dot')).toHaveCSS('opacity', '0.9');
 	const overview = page.getByRole('tabpanel', { name: 'Equipped', exact: true });
-	const equippedGrid = overview.getByRole('list', { name: 'Equipped', exact: true });
+	const equippedGrid = overview.getByRole('grid', { name: 'Equipped', exact: true });
 	const { height: equippedHeight } = (await equippedGrid.boundingBox())!;
 	const equippedPanelBox = (await overview.boundingBox())!;
 	const firstSlotBox = (await equippedGrid.getByRole('button').first().boundingBox())!;
 	await shop.click();
 	await expect(shop).toHaveAttribute('aria-selected', 'true');
 	const tryOnPanel = page.getByRole('tabpanel', { name: 'Try on', exact: true });
-	await expect(tryOnPanel.getByRole('list', { name: 'Equipped', exact: true })).toHaveCount(0);
+	await expect(tryOnPanel.getByRole('grid', { name: 'Equipped', exact: true })).toHaveCount(0);
 	expect((await tryOnPanel.boundingBox())!.height).toBeGreaterThanOrEqual(equippedHeight);
 	const playback = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
 	await expect(playback).toBeVisible();
@@ -11457,6 +11726,28 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const selectedLook = drafts.locator(
 		'button[aria-pressed="true"]:not(.baseline-equipped, .baseline-empty)'
 	);
+	await batch.press('Escape');
+	await expect(batch).toBeFocused();
+	await page.keyboard.down('Enter');
+	await expect(first).toBeFocused();
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(selectedLook).toHaveCount(0);
+	await page.keyboard.press('Control+End');
+	await expect(third).toBeFocused();
+	await expect(selectedLook).toHaveCount(0);
+	await page.keyboard.press('Space');
+	await expect(third).toHaveAttribute('aria-pressed', 'true');
+	await expect(addToWardrobe).toBeEnabled();
+	await page.keyboard.press('Tab');
+	await expect(
+		review.getByRole('button', { name: `More options for ${batchName} 5` })
+	).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(addToWardrobe).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(batch).toBeFocused();
+	await chooseLookAction(randomLook);
 	await expect(selectedLook).toHaveCount(1);
 	await expect(groupTitle).toBeVisible();
 	// The overview action edits individual looks in the open folder.
@@ -11699,8 +11990,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		const moreBox = (await folderMore.boundingBox())!;
 		expect(fitBox.height).toBe(addBox.height);
 		expect(fitBox.x + fitBox.width).toBeLessThan(addBox.x);
-		expect(addBox.x + addBox.width).toBeLessThan(moreBox.x);
-		expect(moreBox.y).toBe(addBox.y);
+		expect(fitBox.y).toBe(addBox.y);
+		expect(moreBox.y + moreBox.height).toBeLessThan(fitBox.y);
 		const folderArrow = copiedReview.locator(':scope > .bu-popover-arrow');
 		const arrowStyle = await folderArrow.evaluate(
 			(arrow: SVGElement, center) => {
@@ -12616,11 +12907,11 @@ test('the item sheet offers one priced edit-images-v2 request and holds its resu
 			return route.fulfill({
 				json: {
 					subscription: {
-						plan: 'Tier 1',
+						plan: 'Free trial',
 						type: 'generations',
-						status: 'active',
-						generations: 100,
-						total: 100
+						status: 'trial',
+						generations: 40,
+						total: 40
 					},
 					credits: { type: 'usd', usd: 0 }
 				}
@@ -12709,6 +13000,7 @@ test('the item sheet offers one priced edit-images-v2 request and holds its resu
 	await openItemSection(pane, 'Moves & states');
 	const make = pane.getByRole('button', { name: /^Generate \d+ moves?/ });
 	await expect(make).toContainText(`~${gens} gens`);
+	await expect(make).toBeEnabled();
 	await pane.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	const api = page.getByRole('dialog', { name: 'API calls', exact: true });
 	await expect(api).toContainText('/edit-images-v2');
@@ -13846,15 +14138,37 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(bulkEdit).toContainText('0 selected');
 	await expect(tile).toHaveRole('checkbox');
 	await bulkEdit.getByRole('button', { name: 'Done', exact: true }).click();
-	await tile.click();
 	const generateFor = choice.getByRole('menuitem', { name: /^Reuse the design · Custom walk/ });
+	// The Enter that opens the menu repeats on its priced first row while held. Only a fresh press may ask to pay.
+	await tile.focus();
+	await page.keyboard.down('Enter');
+	await expect(generateFor).toBeFocused();
 	await expect(generateFor).toContainText('~12 gens');
-	await generateFor.click();
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(generateFor).toBeFocused();
+	await expect(pickerSubmit).toHaveCount(0);
+	await page.keyboard.press('Enter');
 	await expect(pickerSubmit).toContainText('~12 gens');
 	await expect(pickerSubmit).toHaveAccessibleDescription(
 		new RegExp(`${fixture.itemName} · Custom walk.*12 gens`)
 	);
 	await pickerConnect.getByRole('button', { name: 'Close', exact: true }).click();
+	// The Enter that closes a sheet gives focus back to the tile, which must wait for its own press too.
+	await tile.focus();
+	await page.keyboard.press('Enter');
+	await expect(generateFor).toBeFocused();
+	await choice.getByRole('menuitem', { name: /^Other ways/ }).press('Enter');
+	await picker.getByRole('button', { name: 'Close', exact: true }).focus();
+	await page.keyboard.down('Enter');
+	await expect(picker).toHaveCount(0);
+	await expect(tile).toBeFocused();
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(tile).toHaveAttribute('aria-expanded', 'false');
+	await expect(tile).toBeFocused();
 	await tile.click();
 	await choice.getByRole('menuitem', { name: 'Take off', exact: true }).click();
 	await expect(tile).toHaveAttribute('aria-pressed', 'false');
@@ -15001,77 +15315,13 @@ async function editableCopy(page: Page, url = '/#/', seenTips: readonly string[]
 		.click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 }
-/** Open an item's details from its tile menu without changing what is worn. */
-async function openItemDetails(page: Page, name: string) {
-	await equipmentMode(page, 'Wardrobe');
-	const more = page.getByRole('button', { name: `More options for ${name}`, exact: true }).first();
-	await more.scrollIntoViewIfNeeded();
-	await more.click();
-	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
-	const dialog = page.locator('dialog.item-detail[open]');
-	await expect(dialog).toBeVisible();
-	return dialog;
-}
-
 const itemMenu = (page: Page) => page.locator('#item-menu');
 
 test('stowed look: a held item adds one for the estimate shown, then removes it', async ({
 	page,
 	context
 }, info) => {
-	type Image = { type: 'base64'; base64: string };
-	const posts: string[] = [];
-	const results = new Map<string, Image>();
-	await context.route('https://api.pixellab.ai/**', async (route) => {
-		const request = route.request();
-		const path = new URL(request.url()).pathname;
-		if (path.endsWith('/balance'))
-			return route.fulfill({
-				json: {
-					credits: { type: 'usd', usd: 0 },
-					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
-				}
-			});
-		if (request.method() === 'POST') {
-			posts.push(path);
-			if (!path.endsWith('/edit-image-pro-flash')) return route.abort();
-			// Paint a blade down every column band: each packed facing's window gets art to extract.
-			const body = request.postDataJSON() as { image: Image };
-			const image = await decodePngBytes(Buffer.from(body.image.base64, 'base64'));
-			for (let y = Math.floor(image.h * 0.15); y < Math.floor(image.h * 0.45); y++)
-				for (let x = 0; x < image.w; x++)
-					if (x % 16 === 8 || x % 16 === 9)
-						image.data.set([150, 150, 160, 255], (y * image.w + x) * 4);
-			const job = `stow-job-${posts.length}`;
-			results.set(job, {
-				type: 'base64',
-				base64: Buffer.from(await encodePngBytes(image)).toString('base64')
-			});
-			return route.fulfill({ status: 202, json: { background_job_id: job } });
-		}
-		const job = path.split('/background-jobs/')[1];
-		const result = job && results.get(job);
-		if (result)
-			return route.fulfill({
-				json: {
-					id: job,
-					status: 'completed',
-					created_at: '',
-					usage: { type: 'generations', generations: 5 },
-					last_response: { images: [result] }
-				}
-			});
-		return route.abort();
-	});
-	await page.addInitScript(() => {
-		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
-		localStorage.setItem('pixeldoll.visited', '1');
-		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key');
-	});
+	const drawing = await mockStowDrawing(context);
 	// The dev server, so the page can copy the demo through the state module.
 	await openStudio(
 		page,
@@ -15087,12 +15337,21 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	await expect(section.locator('summary')).toContainText('Hidden when put away');
 	const add = section.getByRole('button', { name: /^Add sheathed look/ });
 	await expect(add).toContainText(/~\d+ gens/);
-	expect(posts).toEqual([]);
+	expect(drawing.posts).toEqual([]);
 	await add.click();
+	// Reloading while PixelLab draws loses nothing: the look is finished from the same request.
+	await expect.poll(() => drawing.polls).toBeGreaterThan(0);
+	await reloadStudio(page);
+	details = await openItemDetails(page, 'Steel longsword');
+	section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
+	await section.locator('summary').click();
+	await expect(section.locator('summary')).toContainText('Drawing');
+	await drawing.finish();
 	await expect(section.locator('.facing-strip canvas').first()).toBeVisible();
-	expect(posts.length).toBeGreaterThan(0);
-	expect(posts.every((path) => path.endsWith('/edit-image-pro-flash'))).toBe(true);
-	const sent = posts.length;
+	// One call draws the item; every facing is baked from it.
+	expect(drawing.posts).toEqual(['/v2/edit-image-pro-flash']);
+	await expect.poll(() => section.locator('.facing-strip canvas').count()).toBeGreaterThan(1);
+	const sent = drawing.posts.length;
 	// The look is saved with the character: it is there after a reload.
 	await reloadStudio(page);
 	details = await openItemDetails(page, 'Steel longsword');
@@ -15121,12 +15380,12 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	await close.click();
 	await tile.click();
 	await expect(facingPicker).toHaveValue(/"south"]$/);
-	const drawn = await readTarget();
-	expect(drawn.layer).toBe('Steel longsword · Stowed look · Behind Body');
+	const original = await readTarget();
+	expect(original.layer).toBe('Steel longsword · Stowed look · Behind Body');
 	const canvas = editor.getByRole('application');
 	await canvas.press('Enter');
 	await canvas.press('Enter');
-	await expect.poll(async () => (await readTarget()).data).not.toBe(drawn.data);
+	await expect.poll(async () => (await readTarget()).data).not.toBe(original.data);
 	const painted = await readTarget();
 	const save = editor.getByRole('button', { name: 'Save', exact: true });
 	await save.click();
@@ -15141,14 +15400,14 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
 	await section.locator('summary').click();
 	await tile.click();
-	await expect.poll(readTarget).toEqual(drawn);
+	await expect.poll(readTarget).toEqual(original);
 	await close.click();
 	await expect(section.getByRole('button', { name: /^Redraw/ })).toContainText(/~\d+ gens/);
 	await section.getByRole('button', { name: 'Remove', exact: true }).click();
 	await expect(section.getByRole('button', { name: /^Add sheathed look/ })).toBeVisible();
 	await expect(facings).toHaveCount(0);
 	// Nothing is ever resent on its own.
-	expect(posts).toHaveLength(sent);
+	expect(drawing.posts).toHaveLength(sent);
 });
 
 for (const kind of ['outfit', 'move'] as const) {
@@ -15409,7 +15668,8 @@ test('a character moved to the Trash from the selection list hands focus to the 
 		.getByRole('button', { name: 'Move to Trash', exact: true })
 		.click();
 	await expect(copy).toHaveCount(0);
-	await expect(rows.locator('.character-row').first()).toBeFocused();
+	// The copy was the last row, so the row before it, the last demo, takes focus.
+	await expect(rows.locator('.character-row').nth(DEMO_COUNT - 1)).toBeFocused();
 });
 
 test('item long-press opens without wearing, cancels on movement, and downloads an editable item ZIP', async ({
@@ -18166,6 +18426,7 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const hatBox = head.getByRole('checkbox', { name: /^Wizard hat/ });
 		const helmetBox = head.getByRole('checkbox', { name: /^Steel helmet/ });
 		await page.locator('[data-rail-equipped]').tap();
+		await page.locator('[data-equipped-slot="face_acc"]').focus();
 		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).tap();
 		await edit.tap();
 		const slots = page.locator('.equipped-slots');
@@ -18180,6 +18441,9 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const face = slots.getByRole('button', { name: 'Face items', exact: true });
 		await expect(face).toBeDisabled();
 		await expect(face).toHaveAccessibleDescription('No selectable items');
+		// The last visited slot is disabled now, so the grid's one Tab stop moves to a slot that opens.
+		await expect(slots.locator('button[tabindex="0"]')).toHaveCount(1);
+		await expect(slots.locator('button[tabindex="0"]')).toBeEnabled();
 		await headSlot.press('Enter');
 		const picker = page.getByRole('dialog', { name: 'Head items', exact: true });
 		const pickerHat = picker.getByRole('checkbox', { name: /^Wizard hat/ });

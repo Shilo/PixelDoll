@@ -1,6 +1,7 @@
 // Turns any app value into plain JSON for a debugging backup: everything kept for diagnosis, minus what must never leave the
 // device (PixelLab keys, signed URL queries) and what would only bloat the file (inline image data, binary buffers).
 // Typed IDs, hashes and prompts stay: the backup goes privately to whoever helps the user, never to a public issue.
+import { workspaceKeys } from '../store/workspace-mode.ts';
 
 const MAX_DEPTH = 40;
 const MAX_STRING = 20_000;
@@ -102,4 +103,26 @@ export function sanitize(value: unknown, forms: readonly string[]): Json {
 		}
 	};
 	return walk(value, 0) ?? null;
+}
+
+/** PixelDoll's own settings with their values; anything else on this origin (other apps may keep credentials there) by
+ *  name and size only, like the unsent New character draft, which stays on this device. */
+export function storageArea(area: () => Storage) {
+	const out: Record<string, string> = {};
+	try {
+		const storage = area();
+		for (let index = 0; index < storage.length; index++) {
+			const key = storage.key(index);
+			if (key === null) continue;
+			const value = storage.getItem(key) ?? '';
+			out[key] = !key.startsWith('pixeldoll.')
+				? `[not PixelDoll's: ${value.length} characters]`
+				: key === workspaceKeys.creatorDraft
+					? `[unsent draft: ${value.length} characters]`
+					: value;
+		}
+	} catch (error) {
+		out['(unreadable)'] = error instanceof Error ? error.message : String(error);
+	}
+	return out;
 }

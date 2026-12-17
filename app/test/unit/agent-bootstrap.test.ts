@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const auth = vi.hoisted(() => ({ key: '', revision: 0, connect: vi.fn() }));
-vi.mock('svelte', () => ({ mount: vi.fn() }));
+vi.mock('svelte', () => ({ mount: vi.fn(), unmount: vi.fn() }));
 vi.mock('../../src/App.svelte', () => ({ default: {} }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({ startupBegan: vi.fn() }));
 vi.mock('../../src/lib/i18n.ts', () => ({
@@ -18,7 +18,7 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({
 	setKey: auth.connect
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
-	queue: { connect: vi.fn(), disconnect: vi.fn() }
+	queue: { connect: vi.fn().mockResolvedValue(undefined), disconnect: vi.fn() }
 }));
 vi.mock('../../src/lib/store/db.ts', () => ({ askPersist: vi.fn() }));
 vi.mock('../../src/lib/sync/connection.ts', () => ({ startCloudSync: vi.fn() }));

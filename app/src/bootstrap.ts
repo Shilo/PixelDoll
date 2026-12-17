@@ -1,4 +1,4 @@
-import { mount } from 'svelte';
+import { mount, unmount } from 'svelte';
 import './app.css';
 import App from './App.svelte';
 import { queue } from './lib/pixellab/queue.ts';
@@ -21,11 +21,10 @@ export async function launchStudio() {
 	};
 	addEventListener('pagehide', leave);
 	const i18n = setupI18n();
-	try {
-		// leader tab resumes the ledger; other tabs mirror it (Web Locks). Only a real open error fails here (no IndexedDB,
-		// onerror, onblocked in db.ts): a slow open (big ledger, hidden throttled tab) just takes longer.
-		await queue.connect();
-	} catch (e) {
+	// The last screen draws while IndexedDB and the queue open; Studio enables actions once this resolves.
+	// leader tab resumes the ledger; other tabs mirror it (Web Locks). Only a real open error fails here (no IndexedDB,
+	// onerror, onblocked in db.ts): a slow open (big ledger, hidden throttled tab) just takes longer.
+	const connection = queue.connect().catch((e: unknown) => {
 		const status = startup?.querySelector('p');
 		if (status) {
 			status.setAttribute('role', 'alert');
@@ -39,7 +38,9 @@ export async function launchStudio() {
 					'PixelDoll could not open your saved work. Allow site data and check that your device has free storage, then reload.';
 		}
 		throw e;
-	}
+	});
+	// It can fail before anything below waits for it; the await after mounting handles the rejection.
+	connection.catch(() => {});
 	let localeTimer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		await Promise.race([
@@ -51,6 +52,20 @@ export async function launchStudio() {
 	} finally {
 		clearTimeout(localeTimer);
 	}
+	// A workspace copy loads its saved project during connection and has no earlier screen to draw.
+	if (workspaceCopy) await connection;
+	const studio = mount(App, { target, props: { connection } });
+	// Kept until saved work opens, to explain a failure.
+	if (startup) startup.hidden = true;
+	try {
+		await connection;
+	} catch (e) {
+		await unmount(studio);
+		removeEventListener('pagehide', leave);
+		queue.disconnect();
+		throw e;
+	}
+	startup?.remove();
 	import.meta.hot?.dispose(() => {
 		removeEventListener('pagehide', leave);
 		queue.disconnect();
@@ -85,7 +100,5 @@ export async function launchStudio() {
 				.catch(() => {});
 	}
 
-	mount(App, { target });
-	startup?.remove();
 	if (!workspaceCopy) startCloudSync();
 }

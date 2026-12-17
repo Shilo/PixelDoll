@@ -2,6 +2,8 @@
 
 November 22, 2026 · PixelDoll revision `49ecdb3e1` · Offline research. A **generation** is a PixelLab billing unit. Price a concrete set of requests per character, then sum the project. Show first-pass estimates, optional additional attempts, and unknown prices together. Existing artwork can seed either a **rebuild budget** or a **remaining work budget**. Default to rebuild for comparing project sizes and label the scope explicitly.
 
+> **Superseded in part.** These are the rules at that revision. Since November 29, 2026 (`12b3f8c8f`), creation buys only the artwork draw. The 0.25 registration and missing joint checks below are quoted by the later action that needs them. Current prices are in `app/src/studio/movePricing.ts`.
+
 ## Subscription generation prices
 
 **M** means a measured price or retained usage receipt at the stated inputs. **D** means a documented rate. **P** means a provisional estimate, inferred boundary, or missing rate. These are the rules PixelDoll applies today. Source paths below start at `app/src/` unless labeled otherwise. Endpoint paths omit `/v2`.

@@ -65,6 +65,7 @@
 		resolveMoveSource,
 		savedReplacementSource
 	} from './moveSource.ts';
+	import { matchingMoveStates, moveStartingPose } from './moveStartingPose.ts';
 	import { clipNameId, sameClipName } from './clipName.ts';
 	import { stateCaptureNameIssue } from './moveActions.svelte.ts';
 	import { stateAttempts } from './stateRecovery.ts';
@@ -112,6 +113,7 @@
 		isAuthoredAction,
 		itemFitEstimate,
 		moveEstimate,
+		moveModelFitsBody,
 		STANDING_REGISTRATION_GENS
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
@@ -157,7 +159,7 @@
 	import { ArrowUp, Check, ChevronRight, Circle, CircleAlert, Import } from './icons.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import { opaqueBox } from '../lib/rig/normalize.ts';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
 	import { GENERATION_RECOMMENDATION, tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
@@ -352,6 +354,7 @@
 	const redrawFallbackModel: MoveAnimationModel = 'pixminimax';
 	const preferences = !draft && !redrawTarget ? openingCreationSettings('moves') : undefined;
 	const advancedId = $props.id();
+	let startField = $state.raw<HTMLDivElement>();
 	// Advanced is a second column on a centered sheet with room for two, and an accordion otherwise.
 	const roomy = new MediaQuery('min-width: 840px');
 	const sideBySide = $derived(roomy.current && (ui.size === 'expanded' || ui.size === 'medium'));
@@ -617,10 +620,17 @@
 	const fitsKept = (option: MoveAnimationModel) =>
 		keptFrames === undefined || moveFrameCounts(option, canvas).includes(keptFrames);
 	const fitsSource = (option: MoveAnimationModel) =>
+		(!m || moveModelFitsBody(option, m.rig)) &&
 		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
-	const model = $derived.by(() => {
+	const model = $derived.by((): MoveAnimationModel => {
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
-		if (!replacing) return preferences?.model ?? creationDefaults.moves.model;
+		return automaticModel();
+	});
+	function automaticModel(): MoveAnimationModel {
+		if (!replacing) {
+			const preferred = preferences?.model ?? creationDefaults.moves.model;
+			return m && !moveModelFitsBody(preferred, m.rig) ? 'v3' : preferred;
+		}
 		const preferred =
 			keptFrames ??
 			(m && moveFrames(m, { action: describing ? undefined : action, frames: baseFrames }));
@@ -634,7 +644,7 @@
 			? 'skeleton-v3'
 			: (moveModels.find((option) => fitsSource(option) && fitsPreferred(option)) ??
 					redrawFallbackModel);
-	});
+	}
 	const offersFit = $derived(
 		model === 'skeleton-v3' &&
 			isGeneratedState(sourceClip) &&
@@ -836,6 +846,31 @@
 			: spec;
 	};
 	const motion = $derived(motionFor(model, animationOptions));
+	const startingPose = $derived(
+		sourceId === undefined &&
+			!replacing &&
+			!draft?.skeletonRetry &&
+			!startFrom?.replacement &&
+			!targetDirs.some((direction) => frameReferences[direction]?.start)
+			? moveStartingPose(text, builtInMotion(motion))
+			: undefined
+	);
+	const matchingStates = $derived(
+		store.project && startingPose && startingPose !== 'uncertain'
+			? matchingMoveStates(store.project, startingPose, targetDirs, bodyFitting)
+			: []
+	);
+	// A character without Standing can already start from a matching State.
+	const openingHint = $derived(
+		!!startingPose && !matchingStates.some(({ id }) => id === selectedSource)
+	);
+
+	async function useMatchingState(clip: string) {
+		selectSource(clip);
+		await tick();
+		startField?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.focus();
+	}
+
 	const selectedRegistration = $derived(
 		motion.motionSource === 'managed' && moveTemplate(motion) ? registrationPlan : undefined
 	);
@@ -2156,6 +2191,11 @@
 						: t('moveSheet.review.useRepaired')}</button
 		>
 	{:else if progress && moving.error}
+		{@const retryMayUseUsd =
+			!changeStart && !!retryGens && !tierBlocked(retryTier) && showUsdFunding()}
+		{#if retryMayUseUsd}<span class="foot-note" id="move-retry-funding"
+				>{t('tierNotice.usdFunding')}</span
+			>{/if}
 		<div class="recovery-actions">
 			<button
 				class="bu-action btn plain"
@@ -2182,7 +2222,11 @@
 								!!retryAccess.error ||
 								tierBlocked(retryTier) ||
 								paidRunning}
-							aria-describedby={tierBlocked(retryTier) ? 'move-retry-tier' : undefined}
+							aria-describedby={tierBlocked(retryTier)
+								? 'move-retry-tier'
+								: retryMayUseUsd
+									? 'move-retry-funding'
+									: undefined}
 							data-trail="move.retry"
 							onclick={generateMoveAgain}
 							>{t(
@@ -2210,6 +2254,7 @@
 	{:else if ok}
 		{@const review = skeletonReview?.review}
 		{@const requiredTier = skeletonReview?.tier ?? addTier}
+		{@const funding = !!est && !tierBlocked(requiredTier) && showUsdFunding()}
 		{@const replace = review ? review.replace : replacing}
 		{@const move = review?.id ?? id}
 		{@const needsConnection =
@@ -2220,6 +2265,9 @@
 				<span>
 					{t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(est.minutes) })}
 				</span>
+				{#if funding}
+					<span id={`${advancedId}-funding`}>{t('tierNotice.usdFunding')}</span>
+				{/if}
 				{#if showStartChecks}<span id={`${advancedId}-start-joint-checks`}>
 						{t('moveSheet.startingJointChecks', { gens: formatNumber(startChecks.length * EST) })}
 					</span>{/if}
@@ -2245,6 +2293,7 @@
 					(!needsConnection && tierBlocked(requiredTier))}
 				aria-describedby={[
 					tierBlocked(requiredTier) ? 'move-action-tier' : '',
+					funding && !needsConnection ? `${advancedId}-funding` : '',
 					showStartChecks ? `${advancedId}-start-joint-checks` : '',
 					selectedRegistration && !needsConnection ? `${advancedId}-registration-cost` : ''
 				]
@@ -2945,6 +2994,11 @@
 							? t('moveSheet.recovery.items', {
 									gens: formatNumber(recovery.equipment.gens)
 								})
+							: '',
+						(recovery.gens || recovery.equipment?.gens) &&
+						!tierBlocked(recovery.equipment?.tier ?? 0) &&
+						showUsdFunding()
+							? t('tierNotice.usdFunding')
 							: ''
 					]
 						.filter(Boolean)
@@ -2982,7 +3036,12 @@
 									gens: formatNumber(colorRepair.itemGens)
 								})
 							: '',
-						t('moveSheet.color.kept')
+						t('moveSheet.color.kept'),
+						(colorRepair.gens || colorRepair.itemGens) &&
+						!tierBlocked(colorRepair.equipment?.tier ?? 0) &&
+						showUsdFunding()
+							? t('tierNotice.usdFunding')
+							: ''
 					]
 						.filter(Boolean)
 						.join(' ')}
@@ -3054,7 +3113,7 @@
 						})}
 					</p>
 				{/if}
-				<div class="move-start">
+				<div class="move-start" bind:this={startField}>
 					<PlaybackPicker
 						clips={startClips}
 						moveRefs={m?.rig.animations ?? []}
@@ -3149,10 +3208,15 @@
 									{t('moveSheet.skeleton.back')}
 								</button>
 							{:else if fitQuote}
+								{@const funding = fitQuote.generations > 0 && showUsdFunding()}
+								{#if funding}<p class="muted small" id={`${advancedId}-fit-funding`}>
+										{t('tierNotice.usdFunding')}
+									</p>{/if}
 								<button
 									class="bu-action"
 									data-variant="primary"
 									data-trail="move.measureFit"
+									aria-describedby={funding ? `${advancedId}-fit-funding` : undefined}
 									onclick={measureFit}
 								>
 									{t('stateJointFit.measure')}
@@ -3222,9 +3286,35 @@
 							activity={{ scope: enhanceScope, label: 'Enhance animation prompt' }}
 							maxOutput={900}
 							placeholder={t('moveSheet.describePlaceholder')}
-							describedby="move-description-hint"
+							describedby={openingHint
+								? 'move-description-hint move-starting-pose'
+								: 'move-description-hint'}
 							maxlength={900}
 						/>
+						<!-- Beside the text it is about, so it shows above the footer while typing. -->
+						{#if openingHint}
+							<div class="bu-notice" data-size="compact" data-tone="neutral">
+								<span id="move-starting-pose" role="status"
+									>{t(
+										startingPose === 'uncertain'
+											? 'moveSheet.startFrom.checkOpening'
+											: matchingStates.length
+												? 'moveSheet.startFrom.matchingOpening'
+												: 'moveSheet.startFrom.findOpening'
+									)}</span
+								>
+								{#each matchingStates as state (state.id)}
+									<button
+										type="button"
+										class="bu-action btn sm starting-state-action"
+										data-variant="outline"
+										onclick={() => useMatchingState(state.id)}
+									>
+										{t('moveSheet.startFrom.useState', { state: nice(state.id) })}
+									</button>
+								{/each}
+							</div>
+						{/if}
 						<!-- A redraw keeps its saved move, so it offers no templates. -->
 						{#if !replacing}
 							<PromptSuggestions
@@ -3520,6 +3610,14 @@
 	}
 	.move-advanced[hidden] {
 		display: none;
+	}
+	/* A long State name wraps instead of leaving the notice. */
+	.btn.starting-state-action {
+		block-size: auto;
+		min-block-size: 44px;
+		max-inline-size: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 	.move-advanced {
 		padding-inline-start: 24px;

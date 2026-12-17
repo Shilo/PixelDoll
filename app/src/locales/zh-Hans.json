@@ -193,6 +193,8 @@
 		"seatRight": "向右移动座位",
 		"seatAuto": "使用自动位置",
 		"seatChanged": "已保存的座位已更改。请关闭座位编辑器后重试。",
+		"mountLinkChanged": "角色已更改。请重新打开后再试。",
+		"mountConflict": "坐骑已在另一个标签页中更改。如需替换，请在此重新选择。",
 		"audio": {
 			"title": "音频",
 			"open": "音频设置",
@@ -270,6 +272,8 @@
 		"downloadZip": "下载 ZIP",
 		"free": "免费",
 		"loading": "加载中…",
+		"stillLoading": "仍在加载。请再等一会儿，或重新加载页面。",
+		"reload": "重新加载",
 		"move": "动作",
 		"name": "名称",
 		"new": "新建",
@@ -438,7 +442,7 @@
 		"connectedRemembered": "已连接，并已在此设备上记住。",
 		"connectedForTab": "已为此标签页连接。",
 		"thisGeneration": "本次生成",
-		"freePlanNotice": "你的密钥有效。装备生成需要 PixelLab Tier 1 或更高套餐。你可以创建角色和身体动作、导入、换装、重新上色并导出，免费版/试用版均可使用。生成次数限制和费用仍然适用。",
+		"freePlanNotice": "你的密钥有效。新装备的生成需要 PixelLab Tier 1 或更高套餐。你可以创建角色和身体动作、导入、换装、重新上色并导出，免费版/试用版均可使用。生成次数限制和费用仍然适用。",
 		"sharedOriginWarning": "此 PixelDoll 副本位于 {host} 的一个文件夹中，该站点与其他 GitHub Pages 项目共用。它们的任何页面都可能读取已记住的密钥。请在此处关闭“记住”，或通过 PixelDoll 自己的地址使用。",
 		"titleConnectPixelLab": "连接 PixelLab",
 		"generationProvider": "PixelDoll 使用 PixelLab 进行 AI 生成。",
@@ -450,6 +454,7 @@
 		"copyKey": "复制",
 		"demoNoAccount": "试用演示无需账户。",
 		"resumePurchase": "连接后将开始生成「{name}」。",
+		"confirmGeneration": "确认生成",
 		"sentOnlyToApiPixellabAi": "仅发送至 api.pixellab.ai。",
 		"agentAsks": "{app} 请求你连接 PixelLab，它永远看不到你的密钥。理由：{reason}",
 		"agentAsksReplace": "{app} 请求你更换 PixelLab 密钥，它永远看不到密钥。理由：{reason}",
@@ -763,12 +768,18 @@
 			"hiddenHelp": "没有背负外观时，收起物品后此物品会消失。",
 			"add": "添加背负外观",
 			"redraw": "重新绘制",
-			"drawMissing": "绘制缺少的朝向",
 			"retrySave": "再次保存",
-			"unsaved": "此背负外观已绘制但未保存。关闭 PixelDoll 前它会一直留在这里，再次保存免费。",
+			"unsaved": "此背负外观已绘制但未保存。再次保存免费。放弃后无法撤销。",
+			"conflict": "新的背负外观已绘制，但下单后{name}或其背负外观已更改。使用新绘制的外观免费，并且可以撤销。保留现有外观会永久放弃新绘制的外观。",
+			"notSaved": "未保存",
+			"notWaiting": "此次绘制已不再等待保存。",
+			"useNew": "使用新绘制的外观",
+			"keepMine": "保留现有外观",
+			"discard": "放弃",
 			"remove": "移除",
 			"drawing": "绘制中",
-			"drawingHelp": "正在绘制背负外观。活动中会显示这些请求。",
+			"redrawHelp": "重新绘制会替换所有朝向，包括你编辑过的朝向。撤销可恢复之前的外观。",
+			"drawingHelp": "正在绘制背负外观。活动中会显示该请求。",
 			"needsLook": "需要查看",
 			"stale": "按旧图绘制",
 			"staleHelp": "绘制此外观后，{name}已更改。重新绘制以使其一致。",
@@ -780,22 +791,17 @@
 			"preview": "{name}背负，朝向{direction}",
 			"edit": "编辑背负外观，朝向{direction}",
 			"purchase": "{name}背负外观",
-			"partial": "部分视图未绘制：{directions}。在这些视图中物品背负时隐藏；绘制缺失视图以重试。",
-			"keptEarlier": "部分视图无法重新绘制：{directions}。已保留其之前的图像。",
 			"historyAdd": "为{name}添加背负外观",
 			"historyRedraw": "重新绘制{name}的背负外观",
 			"historyRemove": "移除{name}的背负外观",
 			"checks": {
-				"side": "肩膀错误",
 				"detached": "分离部件",
-				"small": "很小",
 				"length": "长度不同",
-				"palette": "颜色不同"
+				"palette": "颜色不同",
+				"frame": "在画框边缘被截断"
 			},
 			"errors": {
 				"notHeld": "只有手持物品可以收起。",
-				"frameHeight": "背负外观需要最多 256 px 的帧高度，而不是 {size} px。",
-				"tooWide": "此角色太宽，无法添加背负外观。",
 				"noArt": "{name}需要先有站立图像，才能添加背负外观。",
 				"unfitted": "{name}按为其他角色绘制的样子穿戴，因此无法在这里添加背负外观。",
 				"stale": "{name}是为另一个身体制作的。请先检查贴合。",
@@ -803,7 +809,10 @@
 				"nothingDrawn": "PixelLab 未返回可用的背负外观。未保存任何内容。",
 				"saveChanged": "保存时此物品已更改。请重试。",
 				"missing": "此物品已不存在。",
-				"artChanged": "绘制背负外观期间{name}已更改，因此未保存。请检查物品，然后再次尝试保存或重新绘制。",
+				"artChanged": "{name}或其背负外观已更改，因此未保存任何内容。请在装备详情中检查，然后重新选择。",
+				"locksRequired": "绘制背负外观，或完成尚未保存的背负外观，需要支持 Web Locks 的浏览器。已保存的外观在此仍可使用。",
+				"unfinished": "此装备先前的绘制已付费但尚未保存。未发送任何新请求。",
+				"unconfirmed": "PixelDoll 无法确认此次绘制，因此未保存任何内容。可能已产生费用；再次绘制前请查看“活动”。",
 				"characterChanged": "开始绘制前打开的角色已更改。未产生费用；请重新打开物品确认价格。"
 			}
 		}
@@ -1015,6 +1024,15 @@
 		"hideLegs": "隐藏腿部",
 		"farLeg": "远侧腿",
 		"bothLegs": "双腿",
+		"mount": "坐骑",
+		"testSaddle": "测试鞍座",
+		"mountItself": "{name}（自身）",
+		"mountMissing": "不可用的角色",
+		"mountGone": "关联的坐骑已删除。请选择其他坐骑。",
+		"mountUnread": "无法读取关联的坐骑。请重新加载后重试。",
+		"mountNeeded": "测试鞍座不适合此角色。请选择要骑乘的角色。",
+		"flying": "飞行",
+		"flyingUnavailable": "{name}没有飞行动作。请添加名为 Fly 或 Hover 的动作或状态。",
 		"riderPose": "骑乘姿势",
 		"riderPoseRide": "自动",
 		"riderPoseMissing": "缺少{directions}",
@@ -1131,6 +1149,7 @@
 		"generationProgress": "{percent}，{status}",
 		"itemDrawing": "正在为{move}绘制，{percent}",
 		"itemQueued": "排队中，将为{move}绘制",
+		"tileKeyboard": "用方向键浏览卡片。按 Enter 键选择。",
 		"equippedTitle": "已装备",
 		"wornCount": {
 			"other": "已装备 {n} 件"
@@ -1614,6 +1633,9 @@
 			"itemReferences": "{item}：可编辑副本中省略了缺失的参考图像。",
 			"stowDropped": "{item}：已省略损坏的背部外观。",
 			"skippedSources": "部分源图像无法包含。",
+			"mountMissing": "关联的坐骑已删除，因此未包含 mount.json。请在坐骑设置中选择其他坐骑。",
+			"mountUnreadable": "无法读取关联的坐骑，因此未包含 mount.json。请重新导出以包含该文件。",
+			"mountNoArt": "关联的坐骑没有可供骑乘的图像，因此未包含 mount.json。",
 			"rpgNoWalk": "RPG Maker：没有行走动作，因此图集会静止。请添加行走动作使其有动画。",
 			"rpgWalkViews": {
 				"other": "RPG Maker：行走缺少{directions}视图，因此这些行会静止。"
@@ -2052,6 +2074,7 @@
 		}
 	},
 	"tierNotice": {
+		"usdFunding": "如果生成额度不足以支付此请求，PixelLab 可能会使用美元余额。",
 		"unverifiedTitle": "套餐未验证",
 		"checkingTitle": "正在检查 PixelLab 套餐",
 		"unverified": "无法验证你的套餐。受限请求会等到账户检查成功后再执行。",
@@ -2248,10 +2271,10 @@
 			"pollNote": "继续检查此已提交的任务。",
 			"conceptNote": "上传的图片排在最前，位于角色帧之前。其输出不会被使用。",
 			"redrawEquipment": "{item} {direction} · 重绘装备",
-			"redrawEquipmentNote": "{width}×{height}，帧 {from}–{to}。发送未加蒙版的图集和匹配的参考。PixelDoll 会限制保留的内容，并在替换你的帧之前始终询问。PixelDoll 需要 Tier 1。如果以美元计费，最低为 {minimum}；实际费用可能更高。",
+			"redrawEquipmentNote": "{width}×{height}，帧 {from}–{to}。发送未加蒙版的图集和匹配的参考。PixelDoll 会限制保留的内容，并在替换你的帧之前始终询问。如果以美元计费，估算费用为 {estimatedUsd}。实际费用可能不同。",
 			"gridRepairNote": "{width}×{height}，帧 {from}–{to}。仅使用一个受保护的匹配朝向参考。身体保持不变。带有阻塞性视觉问题的完整修复会保留供你检查。",
 			"itemSheet": "{item}：{directions}，一张图集",
-			"itemSheetNote": "{width}×{height}：每个视图一行，先放站立设计，再放 {frames} 帧动作，每帧裁剪为 {cellWidth}×{cellHeight} px。身体保持不变。PixelDoll 会在保存前询问，只保留通过检查的视图，并列出其他视图。PixelDoll 需要 Tier 1。只尝试一次；任何付费重试都需要你操作。"
+			"itemSheetNote": "{width}×{height}：每个视图一行，先放站立设计，再放 {frames} 帧动作，每帧裁剪为 {cellWidth}×{cellHeight} px。身体保持不变。PixelDoll 会在保存前询问，只保留通过检查的视图，并列出其他视图。只尝试一次；任何付费重试都需要你操作。"
 		},
 		"copyEndpointTitle": "复制端点",
 		"manualCopyLabel": "用于手动复制的端点",
@@ -2367,7 +2390,7 @@
 		"titleItemViews": {
 			"other": "{item}：{move}，{count} 个视图"
 		},
-		"titleStowCall": "{name} 收起外观：第 {index}/{total} 个请求"
+		"titleStowCall": "{name} 收起外观"
 	},
 	"genCard": {
 		"retryKey": "重新生成会使用从本设计颜色测得的{color}背景",
@@ -2660,6 +2683,9 @@
 			"invalidSeed": "种子无效。",
 			"invalidCamera": "相机无效。",
 			"invalidModel": "模型无效。",
+			"invalidBodyType": "身体类型无效。",
+			"skeletonNeedsHumanoid": "Skeleton V3 动作需要人形身体。请为此角色选择 V3 或 PixMiniMax。",
+			"skeletonNeedsHumanoidBlocked": "Skeleton V3 动作需要人形身体。请为此角色选择 V3 或 PixMiniMax。未请求任何生成。",
 			"styleUnsupported": "描边和细节设置不适用于{model}。",
 			"invalidOutline": "描边无效。",
 			"invalidDetail": "细节无效。",
@@ -2796,7 +2822,14 @@
 			},
 			"copyPrompt": "复制确切提示词",
 			"detailsPlaceholder": "一个长着雀斑、面容和善的精灵",
+			"detailsPlaceholderCreature": "一只长着琥珀色眼睛、毛发蓬松的灰狼",
 			"notSet": "未设置",
+			"bodyType": {
+				"label": "身体",
+				"help": "人形用两条腿站立，并带有可换装的基础身体。四足会绘制马、狼或狮鹫等生物，例如用作坐骑。它可以穿戴装备，但 Skeleton V3 动作和绑定结构设置需要人形。",
+				"humanoid": "人形",
+				"fourLegged": "四足"
+			},
 			"baseClothing": "基础衣着",
 			"baseClothingHelp": "素白内衣是基础身体的一部分，可能透过敞开的衣服显露。编辑确切提示词可覆盖此指导。请检查生成后的覆盖情况。",
 			"nothingWorn": "不穿任何衣物",
@@ -2847,6 +2880,8 @@
 				"frontFacing": "使用正面朝向的精灵图。",
 				"characterSprite": "角色精灵图",
 				"concept": "使用草图或角色设计图。",
+				"chooseAgain": "请重新选择参考图。仅保存了文本和选项。",
+				"continueWithout": "不使用图片并继续",
 				"style": "使用美术图作为风格参考。",
 				"tooLarge": "请选择不超过 {max} × {max} 像素的参考图。",
 				"increaseBody": "增大身体尺寸以容纳此参考图，或选择更小的图像。",
@@ -2857,6 +2892,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} 次生成",
 			"title": "新建角色",
+			"replaceDraft": {
+				"title": "替换尚未创建的角色？",
+				"body": "尚未创建的角色将会丢失，并改为打开此次尝试的设置。",
+				"action": "替换",
+				"newer": "尚未创建的角色刚刚发生了更改。要替换较新的版本吗？"
+			},
 			"nameTitle": "角色库和导出名称；不属于提示词",
 			"resultLabel": "已完成角色生成",
 			"ready": "{name}已就绪",
@@ -2886,6 +2927,10 @@
 		"startFrom": {
 			"savedSource": "原始起始帧",
 			"label": "起始姿势",
+			"checkOpening": "这个动作应从什么姿势开始？如果从动作中途开始，请在“起始姿势”中选择合适的状态。",
+			"matchingOpening": "使用与起始姿势匹配的状态，可能让这个动作表现更好。",
+			"findOpening": "使用与起始姿势匹配的状态，可能让这个动作表现更好。在“起始姿势”中选择一个，或前往“状态”添加。",
+			"useState": "从{state}开始",
 			"frame": "第 {number} 帧",
 			"unavailable": "要使用此帧，每个选中的朝向都需要有身体图像和已测量的关节位置。",
 			"missingViews": "此帧没有朝向{directions}的视图，因此动作无法从这里开始。请选择其他帧。",
@@ -4134,6 +4179,8 @@
 		"automaticFaster": "自动：{clip}，加快",
 		"attack": "攻击",
 		"jump": "跳跃",
+		"fly": "飞行",
+		"land": "降落",
 		"attackUp": "向上攻击",
 		"attackDown": "向下攻击",
 		"automaticClip": "自动：{clip}",
@@ -4865,6 +4912,7 @@
 		"noDriveAccess": "PixelDoll 需要权限才能将文件存放在你的 Google Drive 中。请重新连接，并保持勾选该权限。",
 		"dropboxSignInFailed": "未能完成 Dropbox 登录。请稍后重试。",
 		"signInContextMissing": "无法在此处完成登录。请在要连接的浏览器标签页或主屏幕应用中重新登录。",
+		"signInInterrupted": "登录已中断。如果你选择的账户未连接，请重新登录。",
 		"locksRequired": "云同步需要支持 Web Locks 的浏览器。你的作品会保留在此设备上。",
 		"attention": "云同步需要你处理",
 		"status": {

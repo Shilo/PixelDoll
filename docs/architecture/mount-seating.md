@@ -8,7 +8,7 @@ The current masking is an interim Studio preview. It handles seat adjustments an
 
 - The mount frame supplies a ground point and a saddle point in its own pixel grid. The mount follows travel facing and plays its own gait. The rider can face an attack while seated on a mount facing elsewhere.
 - The rider supplies a contact point in its displayed frame. Studio prefers the reviewed contact when it matches the art and uses the hip anchor, measured joints, or a standing-height estimate when needed. For an animated move, the contact comes from the first displayed timeline cell so the rider retains the motion of the other cells.
-- **Seat position** adds a signed offset per displayed mount facing. X moves right and Y moves down. **Automatic** uses `(0, 0)`. The offset translates the rider and the marker together. The mount artwork and ground point stay fixed, and the same integer placement applies to the rider’s front and back pixels.
+- **Seat position** adds a signed offset per facing the rider travels in. A character mount with fewer facings can draw one view for several of them, and each keeps its own offset. X moves right and Y moves down. **Automatic** uses `(0, 0)`. The offset translates the rider and the marker together. The mount artwork and ground point stay fixed, and the same integer placement applies to the rider’s front and back pixels.
 - The seat editor previews unsaved adjustments per facing. Save applies them, Cancel discards the draft, and the settings can be edited with the rider hidden. Saved mount offsets and reviewed rider contacts have separate [manifest fields](../manifest-spec.md#rider-seat-contact).
 
 ## Rider pixels
@@ -35,3 +35,68 @@ The mount body’s alpha determines coverage at each pixel. A saddle can cover t
 - Non-leg equipment stays in the main rider layer. A far-side sword or cape can therefore appear in front of the mount body. A garment drawn as a single torso layer stays together even when its hem covers the legs. Reviewed rider-part masks and per-part depth are candidates for improving these cases.
 - The seat offset translates the rider. Straight legs stay straight, so feet can protrude below the belly or show through gaps even at Automatic. A riding pose supplies the bend, and prepared mount layers supply the occlusion.
 - Studio ships one schematic mount. The draw order was exercised with illustrative saddle, cockpit, and platform frames, and the rider checks used stored demo art with synthetic joint measurements. Arbitrary rider anatomy and production mount artwork still need qualification. Custom mount import, automatic fit, and mount masking in game exports are separate work. Game hosts can use the exported seat and contact metadata to place their own art.
+
+## Character mounts
+
+A character can ride another saved PixelDoll character instead of the schematic mount (PLAN.md D36). **Mount** in Mount
+settings (and `set_play_role mount` for AI apps) links one character; the link is `rig.mount` (`{ character }`) and is
+per rider, like the seat offsets. The test saddle stays the default, so games that implement their own mounts are
+unaffected. A character may ride itself or a character that rides it: a mount is always drawn without its own mount,
+so links never nest. The bundled Adventurer links the bundled Griffin.
+
+- **Loading.** `mountLink.svelte.ts` reads the linked character as its own Studio shows it (current outfit and colors)
+  and reloads it when its saved look changes. A deleted or unreadable link hides the mount: the notice for a deleted one
+  asks for another mount, and for an unreadable one to reload, since the failure may pass. Only reading the character
+  itself tells the two apart: one missing from the character list may just mean the list could not be read. Exports and AI
+  app renders load the mount first and draw from that one answer. The rider's own art is never blocked. A four-legged
+  rider does not fit the test saddle, so without a link it rides nothing and the notice asks for a character.
+- **The link.** It saves only over the link this tab shows, so a choice another tab made meanwhile is shown instead of
+  overwritten, and tabs showing the character follow it without touching their unsaved outfit. Restoring a Library
+  backup points riders at the characters restored with them, and a character riding itself keeps riding itself under a
+  new ID. Saved characters are never edited, so when a mount comes back as a copy, its unchanged rider comes back as a
+  copy on it too, and so do that rider's own riders; restoring the same file again adds nothing. A mount the backup could
+  not restore adds no rider copy, and is unlinked when its ID holds another character here. A character ZIP
+  that travels carries no link to a saved character, which would name nobody, or the wrong one, in another library; a
+  link to a bundled demo stays.
+- **Stow.** One Stow choice covers the pair: the mount's held items are put away with the rider's, and while mounted the
+  control shows when either holds something. The notice names held items of either that have no stowed look to show; AI
+  apps read the mount's as `mountStowHidden`, by its own item IDs. The seat is measured with them in hand, so Stow never
+  moves the rider, and `mount.json` holds for both.
+- **Clips.** The mount walks while the pair moves and idles otherwise, from its Idle and Walk Play choices among clips
+  that do not name flight. Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
+  air clips, unless they also name an attack or jump (attack, slash, punch, strike, stab, swing, kick, shoot, cast,
+  thrust, jump, leap or hop); one naming hovering or idling holds still in the air. Other wording is read as it stands:
+  "Wing slam" counts as flight until the move is renamed, for example to "Wing attack". A mount with air clips offers
+  **Flying** in Mount settings, and Jump (Space or the on-screen button) becomes **Fly**/**Land** while riding it in the
+  live views.
+- **Seat.** The seat is the middle of the top edge a worn Saddle-like item (saddle, seat, howdah or pillion in its name,
+  prompt or category) adds to each frame, so a dressed saddle moves the rider with it. Without one it is the
+  top of the back at the mount's pivot column, measured once per facing above the mount's lowest drawn row: while
+  standing for the ground clips, across the flight clip in the air. The front and rear views, where the head
+  hides the back, sit at most a fifth higher than the side view. A head, wing or tail crossing the back therefore
+  never lifts the rider, and the rider still follows the body as it bobs or flaps. Seat offsets still apply.
+- **Occlusion.** A flat character has no part labels, so facings toward the viewer draw the whole mount over the rider
+  (its head and chest hide the lap behind them); other facings draw the whole mount behind the rider, and Hide leg works
+  as on the schematic mount.
+- **Flight.** Flying lifts the pair a third of the mount's standing body height off its ground point: one height for
+  every facing, never the empty room in its frame. The shadow ring stays on the ground.
+- **Facings.** The mount turns to the nearest facing it has art for. A mount whose moves lack West should mirror it
+  from East in Directions, as the bundled Griffin does.
+- **Export.** A rider with a linked character exports `mount.json` (`lib/export/mount-pair.ts`): per facing and mode
+  (`idle`, `walk`, `flyIdle`, `fly`) the mount's clip and facing, its offset from the ground point, the rider's riding
+  clip, whether the mount draws over the rider (`mountInFront`), and per mount frame the rider's pivot offset. Seat
+  offsets are already in those numbers. A `cell` beside either clip means Studio holds that cell there instead of playing
+  the clip, as for a character without a riding or idle clip. `mount` gives the mount's name and the export ID its own
+  manifest carries; a bundled demo has none.
+  The mount exports separately as an ordinary character; engines play the pair themselves. Leg hiding is Studio-only.
+  A single-move or single-item ZIP has no `mount.json`, because it lacks the riding clips the file names. A full export
+  whose mount was deleted, cannot be read or has no art to ride still downloads, with a note. A project folder keeps the
+  `mount.json` it already has then, as publishing never deletes a file.
+
+Creating a four-legged character uses PixelLab's quadruped template; see the Character form's Body choice. It dresses
+through the anchor item route, and the test saddle is not offered to it. An unfinished one is saved with its character ID
+beside the spec (`createDraftSpec` in `state.svelte.ts`), so a tab from before this body cannot finish it as a humanoid.
+Such a tab does not see it at all, and its Clear finished can remove the results already paid for. The create then waits
+for the person instead of resuming. With its base drawing gone nothing can be recovered, so **Generate again** is a new
+attempt at its full price. If its character was already published, the create finishes from that receipt and requests
+nothing.
