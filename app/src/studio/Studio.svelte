@@ -26,7 +26,7 @@
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
-	import { queue } from '../lib/pixellab/queue.ts';
+	import { queue, setPostAdmission } from '../lib/pixellab/queue.ts';
 	import Lazy from './Lazy.svelte';
 	import Sheet from './Sheet.svelte';
 	import { readDestination, rememberDestination } from './startupDestination.ts';
@@ -77,10 +77,25 @@
 	import { loadExportBuild } from './download.svelte.ts';
 	import { WifiOff } from './icons.ts';
 	import Toast from './Toast.svelte';
-	import { canRemindAboutCloudSync } from './cloudSyncReminder.svelte.ts';
+	import {
+		canRemindAboutCloudSync,
+		followingFinishedWork,
+		noteFinishedWork,
+		noteStoredAtStartup,
+		noteStoredResults
+	} from './cloudSyncReminder.svelte.ts';
+	import { newestUnsyncedLook, unkeptResults } from '../lib/store/local-work.ts';
+	import { all as storedRecords, projectWrites } from '../lib/store/db.ts';
 	import { showCloudSignInRecovery } from './cloudSyncAttention.svelte.ts';
 	import ReportDialog from './ReportDialog.svelte';
+	import StorageRiskDialog from './StorageRiskDialog.svelte';
+	import {
+		admitPost,
+		browserForgetsLibrary,
+		requestWaitingForRiskAnswer
+	} from './storageRisk.svelte.ts';
 	import { reportDialog } from './report.svelte.ts';
+	setPostAdmission(admitPost);
 	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
 	import { isDesktop, studioPwaAvailable } from '../lib/renderer.ts';
@@ -152,7 +167,9 @@
 		cloudReminderReady &&
 			!doc.loading &&
 			(experience.screen === 'characters' || experience.mode === 'preview') &&
-			store.projects.some((project) => !project.demo && !project.dev) &&
+			// After a restart erased the library there is nothing saved left, which is when the warning matters most.
+			(browserForgetsLibrary() ||
+				store.projects.some((project) => !project.demo && !project.dev)) &&
 			canRemindAboutCloudSync()
 	);
 
@@ -585,6 +602,61 @@
 			})
 		);
 	});
+	// Where a restart may erase work, the storage warning comes back once PixelLab work that finished on this visit has
+	// settled, and follows whether its results are still waiting to be kept (cloudSyncReminder.svelte.ts).
+	const openedAt = Date.now();
+	const finishedSeen = new Set<string>();
+	const readStoredResults = () =>
+		storedRecords('projects').then(
+			(records) => ({ unkept: unkeptResults(records), looksAt: newestUnsyncedLook(records) }),
+			(error: unknown) => {
+				// Unknown counts as unkept: the warning then asks to keep results that may already be kept, never the reverse.
+				console.warn('PixelDoll could not check for results waiting to be kept.', error);
+				return { unkept: true, looksAt: Date.now() };
+			}
+		);
+	// Read only once saved work is open; bootstrap explains a failed connection.
+	if (browserForgetsLibrary())
+		void connection.then(() => readStoredResults().then(noteStoredAtStartup)).catch(() => {});
+	$effect(() => {
+		if (!browserForgetsLibrary()) return;
+		const { jobs, counts } = $queue;
+		if (counts.pending || counts.running) return;
+		// Work that finished before this page opened belongs to an earlier visit.
+		const fresh = jobs.filter(
+			(job) =>
+				job.method === 'POST' &&
+				job.state === 'done' &&
+				(job.finishedAt ?? -Infinity) >= openedAt &&
+				!finishedSeen.has(job.id)
+		);
+		if (!fresh.length) return;
+		for (const job of fresh) finishedSeen.add(job.id);
+		void readStoredResults().then(noteFinishedWork);
+	});
+	// One reread at a time, plus one more for writes made while it ran, so a burst of saves reads the store twice at most.
+	let rereading: Promise<void> | undefined;
+	let rereadAgain = false;
+	const reread = (): void => {
+		if (!followingFinishedWork()) return;
+		if (rereading) {
+			rereadAgain = true;
+			return;
+		}
+		rereading = readStoredResults()
+			.then(noteStoredResults)
+			.finally(() => {
+				rereading = undefined;
+				if (rereadAgain) {
+					rereadAgain = false;
+					reread();
+				}
+			});
+	};
+	$effect(() => {
+		projectWrites.addEventListener('write', reread);
+		return () => projectWrites.removeEventListener('write', reread);
+	});
 	// the page title shows running work
 	const running = $derived(
 		gens.filter((g) => g.phase === 'running').length +
@@ -773,6 +845,7 @@
 		/>
 	{/if}
 	{#if reportDialog.open}{#key reportDialog.open}<ReportDialog {...reportDialog.open} />{/key}{/if}
+	{#if requestWaitingForRiskAnswer()}<StorageRiskDialog />{/if}
 </div>
 
 {#snippet creatorLoading()}

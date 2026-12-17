@@ -534,6 +534,13 @@ function paidPostScope(method: JobRec['method'], scope?: string) {
 	return method === 'POST' && scope?.startsWith('paid:') ? scope : undefined;
 }
 
+let postAdmission: (() => Promise<void> | undefined) | undefined;
+/** Waits before a POST is admitted when it returns a promise, which rejects to refuse. The Studio uses it to warn once per visit in a browser that erases
+ *  its storage (studio/storageRisk.svelte.ts). It runs before reuse checks, so a held request cannot race a duplicate. */
+export function setPostAdmission(admit: (() => Promise<void> | undefined) | undefined) {
+	postAdmission = admit;
+}
+
 /** Automation approvals live in the current renderer. Restoring a ledger can poll its jobs but cannot buy more work. */
 export function authorizePaidScope(
 	scope: string,
@@ -1690,6 +1697,11 @@ export class Queue {
 				throw new Error('Queue disconnected. Reload PixelDoll before starting more work.');
 		};
 		assertConnected();
+		const admission = req.method === 'POST' ? postAdmission?.() : undefined;
+		if (admission) {
+			await admission;
+			assertConnected();
+		}
 		const paid = paidPostScope(req.method, meta.activityScope);
 		const assertPaidAdmission = () => {
 			if (paid && !paidScopes.get(paid)?.approved())

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -2810,10 +2811,9 @@
 				{#each steps as s, i (s.id)}
 					{@const done = moving.done || i < stepIx}
 					<li class:done class:now={!moving.done && i === stepIx}>
-						{#if done}<Check size={16} />{:else if i === stepIx && !moving.error}<span
-								class="bu-ring ring spin"
-								aria-hidden="true"
-							></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}
+						{#if done}<Check size={16} />{:else if i === stepIx && !moving.error}<Ring
+								size={18}
+							/>{:else}<span class="dot" aria-hidden="true"></span>{/if}
 						{s.id === 'items'
 							? t(moving.spec?.itemMethod ? 'itemGeneration.redrawing' : 'itemGeneration.reusing')
 							: displayMessage(s.label)}{#if !moving.done && i === stepIx && moving.error}<span

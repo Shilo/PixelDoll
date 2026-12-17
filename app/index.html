@@ -55,6 +55,18 @@
 				display: none;
 			}
 		</style>
+		<!-- Without JavaScript nothing will replace this page, so it describes PixelDoll at once. -->
+		<noscript>
+			<style>
+				#startup-message {
+					visibility: visible;
+					animation: none;
+				}
+				#startup-waiting {
+					display: none;
+				}
+			</style>
+		</noscript>
 	</head>
 	<body>
 		<div id="app">
@@ -85,7 +97,16 @@
 						alt="PixelDoll"
 					/>
 				</h1>
-				<p>Still opening PixelDoll. If nothing appears, check your connection, then reload.</p>
+				<p id="startup-waiting">
+					Still opening PixelDoll. If nothing appears, check your connection, then reload.
+				</p>
+				<noscript>
+					<p>
+						PixelDoll dresses up 2D game characters with swappable equipment layers and exports them
+						to any game engine. You can back up and sync your characters in your own Google Drive or
+						Dropbox. PixelDoll needs JavaScript.
+					</p>
+				</noscript>
 				<p style="font-size: 0.875em"><a href="./privacy.html">Privacy policy</a></p>
 			</main>
 		</div>

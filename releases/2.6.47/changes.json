@@ -1,0 +1,252 @@
+{
+	"total": 58,
+	"groups": [
+		{
+			"kind": "new",
+			"items": [
+				{
+					"sha": "f326702d48a296c4643764d3435f4bb631ff46ae",
+					"text": "Studio: Make web app and Desktop install choices clear"
+				},
+				{
+					"sha": "962962604f3bf94ad01a0a7601e8cfe66fff3b05",
+					"text": "Studio: Draw every spinner and progress ring with Bronze UI's Ring"
+				},
+				{
+					"sha": "2743089ea29ecb3ba4302015cadbecc252bee18f",
+					"text": "Sync: Encrypt saved sign-ins and shorten the privacy policy"
+				},
+				{
+					"sha": "a2e3bc79a09b9c74ef3561ca4fd2154bcfaca101",
+					"text": "Studio: Link the privacy policy and terms from About"
+				},
+				{
+					"sha": "4dc3b954542cbea4503fc850e57ea5443b1f5525",
+					"text": "Desktop: Offer Save As and project folders on macOS and Linux"
+				},
+				{
+					"sha": "36f7e1d624460182603894513ef9811b465f3c79",
+					"text": "Ai-apps: Lead with a download and Open for this computer's PixelDoll Desktop"
+				},
+				{
+					"sha": "6e3610d866087640c05d32dbc37730a43a505df8",
+					"text": "Report: Let problem reports add opt-in private details"
+				},
+				{
+					"sha": "477938d66843ae075d18a4764ad828e16f376dcc",
+					"text": "Studio: Give the failed-item toast a Review item button"
+				},
+				{
+					"sha": "18d7228cf7590de73a3f674648ba613b8ed7ac49",
+					"text": "Brand: Add a reproducible PixelDoll social preview for shared links"
+				},
+				{
+					"sha": "e0f11455b74d1b7363e339f23176d341e8a9712c",
+					"text": "Brand: Use the approved PixelDoll logos across Studio, web and install surfaces"
+				},
+				{
+					"sha": "08d860d2cf57e4b8d9877a76f42a1079d0d41289",
+					"text": "Studio: Add consistent artwork copy actions"
+				},
+				{
+					"sha": "192d1569ef5e753a0ab0c82d89a53f259eb63eb2",
+					"text": "Studio: Regenerate saved artwork from its existing pose"
+				}
+			]
+		},
+		{
+			"kind": "improved",
+			"items": [
+				{
+					"sha": "a7de0b7d98f47c7d83fea4f5ed3c7f56fa28bc6b",
+					"text": "Brand: Optimize the shared social preview and enforce the upload limit"
+				}
+			]
+		},
+		{
+			"kind": "fixed",
+			"items": [
+				{
+					"sha": "f6c16dedecab26f208b82c398b9ee5a97d330a1f",
+					"text": "Items: Trim parts posed past the standing design and judge shoes in actions"
+				},
+				{
+					"sha": "34f34c8a8c01302b7a498d2cb10daf2fa48d36bd",
+					"text": "Studio: Keep the storage warning above the sheet of the request it holds"
+				},
+				{
+					"sha": "21261b8b435a3e4e2d8f3a8a562e8047ffde975d",
+					"text": "Studio: Let Keep work while another item's fit runs"
+				},
+				{
+					"sha": "056bbfdb6113d5f1f726975f7f816c684301c834",
+					"text": "Studio: Stop fetching the desktop feed on every start"
+				},
+				{
+					"sha": "886967a1ad45a94f89e646328a16386fb0333ff6",
+					"text": "Studio: Treat a running side-facing create as running work"
+				},
+				{
+					"sha": "9fad25af80ec0fde23a76399d271197c20d58dee",
+					"text": "Studio: Offer Desktop and Open only where they lead somewhere"
+				},
+				{
+					"sha": "c2f1b5f00352c42ec6625aac3bd31c6d7eb25c99",
+					"text": "Items: Drop repeated white mannequin pixels from Try on looks"
+				},
+				{
+					"sha": "64929f7ebb2c45163fc659ffe9ecde1c5107da2e",
+					"text": "Items: Drop stray white hem pixels and posed false body warnings"
+				},
+				{
+					"sha": "7a643a9366cca5a0a72fbea54c0c3757390b3c89",
+					"text": "Items: Keep the standing pose's name in worn item requests"
+				},
+				{
+					"sha": "9066ac98e7e7ad3a0ba0984eddddba843e804961",
+					"text": "Studio: Explain unavailable New looks models and trimmed pasted prompts"
+				},
+				{
+					"sha": "84bf99804fb922262e5b67ee5b24d3c35b774f13",
+					"text": "Sync: Save repaired characters once and list characters during a first download"
+				},
+				{
+					"sha": "62c6737931253159bb0e7ae7b08f829543d439d9",
+					"text": "Items: Keep weapons out of worn items on weapon moves"
+				},
+				{
+					"sha": "186e34bb26dacbe8dd42889da4eacd2effdf1531",
+					"text": "Editor: Save image editor edits on characters with a damaged stowed look"
+				},
+				{
+					"sha": "a7b62e843656aa9a31e325fc9b09ae23d7b23f4c",
+					"text": "Items: Let edited item copies be kept, and Keep right after opening an item"
+				},
+				{
+					"sha": "692eb67caff83a4c2923b88fa89e8e413ad84538",
+					"text": "Pwa: Let browsers that block service workers update, and offer Desktop where data is erased"
+				},
+				{
+					"sha": "ad8ede999306113bea87ff1d73185baadaf7cfcb",
+					"text": "Studio: Tell the web app apart from PixelDoll Desktop"
+				},
+				{
+					"sha": "700520a21152ba4e92e8f7e51ced32f598709668",
+					"text": "Storage: Warn about results not yet kept in browsers that erase data"
+				},
+				{
+					"sha": "871bd2f7f81f6aa95a329faa25e2d89457865ec5",
+					"text": "Studio: Keep busy and unsaved dialogs open through repeated Escape"
+				},
+				{
+					"sha": "cadcf549bb28fe4b7df203b54386b7ce4fabd83b",
+					"text": "Storage: Warn again about unsaved results and quiet Continue anyway"
+				},
+				{
+					"sha": "af63ad6cd5131aac483a8ca58a1ab8cdc22f1be1",
+					"text": "Storage: Hold new PixelLab requests in Claude's browser until the risk is read"
+				},
+				{
+					"sha": "5c6f1aa09375a6189e63c82234f4566fbfd7f484",
+					"text": "Storage: Warn when Claude's browser will erase the library"
+				},
+				{
+					"sha": "b070f5fbefa158f260018ed1dcae34c8c1cff5c4",
+					"text": "App: Correct the privacy policy's deletion and sharing claims and cover Desktop, AI apps and reports"
+				},
+				{
+					"sha": "8c4f78fc7e3623ac1d7ad13e7376cc42baf4895c",
+					"text": "Desktop: Thaw Studio after a failed quiet restart without waiting for the decline reply"
+				},
+				{
+					"sha": "4435d794a3645e07ca315d37c12398b4251f771a",
+					"text": "Desktop: Show the localized update notice when the shell's fence deadline expires first"
+				},
+				{
+					"sha": "14d722927cc109d5f84186d4f3a1f8b6d3504326",
+					"text": "Desktop: Bound each fence call from its send and keep Studio frozen once the update is handed off"
+				},
+				{
+					"sha": "c0a5bec4f55cfb56db8b45ae3a27721e116d4a86",
+					"text": "Desktop: Keep a lost fence reply from wedging later fence calls or freezing Studio"
+				},
+				{
+					"sha": "146320de6af1964e027a98a7e79145cd9763b8f4",
+					"text": "Desktop: Release a late reload fence only after its timeout"
+				},
+				{
+					"sha": "f8232cd5ff3fc20c0d83665270dd5f1256bb38a1",
+					"text": "Desktop: Send reload fence changes in order and name an unreadable window"
+				},
+				{
+					"sha": "a6fd1f47380b39951adc71b02fc9a66d49af7587",
+					"text": "Desktop: Release a late or failed reload fence so no holder leaks"
+				},
+				{
+					"sha": "af38cacc1f13283b3de6e3526e2c6fa88bae784c",
+					"text": "Desktop: Keep a confirmed uninstall across a reload and localize the restart timeout"
+				},
+				{
+					"sha": "70e135f01a6ea03a93cc79cfd26a6446ce04b3a6",
+					"text": "Desktop: Lift the reload fence only when every holder releases it and probe windows strictly"
+				},
+				{
+					"sha": "9b78b8cc4c1be96110c3fa1f6c06a6d0ad79e79b",
+					"text": "Desktop: Block browser reload keys while frozen, bound the restart save and call off an uninstall a reload orphaned"
+				},
+				{
+					"sha": "bffc33b9331cf52a4fe0598dfa027094d4593fb4",
+					"text": "Desktop: Confirm an uninstall only for the page that saved and pin the quit wait per platform in tests"
+				},
+				{
+					"sha": "3c377c72278a32794e7c5e42d992669ace7331c9",
+					"text": "Desktop: Keep Mac menu shortcuts working while Studio is frozen"
+				},
+				{
+					"sha": "c2b3025f90489ee0186ca0b28a15672a3af52ca3",
+					"text": "Desktop: Freeze Studio before the final save and skip the quit update during an uninstall"
+				},
+				{
+					"sha": "bbcaa7c0603630e308c4780825865e01dc9e9fcc",
+					"text": "Desktop: End an install before committing to its relaunch and swallow shortcuts while Studio is frozen"
+				},
+				{
+					"sha": "1d99b1a0cf4f07d2c3eec23d5bdce6ca476d2297",
+					"text": "Desktop: Freeze Studio through an update install and act on an uninstall only after its quit is confirmed"
+				},
+				{
+					"sha": "dd6498a3ba7ade7f0bb7ebb3d0494a3e92f90a12",
+					"text": "Desktop: Load the shell features before taking the tray's AI apps request"
+				},
+				{
+					"sha": "f20871c66e061acb918170cc6ce790c9adeec3f5",
+					"text": "Desktop: Open AI apps settings with the shell features loaded and clear the install flag on any exit"
+				},
+				{
+					"sha": "6b584dcde5d8173e6ffdee068cee8571588ef673",
+					"text": "Desktop: Keep the web build free of desktop chunks when checking shell features"
+				},
+				{
+					"sha": "9d2efb4c326aa82793feb7e4c5c82bcd370c05bd",
+					"text": "Desktop: Type the save picker host for svelte-check"
+				},
+				{
+					"sha": "bd2541d2a338668dd9076fef75f7163ee78207a2",
+					"text": "Ai-apps: Offer the desktop download on every computer as a released app"
+				},
+				{
+					"sha": "4ad97fa220e2321b605dca7b50191bd4da228553",
+					"text": "Mcp: Point agents to get_activity for a refusal's charge"
+				},
+				{
+					"sha": "884e8308632f3fd6571f13f44ad2f4a3581b67d6",
+					"text": "Pixellab: Tell refusals apart from load failures and lead with Generate again"
+				},
+				{
+					"sha": "0b0ddcb67fd220a50182eb2f39968c453469879c",
+					"text": "Studio: Keep the Connect trial button label visible"
+				}
+			]
+		}
+	]
+}

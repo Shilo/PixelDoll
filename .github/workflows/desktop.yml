@@ -99,6 +99,9 @@ jobs:
         working-directory: desktop
       - run: cargo test --locked --manifest-path desktop/mcp/Cargo.toml
       - run: cargo test --locked --manifest-path desktop/registration/Cargo.toml
+      - name: Check the Rust license notices
+        run: npm run notices -- --check
+        working-directory: desktop
       - name: Build isolated Debian package
         working-directory: desktop
         run: |
@@ -120,6 +123,8 @@ jobs:
           # The Debian updater's root helper and its polkit action.
           test -x "$extracted/usr/libexec/pixeldoll/install-update"
           test -f "$extracted/usr/share/polkit-1/actions/app.pixeldoll.desktop.policy"
+          test -n "$(find "$extracted/usr/lib" -name LICENSE.txt)"
+          test -n "$(find "$extracted/usr/lib" -name THIRD-PARTY-NOTICES-RUST.txt)"
       - name: Test the shell
         working-directory: desktop
         run: |
@@ -154,7 +159,11 @@ jobs:
       - run: cargo test --locked --manifest-path desktop/registration/Cargo.toml
       - name: Build the production app
         working-directory: desktop
-        run: npm run build -- --bundles app --config '{"bundle":{"active":true}}'
+        run: |
+          npm run build -- --bundles app --config '{"bundle":{"active":true}}'
+          resources="src-tauri/target/release/bundle/macos/PixelDoll.app/Contents/Resources"
+          test -f "$resources/LICENSE.txt"
+          test -f "$resources/THIRD-PARTY-NOTICES-RUST.txt"
       - name: Build the isolated app
         working-directory: desktop
         run: npm run build:isolated -- --bundles app --config '{"bundle":{"active":true}}'

@@ -97,6 +97,23 @@ export class IndexedSyncStore implements SyncStore {
 			return get;
 		});
 	}
+	/** Change a value in one transaction and return what is stored afterwards. Returning `current` leaves it as it is. */
+	async update<T>(
+		store: SyncStoreName,
+		key: string,
+		change: (current: T | undefined) => T | undefined
+	) {
+		let stored: T | undefined;
+		await this.run(store, 'readwrite', (s) => {
+			const get = s.get(key);
+			get.onsuccess = () => {
+				stored = change(get.result);
+				if (stored !== undefined && stored !== get.result) s.put(stored, key);
+			};
+			return get;
+		});
+		return stored;
+	}
 	async put(store: SyncStoreName, key: string, value: unknown) {
 		await this.run(store, 'readwrite', (s) => s.put(value, key));
 	}

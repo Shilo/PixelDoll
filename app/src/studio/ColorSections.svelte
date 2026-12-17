@@ -557,8 +557,8 @@
 	>
 		<PopoverArrow />
 		<div class="menu-surface bu-popover-surface bu-floating">
-			{#if pickerEntry && pickerOpen}
-				{@const { s, mat, name } = pickerEntry}
+			<!-- Keyed, so a material that vanishes takes its body down with it instead of reading a missing entry. -->
+			{#each pickerEntry && pickerOpen ? [pickerEntry] : [] as { s, mat, name } (mat.id)}
 				<p
 					class="color-picker-title"
 					id="color-picker-title"
@@ -574,7 +574,7 @@
 				{:else}
 					<div class="colors"><MaterialSwatches {mat} {name} /></div>
 				{/if}
-			{/if}
+			{/each}
 		</div>
 	</div>
 </div>

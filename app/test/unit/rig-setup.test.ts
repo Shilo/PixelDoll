@@ -24,7 +24,15 @@ import { riderContact } from '../../src/studio/experience/mounts.ts';
 import { flipSkeleton } from '../../src/lib/rig/skeleton.ts';
 import { flipH, planDirections } from '../../src/lib/rig/mirror.ts';
 import { paddedPoses, poseBatches, rawClip } from '../../src/lib/rig/clips.ts';
-import { itemRoute, padOf, planItem, posable } from '../../src/lib/items/items.ts';
+import {
+	gridPrompt,
+	itemPrompt,
+	itemRoute,
+	itemSheetPrompt,
+	padOf,
+	planItem,
+	posable
+} from '../../src/lib/items/items.ts';
 import { baseCell, defaultMethod } from '../../src/lib/items/run.ts';
 import { coverage } from '../../src/studio/itemRoute.ts';
 import { setupRecoveryChoices } from '../../src/studio/setup.ts';
@@ -523,6 +531,48 @@ test('skeleton batches cover every original frame once and obey PixelLab limits'
 			}).body as { view: string }
 		).view
 	).toBe('high top-down');
+});
+
+test('worn equipment requests never name a weapon move, held ones still do', () => {
+	// Live 2026-12-16: "one-handed-pistol, empty hands, no weapon" drew a pistol into every shirt layer.
+	const common = { key: 'green', cell: { w: 64, h: 64 } } as const;
+	const action = (slot: string, anim: string) =>
+		(
+			itemRoute.pose({
+				...common,
+				keyframePngB64: 'fixture',
+				rest: pose(),
+				poses: [pose(), pose(1)],
+				item: 'police shirt',
+				slot,
+				anim,
+				dir: 'east',
+				seed: 1
+			}).body as { action: string }
+		).action;
+	expect(action('torso_inner', 'one-handed-pistol')).toBe(
+		'moving, empty hands, no weapon, no effects'
+	);
+	expect(action('torso_inner', 'walk-cycle')).toBe('walking, empty hands, no weapon, no effects');
+	// the standing pose names no action and keeps its name (CI 2026-12-16: "default" became "moving")
+	expect(action('torso_inner', 'default')).toBe('default, empty hands, no weapon, no effects');
+	expect(action('main_hand', 'one-handed-pistol')).toBe('one-handed-pistol');
+	const shirt = { ...common, item: 'police shirt', slot: 'torso_inner', anim: 'one-handed-pistol' };
+	expect(gridPrompt({ ...shirt, dir: 'east', refs: ['east'], n: 3 })).not.toContain('pistol');
+	expect(itemSheetPrompt({ ...shirt, dirs: ['east'], frames: 3 })).not.toContain('pistol');
+	expect(
+		gridPrompt({ ...shirt, item: 'pistol', slot: 'main_hand', dir: 'east', refs: ['east'], n: 3 })
+	).toContain('3-frame one-handed-pistol animation');
+	const cells = ['rest/east/0', 'one-handed-pistol/east/0', 'walk/east/0'];
+	expect(itemPrompt('police shirt', 'green', cells, cells[1], false, undefined, false)).toContain(
+		'reference (moving facing east (side view)), then 1 cells rest facing east (side view), 1 cells moving facing east (side view), 1 cells walk'
+	);
+	expect(itemPrompt('pistol', 'green', cells, undefined, false, undefined, true)).toContain(
+		'1 cells one-handed-pistol facing east'
+	);
+	expect(itemPrompt('police shirt', 'green', ['run-slash/east/0'])).toContain(
+		'1 cells running facing east'
+	);
 });
 
 test('independent western authored moves use reflected math on their own rest skeleton', () => {

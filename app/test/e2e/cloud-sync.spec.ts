@@ -170,7 +170,7 @@ async function device(
 	return context;
 }
 
-/** Connect without a sign-in page: the stored sign-in a finished sign-in would leave. */
+/** Connect without a sign-in page: a sign-in saved before encryption, which the app upgrades when it reads it. */
 async function connected(context: BrowserContext) {
 	const page = await context.newPage();
 	await openStudio(page, '/');
@@ -323,10 +323,19 @@ test('a character saved on one device appears on another, and an edit there come
 	await phone.setViewportSize({ width: 390, height: 844 });
 	await openStudio(phone, '/');
 	await seedIndependentCharacter(phone, 'Existing phone character');
+	// The list shows a downloaded character while the rest of the pass, here its uploads, is still running.
+	let releaseUploads!: () => void;
+	const uploadsHeld = new Promise<void>((resolve) => (releaseUploads = resolve));
+	const holdUploads = async (route: Route) => {
+		await uploadsHeld;
+		await route.fallback();
+	};
+	await phone.route('https://content.dropboxapi.com/2/files/upload**', holdUploads);
 	await connectStoredDropbox(phone);
 	await showCharacters(phone);
 	await expect(characterActions(phone, 'Existing phone character')).toBeVisible();
 	await expect(characterActions(phone, 'Synced hero')).toBeVisible({ timeout: 30_000 });
+	releaseUploads();
 	await phone.context().setOffline(true);
 	try {
 		await renameCharacter(phone, 'Synced hero', 'Renamed on the phone');
@@ -621,6 +630,7 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 	await settings.getByRole('button', { name: 'Delete cloud copy…', exact: true }).click();
 	const deletion = page.getByRole('alertdialog', { name: 'Delete the cloud copy?' });
 	await expect(deletion.getByText('someone@example.com')).toBeVisible();
+	cloud.email = 'replacement@example.com';
 	// Simulate another tab replacing the connection while this device is confirming deletion.
 	await page.evaluate(async () => {
 		const storePath = '/src/lib/sync/core/store.ts';
@@ -628,8 +638,7 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 		await new IndexedSyncStore().put('kv', 'credentials', {
 			provider: 'dropbox',
 			accountId: 'dbid:replacement',
-			refreshToken: 'replacement-refresh',
-			email: 'replacement@example.com'
+			refreshToken: 'replacement-refresh'
 		});
 		const channel = new BroadcastChannel('pixeldoll:sync');
 		channel.postMessage({ connected: true });
@@ -643,7 +652,10 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 	).toBeVisible();
 	await deletion.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-	await settings.getByRole('button', { name: 'Disconnect this device' }).click();
+	await Promise.all([
+		page.waitForRequest('https://api.dropboxapi.com/2/auth/token/revoke'),
+		settings.getByRole('button', { name: 'Disconnect this device' }).click()
+	]);
 	await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
 	expect(uploaded(cloud)).toBe(true); // the cloud copy stays
 	await expect(fromCloudSync.first()).toBeAttached();
@@ -679,7 +691,15 @@ test('a phone sign-in that returns to another storage context offers a safe retr
 		await connectStoredDropbox(page);
 		await page.goto('/?code=fake-code&state=already-connected');
 		await expect(recovery).toBeVisible();
-		await expect(settings.getByText('player@example.com', { exact: true })).toBeVisible();
+		// Dropbox's address is read again instead of the saved one, and nothing readable stays in storage.
+		await expect(settings.getByText('someone@example.com', { exact: true })).toBeVisible();
+		const saved = await page.evaluate(async () => {
+			const storePath = '/src/lib/sync/core/store.ts';
+			const { IndexedSyncStore } = await import(storePath);
+			return JSON.stringify(await new IndexedSyncStore().get('kv', 'credentials'));
+		});
+		expect(saved).toContain('dbid:test-account');
+		expect(saved).not.toMatch(/fake-refresh|@example/);
 		await expect(settings.getByText('Saved to the cloud', { exact: false })).toBeVisible();
 		expect(exchanges).toBe(0);
 	} finally {
@@ -809,6 +829,13 @@ test('Google Drive syncs a character and recovers it from Trash on a clean devic
 	await versions.selectOption((await saved.getAttribute('value'))!);
 	await recovery.getByRole('button', { name: 'Restore Adventurer copy', exact: true }).click();
 	await expect(recovery.getByText('Version restored.', { exact: true })).toBeVisible();
+	// The device started with an empty library (as after a browser erased it): its list shows what arrived, without a reload.
+	await cleanSettings.getByRole('button', { name: 'Close', exact: true }).click();
+	await showCharacters(clean);
+	await expect(characterActions(clean, 'Existing Drive device character')).toBeVisible({
+		timeout: 30_000
+	});
+	await expect(characterActions(clean, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
 	await openStudio(second, '/');
 	await showCharacters(second);
 	await expect(characterActions(second, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
@@ -953,10 +980,143 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await notice.getByRole('button', { name: 'Don’t remind', exact: true }).click();
 		await reloadCustomize();
 		await expect(notice).toHaveCount(0);
+		// Wide enough for Settings to list its sections beside the open one.
+		await page.setViewportSize({ width: 1024, height: 768 });
 		await openCloudSync(page);
-		await settings.getByRole('button', { name: 'Show Cloud Sync reminders again' }).click();
+		// The reminder's backup download counts as this device's latest recovery point.
+		await settings.getByRole('button', { name: 'Library', exact: true }).click();
+		await expect(settings.getByText(/^Last backup on this device: /)).toBeVisible();
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();
+
+		// Claude's desktop browser keeps site data in memory: its warning overrides Don't remind, offers no way to silence it for
+		// good, and comes back on every visit.
+		// PixelLab answers every request at once, so work that the dialog lets through finishes without spending anything.
+		const png =
+			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+		await context.route('https://api.pixellab.ai/**', (route) => {
+			const path = new URL(route.request().url()).pathname;
+			if (path.endsWith('/balance')) return route.fulfill({ json: {} });
+			if (route.request().method() === 'POST')
+				return route.fulfill({ status: 202, json: { background_job_id: 'storage-risk' } });
+			return route.fulfill({
+				json: {
+					id: path.split('/').pop(),
+					status: 'completed',
+					last_response: { images: [{ type: 'base64', base64: png }] },
+					usage: { type: 'generations', generations: 1 }
+				}
+			});
+		});
+		// The live release list decides whether the warning offers PixelDoll Desktop; this part covers the browser-only text.
+		await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+			route.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' } })
+		);
+		await page.addInitScript(() => {
+			localStorage.setItem('pixellabApiKey', 'test-only-storage-risk-key');
+			const agent = `${navigator.userAgent} Claude/19.28495.1`;
+			Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+			if (navigator.storage) navigator.storage.persist = async () => false;
+		});
+		await reloadCustomize();
+		await expect(reminderMessage).toHaveText(
+			'Claude’s built-in browser may erase your characters when Claude restarts. Turn on Cloud Sync, back up your library, or open PixelDoll in your regular browser.',
+			{ timeout: 15_000 }
+		);
+		await expect(notice.getByRole('button', { name: 'Don’t remind', exact: true })).toHaveCount(0);
+		await expect(
+			notice.getByRole('button', { name: 'Back up library', exact: true })
+		).toBeVisible();
+		await notice.getByRole('button', { name: 'Remind me later', exact: true }).click();
+		await expect(notice).toHaveCount(0);
+		// The first new PixelLab request of the visit waits for an answer: Cancel sends nothing, Continue lets it through once.
+		const enqueue = () =>
+			page.evaluate(async () => {
+				const path = '/src/lib/pixellab/queue.ts';
+				const { queue } = await import(path);
+				try {
+					await queue.enqueue({ method: 'POST', path: '/create-character-v3', body: { seed: 7 } });
+					return 'admitted';
+				} catch (error) {
+					return (error as Error).message;
+				}
+			});
+		const risk = page.getByRole('alertdialog', { name: 'Claude’s browser may erase this' });
+		const refused = enqueue();
+		await expect(risk.getByRole('button', { name: 'Back up library', exact: true })).toBeVisible();
+		await risk.getByRole('button', { name: 'Cancel', exact: true }).click();
+		expect(await refused).toMatch(/^Not sent/);
+		const admitted = enqueue();
+		// Cancel holds focus, so Enter never sends by accident.
+		await expect(risk.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+		// The held request's progress sheet opens after the warning, and must not cover it.
+		await page.evaluate(() => {
+			const sheet = document.body.appendChild(document.createElement('dialog'));
+			sheet.id = 'later-sheet';
+			sheet.style.inset = '0';
+			sheet.style.width = sheet.style.height = '100vw';
+			sheet.showModal();
+		});
+		await risk.getByRole('button', { name: 'Continue anyway', exact: true }).click();
+		await page.evaluate(() => document.getElementById('later-sheet')?.remove());
+		expect(await admitted).toBe('admitted');
+		expect(await enqueue()).toBe('admitted');
+		await expect(risk).toHaveCount(0);
+
+		// Once that work finishes the closed warning comes back, and it follows results that still wait to be kept: they are in
+		// no backup and no Cloud Sync.
+		await expect(reminderMessage).toHaveText(
+			'Your new results aren’t in a backup yet. Claude’s built-in browser may erase them when Claude restarts. Back up your library or turn on Cloud Sync.',
+			{ timeout: 30_000 }
+		);
+		// An item draft waiting for Keep.
+		const waitingReview = (waiting: boolean) =>
+			page.evaluate(async (waiting) => {
+				const path = '/src/lib/store/db.ts';
+				const db = await import(path);
+				await db.put('projects', 'studio-drafts', {
+					id: 'studio-drafts',
+					gens: waiting ? [{ phase: 'review' }] : []
+				});
+			}, waiting);
+		await waitingReview(true);
+		await expect(reminderMessage).toHaveText(
+			'You have new results in Activity you haven’t kept yet. Until you keep them, they aren’t in a backup or Cloud Sync, and Claude’s built-in browser may erase them when Claude restarts. Keep the ones you want, then back up your library.'
+		);
+		await waitingReview(false);
+		await expect(reminderMessage).toHaveText(/^Your new results aren’t in a backup yet\./);
+
+		await reloadCustomize();
 		await expect(notice).toBeVisible({ timeout: 15_000 });
+
+		// Once PixelDoll Desktop is released for this computer, the warning offers it: it keeps the library on disk.
+		await page.unroute('https://pixeldoll.app/releases/desktop.json');
+		const release = 'https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.2.0/';
+		const entry = (file: string) => ({
+			version: '1.2.0',
+			tag: 'desktop-v1.2.0',
+			url: release + file,
+			download: release + file,
+			signature: 'sig'
+		});
+		await context.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+			route.fulfill({
+				headers: { 'Access-Control-Allow-Origin': '*' },
+				json: {
+					schema: 1,
+					platforms: {
+						'windows-x86_64': entry('PixelDoll_1.2.0_x64-setup.exe'),
+						'macos-aarch64': entry('PixelDoll_1.2.0_universal.dmg'),
+						'macos-x86_64': entry('PixelDoll_1.2.0_universal.dmg'),
+						'linux-x86_64': entry('PixelDoll_1.2.0_amd64.deb')
+					}
+				}
+			})
+		);
+		await reloadCustomize();
+		const desktop = notice.getByRole('button', { name: 'Get PixelDoll Desktop', exact: true });
+		await expect(desktop).toBeVisible({ timeout: 15_000 });
+		await desktop.click();
+		await expect(settings.getByText('Version 1.2.0', { exact: true })).toBeVisible();
 	} finally {
 		await context.close();
 	}

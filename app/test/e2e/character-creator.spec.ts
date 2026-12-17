@@ -600,12 +600,15 @@ test('New character applies saved starting choices without writing back form edi
 	await dialog.getByRole('radio', { name: 'Underwear' }).click();
 	await dialog.getByRole('spinbutton', { name: 'Body size' }).fill('72');
 	await modelPicker(dialog).selectOption('v3');
-	// Underwear writes the prompt's base body line, so leaving asks first.
+	// Underwear writes the prompt's base body line, so leaving asks first, however often Escape is pressed.
+	const discard = page.getByRole('alertdialog', { name: 'Discard changes?', exact: true });
+	// A check between presses would count as user activity and stop Chromium from forcing the sheet closed.
+	for (let press = 0; press < 3; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(discard).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(discard).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
 	await expectSaved();
 	// The reload reopens New character, again with the saved choices.
 	await page.reload();
@@ -2016,7 +2019,7 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	// The list says what Pro needs before it is picked, instead of an unexplained "Unavailable".
 	await model.open();
 	await expect(model.rows.nth(1)).toHaveAccessibleName(
-		/^Specific character designs, Pro, Not priced yet$/
+		/^Specific character designs, Pro, Not for these settings$/
 	);
 	await expect(model.rows.nth(1)).toHaveAccessibleDescription(
 		/Body size must be 32–168 whole pixels with Pro\./

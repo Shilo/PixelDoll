@@ -324,7 +324,7 @@ test('a Google grant without Drive access is refused', async () => {
 	);
 });
 
-test('a Dropbox callback exchanges the code directly and reads the account email', async () => {
+test('a Dropbox callback exchanges the code directly and keeps the account ID without the email', async () => {
 	const { kv, state } = await startSignIn('dropbox');
 	const verifier = (kv.map.get(`pending:${state}`) as { verifier: string }).verifier;
 	const { transport, calls } = fakeTransport(
@@ -340,8 +340,7 @@ test('a Dropbox callback exchanges the code directly and reads the account email
 	expect(credentials).toEqual({
 		provider: 'dropbox',
 		refreshToken: 'refresh',
-		accountId: 'dbid:1',
-		email: 'ada@example.com'
+		accountId: 'dbid:1'
 	});
 	expect(calls[0]!.url).toBe('https://api.dropboxapi.com/oauth2/token');
 	expect(Object.fromEntries(calls[0]!.init.body as URLSearchParams)).toEqual({

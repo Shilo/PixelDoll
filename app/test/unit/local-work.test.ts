@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest';
-import { selectLocalWork } from '../../src/lib/store/local-work.ts';
+import {
+	newestUnsyncedLook,
+	selectLocalWork,
+	unkeptResults
+} from '../../src/lib/store/local-work.ts';
 import { REQUEST_TEXT, ZIP_IMPORT_RECEIPT_PREFIX } from '../../src/lib/store/db.ts';
 import { EXPORT_SETTINGS_KEY } from '../../src/lib/store/export-settings.ts';
 import { RETAINED_ARCHIVE_PREFIX } from '../../src/lib/store/incompatible.ts';
@@ -125,3 +129,44 @@ test.each(['stateGenerations', 'appearanceEdits'])(
 		);
 	}
 );
+
+test('results waiting to be kept are found in every place the Studio keeps them, and saved characters, running work or failures that produced nothing are not', () => {
+	const saved = [
+		character('rig-a'),
+		{ id: 'studio-drafts', gens: [{ phase: 'failed' }] },
+		{ id: 'studio-drafts', gens: [{ phase: 'running' }] },
+		{ id: 'studio-setup', status: 'running', requestText: REQUEST_TEXT },
+		{ id: 'studio-move', status: 'failed', requestText: REQUEST_TEXT }
+	];
+	expect(unkeptResults(saved)).toBe(false);
+	for (const waiting of [
+		{ id: 'studio-drafts', gens: [{ phase: 'review' }] },
+		{ id: 'studio-move', status: 'failed', paid: {}, requestText: REQUEST_TEXT },
+		{
+			id: 'studio-create:7',
+			spec: { directions: [] },
+			status: 'review',
+			requestText: REQUEST_TEXT
+		},
+		{ ...character('rig-b'), moveReviews: { walk: {} } },
+		{ ...character('rig-c'), stateGenerations: { token: {} } },
+		{ ...character('rig-d'), appearanceEdits: { body: {} } }
+	])
+		expect(unkeptResults([...saved, waiting]), JSON.stringify(waiting)).toBe(true);
+	expect(newestUnsyncedLook(saved)).toBe(0);
+	const look = (finishedAt: number) => ({
+		draft: { calls: [{}, { savedResult: { finishedAt } }] }
+	});
+	expect(
+		newestUnsyncedLook([
+			...saved,
+			{
+				...character('rig-e'),
+				itemVariations: {
+					a: { savedSource: { finishedAt: 5 }, finishes: { x: look(9) } },
+					b: { finishes: { y: look(7) } }
+				}
+			}
+		])
+	).toBe(9);
+});

@@ -18,6 +18,18 @@ Decisions: [docs/handoff/cloud-save/decisions.md](../handoff/cloud-save/decision
 | `app/src/lib/sync/auth/`          | Full-page redirect with PKCE; Google and GitHub exchange and refresh through the token endpoint. Dropbox refreshes directly. GitHub stores its current expiring access token and rotating refresh token together under a cross-tab lock.                                                                                      |
 | `services/sync-token/`            | The D34 Cloudflare Worker: POST `/exchange`, `/refresh`, `/github/exchange`, `/github/refresh`. Origin allow-list, rate limiting and no storage or logs                                                   |
 
+Saved Google, Dropbox and GitHub tokens are encrypted with AES-GCM (`auth/stored-sign-in.ts`). The key is generated on
+the device, cannot be exported by page code and stays in the same database. This protects the stored record. It does not
+protect against code running in the page or someone who has the whole browser profile. Plaintext sign-ins from earlier
+versions, or from one still open in another tab, are encrypted when read, in one transaction that gives way to a newer
+change. An open older tab pauses syncing until it reloads. If the key or WebCrypto is unavailable, the connection asks
+for a new sign-in and keeps its account and sync state. The Dropbox email is read when a screen needs it and is kept in
+memory only, because Dropbox does not allow storing it.
+
+Disconnecting deletes this device's token. Dropbox is also told to revoke it, in the background, because its revocation
+covers a single sign-in. Google's revocation removes the whole grant and would sign out the user's other devices, so the
+Google token is only deleted. Delete local work deletes the database without contacting a provider.
+
 The engine and providers are independent of Studio UI and its translations. The Studio sets `studioHooks` (connection.ts) so a
 remote change never overwrites a character open with unsaved edits in the syncing tab, and reloads it after a write.
 On hide, the leader schedules a best-effort flush and releases its leadership lock. A separate state lock serializes

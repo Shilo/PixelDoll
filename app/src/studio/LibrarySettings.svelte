@@ -18,7 +18,8 @@
 	import DestructiveConfirmButton from './DestructiveConfirmButton.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import LibraryBackupButton from './LibraryBackupButton.svelte';
-	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
+	import { displayDate, displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
+	import { lastLibraryBackup } from './lastBackup.svelte.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { readSavedKey } from '../lib/shared-auth.ts';
@@ -355,6 +356,16 @@
 				<p class="bu-muted settings-description">
 					{t(debugBackupOn() ? 'librarySettings.scopeDebug' : 'librarySettings.scope')}
 				</p>
+				{#if !workspaceCopy}
+					{@const last = lastLibraryBackup()}
+					<p class="bu-muted settings-description">
+						{last
+							? t('librarySettings.lastBackup', {
+									date: displayDate(last, { dateStyle: 'medium', timeStyle: 'short' })
+								})
+							: t('librarySettings.noBackup')}
+					</p>
+				{/if}
 			</div>
 			{#if debugging}
 				<SettingsItemToggle

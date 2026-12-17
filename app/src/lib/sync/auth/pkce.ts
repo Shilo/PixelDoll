@@ -6,6 +6,11 @@ export function base64url(bytes: Uint8Array): string {
 	return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+export function fromBase64url(text: string) {
+	const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
+	return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
 /** 32 random bytes as 43 base64url characters: a valid code verifier, and an unguessable `state`. */
 export function randomToken(): string {
 	return base64url(crypto.getRandomValues(new Uint8Array(32)));

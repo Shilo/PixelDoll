@@ -67,7 +67,9 @@ function appendShape(value: unknown): value is BodyFittingAppend {
 function fittingShape(value: unknown): value is BodyFitting {
 	if (
 		!object(value) ||
-		Object.keys(value).length !== (Object.hasOwn(value, 'appends') ? 6 : 5) ||
+		Object.keys(value).length !==
+			5 + Number(Object.hasOwn(value, 'appends')) + Number(Object.hasOwn(value, 'start')) ||
+		(Object.hasOwn(value, 'start') && !boundedText(value.start, 100)) ||
 		value.version !== 1 ||
 		!boundedText(value.revisionId, 100) ||
 		!boundedText(value.body, 8192) ||
@@ -278,6 +280,7 @@ async function replayBodyFitting(
 				after: Sha256;
 		  };
 	const steps: Step[] = [];
+	let started = value.start === undefined;
 	const appends = value.appends ?? [];
 	let appendIndex = appends.length - 1;
 	for (let i = history.length - 1; i >= 0; i--) {
@@ -317,8 +320,14 @@ async function replayBodyFitting(
 		const before = await baseHashOf(working.rig, hashes);
 		working.rig = { ...working.rig, baseHash: before };
 		snapshot.baseHash = before;
+		// Body history before the evidence began is the state it started from, whatever made it.
+		if (edit.id === value.start) {
+			started = true;
+			break;
+		}
 	}
 	if (!steps.length || appendIndex >= 0) return;
+	if (!started) return;
 
 	let replayed: BodyFitting | undefined;
 	const scopes = new Map<BodyFittingAppend, { before: Manifest; after: Manifest }>();
@@ -378,8 +387,10 @@ async function replayBodyFitting(
 	}
 
 	// Array order is incidental. Each item/cell must have exactly the last scope replay left there.
-	const normalized = (fitting: BodyFitting) => ({
+	// Evidence recorded without its start covers the whole history, so replay began where it did.
+	const normalized = ({ start, ...fitting }: BodyFitting) => ({
 		...fitting,
+		...(value.start !== undefined && { start }),
 		guideDenials: [...fitting.guideDenials].sort((a, b) => a.key.localeCompare(b.key)),
 		carried: fitting.carried
 			.map(({ reviews: _reviews, ...entry }) => ({

@@ -37,6 +37,8 @@ const studio = vi.hoisted(() => {
 			frameEditsBlocked: vi.fn((): LocalizedError | '' => ''),
 			framesBlocked: vi.fn((): LocalizedError | '' => ''),
 			prepareFrames: vi.fn(),
+			removeAllExtraParts: vi.fn(),
+			removeExtraParts: vi.fn(),
 			replaceFrames: vi.fn(),
 			restoreFrames: vi.fn(),
 			saveEditorFittingReview: vi.fn(),
@@ -534,6 +536,29 @@ test('restore_frames restores hand edits with Studio and reports a refusal inste
 		code: 'not_ready',
 		message: 'Nothing to undo here.'
 	});
+});
+
+test('restore_frames with extraParts cleans every item with Studio and skips an item without the cleanup', async () => {
+	const bodyId = view.project!.manifest.rig.baseItem;
+	await expect(
+		data('restore_frames', { characterId, itemId: bodyId, extraParts: true })
+	).resolves.toMatchObject({
+		characterId,
+		itemId: bodyId,
+		items: 0,
+		frames: 0
+	});
+	expect(fns.removeExtraParts).not.toHaveBeenCalled();
+	fns.removeAllExtraParts.mockImplementation(async () => {
+		studio.step('itemPane.removeExtraParts')();
+		return { items: 2, frames: 5 };
+	});
+	await expect(data('restore_frames', { characterId, extraParts: true })).resolves.toMatchObject({
+		items: 2,
+		frames: 5,
+		history: { undo: { stepId: expect.any(String) } }
+	});
+	expect(fns.removeAllExtraParts).toHaveBeenCalledWith({ rethrow: true });
 });
 
 test('mark_body_fit_compatible confirms only a pending frame, with Studio’s receipt', async () => {
