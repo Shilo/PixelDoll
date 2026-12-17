@@ -4028,7 +4028,7 @@
 	{
 		"name": "finish_try_on_look",
 		"title": "Finish a Try On look",
-		"description": "Fit the selected Try On preview to its remaining standing views. Paid. Use accept_try_on_look for a completed look. Call it to start; PixelDoll gets approval before spending. Warnings are notes. Use trash_wardrobe_item to move the look to Trash.",
+		"description": "Fit the selected Try On preview to its remaining standing views. Paid. Use accept_try_on_look for a completed look. Call it to start; PixelDoll gets approval before spending. A warned finish starts only with acceptWarnings true and its quote, after the user agrees. Use trash_wardrobe_item to move the look to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4059,6 +4059,10 @@
 					"type": "string",
 					"minLength": 64,
 					"maxLength": 64
+				},
+				"acceptWarnings": {
+					"type": "boolean",
+					"description": "Finish past a warning from its dry run (the user should agree)."
 				},
 				"requestId": {
 					"type": "string",

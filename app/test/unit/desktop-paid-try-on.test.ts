@@ -96,7 +96,8 @@ vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
 	startItemVariations: fixture.startVariations,
 	itemVariationFinishQuote: fixture.finishQuote,
 	finishItemVariation: fixture.finish,
-	itemVariationBatches: () => fixture.batches
+	itemVariationBatches: () => fixture.batches,
+	FINISH_SENT_BEFORE_BACKUP: 'May already be charged.'
 }));
 vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 	const { AgentError } = await import('../../src/studio/automation/contract.ts');
@@ -512,6 +513,30 @@ test('a finish enforces a supplied cap and quote, and a free look is refused', a
 	fixture.batches = [{ id: 'batch-1', candidates: [{ id: 'cand-1', phase: 'complete' }] }];
 	await expect(finishTool({ dryRun: true })).rejects.toMatchObject({ code: 'unsupported' });
 	expect(fixture.finish).not.toHaveBeenCalled();
+});
+
+test('a finish requested before its backup needs the reviewed quote and accepted warning, even with a budget', async () => {
+	await approve();
+	fixture.finishQuote.mockResolvedValue({ ...offer, sentBeforeBackup: true });
+	const dry = (await finishTool({ dryRun: true })).data as { quote: string; warnings: string[] };
+	expect(dry.warnings).toEqual(['May already be charged.']);
+	for (const [extra, requestId] of [
+		[{}, '00000000-0000-4000-8000-000000000111'],
+		[{ acceptWarnings: true }, '00000000-0000-4000-8000-000000000112'],
+		[{ expectedQuote: dry.quote }, '00000000-0000-4000-8000-000000000113']
+	] as const)
+		await expect(finishTool(extra, requestId)).resolves.toMatchObject({
+			data: { started: false, status: 'warnings_required' }
+		});
+	expect(fixture.finish).not.toHaveBeenCalled();
+	expect(fixture.records.size).toBe(0);
+	await expect(
+		finishTool(
+			{ expectedQuote: dry.quote, acceptWarnings: true },
+			'00000000-0000-4000-8000-000000000114'
+		)
+	).resolves.toMatchObject({ data: { started: true, kind: 'variationFinish' } });
+	await vi.waitFor(() => expect(fixture.finish).toHaveBeenCalled());
 });
 
 test('an approved finish sends under its exact paid scope and records the outcome', async () => {

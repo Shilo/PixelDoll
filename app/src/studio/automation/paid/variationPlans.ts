@@ -232,6 +232,8 @@ export async function finishPlan(args: Args): Promise<Planned> {
 	if (offer.gens <= 0)
 		throw new AgentError('This look is free to keep. Use accept_try_on_look.', 'unsupported');
 	return {
+		// A finish that may already be charged elsewhere starts only from its reviewed quote with the warning accepted.
+		unacceptedWarnings: !!offer.sentBeforeBackup && args.acceptWarnings !== true,
 		plan: {
 			kind: 'variationFinish',
 			characterId,
