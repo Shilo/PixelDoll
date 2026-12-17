@@ -50,7 +50,6 @@
 		type BodyType,
 		type CharacterDraft,
 		type CharacterModel,
-		type HumanoidChoices,
 		type Trait
 	} from './characterConfig.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
@@ -112,9 +111,18 @@
 	};
 	const styleText = (keys: Record<string, WhisperKey>, value: string, fallback: string) =>
 		keys[value] ? t(keys[value]) : fallback;
-	// What Four-legged left out of the prompt, so trying it and going back loses nothing.
-	let humanoidChoices: HumanoidChoices | undefined;
 	let frameInput: HTMLInputElement;
+	let referenceArea: HTMLElement;
+	/** Opens the reference picker, for New character's footer. */
+	export function addReference() {
+		referenceArea.scrollIntoView({ block: 'center' });
+		focusReference();
+		referenceArea.querySelector('button')?.click();
+	}
+	/** Keeps the keyboard's place when the footer's image buttons go. */
+	export function focusReference(options?: FocusOptions) {
+		referenceArea.querySelector('button')?.focus(options);
+	}
 	let message = $state<Message | string>('');
 	let detailsField = $state<PromptField>();
 	let promptField = $state<PromptField>();
@@ -330,7 +338,7 @@
 						onchange={(selection) => {
 							edited();
 							detailsField?.clearUndo();
-							humanoidChoices = writeBodyType(d, selection as BodyType, humanoidChoices);
+							d.humanoidChoices = writeBodyType(d, selection as BodyType, d.humanoidChoices);
 						}}
 					/>
 				</div>
@@ -416,9 +424,16 @@
 					: undefined}
 			/>
 		</div>
-		<div data-create-reference>
+		<div data-create-reference bind:this={referenceArea}>
 			<ReferenceField
-				bind:value={d.reference}
+				bind:value={
+					() => d.reference,
+					(reference) => {
+						d.reference = reference;
+						// Found again: taking it out later is a choice, not a loss.
+						if (reference) d.referenceMissing = undefined;
+					}
+				}
 				bind:loading={referenceLoading}
 				label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
 				hint={t(characterReference[modelId].hint)}

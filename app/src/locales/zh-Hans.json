@@ -272,6 +272,8 @@
 		"downloadZip": "下载 ZIP",
 		"free": "免费",
 		"loading": "加载中…",
+		"stillLoading": "仍在加载。请再等一会儿，或重新加载页面。",
+		"reload": "重新加载",
 		"move": "动作",
 		"name": "名称",
 		"new": "新建",
@@ -2876,6 +2878,8 @@
 				"frontFacing": "使用正面朝向的精灵图。",
 				"characterSprite": "角色精灵图",
 				"concept": "使用草图或角色设计图。",
+				"chooseAgain": "请重新选择参考图。仅保存了文本和选项。",
+				"continueWithout": "不使用图片并继续",
 				"style": "使用美术图作为风格参考。",
 				"tooLarge": "请选择不超过 {max} × {max} 像素的参考图。",
 				"increaseBody": "增大身体尺寸以容纳此参考图，或选择更小的图像。",
@@ -2886,6 +2890,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} 次生成",
 			"title": "新建角色",
+			"replaceDraft": {
+				"title": "替换尚未创建的角色？",
+				"body": "尚未创建的角色将会丢失，并改为打开此次尝试的设置。",
+				"action": "替换",
+				"newer": "尚未创建的角色刚刚发生了更改。要替换较新的版本吗？"
+			},
 			"nameTitle": "角色库和导出名称；不属于提示词",
 			"resultLabel": "已完成角色生成",
 			"ready": "{name}已就绪",
@@ -4894,6 +4904,7 @@
 		"noDriveAccess": "PixelDoll 需要权限才能将文件存放在你的 Google Drive 中。请重新连接，并保持勾选该权限。",
 		"dropboxSignInFailed": "未能完成 Dropbox 登录。请稍后重试。",
 		"signInContextMissing": "无法在此处完成登录。请在要连接的浏览器标签页或主屏幕应用中重新登录。",
+		"signInInterrupted": "登录已中断。如果你选择的账户未连接，请重新登录。",
 		"locksRequired": "云同步需要支持 Web Locks 的浏览器。你的作品会保留在此设备上。",
 		"attention": "云同步需要你处理",
 		"status": {

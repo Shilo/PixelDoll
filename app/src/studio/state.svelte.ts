@@ -42,6 +42,8 @@ import { splitBase } from '../lib/dress/regions.ts';
 import { retainSlotDirections } from '../lib/items/slots.ts';
 import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/relocate.ts';
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
+import { clearDestination } from './startupDestination.ts';
+import { clearCreatorDraft, deleteCreatorDraft } from './creatorDraft.ts';
 import { experience, setPanelOpen } from './experience/state.svelte.ts';
 import {
 	deriveMaterials,
@@ -257,7 +259,7 @@ import {
 	type FrameChange
 } from '../lib/rig/reframe.ts';
 import { forgetRidingPose, syncRiderPose } from './experience/riderPose.ts';
-import { freshSeed } from './characterConfig.ts';
+import { freshSeed, type CharacterDraft } from './characterConfig.ts';
 import { moveLooks } from './appearanceDescription.ts';
 import { forgetLiveChoices } from './experience/liveViews.ts';
 import { clearDebugLog, recordDebug } from '../lib/debug/log.ts';
@@ -409,6 +411,9 @@ export const createPresentation = $state({ id: '' });
  *  creator keeps its draft in formDrafts and the attempt it was presenting. */
 let creatorReturn = $state<{ attempt: string } | null>(null);
 export const canReturnToCreator = () => !!creatorReturn && panel !== 'create';
+/** The attempt New character shows, or holds behind a sheet opened over it ('' is its plain form). Undefined elsewhere. */
+export const openCreator = () =>
+	panel === 'create' ? createPresentation.id : creatorReturn?.attempt;
 // Effect teardowns read state from before the change that removed them, so New character's own cleanup checks this
 // plain copy instead.
 let leftCreatorForSheet = false;
@@ -576,6 +581,15 @@ function libraryChangedHere(projectIds: readonly string[]) {
 		);
 }
 
+/** Layout follows the window from the first frame, before saved work opens. */
+export function watchSize() {
+	const on = () => {
+		ui.size = sizeNow();
+		ui.dpr = devicePixelRatio || 1;
+	};
+	addEventListener('resize', on);
+	return () => removeEventListener('resize', on);
+}
 export function initUi() {
 	const channel =
 		!workspaceCopy && typeof BroadcastChannel !== 'undefined'
@@ -633,10 +647,6 @@ export function initUi() {
 					.catch((error: unknown) => console.error('refresh identity', error));
 			void refreshProjects();
 		};
-	const on = () => {
-		ui.size = sizeNow();
-		ui.dpr = devicePixelRatio || 1;
-	};
 	// Backgrounded or closing: keep any unsaved outfit synchronously (an unload can abort IndexedDB), then flush the autosave
 	// debounce. pagehide covers reload/close/navigation; hidden covers mobile, where pagehide may never fire. No beforeunload,
 	// which would cost the back/forward cache.
@@ -669,7 +679,6 @@ export function initUi() {
 	};
 	addEventListener('unhandledrejection', unhandled);
 	addEventListener('error', uncaught);
-	addEventListener('resize', on);
 	addEventListener('pagehide', leave);
 	document.addEventListener('visibilitychange', hide);
 	applyTheme();
@@ -678,7 +687,6 @@ export function initUi() {
 		if (identityChannel === channel) identityChannel = undefined;
 		removeEventListener('unhandledrejection', unhandled);
 		removeEventListener('error', uncaught);
-		removeEventListener('resize', on);
 		removeEventListener('pagehide', leave);
 		document.removeEventListener('visibilitychange', hide);
 	};
@@ -2985,6 +2993,8 @@ export async function deleteLocalWorkAndReload(): Promise<void> {
 	clearTimeout(saveT);
 	pendingSave = null;
 	savedEdits = edits;
+	clearDestination();
+	deleteCreatorDraft();
 	try {
 		for (const key of Object.keys(localStorage))
 			if (key.startsWith(UNSAVED_DRESS_PREFIX)) localStorage.removeItem(key);
@@ -7896,6 +7906,8 @@ interface CreateAttempt {
 	progress: Progress | null;
 	error: string | LocalizedError;
 	views: { id: DirectionName; img: Img }[];
+	/** The New character form this came from, for Edit setup, and its saved draft (creatorDraft.ts). Until a reload. */
+	draft?: { setup: CharacterDraft; saved: string | null };
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
@@ -7991,6 +8003,8 @@ export async function startCreate(
 			status: 'running',
 			requestText: requestTextOf(spec)
 		});
+		// The form's draft now lives in the saved attempt.
+		if (run.draft) clearCreatorDraft(run.draft.saved);
 		const flow = await createFlow();
 		if (!current()) return;
 		const id = await flow.createCharacter(
@@ -8119,6 +8133,8 @@ export async function discardCreate(id: string) {
 	run.running = true;
 	try {
 		await db.del('projects', createDraftKey(id));
+		// Still saved when the attempt itself never was.
+		if (run.draft) clearCreatorDraft(run.draft.saved);
 		removeCreate(run);
 		return true;
 	} catch (error) {

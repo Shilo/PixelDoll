@@ -32,6 +32,7 @@
 		dirty = false,
 		wide = false,
 		screen = false,
+		showScreenActions = true,
 		overlay = false,
 		topLayer = false,
 		className = ''
@@ -66,6 +67,8 @@
 		/** A full-window screen (New character): its bar matches the top bar it covers, Back at the start and Full
 		 *  screen and More at the end, instead of the X. */
 		screen?: boolean;
+		/** False while the screen is only a placeholder: Full screen and More wait for saved work to open. */
+		showScreenActions?: boolean;
 		/** Overlays an existing sheet, which still owns the screen's busy state. */
 		overlay?: boolean;
 		/** The topmost layer (What's new over Settings or a sheet): it alone shows the notice region. */
@@ -180,7 +183,7 @@
 		backTo={backName}
 		{locked}
 		onclose={requestClose}
-		end={screen ? globalActions : undefined}
+		end={screen ? (showScreenActions ? globalActions : noActions) : undefined}
 	>
 		{#snippet tools()}
 			{#if showDeveloper}{@render developer?.()}{/if}
@@ -192,9 +195,11 @@
 			{@render footer()}
 		</footer>{/if}
 	{#if topLayer || (!ui.releaseOverlay && (!ui.settingsOverlay || overlay))}<Toast />{/if}
-	{#if screen}<MoreMenu context="creator" />{/if}
+	{#if screen && showScreenActions}<MoreMenu context="creator" />{/if}
 </dialog>
 
+<!-- No X meanwhile: More would take its place under the pointer. -->
+{#snippet noActions()}{/snippet}
 {#snippet globalActions()}<GlobalActions />{/snippet}
 
 {#if discarding}

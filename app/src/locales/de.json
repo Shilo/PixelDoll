@@ -279,6 +279,8 @@
 		"downloadZip": "ZIP herunterladen",
 		"free": "Kostenlos",
 		"loading": "Wird geladen…",
+		"stillLoading": "Es wird noch geladen. Warte noch etwas oder lade die Seite neu.",
+		"reload": "Neu laden",
 		"move": "Animation",
 		"name": "Name",
 		"new": "Neu",
@@ -2953,6 +2955,8 @@
 				"frontFacing": "Nutze ein Sprite in Vorderansicht.",
 				"characterSprite": "Figuren-Sprite",
 				"concept": "Nutze eine Skizze oder einen Charakterentwurf.",
+				"chooseAgain": "Wähle dein Referenzbild erneut. Nur der Text und die Auswahl wurden gespeichert.",
+				"continueWithout": "Ohne Bild fortfahren",
 				"style": "Nutze eine Illustration als Stilvorlage.",
 				"tooLarge": "Wähle ein Referenzbild mit höchstens {max} × {max} px.",
 				"increaseBody": "Vergrößere den Körper, damit das Referenzbild hineinpasst, oder wähle ein kleineres Bild.",
@@ -2963,6 +2967,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} Generierungen",
 			"title": "Neue Figur",
+			"replaceDraft": {
+				"title": "Nicht erstellten Charakter ersetzen?",
+				"body": "Der Charakter, den du noch nicht erstellt hast, geht verloren. An seiner Stelle öffnet sich das Setup dieses Versuchs.",
+				"action": "Ersetzen",
+				"newer": "Dein nicht erstellter Charakter wurde gerade geändert. Die neuere Version ersetzen?"
+			},
 			"nameTitle": "Name in Bibliothek und Exporten, nicht Teil des Prompts",
 			"resultLabel": "Abgeschlossene Figurengenerierung",
 			"ready": "{name} ist fertig",
@@ -5024,6 +5034,7 @@
 		"noDriveAccess": "PixelDoll braucht die Berechtigung, seine Dateien in deinem Google Drive abzulegen. Verbinde erneut und lass diese Berechtigung aktiviert.",
 		"dropboxSignInFailed": "Die Dropbox-Anmeldung konnte nicht abgeschlossen werden. Versuche es später erneut.",
 		"signInContextMissing": "Die Anmeldung konnte hier nicht abgeschlossen werden. Starte sie erneut im Browser-Tab oder in der Home-Bildschirm-App, die du verbinden möchtest.",
+		"signInInterrupted": "Die Anmeldung wurde unterbrochen. Starte sie erneut, wenn das gewählte Konto nicht verbunden ist.",
 		"locksRequired": "Die Cloud-Synchronisierung benötigt einen Browser mit Web Locks. Deine Arbeit bleibt auf diesem Gerät.",
 		"attention": "Cloud-Synchronisierung braucht deine Aufmerksamkeit",
 		"status": {

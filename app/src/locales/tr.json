@@ -279,6 +279,8 @@
 		"downloadZip": "ZIP indirin",
 		"free": "Ücretsiz",
 		"loading": "Yükleniyor…",
+		"stillLoading": "Hâlâ yükleniyor. Biraz daha bekleyin veya sayfayı yenileyin.",
+		"reload": "Yenile",
 		"move": "Animasyon",
 		"name": "Ad",
 		"new": "Yeni",
@@ -2953,6 +2955,8 @@
 				"frontFacing": "Öne bakan bir sprite kullanın.",
 				"characterSprite": "Karakter sprite’ı",
 				"concept": "Bir eskiz veya karakter tasarımı kullanın.",
+				"chooseAgain": "Referans görselinizi yeniden seçin. Yalnızca metin ve seçimler kaydedildi.",
+				"continueWithout": "Görsel olmadan devam et",
 				"style": "Stil örneği olarak bir görsel kullanın.",
 				"tooLarge": "En fazla {max} × {max} piksel boyutunda bir referans seçin.",
 				"increaseBody": "Bu referansın sığması için gövde boyutunu artırın veya daha küçük bir görsel seçin.",
@@ -2963,6 +2967,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} üretim hakkı",
 			"title": "Yeni karakter",
+			"replaceDraft": {
+				"title": "Henüz oluşturulmamış karakter değiştirilsin mi?",
+				"body": "Henüz oluşturmadığınız karakter kaybolacak. Yerine bu denemenin ayarları açılacak.",
+				"action": "Değiştir",
+				"newer": "Henüz oluşturulmamış karakter az önce değişti. Yeni sürümün yerine geçilsin mi?"
+			},
 			"nameTitle": "Kitaplıkta ve dışa aktarımda kullanılan ad; isteme dahil edilmez",
 			"resultLabel": "Tamamlanan karakter üretimi",
 			"ready": "{name} hazır",
@@ -5024,6 +5034,7 @@
 		"noDriveAccess": "PixelDoll, dosyalarını Google Drive’ınızda tutmak için izin istiyor. Yeniden bağlanın ve bu izni işaretli bırakın.",
 		"dropboxSignInFailed": "Dropbox oturumu açılamadı. Daha sonra tekrar dene.",
 		"signInContextMissing": "Oturum açma burada tamamlanamadı. Bağlanmak istediğin tarayıcı sekmesinde veya ana ekran uygulamasında yeniden başlat.",
+		"signInInterrupted": "Oturum açma yarıda kesildi. Seçtiğiniz hesap bağlı değilse yeniden başlatın.",
 		"locksRequired": "Bulut Eşitleme, Web Locks destekleyen bir tarayıcı gerektirir. Çalışmanız bu cihazda kalır.",
 		"attention": "Bulut Eşitleme ilginizi bekliyor",
 		"status": {

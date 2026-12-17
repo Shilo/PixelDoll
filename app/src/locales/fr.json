@@ -279,6 +279,8 @@
 		"downloadZip": "Télécharger le ZIP",
 		"free": "Gratuit",
 		"loading": "Chargement…",
+		"stillLoading": "Chargement toujours en cours. Patientez encore un peu ou rechargez la page.",
+		"reload": "Recharger",
 		"move": "Animation",
 		"name": "Nom",
 		"new": "Nouveau",
@@ -2953,6 +2955,8 @@
 				"frontFacing": "Utilisez un sprite vu de face.",
 				"characterSprite": "Sprite du personnage",
 				"concept": "Utilisez un croquis ou un dessin du personnage.",
+				"chooseAgain": "Choisissez à nouveau votre image de référence. Seuls le texte et les choix ont été enregistrés.",
+				"continueWithout": "Continuer sans image",
 				"style": "Utilisez une illustration comme référence de style.",
 				"tooLarge": "Choisissez une référence de {max} × {max} px maximum.",
 				"increaseBody": "Augmentez la taille du corps pour y faire tenir cette référence ou choisissez une image plus petite.",
@@ -2963,6 +2967,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} gén.",
 			"title": "Nouveau personnage",
+			"replaceDraft": {
+				"title": "Remplacer votre personnage non créé ?",
+				"body": "Le personnage que vous n’avez pas encore créé sera perdu. Les réglages de cette tentative s’ouvriront à sa place.",
+				"action": "Remplacer",
+				"newer": "Votre personnage non créé vient de changer. Remplacer la version la plus récente ?"
+			},
 			"nameTitle": "Nom dans la bibliothèque et à l’export ; ne fait pas partie du prompt",
 			"resultLabel": "Génération du personnage terminée",
 			"ready": "{name} est prêt",
@@ -5024,6 +5034,7 @@
 		"noDriveAccess": "PixelDoll a besoin d’une autorisation pour ranger ses fichiers dans votre Google Drive. Reconnectez-vous et laissez cette autorisation cochée.",
 		"dropboxSignInFailed": "La connexion à Dropbox n’a pas abouti. Réessaie plus tard.",
 		"signInContextMissing": "La connexion n’a pas pu se terminer ici. Recommence dans l’onglet du navigateur ou l’app de l’écran d’accueil que tu veux connecter.",
+		"signInInterrupted": "La connexion a été interrompue. Si le compte que vous avez choisi n’est pas connecté, recommencez.",
 		"locksRequired": "La synchronisation cloud nécessite un navigateur compatible avec Web Locks. Votre travail reste sur cet appareil.",
 		"attention": "La synchronisation cloud demande votre attention",
 		"status": {

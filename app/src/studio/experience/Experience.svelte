@@ -79,7 +79,7 @@
 	import { panelSwipe } from './panelSwipe.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
-	import { heroScale, placeWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
+	import { heroScale, placeStillWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
 	import {
 		ArrowLeft,
 		Backpack,
@@ -106,7 +106,8 @@
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
-	let { restoringCharacter }: { restoringCharacter: boolean } = $props();
+	let { preparing, restoringCharacter }: { preparing: boolean; restoringCharacter: boolean } =
+		$props();
 	let search = $state('');
 	let rows = $state<HTMLDivElement>();
 	let castDirection = $state(1);
@@ -181,6 +182,8 @@
 				!run.projectId && !store.projects.some((project) => project.id === run.spec.projectId)
 		)
 	);
+	// Nothing has opened yet, so there is no character or empty list to show.
+	const opening = $derived(!m && !doc.error);
 	const list = $derived(saved.filter((p) => matchesSearch([p.name], query)));
 	const pending = $derived(allPending.filter((run) => matchesSearch([run.spec.name], query)));
 	const searchTotal = $derived(saved.length + allPending.length);
@@ -315,23 +318,7 @@
 			0.01
 		)
 	);
-	const heroHeight = $derived(
-		experience.screen === 'characters'
-			? 50 * castScale * castPose(0, g.stage.r - g.stage.l, castSize, castSpan).scale
-			: experience.heroHeight || 50 * castScale
-	);
-	// The world rises with Preview's lifted feet (WorldStage), so its horizon stays on the characters' eye line.
-	const baseWorld = $derived(
-		placeWorld(
-			stageLayout,
-			worldArt(ui.theme),
-			{
-				x: stageLayout.feet.x,
-				y: stageLayout.feet.y - (experience.screen === 'studio' ? experience.lift : 0)
-			},
-			heroHeight
-		)
-	);
+	const baseWorld = $derived(placeStillWorld(stageLayout, worldArt(ui.theme)));
 	const selectionArt = $derived.by(() => {
 		const width = g.stage.r - g.stage.l;
 		const hero = groundedThumb(castSize, selectedStill, ui.dpr);
@@ -415,7 +402,7 @@
 			framing: { ...selectionClearance, b: Math.min(selectionClearance.b, g.feet.y) },
 			backdrop: baseWorld,
 			plate: worldArt(ui.theme),
-			viewport: { l: 0, t: 0, r: g.w, b: baseWorld.coverBottom }
+			viewport: { l: 0, t: 0, r: g.w, b: g.h }
 		})
 	);
 	const culledOffsets = $derived(
@@ -474,8 +461,7 @@
 			['--world-w', world.scale * worldArt(ui.theme).width],
 			['--world-h', world.scale * worldArt(ui.theme).height],
 			['--world-x', world.x],
-			['--world-y', world.y],
-			['--world-cover', world.coverBottom]
+			['--world-y', world.y]
 		]
 			.map(
 				([k, v]) =>
@@ -531,7 +517,8 @@
 	);
 	async function pick(id: string, activate = true, side?: number) {
 		resetWheel();
-		if (doc.loading) return;
+		// Before any character has opened, a pick replaces the one startup is opening.
+		if (doc.loading && (m || id === openingProjectId())) return;
 		if (id === doc.id) {
 			if (activate) customize();
 		} else {
@@ -1027,6 +1014,7 @@
 	<div class="scene-backdrop" aria-hidden="true"></div>
 	<div class="scene-reading" style:--panel-progress={panelProgress} aria-hidden="true"></div>
 	<Toolbar
+		{preparing}
 		{panelOpen}
 		panelSide={dockEdge}
 		onpanel={togglePanel}
@@ -1046,7 +1034,12 @@
 			)}
 		</div>{/if}
 	{#if restoringCharacter}
-		<StageLoading />
+		{@const sheetShown = g.sheet && !g.panelOnly && panelShown && experience.screen === 'studio'}
+		<StageLoading area={{ l: 0, r: g.w, t: g.stage.t, b: sheetShown ? g.sheetTop : g.h }} />
+		{#if sheetShown}
+			<!-- The panel's surface, so a phone's stage does not end in an empty block. -->
+			<div class="equipment-rail" aria-hidden="true"><span class="sheet-handle"></span></div>
+		{/if}
 	{:else if experience.screen === 'characters'}
 		<!-- Keyboard focus on this game region scopes selection shortcuts. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -1094,12 +1087,24 @@
 				select={pick}
 				oncharacteractions={showCharacterActions}
 			/>
+			{#if opening}<StageLoading
+					area={list.length || pending.length
+						? {
+								l: g.stage.l,
+								r: g.stage.r,
+								t: g.headerBottom,
+								b: g.sheet ? selectionListTop : g.h
+							}
+						: { l: 0, r: g.w, t: g.headerBottom, b: g.h }}
+				/>{/if}
 			<div
 				class="selected-caption"
 				{@attach watchCaption}
 				style:top="{g.feet.y + selectionCaptionGap}px"
 			>
-				{#if list.length}
+				{#if opening}
+					<!-- The spinner above says it; a character's name shows once it is known. -->
+				{:else if list.length}
 					<!-- The heading sits beside the menu button: a heading is not allowed inside a button. -->
 					<h2 class="sr">{name}</h2>
 					<button
@@ -1136,7 +1141,7 @@
 				<ZoomControls zoom={selectionZoom} onchange={changeZoom} />
 			</div>
 		{/if}
-		<aside class="cast-library" aria-label={t('experience.yourCharacters')}>
+		<aside class="cast-library" aria-label={t('experience.yourCharacters')} inert={preparing}>
 			{#if searchVisibility.visible}<div class="cast-search">
 					<ListSearch
 						flush
@@ -1232,17 +1237,17 @@
 					</CharacterActions>
 				{/each}
 			</div>
-			<button
-				class="bu-action customize-action"
-				data-trail="characters.customize"
-				data-variant="primary"
-				onclick={customize}
-				aria-label={t('experience.customizeName', { name })}
-				title={t('experience.customizeName', { name })}
-				aria-busy={doc.loading || !!openingProjectId() || !!wheelTarget}
-				disabled={!m || !list.length}
-				><span>{t('experience.customizeName', { name })}</span><ChevronRight size={16} /></button
-			>
+			{#if m}<button
+					class="bu-action customize-action"
+					data-trail="characters.customize"
+					data-variant="primary"
+					onclick={customize}
+					aria-label={t('experience.customizeName', { name })}
+					title={t('experience.customizeName', { name })}
+					aria-busy={doc.loading || !!openingProjectId() || !!wheelTarget}
+					disabled={!list.length}
+					><span>{t('experience.customizeName', { name })}</span><ChevronRight size={16} /></button
+				>{/if}
 		</aside>
 	{:else}
 		<div class="experience-stage" inert={g.panelOnly}>
@@ -1341,59 +1346,7 @@
 								ui.frame = 0;
 							}}
 						/>
-						{#if experience.presentation !== 'animation'}<span class="small muted playback-still"
-								>{experience.presentation === 'unavailable'
-									? t('common.unavailable')
-									: t('experience.still')}</span
-							>{/if}
-						<span class="playback-sep" aria-hidden="true"></span>
-						{#if g.cycleFacing}
-							<!-- Too narrow for a button per direction: one button steps through them, so the bar stays one row. -->
-							{@const dirs = m.rig.directions.map((d) => d.id)}
-							<button
-								class="bu-action facing-cycle"
-								data-trail="playback.nextDirection"
-								data-variant="direction"
-								aria-label={t('experience.facing', { direction: displayDirection(ui.dir) })}
-								title={t('experience.nextDirection', { direction: displayDirection(ui.dir) })}
-								onclick={() => (ui.dir = dirs[(dirs.indexOf(ui.dir) + 1) % dirs.length] ?? dirs[0])}
-								>{displayDirectionShort(ui.dir)}</button
-							>
-						{:else}
-							<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
-								{#each m.rig.directions as d (d.id)}<button
-										class="bu-action"
-										data-variant="direction"
-										aria-pressed={ui.dir === d.id}
-										data-trail="playback.direction"
-										aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
-										onclick={() => (ui.dir = d.id)}>{displayDirectionShort(d.id)}</button
-									>{/each}
-							</div>
-						{/if}
-						<span class="playback-sep" aria-hidden="true"></span>
-						<button
-							class="bu-action playback-inspect"
-							data-trail="playback.inspect"
-							data-variant="quiet"
-							aria-label={t('experience.inspect')}
-							title={t('experience.inspect')}
-							onclick={() => (ui.sheet = 'inspect')}><Grid2x2 size={16} /></button
-						>
-						{@render mountButton(false)}
-						{#if stowable}<button
-								class="bu-action playback-stow"
-								data-trail="playback.stow"
-								data-variant="quiet"
-								aria-label={stowLabel}
-								aria-pressed={experience.stowed}
-								aria-keyshortcuts="R"
-								title={hoverPointer.current
-									? t('liveViews.withShortcut', { action: stowLabel, key: 'R' })
-									: stowLabel}
-								onclick={() => setStowed(!experience.stowed)}
-								><Backpack size={16} aria-hidden="true" /></button
-							>{/if}
+						<!-- Beside the move it is about, where it also never adds a row of its own. -->
 						{#if problems}
 							{@const coverageLabel =
 								missing && !colorDrift
@@ -1403,7 +1356,7 @@
 										})
 									: t('experience.previewProblems', { count: problems, n: formatNumber(problems) })}
 							<button
-								class="bu-action"
+								class="bu-action playback-problems"
 								data-variant="quiet"
 								aria-label={coverageLabel}
 								title={coverageLabel}
@@ -1474,6 +1427,59 @@
 								</div>
 							</div>
 						{/if}
+						{#if experience.presentation !== 'animation'}<span class="small muted playback-still"
+								>{experience.presentation === 'unavailable'
+									? t('common.unavailable')
+									: t('experience.still')}</span
+							>{/if}
+						<span class="playback-sep" aria-hidden="true"></span>
+						{#if g.cycleFacing || (g.cycleManyFacings && m.rig.directions.length > 4)}
+							<!-- Too little room for a button per direction: one button steps through them, so the bar stays one row. -->
+							{@const dirs = m.rig.directions.map((d) => d.id)}
+							<button
+								class="bu-action facing-cycle"
+								data-trail="playback.nextDirection"
+								data-variant="direction"
+								aria-label={t('experience.facing', { direction: displayDirection(ui.dir) })}
+								title={t('experience.nextDirection', { direction: displayDirection(ui.dir) })}
+								onclick={() => (ui.dir = dirs[(dirs.indexOf(ui.dir) + 1) % dirs.length] ?? dirs[0])}
+								>{displayDirectionShort(ui.dir)}</button
+							>
+						{:else}
+							<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
+								{#each m.rig.directions as d (d.id)}<button
+										class="bu-action"
+										data-variant="direction"
+										aria-pressed={ui.dir === d.id}
+										data-trail="playback.direction"
+										aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
+										onclick={() => (ui.dir = d.id)}>{displayDirectionShort(d.id)}</button
+									>{/each}
+							</div>
+						{/if}
+						<span class="playback-sep" aria-hidden="true"></span>
+						<button
+							class="bu-action playback-inspect"
+							data-trail="playback.inspect"
+							data-variant="quiet"
+							aria-label={t('experience.inspect')}
+							title={t('experience.inspect')}
+							onclick={() => (ui.sheet = 'inspect')}><Grid2x2 size={16} /></button
+						>
+						{@render mountButton(false)}
+						{#if stowable}<button
+								class="bu-action playback-stow"
+								data-trail="playback.stow"
+								data-variant="quiet"
+								aria-label={stowLabel}
+								aria-pressed={experience.stowed}
+								aria-keyshortcuts="R"
+								title={hoverPointer.current
+									? t('liveViews.withShortcut', { action: stowLabel, key: 'R' })
+									: stowLabel}
+								onclick={() => setStowed(!experience.stowed)}
+								><Backpack size={16} aria-hidden="true" /></button
+							>{/if}
 					{/if}
 				</div>
 			</div>

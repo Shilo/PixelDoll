@@ -10,7 +10,7 @@ describe('playable ground camera', () => {
 			anchor,
 			center,
 			bodyHeight: 80,
-			backdrop: { x: -500, y: -500, scale: 1, eye: 200, coverBottom: 600, centered: true },
+			backdrop: { x: -500, y: -500, scale: 1, eye: 200, centered: true },
 			plate: { width: 1600, height: 1600 },
 			viewport: { l: 0, t: 0, r: 800, b: 600 },
 			framing: { l: 0, t: 100, r: 800, b: 300 }

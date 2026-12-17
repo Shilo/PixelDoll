@@ -279,6 +279,8 @@
 		"downloadZip": "Descargar ZIP",
 		"free": "Gratis",
 		"loading": "Cargando…",
+		"stillLoading": "Sigue cargando. Espera un poco más o recarga la página.",
+		"reload": "Recargar",
 		"move": "Animación",
 		"name": "Nombre",
 		"new": "Nuevo",
@@ -2953,6 +2955,8 @@
 				"frontFacing": "Usa un sprite visto de frente.",
 				"characterSprite": "Sprite del personaje",
 				"concept": "Usa un boceto o un diseño de personaje.",
+				"chooseAgain": "Vuelve a elegir tu imagen de referencia. Solo se guardaron el texto y las opciones.",
+				"continueWithout": "Continuar sin imagen",
 				"style": "Usa una ilustración como referencia de estilo.",
 				"tooLarge": "Elige una referencia de hasta {max} × {max} px.",
 				"increaseBody": "Aumenta el tamaño del cuerpo para que quepa esta referencia o elige una imagen más pequeña.",
@@ -2963,6 +2967,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} generaciones",
 			"title": "Nuevo personaje",
+			"replaceDraft": {
+				"title": "¿Reemplazar tu personaje sin crear?",
+				"body": "El personaje que aún no has creado se perderá. En su lugar se abrirán los ajustes de este intento.",
+				"action": "Reemplazar",
+				"newer": "Tu personaje sin crear acaba de cambiar. ¿Reemplazar la versión más reciente?"
+			},
 			"nameTitle": "Nombre en la biblioteca y en la exportación; no forma parte del prompt",
 			"resultLabel": "Generación de personaje completada",
 			"ready": "{name} está listo",
@@ -5024,6 +5034,7 @@
 		"noDriveAccess": "PixelDoll necesita permiso para guardar sus archivos en tu Google Drive. Vuelve a conectar y deja ese permiso marcado.",
 		"dropboxSignInFailed": "No se pudo completar el inicio de sesión en Dropbox. Inténtalo más tarde.",
 		"signInContextMissing": "No se pudo completar el inicio de sesión aquí. Vuelve a iniciarlo en la pestaña o en la app de la pantalla de inicio que quieras conectar.",
+		"signInInterrupted": "Se interrumpió el inicio de sesión. Si la cuenta que elegiste no está conectada, vuelve a empezar.",
 		"locksRequired": "La sincronización en la nube necesita un navegador compatible con Web Locks. Tu trabajo se queda en este dispositivo.",
 		"attention": "La sincronización en la nube necesita tu atención",
 		"status": {

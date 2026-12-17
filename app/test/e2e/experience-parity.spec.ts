@@ -179,6 +179,9 @@ const selection = (page: Page) => page.getByRole('application', { name: /^Charac
 const modes = (page: Page) => page.getByRole('group', { name: 'Character view', exact: true });
 
 async function landing(page: Page, url = '/') {
+	// These checks start on Characters. A new visit would otherwise reopen Customize.
+	if (page.url().startsWith('http'))
+		await page.evaluate(() => localStorage.removeItem('pixeldoll.studio.destination'));
 	await page.goto(url);
 	// Loading the current address again is a refresh, which reopens a tab's Customize.
 	const customizeAction = page.locator('.customize-action');
@@ -1797,6 +1800,30 @@ test('the Adventurer rides the bundled Griffin, flies and lands, and can switch 
 	await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
+});
+
+test('an early Griffin press wins over the character startup is opening', async ({ page }) => {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/fixtures/s2/fixture.json*', async (route) => {
+		await held;
+		await route.continue();
+	});
+	try {
+		await page.goto('/');
+		await page.locator('.character-row').filter({ hasText: 'Griffin' }).click();
+		const customize = page.locator('.customize-action');
+		await expect(customize).toHaveText('Customize Griffin');
+		const opened = page.waitForResponse('**/fixtures/s2/fixture.json*');
+		release();
+		await opened;
+		// Startup's own choice must not come back once its character arrives.
+		await expect(page.locator('.character-row[aria-pressed=true]')).toContainText('Griffin');
+		await page.waitForLoadState('networkidle');
+		await expect(customize).toHaveText('Customize Griffin');
+	} finally {
+		release();
+	}
 });
 
 test('the Griffin stays open after a reload and asks for a character to ride instead of the test saddle', async ({
@@ -3852,9 +3879,7 @@ test('saved light appearance applies before the application module initializes',
 		await expect.poll(() => blocked).toBeGreaterThan(0);
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 		expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('light');
-		await expect(page.locator('#startup-message').getByRole('status')).toHaveText(
-			'Opening your workspace…'
-		);
+		await expect(page.locator('#startup-message')).toBeHidden();
 		await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toHaveCount(0);
 	} finally {
 		release();
@@ -4257,6 +4282,12 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await page.keyboard.press('Escape');
 });
 
+const worldPlacement = (page: Page) =>
+	page.locator('.scene-backdrop').evaluate((el) => {
+		const { backgroundSize, backgroundPosition } = getComputedStyle(el);
+		return { backgroundSize, backgroundPosition };
+	});
+
 /** Issues with the world image: element short of the screen, a gap or a stretched image. */
 const worldIssues = (page: Page) =>
 	page.locator('.scene-backdrop').evaluate((el) => {
@@ -4285,6 +4316,7 @@ for (const viewport of [
 	}) => {
 		await page.setViewportSize(viewport);
 		await landing(page);
+		const characters = await worldPlacement(page);
 		// Characters: the world image covers the whole screen, uniformly scaled.
 		expect(await worldIssues(page)).toEqual([]);
 		expect(
@@ -4295,12 +4327,9 @@ for (const viewport of [
 		await expect(page.getByRole('tablist', { name: 'Customization panels' })).toBeVisible();
 		await pause(page);
 		const g = layout(viewport.width, viewport.height, 'studio');
-		// Customize: covered down to just under the sheet (or the whole screen beside a rail), never stretched.
+		// Customize: the same still world, behind a sheet too.
 		expect(await worldIssues(page)).toEqual([]);
-		expect((await page.locator('.scene-backdrop').boundingBox())!.height).toBeCloseTo(
-			g.sheet ? g.sheetTop + 24 : viewport.height,
-			0
-		);
+		expect(await worldPlacement(page)).toEqual(characters);
 		const rail = (await page.locator('.equipment-rail').boundingBox())!;
 		if (g.sheet) expect(rail.height).toBeCloseTo(g.sheetHeight, 0);
 		// Beside the stage, the panel and its slot rail run to the window's bottom edge (the lists pad their own margin).
