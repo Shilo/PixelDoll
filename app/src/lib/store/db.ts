@@ -23,7 +23,7 @@ export type StoreName = 'projects' | 'blobs' | 'jobs';
 // Bump when PixelLab request inputs change. Work saved with different inputs no longer matches its ledger records and would
 // resend paid calls, so it waits for review instead of resuming by itself.
 // Builds before the side-facing angle (5 and older) halt any create saved now, so a side-facing create needs no number of its own.
-export const REQUEST_TEXT = 7; // 7: worn equipment no longer names the move (2026-12-16); 6 was a side-facing create under 5
+export const REQUEST_TEXT = 8; // 8: a create can be four-legged, which builds on 7 would resume as a humanoid; 7: worn equipment no longer names the move
 // Opened at whatever version it has: Delete local work raises the version as its fence (fenceStoredWork). A page of an
 // earlier version opens version 1 explicitly, so after a fence it fails to open instead of writing into the emptied
 // library. A future schema change must open at max(current version, its own).
