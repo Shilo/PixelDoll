@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	// Export's Project folder control: one clear button below the formats, under its own heading, that shows the folder's state and opens
 	// Settings > Export at the Project folder section, with an Update now beside it once a folder is linked. Absent where the
 	// browser cannot write folders.
@@ -77,11 +78,10 @@
 					aria-label={t('projectFolder.publishNow')}
 					title={t('projectFolder.publishNow')}
 					onclick={() => void publishProjectFolder()}
-					><RefreshCw
-						size={18}
-						aria-hidden="true"
-						class={projectFolder.status.kind === 'publishing' ? 'spinning' : undefined}
-					/></button
+					>{#if projectFolder.status.kind === 'publishing'}<Ring size={18} />{:else}<RefreshCw
+							size={18}
+							aria-hidden="true"
+						/>{/if}</button
 				>{/if}
 		</div>
 	</section>
@@ -104,14 +104,6 @@
 		flex: none;
 		width: 48px;
 		height: auto;
-	}
-	.folder-update :global(.spinning) {
-		animation: spin 1s linear infinite;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.folder-update :global(.spinning) {
-			animation: none;
-		}
 	}
 	.folder-button {
 		display: flex;

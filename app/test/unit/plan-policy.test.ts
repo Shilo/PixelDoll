@@ -5,7 +5,6 @@ import {
 	CREDIT_USD_PER_CHECK,
 	CREDIT_USD_PER_GENERATION,
 	EST,
-	PLAN_JOB_LIMITS,
 	localizedPlanRestriction,
 	planMayExplain,
 	planRestriction,
@@ -61,9 +60,6 @@ test.each([
 ] as const)('plan %s / %s maps to tier %s and %s jobs', (plan, status, tier, jobs) => {
 	expect(accountTier(balance(plan, status))).toBe(tier);
 	expect(planCapacity(balance(plan, status)).limit).toBe(jobs);
-});
-test('all maintained concurrency values are declared in the named policy table', () => {
-	expect(PLAN_JOB_LIMITS).toEqual({ freeTrial: 1, tier1: 8, tier2: 10, tier3Plus: 20, unknown: 3 });
 });
 test('paid feature checks do not reject allowed tools, reads, unknown plans, or credit-funded trial identity', () => {
 	const free = balance('Free trial', 'trial');

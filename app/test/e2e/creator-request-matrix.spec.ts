@@ -76,17 +76,11 @@ async function setup(page: Page) {
 	const sheet = page.getByRole('dialog', { name: 'New character', exact: true });
 	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Local library name only');
 	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
-	const closedAdvanced = sheet.locator('details.advanced:not([open]) > summary');
-	if (await closedAdvanced.count()) await closedAdvanced.click(); // Seed is under Advanced
-	await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill('343');
-	async function submit(freshAttempt = true) {
+	async function submit(seed: string) {
 		const before = posted.length;
-		// Each matrix case requests new work. Repeating the same paid request after a terminal refusal is deliberately deduplicated.
-		if (freshAttempt) {
-			const closed = sheet.locator('details.advanced:not([open]) > summary');
-			if (await closed.count()) await closed.click(); // The form is remounted after discarding the attempt.
-			await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill(String(343 + before));
-		}
+		const closed = sheet.locator('details.advanced:not([open]) > summary');
+		if (await closed.count()) await closed.click();
+		await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill(seed);
 		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 		await expect.poll(() => posted.length).toBe(before + 1);
 		await expect(sheet).toContainText('Offline matrix capture complete');
@@ -133,10 +127,9 @@ async function plannedCreation(page: Page, sheet: Locator) {
 	await peek.getByRole('button', { name: 'Close API calls', exact: true }).click();
 }
 
-test('underwear is default and base clothing changes the exact outgoing prompt', async ({
-	page
-}) => {
-	const { sheet, submit } = await setup(page);
+// Unit tests cover combinations. Exercise one complete request per distinct prompt path.
+test('creator controls and exact custom text reach the initial HTTP JSON', async ({ page }) => {
+	const { sheet, submit, posted } = await setup(page);
 	const clothing = sheet.getByRole('radiogroup', { name: 'Base clothing' });
 	const underwear = clothing.getByRole('radio', { name: 'Underwear', exact: true });
 	const nothingWorn = clothing.getByRole('radio', { name: 'Nothing worn', exact: true });
@@ -150,173 +143,37 @@ test('underwear is default and base clothing changes the exact outgoing prompt',
 	await expect(create).toBeDisabled();
 	await underwear.click();
 	await details.fill('A calm face');
-	expect((await submit()).description).toBe(`A calm face\n${UNDERWEAR_BODY}`);
+
+	expect((await submit('343')).description).toBe(`A calm face\n${UNDERWEAR_BODY}`);
 	await underwear.focus();
 	await page.keyboard.press('ArrowRight');
 	await expect(nothingWorn).toBeChecked();
-	expect((await submit()).description).toBe(`A calm face\n${BASE_BODY}`);
-	await underwear.click();
-	expect((await submit()).description).toBe(`A calm face\n${UNDERWEAR_BODY}`);
-	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
-	await sheet.getByRole('textbox', { name: 'Exact prompt', exact: true }).fill(BASE_BODY);
-	await expect(create).toBeDisabled();
-	await sheet.getByRole('tab', { name: 'Appearance', exact: true }).click();
-	await expect(nothingWorn).toBeChecked();
 	await sheet.getByLabel('Skin', { exact: true }).selectOption('Tan');
-	expect((await submit()).description).toBe(`Skin: Tan\n${BASE_BODY}`);
-});
-
-// Every value of every control is mapped exhaustively in test/unit/character-option-matrix.test.ts; here each control's wiring
-// reaches the HTTP JSON once, plus Not set and exact custom text.
-test('each appearance control, Not set and exact custom text reach the initial HTTP JSON unchanged', async ({
-	page
-}) => {
-	const { sheet, submit } = await setup(page);
-	for (const [title, first, value] of [
-		['Kind', 'Human', 'Not set'],
-		['Kind', 'Human', 'Undead'],
-		['Build', 'Slender', 'Rounded'],
-		['Proportions', 'Natural', 'Chibi'],
-		['Skin', 'Deep brown', 'Pale']
-	] as const) {
-		await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
-		await sheet
-			.getByRole('textbox', { name: 'Exact prompt', exact: true })
-			.fill(`A calm face\n${BASE_BODY}`);
-		await sheet.getByRole('tab', { name: 'Appearance', exact: true }).click();
-		const control = sheet.getByRole('combobox', { name: title, exact: true });
-		await control.selectOption(first);
-		await control.selectOption(value);
-		const body = await submit();
-		expect(body.description).toBe(
-			`A calm face\n${value === 'Not set' ? '' : `${title}: ${value}\n`}${BASE_BODY}`
-		);
-	}
-	const exact = '  My exact custom prompt.\n\nKeep this spacing  \nKind: Orc\n';
-	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
-	await sheet.getByRole('textbox', { name: 'Exact prompt', exact: true }).fill(exact);
-	expect((await submit()).description).toBe(exact);
-});
-
-test('every body preset, custom size, and manual/auto frame has the correct source-size HTTP field', async ({
-	page
-}) => {
-	const { sheet, submit, posted } = await setup(page);
+	await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
+	await sheet.getByRole('button', { name: 'W direction', exact: true }).click();
+	await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(1);
 	const body = sheet.getByRole('spinbutton', { name: 'Body size', exact: true }),
 		frame = sheet.getByRole('spinbutton', { name: 'Frame size', exact: true });
 	await body.fill('73');
-	await expect(body).toHaveValue('73'); // Invalid custom input is explained rather than silently rounded.
-	await expect(body).toHaveAttribute('step', '4');
-	await expect(frame).toHaveAttribute('step', '1');
-	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
-	await expect(sheet.locator('.create-blocker')).toContainText('4');
-	expect(posted).toEqual([]);
-	for (const [size, expectedFrame] of [
-		[48, 64],
-		[64, 80],
-		[96, 128],
-		[128, 160]
-	]) {
-		await sheet.getByRole('button', { name: String(size), exact: true }).click();
-		await expect(frame).toHaveValue(String(expectedFrame));
-		expect((await submit()).image_size).toEqual({ width: size, height: size });
-	}
-	// 76 is divisible by four but not eight, protecting the least-restrictive supported increment.
-	for (const [size, expectedFrame] of [
-		[32, 48],
-		[76, 96],
-		[256, 256]
-	]) {
-		await body.fill(String(size));
-		await expect(sheet.locator('.body-presets [aria-pressed=true]')).toHaveCount(0);
-		await expect(frame).toHaveValue(String(expectedFrame));
-		expect((await submit()).image_size).toEqual({ width: size, height: size });
-	}
+	await expect(create).toBeDisabled();
+	expect(posted).toHaveLength(1);
 	await body.fill('76');
-	await frame.fill('129');
-	await expect(sheet.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute(
-		'aria-pressed',
-		'false'
-	);
-	expect((await submit()).image_size).toEqual({ width: 76, height: 76 });
-	await sheet.getByRole('button', { name: 'Auto', exact: true }).click();
 	await expect(frame).toHaveValue('96');
-	expect((await submit()).image_size).toEqual({ width: 76, height: 76 });
-});
-
-test('five direction presets keep eight-view V3 creation without planning animation', async ({
-	page
-}) => {
-	const { sheet, submit } = await setup(page);
-	for (const [label, view, selected, mirrors] of [
-		['Top-down 8', 'low top-down', 8, 3],
-		['Top-down 4', 'low top-down', 4, 1],
-		['Diagonal 4', 'high top-down', 4, 2],
-		['Side-scroller 2', 'side', 2, 1],
-		['Unique 8', 'low top-down', 8, 0]
-	] as const) {
-		await sheet.getByRole('button', { name: label, exact: true }).click();
-		await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(selected);
-		await expect(sheet.locator('.mirror[aria-pressed=true]')).toHaveCount(mirrors);
-		await plannedCreation(page, sheet);
-		expect((await submit()).view).toBe(view);
-	}
-});
-
-// All 12,082 mirror/direction transitions are covered by the unit matrix; one mirror per side proves the controls are wired.
-test('attached mirror controls on either side keep a valid creation plan', async ({ page }) => {
-	const { sheet, submit } = await setup(page);
-	for (const button of ['W', 'E'] as const) {
-		await sheet.getByRole('button', { name: 'Top-down 8', exact: true }).click();
-		await sheet.getByRole('button', { name: `Mirror ${button}`, exact: true }).click();
-		await expect(
-			sheet.getByRole('button', { name: `Mirror ${button}`, exact: true })
-		).toHaveAttribute('aria-pressed', button === 'W' ? 'false' : 'true');
-		await plannedCreation(page, sheet);
-		expect((await submit()).view).toBe('low top-down');
-	}
-});
-
-test('a direction can be removed and a one-facing custom plan remains valid', async ({ page }) => {
-	const { sheet, submit } = await setup(page);
-	for (const abbreviation of ['S', 'NW']) {
-		await sheet.getByRole('button', { name: 'Unique 8', exact: true }).click();
-		await sheet.getByRole('button', { name: `${abbreviation} direction`, exact: true }).click();
-		await expect(
-			sheet.getByRole('button', { name: `${abbreviation} direction`, exact: true })
-		).toHaveAttribute('aria-pressed', 'false');
-		await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(7);
-		await plannedCreation(page, sheet);
-		await submit();
-	}
-	await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
-	await sheet.getByRole('button', { name: 'W direction', exact: true }).click();
+	await frame.fill('129');
+	await sheet.getByRole('combobox', { name: 'Camera', exact: true }).selectOption('high top-down');
 	await plannedCreation(page, sheet);
-	await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(1);
-	expect((await submit()).view).toBe('side');
-});
-
-test('all cameras and blank, zero and maximum safe seeds reach outgoing JSON with their exact semantics', async ({
-	page
-}) => {
-	const { sheet, submit } = await setup(page);
-	for (const view of ['low top-down', 'high top-down', 'side']) {
-		await sheet.getByRole('combobox', { name: 'Camera', exact: true }).selectOption(view);
-		expect((await submit()).view).toBe(view);
-	}
-	// Seed is under Advanced, which closes when the form is remounted.
-	const closedAdvanced = sheet.locator('details.advanced:not([open]) > summary');
-	const openAdvanced = async () => {
-		if (await closedAdvanced.count()) await closedAdvanced.click();
-	};
-	const seed = sheet.getByRole('textbox', { name: 'Seed', exact: true });
-	for (const value of ['0', String(Number.MAX_SAFE_INTEGER - 100_000)]) {
-		await openAdvanced();
-		await seed.fill(value);
-		expect((await submit(false)).seed).toBe(Number(value));
-	}
-	await openAdvanced();
-	await seed.fill('');
-	const random = (await submit(false)).seed;
-	expect(Number.isInteger(random) && random >= 1 && random <= 2_000_000_000).toBe(true);
+	expect(await submit('0')).toMatchObject({
+		view: 'high top-down',
+		seed: 0,
+		image_size: { width: 76, height: 76 },
+		description: `A calm face\nSkin: Tan\n${BASE_BODY}`
+	});
+	const exact = '  My exact custom prompt.\n\nKeep this spacing  \nKind: Orc\n';
+	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
+	await sheet.getByRole('textbox', { name: 'Exact prompt', exact: true }).fill(exact);
+	const custom = await submit('');
+	expect(custom.description).toBe(exact);
+	expect(Number.isInteger(custom.seed) && custom.seed >= 1 && custom.seed <= 2_000_000_000).toBe(
+		true
+	);
 });

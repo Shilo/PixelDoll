@@ -16,13 +16,15 @@ import {
 	withDefaultItemExportIds
 } from './identity.ts';
 import { characterDeletion } from './character-deletion.ts';
+import { carryTryOnLooks } from '../items/look-version.ts';
 import { connectedHint } from '../sync/connection.ts';
 
 export { CREATE_DRAFT_PREFIX };
 export type StoreName = 'projects' | 'blobs' | 'jobs';
 // Bump when PixelLab request inputs change. Work saved with different inputs no longer matches its ledger records and would
 // resend paid calls, so it waits for review instead of resuming by itself.
-export const REQUEST_TEXT = 5; // 5: repair grids pack into the cheapest layout (2026-11-07)
+// Builds before the side-facing angle (5 and older) halt any create saved now, so a side-facing create needs no number of its own.
+export const REQUEST_TEXT = 7; // 7: worn equipment no longer names the move (2026-12-16); 6 was a side-facing create under 5
 // Opened at whatever version it has: Delete local work raises the version as its fence (fenceStoredWork). A page of an
 // earlier version opens version 1 explicitly, so after a fence it fails to open instead of writing into the emptied
 // library. A future schema change must open at max(current version, its own).
@@ -506,6 +508,17 @@ interface RequiredCharacterBlobs {
 	missing: (key: string) => Error;
 }
 
+/** `edit` on a character, which also carries its unkept Try on looks: any write can add, replace or remove a move. */
+function carryingLooks<T>(edit: (record: T | undefined) => T): (record: T | undefined) => T {
+	return (record) => {
+		const looks = (record as StoredProject | undefined)?.itemVariations;
+		const before = looks && Object.keys(looks).length ? structuredClone(record) : undefined;
+		const next = edit(record);
+		if (before) carryTryOnLooks(before as unknown as StoredProject, next as StoredProject);
+		return next;
+	};
+}
+
 /** Publish a completed rig without a gap between new image blobs and their project references. Check any required stored
  *  blobs and update the checkpoint's side record in the same transaction. */
 export async function updateCharacter<T>(
@@ -518,7 +531,9 @@ export async function updateCharacter<T>(
 	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
 	if (copy) {
 		for (const key of stored?.keys ?? []) if (!copy.blobs.has(key)) throw stored!.missing(key);
-		const saved = structuredClone(fn(structuredClone(copy.projects.get(id)) as T | undefined));
+		const saved = structuredClone(
+			carryingLooks(fn)(structuredClone(copy.projects.get(id)) as T | undefined)
+		);
 		const side =
 			checkpoint &&
 			structuredClone(checkpoint.update(structuredClone(copy.projects.get(checkpoint.key))));
@@ -541,7 +556,7 @@ export async function updateCharacter<T>(
 			if (--pending) return;
 			try {
 				if (missing) throw stored!.missing(missing);
-				const record = fn(read.result);
+				const record = carryingLooks(fn)(read.result);
 				const nextSide = checkpoint?.update(side?.result);
 				for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
 				projects.put(record, id);
@@ -823,35 +838,24 @@ export async function saveIdleCharacter(
 		action,
 		(projects, records) => {
 			const current = asLoaded(records.find((record) => record?.id === id));
-			const pendingLooks = Object.entries(current?.itemVariations ?? {});
-			const hasShopDrafts =
-				action !== 'restore' &&
-				pendingLooks.some(([id, batch]) => {
-					const retained = next.itemVariations?.[id];
-					return (
-						action !== 'change directions for' ||
-						!retained ||
-						(!batch.directionSource && !retained.directionSource)
-					);
-				});
-			if (hasShopDrafts || records.some((record) => withoutCharacters(record, new Set([id]))))
+			if (records.some((record) => withoutCharacters(record, new Set([id]))))
 				throw frames
 					? new LocalizedError(
-							'Keep or dismiss this character’s item drafts before replacing body frames.',
+							'This character has work running or waiting for review. Finish or discard it, then save again.',
 							'fixFrames.errors.resolveDrafts'
 						)
 					: frame
 						? new LocalizedError(
-								'Keep or dismiss this character’s item drafts before adjusting the frame.',
+								'Keep or discard this character’s newly made items before adjusting the frame.',
 								'adjustFrame.errors.resolveDrafts'
 							)
 						: moves
 							? new LocalizedError(
-									'Keep or dismiss this character’s item drafts before importing moves.',
+									'Keep or discard this character’s newly made items before importing moves.',
 									'moveImport.errors.resolveDrafts'
 								)
 							: new LocalizedError(
-									'Keep or dismiss this character’s item drafts before changing directions.',
+									'Keep or discard this character’s newly made items before changing directions.',
 									'directionsSheet.resolveDrafts'
 								);
 			if (stableStringify(current) !== version)
@@ -926,6 +930,10 @@ export async function update<T>(
 	consume: readonly string[] = [],
 	preservePrefix?: string
 ): Promise<T> {
+	const edit = (previous: T | undefined, related: RelatedRecord) => {
+		const run = (record: T | undefined) => fn(record, related);
+		return (s === 'projects' ? carryingLooks(run) : run)(previous);
+	};
 	const archiveOf = (previous: T | undefined, relatedRecords: readonly unknown[]) => {
 		const archive = preserve?.(previous, relatedRecords);
 		if (archive?.key === key) throw new DOMException('Key already exists.', 'ConstraintError');
@@ -941,7 +949,7 @@ export async function update<T>(
 			: [];
 		const archived = archiveOf(previous, matching);
 		const saved = archived && structuredClone(archived.record);
-		const result = fn(previous, <R>(related: string) =>
+		const result = edit(previous, <R>(related: string) =>
 			relatedKeys.includes(related)
 				? (structuredClone(records.get(related)) as R | undefined)
 				: undefined
@@ -972,7 +980,7 @@ export async function update<T>(
 			try {
 				const archived = archiveOf(g.result as T | undefined, matching?.result ?? []);
 				if (archived) o.add(archived.record, archived.key);
-				out = fn(
+				out = edit(
 					g.result as T | undefined,
 					<R>(relatedKey: string) => related.get(relatedKey)?.result as R | undefined
 				);
@@ -1243,13 +1251,23 @@ export async function putBlob(bytes: Uint8Array, type = 'image/png'): Promise<st
 }
 export const getBlob = (key: string) => get<Blob>('blobs', key);
 
-let persistAsked = false;
-export function askPersist() {
-	if (persistAsked || workspaceCopy) return;
-	persistAsked = true;
-	// Best effort: a refused or failed request leaves storage evictable, which the app already tolerates.
-	navigator.storage?.persist?.().catch(() => {});
+let persistence: Promise<boolean | undefined> | undefined;
+let persisted: boolean | undefined;
+/** Asks once to keep this origin's storage. Best effort: a refusal leaves it evictable; the browser's answer is kept for
+ *  problem reports and the storage warning. */
+export function askPersist(): Promise<boolean | undefined> {
+	if (workspaceCopy) return Promise.resolve(undefined);
+	persistence ??= (navigator.storage?.persist?.() ?? Promise.resolve(undefined)).then(
+		(answer) => (persisted = answer),
+		(error: unknown) => {
+			console.warn('PixelDoll could not ask to keep its storage.', error);
+			return undefined;
+		}
+	);
+	return persistence;
 }
+/** Whether the browser agreed to keep this origin's storage, or undefined before it answered or when it cannot say. */
+export const storagePersisted = () => persisted;
 
 export async function selfTest() {
 	const k = 'selftest-' + Math.random();

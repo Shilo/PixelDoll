@@ -327,7 +327,8 @@ function itemCalls(
 									call.cells,
 									anchor,
 									call.concept,
-									sideFacingAngle
+									sideFacingAngle,
+									specSlot(spec).class === 'held'
 								),
 								...(call.seed === undefined ? {} : { seed: call.seed }),
 								...(cell

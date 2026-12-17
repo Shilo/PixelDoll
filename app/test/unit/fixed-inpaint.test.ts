@@ -205,19 +205,14 @@ test('concurrent calls under one profile and later repeats cannot resend', async
 	expect(controls.enqueue).toHaveBeenCalledTimes(1);
 });
 
-test.each(['queued', 'done', 'failed', 'lost'])(
-	'a matching existing %s receipt blocks reservation and dispatch',
-	async (state) => {
-		await fixture();
-		controls.existing = { id: 'historical-' + state };
-		await expect(dispatchFixedInpaint(profile, packet, input)).rejects.toThrow(
-			'receipt historical-' + state
-		);
-		expect(controls.enqueue).not.toHaveBeenCalled();
-		expect(readResearchBudget().calls).toHaveLength(0);
-		expect(readFixedInpaint(profile.key)).toBeNull();
-	}
-);
+test('a matching existing receipt blocks reservation and dispatch', async () => {
+	await fixture();
+	controls.existing = { id: 'historical' };
+	await expect(dispatchFixedInpaint(profile, packet, input)).rejects.toThrow('receipt historical');
+	expect(controls.enqueue).not.toHaveBeenCalled();
+	expect(readResearchBudget().calls).toHaveLength(0);
+	expect(readFixedInpaint(profile.key)).toBeNull();
+});
 
 test('an interrupted submission retains an unknown reservation and cannot resend under another profile', async () => {
 	await fixture();

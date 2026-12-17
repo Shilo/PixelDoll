@@ -6,7 +6,7 @@ import { app } from '../app.svelte.ts';
 import { apiActivity } from '../pixellab/activity.ts';
 import { queue } from '../pixellab/queue.ts';
 import { browserEnvironment } from '../report/report.ts';
-import { readDebugSnapshot, getBlob } from '../store/db.ts';
+import { readDebugSnapshot, getBlob, storagePersisted } from '../store/db.ts';
 import { RETAINED_ARCHIVE_PREFIX } from '../store/incompatible.ts';
 import { artworkRefs, DEVICE_LOCAL_CHARACTER_FIELDS, studioCharacter } from '../store/workspace.ts';
 import type { StoredProject } from '../store/project.ts';
@@ -69,7 +69,7 @@ async function environment(context: DebugContext) {
 	const worker = (w: ServiceWorker | null | undefined) =>
 		w ? { scriptURL: w.scriptURL, state: w.state } : null;
 	return {
-		report: browserEnvironment(context.locale),
+		report: browserEnvironment(context.locale, storagePersisted()),
 		url: `${location.origin}${location.pathname}${location.search}${location.hash}`,
 		timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
 		languages: navigator.languages,

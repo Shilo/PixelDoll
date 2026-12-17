@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { showUsdFunding } from '../lib/app.svelte.ts';
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import Stage from './Stage.svelte';
 	import Sheet from './Sheet.svelte';
@@ -200,10 +201,7 @@
 					<button
 						class="bu-action btn sm"
 						data-variant="outline"
-						onclick={() => (ui.sheet = 'move')}
-						><span class="bu-ring ring spin" aria-hidden="true"></span>{t(
-							'stageNote.making'
-						)}</button
+						onclick={() => (ui.sheet = 'move')}><Ring size={18} />{t('stageNote.making')}</button
 					>
 				{:else if isDemo()}
 					<button

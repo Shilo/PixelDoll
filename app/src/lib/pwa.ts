@@ -137,6 +137,7 @@ export const pwa = writable({
 	stagingFailed: false,
 	available: null as Release | null,
 	ready: false,
+	reloadOnly: false,
 	reloading: false,
 	offlineReady: false,
 	error: '' as PwaError,
@@ -513,6 +514,8 @@ export function startPwa() {
 		wake();
 	};
 	const onController = () => {
+		if (navigator.serviceWorker.controller && get(pwa).reloadOnly)
+			pwa.update((s) => ({ ...s, reloadOnly: false }));
 		void inspectWorker().catch((e) => pwa.update((s) => ({ ...s, error: errorMessage(e) })));
 	};
 	let stopWatchingWorker: (() => void) | undefined;
@@ -557,13 +560,23 @@ export function startPwa() {
 			);
 		const r = owned
 			? existing!
-			: await navigator.serviceWorker.register(script, {
-					scope: base.pathname,
-					updateViaCache: 'none'
-				});
+			: await navigator.serviceWorker
+					.register(script, { scope: base.pathname, updateViaCache: 'none' })
+					.catch((error: unknown) => {
+						if (
+							!stopped &&
+							!existing &&
+							!registration &&
+							!navigator.serviceWorker.controller &&
+							!isHostedDesktop()
+						)
+							pwa.update((s) => ({ ...s, reloadOnly: true }));
+						throw error;
+					});
 		if (stopped) return;
 		registration?.removeEventListener('updatefound', watch);
 		registration = r;
+		if (get(pwa).reloadOnly) pwa.update((s) => ({ ...s, reloadOnly: false }));
 		cacheActiveLocale();
 		r.addEventListener('updatefound', watch);
 		watch();
@@ -574,7 +587,7 @@ export function startPwa() {
 		stopped = true;
 		stopWatchingWorker?.();
 		forgetVerifiedWorker();
-		pwa.update((s) => ({ ...s, enabled: false, checking: false }));
+		pwa.update((s) => ({ ...s, enabled: false, checking: false, reloadOnly: false }));
 		registerWorker = undefined;
 		clearInterval(interval);
 		registration?.removeEventListener('updatefound', watch);
@@ -631,6 +644,29 @@ async function activateUpdate(
 	navigation?: 'fresh-navigation'
 ) {
 	const target = get(pwa).available;
+	if (target && get(pwa).reloadOnly && prepare && commitReload && !automatic && !navigation) {
+		await checkForUpdate();
+		const validateReload = () => {
+			const state = get(pwa);
+			if (
+				!state.reloadOnly ||
+				registration ||
+				navigator.serviceWorker.controller ||
+				state.discovery !== 'checked' ||
+				state.available?.build !== target.build
+			)
+				throw new LocalizedError('The update changed. Try again.', 'pwa.changed');
+		};
+		const timeout = new LocalizedError('The update did not respond. Try again.', 'pwa.noResponse');
+		// Even an uncontrolled document can be served by a worker on its next navigation.
+		if (await bounded(navigator.serviceWorker.getRegistration(location.href), timeout))
+			throw new LocalizedError('The update changed. Try again.', 'pwa.changed');
+		validateReload();
+		await bounded(prepare(), timeout);
+		validateReload();
+		commitReload();
+		return;
+	}
 	if (!target || !registration) throw new LocalizedError('No update is ready yet.', 'pwa.notReady');
 	const validate = () => {
 		automatic?.validate();

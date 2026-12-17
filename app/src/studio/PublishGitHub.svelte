@@ -29,6 +29,7 @@
 	import Sheet from './Sheet.svelte';
 	import { characterName } from './state.svelte.ts';
 	import { rememberGitHubExport, type GitHubExportChoices } from './githubExportResume.ts';
+	import KeyReloadNote from './KeyReloadNote.svelte';
 	import {
 		publishGitHubExport,
 		reviewGitHubExport,
@@ -613,6 +614,7 @@
 			</div>
 		{:else if !busy && SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint}
 			<p>{t('github.signInExportHint')}</p>
+			<KeyReloadNote />
 			<button type="button" class="bu-btn" data-variant="primary" onclick={signIn}
 				>{t('github.connect')}</button
 			>

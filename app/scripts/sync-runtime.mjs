@@ -32,7 +32,7 @@ for (const path of ['../store/manifest.ts', '../rig/rig.ts', '../image/png.ts'])
 		);
 		let declaration = statement.getText(source);
 		for (const member of internal.reverse()) {
-			const first = (member.jsDoc?.[0] ?? member).getStart(source);
+			const first = member.getStart(source, true);
 			const offset = statement.getStart(source);
 			const start = text.lastIndexOf('\n', first - 1) + 1 - offset;
 			const end = text.indexOf('\n', member.end) + 1 - offset;
@@ -48,26 +48,33 @@ const runtimeTypes = await format(
 		.replaceAll('typeof EXPORT_ENGINES', `readonly ${JSON.stringify(EXPORT_ENGINES)}`),
 	{ ...options, parser: 'typescript' }
 );
-const sources = {};
-for (const name of (await readdir(directory)).filter((name) => name.endsWith('.js')).sort())
-	sources[name] = await readFile(new URL(name, directory), 'utf8');
-assertEmbeddable(sources);
-const target = new URL('sources.ts', directory);
-const content = await format(
-	`export const runtimeSources: Readonly<Record<string, string>> = ${JSON.stringify(sources)};\nexport const runtimeTypes = ${JSON.stringify(runtimeTypes)};\n`,
-	{ ...options, parser: 'typescript' }
-);
-if (process.argv.includes('--check')) {
-	for (const [name, expected] of [
-		['sources.ts', content],
-		['types.d.ts', runtimeTypes]
-	])
-		if (
-			(await readFile(new URL(name, directory), 'utf8')).replaceAll('\r\n', '\n') !==
-			expected.replaceAll('\r\n', '\n')
-		)
-			throw new Error('Runtime export sources are stale. Run npm run runtime:sync.');
-} else {
-	await writeFile(target, content);
-	await writeFile(new URL('types.d.ts', directory), runtimeTypes);
+
+/** @param {URL} directory @param {boolean} check */
+export async function syncRuntime(directory, check) {
+	/** @type {Record<string, string>} */
+	const sources = {};
+	for (const name of (await readdir(directory)).filter((name) => name.endsWith('.js')).sort())
+		sources[name] = await readFile(new URL(name, directory), 'utf8');
+	assertEmbeddable(sources);
+	const target = new URL('sources.ts', directory);
+	const content = await format(
+		`export const runtimeSources: Readonly<Record<string, string>> = ${JSON.stringify(sources)};\nexport const runtimeTypes = ${JSON.stringify(runtimeTypes)};\n`,
+		{ ...options, parser: 'typescript' }
+	);
+	if (check) {
+		for (const [name, expected] of [
+			['sources.ts', content],
+			['types.d.ts', runtimeTypes]
+		])
+			if (
+				(await readFile(new URL(name, directory), 'utf8')).replaceAll('\r\n', '\n') !==
+				expected.replaceAll('\r\n', '\n')
+			)
+				throw new Error('Runtime export sources are stale. Run npm run runtime:sync.');
+	} else {
+		await writeFile(target, content);
+		await writeFile(new URL('types.d.ts', directory), runtimeTypes);
+	}
 }
+
+if (import.meta.main) await syncRuntime(directory, process.argv.includes('--check'));

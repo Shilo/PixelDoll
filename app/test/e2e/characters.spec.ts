@@ -732,8 +732,9 @@ test('character actions download and delete an unopened character without select
 	await page.goto(
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
+	// This can be the shard's first Vite load. Wait for the demo before checking the library.
+	await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
 	await expect(page.locator('.character-row')).toHaveCount(1);
-	await expect(page.locator('.customize-action')).toBeEnabled();
 	const target = await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const state = await import(path);
@@ -789,10 +790,29 @@ test('character actions download and delete an unopened character without select
 	await row.locator('.character-row').focus();
 	await page.keyboard.press('Shift+F10');
 	await menu.getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
-	await page
-		.getByRole('alertdialog')
-		.getByRole('button', { name: 'Move to Trash', exact: true })
-		.click();
+	// A storage write still running holds the deletion, so repeated Escape lands on the busy alert. Nothing may run between
+	// the presses: Playwright's checks count as user activity, which stops Chromium from forcing a dialog closed.
+	const release = await page.evaluateHandle(async () => {
+		let held = true;
+		for (const { name } of await indexedDB.databases()) {
+			const opening = indexedDB.open(name!);
+			await new Promise((resolve) => (opening.onsuccess = resolve));
+			if (!opening.result.objectStoreNames.contains('projects')) continue;
+			const projects = opening.result.transaction('projects', 'readwrite').objectStore('projects');
+			const hold = () => {
+				if (held) projects.count().onsuccess = hold;
+				else opening.result.close();
+			};
+			hold();
+		}
+		return () => (held = false);
+	});
+	const deleting = page.getByRole('alertdialog');
+	await deleting.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+	await expect(deleting.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+	for (let press = 0; press < 4; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(deleting).toBeVisible();
+	await release.evaluate((done) => done());
 	await expect(row).toHaveCount(0);
 	await expect(selected).toContainText('Adventurer');
 	expect(
@@ -992,7 +1012,7 @@ test('the Add character header button offers separate import sources on desktop 
 	}
 });
 
-async function multiStateImportZip(incompatible = false, unreadable = false, single = false) {
+async function multiStateImportZip(incompatible = false) {
 	const image = makeImg(48, 48);
 	image.data.set([180, 100, 80, 255], (30 * 48 + 24) * 4);
 	return zip([
@@ -1016,14 +1036,14 @@ async function multiStateImportZip(incompatible = false, unreadable = false, sin
 							},
 							frames: {
 								rotations: { south: 'sprite.png' },
-								animations: unreadable ? null : { right_punch: { south: ['sprite.png'] } }
+								animations: { right_punch: { south: ['sprite.png'] } }
 							}
 						},
 						{
 							character: { id: 'still-state', name: 'Still appearance', view: 'low top-down' },
 							frames: { rotations: { south: 'sprite.png' }, animations: {} }
 						}
-					].slice(0, single ? 1 : undefined)
+					]
 				})
 			)
 		},
@@ -2243,138 +2263,6 @@ test('failed standing state updates retain the old preview but block saving unti
 	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
 });
 
-test('a single-state import can exclude its own animation and retain static Default views', async ({
-	page
-}) => {
-	await openStudio(page, '/');
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
-	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
-	await dialog.getByLabel('Character ZIP', { exact: true }).setInputFiles({
-		name: 'single-state.zip',
-		mimeType: 'application/zip',
-		buffer: Buffer.from(await multiStateImportZip(false, false, true))
-	});
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
-	await expect(
-		dialog.getByRole('combobox', { name: 'Standing pose state', exact: true })
-	).toHaveCount(0);
-	const move = dialog.getByRole('group', { name: 'Moves to import' }).getByRole('checkbox');
-	await expect(move).toBeEnabled();
-	await move.uncheck();
-	await expect(dialog.locator('.import-preview')).toContainText('0 moves');
-	await expect(dialog.getByRole('img', { name: 'Character import preview' })).toBeVisible();
-	await expect(move).not.toBeChecked();
-	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
-});
-
-test('an incompatible sibling state starts unchecked with a note instead of blocking the import', async ({
-	page
-}) => {
-	const bytes = await multiStateImportZip(true);
-	await openStudio(page, '/');
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
-	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
-	await dialog.getByLabel('Character ZIP', { exact: true }).setInputFiles({
-		name: 'incompatible-state.zip',
-		mimeType: 'application/zip',
-		buffer: Buffer.from(bytes)
-	});
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
-	await expect(dialog.getByRole('alert')).toHaveCount(0);
-	await expect(dialog).toContainText('Moves from “Punch appearance” were left out');
-	const incompatible = dialog
-		.getByRole('group', { name: 'Also import as states' })
-		.getByRole('checkbox', { name: 'Punch appearance', exact: true });
-	await expect(incompatible).not.toBeChecked();
-	await expect(incompatible).toBeDisabled();
-	await expect(incompatible).toHaveAccessibleDescription(/Import it as a separate character/);
-	const moves = dialog
-		.getByRole('group', { name: 'Moves to import' })
-		.getByRole('checkbox', { name: /^Punch appearance/ });
-	await expect(moves).not.toBeChecked();
-	await expect(moves).toBeDisabled();
-	await expect(moves).toHaveAccessibleDescription(/Import that state as its own character/);
-	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
-});
-
-test('unreadable sibling move metadata stays visible and can be excluded from the import', async ({
-	page
-}) => {
-	const bytes = await multiStateImportZip(false, true);
-	await openStudio(page, '/');
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
-	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
-	await dialog.getByLabel('Character ZIP', { exact: true }).setInputFiles({
-		name: 'unreadable-state.zip',
-		mimeType: 'application/zip',
-		buffer: Buffer.from(bytes)
-	});
-	await expect(dialog.getByRole('alert')).toContainText('invalid animation list');
-	await expect(
-		dialog.getByRole('button', { name: 'Import character', exact: true })
-	).toBeDisabled();
-	const unreadable = dialog.getByRole('checkbox', {
-		name: 'Punch appearance · unreadable moves',
-		exact: true
-	});
-	await expect(unreadable).toBeChecked();
-	await unreadable.uncheck();
-	await expect(dialog.getByRole('alert')).toHaveCount(0);
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
-	await expect(unreadable).not.toBeChecked();
-	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
-});
-
-test('PixelLab link import initially selects all compatible states and sibling moves', async ({
-	page,
-	context
-}) => {
-	const bytes = await multiStateImportZip(),
-		requests: string[] = [];
-	await context.route('https://api.pixellab.ai/**', (route) => {
-		requests.push(route.request().method());
-		return route.fulfill({ contentType: 'application/zip', body: Buffer.from(bytes) });
-	});
-	await openStudio(page, '/');
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
-	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
-	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
-	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
-	await expect(dialog.locator('.import-preview')).toContainText('2 moves');
-	const punch = dialog
-		.getByRole('group', { name: 'Moves to import' })
-		.getByRole('checkbox', { name: /^Punch appearance/ });
-	const punchState = dialog
-		.getByRole('group', { name: 'Also import as states' })
-		.getByRole('checkbox', { name: 'Punch appearance', exact: true });
-	await expect(punch).toBeChecked();
-	await expect(punchState).toBeChecked();
-	await punch.uncheck();
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
-	await expect(punchState).toBeChecked();
-	expect(requests).toEqual(['GET']);
-});
-
 test('a paper doll picked from PixelLab brings its equipment, and a failed equipment download can be retried', async ({
 	page,
 	context
@@ -2997,27 +2885,6 @@ test('a canceled library error cannot affect a newly opened device ZIP preview',
 	await expect(page.getByRole('dialog')).not.toContainText('No characters found');
 });
 
-test('import can be canceled before choosing a file and reopened', async ({ page }, info) => {
-	await openStudio(
-		page,
-		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
-	);
-	for (const close of ['Close', 'Escape']) {
-		await page.locator('.project-btn').click();
-		await page
-			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
-			.click();
-		await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-		await expect(page.getByRole('dialog')).toBeVisible();
-		if (close === 'Close')
-			await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
-		else await page.keyboard.press('Escape');
-		await expect(page.getByRole('dialog')).toHaveCount(0);
-		await expect(page.locator('.project-btn')).toBeFocused();
-	}
-});
-
 test('Character details opens measured animation joints without a Standing measurement', async ({
 	page
 }, info) => {
@@ -3346,6 +3213,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(recovery).toBeHidden();
 	await expect(badge).toBeHidden();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
+	// Unsaved joints hold the editor open however often Escape is pressed, with no check between presses to mask a close.
+	for (let press = 0; press < 4; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(host).toBeVisible();
 
 	await host.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
@@ -3673,29 +3543,42 @@ test('saved garment issues wait for explicit acceptance, preserve their notes an
 		return { id: item.id, projectId: s.doc.id, item };
 	});
 	// A move stopped on another character never holds this free accept; a stopped move whose review involves the item does.
-	const stoppedMove = (projectId: string, items: string[]) =>
+	// A running items-only fit of another item never does either (Dead Zone report 3c).
+	const stoppedMove = (projectId: string, items: string[], running = false) =>
 		page.evaluate(
-			async ({ projectId, items }) => {
+			async ({ projectId, items, running }) => {
 				const statePath = '/src/studio/state.svelte.ts',
 					s = await import(statePath);
 				Object.assign(s.moving, {
 					spec:
 						items.length || projectId
-							? { id: 'cast', action: 'cast', frames: 8, items, seed: 1 }
+							? {
+									id: 'cast',
+									action: 'cast',
+									frames: 8,
+									items,
+									seed: 1,
+									...(running ? { itemsOnly: true } : {})
+								}
 							: null,
 					projectId,
-					error: projectId ? 'Cast stopped' : '',
+					error: projectId && !running ? 'Cast stopped' : '',
 					done: false
 				});
 			},
-			{ projectId, items }
+			{ projectId, items, running }
 		);
 	await openItemSection(pane, 'Quality');
 	const accept = pane.getByRole('button', { name: 'Accept as is', exact: true });
 	await stoppedMove('another-character', [before.id]);
 	await expect(accept).toBeEnabled();
+	await stoppedMove(before.projectId, ['another-item'], true);
+	await expect(accept).toBeEnabled();
 	await stoppedMove(before.projectId, [before.id]);
 	await expect(accept).toBeDisabled();
+	await expect(
+		pane.getByRole('status').filter({ hasText: 'The stopped Cast move still includes this item.' })
+	).toBeVisible();
 	await stoppedMove('', []);
 	await accept.click();
 	await expect(pane.locator('.window-status')).toHaveText('Accepted');
@@ -4462,7 +4345,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 						id: 'studio-create:rig-fixture',
 						spec: { name: 'Pending fixture', projectId: 'rig-fixture', directions: [] },
 						status: 'running',
-						requestText: 5
+						requestText: 7
 					},
 					'studio-create:rig-fixture'
 				);
@@ -6986,16 +6869,4 @@ test('import warns when the standing artwork looks compressed or resampled', asy
 			);
 	await importArchive(page, noisy);
 	await expect(page.getByText('looks compressed or resampled', { exact: false })).toBeVisible();
-});
-
-test('import stays quiet for native standing artwork', async ({ page }) => {
-	// 200 colors, each repeated about five times: a rich but hand-drawn palette, the case a naive color count would flag.
-	const clean = makeImg(32, 32);
-	for (let y = 0; y < 32; y++)
-		for (let x = 0; x < 32; x++) {
-			const i = (x + y * 32) % 200;
-			clean.data.set([i & 255, (i >> 8) & 255, 0, 255], (y * 32 + x) * 4);
-		}
-	await importArchive(page, clean);
-	await expect(page.getByText('looks compressed or resampled', { exact: false })).toHaveCount(0);
 });

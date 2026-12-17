@@ -12,7 +12,7 @@
 //
 // Revisions form a graph per character. Several heads are concurrent edits, merged three ways against their nearest
 // common ancestor. Merges are deterministic, so two devices that merge the same heads write the same revision.
-import { sha256, stableStringify } from '../../image/hash.ts';
+import { sha256, jsonStableStringify as stableStringify } from '../../image/hash.ts';
 import { unzip, zip } from '../../store/zip.ts';
 import { conflictChoices, merge3, type Conflict, type MergePolicy } from './merge.ts';
 import type { SyncStore } from './store.ts';
@@ -660,12 +660,14 @@ export class Engine {
 			current !== undefined &&
 			(changed || (meta?.base && this.state.pending.includes(meta.base)))
 		) {
-			if (this.library.check(current) !== 'ok') return false;
+			// check() repairs what it validates; the caller still applies against the stored body.
+			const checked = structuredClone(current);
+			if (this.library.check(checked) !== 'ok') return false;
 			const base = meta?.base ? await this.rev(record, meta.base) : undefined;
 			if (meta?.base && !base) return false;
 			// Persist the version about to be displaced, even if the last local edit has not synced.
 			const previous =
-				!changed && base ? base : await this.make(record, base ? [base] : [], current, conflicts);
+				!changed && base ? base : await this.make(record, base ? [base] : [], checked, conflicts);
 			if (this.writes && this.state.pending.includes(previous.id)) await this.stageArt(previous);
 			this.state.records[record] = { ...meta, base: previous.id, digest, conflicts };
 			await this.save();
@@ -911,7 +913,10 @@ export class Engine {
 		if (cached) {
 			if (cached.record !== record) return undefined;
 			try {
-				return { ...cached, body: await this.expand(cached.body, cached.up) };
+				const body = await this.expand(cached.body, cached.up);
+				// check() repairs what it validates; repair a cached body the same way as a fresh read.
+				if (!cached.deleted && body != null) this.library.check(body);
+				return { ...cached, body };
 			} catch (error) {
 				if (error instanceof IncompleteRecord) return undefined;
 				throw error;
@@ -956,7 +961,7 @@ export class Engine {
 			throw error;
 		}
 		const full = { ...rev, body };
-		if ((await revId(full)) !== id) return undefined;
+		if ((await revId(full)) !== id && !(await this.legacyRevId(full, id))) return undefined;
 		if (!rev.deleted) {
 			if (body == null) return undefined;
 			const validity = this.library.check(body);
@@ -965,6 +970,56 @@ export class Engine {
 			if (validity === 'invalid') return undefined;
 		}
 		return { file: rev, full };
+	}
+
+	/** Revisions uploaded before ids were hashed as JSON hashed an array hole as nothing, while their JSON holds null.
+	 *  Holes only ever stood for absent anchor cells (import turns a null cell of `rig.anchors` into one), so the old id
+	 *  hashes a null inside `rig.anchors` as nothing and every other null as null. Conflict notes held holes when the old
+	 *  app made them, or nulls when it carried a note on from a newer app's revision, so both readings are tried. */
+	private async legacyRevId(rev: Rev, id: string) {
+		const write = (v: unknown, key: string | number | undefined, anchors: boolean): string => {
+			if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+			if (Array.isArray(v))
+				return `[${v.map((x) => (anchors && x === null ? '' : write(x, undefined, anchors))).join(',')}]`;
+			const o = v as Record<string, unknown>;
+			return `{${Object.keys(o)
+				.filter((k) => o[k] !== undefined)
+				.sort()
+				.map(
+					(k) =>
+						`${JSON.stringify(k)}:${write(o[k], k, anchors || (key === 'rig' && k === 'anchors'))}`
+				)
+				.join(',')}}`;
+		};
+		const { record: r, parents, deleted: d, body: b } = rev;
+		const rest = `"b":${write(b, undefined, false)},`;
+		const head = `"d":${JSON.stringify(d)},"p":${write([...parents].sort(), undefined, false)},"r":${JSON.stringify(r)}`;
+		const note = (n: ConflictNote, holes: boolean) => {
+			const anchors = holes && n.path.some((k, i) => k === 'anchors' && n.path[i - 1] === 'rig');
+			const at = n.path.at(-1);
+			const { base, a, b: other, ...fields } = n;
+			return `{${Object.entries({ ...fields, a, b: other, base })
+				.filter(([, value]) => value !== undefined)
+				.sort(([x], [y]) => (x < y ? -1 : 1))
+				.map(([k, value]) => {
+					const side = holes && (k === 'a' || k === 'b' || k === 'base');
+					// Raw reading: a carried note is written as JSON wrote it, nulls and all.
+					return `${JSON.stringify(k)}:${side ? write(value, at, anchors) : stableStringify(value)}`;
+				})
+				.join(',')}}`;
+		};
+		// Each note is read either way; only notes whose two readings differ multiply the tries, which stay few.
+		const readings = rev.conflicts.map((n) => [...new Set([note(n, true), note(n, false)])]);
+		const open = readings.flatMap((options, i) => (options.length > 1 ? [i] : []));
+		if (open.length > 8) return false;
+		for (let mask = 0; mask < 1 << open.length; mask++) {
+			const c = readings.map((options, i) => {
+				const bit = open.indexOf(i);
+				return bit < 0 ? options[0] : options[(mask >> bit) & 1];
+			});
+			if ((await sha256(`{${rest}"c":[${c.join(',')}],${head}}`)) === id) return true;
+		}
+		return false;
 	}
 
 	// ---- items as their own content-addressed objects: a small edit uploads only the item it changed ----
@@ -1263,9 +1318,13 @@ export class Engine {
 		const acknowledgesDeletion = locallyDeleted && !!base;
 		const removed =
 			acknowledgesDeletion && deletion !== meta.acknowledgedDeletion && base?.deleted === false;
+		// check() repairs what it validates (it drops a damaged stowed look, for example). Compare and write against what
+		// this device stores, so a repair is saved here once instead of uploading again on every sync.
+		let stored = local;
 		if (local !== undefined || removed) {
 			const digest = await digestOf(local, meta.conflicts);
 			if (digest !== meta.digest) {
+				stored = structuredClone(local);
 				if (!removed && (local === null || this.library.check(local) !== 'ok'))
 					throw new IncompleteRecord('A character on this device has an invalid record.');
 				const mine = await this.make(record, base ? [base] : [], local, meta.conflicts);
@@ -1284,7 +1343,7 @@ export class Engine {
 		let result = heads[0];
 		for (const head of heads.slice(1)) result = await this.merge(record, result, head);
 		const next = result.deleted ? undefined : result.body;
-		const changed = stableStringify(next) !== stableStringify(local);
+		const changed = stableStringify(next) !== stableStringify(stored);
 		const art =
 			next !== undefined && (changed || (result.up && result.id !== base?.id))
 				? await this.download(this.library.refs(next))
@@ -1318,7 +1377,7 @@ export class Engine {
 			(changed || art.size) &&
 			!(await this.library.apply(
 				record,
-				local,
+				stored,
 				next === undefined ? undefined : structuredClone(next),
 				art,
 				{

@@ -1,37 +1,35 @@
 # PixelDoll brand assets
 
-Use these logos and icons to link to PixelDoll, feature it on your site, or write about it. Every download link opens the
-file from [pixeldoll.app](https://pixeldoll.app/). Save a copy to your own site instead of hot-linking it.
+Use these files to link to PixelDoll, feature it in a project, or write about it.
 
 ## Logos
 
-The logos have transparent backgrounds. Choose the file that matches the surface behind it: the `-light` files are for
-light backgrounds. The previews below follow your GitHub theme.
+All logos have transparent backgrounds. The previews follow your theme. Choose the `-light` file for a light background and the plain filename for a dark one.
 
-| Logo | Best for | Download |
+| Preview | Best for | Download |
 | --- | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="../app/public/brand/inline.svg"><img src="../app/public/brand/inline-light.svg" width="186" alt="PixelDoll inline logo"></picture> | Headers, footers, sponsor rows and text links | [Dark background](https://pixeldoll.app/brand/inline.svg) · [Light background](https://pixeldoll.app/brand/inline-light.svg) |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="../app/public/brand/stacked.svg"><img src="../app/public/brand/stacked-light.svg" width="140" alt="PixelDoll stacked logo"></picture> | Centered placements, cards and README headers | [Dark background](https://pixeldoll.app/brand/stacked.svg) · [Light background](https://pixeldoll.app/brand/stacked-light.svg) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="../app/public/brand/inline.svg"><img src="../app/public/brand/inline-light.svg" width="186" alt="PixelDoll inline logo"></picture> | Headers, footers, sponsor rows and text links | Dark background [SVG](https://pixeldoll.app/brand/inline.svg)<br>Light background [SVG](https://pixeldoll.app/brand/inline-light.svg) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="../app/public/brand/stacked.svg"><img src="../app/public/brand/stacked-light.svg" width="140" alt="PixelDoll stacked logo"></picture> | Centered placements, cards and README headers | Dark background [SVG](https://pixeldoll.app/brand/stacked.svg)<br>Light background [SVG](https://pixeldoll.app/brand/stacked-light.svg) |
 
 ## Icons
 
 The icons carry their own charcoal background, so they work on any surface.
 
-| Icon | Best for | Download |
+| Preview | Best for | Download |
 | --- | --- | --- |
-| <img src="../app/public/brand/icon.svg" width="80" alt="PixelDoll icon"> | Avatars, app tiles and square links at 32 px and larger | [SVG](https://pixeldoll.app/brand/icon.svg) · [PNG, 1240 px](https://pixeldoll.app/brand/icon.png) · [PNG, 512 px](https://pixeldoll.app/icons/pwa/icon-512.png) · [PNG, 192 px](https://pixeldoll.app/icons/pwa/icon-192.png) |
-| <img src="../app/public/favicon.svg" width="32" alt="PixelDoll small icon"> | Favicons and inline icons from 16 to 24 px, drawn with heavier details | [SVG](https://pixeldoll.app/favicon.svg) · [ICO, 16 to 48 px](https://pixeldoll.app/icons/pwa/favicon.ico) · [PNG, 16 px](https://pixeldoll.app/icons/pwa/favicon-16.png) · [32 px](https://pixeldoll.app/icons/pwa/favicon-32.png) · [48 px](https://pixeldoll.app/icons/pwa/favicon-48.png) |
-| <img src="../app/public/icons/pwa/maskable-192.png" width="64" alt="PixelDoll maskable icon"> | Home-screen and launcher icons that the platform crops | [Apple touch, 180 px](https://pixeldoll.app/icons/pwa/apple-touch-icon.png) · [Maskable, 512 px](https://pixeldoll.app/icons/pwa/maskable-512.png) · [192 px](https://pixeldoll.app/icons/pwa/maskable-192.png) |
+| <img src="../app/public/brand/icon.svg" width="80" alt="PixelDoll icon"> | Avatars, app tiles and square links at 32 px and larger | [SVG](https://pixeldoll.app/brand/icon.svg) · [PNG 1240 px](https://pixeldoll.app/brand/icon.png) · [512 px](https://pixeldoll.app/icons/pwa/icon-512.png) · [192 px](https://pixeldoll.app/icons/pwa/icon-192.png) |
+| <img src="../app/public/favicon.svg" width="32" alt="PixelDoll small icon"> | Favicons and inline icons from 16 to 24 px, drawn with heavier details | [SVG](https://pixeldoll.app/favicon.svg) · [ICO 16 to 48 px](https://pixeldoll.app/icons/pwa/favicon.ico) · [PNG 16 px](https://pixeldoll.app/icons/pwa/favicon-16.png) · [32 px](https://pixeldoll.app/icons/pwa/favicon-32.png) · [48 px](https://pixeldoll.app/icons/pwa/favicon-48.png) |
+| <img src="../app/public/icons/pwa/maskable-192.png" width="64" alt="PixelDoll maskable icon"> | Home-screen and launcher icons that the platform crops | [Apple touch icon, 180 px](https://pixeldoll.app/icons/pwa/apple-touch-icon.png) · [Maskable, 512 px](https://pixeldoll.app/icons/pwa/maskable-512.png) · [192 px](https://pixeldoll.app/icons/pwa/maskable-192.png) |
 
 ## Social preview
 
-<img src="../app/public/og.png" width="480" alt="PixelDoll's Adventurer in three outfits below the PixelDoll logo">
+The website and the GitHub repository share this 1280 × 640 image. [Download PNG](https://pixeldoll.app/og.png).
 
-A 1280 × 640 banner for articles, link cards and announcements. [Download PNG](https://pixeldoll.app/og.png).
+<img src="../app/public/og.png" alt="PixelDoll's Adventurer in three outfits below the PixelDoll logo" width="640">
 
 ## Colors
 
-| Color | Hex | Use |
+| Name | Hex | Use |
 | --- | --- | --- |
 | Charcoal | `#111317` | Icon background |
 | Ivory | `#FFF3D9` | P and "Pixel" on dark backgrounds |
@@ -41,35 +39,34 @@ A 1280 × 640 banner for articles, link cards and announcements. [Download PNG](
 
 ## Link to PixelDoll
 
-Save both inline logos to your site's `/brand/` folder. This example follows the visitor's system theme. If your site
-has its own theme switch, use the file that matches the actual background instead.
+Save both horizontal SVGs in your site's `/brand/` folder. This link follows the reader's color preference. If your header stays dark in both themes, use `inline.svg` throughout.
 
 ```html
 <a href="https://pixeldoll.app/">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="/brand/inline.svg" />
-    <img src="/brand/inline-light.svg" alt="PixelDoll" width="155" height="44" />
+    <source media="(prefers-color-scheme: dark)" srcset="/brand/inline.svg">
+    <img src="/brand/inline-light.svg" alt="PixelDoll" width="155" height="44">
   </picture>
 </a>
 ```
 
-When you don't know the background, use the icon:
+For a square link, save `icon.svg` in the same folder.
 
 ```html
-<a href="https://pixeldoll.app/"><img src="/brand/icon.svg" alt="PixelDoll" width="48" height="48" /></a>
+<a href="https://pixeldoll.app/">
+  <img src="/brand/icon.svg" alt="PixelDoll" width="48" height="48">
+</a>
 ```
 
 ## Usage guidelines
 
-- Write the name as **PixelDoll**: one word, capital P and D.
-- Leave clear space around the logo at least as wide as the cap's bill.
-- Scale the files evenly. Don't stretch, rotate, outline, shadow or recolor them.
-- The inline and stacked logos already spell the name, so don't add it again beside them.
-- Place logos on plain backgrounds where they stay readable, not on busy photos or patterns.
-- Don't suggest that PixelDoll sponsors, endorses or is part of your product, and don't use these marks as your own
-  logo.
+- Write **PixelDoll** as one word with a capital P and D.
+- Leave at least the width of the cap's bill clear around the logo.
+- Keep the proportions and colors intact. Don't stretch, rotate, recolor or add effects to the artwork.
+- Use a plain background with enough contrast. Use the icon if the name would be too small.
+- Don't use the artwork as your own mark or suggest that PixelDoll endorses or sponsors your project.
 
-PixelDoll is [MIT-licensed](../LICENSE). Questions about using the brand? [Open an issue](https://github.com/Shilo/PixelDoll/issues).
+PixelDoll uses the [MIT license](../LICENSE). For questions about the artwork, [open an issue](https://github.com/Shilo/PixelDoll/issues/new).
 
 ---
 

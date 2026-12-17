@@ -112,3 +112,33 @@ test('credential-free Forget clears remembered state and ignores an in-flight ba
 	expect(state.app.key).toBe('');
 	expect(state.app.balance).toBeNull();
 });
+
+test('Remember saves the connected key, refuses after another tab forgot it, and reports a refused write', async () => {
+	mocks.api.mockReturnValue(new Promise(() => {}));
+	const state = await import('../../src/lib/app.svelte.ts');
+	state.setKey('synthetic-token', false);
+	expect(state.rememberKey()).toBe(true);
+	expect(mocks.storage.get('pixellabApiKey')).toBe('synthetic-token');
+	expect(state.app.remembered).toBe(true);
+
+	state.setKey('second-token', false);
+	// Another tab's Forget lands in storage before this tab has handled its event.
+	mocks.storage.set('pixellabAuthForget', 'other-tab');
+	expect(state.rememberKey()).toBe(false);
+	expect(mocks.storage.has('pixellabApiKey')).toBe(false);
+
+	state.setKey('third-token', false);
+	vi.stubGlobal('localStorage', {
+		getItem: (k: string) => mocks.storage.get(k) ?? null,
+		setItem: () => {
+			throw new DOMException('full', 'QuotaExceededError');
+		},
+		removeItem: (k: string) => void mocks.storage.delete(k)
+	});
+	expect(() => state.rememberKey()).toThrow(
+		expect.objectContaining({
+			translation: expect.objectContaining({ key: 'cloudSync.rememberKeyFailed' })
+		})
+	);
+	expect(state.app.remembered).toBe(false);
+});

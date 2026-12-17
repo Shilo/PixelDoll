@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import AffiliationNotice from './AffiliationNotice.svelte';
 	import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
@@ -7,19 +8,20 @@
 	import { appBuildDetails, appCommitUrl, appVersion } from '../lib/app-build.ts';
 	import PixelDollLogo from './PixelDollLogo.svelte';
 	import { message } from '../lib/message.ts';
-	import { repository } from '../lib/repository.ts';
+	import { repository, termsUrl } from '../lib/repository.ts';
 	import {
 		Copy,
 		Download,
 		ExternalLink,
+		FileText,
 		GitCommitHorizontal,
 		Github,
 		RefreshCw,
+		Shield,
 		Sparkles
 	} from './icons.ts';
 	import { checkForUpdate, pwa, requestUpdate } from '../lib/pwa.ts';
 	import { updateNotice } from './updateNotice.svelte.ts';
-	import PendingIndicator from './PendingIndicator.svelte';
 	import { toast } from './state.svelte.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
@@ -42,7 +44,7 @@
 	const statusId = `${id}-update-status`;
 	const version = $derived(t('toolbar.version', { version: appVersion }));
 	const mode = $derived(import.meta.env.DEV ? t('versionRow.development') : undefined);
-	const ready = $derived($pwa.ready ? $pwa.available : null);
+	const ready = $derived($pwa.ready || $pwa.reloadOnly ? $pwa.available : null);
 	const checking = $derived($pwa.checking && !ready);
 	const updateAction = $derived(
 		ready
@@ -133,7 +135,7 @@
 				{#if ready}
 					<Download size={18} aria-hidden="true" />
 				{:else if checking}
-					<span class="update-indicator" aria-hidden="true"><PendingIndicator /></span>
+					<span class="update-indicator" aria-hidden="true"><Ring size={18} /></span>
 				{:else}
 					<RefreshCw size={18} aria-hidden="true" />
 				{/if}
@@ -181,6 +183,23 @@
 				<ExternalLink size={16} aria-hidden="true" />
 			</SettingsItemButton>
 		{/if}
+		<SettingsItemButton
+			aria-describedby={externalHint}
+			onclick={() =>
+				window.open(new URL('privacy.html', document.baseURI), '_blank', 'noopener,noreferrer')}
+		>
+			<Shield size={18} aria-hidden="true" />
+			<span class="row-name">{t('versionRow.privacy')}</span>
+			<ExternalLink size={16} aria-hidden="true" />
+		</SettingsItemButton>
+		<SettingsItemButton
+			aria-describedby={externalHint}
+			onclick={() => window.open(termsUrl, '_blank', 'noopener,noreferrer')}
+		>
+			<FileText size={18} aria-hidden="true" />
+			<span class="row-name">{t('versionRow.terms')}</span>
+			<ExternalLink size={16} aria-hidden="true" />
+		</SettingsItemButton>
 		<span id={externalHint} hidden>{t('noticeLink.opensInANewTab')}</span>
 	</div>
 </div>

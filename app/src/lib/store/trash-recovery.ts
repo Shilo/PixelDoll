@@ -4,6 +4,7 @@ import { rebindCharacterStandingRevisions } from './standing-archive.ts';
 import { outfitOnlyItem } from '../equipment/outfit-items.ts';
 import { sameSlotDefinition } from '../equipment/compatibility.ts';
 import { putItem } from '../items/items.ts';
+import { carryTryOnLooks } from '../items/look-version.ts';
 import { LocalizedError } from '../message.ts';
 import { restoreRemoved, type DressedRecord, type StoredProject } from './project.ts';
 import { artworkRefs, pruneHistory } from './workspace.ts';
@@ -11,7 +12,12 @@ import { restoreMove } from '../rig/moves.ts';
 import { stableStringify } from '../image/hash.ts';
 import { reconcileItemSlots } from '../dress/project.ts';
 import { defaultCharacterExportId, restoredItemExportId } from './identity.ts';
-import { retargetShopBatches, shopCandidateKey, validShopBatch } from './shop-batches.ts';
+import {
+	retargetShopBatches,
+	shopCandidateKey,
+	validShopBatch,
+	type ShopBatch
+} from './shop-batches.ts';
 import type { Preset } from './manifest.ts';
 import {
 	RECENTLY_DELETED_PREFIX,
@@ -354,13 +360,16 @@ export async function restoreShopEntry(id: string): Promise<{ name: string; proj
 	return { name, projectId: entry.projectId };
 }
 
+/** A plan apart from its version, which follows every edit to the character. */
+const paidPlan = ({ plan: { version: _version, ...plan } }: ShopBatch) => plan;
+
 function restoreShopBatches(
 	rec: StoredProject,
 	fresh: RecentlyDeleted,
 	folderIds: readonly (string | undefined)[],
 	related: db.RelatedRecord
 ) {
-	for (const [index, snapshot] of readShopBatches(fresh)!.entries()) {
+	for (const [index, { trashedBody, ...snapshot }] of readShopBatches(fresh)!.entries()) {
 		const batchId = snapshot.id;
 		const folderId = folderIds[index];
 		if (rec.shopTrashFolders?.[batchId] !== folderId) throw shopConflict();
@@ -398,8 +407,8 @@ function restoreShopBatches(
 				if (
 					!validShopBatch(current, batchId, rec.id) ||
 					current.receiptId !== snapshot.receiptId ||
-					stableStringify([current.input, current.plan]) !==
-						stableStringify([snapshot.input, snapshot.plan]) ||
+					stableStringify([current.input, paidPlan(current)]) !==
+						stableStringify([snapshot.input, paidPlan(snapshot)]) ||
 					selected.some((key) => !current.discarded?.includes(key)) ||
 					art.some(
 						(hash) => current.acceptedArt?.includes(hash) && !snapshot.acceptedArt?.includes(hash)
@@ -408,6 +417,9 @@ function restoreShopBatches(
 					throw shopConflict();
 				current.discarded = current.discarded?.filter((key) => !selected.includes(key));
 				current.discardedArt = current.discardedArt?.filter((hash) => !art.includes(hash));
+				for (const { draft } of Object.values(snapshot.finishes))
+					if (draft.variation?.plan.version === snapshot.plan.version)
+						draft.variation.plan.version = current.plan.version;
 				Object.assign(current.finishes, snapshot.finishes);
 			} else {
 				// Missing siblings can be restored separately from their own entries. Accepted siblings stay accepted.
@@ -418,6 +430,14 @@ function restoreShopBatches(
 			}
 		}
 		(rec.itemVariations ??= {})[batchId] = current ?? snapshot;
+		// The character may have changed while these looks were in Trash.
+		if (!current && trashedBody) {
+			const looks = { [batchId]: snapshot };
+			carryTryOnLooks(
+				{ ...rec, ...trashedBody, itemVariations: looks },
+				{ ...rec, itemVariations: looks }
+			);
+		}
 		if (rec.shopTrashFolders) delete rec.shopTrashFolders[batchId];
 	}
 }

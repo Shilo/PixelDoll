@@ -1,0 +1,33 @@
+{
+	"headline": "Kendali lebih besar atas kreasi Anda",
+	"intro": "Pembaruan ini memberi Anda pilihan berguna, baik saat memoles karakter maupun saat memutuskan cara menjalankan PixelDoll di komputer Anda.",
+	"highlights": [
+		{
+			"title": "Buat ulang karya dari posenya",
+			"text": "Anda kini dapat membuat ulang karya yang tersimpan dari pose yang ada, dan menyalin karya dengan aksi yang konsisten."
+		},
+		{
+			"title": "Pasang aplikasi web atau Desktop",
+			"text": "Lainnya kini menampilkan Get PixelDoll Desktop dan Pasang aplikasi web sebagai baris terpisah. Di Pengaturan, unduhan desktop diawali dengan Unduh dan Buka untuk komputer Anda."
+		},
+		{
+			"title": "Simpan Sebagai di macOS dan Linux",
+			"text": "Di macOS dan Linux, Simpan Sebagai dan folder proyek kini berfungsi melalui dialog bawaan komputer Anda."
+		},
+		{
+			"title": "Tambahkan detail pribadi ke laporan",
+			"text": "Laporan masalah kini menawarkan detail pribadi seperti prompt, teks error, dan gambar masukan, dan tidak ada yang ditambahkan kecuali Anda mencentangnya."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Pertahankan kini menerima salinan item yang telah diedit dan item yang baru saja Anda buka."
+		},
+		{
+			"text": "Menyimpan di editor gambar kini berfungsi saat karakter memiliki tampilan tersimpan yang rusak."
+		},
+		{
+			"text": "Pertahankan dan Terima apa adanya tidak lagi menunggu penyesuaian item lain selesai."
+		}
+	]
+}

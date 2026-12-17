@@ -9,6 +9,7 @@ import { boundCarriedFit, unresolvedFittingScopes } from '../../lib/frames/body-
 import { prepareBodyFittingReviewPreview } from '../../lib/frames/body-fitting-review-preview.ts';
 import { equipmentFrame, frameLayers, withCarriedEditorArtwork } from '../../lib/frames/editor.ts';
 import { editedCount } from '../../lib/frames/fix.ts';
+import { cleansExtraParts } from '../../lib/items/extra-parts.ts';
 import { applyJointPositions } from '../../lib/frames/animation-joints.ts';
 import {
 	animationJointBaseline,
@@ -59,6 +60,8 @@ import {
 	frameEditsBlocked,
 	framesBlocked,
 	prepareFrames,
+	removeAllExtraParts,
+	removeExtraParts,
 	replaceFrames,
 	restoreFrames,
 	saveEditorFittingReview,
@@ -399,6 +402,41 @@ const shifted = (image: Img, dx: number, dy: number) => {
 const sortedDirections = (views: RigDirection[]) =>
 	DIRECTIONS.flatMap((id) => views.filter((view) => view.id === id));
 
+/** restore_frames with extraParts: Remove extra parts for one item, or for every item when itemId is left out. */
+async function removeExtra(
+	args: Record<string, unknown>,
+	signal: AbortSignal
+): Promise<ToolResult> {
+	const { id, project } = editingSaved(args.characterId);
+	let item: Item | undefined;
+	if (args.itemId !== undefined) {
+		item = project.manifest.items.find((entry) => entry.id === args.itemId);
+		if (!item)
+			throw new AgentError(`No item "${String(args.itemId)}" on this character.`, 'not_found');
+	}
+	const scope = { characterId: id, ...(item && { itemId: item.id }) };
+	if (item && !cleansExtraParts(project, item)) return { data: { ...scope, items: 0, frames: 0 } };
+	checkAbort(signal);
+	let done: {
+		items: number;
+		frames: number;
+		changed?: { itemId: string; frames: number }[];
+		failed?: string;
+	} = {
+		items: 0,
+		frames: 0
+	};
+	try {
+		if (item) {
+			const frames = await removeExtraParts(item.id, { rethrow: true });
+			done = { items: frames ? 1 : 0, frames };
+		} else done = await removeAllExtraParts({ rethrow: true });
+	} catch (error) {
+		refused(error);
+	}
+	return { data: { ...scope, ...done, ...(done.frames > 0 && history()) } };
+}
+
 export const frameTools: Record<string, ToolHandler> = {
 	async adjust_frame(args, signal): Promise<ToolResult> {
 		await ready(signal);
@@ -410,11 +448,6 @@ export const frameTools: Record<string, ToolHandler> = {
 		await flushSave();
 		await splitBeforeEdit(id);
 		const { rec, project } = await loadProject(id, signal);
-		if (Object.keys(rec.itemVariations ?? {}).length)
-			throw new AgentError(
-				'Keep or discard this character’s Try On looks before adjusting the frame.',
-				'not_ready'
-			);
 		const facts = await frameFacts(rec, project.images, readStoredImage);
 		checkAbort(signal);
 		const current = facts.size;
@@ -674,6 +707,7 @@ export const frameTools: Record<string, ToolHandler> = {
 
 	async restore_frames(args, signal): Promise<ToolResult> {
 		await ready(signal);
+		if (args.extraParts === true) return removeExtra(args, signal);
 		const { id, project } = editingSaved(args.characterId);
 		const item = layerItem(project.manifest, args.itemId);
 		const count = editedCount(project.manifest, item);

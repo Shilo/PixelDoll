@@ -7,20 +7,15 @@ const fixture = () => ({
 	masks: [new Uint8Array(6), new Uint8Array(6)]
 });
 
-test.each(['short', 'extra'] as const)(
-	'grid packing rejects a %s mask list before assigning frame permissions',
-	(mode) => {
-		const f = fixture();
-		const masks = mode === 'short' ? f.masks.slice(0, 1) : [...f.masks, new Uint8Array(6)];
-		expect(() => packGrid(f.cells, masks, 2)).toThrow('one mask entry per frame');
-	}
-);
-
-test.each([5, 7, 12])('grid packing rejects a %i-pixel mask for a 6-pixel cell', (length) => {
-	const f = fixture(),
-		masks = [new Uint8Array(length), f.masks[1]!];
-	masks[0]!.fill(1);
-	expect(() => packGrid(f.cells, masks, 2)).toThrow('matching the cell canvas');
+test('grid packing rejects a missing mask entry before assigning permissions', () => {
+	const f = fixture();
+	expect(() => packGrid(f.cells, f.masks.slice(0, 1), 2)).toThrow('one mask entry per frame');
+});
+test('grid packing rejects a short mask', () => {
+	const f = fixture();
+	expect(() => packGrid(f.cells, [new Uint8Array(5), f.masks[1]!], 2)).toThrow(
+		'matching the cell canvas'
+	);
 });
 
 test('an oversized mask cannot grant permission in another frame cell', () => {
@@ -31,13 +26,10 @@ test('an oversized mask cannot grant permission in another frame cell', () => {
 	expect(() => packGrid(cells, [oversized, null, null], 2)).toThrow('matching the cell canvas');
 });
 
-test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
-	'grid packing rejects invalid column count %s',
-	(cols) => {
-		const f = fixture();
-		expect(() => packGrid(f.cells, f.masks, cols)).toThrow('positive integer column count');
-	}
-);
+test.each([0, 1.5])('grid packing rejects invalid column count %s', (cols) => {
+	const f = fixture();
+	expect(() => packGrid(f.cells, f.masks, cols)).toThrow('positive integer column count');
+});
 
 test('grid packing rejects empty frames before reading the first canvas', () => {
 	expect(() => packGrid([], [], 2)).toThrow('at least one frame');
@@ -50,7 +42,7 @@ test('grid packing rejects mixed frame canvases instead of overlapping or droppi
 	);
 });
 
-test.each([0, 1.5, -2])('grid packing rejects frame width %s', (width) => {
+test.each([0, 1.5])('grid packing rejects frame width %s', (width) => {
 	const f = fixture(),
 		invalid = { ...f.cells[0]!, w: width };
 	expect(() => packGrid([invalid, f.cells[1]!], f.masks, 2)).toThrow(

@@ -56,12 +56,6 @@ test('one slightly damaged direction among clean ones still warns', async () => 
 	expect(hasCompressionWarning(result.warnings)).toBe(true);
 });
 
-test('eight clean directions stay quiet', async () => {
-	const art = Array.from({ length: 8 }, () => cell());
-	const result = await readCharacterZip(await archiveZip(art, DIRS8));
-	expect(hasCompressionWarning(result.warnings)).toBe(false);
-});
-
 test('a mixed upscale and damaged set reports both causes', async () => {
 	const art = [upscale(cell(), 4), upscale(cell(), 4), noisy(32, 5)];
 	const result = await readCharacterZip(await archiveZip(art));

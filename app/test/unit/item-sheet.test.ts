@@ -309,16 +309,15 @@ test('one rule offers the sheet only to eligible items and falls back to the rou
 	expect(itemDrawingFor(m, item, 'sheet', DIRS, sheet)).toBe('sheet');
 });
 
-test('a completed prompt over the 2,000-character limit falls back, whether the item text or the per-row action is long', async () => {
+test('a completed prompt over the 2,000-character limit falls back when the item text is long', async () => {
 	const { m, item } = await character(),
 		sheet = { anim: 'walk', cell: { w: 40, h: 90 }, frames: 6 };
 	expect(itemDrawingFor(m, { ...item, prompt: 'faded '.repeat(140) }, 'sheet', DIRS, sheet)).toBe(
 		'anchor'
 	);
-	// The move's action words repeat once per row.
+	// Worn items never name the move (wornActionOf), so even a very long move name leaves the sheet within the limit.
 	const long = 'spinning_' + 'x'.repeat(560);
-	expect(itemDrawingFor(m, item, 'sheet', DIRS, { ...sheet, anim: long })).toBe('anchor');
-	expect(itemDrawingFor(m, item, 'sheet', ['south'], { ...sheet, anim: long })).toBe('sheet');
+	expect(itemDrawingFor(m, item, 'sheet', DIRS, { ...sheet, anim: long })).toBe('sheet');
 });
 
 test('the offer, API peek and minimum tier show the one edit-images-v2 sheet that will run', async () => {
