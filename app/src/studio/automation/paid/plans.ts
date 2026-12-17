@@ -949,7 +949,7 @@ export async function movePlan(
 		selectedPreset &&
 		!selectedPreset.authored &&
 		(!rec.character?.id ||
-			(presetAccess?.source === 'managed' &&
+			(presetAccess &&
 				!presetAccess.templateError &&
 				!dirs.every((direction) =>
 					(presetAccess.actionTemplateDirections ?? presetAccess.templateDirections).includes(
@@ -1014,8 +1014,9 @@ export async function movePlan(
 	const description = preset
 		? preset.prompt
 		: prompt ||
+			// A plain walk or run keeps PixelDoll's own gait text.
 			(describedPreset &&
-				!gaitTemplate(redraw) &&
+				!(describedPreset.id === redraw && gaitTemplate(redraw) && !savedWording) &&
 				describedAction(describedPreset, savedWording)) ||
 			(!prior?.source?.template_animation_id && prior?.source?.action_description) ||
 			suggested ||

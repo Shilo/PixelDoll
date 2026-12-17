@@ -3311,13 +3311,13 @@
 		"pullHeavyObject": "무거운 물건 당기기",
 		"pushing": "밀기",
 		"roundhouseKick": "돌려차기",
-		"running": "달리기",
+		"running": "뛰기",
 		"runningSlide": "달리다 미끄러지기",
 		"sadWalk": "슬프게 걷기",
 		"surpriseUppercut": "기습 어퍼컷",
 		"takingPunch": "펀치 맞기",
 		"throwObject": "물건 던지기",
-		"walking": "걷기",
+		"walking": "걸음",
 		"slash": "베기",
 		"cast": "주문 시전",
 		"hurt": "피격",
@@ -3367,9 +3367,9 @@
 		"wakeUp": "잠에서 깨기",
 		"walkTurnLeft": "걸으며 왼쪽으로 돌기",
 		"walkTurnRight": "걸으며 오른쪽으로 돌기",
-		"walkNumber": "걸음 {n}",
-		"walkingNumber": "걷기 {n}",
-		"jumpingNumber": "뛰기 {n}"
+		"walkNumber": "걷기 {n}",
+		"walkingNumber": "걸음 {n}",
+		"jumpingNumber": "점프 {n}"
 	},
 	"appearance": {
 		"action": "새 모습으로 복사본 만들기…",

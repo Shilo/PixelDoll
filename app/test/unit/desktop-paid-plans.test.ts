@@ -762,6 +762,26 @@ test('a saved action PixelLab cannot run on this character is redrawn from its d
 	expect(spec).toMatchObject({ id: 'walk', replace: true, motionSource: 'standalone' });
 	expect(spec.animation).not.toHaveProperty('skeletonPreset');
 	expect(spec.animation).not.toHaveProperty('templateAction');
+	expect(spec.text).toMatch(/^walking, continuous/);
+
+	// Saved wording is kept, and a link PixelLab no longer finds is described too.
+	walk.source.action_description = 'Eyes looking down';
+	fixture.app.key = 'offline-test-key';
+	fixture.record!.character = { id: 'deleted-test', looks: '' };
+	vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'standalone',
+		templateDirections: []
+	});
+	const worded = await movePlan(
+		{ characterId, redraw: 'walk', model: 'v3', acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in worded)) throw new Error('Expected a described redraw quote.');
+	await worded.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[1][1]).toMatchObject({
+		motionSource: 'standalone',
+		text: expect.stringMatching(/^walking, continuous.*\nEyes looking down$/)
+	});
 });
 
 test('an action named without a preset never sends a mannequin clip to an animal', async () => {

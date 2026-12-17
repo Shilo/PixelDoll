@@ -3411,7 +3411,7 @@
 		"running": "Correr",
 		"runningSlide": "Deslizar correndo",
 		"sadWalk": "Andar triste",
-		"surpriseUppercut": "Gancho surpresa",
+		"surpriseUppercut": "Uppercut surpresa",
 		"takingPunch": "Levar um soco",
 		"throwObject": "Arremessar objeto",
 		"walking": "Caminhar",
@@ -3464,9 +3464,9 @@
 		"wakeUp": "Acordar",
 		"walkTurnLeft": "Virar à esquerda andando",
 		"walkTurnRight": "Virar à direita andando",
-		"walkNumber": "Andar {n}",
+		"walkNumber": "Caminhada {n}",
 		"walkingNumber": "Caminhar {n}",
-		"jumpingNumber": "Pular {n}"
+		"jumpingNumber": "Salto {n}"
 	},
 	"appearance": {
 		"action": "Fazer cópia com novo visual…",
