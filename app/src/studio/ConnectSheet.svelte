@@ -254,6 +254,8 @@
 	}
 	function forget() {
 		clearPendingConnection();
+		// Forgetting the key here ends its confirmation; it is not a connection that changed underneath it.
+		fundingRevision = undefined;
 		rejectedTier = undefined;
 		forgetKey();
 		replacing = false;

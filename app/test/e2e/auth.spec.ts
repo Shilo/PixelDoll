@@ -625,6 +625,20 @@ test('Connect asks for purchase confirmation when a Trial account may use USD cr
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
 
+	// Forgetting a key rejected at the confirmation drops the purchase and leaves an empty form for another key.
+	await connectPurchase();
+	trialStatus = 401;
+	await dialog.locator('[data-trail="connect.refresh"]').click();
+	await reconnect.getByRole('button', { name: 'Forget key', exact: true }).click();
+	await expect(keyField).toBeFocused();
+	await expect(keyField).toHaveValue('');
+	await expect(dialog.getByText('The connection changed while checking')).toHaveCount(0);
+	await expect(dialog.getByText('Steel helmet · Walk')).toHaveCount(0);
+	await expect(resumed).toHaveCount(0);
+	trialStatus = 200;
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+
 	// Enter still held from the key field repeats on the confirmation it lands on; only a fresh press confirms.
 	await openPurchase();
 	await keyField.focus();
