@@ -26,7 +26,8 @@ const storage = (values: () => Map<string, string>) => ({
 beforeEach(() => {
 	local = new Map();
 	session = new Map();
-	auth.read.mockResolvedValue(undefined);
+	auth.complete.mockReset();
+	auth.read.mockReset().mockResolvedValue(undefined);
 	vi.stubGlobal(
 		'localStorage',
 		storage(() => local)
@@ -37,8 +38,9 @@ beforeEach(() => {
 	);
 	vi.stubGlobal('document', { addEventListener: () => {}, visibilityState: 'hidden' });
 	vi.stubGlobal('addEventListener', () => {});
-	// A browser frees a closed page's Web Locks; Node would hold them for the next one.
+	// A browser ends a closed page's Web Locks and channels; Node would keep them acting on the next one.
 	vi.stubGlobal('navigator', {});
+	vi.stubGlobal('BroadcastChannel', undefined);
 	vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run));
 });
 afterEach(() => {
@@ -46,8 +48,11 @@ afterEach(() => {
 	vi.resetModules();
 });
 
-/** Loads the app at `href` as a page of the same tab, and records why it says a sign-in did not finish. */
+/** Loads the app at `href` as a page of the same tab, and records why it says a sign-in did not finish. The sign-in
+ *  mocks count this page's calls only. */
 async function page(href: string) {
+	auth.complete.mockClear();
+	auth.read.mockClear();
 	const address = { href, search: '' };
 	vi.stubGlobal('location', address);
 	vi.stubGlobal('history', {
@@ -63,7 +68,16 @@ async function page(href: string) {
 }
 // Loading Cloud Sync takes a moment on a busy machine.
 const until = (check: () => void) => vi.waitFor(check, { timeout: 15_000 });
-const settled = () => until(() => expect(session.size).toBe(0));
+const called = (mock: typeof auth.read) => until(() => expect(mock).toHaveBeenCalled());
+const painted = () =>
+	new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+/** Startup loaded Cloud Sync by itself and has finished, so nothing of it runs on into the next page. */
+async function loaded() {
+	await called(auth.read);
+	// Only waits: startup has already called it, and it runs once per page.
+	await (await import('../../../src/lib/sync/client.ts')).start();
+	await painted();
+}
 
 test.each(['dropbox', 'google'])(
 	'a reload right after a %s sign-in still finds the connection',
@@ -72,19 +86,25 @@ test.each(['dropbox', 'google'])(
 		// The connection is never read back, as when the page reloads first.
 		auth.read.mockReturnValue(never);
 		await page(RETURNED);
-		await settled();
+		await called(auth.read);
+		expect(auth.complete).toHaveBeenCalledOnce();
+		expect(session.size).toBe(0);
 		expect(local.has(CONNECTED)).toBe(true);
 	}
 );
 
 test('a GitHub or failed sign-in does not count as a Cloud Sync connection', async () => {
 	const noted = vi.spyOn(local, 'set');
-	auth.complete.mockResolvedValue({ ...account, provider: 'github' });
-	await page(RETURNED);
-	await settled();
-	auth.complete.mockRejectedValue(new Error('declined'));
-	await page(RETURNED);
-	await settled();
+	for (const finish of [
+		() => auth.complete.mockResolvedValue({ ...account, provider: 'github' }),
+		() => auth.complete.mockRejectedValue(new Error('declined'))
+	]) {
+		finish();
+		await page(RETURNED);
+		await loaded();
+		expect(auth.complete).toHaveBeenCalledOnce();
+		expect(session.size).toBe(0);
+	}
 	expect(noted).not.toHaveBeenCalled();
 });
 
@@ -99,25 +119,29 @@ test.each([
 	// The page closes during the exchange.
 	auth.complete.mockReturnValue(never);
 	const { address, asked } = await page(RETURNED);
-	await until(() => expect(auth.complete).toHaveBeenCalled());
+	await called(auth.complete);
 	expect(asked).not.toHaveBeenCalled();
 	expect(address.href).toBe(HOME);
 	expect(JSON.stringify([...session, ...local])).not.toMatch(/one-use-code|secret-state/);
 
 	// Closed again before the saved connection could be read: still not settled.
 	if (!connected) {
-		auth.read.mockClear().mockReturnValue(never);
+		auth.read.mockReturnValue(never);
 		await page(HOME);
-		await until(() => expect(auth.read).toHaveBeenCalled());
+		await called(auth.read);
 		expect(session.size).toBe(1);
 	}
 	auth.read.mockResolvedValue(saved);
 	const reloaded = await page(HOME);
-	await settled();
+	await loaded();
+	expect(session.size).toBe(0);
+	// The code is never sent again.
+	expect(auth.complete).not.toHaveBeenCalled();
 	expect(reloaded.asked.mock.calls).toEqual(reported ? [['interrupted']] : []);
 	expect(local.has(CONNECTED)).toBe(!!saved);
 
 	const again = await page(HOME);
-	await new Promise((resolve) => setTimeout(resolve, 20));
+	if (saved) await loaded();
+	else await painted();
 	expect(again.asked).not.toHaveBeenCalled();
 });
