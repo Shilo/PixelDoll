@@ -114,9 +114,6 @@
 	margin-left: auto;
 	font-variant-numeric: tabular-nums;
 }
-.share-spinner {
-	animation: spin 1.2s linear infinite;
-}
 .share-message {
 	margin: 8px 1px 0;
 	max-width: 410px;

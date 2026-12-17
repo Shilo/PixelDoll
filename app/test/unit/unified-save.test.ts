@@ -6,15 +6,26 @@ import {
 	type UnifiedRasterEdit
 } from '../../src/lib/frames/unified-save.ts';
 import { restoreFrameEdit } from '../../src/lib/frames/restore-frame-edit.ts';
-import { restoreOriginals } from '../../src/lib/frames/fix.ts';
+import { applyPlan, restoreOriginals } from '../../src/lib/frames/fix.ts';
+import { bodyRecord } from '../../src/lib/frames/save.ts';
 import { projectUnifiedEditor } from '../../src/lib/frames/unified-projection.ts';
-import { unifiedDraftBinding, unifiedDraftStore } from '../../src/lib/frames/unified-draft.ts';
+import {
+	unifiedDraftBinding,
+	unifiedDraftContent,
+	unifiedDraftStore
+} from '../../src/lib/frames/unified-draft.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
-import { baseHashOf, cellHash, storedCellHashes, type Sha256 } from '../../src/lib/rig/rig.ts';
+import {
+	baseHashOf,
+	cellHash,
+	DEFAULT_MOVE,
+	storedCellHashes,
+	type Sha256
+} from '../../src/lib/rig/rig.ts';
 import { validateBodyFitting } from '../../src/lib/store/body-fitting-archive.ts';
 import * as db from '../../src/lib/store/db.ts';
-import { pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
+import { loadProject, pngBlobs, type StoredProject } from '../../src/lib/store/project.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
@@ -206,6 +217,15 @@ test('publishes mixed native cells in one durable revision with replayable fitti
 			images: new Map([...images, ...saved.images])
 		})
 	).toEqual(fitting);
+	// Evidence recorded without its start replays the whole body history.
+	expect(fitting.start).toBe(body.frameEdits![0].id);
+	const { start: _start, ...whole } = fitting;
+	expect(
+		await validateBodyFitting(whole, {
+			manifest: current.manifest,
+			images: new Map([...images, ...saved.images])
+		})
+	).toEqual(whole);
 	expect(await db.get('projects', key)).toEqual({ ...side, drafts: [peer], receipt: 'mixed-save' });
 
 	expect(
@@ -552,4 +572,125 @@ test('edits a stowed look as its own layer of the Standing frame, apart from the
 	expect(restored.item.stow!.layer.cells!.rest.south).toEqual([lookHash]);
 	expect(restored.item.layers[0].cells!.rest.south).toEqual([handHash]);
 	expect(restored.writes).toContainEqual({ layer: 'stow', hash: lookHash });
+});
+
+test('saves an edit to an item whose stored stowed look is damaged, which the editor opens without', async () => {
+	const { manifest, images } = await equipmentFixture();
+	const handHash = manifest.items[1].layers[0].cells!.rest.south![0]!;
+	(manifest.items[1] as { stow?: unknown }).stow = { broken: true };
+	const record: StoredProject = {
+		id: 'rig-damaged-stow',
+		manifest,
+		origin: 'studio',
+		savedAt: '2026-12-07T00:00:00.000Z'
+	};
+	await db.updateCharacter(record.id, await pngBlobs(images as Map<Sha256, Img>), () => record);
+	const opened = await loadProject(record.id);
+	expect(opened.rec.manifest.items[1]).not.toHaveProperty('stow');
+
+	const edited = structuredClone(images.get(handHash)!);
+	edited.data.set([10, 200, 10, 255], (31 * 64 + 30) * 4);
+	const saved = await publishUnifiedFrameEdit(
+		opened.rec,
+		opened.project.images,
+		[
+			{
+				itemId: 'hat',
+				clip: 'rest',
+				facing: 'south',
+				cell: 0,
+				pieces: new Map([['main', edited]])
+			}
+		],
+		'damaged-stow-save',
+		undefined,
+		(live) => {
+			if (unifiedDraftContent(live) !== unifiedDraftContent(opened.rec))
+				throw new Error('The editor would refuse this save.');
+		}
+	);
+	if (saved.status !== 'applied')
+		throw new Error(saved.status, { cause: saved.status === 'conflict' ? saved.cause : undefined });
+	const current = (await db.get<StoredProject>('projects', record.id))!;
+	expect(current.manifest.items[1].layers[0].cells!.rest.south).toEqual([await cellHash(edited)]);
+	expect(current.manifest.items[1].stow).toEqual({ broken: true });
+});
+
+/** A body change saved outside fitting evidence, as Fix frames does: one recorded edit of `anim`'s south cell 0. */
+async function untrackedBodyEdit(record: StoredProject, anim: string, image: Img) {
+	const after = await cellHash(image);
+	const body = record.manifest.items[0];
+	const before = body.layers[0].cells![anim].south![0] ?? null;
+	const item = applyPlan(
+		{ manifest: record.manifest, images: new Map([[after, image]]) },
+		{
+			itemId: body.id,
+			anim,
+			changed: [{ dir: 'south', cell: 0, layers: [{ id: 'main', before, after }] }],
+			images: new Map([[after, image]]),
+			softAlpha: 0,
+			newColors: 0,
+			notes: []
+		},
+		crypto.randomUUID()
+	);
+	const next = await bodyRecord(record, item);
+	await db.updateCharacter(next.id, await pngBlobs(new Map([[after, image]])), () => next);
+	return next;
+}
+
+const painted = (source: Img, rgb: [number, number, number]) => {
+	const image = structuredClone(source);
+	image.data.set([...rgb, 255], (40 * 64 + 30) * 4);
+	return image;
+};
+
+test('starts body fitting at its first edit, over any earlier body history', async () => {
+	const { record, images, edits, read } = await fixture('history');
+	const { rig, items } = record.manifest;
+	const bodyHash = items[0].layers[0].cells!.rest.south![0]!;
+	const body = images.get(bodyHash)!;
+	rig.animations.push(
+		{ id: DEFAULT_MOVE, cells: 1, frames: [{ cell: 0, ms: 100 }], loop: true },
+		{ id: 'kept', cells: 1, frames: [{ cell: 0, ms: 100 }], loop: true },
+		{ id: 'gone', cells: 1, frames: [{ cell: 0, ms: 100 }], loop: true }
+	);
+	for (const move of [DEFAULT_MOVE, 'kept', 'gone'])
+		items[0].layers[0].cells![move] = { south: [bodyHash] };
+	rig.baseHash = await baseHashOf(rig, storedCellHashes(rig, items[0].layers[0].cells));
+	for (const item of items) item.baseHash = rig.baseHash;
+	let older = record;
+	for (const [move, rgb] of [
+		[DEFAULT_MOVE, [1, 2, 3]],
+		['kept', [4, 5, 6]],
+		['gone', [7, 8, 9]]
+	] as const)
+		older = await untrackedBodyEdit(older, move, painted(body, [...rgb]));
+	// Deleting a move or a direction leaves its history entries and frames behind.
+	older.manifest.items[0].frameEdits![0].frames.push({
+		...older.manifest.items[0].frameEdits![0].frames[0],
+		dir: 'east'
+	});
+	older.manifest.rig.animations = older.manifest.rig.animations.filter(({ id }) => id !== 'gone');
+	delete older.manifest.items[0].layers[0].cells!.gone;
+	const baseHash = await baseHashOf(
+		older.manifest.rig,
+		storedCellHashes(older.manifest.rig, older.manifest.items[0].layers[0].cells)
+	);
+	for (const item of older.manifest.items) item.baseHash = baseHash;
+	older.manifest.rig.baseHash = baseHash;
+	await db.put('projects', older.id, older);
+
+	const first = await publishUnifiedFrameEdit(older, images, [edits[1]], 'after-history');
+	if (first.status !== 'applied')
+		throw new Error(first.status, { cause: first.status === 'conflict' ? first.cause : undefined });
+	const current = await read();
+	const history = current.manifest.items[0].frameEdits!;
+	expect(history.map(({ anim }) => anim)).toEqual([DEFAULT_MOVE, 'kept', 'gone', 'walk']);
+	const fitting = current.bodyFitting!;
+	expect(fitting.start).toBe(history.at(-1)!.id);
+	const project = { manifest: current.manifest, images: new Map([...images, ...first.images]) };
+	expect(await validateBodyFitting(fitting, project)).toEqual(fitting);
+	// Evidence claiming a start the history lacks is refused.
+	expect(await validateBodyFitting({ ...fitting, start: 'elsewhere' }, project)).toBeUndefined();
 });

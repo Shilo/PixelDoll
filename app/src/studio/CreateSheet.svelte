@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
 	import { GENERATION_RECOMMENDATION, tierDecision } from '../lib/pixellab/plans.ts';
@@ -378,10 +379,9 @@
 			{#if !creating.error}<ol class="steps-list">
 					{#each CREATE_STEPS as s, i (s.id)}
 						<li class:done={i < stepIx} class:now={i === stepIx}>
-							{#if i < stepIx}<Check size={16} />{:else if i === stepIx && !creating.error}<span
-									class="bu-ring ring spin"
-									aria-hidden="true"
-								></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}
+							{#if i < stepIx}<Check size={16} />{:else if i === stepIx && !creating.error}<Ring
+									size={18}
+								/>{:else}<span class="dot" aria-hidden="true"></span>{/if}
 							{displayMessage(
 								s.label
 							)}{#if i === stepIx && creating.progress && creating.progress.total > 1}<span

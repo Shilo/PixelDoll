@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	// A generating item: progress from the ledger and its landed frames, then an optional review (round 10: a clean draft saves
 	// itself; Keep it / Try again / Discard stay available for the rest). Wear shows the draft on the character meanwhile.
 	import Sheet from './Sheet.svelte';
@@ -48,7 +49,7 @@
 	import type { PaidOption } from '../lib/pixellab/paid-results.ts';
 	import { draftPaidReview, type DraftPaidReview } from './draftPaidReview.ts';
 	import { message } from '../lib/message.ts';
-	import { CircleAlert, CircleCheck, ChevronRight, LoaderCircle, TriangleAlert } from './icons.ts';
+	import { CircleAlert, CircleCheck, ChevronRight, TriangleAlert } from './icons.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { draftPlan, draftQueueIds, itemPlan, type PeekCall } from './apiPlans.ts';
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
@@ -321,11 +322,9 @@
 							})}
 						/>
 						<span class="dir-caption"
-							>{#if loadingDirs.has(d.mirrorOf ?? d.id)}<LoaderCircle
-									size={12}
-									class="spin"
-									aria-label={t('genCard.loading')}
-								/>{/if}{displayDirection(d.id)}</span
+							>{#if loadingDirs.has(d.mirrorOf ?? d.id)}<Ring size={12} /><span class="sr"
+									>{t('genCard.loading')}</span
+								>{/if}{displayDirection(d.id)}</span
 						>
 					</figure>
 				{/each}

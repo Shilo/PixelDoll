@@ -113,7 +113,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('edit_frame_pixels') && {
 			pixels:
-				'Free fixes before a paid redraw. read_frame_pixels (item or body, clipId, direction, frame) -> edit_frame_pixels with its revision (pixels in palette colors, or shift) or edit_rig_joints -> render_frames. Larger edits: export_frames -> edit the PNG -> replace_frames dryRun -> again with its revision; restore_frames undoes hand edits. Frame size: adjust_frame; directions and mirrors: edit_character_directions (dryRun first)'
+				'Free fixes before a paid redraw. read_frame_pixels (item or body, clipId, direction, frame) -> edit_frame_pixels with its revision (pixels in palette colors, or shift) or edit_rig_joints -> render_frames. Larger edits: export_frames -> edit the PNG -> replace_frames dryRun -> again with its revision; restore_frames undoes hand edits; restore_frames extraParts removes body parts the moves of items drew past their design. Frame size: adjust_frame; directions and mirrors: edit_character_directions (dryRun first)'
 		}),
 		...(has('plan_import') && {
 			import:

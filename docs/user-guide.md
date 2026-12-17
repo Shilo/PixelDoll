@@ -5,11 +5,11 @@ them at runtime. The pictures are drawn by [PixelLab](https://pixellab.ai) using
 
 ## Install PixelDoll Desktop
 
-PixelDoll Desktop is available for Windows x64, macOS 14 or later (Apple silicon and Intel) and 64-bit Debian-based Linux (tested on Ubuntu 22.04 and 24.04; other distributions need WebKitGTK 4.1). Download the file for your computer from [PixelDoll on GitHub](https://github.com/Shilo/PixelDoll/releases) and verify it against `SHA256SUMS` from the same release before you open it.
+PixelDoll Desktop is available for Windows x64, macOS 14 or later (Apple silicon and Intel) and 64-bit Debian-based Linux (tested on Ubuntu 22.04 and 24.04; other distributions need WebKitGTK 4.1). Download the file for your computer from [PixelDoll on GitHub](https://github.com/Shilo/PixelDoll/releases) and verify it against the checksum file from the same release before you open it: `PixelDoll_<version>_SHA256SUMS.txt` on a weekly release, `SHA256SUMS` on a desktop release.
 
 - **Windows:** download the setup `.exe` and check it with `Get-FileHash -Algorithm SHA256` in PowerShell. Open the unsigned installer. If SmartScreen shows **Windows protected your PC**, select **More info**, then **Run anyway** if Windows offers it. If Smart App Control or your organization's policy blocks the installer, use PixelDoll in your browser. [Microsoft SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
 - **macOS:** download the `.dmg` and check it with `shasum -a 256` in Terminal. Open it and drag PixelDoll to **Applications**. PixelDoll is not notarized, so the first time you open it macOS says it cannot check the app. Choose **Done**, open **System Settings > Privacy & Security**, choose **Open Anyway** next to PixelDoll and confirm. A Mac managed by an organization may not offer **Open Anyway**. [Apple's guidance](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
-- **Linux:** download the `.deb`, check it with `sha256sum --ignore-missing -c SHA256SUMS`, and install it with `sudo apt install ./` followed by the file name.
+- **Linux:** download the `.deb`, check it with `sha256sum --ignore-missing -c` followed by the checksum file's name, and install it with `sudo apt install ./` followed by the file name.
 
 ## Use PixelDoll Desktop with AI apps
 
@@ -688,8 +688,10 @@ with **Include PixelDoll project**.
   rather than being sent again. Once the app files are downloaded and you relaunch, saved characters, the demo,
   dressing, recoloring, outfits, device import and export also work after an offline reload. PixelLab generation,
   account information, its library and remote artwork need a connection. Imported characters are local snapshots.
-- **Install:** **More options > Install PixelDoll** appears only when your browser offers an install prompt.
-  **More options > Help > Installation help** explains manual installation and reports offline-file readiness.
+- **Install:** on a computer, **More options > Get PixelDoll Desktop** opens **Settings > AI apps**, which offers the download
+  for your system when one is available. Desktop is the app AI apps such as Claude Code and Codex connect to. **More options > Install web app**
+  appears when your browser offers an install prompt and installs this browser app, which AI apps cannot connect to.
+  **More options > Help > Web app installation help** explains manual installation and reports offline-file readiness.
   On iPhone or iPad, use Safari's **Share > Add to Home Screen** and enable **Open as Web App** if offered; Safari on
   Mac offers **Add to Dock**. Install promotion hides once installation is confirmed or PixelDoll launches as an
   installed app. A used or dismissed prompt stays unavailable until the browser offers another one.

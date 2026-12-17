@@ -2,12 +2,12 @@
 // cleanup, and the freeze gate. Pure over Img; the queue orchestration lives in studio/create.ts.
 import { components } from '../image/chroma.ts';
 import { binaryAlpha, makeImg, type Img } from '../image/png.ts';
+import { detailColors, lostDetails } from '../image/details.ts';
 import { feetY, opaqueBox } from './normalize.ts';
 import { adherence, fromApi, hasAll, LABELS } from './poses.ts';
 import { routes, png, type Direction, type Req } from '../pixellab/routes.ts';
 import type { Keypoint } from './rig.ts';
 
-/** The `action` label of a clip. Base frames and item poses send the same one (same request shape, S3). */
 /** Lowercase words of a move id ("Walk_Cycle", "run-slash", "jogIn" -> walk cycle, run slash, jog in). Whole words, so
  * "rune-blast" is not a run and "walkie-talkie" not a walk (2026-11-07 audit). */
 export const moveWords = (id: string) =>
@@ -19,7 +19,7 @@ export const moveWords = (id: string) =>
 		.filter(Boolean);
 export const WALK_WORDS = ['walk', 'walking', 'walks'],
 	RUN_WORDS = ['run', 'running', 'runs'];
-export const actionOf = (anim: string) => {
+const gaitOf = (anim: string) => {
 	const w = moveWords(anim);
 	return w.includes('idle')
 		? 'breathing idle'
@@ -27,8 +27,16 @@ export const actionOf = (anim: string) => {
 			? 'walking'
 			: w.some((x) => RUN_WORDS.includes(x))
 				? 'running'
-				: anim;
+				: undefined;
 };
+/** The `action` label of a clip: base frames and held-item poses send this one; worn items send `wornActionOf`. */
+export const actionOf = (anim: string) => gaitOf(anim) ?? anim;
+/** The move as worn (not held) equipment requests name it. A named move such as "one-handed-pistol" made the model draw
+ * that weapon into shirt layers although the prompt said "no weapon" (2026-12-16 live A/B, same seeds: 4 of 4 shirts with
+ * the move name, 0 of 4 with this). The body pose and the posed frames carry the motion, so a gait word is enough. The
+ * standing pose ("default") and "rest" name no action and keep their own names, as before that test. */
+export const wornActionOf = (anim: string) =>
+	anim === 'default' || anim === 'rest' ? anim : (gaitOf(anim) ?? 'moving');
 
 /** Raw /animate-with-skeleton-v3: pose `first` (in pose `rest`) through `keypoints`; one output frame per entry. */
 export const rawClip = (o: {
@@ -120,6 +128,14 @@ export const borderPx = (im: Img) => {
 
 // Review thresholds only. Estimator error, silhouette extents, color changes and border contact cannot prove bad art.
 export const RIG_GATES = { adherence: 2, silhouetteBottomDelta: 1, paletteFit: 0.97, border: 0 };
+/** A standing-view detail color (item G15's test, image/details.ts) with no color this close in a frame: a lost part such as
+ *  hair. paletteFit only asks whether a frame's colors are on the standing body, never whether the standing colors stayed.
+ *  Stored bald bodies (3 backups, 75 views of walks, idles, slashes and hits, 2026-12-16) flag no frame at 20 and two
+ *  highlight frames at 12. The demo body with its real hair composited in: removing the hair is caught in 30 of 30 drawn
+ *  walk and punch frames, with no false note at 20 and 6 at 12. A part whose every shade is also elsewhere on the body
+ *  (brown hair over brown leather) goes unseen. Frames already noted as turned side-on or away are skipped: their
+ *  front-only colors rightly vanish. Review note only. */
+export const LOST_DETAIL_TOL = 20;
 export interface ClipQa {
 	adherence: number | null;
 	feetDrift: number;
@@ -185,6 +201,14 @@ export function clipQa(o: {
 	const ratios = o.facing ? facingRatios(o.facing.dir, o.facing.rest, o.measured) : [],
 		sideOn = ratios.flatMap((r, i) => (r != null && r >= 0 && r < FACING_MIN ? [i + 1] : [])),
 		away = ratios.flatMap((r, i) => (r != null && r < 0 ? [i + 1] : []));
+	const details = detailColors(o.rest),
+		lost = o.frames.flatMap((f, i) =>
+			!sideOn.includes(i + 1) &&
+			!away.includes(i + 1) &&
+			lostDetails(details, f, undefined, LOST_DETAIL_TOL).length
+				? [i + 1]
+				: []
+		);
 	const fails = [
 		(!o.frames.length || o.frames.some((f) => !opaqueBox(f))) && 'empty animation frame',
 		!complete && !o.jointless && MISSING_JOINTS,
@@ -199,6 +223,8 @@ export function clipQa(o: {
 		fit < RIG_GATES.paletteFit &&
 			`palette similarity ${fit.toFixed(3)}; colors not on the standing body: check for shading drift or a weapon, prop or effect drawn in`,
 		border > RIG_GATES.border && `${border} opaque pixels touch the frame border; check framing`,
+		lost.length > 0 &&
+			`colors of the standing body are missing in frame${lost.length > 1 ? 's' : ''} ${lost.join(', ')}; check for a lost part such as hair`,
 		(o.disconnectedPixels ?? 0) > 0 &&
 			`${o.disconnectedPixels} disconnected pixels retained; review details`,
 		sideOn.length > 0 &&

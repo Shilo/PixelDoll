@@ -14,11 +14,12 @@ import {
 	tokenSource
 } from './auth/auth.ts';
 import type { AuthStore, Credentials, OAuthProvider } from './auth/auth.ts';
+import { readSignIn, writeSignIn } from './auth/stored-sign-in.ts';
 import { Engine, type ConflictChoice, type ConflictNote, type Status } from './core/engine.ts';
 import { IndexedSyncStore, MemoryStore } from './core/store.ts';
 import { pixeldollLibrary } from './pixeldoll.ts';
 import { recoveryParts, restoreRecoveryPart, type RecoveryPart } from './recovery.ts';
-import { Dropbox } from './providers/dropbox.ts';
+import { Dropbox, dropboxAccount, revokeDropbox } from './providers/dropbox.ts';
 import { GoogleDrive } from './providers/google-drive.ts';
 import type { GitHubRepository } from './providers/github-api.ts';
 import { SimProvider } from './providers/sim.ts';
@@ -43,6 +44,9 @@ function requireSyncLocks() {
 
 export interface CloudState {
 	provider?: OAuthProvider;
+	/** The connected account's provider ID, to tell a changed connection apart. */
+	account?: string;
+	/** Known at once for Google. For Dropbox only after loadAccountEmail, and never saved. */
 	email?: string;
 	repository?: string;
 	/** The team library's folder in its repository. */
@@ -82,7 +86,7 @@ const auth: AuthStore = {
 	save: async (saved) => {
 		if (saved.provider === 'github')
 			await (await import('./github-connection.ts')).writeGitHubGrant(saved);
-		else await store.put('kv', 'credentials', saved);
+		else await writeSignIn(store, 'credentials', saved);
 	}
 };
 const channel =
@@ -117,7 +121,8 @@ function publish(next: Partial<CloudState>, broadcast = true) {
 	studioHooks.attention(!!state.provider && (ATTENTION.has(state.status) || state.conflicts > 0));
 	for (const listener of listeners) listener(state);
 	if (broadcast) {
-		const { dropboxSignInFailed: _dropboxSignInFailed, ...sharedState } = state;
+		// Each tab knows the email from its own connection.
+		const { dropboxSignInFailed: _dropboxSignInFailed, email: _email, ...sharedState } = state;
 		channel?.postMessage({ state: sharedState });
 	}
 }
@@ -136,7 +141,7 @@ let syncing: Promise<unknown> | undefined;
 
 type Connection = Credentials | TeamConnection;
 let active: Connection | undefined;
-const credentials = () => store.get<Connection>('kv', 'credentials');
+const credentials = () => readSignIn<Connection>(store, 'credentials');
 
 function sameConnection(a: Connection | undefined, b: Connection | undefined) {
 	if (!a || !b) return a === b;
@@ -313,7 +318,11 @@ export function start() {
 async function begin() {
 	// Listen first: a tab that is not connected still follows another tab that connects.
 	channel?.addEventListener('message', ({ data }) => {
-		if (data?.state && !leader) publish(data.state, false);
+		if (data?.state && !leader)
+			publish(
+				data.state.account === state.account ? data.state : { email: undefined, ...data.state },
+				false
+			);
 		if (data?.request && leader) void syncNow();
 		if (data?.wrote && leader) noteWrite(false);
 		if (data?.connected !== undefined)
@@ -380,6 +389,7 @@ const library = {
 				applied++;
 				const [id, , next, , options] = args;
 				changedCharacters.add(id);
+				notifySoon();
 				if (options?.restoresLocalDeletion && next)
 					restoredLocalDeletions.set(id, (next as StoredProject).manifest.name);
 			}
@@ -390,7 +400,19 @@ const library = {
 	}
 };
 
+// A first download into an empty library can take minutes: show characters as they are written, not only when the
+// whole pass ends.
+let notifyTimer: ReturnType<typeof setTimeout> | undefined;
+function notifySoon() {
+	notifyTimer ??= setTimeout(() => {
+		notifyTimer = undefined;
+		notifyApplied();
+	}, 1000);
+}
+
 function notifyApplied() {
+	clearTimeout(notifyTimer);
+	notifyTimer = undefined;
 	if (!changedCharacters.size) return;
 	const ids = [...changedCharacters];
 	changedCharacters.clear();
@@ -415,6 +437,7 @@ async function connectEngine(saved: Connection) {
 	publish(
 		{
 			provider: saved.provider,
+			account: saved.accountId,
 			repository: team ? `${team.repo.owner}/${team.repo.name}` : undefined,
 			folder: team && folderOf(team),
 			readOnly: team ? !team.writes : undefined,
@@ -459,6 +482,7 @@ async function reload() {
 		publish(
 			{
 				provider: undefined,
+				account: undefined,
 				email: undefined,
 				repository: undefined,
 				folder: undefined,
@@ -634,6 +658,7 @@ export async function connectTeamLibrary(
 }
 
 async function forget() {
+	const ending = active;
 	await withPersonalSignInLock(async () => {
 		await invalidateSignIn('personal', auth);
 		await store.del('kv', 'credentials');
@@ -644,6 +669,7 @@ async function forget() {
 	hint(false);
 	publish({
 		provider: undefined,
+		account: undefined,
 		email: undefined,
 		repository: undefined,
 		folder: undefined,
@@ -653,6 +679,30 @@ async function forget() {
 		conflicts: 0
 	});
 	channel?.postMessage({ connected: false });
+	// Google has no revocation for one device: it would end the sign-in on all of them, so its token is only deleted.
+	// Disconnecting works offline too, so it never waits for Dropbox. The token is already gone from this device.
+	if (ending?.provider === 'dropbox' && ending.refreshToken)
+		void revokeDropbox(tokenSource(ending)).catch((error: unknown) =>
+			console.warn('Dropbox could not be told that this device disconnected.', error)
+		);
+}
+
+let readingEmail: Connection | undefined;
+/** Read the Dropbox address for a screen that shows it. It stays in this tab's memory; without it the UI names only the
+ *  provider. */
+export async function loadAccountEmail() {
+	const connection = active;
+	if (connection?.provider !== 'dropbox' || state.email || readingEmail === connection) return;
+	readingEmail = connection;
+	try {
+		const { email } = await dropboxAccount(tokenSource(connection));
+		if (active === connection) publish({ email }, false);
+	} catch (error) {
+		// Offline or signed out: the sync status already says so.
+		console.warn('The Dropbox account email could not be read.', error);
+	} finally {
+		if (readingEmail === connection) readingEmail = undefined;
+	}
 }
 
 /** This device stops syncing; the cloud copy and other devices are untouched. */
@@ -765,7 +815,7 @@ export function openCloudRecovery() {
 			: connection.provider === 'github'
 				? connection.repo.owner + '/' + connection.repo.name + ' · ' + folderOf(connection)
 				: (connection.provider === 'google' ? 'Google Drive' : 'Dropbox') +
-					(connection.email ? ' · ' + connection.email : ''),
+					(state.email ? ' · ' + state.email : ''),
 		readOnly: connection?.provider === 'github' && !connection.writes,
 		async records() {
 			return use(async (engine) => {

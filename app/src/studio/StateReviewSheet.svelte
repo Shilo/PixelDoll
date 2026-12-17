@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { cellImg } from '../lib/compose/compose.ts';
@@ -415,7 +416,7 @@
 					>{/if}
 			</span>
 			<p role="status">
-				<span class="bu-ring spin" aria-hidden="true"></span>{progress && stateStatusText(progress)}
+				<Ring />{progress && stateStatusText(progress)}
 			</p>
 			<p class="muted small">{t('stateGeneration.background')}</p>
 			{#if attempt?.description?.trim()}<PromptLine text={attempt.description.trim()} />{/if}

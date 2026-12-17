@@ -288,8 +288,8 @@ equipment is a separate decision after saving. A model or frame count change ref
 The production build is installable and supports local work offline. Development and agent servers never register a
 service worker. The implementation uses the platform APIs without another dependency.
 
-- **User task and placement:** More options shows Install PixelDoll only with an actionable native browser offer;
-  its click opens the native prompt directly. Otherwise the entry is explicitly named Installation help. Guidance
+- **User task and placement:** More options shows Install web app only with an actionable native browser offer;
+  its click opens the native prompt directly. Otherwise the entry is explicitly named Web app installation help. Guidance
   must not masquerade as an install action. Help gains a real install button if a native offer arrives while open;
   Safari's manual paths remain available, including Add to Home Screen and Add to Dock. Prompt acceptance is not treated
   as proof of installation. The manifest derives its [stable identity](https://developer.chrome.com/docs/capabilities/pwa-manifest-id) from its relative start URL, keeping subpath

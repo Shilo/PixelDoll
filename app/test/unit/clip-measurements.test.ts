@@ -193,7 +193,8 @@ test('complete artwork with review notes is saved without buying another candida
 		stray: 0
 	});
 	expect(qa.fails).toHaveLength(0);
-	expect(qa.warnings).toHaveLength(2);
+	// The frame is recolored whole: off the standing palette, at the border, and the standing color is gone.
+	expect(qa.warnings).toHaveLength(3);
 	const f = await fixture([true, false]);
 	const result = await f.run();
 	expect(result.warnings).toEqual(
