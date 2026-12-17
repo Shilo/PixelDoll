@@ -2,11 +2,13 @@
 	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { t } from 'whisper-i18n/svelte';
 	/** `onStage`: centers where the character will stand instead of in the whole container. */
-	let { onStage = false }: { onStage?: boolean } = $props();
+	/** `recover`: offers Reload after a long wait; a character switch has the rest of the Studio instead. */
+	let { onStage = false, recover = true }: { onStage?: boolean; recover?: boolean } = $props();
 	// A stuck database never reports an error, so a long wait offers a way out.
 	const SLOW_MS = 10_000;
 	let slow = $state(false);
 	$effect(() => {
+		if (!recover) return;
 		const timer = setTimeout(() => (slow = true), SLOW_MS);
 		return () => clearTimeout(timer);
 	});

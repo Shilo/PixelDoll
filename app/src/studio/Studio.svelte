@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ownTabTitle, trackTabGuidance } from './tabGuidance.svelte.ts';
 	import { message } from '../lib/message.ts';
-	import { returnedFromSignIn, stripCallback, studioHooks } from '../lib/sync/connection.ts';
+	import { studioHooks } from '../lib/sync/connection.ts';
 	import { t } from 'whisper-i18n/svelte';
 	import './studio.css';
 	import './share.css';
@@ -345,6 +345,9 @@
 		: readDestination();
 	const returningProject = destination.project;
 	let restoringCharacter = $state(!!returningProject);
+	// The character Customize shows or is opening, so leaving or closing a sheet counts before it has loaded.
+	let restoringProject = $state(returningProject);
+	const openProjectId = () => (restoringCharacter ? restoringProject : doc.id);
 	if (returningProject) customize();
 	// New character opens at once; its attempt shows when startup has read it.
 	let restoringCreator = $state(!!destination.creator);
@@ -354,16 +357,16 @@
 		createPresentation.id = destination.creator!;
 	}
 	const currentScreen = () => ({
-		project: experience.screen === 'studio' ? doc.id : '',
+		project: experience.screen === 'studio' ? openProjectId() : '',
 		creator: openCreator()
 	});
 	// The next new tab or launch opens on the screen the person last moved to. Arriving writes nothing: it must not replace
 	// another tab's newer move.
 	let remembered = JSON.stringify(destination);
 	/** The remembered screen cannot be shown: the next launch opens on the one shown instead. */
-	function giveWay() {
+	function giveWay(certain = true) {
 		const next = currentScreen();
-		if (!workspaceCopy) replaceDestination(remembered, next);
+		if (!workspaceCopy && certain) replaceDestination(remembered, next);
 		remembered = JSON.stringify(next);
 	}
 	/** An attempt that is not here to show (finished, or running in another tab) gives way to the screen behind it: an
@@ -374,7 +377,8 @@
 		const id = createPresentation.id;
 		if (ui.sheet === 'create' && id && !creates.some((run) => run.id === id)) {
 			ui.sheet = null;
-			giveWay();
+			// A following tab does not read attempts, so it cannot tell that one is gone.
+			giveWay(queue.role !== 'follower');
 		}
 	}
 	const historySession = hasSavedView ? savedView.historySession : crypto.randomUUID();
@@ -392,28 +396,20 @@
 	const historyView = () => ({
 		historySession,
 		viewEntry,
-		projectId: viewEntry.studio && !workspaceCopy ? doc.id || returningProject : '',
+		projectId: viewEntry.studio && !workspaceCopy ? openProjectId() || returningProject : '',
 		creator: viewEntry.sheet && !workspaceCopy ? openCreator() : undefined
 	});
 	if (!hasSavedView && !workspaceCopy) {
-		// A sign-in returns with its code in the address. Only the top entry keeps it, for Cloud Sync to take and clear.
-		const address = location.href;
-		history.replaceState(
-			historyView(),
-			'',
-			returnedFromSignIn && (returningProject || openedInCreator)
-				? stripCallback(new URL(address)).href
-				: ''
-		);
+		history.replaceState(historyView(), '');
 		// The screens a launch opens over Characters get the entries that reaching them by hand would have made, so Back
 		// steps through them instead of leaving. Before the first click or key, a browser may still skip them.
 		if (returningProject) {
 			viewEntry = { studio: true, sheet: false };
-			history.pushState(historyView(), '', openedInCreator ? '' : address);
+			history.pushState(historyView(), '');
 		}
 		if (openedInCreator) {
 			viewEntry = { studio: !!returningProject, sheet: true };
-			history.pushState(historyView(), '', address);
+			history.pushState(historyView(), '');
 		}
 	}
 
@@ -427,6 +423,7 @@
 	async function restoreCharacter(id: string) {
 		const request = ++restoreRequest;
 		if (experience.screen !== 'studio') customize();
+		restoringProject = id;
 		restoringCharacter = true;
 		try {
 			await openProject(id, { restore: true });
@@ -440,13 +437,11 @@
 
 	function syncViewHistory() {
 		const studio = experience.screen === 'studio';
-		// Leaving while the character still loads counts at once; a refresh or close must not bring it back.
-		if (restoringCharacter && studio) return;
 		const sheet = sheetOpen();
 		const imageEditor = !!unifiedEditorLaunch.intent;
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
 		// closed must still reach the entry a refresh reopens.
-		const id = doc.id;
+		const id = openProjectId();
 		const creator = openCreator();
 		if (returningToView) return;
 		if (imageEditorEntry) {
@@ -491,8 +486,7 @@
 	}
 	$effect(syncViewHistory);
 	$effect(() => {
-		if (workspaceCopy || (experience.screen === 'studio' && (restoringCharacter || !doc.id)))
-			return;
+		if (workspaceCopy || (experience.screen === 'studio' && !openProjectId())) return;
 		const next = currentScreen();
 		const value = JSON.stringify(next);
 		if (value === remembered) return;

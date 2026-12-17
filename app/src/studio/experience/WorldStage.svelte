@@ -32,7 +32,7 @@
 		ringRadius
 	} from './geometry.ts';
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
-	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
+	import { floorRing, lineupLift, RING_STROKE } from './floorRing.ts';
 	import { ArrowBigUp } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
@@ -79,10 +79,6 @@
 	import { displayMove } from '../displayMove.ts';
 	import { mountPlacement } from './mountPlacement.ts';
 	import { imageCanvas } from './imageCanvas.ts';
-	// The floor ring: about a third of the body's width each way from the feet, flattened as the floor is there
-	// (rows below the horizon over the world's focal length), and kept this far above the playback bar.
-	const ringFlatness = (belowHorizon: number, worldScale: number, focal: number) =>
-		floorFlatness(belowHorizon, worldScale * focal);
 	import {
 		buildPresentation,
 		resolvePreview,
@@ -1436,12 +1432,16 @@
 						: 0;
 			if (fitFrame && ringWeight > 0) {
 				const ringFit = sliding && !inspecting ? sliding.fit : fit;
-				const below =
-					ringRadius(fitFrame.w, ringFit) *
-					ringFlatness(EYE * projectionHeight, backdrop.scale, art.focal);
-				const clearance =
-					below + RING_STROKE / 2 + 1 / dpr + RING_GAP - (place.playbackTop - place.feet.y);
-				lift = Math.ceil(Math.max(0, clearance) * ringWeight);
+				lift = Math.ceil(
+					lineupLift(
+						place,
+						fitFrame.w,
+						ringFit,
+						projectionHeight,
+						{ scale: backdrop.scale, focal: art.focal },
+						dpr
+					) * ringWeight
+				);
 				if (lift) {
 					anchor.y -= lift;
 					backdrop = placeWorld(place, art, anchor, projectionHeight);
@@ -2242,7 +2242,7 @@
 	<canvas class="world-sky" bind:this={sky} aria-hidden="true"></canvas>
 	<canvas class="world-ground" bind:this={floor} aria-hidden="true"></canvas>
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
-	{#if doc.loading}<StageLoading />{/if}
+	{#if doc.loading}<StageLoading recover={false} />{/if}
 </div>
 <!-- One bottom-anchored stack of toasts (StageToasts). Live views keep it clear of the live controls; Preview keeps it above
      the playback bar, whose top is --playback-top. -->

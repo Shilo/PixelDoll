@@ -197,6 +197,25 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await expect(creator).toHaveCount(0);
 		await expect(heading('Characters')).toBeVisible();
 
+		// New character closed over a Customize that is still loading stays closed.
+		await page.evaluate(() => {
+			history.replaceState(null, '');
+			localStorage.setItem(
+				'pixeldoll.studio.destination',
+				JSON.stringify({ project: 'fixture:s2', creator: '' })
+			);
+		});
+		await page.reload();
+		await paused();
+		await creator.getByRole('button', { name: 'Back', exact: true }).click();
+		await expect(creator).toHaveCount(0);
+		await page.reload();
+		await paused();
+		await expect(creator).toHaveCount(0);
+		await resume();
+		await expect(heading('Adventurer')).toBeAttached();
+		await page.locator('.header-back').click();
+
 		// A new tab opens where PixelDoll was last used, with Characters behind it.
 		await customize.click();
 		await expect(heading('Adventurer')).toBeAttached();
@@ -231,9 +250,9 @@ test('startup renders Characters, Customize and New character during a stalled l
 		});
 		await page.reload();
 		await paused();
-		await expect(page.getByRole('button', { name: 'Reload', exact: true })).toBeVisible({
-			timeout: 15_000
-		});
+		await page.getByRole('button', { name: 'Reload', exact: true }).click({ timeout: 15_000 });
+		await expect(page.locator('.world-loading.slow')).toHaveCount(0);
+		await paused();
 		await resume();
 		await expect(heading('Characters')).toBeVisible();
 		await expect(customize).toBeEnabled();

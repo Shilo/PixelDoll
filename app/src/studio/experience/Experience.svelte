@@ -46,7 +46,7 @@
 	import { watchSizes } from '../watchSizes.ts';
 	import { stills, groundedThumb, thumbScale } from './thumbnails.svelte.ts';
 	import { castPose } from './carousel.ts';
-	import { floorRing, RING_GAP } from './floorRing.ts';
+	import { floorRing, lineupLift, RING_GAP } from './floorRing.ts';
 	import {
 		ui,
 		doc,
@@ -324,21 +324,31 @@
 				)
 	);
 	// Preview's scale for a typical character, so the world holds still when the first one appears.
-	const typicalPreviewScale = $derived(
-		planLineup({
+	const typical = $derived.by(() => {
+		const body = { x: 20, y: 50, w: 40, h: 50 };
+		const { scale } = planLineup({
 			available: ['south', 'east', 'north', 'west'],
 			selected: 'south',
-			body: { x: 24, y: 50, w: 48, h: 50 },
-			reach: { x: 24, y: 50, w: 48, h: 50 },
+			body,
+			reach: { ...body, x: 27, w: 54 },
 			room: heroRoom(g),
 			width: g.stage.r - g.stage.l,
 			dpr: ui.dpr
-		}).scale
-	);
+		});
+		const height = body.h * scale,
+			art = worldArt(ui.theme),
+			world = placeWorld(g, art, g.feet, height);
+		return {
+			height,
+			lift: Math.ceil(
+				lineupLift(g, body.w, scale, height, { scale: world.scale, focal: art.focal }, ui.dpr)
+			)
+		};
+	});
 	const heroHeight = $derived(
 		experience.screen === 'characters'
 			? 50 * castScale * castPose(0, g.stage.r - g.stage.l, castSize, castSpan).scale
-			: experience.heroHeight || 50 * typicalPreviewScale
+			: experience.heroHeight || typical.height
 	);
 	// The world rises with Preview's lifted feet (WorldStage), so its horizon stays on the characters' eye line.
 	const baseWorld = $derived(
@@ -347,7 +357,13 @@
 			worldArt(ui.theme),
 			{
 				x: stageLayout.feet.x,
-				y: stageLayout.feet.y - (experience.screen === 'studio' ? experience.lift : 0)
+				y:
+					stageLayout.feet.y -
+					(experience.screen !== 'studio'
+						? 0
+						: experience.heroHeight
+							? experience.lift
+							: typical.lift)
 			},
 			heroHeight
 		)
@@ -1056,7 +1072,7 @@
 		</div>{/if}
 	{#if restoringCharacter}
 		<StageLoading onStage />
-		{#if g.sheet && panelShown}
+		{#if g.sheet && panelShown && experience.screen === 'studio'}
 			<!-- The panel's surface, so a phone's stage does not end in an empty block. -->
 			<div class="equipment-rail" aria-hidden="true"><span class="sheet-handle"></span></div>
 		{/if}

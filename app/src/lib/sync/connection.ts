@@ -44,6 +44,15 @@ export function stripCallback(url: URL): URL {
 
 /** A provider just sent the browser back from its sign-in page. Read at startup, before the sign-in clears the URL. */
 export const returnedFromSignIn = signInCallback();
+// The address gives up the one-use code at once, so no history entry keeps it and leaving the screen cannot lose it.
+let callback = returnedFromSignIn ? new URL(location.href) : undefined;
+if (callback) history.replaceState(history.state, '', stripCallback(callback).href);
+/** The returned sign-in, once: client.ts completes it. */
+export function takeSignInCallback() {
+	const url = callback;
+	callback = undefined;
+	return url;
+}
 
 /** Desktop: the shell keeps a sign-in that came back through pixeldoll://oauth until Studio takes it, at startup (the
  *  link launched the app) or when the shell announces it. */
