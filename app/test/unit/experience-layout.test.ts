@@ -413,6 +413,19 @@ test('an extra playback button (Stow) makes the bar compact sooner instead of wr
 	);
 });
 
+test('eight directions share one button only where their wrapped rows would cover a side-by-side stage', () => {
+	const shared = (w: number, h: number, bar = 0, open = true) =>
+		layout(w, h, 'studio', bar, open).cycleManyFacings;
+	expect(shared(844, 250)).toBe(true);
+	// The choice sets the bar's height, so it must not follow from it.
+	expect(shared(844, 250, 146)).toBe(true);
+	// Enough height for the wrapped rows, or enough width not to need them.
+	expect(shared(667, 320)).toBe(false);
+	expect(shared(844, 250, 0, false)).toBe(false);
+	// A bottom sheet gives way to the bar instead.
+	expect(shared(320, 400)).toBe(false);
+});
+
 test('touch Stow takes no room from the live notes; the mouse bar’s does', () => {
 	// The live stage room as Experience.svelte passes it to WorldStage.
 	const room = (w: number, h: number) => {

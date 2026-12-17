@@ -1346,59 +1346,7 @@
 								ui.frame = 0;
 							}}
 						/>
-						{#if experience.presentation !== 'animation'}<span class="small muted playback-still"
-								>{experience.presentation === 'unavailable'
-									? t('common.unavailable')
-									: t('experience.still')}</span
-							>{/if}
-						<span class="playback-sep" aria-hidden="true"></span>
-						{#if g.cycleFacing}
-							<!-- Too narrow for a button per direction: one button steps through them, so the bar stays one row. -->
-							{@const dirs = m.rig.directions.map((d) => d.id)}
-							<button
-								class="bu-action facing-cycle"
-								data-trail="playback.nextDirection"
-								data-variant="direction"
-								aria-label={t('experience.facing', { direction: displayDirection(ui.dir) })}
-								title={t('experience.nextDirection', { direction: displayDirection(ui.dir) })}
-								onclick={() => (ui.dir = dirs[(dirs.indexOf(ui.dir) + 1) % dirs.length] ?? dirs[0])}
-								>{displayDirectionShort(ui.dir)}</button
-							>
-						{:else}
-							<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
-								{#each m.rig.directions as d (d.id)}<button
-										class="bu-action"
-										data-variant="direction"
-										aria-pressed={ui.dir === d.id}
-										data-trail="playback.direction"
-										aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
-										onclick={() => (ui.dir = d.id)}>{displayDirectionShort(d.id)}</button
-									>{/each}
-							</div>
-						{/if}
-						<span class="playback-sep" aria-hidden="true"></span>
-						<button
-							class="bu-action playback-inspect"
-							data-trail="playback.inspect"
-							data-variant="quiet"
-							aria-label={t('experience.inspect')}
-							title={t('experience.inspect')}
-							onclick={() => (ui.sheet = 'inspect')}><Grid2x2 size={16} /></button
-						>
-						{@render mountButton(false)}
-						{#if stowable}<button
-								class="bu-action playback-stow"
-								data-trail="playback.stow"
-								data-variant="quiet"
-								aria-label={stowLabel}
-								aria-pressed={experience.stowed}
-								aria-keyshortcuts="R"
-								title={hoverPointer.current
-									? t('liveViews.withShortcut', { action: stowLabel, key: 'R' })
-									: stowLabel}
-								onclick={() => setStowed(!experience.stowed)}
-								><Backpack size={16} aria-hidden="true" /></button
-							>{/if}
+						<!-- Beside the move it is about, where it also never adds a row of its own. -->
 						{#if problems}
 							{@const coverageLabel =
 								missing && !colorDrift
@@ -1408,7 +1356,7 @@
 										})
 									: t('experience.previewProblems', { count: problems, n: formatNumber(problems) })}
 							<button
-								class="bu-action"
+								class="bu-action playback-problems"
 								data-variant="quiet"
 								aria-label={coverageLabel}
 								title={coverageLabel}
@@ -1479,6 +1427,59 @@
 								</div>
 							</div>
 						{/if}
+						{#if experience.presentation !== 'animation'}<span class="small muted playback-still"
+								>{experience.presentation === 'unavailable'
+									? t('common.unavailable')
+									: t('experience.still')}</span
+							>{/if}
+						<span class="playback-sep" aria-hidden="true"></span>
+						{#if g.cycleFacing || (g.cycleManyFacings && m.rig.directions.length > 4)}
+							<!-- Too little room for a button per direction: one button steps through them, so the bar stays one row. -->
+							{@const dirs = m.rig.directions.map((d) => d.id)}
+							<button
+								class="bu-action facing-cycle"
+								data-trail="playback.nextDirection"
+								data-variant="direction"
+								aria-label={t('experience.facing', { direction: displayDirection(ui.dir) })}
+								title={t('experience.nextDirection', { direction: displayDirection(ui.dir) })}
+								onclick={() => (ui.dir = dirs[(dirs.indexOf(ui.dir) + 1) % dirs.length] ?? dirs[0])}
+								>{displayDirectionShort(ui.dir)}</button
+							>
+						{:else}
+							<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
+								{#each m.rig.directions as d (d.id)}<button
+										class="bu-action"
+										data-variant="direction"
+										aria-pressed={ui.dir === d.id}
+										data-trail="playback.direction"
+										aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
+										onclick={() => (ui.dir = d.id)}>{displayDirectionShort(d.id)}</button
+									>{/each}
+							</div>
+						{/if}
+						<span class="playback-sep" aria-hidden="true"></span>
+						<button
+							class="bu-action playback-inspect"
+							data-trail="playback.inspect"
+							data-variant="quiet"
+							aria-label={t('experience.inspect')}
+							title={t('experience.inspect')}
+							onclick={() => (ui.sheet = 'inspect')}><Grid2x2 size={16} /></button
+						>
+						{@render mountButton(false)}
+						{#if stowable}<button
+								class="bu-action playback-stow"
+								data-trail="playback.stow"
+								data-variant="quiet"
+								aria-label={stowLabel}
+								aria-pressed={experience.stowed}
+								aria-keyshortcuts="R"
+								title={hoverPointer.current
+									? t('liveViews.withShortcut', { action: stowLabel, key: 'R' })
+									: stowLabel}
+								onclick={() => setStowed(!experience.stowed)}
+								><Backpack size={16} aria-hidden="true" /></button
+							>{/if}
 					{/if}
 				</div>
 			</div>

@@ -41,6 +41,8 @@ export interface Layout {
 	compactPlayback: boolean;
 	/** Too narrow even for that: one facing button that cycles the directions replaces the direction buttons. */
 	cycleFacing: boolean;
+	/** Too short beside the panel for the rows more than four directions wrap to: those share the one button too. */
+	cycleManyFacings: boolean;
 	/** Characters on a phone: where the cast list starts. */
 	listTop: number;
 	/** The character's feet. */
@@ -97,6 +99,10 @@ const COMPACT_STAGE = 430,
 export const PLAYBACK_BUTTON = 46;
 /** The shortest bottom sheet that still shows a category header and a row of tiles. */
 const MIN_SHEET = 200;
+/** A stage this wide holds eight directions and every other playback button in one row, or two with a long move name. */
+const EIGHT_FACING_STAGE = 740;
+/** The least height above a wrapped playback bar: a 64 px frame at its own size, 16 px below the stage top. */
+const WRAPPED_STAGE = 16 + 64;
 /** Stage height the playback bar needs under the header: the feet 16 px below the stage top, 14 px above the bar,
  * the bar and its 10 px gap above a sheet. */
 const STAGE_FLOOR = 16 + 14 + PLAYBACK_HEIGHT + 10;
@@ -173,6 +179,12 @@ export function layout(
 		stage.t + 16 + 14,
 		(sheetHeight ? sheetTop - 10 : tight ? h - 8 : h - edge) - playbackHeight
 	);
+	// Follows the window and the panel only: the bar's measured height depends on this choice.
+	const cycleManyFacings =
+		studio &&
+		!sheet &&
+		stageWidth < EIGHT_FACING_STAGE &&
+		(tight ? h - 8 - 10 : h - edge - 14) - WRAPPED_PLAYBACK - stage.t < WRAPPED_STAGE;
 	const listTop = Math.round(h * 0.6);
 	// The feet always stay below the header, even in windows too short for the usual spacing.
 	const feetY = Math.max(
@@ -215,6 +227,7 @@ export function layout(
 		playbackHeight,
 		compactPlayback,
 		cycleFacing,
+		cycleManyFacings,
 		listTop,
 		feet: { x: feetX, y: feetY },
 		// Both screens and every panel state share the world of Customize with its panel open. The playback bar counts at

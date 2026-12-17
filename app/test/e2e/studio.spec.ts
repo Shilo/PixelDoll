@@ -6746,6 +6746,15 @@ test('a draft can be worn while it loads: landed views show, pending ones say lo
 	await studio((s) => {
 		s.gens.find((g) => g.draft.spec.id === 'loading_helm').phase = 'review';
 	});
+	// Beside a narrow stage the warning keeps the move's row, so it never adds one that lifts the character.
+	const fullSize = page.viewportSize()!;
+	await page.setViewportSize({ width: 667, height: 320 });
+	await expect(page.locator('.experience.compact-playback')).toBeVisible();
+	await expect(coverage).toBeVisible();
+	const top = async (control: Locator) => (await control.boundingBox())?.y;
+	const move = page.locator('.playback-bar .clip-trigger');
+	await expect.poll(async () => (await top(coverage)) === (await top(move))).toBe(true);
+	await page.setViewportSize(fullSize);
 	await expect(coverage).toBeInViewport();
 	await coverage.click();
 	await expect(page.locator('#preview-coverage')).toContainText('Loading helm');

@@ -490,6 +490,10 @@
 .compact-playback .playback-move {
 	flex: 1 1 auto;
 }
+/* A long move name shortens rather than push the frame warning beside it, or Play, onto another row. */
+.compact-playback .playback-move:has(+ .playback-problems) {
+	max-width: calc(100% - 100px);
+}
 .compact-playback :is(.playback-inspect, .playback-mount, .playback-stow, .playback-still),
 .compact-playback .playback-bar:not(.comparison-bar) > .playback-sep {
 	display: none !important;
