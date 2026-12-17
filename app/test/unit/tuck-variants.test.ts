@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
-import { readFile } from 'node:fs/promises';
-import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { demoFixture } from './demo-fixture.ts';
 import { withTuckVariants } from '../../src/lib/compose/compose.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import type { Manifest, Sha256 } from '../../src/lib/store/manifest.ts';
@@ -10,18 +9,13 @@ import { zip } from '../../src/lib/store/zip.ts';
 import { drawList, resolvePreset, validEquipment } from '../../src/lib/runtime/paperdoll.js';
 import { variantOf } from '../../src/lib/runtime/colors.js';
 
-const fixture = () =>
-	loadFixture(
-		async (path) =>
-			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
-	);
-const tuckedIds = async (p: Awaited<ReturnType<typeof fixture>>) =>
+const tuckedIds = async (p: Awaited<ReturnType<typeof demoFixture>>) =>
 	(await withTuckVariants(p)).manifest.items
 		.filter((i) => i.variantOf && i.slot === 'hair')
 		.map((i) => i.id);
 
 test('public IDs reach paths and runtime equipment without rekeying the editable character', async () => {
-	const project = await fixture();
+	const project = await demoFixture();
 	const source = project.manifest;
 	const base = source.rig.baseItem;
 	const hair = 'hair_brown';
@@ -119,7 +113,7 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 });
 
 test('every current hair gets a tucked copy under every current head item that clips it', async () => {
-	const p = await fixture(),
+	const p = await demoFixture(),
 		hairs = p.manifest.items.filter((i) => i.slot === 'hair'),
 		heads = p.manifest.items.filter((i) => i.slot === 'head');
 	expect(hairs.length * heads.length).toBeGreaterThan(0);
@@ -129,7 +123,7 @@ test('every current hair gets a tucked copy under every current head item that c
 });
 
 test('a stale head item gets no tucked copy, so the export never points at an excluded item', async () => {
-	const p = await fixture();
+	const p = await demoFixture();
 	p.manifest.items.find((i) => i.id === 'hat_wizard')!.baseHash = 'sha256:stale' as Sha256;
 	expect(await tuckedIds(p)).not.toContain('hair_brown~hat_wizard');
 	const r = await exportFiles(p, { engines: ['generic'], baked: false, exportedAt: 'x' });
@@ -143,13 +137,13 @@ test('a stale head item gets no tucked copy, so the export never points at an ex
 });
 
 test('a stale hair gets no tucked copies', async () => {
-	const p = await fixture();
+	const p = await demoFixture();
 	p.manifest.items.find((i) => i.id === 'hair_brown')!.baseHash = 'sha256:stale' as Sha256;
 	expect((await tuckedIds(p)).filter((id) => id.startsWith('hair_brown~'))).toEqual([]);
 });
 
 test('a head item that hides the hair gets no tucked copy (the hair never shows under it)', async () => {
-	const p = await fixture();
+	const p = await demoFixture();
 	p.manifest.items.find((i) => i.id === 'helmet_steel')!.hides = ['hair'];
 	const ids = await tuckedIds(p);
 	expect(ids).not.toContain('hair_brown~helmet_steel');
@@ -157,7 +151,7 @@ test('a head item that hides the hair gets no tucked copy (the hair never shows 
 });
 
 test('tucked copies grow as hairs x clipping head items, minus covers that hide the hair', async () => {
-	const p = await fixture(),
+	const p = await demoFixture(),
 		m = p.manifest;
 	const clone = (id: string, n: number) => {
 		const src = m.items.find((i) => i.id === id)!;
@@ -173,7 +167,7 @@ test('tucked copies grow as hairs x clipping head items, minus covers that hide 
 });
 
 test('a head item set to show all of the hair under it is never tucked over, in Studio or in exports', async () => {
-	const p = await fixture(),
+	const p = await demoFixture(),
 		hair = p.manifest.items.find((i) => i.slot === 'hair')!,
 		heads = p.manifest.items.filter((i) => i.slot === 'head'),
 		[crown, helmet] = heads;
@@ -200,7 +194,7 @@ test('a head item set to show all of the hair under it is never tucked over, in 
 });
 
 test('a second slot that clips hair does not block export when its item shows all of the hair', async () => {
-	const p = await fixture(),
+	const p = await demoFixture(),
 		m = p.manifest,
 		head = m.items.find((i) => i.slot === 'head')!;
 	m.slots.push({

@@ -816,16 +816,17 @@ describe('cost estimate', () => {
 			const mirrored = seed.directions.map((d) =>
 				d.id === 'west' ? { id: d.id, ...(d.mirrorOf ? {} : { mirrorOf: 'east' as const }) } : d
 			);
+			// Without a move, every frame override produces the same input.
 			for (let moves = 0; moves <= 8; moves++)
 				for (let extra = 0; extra <= 3; extra++)
 					for (const directions of [seed.directions, mirrored])
-						for (const frames of [undefined, 3, 12, 16]) {
+						for (const frames of moves ? [undefined, 3, 12, 16] : [undefined]) {
 							const inputs = {
 								...seed,
 								moves,
 								items: seed.items + extra,
 								directions,
-								frames: frames === undefined || !moves ? {} : { [moves - 1]: frames }
+								frames: frames === undefined ? {} : { [moves - 1]: frames }
 							};
 							const r = characterCost(c, inputs);
 							expect(Number.isFinite(r.total) && r.total >= 0).toBe(true);

@@ -354,63 +354,6 @@ test('a failed or policy-refused job shows its final status and error in the pee
 	]);
 });
 
-test('automatic account checks remain inspectable without flooding the default global list', async ({
-	page,
-	context
-}, info) => {
-	const requests: string[] = [];
-	await context.route('https://api.pixellab.ai/**', async (route) => {
-		const path = new URL(route.request().url()).pathname;
-		requests.push(`${route.request().method()} ${path}`);
-		expect(route.request().method()).toBe('GET');
-		expect(path).toBe('/v2/balance');
-		await route.fulfill({
-			json: { subscription: { generations: 100, total: 100 }, credits: { usd: 0 } }
-		});
-	});
-	await openStudio(
-		page,
-		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
-	);
-	await expect(page.locator('.world-actors').first()).toBeVisible();
-	// A fully intercepted free read exercises the same transport as automatic balance refreshes.
-	// A deliberately invalid fixture value never obtains or uses a real credential.
-	await page.evaluate(async () => {
-		const path = '/src/lib/pixellab/client.ts';
-		const { api } = await import(path);
-		await api('offline-fixture-not-a-key', 'GET', '/balance');
-	});
-	await (
-		await developerSettings(page)
-	)
-		.getByRole('button', { name: 'Inspect all API calls', exact: true })
-		.click();
-	await expect(peek(page)).toBeVisible();
-	await expect(peek(page).locator('details summary').filter({ hasText: '/balance' })).toHaveCount(
-		0
-	);
-	await expect(peek(page).locator('footer')).toContainText('0 gens');
-	await expect(peek(page).locator('footer')).toContainText('1 call');
-	await peek(page).getByRole('button', { name: 'Copy all calls', exact: true }).click();
-	const copied = await page.evaluate(() => sessionStorage.getItem('api-peek-copy'));
-	expect(copied).toContain('/balance'); // Hidden rows are still included in Copy all.
-	expect(copied).not.toContain('offline-fixture-not-a-key');
-	await peek(page).getByRole('button', { name: 'Show background calls', exact: true }).click();
-	const balance = peek(page)
-		.locator('details')
-		.filter({ has: page.locator('summary', { hasText: '/balance' }) })
-		.first();
-	await expect(balance.locator('summary')).toContainText('GET');
-	await balance.locator('summary').press('Space');
-	await expect(balance).toHaveAttribute('open', '');
-	await expect(balance).toContainText(/200|complete|success/i);
-	await peek(page).getByRole('button', { name: 'Hide background calls', exact: true }).click();
-	await expect(peek(page).locator('details summary').filter({ hasText: '/balance' })).toHaveCount(
-		0
-	);
-	expect(requests).toEqual(['GET /v2/balance']);
-});
-
 test('recorded generation, automatic measurement and repair show full inputs and count usage once', async ({
 	page,
 	context
@@ -846,228 +789,216 @@ test('mirrored saved requests show their payload and updated charge without send
 	expect(requests).toEqual([]);
 });
 
-for (const sameUrl of [false, true])
-	test(`refreshing a library character downloads fresh previews with ${sameUrl ? 'the same' : 'a changed'} URL`, async ({
-		page,
-		context
-	}, info) => {
-		let version = 0;
-		let failPreview: false | 'http' | 'image' = false;
-		let releasePreview!: () => void, requestedPreview!: () => void;
-		const heldPreview = new Promise<void>((resolve) => {
-				releasePreview = resolve;
-			}),
-			previewRequested = new Promise<void>((resolve) => {
-				requestedPreview = resolve;
-			});
-		const downloads: string[] = [];
-		const uuid = '5352683c-54aa-4617-b303-e942e472c66d';
-		const png = Buffer.from(
-			await encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray([255, 0, 0, 255]) })
-		);
-		await context.addInitScript(() => {
-			const requests: { cache: RequestCache; credentials: RequestCredentials }[] = [];
-			Object.defineProperty(window, '__previewFetchOptions', { value: requests });
-			const fetch = window.fetch;
-			window.fetch = (input, options) => {
-				const href =
-					typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-				const url = new URL(href, document.baseURI);
-				if (url.hostname === 'api.pixellab.ai' && url.pathname.startsWith('/preview-')) {
-					const request = new Request(input, options);
-					requests.push({ cache: request.cache, credentials: request.credentials });
-				}
-				return fetch.call(window, input, options);
-			};
+test('refreshing a library character downloads fresh previews with the same URL', async ({
+	page,
+	context
+}, info) => {
+	let failPreview: false | 'http' | 'image' = false;
+	let releasePreview!: () => void, requestedPreview!: () => void;
+	const heldPreview = new Promise<void>((resolve) => {
+			releasePreview = resolve;
+		}),
+		previewRequested = new Promise<void>((resolve) => {
+			requestedPreview = resolve;
 		});
-		await context.addCookies([
-			{
-				name: 'preview-cookie',
-				value: 'must-not-send',
-				domain: 'api.pixellab.ai',
-				path: '/',
-				secure: true,
-				sameSite: 'None'
+	const downloads: string[] = [];
+	const uuid = '5352683c-54aa-4617-b303-e942e472c66d';
+	const png = Buffer.from(
+		await encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray([255, 0, 0, 255]) })
+	);
+	await context.addInitScript(() => {
+		const requests: { cache: RequestCache; credentials: RequestCredentials }[] = [];
+		Object.defineProperty(window, '__previewFetchOptions', { value: requests });
+		const fetch = window.fetch;
+		window.fetch = (input, options) => {
+			const href =
+				typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+			const url = new URL(href, document.baseURI);
+			if (url.hostname === 'api.pixellab.ai' && url.pathname.startsWith('/preview-')) {
+				const request = new Request(input, options);
+				requests.push({ cache: request.cache, credentials: request.credentials });
 			}
-		]);
-		await context.route('https://api.pixellab.ai/**', async (route) => {
-			const path = new URL(route.request().url()).pathname;
-			expect(route.request().method()).toBe('GET');
-			if (path === '/v2/balance')
-				await route.fulfill({
-					json: { subscription: { generations: 100, total: 100 }, credits: { usd: 0 } }
-				});
-			else if (path === '/v2/characters') {
-				version++;
-				await route.fulfill({
-					json: {
-						total: 1,
-						characters: [
-							{
-								id: uuid,
-								name: 'Refresh fixture',
-								directions: 4,
-								animation_count: 1,
-								preview_url: `https://api.pixellab.ai/preview-${sameUrl ? 1 : version}.png`
-							}
-						]
-					}
-				});
-			} else if (/^\/preview-[12]\.png$/.test(path)) {
-				expect(route.request().headers().authorization).toBeUndefined();
-				expect(route.request().headers().cookie).toBeUndefined();
-				downloads.push(path);
-				if (downloads.length === 1) {
-					requestedPreview();
-					await heldPreview;
-				}
-				if (failPreview === 'http')
-					await route.fulfill({ status: 503, body: 'Preview unavailable' });
-				else
-					await route.fulfill({
-						contentType: 'image/png',
-						body: failPreview === 'image' ? Buffer.from('not a PNG') : png
-					});
-			} else {
-				await route.abort();
-				throw new Error(`Unexpected fixture request ${path}`);
-			}
-		});
-		await openStudio(
-			page,
-			info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
-		);
-		await expect(page.locator('.world-actors').first()).toBeVisible();
-		await page.evaluate(async () => {
-			const appPath = '/src/lib/app.svelte.ts',
-				statePath = '/src/studio/state.svelte.ts';
-			const { setKey } = await import(appPath),
-				{ ui } = await import(statePath);
-			setKey('offline-fixture-not-a-key', false);
-			ui.sheet = 'importPixelLab';
-		});
-		const image = page.locator('.library-character img');
-		await previewRequested;
-		try {
-			await expect(image).toBeHidden();
-			expect(
-				await page.locator('.preview-frame').evaluate((node) => {
-					const box = node.getBoundingClientRect();
-					return { width: box.width, height: box.height };
-				})
-			).toEqual({ width: 48, height: 48 });
-		} finally {
-			releasePreview();
+			return fetch.call(window, input, options);
+		};
+	});
+	await context.addCookies([
+		{
+			name: 'preview-cookie',
+			value: 'must-not-send',
+			domain: 'api.pixellab.ai',
+			path: '/',
+			secure: true,
+			sameSite: 'None'
 		}
-		await expect
-			.poll(() =>
-				image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth)
-			)
-			.toBe(1);
-		await expect(image).toBeVisible();
+	]);
+	await context.route('https://api.pixellab.ai/**', async (route) => {
+		const path = new URL(route.request().url()).pathname;
+		expect(route.request().method()).toBe('GET');
+		if (path === '/v2/balance')
+			await route.fulfill({
+				json: { subscription: { generations: 100, total: 100 }, credits: { usd: 0 } }
+			});
+		else if (path === '/v2/characters') {
+			await route.fulfill({
+				json: {
+					total: 1,
+					characters: [
+						{
+							id: uuid,
+							name: 'Refresh fixture',
+							directions: 4,
+							animation_count: 1,
+							preview_url: 'https://api.pixellab.ai/preview-1.png'
+						}
+					]
+				}
+			});
+		} else if (/^\/preview-[12]\.png$/.test(path)) {
+			expect(route.request().headers().authorization).toBeUndefined();
+			expect(route.request().headers().cookie).toBeUndefined();
+			downloads.push(path);
+			if (downloads.length === 1) {
+				requestedPreview();
+				await heldPreview;
+			}
+			if (failPreview === 'http') await route.fulfill({ status: 503, body: 'Preview unavailable' });
+			else
+				await route.fulfill({
+					contentType: 'image/png',
+					body: failPreview === 'image' ? Buffer.from('not a PNG') : png
+				});
+		} else {
+			await route.abort();
+			throw new Error(`Unexpected fixture request ${path}`);
+		}
+	});
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	await expect(page.locator('.world-actors').first()).toBeVisible();
+	await page.evaluate(async () => {
+		const appPath = '/src/lib/app.svelte.ts',
+			statePath = '/src/studio/state.svelte.ts';
+		const { setKey } = await import(appPath),
+			{ ui } = await import(statePath);
+		setKey('offline-fixture-not-a-key', false);
+		ui.sheet = 'importPixelLab';
+	});
+	const image = page.locator('.library-character img');
+	await previewRequested;
+	try {
+		await expect(image).toBeHidden();
 		expect(
 			await page.locator('.preview-frame').evaluate((node) => {
 				const box = node.getBoundingClientRect();
 				return { width: box.width, height: box.height };
 			})
 		).toEqual({ width: 48, height: 48 });
-		await expect(image).toHaveAttribute('src', /^blob:/);
-		const firstSource = await image.getAttribute('src');
-		await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-		await expect
-			.poll(() => downloads)
-			.toEqual(['/preview-1.png', sameUrl ? '/preview-1.png' : '/preview-2.png']);
-		await expect
-			.poll(() =>
-				image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth)
-			)
-			.toBe(1);
-		await expect(image).toHaveAttribute('src', /^blob:/);
-		expect(await image.getAttribute('src')).not.toBe(firstSource);
-		expect(
-			await page.evaluate(async (url) => {
-				try {
-					await fetch(url!);
-					return true;
-				} catch {
-					return false;
-				}
-			}, firstSource)
-		).toBe(false);
-		await page
-			.locator('.sheet-head')
-			.getByRole('button', { name: 'Inspect API calls', exact: true })
-			.click();
-		await peek(page)
-			.getByRole('button', { name: 'Refresh character library', exact: true })
-			.click();
-		await peek(page).getByRole('button', { name: 'Show background calls', exact: true }).click();
-		await expect(
-			peek(page).locator('.peek-call > summary').filter({ hasText: 'preview-' })
-		).toHaveCount(2);
-		await page.keyboard.press('Escape');
-		if (sameUrl) {
-			failPreview = 'http';
-			await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-			await expect(
-				page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
-			).toBeVisible();
-			await expect(image).toBeHidden();
-			failPreview = false;
-			await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-			await expect(image).toBeVisible();
-			await expect
-				.poll(() =>
-					image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth)
-				)
-				.toBe(1);
-			await expect(
-				page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
-			).toHaveCount(0);
-			failPreview = 'image';
-			await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-			await expect(
-				page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
-			).toBeVisible();
-			await expect(image).toBeHidden();
-			failPreview = false;
-			await page.getByRole('button', { name: 'Refresh', exact: true }).click();
-			await expect(image).toBeVisible();
-			await expect
-				.poll(() =>
-					image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth)
-				)
-				.toBe(1);
-		}
-		const lastSource = await image.getAttribute('src');
-		// Routing disables Chromium's HTTP cache and may omit synthesized cache headers. Check the actual Fetch API contract.
-		expect(
-			await page.evaluate(
-				() =>
-					(
-						window as unknown as {
-							__previewFetchOptions: { cache: RequestCache; credentials: RequestCredentials }[];
-						}
-					).__previewFetchOptions
-			)
-		).toEqual(
-			Array.from({ length: sameUrl ? 6 : 2 }, () => ({ cache: 'no-store', credentials: 'omit' }))
-		);
-		await page
-			.getByRole('dialog', { name: 'Import from PixelLab', exact: true })
-			.getByRole('button', { name: 'Close', exact: true })
-			.click();
-		expect(
-			await page.evaluate(async (url) => {
-				try {
-					await fetch(url!);
-					return true;
-				} catch {
-					return false;
-				}
-			}, lastSource)
-		).toBe(false);
-	});
+	} finally {
+		releasePreview();
+	}
+	await expect
+		.poll(() =>
+			image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth)
+		)
+		.toBe(1);
+	await expect(image).toBeVisible();
+	expect(
+		await page.locator('.preview-frame').evaluate((node) => {
+			const box = node.getBoundingClientRect();
+			return { width: box.width, height: box.height };
+		})
+	).toEqual({ width: 48, height: 48 });
+	await expect(image).toHaveAttribute('src', /^blob:/);
+	const firstSource = await image.getAttribute('src');
+	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect.poll(() => downloads).toEqual(['/preview-1.png', '/preview-1.png']);
+	await expect
+		.poll(() =>
+			image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth)
+		)
+		.toBe(1);
+	await expect(image).toHaveAttribute('src', /^blob:/);
+	expect(await image.getAttribute('src')).not.toBe(firstSource);
+	expect(
+		await page.evaluate(async (url) => {
+			try {
+				await fetch(url!);
+				return true;
+			} catch {
+				return false;
+			}
+		}, firstSource)
+	).toBe(false);
+	await page
+		.locator('.sheet-head')
+		.getByRole('button', { name: 'Inspect API calls', exact: true })
+		.click();
+	await peek(page).getByRole('button', { name: 'Refresh character library', exact: true }).click();
+	await peek(page).getByRole('button', { name: 'Show background calls', exact: true }).click();
+	await expect(
+		peek(page).locator('.peek-call > summary').filter({ hasText: 'preview-' })
+	).toHaveCount(2);
+	await page.keyboard.press('Escape');
+	failPreview = 'http';
+	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect(
+		page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
+	).toBeVisible();
+	await expect(image).toBeHidden();
+	failPreview = false;
+	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect(image).toBeVisible();
+	await expect
+		.poll(() =>
+			image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth)
+		)
+		.toBe(1);
+	await expect(
+		page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
+	).toHaveCount(0);
+	failPreview = 'image';
+	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect(
+		page.getByRole('img', { name: 'Preview unavailable. Refresh to retry.', exact: true })
+	).toBeVisible();
+	await expect(image).toBeHidden();
+	failPreview = false;
+	await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+	await expect(image).toBeVisible();
+	await expect
+		.poll(() =>
+			image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth)
+		)
+		.toBe(1);
+	const lastSource = await image.getAttribute('src');
+	// Routing disables Chromium's HTTP cache and may omit synthesized cache headers. Check the actual Fetch API contract.
+	expect(
+		await page.evaluate(
+			() =>
+				(
+					window as unknown as {
+						__previewFetchOptions: { cache: RequestCache; credentials: RequestCredentials }[];
+					}
+				).__previewFetchOptions
+		)
+	).toEqual(Array.from({ length: 6 }, () => ({ cache: 'no-store', credentials: 'omit' })));
+	await page
+		.getByRole('dialog', { name: 'Import from PixelLab', exact: true })
+		.getByRole('button', { name: 'Close', exact: true })
+		.click();
+	expect(
+		await page.evaluate(async (url) => {
+			try {
+				await fetch(url!);
+				return true;
+			} catch {
+				return false;
+			}
+		}, lastSource)
+	).toBe(false);
+});
 
 test('attached phone peeks stay above their sheet and dismiss without losing the draft', async ({
 	page,

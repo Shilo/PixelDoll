@@ -11,6 +11,7 @@ node_modules
 dist
 dist-e2e-*
 .svelte-check
+# Older runtime tests left source copies in existing checkouts when interrupted.
 .runtime-sync-*/
 dist-ssr
 *.local
