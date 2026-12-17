@@ -87,6 +87,7 @@ export async function renderMounted(
 				'Nothing can be drawn on the mount for these directions.',
 			'not_ready'
 		);
+	const mountPut = [...new Set(drawn.flatMap(({ mountStowHidden }) => mountStowHidden))];
 	// Every facing shares its standing ground, so the riders line up.
 	const x = Math.max(...drawn.map(({ ground }) => ground.x)),
 		y = Math.max(...drawn.map(({ ground }) => ground.y));
@@ -128,7 +129,7 @@ export async function renderMounted(
 					: { direction: facing, hidden: rider ?? 'Nothing to draw.' }
 			),
 			shownInPlay: experience.testMount,
-			...(stowed && { stowed: true }),
+			...(stowed && { stowed: true, ...(mountPut.length && { mountStowHidden: mountPut }) }),
 			legs: experience.mountLegs,
 			outfit: outfit as Json,
 			evidence: pages.map(({ meta }) => meta)

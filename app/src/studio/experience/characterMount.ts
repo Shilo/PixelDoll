@@ -5,7 +5,7 @@
 import { makeImg, type Img } from '../../lib/image/png.ts';
 import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
-import type { Preset, Project, RigAnimation } from '../../lib/store/manifest.ts';
+import type { Item, Preset, Project, RigAnimation } from '../../lib/store/manifest.ts';
 import { stableStringify } from '../../lib/image/hash.ts';
 import { characterBodySize } from './bounds.ts';
 import { liveClips, namesAction, type LiveRoleChoices } from './liveRoles.ts';
@@ -249,7 +249,8 @@ function buildView(
 	const height = Math.min(back.height, Math.round((side?.height ?? Infinity) * AXIAL_BACK));
 	const saddle = saddleItem(mount.project, mount.items);
 	const bare = saddle ? { ...mount.items, [saddle.slot]: null } : null;
-	const frames: MountFrame[] = [];
+	const frames: MountFrame[] = [],
+		stowHidden = new Set<Item>();
 	const lift = air
 		? flightLift(characterBodySize(mount.project)?.h ?? mount.project.manifest.rig.cell.h)
 		: 0;
@@ -260,6 +261,7 @@ function buildView(
 		const drawn = stowed
 			? renderPresentation(assets, mount.items, p, cell, undefined, undefined, true)
 			: held;
+		for (const item of drawn.stowHidden ?? []) stowHidden.add(item);
 		const image = drawn.image ?? makeImg(drawn.frame.w, drawn.frame.h);
 		const without = bare && renderPresentation(assets, bare, p, cell).image;
 		const body = renderPresentation(assets, bodyOnly, p, cell).image;
@@ -288,6 +290,7 @@ function buildView(
 		frames,
 		clip: p.clip,
 		...(p.kind === 'still' && { cell: p.cell }),
+		...(stowHidden.size && { stowHidden: [...stowHidden] }),
 		lift
 	};
 	return { ok: true, view };

@@ -6,7 +6,7 @@ import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import { pairHoldsItem } from '../../src/studio/experience/castMount.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
-import { setMountResolver } from '../../src/studio/experience/mountSource.ts';
+import { setMountResolver, type MountResolution } from '../../src/studio/experience/mountSource.ts';
 import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
 import { travelSpeed } from '../../src/studio/experience/movement.ts';
 import {
@@ -25,8 +25,9 @@ import { folderExportFixture } from './export-folder-fixture.ts';
 
 const s = vi.hoisted(() => {
 	Object.assign(globalThis, { $state: <T>(value: T) => value });
-	return { project: null as unknown };
+	return { project: null as unknown, loadedMount: vi.fn(async (_rider: unknown) => {}) };
 });
+vi.mock('../../src/studio/mountLink.svelte.ts', () => ({ loadedMount: s.loadedMount }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	activeStoredProject: () => undefined,
 	ui: { dir: 'south' }
@@ -190,6 +191,53 @@ test('Stow is offered for what the mount holds too, only while the character is 
 	}
 });
 
+test('a mounted script loads the linked mount first, names what Stow hides on it, and says why one is not shown', async () => {
+	const mount = await folderExportFixture();
+	// Its hat is held and has no stowed look.
+	mount.manifest.slots.find(({ id }) => id === 'head')!.class = 'held';
+	const rider = structuredClone(project);
+	rider.manifest.rig.mount = { character: 'rig-mount' };
+	let resolved: MountResolution = { kind: 'loading' };
+	setMountResolver(
+		() => resolved,
+		() => 0
+	);
+	s.project = rider;
+	const play = async (found: MountResolution) => {
+		resolved = { kind: 'loading' };
+		s.loadedMount.mockImplementationOnce(async () => void (resolved = found));
+		const { data } = await renderPlaySequence(
+			{
+				characterId: 'rig-1',
+				mode: 'topdown',
+				mounted: true,
+				stowed: true,
+				steps: [{ action: 'idle', durationMs: 200 }]
+			},
+			new AbortController().signal
+		);
+		return (data as { steps: unknown[] }).steps[0];
+	};
+	try {
+		expect(
+			await play({
+				kind: 'character',
+				mount: { id: 'rig-mount', name: 'Mount', project: mount, items: scene.items }
+			})
+		).toMatchObject({ stowHidden: [], mountStowHidden: ['hat'], problems: [] });
+		expect(await play({ kind: 'missing' })).toMatchObject({
+			mountStowHidden: [],
+			problems: ['The linked mount is no longer available']
+		});
+	} finally {
+		s.project = project;
+		setMountResolver(
+			() => ({ kind: 'saddle' }),
+			() => 0
+		);
+	}
+});
+
 test('a script Play cannot run is refused before drawing', () => {
 	const refuse =
 		(steps: PlayScriptStep[], side = false) =>
@@ -234,7 +282,8 @@ test('a wide stowed look never moves a mounted rider off the saddle, worn in the
 			cell: { w: 104, h: 96 },
 			pivot: { x: 60, y: 72 },
 			cells: { rest: { south: [look], north: [look], east: [look], west: [look] } }
-		}
+		},
+		provenance: []
 	};
 	const ride = (project: Project, stowed = false) =>
 		runScript(

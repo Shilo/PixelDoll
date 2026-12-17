@@ -348,8 +348,9 @@
 			case MOUNT_HEIGHT_REASON:
 				return t('worldStage.notice.mountHeight');
 			case MOUNT_MISSING_REASON:
-			case MOUNT_UNREADABLE_REASON:
 				return t('toolbar.mountGone');
+			case MOUNT_UNREADABLE_REASON:
+				return t('toolbar.mountUnread');
 			case MOUNT_NEEDED_REASON:
 				return t('toolbar.mountNeeded');
 			default:
@@ -1878,14 +1879,7 @@
 					live && p.clip
 						? [...new Set((result?.hiddenItems ?? []).map((item) => item.variantOf ?? item.id))]
 						: [];
-				const stowedAway = [...new Set((result?.stowHidden ?? []).map((item) => item.name))];
-				const nextStowNote = stowedAway.length
-					? t('worldStage.notice.hiddenWhileStowed', {
-							count: stowedAway.length,
-							names: formatList(stowedAway)
-						})
-					: '';
-				if (nextStowNote !== stowNote) stowNote = nextStowNote;
+
 				const hidden = nextLiveHidden(liveHidden, {
 					live,
 					moving: !!loco,
@@ -1925,6 +1919,21 @@
 				const mounted = mountedPresentation(mountDirection, p);
 				mountIssue =
 					mounted && !mounted.view ? displayMountIssue(mounted.failure, mounted.direction) : '';
+				// One Stow choice covers the pair, so one notice names what it hides on either.
+				const stowedAway = [
+					...new Set(
+						[...(result?.stowHidden ?? []), ...(mounted?.view?.stowHidden ?? [])].map(
+							(item) => item.name
+						)
+					)
+				];
+				const nextStowNote = stowedAway.length
+					? t('worldStage.notice.hiddenWhileStowed', {
+							count: stowedAway.length,
+							names: formatList(stowedAway)
+						})
+					: '';
+				if (nextStowNote !== stowNote) stowNote = nextStowNote;
 				if (mounted?.view && (live || !ui.sheet) && !document.hidden)
 					mountElapsed += step ? step.mountDelta : ui.playing ? dt : 0;
 				delete host.dataset.mountLegs;

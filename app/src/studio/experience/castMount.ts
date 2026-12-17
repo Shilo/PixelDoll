@@ -71,7 +71,14 @@ export function mountedRider(
 		stowed = false
 	}: { bodyFitting?: BodyFitting; facing?: DirectionName; stowed?: boolean } = {}
 ):
-	| { image: Img; ground: { x: number; y: number }; clip: string; direction: DirectionName }
+	| {
+			image: Img;
+			ground: { x: number; y: number };
+			clip: string;
+			direction: DirectionName;
+			/** Items of the mount, not the rider, that `stowed` hides. */
+			mountStowHidden: string[];
+	  }
 	| string
 	| null {
 	const assets = buildPresentation(project, { bodyFitting });
@@ -95,7 +102,8 @@ export function mountedRider(
 	return {
 		...rideImage(project, place, result, result.image, p.clip, p.direction, 0),
 		clip: p.clip,
-		direction: p.direction
+		direction: p.direction,
+		mountStowHidden: (place.view.stowHidden ?? []).map(({ id }) => id)
 	};
 }
 

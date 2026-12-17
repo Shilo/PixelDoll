@@ -53,6 +53,10 @@ export interface PlayShot {
 	hidden: string[];
 	/** Held items Stow hides here: no stowed look, or one that cannot show in this frame. */
 	stowHidden: string[];
+	/** The same on the linked mount, by its own item IDs. */
+	mountStowHidden: string[];
+	/** Why a mounted script shows no mount here. */
+	mountIssue?: string;
 	attack?: string;
 }
 
@@ -186,6 +190,8 @@ export function runScript(
 				fallback: swing ? play.attackFallback : '',
 				hidden: [...new Set(result.hiddenItems.map((item) => item.variantOf ?? item.id))],
 				stowHidden: [...new Set((result.stowHidden ?? []).map((item) => item.id))],
+				mountStowHidden: (place?.view?.stowHidden ?? []).map((item) => item.id),
+				...(place && !place.view && { mountIssue: place.failure.reason }),
 				...(frame.attack &&
 					!('sequence' in frame.attack) && {
 						attack:
@@ -273,6 +279,8 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		layering: currentLiveLayering(c.id),
 		facing: c.open ? ui.dir : undefined
 	};
+	// A linked mount loads on demand; the script below reads it synchronously.
+	if (mounted) await (await import('../mountLink.svelte.ts')).loadedMount(project);
 	checkAbort(signal);
 	const shots = runScript(project, scene, steps, frameMs, undefined, stowed);
 	const images = stage(shots);
@@ -290,7 +298,9 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 			}),
 			hiddenItems: unique(own.flatMap((shot) => shot.hidden)),
 			...(stowed && { stowHidden: unique(own.flatMap((shot) => shot.stowHidden)) }),
-			problems: unique(own.flatMap((shot) => (shot.attack ? [shot.attack] : [])))
+			...(stowed &&
+				mounted && { mountStowHidden: unique(own.flatMap((shot) => shot.mountStowHidden)) }),
+			problems: unique(own.flatMap((shot) => [shot.attack, shot.mountIssue].filter((s) => !!s)))
 		} as Json;
 	});
 	const facts = {
@@ -302,7 +312,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		durationMs: total,
 		outfit: c.outfit as Json,
 		steps: summary,
-		note: `Frames show the character in place on one ground line; a jump lifts it. hiddenItems are worn items with no art for what was shown.${stowed ? ' stowHidden are held items with no stowed look to show there.' : ''}`
+		note: `Frames show the character in place on one ground line; a jump lifts it. hiddenItems are worn items with no art for what was shown.${stowed ? ` stowHidden are held items with no stowed look to show there${mounted ? '; mountStowHidden are the same for the linked mount, by its own item IDs' : ''}.` : ''}`
 	};
 	if (to) {
 		checkAbort(signal);

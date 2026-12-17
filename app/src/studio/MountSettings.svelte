@@ -136,7 +136,9 @@
 			<p class="bu-muted small">{t('toolbar.flyingUnavailable', { name: linked.mount.name })}</p>
 		{:else if linked?.kind === 'missing' || linked?.kind === 'unreadable'}
 			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
-				<TriangleAlert size={14} aria-hidden="true" />{t('toolbar.mountGone')}
+				<TriangleAlert size={14} aria-hidden="true" />{linked.kind === 'missing'
+					? t('toolbar.mountGone')
+					: t('toolbar.mountUnread')}
 			</p>
 		{:else if linked?.kind === 'saddle' && !saddle}
 			<p class="bu-muted small">{t('toolbar.mountNeeded')}</p>

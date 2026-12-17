@@ -1332,7 +1332,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { saveCopy, savedCopyId } = await import('../create.ts');
 		const reused = !!(await get('projects', savedCopyId(demo.project.manifest)));
 		checkAbort(signal);
-		const id = await saveCopy(demo.project, 'Adventurer copy', 'walk');
+		const id = await saveCopy(demo.project, 'Adventurer copy', 'walk', DEMO);
 		const refreshed = await refreshProjects();
 		return {
 			data: {
