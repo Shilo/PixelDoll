@@ -5022,6 +5022,7 @@
 		"rebuildHint": "Bu cihazdaki karakterleri yükleyin. Bazı önceki sürümler kullanılamayabilir.",
 		"title": "Bulut Eşitleme",
 		"intro": "Karakterlerinizi yedekleyin ve tüm cihazlarınızda eşitleyin. Yedekler kendi bulut hesabınızda saklanır.",
+		"formsCleared": "Oturum açmak bu sekmeyi yeniden yükler ve tamamlanmamış oluşturma formlarını temizler. Önce tamamlayın veya metninizi kopyalayın.",
 		"keyNotRemembered": "Oturum açmak bu sekmeyi yeniden yükler ve PixelLab anahtarınız hatırlanmıyor, bu yüzden PixelLab’i yeniden bağlamanız gerekir. Bağlı kalmak için önce bu cihazda hatırlayın.",
 		"rememberKey": "PixelLab anahtarını hatırla",
 		"keyRemembered": "PixelLab anahtarı bu cihazda hatırlandı.",

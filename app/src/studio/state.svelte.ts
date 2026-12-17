@@ -188,6 +188,7 @@ import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 import { appearanceReviewHold } from './appearanceSource.ts';
 import { attemptBatchScope, stateAttempts } from './stateRecovery.ts';
 import { notSentByChoice } from './problemSummary.ts';
+import { requestWaitingForRiskAnswer } from './storageRisk.svelte.ts';
 import {
 	activityStateMessage,
 	isGenerationCancellation,
@@ -2718,6 +2719,8 @@ export async function duringCharacterEdit<T>(write: () => Promise<T>): Promise<T
 }
 queue.canYieldToConnected = () =>
 	!afterConnect &&
+	// The approved action runs here once the storage warning is answered, which a tab without the jobs cannot do.
+	!requestWaitingForRiskAnswer() &&
 	!editingCharacter &&
 	!itemStarting &&
 	!paidStates &&

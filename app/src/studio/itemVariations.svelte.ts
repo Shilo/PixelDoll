@@ -674,6 +674,8 @@ async function paid(
 ) {
 	const approved = app.key && !app.keyRejected ? getKeyRevision() : undefined;
 	let pending: Promise<void> | undefined;
+	// Run at once, its failure is the caller's to show; run later, after Connect, nobody else would.
+	let later = false;
 	withKey(
 		() => {
 			const revision = approved ?? getKeyRevision();
@@ -681,12 +683,17 @@ async function paid(
 				assertPurchaseAccount(revision);
 				return run(revision);
 			});
-			void pending.catch((cause) => toast(errorMessage(cause), { tone: 'danger' }));
+			void pending.catch((cause) => {
+				if (later) toast(errorMessage(cause), { tone: 'danger', error: cause });
+			});
 		},
 		tier,
 		{ ...generationPurchase(name, gens), includesReference, scope }
 	);
-	if (!pending) return false;
+	if (!pending) {
+		later = true;
+		return false;
+	}
 	await pending;
 	return true;
 }

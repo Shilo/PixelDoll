@@ -19,7 +19,7 @@
 		openSettings,
 		settingsNavigation
 	} from './settingsNavigation.svelte.ts';
-	import { alertOnTop, sheetBrowserBack } from './sheetExit.ts';
+	import { alertOnTop, alertOpen, sheetBrowserBack } from './sheetExit.ts';
 	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 	import Experience from './experience/Experience.svelte';
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
@@ -316,9 +316,13 @@
 	// History entries can outlive a reload, including entries created before the editor was renamed.
 	const imageEditorHistoryKey = 'frameEditor';
 	let restoreRequest = 0;
-	// The storage warning counts too: it can stand over a creation screen, which Back must not leave while a request waits.
+	// The storage warning counts too, as does any alert over a creation screen: Back answers it and must not leave the screen.
 	const sheetOpen = () =>
-		!!ui.sheet || ui.settingsOverlay || ui.releaseOverlay || requestWaitingForRiskAnswer();
+		!!ui.sheet ||
+		ui.settingsOverlay ||
+		ui.releaseOverlay ||
+		requestWaitingForRiskAnswer() ||
+		(experience.screen === 'creation' && alertOpen());
 	const historyView = () => ({
 		historySession,
 		viewEntry,

@@ -4892,6 +4892,7 @@
 		"rebuildHint": "Unggah karakter di perangkat ini. Beberapa versi sebelumnya mungkin tidak tersedia.",
 		"title": "Sinkronisasi Cloud",
 		"intro": "Cadangkan karakter dan sinkronkan di semua perangkat Anda. Cadangan tersimpan di akun cloud Anda sendiri.",
+		"formsCleared": "Masuk akan memuat ulang tab ini dan menghapus formulir pembuatan yang belum selesai. Selesaikan dulu, atau salin teks Anda.",
 		"keyNotRemembered": "Masuk akan memuat ulang tab ini, dan kunci PixelLab Anda tidak diingat, jadi Anda harus menghubungkan PixelLab lagi. Ingat kunci di perangkat ini terlebih dahulu agar tetap terhubung.",
 		"rememberKey": "Ingat kunci PixelLab",
 		"keyRemembered": "Kunci PixelLab diingat di perangkat ini.",

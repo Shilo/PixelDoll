@@ -5022,6 +5022,7 @@
 		"rebuildHint": "Sube los personajes de este dispositivo. Es posible que algunas versiones anteriores no estén disponibles.",
 		"title": "Sincronización en la nube",
 		"intro": "Haz una copia de seguridad de tus personajes y sincronízalos entre tus dispositivos. La copia se guarda en tu propia cuenta en la nube.",
+		"formsCleared": "Al iniciar sesión se recarga esta pestaña y se borran los formularios de creación sin terminar. Termínalos antes o copia tu texto.",
 		"keyNotRemembered": "Iniciar sesión recarga esta pestaña y tu clave de PixelLab no está recordada, así que tendrías que volver a conectar PixelLab. Recuérdala antes en este dispositivo para seguir conectado.",
 		"rememberKey": "Recordar clave de PixelLab",
 		"keyRemembered": "Clave de PixelLab recordada en este dispositivo.",

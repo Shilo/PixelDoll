@@ -24,6 +24,7 @@
 	import { openingCreationSettings } from '../creationSettings.ts';
 	import type { EnhanceSpec } from '../promptEnhance.ts';
 	import PromptField from '../PromptField.svelte';
+	import { notSentByChoice } from '../problemSummary.ts';
 	import ReferenceField from '../ReferenceField.svelte';
 	import { shownCategories, slotLabelMessage } from '../slots.ts';
 	import { busySlots, doc, leaveCreation, store, toast } from '../state.svelte.ts';
@@ -231,7 +232,8 @@
 				}
 			);
 		} catch (error) {
-			toast(errorMessage(error), { tone: 'danger', error });
+			// Canceled at the storage warning: the form is still here as it was, as on every creation screen.
+			if (!notSentByChoice(error)) toast(errorMessage(error), { tone: 'danger', error });
 		} finally {
 			form.creating = false;
 		}

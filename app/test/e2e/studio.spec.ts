@@ -10216,6 +10216,13 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await reset.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(loop).toBeChecked();
 	await expect(end).toContainText('walk_east_1.png');
+	// Browser Back answers the question with its safe choice too, and stays on New move.
+	await loop.click();
+	await expect(reset).toBeVisible();
+	await page.goBack();
+	await expect(reset).toHaveCount(0);
+	await expect(loop).toBeChecked();
+	await expect(end).toContainText('walk_east_1.png');
 	await loop.click();
 	await reset.getByRole('button', { name: 'Change loop', exact: true }).click();
 	await expect(loop).not.toBeChecked();

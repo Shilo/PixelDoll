@@ -5022,6 +5022,7 @@
 		"rebuildHint": "Upload the characters on this device. Some earlier versions may be unavailable.",
 		"title": "Cloud Sync",
 		"intro": "Back up your characters and keep them in sync across your devices. Your backup lives in your own cloud account.",
+		"formsCleared": "Signing in reloads this tab and clears any unfinished creation form. Finish it first, or copy your text.",
 		"keyNotRemembered": "Signing in reloads this tab, and your PixelLab key isn’t remembered, so you’d have to connect PixelLab again. Remember it on this device first to stay connected.",
 		"rememberKey": "Remember PixelLab key",
 		"keyRemembered": "PixelLab key remembered on this device.",

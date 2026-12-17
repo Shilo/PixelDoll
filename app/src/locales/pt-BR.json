@@ -5030,6 +5030,7 @@
 		"rebuildHint": "Envie os personagens deste dispositivo. Algumas versões anteriores podem estar indisponíveis.",
 		"title": "Sincronização na nuvem",
 		"intro": "Faça backup dos seus personagens e sincronize-os entre seus dispositivos. A cópia fica na sua própria conta na nuvem.",
+		"formsCleared": "Entrar recarrega esta aba e apaga formulários de criação não concluídos. Conclua-os antes ou copie seu texto.",
 		"keyNotRemembered": "Entrar recarrega esta aba, e sua chave do PixelLab não está salva, então você teria que conectar o PixelLab de novo. Salve-a neste dispositivo antes para continuar conectado.",
 		"rememberKey": "Salvar chave do PixelLab",
 		"keyRemembered": "Chave do PixelLab salva neste dispositivo.",

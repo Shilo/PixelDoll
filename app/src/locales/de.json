@@ -5022,6 +5022,7 @@
 		"rebuildHint": "Lade die Charaktere auf diesem Gerät hoch. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
 		"title": "Cloud-Synchronisierung",
 		"intro": "Sichere deine Figuren und halte sie auf allen Geräten synchron. Die Sicherung liegt in deinem eigenen Cloud-Konto.",
+		"formsCleared": "Beim Anmelden wird dieser Tab neu geladen und nicht abgeschlossene Erstellungsformulare werden geleert. Schließe sie vorher ab oder kopiere deinen Text.",
 		"keyNotRemembered": "Die Anmeldung lädt diesen Tab neu. Dein PixelLab-Schlüssel ist nicht gemerkt, also müsstest du PixelLab danach erneut verbinden. Merke ihn vorher auf diesem Gerät, um verbunden zu bleiben.",
 		"rememberKey": "PixelLab-Schlüssel merken",
 		"keyRemembered": "PixelLab-Schlüssel auf diesem Gerät gemerkt.",

@@ -8,10 +8,14 @@
 	import { displayError } from '../lib/i18n.ts';
 	import { isDesktop } from '../lib/renderer.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import { experience } from './experience/state.svelte.ts';
+	import { hasKeptForms } from './formDrafts.ts';
 	import { KeyRound, TriangleAlert } from './icons.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 
 	let { disabled = false }: { disabled?: boolean } = $props();
+	// Creation forms live only in this page too. One under Settings is mounted and keeps its input when it closes.
+	const formsCleared = $derived(!isDesktop() && (!!experience.creation || hasKeptForms()));
 	let problem = $state('');
 	let done = $state('');
 	let anchor = $state<HTMLElement>();
@@ -47,6 +51,7 @@
 	}
 </script>
 
+{#if formsCleared}<p class="bu-muted settings-description">{t('cloudSync.formsCleared')}</p>{/if}
 {#if offered}
 	<p class="bu-muted settings-description">{t('cloudSync.keyNotRemembered')}</p>
 	<SettingsItemButton {disabled} onclick={remember}>

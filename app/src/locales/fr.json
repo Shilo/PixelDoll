@@ -5022,6 +5022,7 @@
 		"rebuildHint": "Envoyez les personnages de cet appareil. Certaines versions antérieures peuvent être indisponibles.",
 		"title": "Synchronisation cloud",
 		"intro": "Sauvegardez vos personnages et synchronisez-les sur tous vos appareils. La copie reste dans votre propre compte cloud.",
+		"formsCleared": "La connexion recharge cet onglet et efface les formulaires de création inachevés. Terminez-les d’abord ou copiez votre texte.",
 		"keyNotRemembered": "La connexion recharge cet onglet et votre clé PixelLab n’est pas mémorisée : vous devriez reconnecter PixelLab. Mémorisez-la d’abord sur cet appareil pour rester connecté.",
 		"rememberKey": "Mémoriser la clé PixelLab",
 		"keyRemembered": "Clé PixelLab mémorisée sur cet appareil.",

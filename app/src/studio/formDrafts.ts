@@ -95,6 +95,11 @@ export const formDrafts: {
 	};
 } = { newLooks: new Map() };
 
+/** Whether a creator kept input that a reload would clear. */
+export const hasKeptForms = () =>
+	!!(formDrafts.character || formDrafts.item || formDrafts.state || formDrafts.move) ||
+	[...formDrafts.newLooks.values()].some((form) => !!(form.prompt || form.name || form.reference));
+
 /** Each creator keeps one draft, so a form opened fresh is kept only once it differs from how it opened: visiting a
  *  creator without changing anything must not replace the draft kept from another visit. */
 export function keepOnceChanged(restored: boolean) {

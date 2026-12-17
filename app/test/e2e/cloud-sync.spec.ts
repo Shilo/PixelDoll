@@ -1153,6 +1153,22 @@ test('the storage warning over New item answers browser Back and keeps the input
 		await item.getByRole('button', { name: /^Make item/ }).click();
 		const risk = page.getByRole('alertdialog', { name: 'Claude’s browser may erase this' });
 		await expect(risk).toBeVisible();
+		// Another tab cannot take the jobs meanwhile: Continue starts the item from this one.
+		const canYield = () =>
+			page.evaluate(async () => {
+				const path = '/src/lib/pixellab/queue.ts';
+				return (await import(path)).queue.canYieldToConnected();
+			});
+		expect(await canYield()).toBe(false);
+		// Signing in reloads the tab, so Cloud Sync says the open form will not survive it.
+		await risk.getByRole('button', { name: 'Set up Cloud Sync', exact: true }).click();
+		const cloud = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(cloud.getByText(/clears any unfinished creation form/)).toBeVisible();
+		await cloud.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(prompt).toHaveValue('iron helmet');
+		expect(await canYield()).toBe(true);
+		await item.getByRole('button', { name: /^Make item/ }).click();
+		await expect(risk).toBeVisible();
 		// Back takes the warning's safe choice; the screen under it stays, and only the next Back leaves it.
 		await page.goBack();
 		await expect(risk).toHaveCount(0);
