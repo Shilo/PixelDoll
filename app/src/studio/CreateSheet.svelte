@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
 	import { GENERATION_RECOMMENDATION, tierDecision } from '../lib/pixellab/plans.ts';
@@ -46,6 +47,8 @@
 		generationPurchase,
 		createPresentation,
 		startCreate,
+		studioRetrySpec,
+		createRetrySpec,
 		discardCreate,
 		openProject,
 		withKey,
@@ -56,9 +59,9 @@
 	import { displayMove } from './displayMove.ts';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { PreflightWarning, errorText, message } from '../lib/message.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
-	const policyDecline = /\b5000\b|policy/i;
+	import { POLICY_TEXT } from '../lib/pixellab/client.ts';
 	const opening = createPresentation.id
 		? newCharacterDraft()
 		: characterDraftWithDefaults(openingCreationSettings('characters'));
@@ -224,7 +227,7 @@
 			spec = $state.snapshot(option.spec);
 		const go = () => {
 			if (creates.some((attempt) => attempt.id === id && attempt.error && !attempt.running))
-				void startCreate(spec, true, id);
+				void startCreate(option.paid ? studioRetrySpec(spec) : spec, true, id);
 		};
 		if (option.paid)
 			withKey(go, createMinimumTier(spec), generationPurchase(spec.name, option.gens));
@@ -374,10 +377,9 @@
 			{#if !creating.error}<ol class="steps-list">
 					{#each CREATE_STEPS as s, i (s.id)}
 						<li class:done={i < stepIx} class:now={i === stepIx}>
-							{#if i < stepIx}<Check size={16} />{:else if i === stepIx && !creating.error}<span
-									class="bu-ring ring spin"
-									aria-hidden="true"
-								></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}
+							{#if i < stepIx}<Check size={16} />{:else if i === stepIx && !creating.error}<Ring
+									size={18}
+								/>{:else}<span class="dot" aria-hidden="true"></span>{/if}
 							{displayMessage(
 								s.label
 							)}{#if i === stepIx && creating.progress && creating.progress.total > 1}<span
@@ -404,7 +406,7 @@
 			{/if}
 			{#if creating.error}
 				<ProblemNotice
-					error={policyDecline.test(errorText(creating.error))
+					error={POLICY_TEXT.test(errorText(creating.error))
 						? message('create.sheet.declined')
 						: creating.error}
 					report={{ area: 'New character', error: creating.error }}
@@ -491,12 +493,7 @@
 							onclick={() => {
 								if (!creating) return;
 								const id = creating.id;
-								const spec = {
-									...$state.snapshot(creating.spec),
-									approvedRecovery: undefined,
-									projectId: undefined,
-									seed: freshSeed()
-								};
+								const spec = createRetrySpec($state.snapshot(creating.spec));
 								withKey(
 									() => {
 										if (

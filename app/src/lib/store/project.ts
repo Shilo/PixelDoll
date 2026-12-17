@@ -1,5 +1,6 @@
 // IndexedDB project records: projects/rig-<unique id> = { id, savedAt, manifest, skeletons, rigQa }.
 // Cell PNGs live in `blobs` keyed by the RGBA sha256 hex (without "sha256:"). M3 adds accepted items to the same record.
+import { validStow } from '../compose/stow.ts';
 import { decodePng, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { copyMissingArtwork } from './workspace-mode.ts';
@@ -10,6 +11,7 @@ import { pinnedArtwork, type DirectionName } from '../rig/rig.ts';
 import * as db from './db.ts';
 import type { Item, Manifest, Preset, Project, Sha256, Slot } from './manifest.ts';
 import { supportedFormat } from './manifest.ts';
+import { itemArtLayers } from './artwork.ts';
 import { putItem } from '../items/items.ts';
 import {
 	savedCharacterExportId,
@@ -19,6 +21,14 @@ import {
 } from './identity.ts';
 import { stableStringify } from '../image/hash.ts';
 import { retainItemMoves } from '../rig/moves.ts';
+import { RECENTLY_DELETED_PREFIX } from './recently-deleted.ts';
+
+export const keptMoveReceiptKey = (activityId: string) => `studio-kept-move:${activityId}`;
+export interface KeptMoveReceipt {
+	characterId: string;
+	moveId: string;
+	reviewId: string;
+}
 
 export interface StoredProject {
 	id: string;
@@ -196,12 +206,28 @@ export async function loadProjectRecord(
 	for (const v of Object.values(rec.manifest.rig.rest ?? {})) await add(v?.image, 'rest view');
 	for (const hash of pinnedArtwork(rec.manifest.rig)) await add(hash, 'move source');
 	for (const it of rec.manifest.items) {
+		// A damaged stowed look is optional art: it is left out (hidden while stowed) instead of failing the character.
+		if (it.stow !== undefined && !validStow(it.stow)) {
+			console.warn(`Left out a damaged stowed look of ${it.id}`);
+			delete it.stow;
+		}
+		// So is one whose images cannot be read.
+		if (it.stow)
+			try {
+				for (const dirs of Object.values(it.stow.layer.cells ?? {}))
+					for (const cells of Object.values(dirs ?? {}))
+						for (const h of Array.isArray(cells) ? cells : []) await add(h, `${it.id} stowed look`);
+			} catch (error) {
+				if (signal?.aborted) throw error;
+				console.warn(`Left out a stowed look of ${it.id} whose images could not be read`, error);
+				delete it.stow;
+			}
 		for (const h of Object.values(it.dressed ?? {})) await add(h, `${it.id} dressed view`);
 		if (allowMissingImages && !Array.isArray(it.layers)) {
 			damagedTrack = true;
 			continue;
 		}
-		for (const l of it.layers)
+		for (const l of itemArtLayers(it))
 			for (const dirs of Object.values(l.cells ?? {}))
 				for (const cells of Object.values(dirs ?? {})) {
 					if (allowMissingImages && cells != null && !Array.isArray(cells)) {
@@ -290,17 +316,24 @@ export type DressedRecord = StoredProject & {
 
 /** Remove items with their materials (links to them dropped), outfit entries and color choices. The base is never removed. */
 export function removeItems(rec: DressedRecord, itemIds: ReadonlySet<string>) {
-	const m = rec.manifest;
+	removeManifestItems(rec.manifest, itemIds, rec.dress?.current);
+	rec.savedAt = new Date().toISOString();
+}
+
+export function removeManifestItems(
+	m: Manifest,
+	itemIds: ReadonlySet<string>,
+	current?: Pick<Preset, 'items' | 'variants'>
+) {
 	const materials = new Set(m.materials.filter((x) => itemIds.has(x.owner)).map((x) => x.id));
 	m.items = m.items.filter((i) => i.id === m.rig.baseItem || !itemIds.has(i.id));
 	m.materials = m.materials.filter((x) => !materials.has(x.id));
 	for (const mat of m.materials) if (mat.linkTo && materials.has(mat.linkTo)) delete mat.linkTo;
-	for (const preset of [...m.presets, ...(rec.dress?.current ? [rec.dress.current] : [])]) {
+	for (const preset of [...m.presets, ...(current ? [current] : [])]) {
 		for (const slot of Object.keys(preset.items))
 			if (itemIds.has(preset.items[slot]!)) preset.items[slot] = null;
 		for (const material of materials) delete preset.variants[material];
 	}
-	rec.savedAt = new Date().toISOString();
 }
 
 /** Point outfits and the current look at a replacement item, so removing the old one keeps them dressed. */
@@ -336,7 +369,7 @@ const kept = <T>(out: KeptDeletion<T> | undefined) =>
 export function restoreRemoved(
 	rec: DressedRecord,
 	before: DressedRecord,
-	scope: { itemIds: readonly string[]; slot?: string }
+	scope: { itemIds: readonly string[]; slot?: string; preserveCurrent?: boolean }
 ): {
 	items: number;
 	outfits: number;
@@ -375,7 +408,7 @@ export function restoreRemoved(
 		// Its own visibility comes back as it was: a category that had items and was hidden stays hidden.
 		m.slots.splice(at, 0, structuredClone(from));
 	}
-	for (const slot of m.slots) {
+	for (const slot of scope.preserveCurrent ? [] : m.slots) {
 		const was = b.slots.find((s) => s.id === slot.id);
 		if (!was) continue;
 		for (const field of ['hides', 'clips'] as const) {
@@ -386,7 +419,7 @@ export function restoreRemoved(
 		}
 	}
 	// A category can also be hidden by an item, and the delete stripped those edges from the other items.
-	for (const item of m.items) {
+	for (const item of scope.preserveCurrent ? [] : m.items) {
 		const was = b.items.find((it) => it.id === item.id);
 		for (const field of ['hides', 'untucks'] as const) {
 			const back = (was?.[field] ?? []).filter(
@@ -426,7 +459,7 @@ export function restoreRemoved(
 		m.materials.push(structuredClone(mat));
 	}
 	const present = new Set(m.materials.map((x) => x.id));
-	for (const mat of m.materials) {
+	for (const mat of scope.preserveCurrent ? [] : m.materials) {
 		const was = b.materials.find((x) => x.id === mat.id);
 		if (was?.linkTo && !mat.linkTo && present.has(was.linkTo)) mat.linkTo = was.linkTo;
 	}
@@ -437,13 +470,15 @@ export function restoreRemoved(
 	let outfits = 0,
 		worn: { slot: string; item: string }[] = [];
 	const variants: Preset['variants'] = {};
-	const presets: [Outfit | undefined, Outfit | undefined][] = [
-		...m.presets.map((preset): [Outfit | undefined, Outfit] => [
-			b.presets.find((x) => x.id === preset.id),
-			preset
-		]),
-		[wasCurrent, nowCurrent]
-	];
+	const presets: [Outfit | undefined, Outfit | undefined][] = scope.preserveCurrent
+		? []
+		: [
+				...m.presets.map((preset): [Outfit | undefined, Outfit] => [
+					b.presets.find((x) => x.id === preset.id),
+					preset
+				]),
+				[wasCurrent, nowCurrent]
+			];
 	for (const [was, now] of presets) {
 		if (!now) continue;
 		let changed = false;
@@ -512,7 +547,8 @@ export async function deleteItems<T>(
 	itemIds: readonly string[],
 	finish: (rec: DressedRecord, related: db.RelatedRecord) => void,
 	keep?: (rec: DressedRecord) => KeptDeletion<T>,
-	relatedKeys: readonly string[] = []
+	relatedKeys: readonly string[] = [],
+	checkWrite?: db.CharacterRemovalGuard
 ): Promise<T | undefined> {
 	let keptOut: T | undefined;
 	await db.update<DressedRecord>(
@@ -532,13 +568,16 @@ export async function deleteItems<T>(
 		},
 		relatedKeys,
 		keep
-			? (previous) => {
+			? (previous, trash) => {
+					checkWrite?.(previous, trash);
 					if (!previous) return undefined;
 					const out = keep(previous);
 					keptOut = out.entry;
 					return kept(out);
 				}
-			: undefined
+			: undefined,
+		[],
+		checkWrite ? RECENTLY_DELETED_PREFIX : undefined
 	);
 	return keptOut;
 }

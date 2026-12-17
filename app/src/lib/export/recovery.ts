@@ -145,6 +145,12 @@ export async function recoverArtwork(
 				skipped = true;
 			}))
 				await record(item.name, layer.id, move, facing, cells);
+		for (const { move, facing, cells } of item?.stow?.layer
+			? tracks(item.stow.layer, () => {
+					skipped = true;
+				})
+			: [])
+			await record(item.name, 'Stowed', move, facing, cells);
 		for (const [facing, hash] of Object.entries(item?.dressed ?? {}))
 			if (hash) await record(item.name, 'Reference', 'Standing', facing, [hash]);
 	}

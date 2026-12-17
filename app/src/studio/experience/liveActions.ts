@@ -66,6 +66,9 @@ export class LiveActions {
 	releaseJump(source: string) {
 		this.#jumps.delete(source);
 	}
+	get jumping() {
+		return this.#jumps.size > 0;
+	}
 	get grounded() {
 		return !airborne(this.jump);
 	}

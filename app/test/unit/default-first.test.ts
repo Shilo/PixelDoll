@@ -70,7 +70,7 @@ async function create(spec: CreateSpec) {
 	);
 	vi.spyOn(db, 'get').mockResolvedValue(undefined);
 	vi.spyOn(db, 'getBlob').mockImplementation(async (sha) => pngs.get(sha as DirectionName));
-	vi.spyOn(db, 'askPersist').mockImplementation(() => {});
+	vi.spyOn(db, 'askPersist').mockResolvedValue(undefined);
 	let saved!: { rec: StoredProject; blobs: Map<string, Blob> };
 	vi.spyOn(db, 'putCharacter').mockImplementation(async (_id, rec, blobs) => {
 		saved = { rec: rec as StoredProject, blobs };

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 	import { onMount } from 'svelte';
 	import {
@@ -12,6 +13,7 @@
 	import { closeSettingsActivity, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import Sheet from './Sheet.svelte';
+	import { isDesktop } from '../lib/renderer.ts';
 	import PixelLabUsage from './PixelLabUsage.svelte';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { balancePlan, cancelPlan, queuedPlan } from './apiPlans.ts';
@@ -24,7 +26,7 @@
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { queueErrorMessage } from './generationStatus.ts';
 	import { usdText } from './displayCost.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { jobProblem } from './report.svelte.ts';
 	import { paidRetryLeads, recordProblemKind } from './problemSummary.ts';
@@ -436,6 +438,13 @@
 		{#if !ui.waitingForTab && !running.length && !queued.length && !flowsPending}<p class="muted">
 				{t('activity.nothing')}
 			</p>{/if}
+		{#if isDesktop()}
+			{#await import('../desktop/ui/SpendingActivity.svelte') then { default: SpendingActivity }}
+				<SpendingActivity />
+			{:catch error}
+				{console.warn('PixelDoll could not load the AI spending activity view.', error) ?? ''}
+			{/await}
+		{/if}
 		<PixelLabUsage>
 			{#snippet actions()}
 				{#if app.key}<span class="api-action"
@@ -511,8 +520,7 @@
 					{#each running as r (r.id)}
 						{@const waiting = !r.jobs.some((s) => !!s.id)}
 						<li>
-							<span class="bu-ring ring" class:spin={waiting} style:--p={pct(r)} aria-hidden="true"
-							></span><span class="act-main"
+							<Ring size={18} value={waiting ? undefined : pct(r)} /><span class="act-main"
 								><span class="api-action"><b>{nice(r)}</b></span>{@render modelNote(r)}<span
 									class="muted small"
 									>{[
@@ -554,7 +562,7 @@
 				<ul>
 					{#each queued as r (r.id)}
 						<li>
-							<span class="bu-ring ring"></span><span class="act-main"
+							<Ring size={18} value={0} /><span class="act-main"
 								><b>{nice(r)}</b>{@render modelNote(r)}<span class="muted small"
 									>{r.waitingForPlan
 										? planWait(r.waitingForPlan)

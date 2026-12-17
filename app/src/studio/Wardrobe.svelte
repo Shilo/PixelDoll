@@ -10,7 +10,8 @@
 </script>
 
 <script lang="ts">
-	import { formatNumber, formatPercent, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, formatPercent, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
 	// One continuous list of every equipment category with sticky headers, and a slot rail that follows and drives it.
@@ -19,7 +20,7 @@
 	import { boundCarriedFit, unresolvedFittingScopes } from '../lib/frames/body-fit-record.ts';
 	import { equipped, handSide, hiddenSlots, twoHanded } from '../lib/compose/compose.ts';
 	import { experience } from './experience/state.svelte.ts';
-	import { edgeFade, scrollToTop, stickyFade } from '@shilo/bronze-ui/svelte';
+	import { edgeFade, scrollToTop, stickyFade, Ring } from '@shilo/bronze-ui/svelte';
 	import { scrollToSection, sectionInView, stickyTopOf } from './sectionScroll.ts';
 	import {
 		HEALTH_LABEL,
@@ -136,6 +137,7 @@
 		EyeOff,
 		GripVertical,
 		Import,
+		ListChecks,
 		Pencil,
 		PersonStanding,
 		Plus,
@@ -165,9 +167,7 @@
 	const bodyFitting = $derived(
 		bodyEditorEnabled() ? activeStoredProject()?.bodyFitting : undefined
 	);
-	const canTryOn = $derived(experience.mode === 'preview');
-	const browsingLooks = $derived(ui.tryOnCharacter === doc.id);
-	const tryingOn = $derived(canTryOn && browsingLooks);
+	const tryingOn = $derived(ui.tryOnCharacter === doc.id);
 	const overviewLabel = $derived(t(tryingOn ? 'experience.tabShop' : 'wardrobe.equippedTitle'));
 	const tryOnPreview = $derived(tryingOn ? activeItemVariationComparison() : undefined);
 	const tryOnItem = $derived(
@@ -230,7 +230,7 @@
 	}
 
 	const formatList = (parts: string[]) =>
-		new Intl.ListFormat(getLocale(), { type: 'unit' }).format(parts);
+		intl('ListFormat', { type: 'unit' }, getLocale()).format(parts);
 	let list = $state<HTMLElement>();
 	let rail = $state<HTMLElement>();
 	let query = $state('');
@@ -359,11 +359,11 @@
 			(st.fitting || !!st.look) && {
 				kind: 'check',
 				label: formatList(
-					[st.fitting ? t('frameEditor.fitting.pending') : '', st.look].filter(Boolean)
+					[st.fitting ? t('imageEditor.fitting.pending') : '', st.look].filter(Boolean)
 				),
 				text: [
-					st.fitting ? t('wardrobe.statusNote', { status: t('frameEditor.fitting.pending') }) : '',
-					st.fitting ? t('frameEditor.fitting.detail') : '',
+					st.fitting ? t('wardrobe.statusNote', { status: t('imageEditor.fitting.pending') }) : '',
+					st.fitting ? t('imageEditor.fitting.detail') : '',
 					st.look ? t('wardrobe.statusNote', { status: st.look }) : ''
 				]
 					.filter(Boolean)
@@ -1086,7 +1086,7 @@
 		}
 	}
 	$effect(() => {
-		if (!browsingLooks || !list) return;
+		if (!tryingOn || !list) return;
 		// The Adjust frame shortcut can open Try on while the list is looking at a lower category.
 		const scroller = list;
 		queueMicrotask(async () => {
@@ -1254,7 +1254,7 @@
 				label,
 				use,
 				'hideWardrobe',
-				new Intl.ListFormat(getLocale()).format(slotUseMessages(use).map(displayMessage)),
+				intl('ListFormat', undefined, getLocale()).format(slotUseMessages(use).map(displayMessage)),
 				use.stopped ? t('studioSlots.busy.dismissStopped') : ''
 			)
 		);
@@ -1672,7 +1672,7 @@
 			onclick={() => {
 				close();
 				beginEdit(source);
-			}}><Pencil size={16} aria-hidden="true" />{t('bulkEdit.edit')}</button
+			}}><ListChecks size={16} aria-hidden="true" />{t('bulkEdit.select')}</button
 		>
 	{/if}
 {/snippet}
@@ -1773,10 +1773,11 @@
 						>{#if view.project && seen.has(artKey)}<Thumb
 								project={view.project}
 								item={it}
-							/>{/if}{#if job}<span
-								class="bu-ring ring generation-ring"
-								style:--p={job.status === 'drawing' ? job.percent : undefined}
-							></span>{/if}</span
+							/>{/if}{#if job}<Ring
+								size={24}
+								value={job.status === 'drawing' ? job.percent : 0}
+								class="generation-ring"
+							/>{/if}</span
 					>{@render tileCaption(
 						it.name,
 						true,
@@ -1868,8 +1869,7 @@
 							{:else if x.phase === 'failed'}<CircleAlert size={24} />
 							{:else if x.phase !== 'running'}<GroupIcon group={s.key} surface="thumbnail" />{/if}
 						</span>
-						{#if x.phase === 'running'}<span class="bu-ring ring generation-ring" style:--p={p.pct}
-							></span>{/if}
+						{#if x.phase === 'running'}<Ring size={24} value={p.pct} class="generation-ring" />{/if}
 					</span>
 					{#if x.phase === 'running'}<span
 							class="generation-percent bu-muted small num"
@@ -2093,48 +2093,41 @@
 								if (!overviewMenuOpen) overviewMenu?.showPopover({ source });
 							}}
 						>
-							{#if canTryOn}
-								<div class="overview-tabs" role="tablist" aria-label={t('experience.tabWardrobe')}>
-									<button
-										id={equippedTitle}
-										type="button"
-										class="bu-action overview-tab"
-										data-variant="tab"
-										role="tab"
-										aria-selected={!tryingOn}
-										aria-controls={overviewPanel}
-										tabindex={tryingOn ? -1 : 0}
-										onclick={() => (ui.tryOnCharacter = '')}
-										><span class="bu-tab-label bu-section-title"
-											><PersonStanding size={SLOT_ICON_SIZES.header} aria-hidden="true" />{t(
-												'wardrobe.equippedTitle'
-											)}</span
-										></button
-									>
-									<button
-										id={tryOnTitle}
-										type="button"
-										class="bu-action overview-tab"
-										data-variant="tab"
-										role="tab"
-										aria-selected={tryingOn}
-										aria-controls={overviewPanel}
-										tabindex={tryingOn ? 0 : -1}
-										data-trail="wardrobe.tryOn"
-										onclick={() => (ui.tryOnCharacter = doc.id)}
-										><span class="bu-tab-label bu-section-title"
-											><Briefcase size={SLOT_ICON_SIZES.header} aria-hidden="true" />{t(
-												'experience.tabShop'
-											)}</span
-										></button
-									>
-								</div>
-							{:else}
-								<PersonStanding aria-hidden="true" />
-								<h3 class="bu-section-title" id={equippedTitle} tabindex="-1">
-									{t('wardrobe.equippedTitle')}
-								</h3>
-							{/if}
+							<div class="overview-tabs" role="tablist" aria-label={t('experience.tabWardrobe')}>
+								<button
+									id={equippedTitle}
+									type="button"
+									class="bu-action overview-tab"
+									data-variant="tab"
+									role="tab"
+									aria-selected={!tryingOn}
+									aria-controls={overviewPanel}
+									tabindex={tryingOn ? -1 : 0}
+									onclick={() => (ui.tryOnCharacter = '')}
+									><span class="bu-tab-label bu-section-title"
+										><PersonStanding size={SLOT_ICON_SIZES.header} aria-hidden="true" />{t(
+											'wardrobe.equippedTitle'
+										)}</span
+									></button
+								>
+								<button
+									id={tryOnTitle}
+									type="button"
+									class="bu-action overview-tab"
+									data-variant="tab"
+									role="tab"
+									aria-selected={tryingOn}
+									aria-controls={overviewPanel}
+									tabindex={tryingOn ? 0 : -1}
+									data-trail="wardrobe.tryOn"
+									onclick={() => (ui.tryOnCharacter = doc.id)}
+									><span class="bu-tab-label bu-section-title"
+										><Briefcase size={SLOT_ICON_SIZES.header} aria-hidden="true" />{t(
+											'experience.tabShop'
+										)}</span
+									></button
+								>
+							</div>
 							<div
 								inert={edit.active}
 								hidden={edit.active}
@@ -2216,10 +2209,10 @@
 						<div
 							class="overview-content"
 							id={overviewPanel}
-							role={canTryOn ? 'tabpanel' : undefined}
-							aria-labelledby={canTryOn ? (tryingOn ? tryOnTitle : equippedTitle) : undefined}
+							role="tabpanel"
+							aria-labelledby={tryingOn ? tryOnTitle : equippedTitle}
 						>
-							{#if browsingLooks}
+							{#if tryingOn}
 								{#key doc.id}<ItemShop
 										bind:this={shop}
 										visible={tryingOn}
@@ -3107,17 +3100,14 @@
 		}
 	}
 	@container wardrobe-list (max-width: 300px) {
-		.overview-head:has(> .overview-tabs) .overview-actions {
+		.overview-head .overview-actions {
 			min-inline-size: 88px;
 		}
-		.overview-head:has(> .overview-tabs) .overview-actions .bu-section-count {
+		.overview-head .overview-actions .bu-section-count {
 			position: absolute;
 			padding: 0;
 		}
-		.overview-head:has(> .overview-tabs)
-			.overview-actions
-			.bu-section-count
-			> [aria-hidden='true'] {
+		.overview-head .overview-actions .bu-section-count > [aria-hidden='true'] {
 			display: none;
 		}
 	}
@@ -3142,13 +3132,10 @@
 			)
 			> .wardrobe-section-head {
 			& .section-action {
-				clip-path: inset(50%);
-				pointer-events: none;
-			}
-			/* The live Equipped heading relies on the action row to keep its height. */
-			&:not(.overview-head:has(> .bu-section-title)) .section-action {
 				position: absolute;
 				inset-inline-end: 0;
+				clip-path: inset(50%);
+				pointer-events: none;
 			}
 			/* On a narrow desktop dock, the count has room once the actions are out of the flow. */
 			&:not(:has(> .overview-tabs)) .bu-section-count > [aria-hidden='true'] {

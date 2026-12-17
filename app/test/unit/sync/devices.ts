@@ -20,7 +20,10 @@ export class MemLibrary implements Library {
 	deleted = new Map<string, string>();
 	busy = false;
 	applied = 0;
-	policy = { quiet: (path: (string | number)[]) => path[0] === 'dress' };
+	policy = {
+		quiet: (path: (string | number)[]) =>
+			path[0] === 'dress' && (path.length === 1 || path[1] === 'current')
+	};
 	async read() {
 		return { bodies: structuredClone(this.records), deleted: new Map(this.deleted) };
 	}
@@ -94,7 +97,7 @@ export interface Character {
 		items: Item[];
 		presets: { id: string; name: string }[];
 	};
-	dress?: Record<string, string>;
+	dress?: { current: { items?: Record<string, string>; variants?: Record<string, string> } };
 }
 
 export class Device {

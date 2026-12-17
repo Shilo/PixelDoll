@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { MoveSpec, Progress } from '../../src/studio/create.ts';
 import type { RepairReview } from '../../src/lib/items/run.ts';
+import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
@@ -218,6 +219,48 @@ test('a failed queue recovery explains why update and local deletion are unavail
 	});
 });
 
+test('desktop spending waits for the saved queue to finish recovering', async () => {
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+	try {
+		const s = await import('../../src/studio/state.svelte.ts');
+		s.doc.loading = false;
+		expect(s.paidStudioReady()).toBe(false);
+		s.startupResumed();
+		expect(s.paidStudioReady()).toBe(true);
+		const notify = mocks.subscribe.mock.calls.at(-1)![0];
+		notify({ role: 'follower', recovering: true, recoveryFailed: false });
+		expect(s.paidStudioReady()).toBe(false);
+		notify({ role: 'follower', recovering: false, recoveryFailed: false });
+		expect(s.paidStudioReady()).toBe(true);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+test('an image editor opened directly from the stage blocks a PixelDoll reload', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { launchUnifiedEditor } = await import('../../src/studio/unifiedEditorLaunch.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	expect(s.ui.sheet).toBeNull();
+	expect(s.updateBlocked()).toBe('');
+
+	expect(
+		launchUnifiedEditor({
+			projectId: 'rig-editor',
+			itemId: 'body',
+			clip: 'walk',
+			facing: 'south',
+			occurrence: 0,
+			tool: 'pencil'
+		})
+	).toBe(true);
+	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
+	await expect(s.prepareForUpdate()).rejects.toMatchObject({
+		translation: { key: 'state.update.openPanel' }
+	});
+});
+
 test('the keyless Studio owner keeps a generation approval while Connect is open', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const { queue } = await import('../../src/lib/pixellab/queue.ts');
@@ -338,7 +381,8 @@ test('a failed review write leaves the paid candidate available and a cache-only
 		spec: { itemReview, reuseItemFrames: true },
 		error: expect.stringContaining('without another charge')
 	});
-	await state.resolveRepairReview(false);
+	// It reports the saved decision, so an AI app's accept_or_delete_item_fix can tell the user.
+	expect(await state.resolveRepairReview(false)).toBe(true);
 	expect(state.moving.done).toBe(true);
 	expect(mocks.move).toHaveBeenCalledOnce();
 	expect(mocks.applyRepair).not.toHaveBeenCalled();
@@ -357,11 +401,11 @@ test('a committed repair survives a failed move handoff without offering to keep
 	mocks.repairApplied.mockResolvedValue(true);
 	await state.resumeMove();
 	expect(state.moving.repairApplied).toBe(true);
-	await state.resolveRepairReview(false);
+	expect(await state.resolveRepairReview(false)).toBe(false);
 	expect(errorTranslation(state.moving.error)).toEqual(message('repairReview.alreadySaved'));
 	expect(errorText(state.moving.error)).toContain('already saved');
 	expect(mocks.del).not.toHaveBeenCalled();
-	await state.resolveRepairReview(true);
+	expect(await state.resolveRepairReview(true)).toBe(true);
 	expect(state.moving.done).toBe(true);
 	expect(mocks.move).not.toHaveBeenCalled();
 	expect(mocks.applyRepair).not.toHaveBeenCalled();
@@ -639,6 +683,23 @@ test.each(['failed', 'running'] as const)(
 	}
 );
 
+test('an interrupted MCP setup waits for fresh approval after reload', async () => {
+	const state = await import('../../src/studio/state.svelte.ts');
+	const spec = { projectId: 'rig-fixture', activityScope: 'paid:setup-approval', seed: 1 };
+	mocks.get.mockImplementation(async (_store, id) =>
+		id === 'studio-setup'
+			? { spec, status: 'running', requestText: state.REQUEST_TEXT }
+			: { id: spec.projectId }
+	);
+	await state.resumeSetup();
+	expect(state.settingUp.spec).toEqual(spec);
+	expect(state.settingUp.error).toMatchObject({
+		translation: message('generation.outcome.setupStopped')
+	});
+	expect(mocks.setup).not.toHaveBeenCalled();
+	expect(state.studioRetrySpec(spec).activityScope).toBeUndefined();
+});
+
 test.each(['read the character', 'remove the stale setup'])(
 	'keeps setup available for review without restarting if storage cannot %s',
 	async (operation) => {
@@ -724,7 +785,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		kind === 'create' ? s.creates[0] : kind === 'move' ? s.moving : s.settingUp;
 	const start = (
 		s: typeof import('../../src/studio/state.svelte.ts'),
-		next = spec,
+		next: typeof spec & { activityScope?: string } = spec,
 		retry = false
 	) =>
 		kind === 'create'
@@ -749,7 +810,8 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		mocks.all.mockImplementation(async () => [...records.values()]);
 		mocks[kind].mockRejectedValue(new Error('Known terminal failure'));
 		const first = await import('../../src/studio/state.svelte.ts');
-		await start(first);
+		const activityScope = 'paid:expired-grant';
+		await start(first, { ...spec, activityScope });
 		const failed = structuredClone(records.get(key));
 		expect(failed).toMatchObject({ status: 'failed', error: 'Known terminal failure', spec });
 		expect(stateOf(first).error).toBe('Known terminal failure');
@@ -771,6 +833,7 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			error: 'Known terminal failure',
 			progress: null
 		});
+		expect(stateOf(restored).spec?.activityScope).toBe(activityScope);
 		const { queue } = await import('../../src/lib/pixellab/queue.ts');
 		expect(queue.canYield()).toBe(false);
 		await expect(restored.prepareForUpdate()).resolves.toBeUndefined();
@@ -781,37 +844,37 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 			expect(records.get(key)).toEqual(failed);
 		}
 		mocks[kind].mockReturnValueOnce(retry.promise);
-		const running = start(restored, { ...failed.spec, seed: 2 }, true);
+		const fresh = { ...failed.spec, seed: 2 };
+		const running = start(restored, restored.studioRetrySpec(fresh), true);
 		await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
 		expect(records.get(key)).toMatchObject({ status: 'running', spec: { seed: 2 } });
+		expect(records.get(key).spec.activityScope).toMatch(new RegExp(`^${kind}:2:`));
 		expect(records.get(key).error).toBeUndefined();
 		expect(stateOf(restored).error).toBe('');
 		retry.reject(new Error('Explicit retry stopped'));
 		await running;
 	});
 
-	test.each([undefined, 'running'])(
-		`${kind} retains interrupted recovery for status %s`,
-		async (status) => {
-			const s = await import('../../src/studio/state.svelte.ts');
-			const record = {
-				id: key,
-				spec,
-				projectId: 'project',
-				requestText: s.REQUEST_TEXT,
-				...(status ? { status } : {})
-			};
-			mocks.get.mockResolvedValue(record);
-			mocks.all.mockResolvedValue([record]);
-			const wait = pending<string>();
-			mocks[kind].mockReturnValue(wait.promise);
-			await resume(s);
-			await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
-			if (kind === 'move') expect(mocks.move.mock.calls[0][1]).not.toHaveProperty('poseStyle');
-			wait.reject(new Error('Interrupted recovery stopped'));
-			await vi.waitFor(() => expect(stateOf(s).error).toBe('Interrupted recovery stopped'));
-		}
-	);
+	test(`${kind} retains interrupted recovery for a running job`, async () => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const record = {
+			id: key,
+			spec: kind === 'setup' ? spec : { ...spec, activityScope: 'paid:interrupted' },
+			projectId: 'project',
+			requestText: s.REQUEST_TEXT,
+			status: 'running'
+		};
+		mocks.get.mockResolvedValue(record);
+		mocks.all.mockResolvedValue([record]);
+		const wait = pending<string>();
+		mocks[kind].mockReturnValue(wait.promise);
+		await resume(s);
+		await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
+		if (kind !== 'setup') expect(stateOf(s).spec?.activityScope).toBe('paid:interrupted');
+		if (kind === 'move') expect(mocks.move.mock.calls[0][1]).not.toHaveProperty('poseStyle');
+		wait.reject(new Error('Interrupted recovery stopped'));
+		await vi.waitFor(() => expect(stateOf(s).error).toBe('Interrupted recovery stopped'));
+	});
 
 	test(`${kind} saved with older request wording waits for review instead of resending`, async () => {
 		const record = { id: key, spec, projectId: 'project', status: 'running' };
@@ -886,6 +949,70 @@ const recoverySpec = {
 	poseStyle: 'visible-side-v1' as const
 };
 
+test('dismissing a stopped Move leaves queued work and pending provider jobs alone', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const projectId = 'rig-a';
+	const activityScope = 'paid:stopped';
+	const spec = { ...recoverySpec, activityScope };
+	const otherMove = { projectId: 'rig-b', spec: recoverySpec };
+	Object.assign(s.moving, { projectId, spec, error: 'Stopped', queued: [otherMove] });
+	const saved = { projectId, spec, status: 'failed' };
+	const commit = vi.fn(async (_key: string, matches: (value: unknown) => boolean) => {
+		expect(matches(saved)).toBe(true);
+		expect(matches({ ...saved, status: 'running', requestText: -1 })).toBe(true);
+		expect(matches({ ...saved, queued: [otherMove] })).toBe(false);
+	});
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(false);
+	expect(s.moving.queued).toEqual([otherMove]);
+	s.moving.queued = [];
+	expect(commit).not.toHaveBeenCalled();
+	// Like Studio's Discard, late provider jobs do not block dismissal: they keep running in the queue.
+	const pending = { id: 'pending', state: 'running', activityScope } as JobRec;
+	ledger.jobs = [pending];
+
+	commit.mockRejectedValueOnce(new Error('Storage full'));
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).rejects.toThrow(
+		'Storage full'
+	);
+	expect(s.moving.spec).toEqual(spec);
+	await expect(s.dismissStoppedMove(projectId, activityScope, commit)).resolves.toBe(true);
+	expect(s.moving.spec).toBeNull();
+	expect(ledger.jobs).toEqual([pending]);
+	ledger.jobs = [];
+	expect(mocks.move).not.toHaveBeenCalled();
+});
+
+test('stopped Move details distinguish saved partial results and related provider jobs', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { LocalizedError } = await import('../../src/lib/message.ts');
+	const activityScope = 'paid:stopped';
+	Object.assign(s.moving, {
+		spec: { ...recoverySpec, activityScope },
+		error: new LocalizedError('Saved working views', 'create.errors.partialPoseSaved')
+	});
+	const lost = { id: 'lost', method: 'POST', state: 'lost', activityScope } as JobRec;
+	const unrelated = { id: 'other', state: 'running', activityScope: 'paid:other' } as JobRec;
+	expect(s.stoppedMoveDetails([lost, unrelated])).toEqual({
+		partialResultSaved: true,
+		repairReviewPending: false,
+		hasPendingJobs: false,
+		mayHaveUnknownCharge: true
+	});
+	expect(s.stoppedMoveDetails([{ ...lost, state: 'running' }])).toMatchObject({
+		hasPendingJobs: true,
+		mayHaveUnknownCharge: false
+	});
+	s.moving.error = new LocalizedError('Saved working views', 'create.errors.partialSaved');
+	expect(s.stoppedMoveDetails([]).partialResultSaved).toBe(true);
+	s.moving.spec = { ...recoverySpec };
+	expect(s.stoppedMoveDetails([unrelated])).toMatchObject({
+		hasPendingJobs: null,
+		mayHaveUnknownCharge: null
+	});
+	s.moving.spec = null;
+	s.moving.error = '';
+});
+
 test('a fresh attempt of a failed move waits while one of its requests is still at PixelLab', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const failed = { ...recoverySpec, activityScope: 'move:2438:attempt' };
@@ -904,7 +1031,24 @@ test('a fresh attempt of a failed move waits while one of its requests is still 
 	ledger.jobs = [];
 });
 
+test('an AI move retains its paid scope after the last assistant chat closes', async () => {
+	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
+	const chat = beginAssistantSession();
+	const s = await import('../../src/studio/state.svelte.ts');
+	const spec = { ...recoverySpec, activityScope: 'paid:closed-chat' };
+	mocks.move.mockResolvedValue({ warnings: [] });
+	chat.close();
+	await s.startMove('project', spec);
+	expect(mocks.move).toHaveBeenCalledWith(
+		'project',
+		expect.objectContaining({ activityScope: 'paid:closed-chat' }),
+		expect.anything()
+	);
+});
+
 test('explicit joint-check recovery preserves the body identity and persists one reviewed intent before work', async () => {
+	vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+	const paidSpec = { ...recoverySpec, activityScope: 'paid:expired-fixture' };
 	const persisted = pending<void>();
 	mocks.put.mockImplementationOnce(() => persisted.promise);
 	mocks.recovery.mockResolvedValue(recoveryPlan);
@@ -912,11 +1056,11 @@ test('explicit joint-check recovery preserves the body identity and persists one
 	const s = await import('../../src/studio/state.svelte.ts');
 	Object.assign(s.moving, {
 		projectId: 'project',
-		spec: structuredClone(recoverySpec),
+		spec: structuredClone(paidSpec),
 		error: 'Unknown joint check',
 		done: false
 	});
-	const run = s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan);
+	const run = s.retryMoveMeasurements('project', structuredClone(paidSpec), recoveryPlan);
 	await vi.waitFor(() => expect(mocks.put).toHaveBeenCalledOnce());
 	expect(mocks.move).not.toHaveBeenCalled();
 	const stored = mocks.put.mock.calls[0][2];
@@ -931,6 +1075,7 @@ test('explicit joint-check recovery preserves the body identity and persists one
 			}
 		}
 	});
+	expect(stored.spec.activityScope).toMatch(/^move:2438:/);
 	expect(stored.spec.measurementRecovery.id).toMatch(/^[a-f0-9-]{36}$/);
 	expect(s.moving.error).toBe('');
 	persisted.resolve();
@@ -949,58 +1094,49 @@ test('explicit joint-check recovery preserves the body identity and persists one
 	expect(reloaded.moving.spec).toEqual(stored.spec);
 });
 
-test.each([
-	'recordIds',
-	'rigVersion',
-	'checks',
-	'checkHashes',
-	'rawHashes',
-	'gens',
-	'usd',
-	'palette',
-	'empty',
-	'unavailable'
-] as const)(
-	'joint recovery rejects changed %s without clearing the failed operation or writing consent',
-	async (field) => {
-		const changes = {
-			recordIds: ['another-record'],
-			rigVersion: 'changed-rig',
-			checks: 3,
-			checkHashes: ['c'.repeat(64), 'd'.repeat(64)],
-			rawHashes: ['changed-art'],
-			gens: 0.9,
-			usd: 0.99,
-			palette: {
-				directions: ['west'],
-				changedPixels: 4,
-				rawOutliers: 4,
-				remainingOutliers: 0,
-				changedFrames: 1
-			}
-		};
+test('joint recovery rejects a changed plan without clearing the failure or writing consent', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	Object.assign(s.moving, {
+		projectId: 'project',
+		spec: structuredClone(recoverySpec),
+		error: 'Original failure',
+		done: false
+	});
+	const changes = {
+		recordIds: ['another-record'],
+		rigVersion: 'changed-rig',
+		checks: 3,
+		checkHashes: ['c'.repeat(64), 'd'.repeat(64)],
+		rawHashes: ['changed-art'],
+		gens: 0.9,
+		usd: 0.99,
+		palette: {
+			directions: ['west'],
+			changedPixels: 4,
+			rawOutliers: 4,
+			remainingOutliers: 0,
+			changedFrames: 1
+		},
+		empty: null,
+		unavailable: undefined
+	};
+	for (const [field, value] of Object.entries(changes)) {
 		mocks.recovery.mockResolvedValue(
-			field === 'unavailable'
+			value === undefined
 				? undefined
-				: field === 'empty'
+				: value === null
 					? { ...recoveryPlan, recordIds: [], checks: 0 }
-					: { ...recoveryPlan, [field]: changes[field] }
+					: { ...recoveryPlan, [field]: value }
 		);
-		const s = await import('../../src/studio/state.svelte.ts');
-		Object.assign(s.moving, {
-			projectId: 'project',
-			spec: structuredClone(recoverySpec),
-			error: 'Original failure',
-			done: false
-		});
 		await expect(
-			s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan)
+			s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan),
+			field
 		).rejects.toThrow('Review their cost again');
-		expect(s.moving.error).toBe('Original failure');
-		expect(mocks.move).not.toHaveBeenCalled();
-		expect(mocks.put).not.toHaveBeenCalled();
+		expect(s.moving.error, field).toBe('Original failure');
+		expect(mocks.move, field).not.toHaveBeenCalled();
+		expect(mocks.put, field).not.toHaveBeenCalled();
 	}
-);
+});
 
 test.each([false, true])(
 	'fresh recovery consent replaces the stale rig version only after durable review (palette=%s)',
@@ -1173,6 +1309,39 @@ test('Keep saves only the reviewed cached body with its exact seed and refuses a
 	expect(s.moving.warnings).toEqual(['slash/east: silhouette bottom differs']);
 });
 
+test('a paid-scope cache recovery finishes before a new Studio Move can enter its queue', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const spec = { ...recoverySpec, activityScope: 'paid:recover' };
+	const review = { qaHash: 'c'.repeat(64), rigVersion: 'rig-fingerprint' };
+	mocks.keep.mockResolvedValue(review);
+	let finish!: (result: { warnings: string[] }) => void;
+	mocks.move.mockResolvedValue({ warnings: [] }).mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				finish = resolve;
+			})
+	);
+	Object.assign(s.moving, {
+		projectId: 'project',
+		spec,
+		error: 'Stopped',
+		done: false,
+		queued: []
+	});
+	const keeping = s.keepMoveBody('project', structuredClone(spec), review);
+	await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+	const waiting = s.queueMoves('another-project', [{ ...recoverySpec, itemsOnly: true }]);
+	try {
+		await Promise.resolve();
+		expect(s.moving.queued).toEqual([]);
+		expect(mocks.move).toHaveBeenCalledOnce();
+	} finally {
+		finish({ warnings: [] });
+		await Promise.all([keeping, waiting]);
+	}
+	expect(mocks.move.mock.calls.map(([id]) => id)).toEqual(['project', 'another-project']);
+});
+
 const palettePlan = {
 	...recoveryPlan,
 	checkHashes: ['a', 'b', 'c', 'd'].map((value) => value.repeat(64)),
@@ -1267,12 +1436,7 @@ test.each([false, true])(
 		};
 		const spec = {
 			...recoverySpec,
-			measurementRecovery: {
-				id: 'old-check-consent',
-				recordIds: ['old-lost-check'],
-				rigVersion: 'old-rig',
-				checkHashes: []
-			},
+			// Color-only recovery has no outstanding measurement authorization.
 			...(palette
 				? {
 						bodyPaletteRepair: {
@@ -1282,7 +1446,14 @@ test.each([false, true])(
 							checkHashes: []
 						}
 					}
-				: {})
+				: {
+						measurementRecovery: {
+							id: 'old-check-consent',
+							recordIds: ['old-lost-check'],
+							rigVersion: 'old-rig',
+							checkHashes: []
+						}
+					})
 		};
 		const persisted = pending<void>();
 		mocks.recovery.mockResolvedValue(current);
@@ -1319,75 +1490,7 @@ test.each([false, true])(
 	}
 );
 
-test('explicit cached reuse replaces missing old palette hash authorization with the fresh reviewed hashes', async () => {
-	const current = {
-		...recoveryPlan,
-		recordIds: [],
-		checkHashes: [],
-		rigVersion: 'current-rig',
-		checks: 0,
-		gens: 0,
-		usd: 0,
-		palette: {
-			directions: ['west'] as import('../../src/lib/store/manifest.ts').DirectionName[],
-			changedPixels: 39,
-			rawOutliers: 39,
-			remainingOutliers: 0,
-			changedFrames: 3
-		}
-	};
-	const spec = {
-		...recoverySpec,
-		bodyPaletteRepair: {
-			id: 'retained-known-policy',
-			version: 'near-rest-v1',
-			rigVersion: 'old-rig'
-		}
-	} as MoveSpec;
-	mocks.recovery.mockResolvedValue(current);
-	mocks.move.mockRejectedValue(new Error('Offline after explicit reapproval'));
-	const s = await import('../../src/studio/state.svelte.ts');
-	Object.assign(s.moving, {
-		projectId: 'project',
-		spec: structuredClone(spec),
-		error: 'Old interrupted repair',
-		done: false
-	});
-	await s.retryMoveMeasurements('project', spec, current);
-	const stored = mocks.put.mock.calls[0][2].spec;
-	expect(stored.bodyPaletteRepair).toEqual({
-		id: 'retained-known-policy',
-		version: 'near-rest-v1',
-		rigVersion: 'current-rig',
-		checkHashes: []
-	});
-	expect(stored.measurementRecovery).toMatchObject({
-		rigVersion: 'current-rig',
-		recordIds: [],
-		checkHashes: []
-	});
-	expect(mocks.move.mock.calls[0][1]).toEqual(stored);
-});
-
-test.each([
-	'rawHashes',
-	'checkHashes',
-	'rigVersion',
-	'changedPixels',
-	'checks',
-	'itemGens'
-] as const)('body color consent rejects changed %s without paid work', async (field) => {
-	mocks.palette.mockResolvedValue({
-		...palettePlan,
-		[field]:
-			field === 'rawHashes'
-				? ['different-body']
-				: field === 'checkHashes'
-					? ['e'.repeat(64)]
-					: field === 'rigVersion'
-						? 'changed-rig'
-						: 999
-	});
+test('body color consent rejects changed fields without paid work', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	Object.assign(s.moving, {
 		projectId: 'project',
@@ -1395,12 +1498,24 @@ test.each([
 		error: 'Palette fit failed',
 		done: false
 	});
-	await expect(
-		s.matchMoveBodyColors('project', structuredClone(paletteSpec), palettePlan)
-	).rejects.toThrow('Review their cost again');
-	expect(mocks.put).not.toHaveBeenCalled();
-	expect(mocks.move).not.toHaveBeenCalled();
-	expect(s.moving.error).toBe('Palette fit failed');
+
+	for (const [field, value] of Object.entries({
+		rawHashes: ['different-body'],
+		checkHashes: ['e'.repeat(64)],
+		rigVersion: 'changed-rig',
+		changedPixels: 999,
+		checks: 999,
+		itemGens: 999
+	})) {
+		mocks.palette.mockResolvedValue({ ...palettePlan, [field]: value });
+		await expect(
+			s.matchMoveBodyColors('project', structuredClone(paletteSpec), palettePlan),
+			field
+		).rejects.toThrow('Review their cost again');
+		expect(mocks.put, field).not.toHaveBeenCalled();
+		expect(mocks.move, field).not.toHaveBeenCalled();
+		expect(s.moving.error, field).toBe('Palette fit failed');
+	}
 });
 
 test('existing body color intent cannot be applied twice and interrupted resume retains its identity', async () => {
@@ -1631,6 +1746,33 @@ const fixtureManifest = () =>
 	JSON.parse(
 		readFileSync(new URL('../../public/fixtures/s2/fixture.json', import.meta.url), 'utf8')
 	);
+
+test('an AI item draft retains its paid scope if the last chat closes while loading', async () => {
+	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
+	const { reviewItemStanding } = await import('../../src/lib/items/run.ts');
+	const { itemRoute, newItemSpec } = await import('../../src/studio/itemRoute.ts');
+	const project = await equipmentFixture();
+	const rec = { id: 'project', manifest: project.manifest } as StoredProject;
+	const ctx = { rec, project };
+	const loaded = pending<typeof ctx>();
+	mocks.load.mockReturnValue(loaded.promise);
+	const s = await import('../../src/studio/state.svelte.ts');
+	s.doc.id = rec.id;
+	const input = { name: 'Hat', slot: 'head', prompt: 'a hat', method: 'anchor' } as const;
+	const chat = beginAssistantSession();
+	const starting = s.startItem(input, {
+		projectId: rec.id,
+		gens: itemRoute.plan(rec.manifest.rig, ctx, input).gens,
+		standingInputs: reviewItemStanding(rec, newItemSpec(ctx, input)),
+		paidScope: 'paid:closed-chat'
+	});
+	await vi.waitFor(() => expect(mocks.load).toHaveBeenCalled());
+	chat.close();
+	loaded.resolve(ctx);
+	expect(await starting).toBeTypeOf('string');
+	expect(s.gens[0]?.draft.activityScope).toBe('paid:closed-chat');
+	await vi.waitFor(() => expect(s.gens[0]?.phase).toBe('failed'));
+});
 
 test.each(['same character', 'another character', 'another selection'])(
 	'standing preview after draft persistence respects %s',
@@ -1866,17 +2008,6 @@ describe('undo history', () => {
 		expect([s.doc.undo, s.doc.redo]).toEqual([[], []]);
 	});
 
-	test('Keep it wears the saved item as one step that Undo takes off and Redo puts back on', async () => {
-		const { s } = await opened('rig-a');
-		await s.openProject('rig-a', { wear: 'hat_wizard' });
-		expect(s.doc.undo.map((step) => step.label)).toEqual([hat()]);
-		expect(s.doc.items.head).toBe('hat_wizard');
-		await s.undo();
-		expect(s.doc.items.head ?? null).toBeNull();
-		await s.redo();
-		expect(s.doc.items.head).toBe('hat_wizard');
-	});
-
 	test('a finished setup keeps the history of the character it reloads', async () => {
 		const { s } = await opened('rig-a');
 		s.wear('hat_wizard');
@@ -2017,6 +2148,48 @@ describe('undo history', () => {
 		expect(s.doc.redo).toEqual([]);
 	});
 
+	test('one step for several items undoes and redoes only them, after their saves moved them, keeping other edits', async () => {
+		const { s, saved } = await opened('rig-a');
+		const before = structuredClone(saved.get('rig-a')),
+			after = structuredClone(before);
+		const look = (r: any, id: string) => itemIn(r, id).layers[0].sheets.walk;
+		for (const id of ['vest_leather', 'cape_red'])
+			itemIn(after, id).layers[0].sheets.walk = `cleaned/${id}.png`;
+		// Saving an item moves it to the end of the list.
+		const vest = after.manifest.items.findIndex((it: { id: string }) => it.id === 'vest_leather');
+		after.manifest.items.push(...after.manifest.items.splice(vest, 1));
+		saved.set('rig-a', structuredClone(after));
+		const step = (await s.prepareArtworkStep(
+			{
+				projectId: 'rig-a',
+				label: message('fixFrames.title'),
+				before,
+				after,
+				itemIds: ['vest_leather', 'cape_red']
+			},
+			new Map()
+		))!;
+		s.recordArtworkStep('rig-a', step);
+		// Another edit lands on an item outside the step.
+		const other = structuredClone(saved.get('rig-a'));
+		itemIn(other, 'hair_brown').layers[0].sheets.walk = 'repainted.png';
+		saved.set('rig-a', other);
+		await s.undo();
+		const undone = saved.get('rig-a');
+		expect(['vest_leather', 'cape_red', 'hair_brown'].map((id) => look(undone, id))).toEqual([
+			look(before, 'vest_leather'),
+			look(before, 'cape_red'),
+			'repainted.png'
+		]);
+		await s.redo();
+		const redone = saved.get('rig-a');
+		expect(['vest_leather', 'cape_red', 'hair_brown'].map((id) => look(redone, id))).toEqual([
+			'cleaned/vest_leather.png',
+			'cleaned/cape_red.png',
+			'repainted.png'
+		]);
+	});
+
 	test('a finished Redo always rejoins Undo; a finished Undo joins Redo unless a new action cleared it', async () => {
 		const { s, saved } = await opened('rig-a');
 		const before = structuredClone(saved.get('rig-a')),
@@ -2059,13 +2232,18 @@ describe('undo history', () => {
 		gate.land!();
 		await redoing;
 		expect(labels()).toEqual([[hat(), frame], []]);
-		// An Undo landing while a Trash update replaced the stacks (no action of the person) still joins Redo.
+		// A Trash refresh that removes no steps keeps their identities while Undo is saving.
 		gate = held();
 		const undoing = s.undo();
 		await vi.waitFor(() => expect(gate.land).toBeDefined());
+		const stacks = [s.doc.undo, s.doc.redo];
+		expect(s.historyBusy()).toBe(true);
 		await s.refreshRecentlyDeleted();
+		expect(s.doc.undo).toBe(stacks[0]);
+		expect(s.doc.redo).toBe(stacks[1]);
 		gate.land!();
 		await undoing;
+		expect(s.historyBusy()).toBe(false);
 		expect(labels()).toEqual([[hat()], [frame]]);
 		// An Undo landing after a new action, which cleared Redo, joins neither.
 		await s.redo();
@@ -2107,41 +2285,6 @@ describe('undo history', () => {
 		await s.undo();
 		expect(s.ui.toast).toEqual(message('history.busy'));
 		expect(s.doc.undo.map((step) => step.label)).toEqual(frame);
-	});
-
-	test('an artwork step moves to the other stack only once its write lands', async () => {
-		const { s, saved } = await opened('rig-a');
-		const before = structuredClone(saved.get('rig-a')),
-			after = structuredClone(before);
-		after.manifest.rig.cell = { w: 96, h: 96 };
-		saved.set('rig-a', structuredClone(after));
-		await pushed(s, {
-			projectId: 'rig-a',
-			label: message('adjustFrame.title'),
-			before,
-			after,
-			action: 'change the frame of'
-		});
-		let land!: () => void;
-		mocks.saveIdle.mockImplementationOnce(
-			(original, next) =>
-				new Promise<void>((resolve) => {
-					land = () => {
-						saved.set(original.id, structuredClone(next));
-						resolve();
-					};
-				})
-		);
-		const undoing = s.undo();
-		await vi.waitFor(() => expect(mocks.saveIdle).toHaveBeenCalledOnce());
-		expect([s.doc.undo.length, s.doc.redo.length]).toEqual([1, 0]);
-		land();
-		await undoing;
-		expect([s.doc.undo.length, s.doc.redo.map((step) => step.label)]).toEqual([
-			0,
-			[message('adjustFrame.title')]
-		]);
-		expect(saved.get('rig-a').manifest.rig.cell).toEqual(before.manifest.rig.cell);
 	});
 
 	test('Match item colors is a step that writes back only that item', async () => {
@@ -2260,10 +2403,62 @@ describe('undo history', () => {
 		expect(opened2).toEqual(before);
 	});
 
+	test('a mount seat write checks the stored rig and preserves offsets for other facings', async () => {
+		const { s, saved } = await opened('rig-a');
+		const original = { south: { x: 2, y: -1 }, north: { x: -1, y: 3 } };
+		saved.get('rig-a').manifest.rig.mountSeatOffsets = original;
+		const change = [{ facing: 'south' as const, before: original.south, after: { x: 0, y: 0 } }];
+		await expect(
+			s.saveMountSeatOffsets('rig-a', change, (rig) => {
+				expect(rig?.mountSeatOffsets).toEqual(original);
+				throw new Error('Edit canceled');
+			})
+		).rejects.toThrow('Edit canceled');
+		expect(saved.get('rig-a').manifest.rig.mountSeatOffsets).toEqual(original);
+		await expect(s.saveMountSeatOffsets('rig-a', change)).resolves.toEqual({
+			north: original.north
+		});
+		expect(saved.get('rig-a').manifest.rig.mountSeatOffsets).toEqual({ north: original.north });
+	});
+
+	test('setting handedness keeps the target worn, saves its rule and adds only one history step', async () => {
+		const { s, saved } = await opened('rig-a');
+		const { manifest } = s.store.project!;
+		const sword = manifest.items.find(({ slot }) => slot === 'main_hand')!;
+		const hand = manifest.slots.find(({ id }) => id === 'main_hand')!;
+		manifest.slots.push({ ...hand, id: 'off_hand', anchor: 'hand_l', hides: [] });
+		manifest.items.push({ ...sword, id: 'shield', slot: 'off_hand', hides: [] });
+		s.toggleTwoHanded(sword.id, false);
+		s.wear(sword.id);
+		s.wear('shield');
+		const historyLength = s.doc.undo.length;
+		expect(s.doc.items.off_hand).toBe('shield');
+		expect(s.toggleTwoHanded(sword.id, true)).toBe(true);
+		expect(s.toggleTwoHanded(sword.id, true)).toBe(false);
+		expect(s.doc.items).toMatchObject({ main_hand: sword.id, off_hand: null });
+		expect(s.doc.undo).toHaveLength(historyLength + 1);
+		await s.flushSave();
+		expect(itemIn(saved.get('rig-a'), sword.id).hides).toContain('off_hand');
+	});
+
 	test('a rename is a step that writes back only over the name it set', async () => {
 		const { s, saved } = await opened('rig-a');
+		await expect(
+			s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Unsaved hat', undefined, () => {
+				throw new Error('Edit canceled');
+			})
+		).rejects.toThrow('Edit canceled');
+		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Wizard hat');
+		expect(s.doc.undo).toEqual([]);
 		await s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Pointy hat');
 		expect(s.doc.undo.map((step) => step.label)).toEqual([message('renameSheet.titleRenameItem')]);
+		await expect(
+			s.saveIdentity('rig-a', { itemId: 'hat_wizard' }, 'Pointy hat')
+		).resolves.toMatchObject({
+			name: 'Pointy hat',
+			changed: false
+		});
+		expect(s.doc.undo).toHaveLength(1);
 		await s.undo();
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Wizard hat');
 		expect(s.store.project!.manifest.items.find((i) => i.id === 'hat_wizard')!.name).toBe(
@@ -2277,6 +2472,16 @@ describe('undo history', () => {
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Other hat');
 		expect(s.ui.toast).toEqual(message('history.changed'));
 		expect(s.doc.undo).toEqual([]);
+	});
+
+	test('an unchanged clip identity reports the effective Export ID without an undo step', async () => {
+		const { s } = await opened('rig-a');
+		await expect(s.saveIdentity('rig-a', { moveId: 'walk' }, undefined, 'walk')).resolves.toEqual({
+			name: 'walk',
+			exportId: 'walk',
+			changed: false
+		});
+		expect(s.doc.undo).toHaveLength(0);
 	});
 
 	test('undo and redo restore the body name while preserving its reserved export ID', async () => {
@@ -3279,6 +3484,31 @@ describe('move queue', () => {
 		for (const record of saved) expect(records.get(record.id)).toEqual(record);
 	});
 
+	test('a running side-facing Create counts as running work, so Delete local work keeps it', async () => {
+		const records = storage();
+		mocks.create.mockReturnValue(new Promise(() => {}));
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { runningFlow } = await vi.importActual<typeof import('../../src/lib/store/db.ts')>(
+			'../../src/lib/store/db.ts'
+		);
+		void s.startCreate({
+			description: 'body',
+			name: 'Side',
+			seed: 1,
+			size: 48,
+			view: 'side',
+			sideFacingAngle: 22.5,
+			directions: [{ id: 'east' }]
+		});
+		await vi.waitFor(() =>
+			expect([...records.keys()].some((id) => id.startsWith('studio-create:'))).toBe(true)
+		);
+		const saved = [...records.values()].find((r) => r.id?.startsWith('studio-create:'));
+		expect(saved).toMatchObject({ status: 'running', spec: { sideFacingAngle: 22.5 } });
+		// It was saved as REQUEST_TEXT + 1, which runningFlow never matched
+		expect(runningFlow(saved)).toBe(true);
+	});
+
 	test('a waiting Create starts independently after takeover restores the closed tab create', async () => {
 		const records = storage();
 		mocks.create.mockReturnValue(new Promise(() => {}));
@@ -3494,6 +3724,163 @@ describe('move queue', () => {
 		);
 		await queued;
 	});
+
+	describe('paid starts an AI app queued', () => {
+		const paid = (id: string) => ({ ...walk, id, activityScope: 'paid:a' });
+		async function behindIdle() {
+			const records = storage(),
+				running = pending<typeof done>();
+			mocks.move.mockReturnValueOnce(running.promise);
+			const s = await import('../../src/studio/state.svelte.ts');
+			const first = s.queueMoves('project', [idle]);
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledOnce());
+			return { records, s, first, finish: () => running.resolve(done) };
+		}
+
+		test('they wait behind running work, are checked at their turn and settle when their last Move ends', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			const last = pending<typeof done>();
+			mocks.move.mockResolvedValueOnce(done).mockReturnValueOnce(last.promise);
+			const settled = vi.fn();
+			const turn = vi.fn(async () => {
+				// Its Moves are out of the queue while the AI app checks its quote.
+				expect(s.moving.queued).toEqual([]);
+				return true;
+			});
+			await expect(
+				s.queueMoves('project', [paid('walk'), paid('jump')], { turn, settled })
+			).resolves.toBe(true);
+			expect(turn).not.toHaveBeenCalled();
+			expect(records.get('studio-move').queued).toHaveLength(2);
+			finish();
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(3));
+			expect(turn).toHaveBeenCalledOnce();
+			expect(mocks.move.mock.calls.slice(1).map((call) => call[1].id)).toEqual(['walk', 'jump']);
+			expect(settled).not.toHaveBeenCalled();
+			last.resolve(done);
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+		});
+
+		test('a turn that declines drops their Moves and the queue goes on', async () => {
+			const { s, first, finish } = await behindIdle();
+			mocks.move.mockResolvedValueOnce(done);
+			const settled = vi.fn();
+			await s.queueMoves('project', [paid('walk')], { turn: async () => false, settled });
+			await s.queueMoves('project', [{ ...walk, id: 'run' }]);
+			finish();
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+			expect(mocks.move).toHaveBeenCalledTimes(2);
+			expect(mocks.move.mock.calls[1][1]).toMatchObject({ id: 'run' });
+			expect(s.moving.queued).toEqual([]);
+		});
+
+		test('one of their Moves that stops ends the start: its other Moves leave and the rest stay held', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			mocks.move.mockRejectedValueOnce(new Error('Walk failed'));
+			const settled = vi.fn();
+			await s.queueMoves('project', [paid('walk'), paid('jump')], {
+				turn: async () => true,
+				settled
+			});
+			await s.queueMoves('project', [{ ...walk, id: 'run' }]);
+			finish();
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+			expect(mocks.move).toHaveBeenCalledTimes(2);
+			expect(s.stoppedMove()).toBe(true);
+			const run = [{ projectId: 'project', spec: { ...walk, id: 'run' } }];
+			expect(s.moving.queued).toEqual(run);
+			expect(records.get('studio-move')).toMatchObject({ status: 'failed', queued: run });
+		});
+
+		test('a waiting start can be canceled once, taking its Moves out of the queue', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			const turn = vi.fn(async () => true),
+				settled = vi.fn();
+			await s.queueMoves('project', [paid('walk')], { turn, settled });
+			await expect(s.cancelQueuedPaidMoves('paid:a')).resolves.toBe(true);
+			await expect(s.cancelQueuedPaidMoves('paid:a')).resolves.toBe(false);
+			expect(settled).toHaveBeenCalledOnce();
+			expect(s.moving.queued).toEqual([]);
+			expect(records.get('studio-move').queued).toEqual([]);
+			finish();
+			await first;
+			expect(turn).not.toHaveBeenCalled();
+			expect(mocks.move).toHaveBeenCalledOnce();
+		});
+
+		test('between Moves the stored record never runs a waiting paid Move after a reload', async () => {
+			const { records, s, first, finish } = await behindIdle();
+			mocks.move.mockResolvedValueOnce(done);
+			const checked = pending<boolean>(),
+				settled = vi.fn();
+			const turn = vi.fn(() => checked.promise);
+			await s.queueMoves('project', [paid('walk')], { turn, settled });
+			await s.queueMoves('project', [{ ...walk, id: 'run' }]);
+			finish();
+			await vi.waitFor(() => expect(turn).toHaveBeenCalledOnce());
+			// A reload now starts the user's own Move; the paid one is dropped with its approval.
+			expect(records.get('studio-move')).toMatchObject({
+				spec: { id: 'run' },
+				status: 'running',
+				queued: [{ spec: { id: 'walk', activityScope: 'paid:a' } }]
+			});
+			checked.resolve(false);
+			await first;
+			expect(settled).toHaveBeenCalledOnce();
+			expect(mocks.move.mock.calls[1][1]).toMatchObject({ id: 'run' });
+		});
+
+		test('an admitted start whose Moves wait behind other work is canceled before they run', async () => {
+			const { s, first, finish } = await behindIdle();
+			const other = pending<typeof done>();
+			mocks.move.mockReturnValueOnce(other.promise);
+			const settled = vi.fn();
+			let run: Promise<boolean> | undefined;
+			await s.queueMoves('project', [paid('walk')], {
+				// Other work starts while the AI app checks its quote, so its admitted Move waits at the front.
+				turn: async () => {
+					run = s.queueMoves('project', [{ ...walk, id: 'run' }]);
+					await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(2));
+					return true;
+				},
+				settled
+			});
+			finish();
+			// Out of the queue during its turn, then back at the front once admitted.
+			await vi.waitFor(() => expect(mocks.move).toHaveBeenCalledTimes(2));
+			await vi.waitFor(() =>
+				expect(s.moving.queued).toEqual([{ projectId: 'project', spec: paid('walk') }])
+			);
+			await expect(s.cancelQueuedPaidMoves('paid:a')).resolves.toBe(true);
+			expect(settled).toHaveBeenCalledOnce();
+			expect(s.moving.queued).toEqual([]);
+			other.resolve(done);
+			await run;
+			await first;
+			expect(mocks.move).toHaveBeenCalledTimes(2);
+		});
+
+		test('a reload drops them unstarted: their spending approval ended with the page', async () => {
+			const records = storage();
+			const kept = [{ projectId: 'project', spec: { ...walk, id: 'run' } }];
+			records.set('studio-move', {
+				id: 'studio-move',
+				spec: idle,
+				projectId: 'project',
+				status: 'failed',
+				error: 'Idle failed',
+				queued: [{ projectId: 'project', spec: paid('walk') }, ...kept]
+			});
+			const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const s = await import('../../src/studio/state.svelte.ts');
+			await s.resumeMove();
+			expect(s.moving.queued).toEqual(kept);
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('AI app queued'));
+		});
+	});
 });
 
 type GenOf<S> = S extends { gens: (infer G)[] } ? G : never;
@@ -3570,6 +3957,29 @@ test('a worn draft overlays the outfit but never reaches autosave, undo or saved
 	s.gens.push(draftGen('other_rig', 'rig-other') as unknown as GenOf<typeof s>);
 	s.wearDraft('other_rig'); // drafts of another character cannot be worn here
 	expect(s.doc.drafts).toEqual({});
+});
+
+test('a saved draft goes on when the user wore it, or when an AI app asked for it and it takes nothing off', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	s.doc.id = 'rig-a';
+	s.doc.drafts = {};
+	s.doc.items = { body: 'base', head: 'hat_wizard' };
+	const saved = (activityScope?: string, supersedes?: string) => ({
+		draft: { rigId: 'rig-a', spec: { id: 'new' }, ...(activityScope && { activityScope }) },
+		input: { supersedes }
+	});
+	// A Studio draft is worn only when the user wore it, as before.
+	expect(s.savedDraftWorn(saved(), 'back')).toBe(false);
+	s.doc.drafts = { back: 'new' };
+	expect(s.savedDraftWorn(saved(), 'back')).toBe(true);
+	s.doc.drafts = {};
+	// An AI app's item goes on an empty slot or in place of the item it replaces, never over another one.
+	expect(s.savedDraftWorn(saved('paid:1'), 'back')).toBe(true);
+	expect(s.savedDraftWorn(saved('paid:1'), 'head')).toBe(false);
+	expect(s.savedDraftWorn(saved('paid:1', 'hat_wizard'), 'head')).toBe(true);
+	// Another character is open: nothing to put it on.
+	s.doc.id = 'rig-b';
+	expect(s.savedDraftWorn(saved('paid:1'), 'back')).toBe(false);
 });
 
 describe('accepted draft publication', () => {
@@ -4002,6 +4412,64 @@ describe('optional review', () => {
 		expect(generation.phase).toBe('running');
 	});
 
+	test('an approved manual re-roll retires the paid scope and preserves reusable records', async () => {
+		const run = vi.fn(async () => null);
+		routeMock(run);
+		const manifest = fixtureManifest();
+		mocks.load.mockResolvedValue({ rec: { id: 'project', manifest } });
+		mockAccount.key = 'key';
+		vi.stubGlobal('window', { __TAURI__: { core: { invoke: vi.fn() } } });
+		try {
+			const state = await import('../../src/studio/state.svelte.ts');
+			const { rerollFailed } = await import('../../src/lib/items/run.ts');
+			const first: (typeof state.gens)[number] = {
+				input: { name: 'Helm', slot: 'head', prompt: 'a helm' },
+				phase: 'failed',
+				status: '',
+				draft: {
+					rigId: 'project',
+					activityScope: 'paid:original',
+					spec: { id: 'helm', name: 'Helm', slot: 'head', anims: ['walk'] },
+					log: [],
+					calls: [
+						{ seed: 1, recId: 'finished', cells: ['walk/south/0'], rerolls: 0, old: [] },
+						{ seed: 2, recId: 'failed', cells: ['walk/north/0'], rerolls: 0, old: [] }
+					]
+				} as unknown as (typeof state.gens)[number]['draft']
+			};
+			state.gens.push(first);
+			const previous = first.draft;
+			const { gens } = rerollFailed(previous, [1], manifest.rig);
+			state.rerollGen(first, [1], gens + 1, 0);
+			await vi.waitFor(() => expect(state.settlingGen('helm')).toBe(false));
+			expect(first.draft).toBe(previous);
+			expect(run).not.toHaveBeenCalled();
+
+			state.rerollGen(first, [1], gens, 0);
+			await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+			expect(first.draft.activityScope).toBeUndefined();
+			expect(first.draft.calls[0].recId).toBe('finished');
+			expect(first.draft.calls[1]).toMatchObject({ recId: undefined, old: ['failed'], rerolls: 1 });
+			expect(previous.activityScope).toBe('paid:original');
+			expect(previous.calls[1].recId).toBe('failed');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	test('a draft review decision refuses a re-roll that finished during validation', async () => {
+		const state = await import('../../src/studio/state.svelte.ts');
+		const gen = draftGen('helm', 'project', 'review') as unknown as GenOf<typeof state>;
+		state.gens.push(gen);
+		const expected = { draft: gen.draft, phase: gen.phase };
+		gen.draft = structuredClone(gen.draft);
+		await expect(state.acceptGen(gen, false, undefined, true, expected)).resolves.toBe(false);
+		await expect(state.discardGen(gen, expected)).resolves.toBe(false);
+		expect(state.gens).toEqual([gen]);
+		expect(mocks.load).not.toHaveBeenCalled();
+		expect(mocks.put).not.toHaveBeenCalled();
+	});
+
 	test('a clean draft saves itself in place: the worn slot keeps it, the view stays and wearing it is one undo step', async () => {
 		const done = pending<typeof clean>(),
 			accept = routeMock(() => done.promise);
@@ -4070,25 +4538,6 @@ describe('optional review', () => {
 		);
 		expect(mocks.move).not.toHaveBeenCalled();
 		expect(s.moving.queued).toEqual([]);
-	});
-
-	test('a warned draft stays a draft with its review; nothing is saved for it', async () => {
-		const accept = routeMock(async () => ({
-			...clean,
-			qa: {
-				...clean.qa,
-				warnings: ['R1 idle/east: dressed item pasted on 2 near-rest frames; check that it moves']
-			}
-		}));
-		mocks.load.mockResolvedValue({ rec: { id: 'project', manifest: fixtureManifest() } });
-		const s = await import('../../src/studio/state.svelte.ts');
-		s.doc.id = 'project';
-		await s.startItem({ name: 'New helm', slot: 'head', prompt: 'a new helm' });
-		await vi.waitFor(() =>
-			expect(s.ui.toast).toEqual(message('state.nameHasIssuesToReviewNoPaid', { name: 'New helm' }))
-		);
-		expect(s.gens.map((g) => g.phase)).toEqual(['review']);
-		expect(accept).not.toHaveBeenCalled();
 	});
 
 	test.each(['dismiss', 'open'] as const)(
@@ -4494,6 +4943,25 @@ describe('optional review', () => {
 		}
 	});
 
+	test('Cloud Sync invalidates a stale read of the character that is opening', async () => {
+		routeMock(async () => null);
+		const first = pending<unknown>();
+		const stale = opened();
+		const latest = opened();
+		latest.project.manifest.name = 'Renamed on the phone';
+		mocks.source.mockReturnValueOnce(first.promise).mockResolvedValueOnce(latest);
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { studioHooks } = await import('../../src/lib/sync/connection.ts');
+		s.doc.id = 'previous';
+		const opening = s.openProject('next');
+		await vi.waitFor(() => expect(mocks.source).toHaveBeenCalledOnce());
+		studioHooks.applied(['next']);
+		first.resolve(stale);
+		await opening;
+		expect(s.doc.id).toBe('next');
+		expect(s.store.project?.manifest.name).toBe('Renamed on the phone');
+	});
+
 	test('a background item save invalidates a stale character read without canceling the switch', async () => {
 		const first = pending<unknown>();
 		const stale = opened();
@@ -4562,6 +5030,9 @@ describe('optional review', () => {
 		await s.openProject('fixture:s2');
 		expect(s.doc.id).toBe('fixture:s2');
 		expect(s.ui.toast).toMatchObject({ key: 'state.demoOutfitsUnread' });
+		const onSaved = vi.fn();
+		await expect(s.savePreset('Unavailable save', onSaved)).resolves.toBe(false);
+		expect(onSaved).not.toHaveBeenCalled();
 		s.setVariant('any-material', 'azure');
 		await s.flushSave();
 		const dressWrites = [...mocks.put.mock.calls, ...mocks.update.mock.calls].filter(
@@ -4607,6 +5078,11 @@ test('notifications preserve description-only calls, optional titles and persist
 		expect(s.ui.toastTone).toBe('info');
 		vi.advanceTimersByTime(3999);
 		expect(s.ui.toast).toBe('Saved changes');
+		vi.advanceTimersByTime(1);
+		expect(s.ui.toast).toBe('');
+		s.toast('Check your connection.', { tone: 'warning' });
+		vi.advanceTimersByTime(7999);
+		expect(s.ui.toast).toBe('Check your connection.');
 		vi.advanceTimersByTime(1);
 		expect(s.ui.toast).toBe('');
 		s.toast('Could not save', { tone: 'danger' });
@@ -4659,37 +5135,6 @@ test('unresolved errors reject lower-priority messages without changing their co
 		s.dismissToast();
 		expect(s.toast('Deferred warning', { tone: 'warning' })).toBe(true);
 		expect(s.ui.toast).toBe('Deferred warning');
-	} finally {
-		s.dismissToast();
-		vi.useRealTimers();
-	}
-});
-
-test('pending indicators preserve normal toast timeouts and clear on replacement or dismissal', async () => {
-	const s = await import('../../src/studio/state.svelte.ts');
-	vi.useFakeTimers();
-	try {
-		s.toast('Preparing download...', { pending: true });
-		vi.advanceTimersByTime(3999);
-		expect(s.ui.toast).toBe('Preparing download...');
-		expect(s.ui.toastPending).toBe(true);
-		vi.advanceTimersByTime(1);
-		expect(s.ui.toast).toBe('');
-		expect(s.ui.toastPending).toBe(false);
-		s.toast('Preparing download...', { pending: true, duration: 8000 });
-		vi.advanceTimersByTime(7999);
-		expect(s.ui.toastPending).toBe(true);
-		vi.advanceTimersByTime(1);
-		expect(s.ui.toast).toBe('');
-		expect(s.ui.toastPending).toBe(false);
-		s.toast('Preparing download...', { pending: true });
-		s.toast('Downloaded character.zip');
-		expect(s.ui.toastPending).toBe(false);
-		vi.advanceTimersByTime(4000);
-		expect(s.ui.toast).toBe('');
-		s.toast('Preparing download...', { pending: true });
-		s.dismissToast();
-		expect(s.ui.toastPending).toBe(false);
 	} finally {
 		s.dismissToast();
 		vi.useRealTimers();

@@ -1,16 +1,16 @@
 /** Every tip, in priority order: what it points at and when it shows or is done. Conditions only read app state and the
  *  page; nothing here changes the app, and the app never calls in. See docs/design/onboarding.md. */
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'whisper-i18n/svelte';
 import { app } from '../../lib/app.svelte.ts';
+import { browserModelContext, browserToolsEnabled, isDesktop } from '../../lib/renderer.ts';
 import { DEMO, creates, doc, pendingConnectionPurchase, store, ui } from '../state.svelte.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { missingMoves } from '../model.ts';
 import { gearTipCandidates } from '../savedClipItemGeneration.ts';
-import { tips, type TipId } from './tips.svelte.ts';
+import { tips, tipsEnabled, type TipId } from './tips.svelte.ts';
 import { coveredByLayer, fullyVisible } from './visibility.ts';
-import { cloudSyncUsed } from '../cloudSyncAttention.svelte.ts';
-import { SYNC_CONFIG } from '../../lib/sync/config.ts';
-import { openSettings } from '../settingsNavigation.svelte.ts';
+import { canRemindAboutCloudSync } from '../cloudSyncReminder.svelte.ts';
+import { openSettings, settingsNavigation } from '../settingsNavigation.svelte.ts';
 
 export type Side = 'bottom' | 'top' | 'left' | 'right';
 
@@ -50,6 +50,8 @@ export const visit = $state({
 	charactersEntry: 0,
 	/** The Characters arrival during which the Customize tip was done this visit; unset when it was done earlier. */
 	customizeDoneEntry: null as number | null,
+	desktopAiAccess: null as boolean | null,
+	cloudReminderEntry: null as number | null,
 	/** The outfit worn when this Customize visit began (or tips were asked for again), keyed by when it was taken. */
 	outfit: { key: '', value: '' }
 });
@@ -59,6 +61,16 @@ const creating = () =>
 	creates.some(
 		(run) => !run.projectId && !store.projects.some((project) => project.id === run.spec.projectId)
 	);
+export const aiAppsTipContext = () =>
+	tipsEnabled &&
+	window.top === window &&
+	experience.screen === 'characters' &&
+	!ui.sheet &&
+	!creating() &&
+	own().length > 0 &&
+	import.meta.env.MODE !== 'agent' &&
+	!canRemindAboutCloudSync() &&
+	visit.cloudReminderEntry !== visit.charactersEntry;
 /** Only the bundled demo is saved and nothing is being created: someone new, or anyone who asked for tips again. */
 const greeting = () =>
 	(store.projects.some((p) => p.demo) && !own().length && !creating()) || tips.requested;
@@ -167,23 +179,19 @@ export const catalog: TipSpec[] = [
 		doneOn: '.selection-create, .new-character-row'
 	},
 	{
-		id: 'cloud-sync',
-		title: 'tips.cloudSyncTitle',
-		body: () => 'tips.cloudSyncBody',
+		id: 'ai-apps',
+		title: 'aiApps.title',
+		body: () => (isDesktop() ? 'aiApps.tip' : 'aiApps.browserTip'),
 		anchor: () => first('.experience-header [popovertarget="experience-options"]'),
 		onePerVisit: true,
 		when: () =>
-			experience.screen === 'characters' &&
-			import.meta.env.MODE !== 'agent' &&
-			import.meta.env.MODE !== 'test' &&
-			!!(
-				SYNC_CONFIG.dropboxAppKey ||
-				((SYNC_CONFIG.googleClientId || SYNC_CONFIG.githubClientId) && SYNC_CONFIG.tokenEndpoint)
-			) &&
-			own().length > 0 &&
-			!cloudSyncUsed(),
-		doneWhen: cloudSyncUsed,
-		action: { label: 'tips.cloudSyncAction', run: () => openSettings('cloud', 'cloud-sync') }
+			aiAppsTipContext() &&
+			(isDesktop()
+				? visit.desktopAiAccess === false
+				: !!browserModelContext() && !browserToolsEnabled()),
+		doneWhen: () => ui.sheet === 'settings' && settingsNavigation.section === 'ai-apps',
+		doneOn: '[data-ai-apps-help]',
+		action: { label: 'aiApps.openSettings', run: () => openSettings('ai-apps') }
 	},
 	{
 		id: 'pixellab',

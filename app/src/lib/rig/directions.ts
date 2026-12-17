@@ -7,7 +7,7 @@ import { retainItemQa } from '../items/qa-summary.ts';
 import { itemAnimationSlot, retainSlotDirections } from '../items/slots.ts';
 import { LocalizedError } from '../message.ts';
 import type { Item, Manifest, Project } from '../store/manifest.ts';
-import { artworkHashPattern, artworkRefs } from '../store/artwork.ts';
+import { artworkHashPattern, artworkRefs, itemArtLayers } from '../store/artwork.ts';
 import type { StoredProject } from '../store/project.ts';
 import { retainShopDirectionSource } from '../store/shop-batches.ts';
 import { centeredMirrorFrame, flipH, flipX, mirrorPartner } from './mirror.ts';
@@ -642,7 +642,7 @@ function pruneCharacterDirections(
 		for (const row of Object.values(track)) pruneDirections(row, keep);
 	manifest.slots = retainSlotDirections(manifest.slots, rig.directions);
 	for (const item of manifest.items) {
-		for (const layer of item.layers) {
+		for (const layer of itemArtLayers(item)) {
 			for (const row of Object.values(layer.cells ?? {})) pruneDirections(row, keep);
 			if (!layer.independentMirrors) continue;
 			layer.independentMirrors = Object.fromEntries(
@@ -654,6 +654,10 @@ function pruneCharacterDirections(
 		}
 		for (const row of Object.values(item.baseCut ?? {})) pruneDirections(row, keep);
 		pruneDirections(item.dressed, keep);
+		if (item.stow?.checks) {
+			pruneDirections(item.stow.checks, keep);
+			if (!Object.keys(item.stow.checks).length) delete item.stow.checks;
+		}
 		for (const key of ['coverage', 'pending'] as const)
 			if (item[key]) item[key] = item[key].filter(keepKey);
 		item.mirror = directions.some(({ mirrorOf }) => mirrorOf) ? 'flip' : 'generate';

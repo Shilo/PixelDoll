@@ -614,7 +614,7 @@ test('draft item artwork appears before wearing, keeps running progress, and sto
 	});
 	await expect(tile.locator('canvas')).toHaveCount(0);
 	await expect(tile.locator('.tile-art svg')).toBeVisible();
-	await expect(tile.locator('.ring')).toHaveCount(0);
+	await expect(tile.locator('.bu-ring')).toHaveCount(0);
 	expect(requests).toEqual([]);
 	expect(errors).toEqual([]);
 });

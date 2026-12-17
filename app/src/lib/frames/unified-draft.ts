@@ -1,7 +1,9 @@
+import { withoutDamagedStow } from '../compose/stow.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import * as db from '../store/db.ts';
 import type { StoredProject } from '../store/project.ts';
+import type { UnifiedJointDraft } from './unified-joints.ts';
 import type { UnifiedRasterEdit } from './unified-save.ts';
 
 interface DraftSnapshot {
@@ -19,6 +21,8 @@ interface StoredDraft {
 		pieces: { id: string; w: number; h: number; rgba: Blob }[];
 	})[];
 	joints: DraftSnapshot['joints'];
+	preview?: Blob;
+	previewSize?: { width: number; height: number };
 }
 
 interface Receipt {
@@ -35,14 +39,31 @@ interface DraftBucket {
 
 type DraftRef = Pick<StoredDraft, 'session' | 'revision'>;
 
+function editedJointLabel(joints: DraftSnapshot['joints']): string | undefined {
+	const labels = new Set<string>();
+	for (const value of Object.values(joints)) {
+		const entry = value as UnifiedJointDraft | undefined;
+		const edits =
+			entry?.kind === 'standing'
+				? entry.draft?.correction?.edits
+				: entry?.kind === 'animation'
+					? entry.draft?.edits
+					: undefined;
+		if (Array.isArray(edits)) {
+			for (const edit of edits) if (typeof edit?.label === 'string') labels.add(edit.label);
+		}
+	}
+	return labels.size === 1 ? labels.values().next().value : undefined;
+}
+
 const maxDraftBytes = 64 * 1024 * 1024;
 const maxDrafts = 8;
 const unavailable = () =>
-	new LocalizedError('The saved editor draft has changed.', 'frameEditor.unified.draftConflict');
+	new LocalizedError('The saved editor draft has changed.', 'imageEditor.unified.draftConflict');
 const tooLarge = () =>
 	new LocalizedError(
 		'This edit is too large to recover automatically.',
-		'frameEditor.unified.draftLimit'
+		'imageEditor.unified.draftLimit'
 	);
 
 function bucketOf(key: string, record: unknown): DraftBucket {
@@ -53,11 +74,12 @@ function bucketOf(key: string, record: unknown): DraftBucket {
 	return bucket;
 }
 
-/** A recovery snapshot is only offered for the same accepted artwork and guides. */
+/** A recovery snapshot is only offered for the same accepted artwork and guides. A damaged stowed look counts as none, as
+ *  loadProject leaves it out of the copy the editor opens while the stored record keeps it. */
 export const unifiedDraftContent = (record: StoredProject) =>
 	stableStringify([
 		record.manifest.rig,
-		record.manifest.items.map(({ exportId: _exportId, ...item }) => item),
+		record.manifest.items.map(({ exportId: _exportId, ...item }) => withoutDamagedStow(item)),
 		record.bodyFitting,
 		record.skeletons,
 		record.standingRevisions
@@ -66,8 +88,10 @@ export const unifiedDraftContent = (record: StoredProject) =>
 export const unifiedDraftBinding = (record: StoredProject) => sha256(unifiedDraftContent(record));
 
 export function unifiedDraftStore(projectId: string) {
+	// Keep this storage key so drafts made before the editor was renamed still reopen.
 	const key = `dress-unified-frame-editor:${projectId}`;
 	const owner = crypto.randomUUID();
+	const lockPrefix = `${key}:owner:`;
 
 	async function update(change: (bucket: DraftBucket) => DraftBucket) {
 		return db.update<DraftBucket>(
@@ -111,15 +135,58 @@ export function unifiedDraftStore(projectId: string) {
 	}
 
 	return {
+		/** Browser-managed presence disappears when an editor closes or its tab exits. */
+		holdOwner(signal: AbortSignal) {
+			const locks = navigator.locks;
+			if (!locks || signal.aborted) return;
+			void locks
+				.request(
+					lockPrefix + owner,
+					{ signal },
+					() =>
+						new Promise<void>((release) => {
+							if (signal.aborted) release();
+							else signal.addEventListener('abort', () => release(), { once: true });
+						})
+				)
+				.catch(() => {});
+		},
+		async liveOwners() {
+			try {
+				const live = await navigator.locks?.query();
+				return (
+					live?.held &&
+					new Set(
+						live.held
+							.map(({ name }) => name ?? '')
+							.filter((name) => name.startsWith(lockPrefix))
+							.map((name) => name.slice(lockPrefix.length))
+					)
+				);
+			} catch {
+				return undefined;
+			}
+		},
 		async list(binding: string) {
 			const { drafts } = bucketOf(key, await db.get<DraftBucket>('projects', key));
 			return drafts
 				.sort((a, b) => b.updatedAt - a.updatedAt)
-				.map(({ session, revision, updatedAt, binding: saved }) => ({
+				.map(({ session, revision, owner, updatedAt, binding: saved, edits, joints, preview }) => ({
 					session,
 					revision,
+					owner,
 					updatedAt,
-					stale: saved !== binding
+					stale: saved !== binding,
+					hasPreview: !!preview,
+					hasArtwork: edits.length > 0,
+					hasJoints: Object.keys(joints).length > 0,
+					jointLabel: editedJointLabel(joints),
+					artworkClip: edits.every(({ clip }) => clip === edits[0]?.clip)
+						? edits[0]?.clip
+						: undefined,
+					artworkFacing: edits.every(({ facing }) => facing === edits[0]?.facing)
+						? edits[0]?.facing
+						: undefined
 				}));
 		},
 		async write(binding: string, snapshot: DraftSnapshot, expected?: DraftRef): Promise<DraftRef> {
@@ -145,6 +212,26 @@ export function unifiedDraftStore(projectId: string) {
 				return replace(bucket, draft);
 			});
 			return { session: draft.session, revision: draft.revision };
+		},
+		async cachePreview(
+			entry: DraftRef,
+			{ png: preview, width, height }: { png: Blob; width: number; height: number }
+		) {
+			if (preview.size > 96 * 1024 || preview.type !== 'image/png') return;
+			await update((bucket) => {
+				const draft = find(bucket, entry);
+				return {
+					...bucket,
+					drafts: bucket.drafts.map((record) =>
+						record === draft ? { ...draft, preview, previewSize: { width, height } } : record
+					)
+				};
+			});
+		},
+		async preview(entry: DraftRef) {
+			const draft = find(bucketOf(key, await db.get('projects', key)), entry, false);
+			if (!draft.preview) return null;
+			return draft.previewSize ? { png: draft.preview, ...draft.previewSize } : draft.preview;
 		},
 		async resume(binding: string, expected: DraftRef) {
 			const draft = find(bucketOf(key, await db.get('projects', key)), expected, false);

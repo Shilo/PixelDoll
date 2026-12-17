@@ -1,18 +1,12 @@
 import { message } from '../lib/message.ts';
 import { preferenceStore } from './experience/preferenceStore.ts';
+import { favoritesPreference } from './favoritesPreference.ts';
 import { toast } from './state.svelte.ts';
 
 export function createItemFavorites(projectId: () => string) {
 	let ids = $state.raw<string[]>([]);
 	let only = $state(false);
-	const preferences = $derived(
-		preferenceStore(`pixeldoll.wardrobeFavorites:${projectId()}`, (text) => {
-			const values: unknown = JSON.parse(text ?? '[]');
-			return Array.isArray(values)
-				? values.filter((id): id is string => typeof id === 'string')
-				: [];
-		})
-	);
+	const preferences = $derived(favoritesPreference(projectId()));
 	const filterPreference = $derived(
 		preferenceStore(`pixeldoll.wardrobeFavoritesOnly:${projectId()}`, (text) => text === 'true')
 	);

@@ -1,5 +1,6 @@
 // Mount settings: whether the test mount shows, which legs it hides, and the saved State or Move each character holds
-// as its Riding pose (docs/research/2026-11-21-riding-state/README.md). Choices persist through mountStorage.ts.
+// as its Riding pose (docs/research/2026-11-21-riding-state/README.md), plus Stow, which persists the same way. Choices
+// persist through mountStorage.ts.
 import { clipKind } from '../../lib/runtime/timeline.js';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import type { Manifest } from '../../lib/store/manifest.ts';
@@ -78,6 +79,7 @@ function apply(preferences: MountPreferences) {
 	experience.testMount = preferences.show;
 	experience.mountLegs = preferences.legs;
 	experience.ridingPoses = preferences.poses;
+	experience.stowed = preferences.stowed;
 }
 // After a refused save, this tab's choices are newer than storage, so later changes build on them instead.
 let unsaved = false;
@@ -89,7 +91,8 @@ function update(change: (current: MountPreferences) => MountPreferences) {
 			? {
 					show: experience.testMount,
 					legs: experience.mountLegs,
-					poses: { ...experience.ridingPoses }
+					poses: { ...experience.ridingPoses },
+					stowed: experience.stowed
 				}
 			: undefined
 	);
@@ -98,6 +101,8 @@ function update(change: (current: MountPreferences) => MountPreferences) {
 	return saved;
 }
 export const setShowMount = (show: boolean) => update((current) => ({ ...current, show }));
+export const setStowedPreference = (stowed: boolean) =>
+	update((current) => ({ ...current, stowed }));
 export const setMountLegs = (legs: MountLegMode) => update((current) => ({ ...current, legs }));
 export function setRidingPose(projectId: string, clip: string) {
 	return update((current) => {
@@ -119,7 +124,8 @@ export function forgetRidingPose(projectId: string, clip?: string) {
 	});
 }
 
-/** Like Wardrobe, the page resets the open character's Riding pose; Reset all clears every character's. */
+/** Like Wardrobe, the page resets the open character's Riding pose; Reset all clears every character's. Stow is not a
+ *  Mount setting, so resets keep it. */
 export const mountAtDefaults = (projectId: string) =>
 	experience.testMount === MOUNT_DEFAULTS.show &&
 	experience.mountLegs === MOUNT_DEFAULTS.legs &&
@@ -130,7 +136,7 @@ export function resetMount(projectId: string | null) {
 		const poses = { ...current.poses };
 		if (projectId === null) for (const id of Object.keys(poses)) delete poses[id];
 		else delete poses[projectId];
-		return { ...MOUNT_DEFAULTS, poses };
+		return { ...MOUNT_DEFAULTS, poses, stowed: current.stowed };
 	});
 }
 
@@ -140,7 +146,8 @@ export function watchMountPreferences(changed: (previous: MountPreferences) => v
 		const previous = {
 			show: experience.testMount,
 			legs: experience.mountLegs,
-			poses: experience.ridingPoses
+			poses: experience.ridingPoses,
+			stowed: experience.stowed
 		};
 		apply(readMountPreferences());
 		unsaved = false;

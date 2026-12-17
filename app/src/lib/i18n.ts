@@ -8,7 +8,8 @@ import {
 	registerLoader,
 	setLocale,
 	t
-} from 'svelte-whisper';
+} from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 import { readonly, writable } from 'svelte/store';
 import en from '../locales/en.json';
 import { errorMessage, type Message } from './message.ts';
@@ -18,6 +19,8 @@ import { workspaceCopy } from './store/workspace-mode.ts';
 export { errorMessage } from './message.ts';
 
 let ready: Promise<void> | undefined;
+// The choice is stored here rather than with init({ persistKey }): a workspace copy reads it but never
+// writes it, a failed save is reported in Settings, and the offline cache needs the language before it loads.
 const localeKey = 'pixeldoll.locale';
 const preference = writable<string | undefined>(undefined);
 export const languagePreference = readonly(preference);
@@ -82,7 +85,7 @@ const part = (value: unknown): unknown =>
 		: Array.isArray(value) &&
 			  value.length &&
 			  value.every((entry) => isMessage(entry) || typeof entry === 'string')
-			? new Intl.ListFormat(getLocale() || 'en', { type: 'conjunction' }).format(
+			? intl('ListFormat', { type: 'conjunction' }, getLocale()).format(
 					value.map((entry) => displayNestedMessage(entry as Message | string))
 				)
 			: value;

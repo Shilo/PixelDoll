@@ -1,22 +1,30 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
-	import { Bug, Download, LoaderCircle } from './icons.ts';
+	import { Ring } from '@shilo/bronze-ui/svelte';
+	import { t } from 'whisper-i18n/svelte';
+	import { Bug, Download } from './icons.ts';
 	import { debugBackupOn } from './developerMode.svelte.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 
 	let {
 		settings = false,
 		menu = false,
+		iconOnly = false,
 		disabled = false,
 		pending = $bindable(false),
 		onbackup
 	}: {
 		settings?: boolean;
 		menu?: boolean;
+		iconOnly?: boolean;
 		disabled?: boolean;
 		pending?: boolean;
 		onbackup: () => Promise<void>;
 	} = $props();
+
+	const downloadLabel = $derived(t('librarySettings.downloadBackup'));
+	const iconTitle = $derived(
+		debugBackupOn() ? `${downloadLabel} · ${t('librarySettings.backupWithDebug')}` : downloadLabel
+	);
 
 	async function startBackup() {
 		if (disabled || pending) return;
@@ -30,13 +38,13 @@
 </script>
 
 {#snippet label()}
-	{#if pending}<LoaderCircle size={18} class="backup-spinner" aria-hidden="true" />{:else}<Download
-			size={18}
+	{#if pending}<Ring size={iconOnly ? 20 : 18} />{:else}<Download
+			size={iconOnly ? 20 : 18}
 			aria-hidden="true"
 		/>{/if}
-	<span class:row-name={menu}>{t('librarySettings.backup')}</span>
-	<!-- Same label everywhere; a quiet mark says the file will also carry debug/ (Settings > Library, Developer mode). -->
-	{#if debugBackupOn()}<span
+	{#if !iconOnly}<span class:row-name={menu}>{t('librarySettings.backup')}</span>{/if}
+	<!-- A quiet mark says the file will also carry debug/ (Settings > Library, Developer mode). -->
+	{#if !iconOnly && debugBackupOn()}<span
 			class="debug-mark bu-muted"
 			role="img"
 			aria-label={t('librarySettings.backupWithDebug')}
@@ -57,8 +65,10 @@
 {:else}
 	<button
 		type="button"
-		class={menu ? 'row bu-action' : 'bu-action btn sm compact-backup'}
-		data-variant={menu ? 'quiet' : 'outline'}
+		class={menu ? 'row bu-action' : iconOnly ? 'bu-action icon' : 'bu-action btn sm compact-backup'}
+		data-variant={menu || iconOnly ? 'quiet' : 'outline'}
+		aria-label={iconOnly ? downloadLabel : undefined}
+		title={iconOnly ? iconTitle : undefined}
 		data-trail="library.backup"
 		disabled={disabled || pending}
 		aria-busy={pending}
@@ -79,10 +89,5 @@
 		display: inline-flex;
 		flex: none;
 		margin-inline-start: auto;
-	}
-	@media (prefers-reduced-motion: no-preference) {
-		:global(.backup-spinner) {
-			animation: spin 1.2s linear infinite;
-		}
 	}
 </style>

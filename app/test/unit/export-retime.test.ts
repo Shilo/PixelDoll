@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { buildExport } from '../../src/lib/export/build.ts';
 import type { Engine, Project } from '../../src/lib/store/manifest.ts';
+import { expectBytes } from './pixels.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 const fixture = (path: string) =>
@@ -52,8 +53,7 @@ function expectSameFiles(retimed: Built['entries'], built: Built['entries'], lab
 	expect(retimed.map(({ name }) => name)).toEqual(built.map(({ name }) => name));
 	for (const [i, entry] of retimed.entries()) {
 		const expected = built[i]!;
-		expect(entry.data.byteLength, `${label} ${entry.name}`).toBe(expected.data.byteLength);
-		expect(entry.data, `${label} ${entry.name}`).toEqual(expected.data);
+		expectBytes(entry.data, expected.data, `${label} ${entry.name}`);
 	}
 }
 
@@ -74,7 +74,7 @@ for (const engine of engines)
 		const second = await filesAt(project, engine, B);
 		expectSameFiles(first.retime!(B)!, second.entries, engine);
 		// The build keeps its own bytes: retiming rewrites nothing it was given, and its own time is a no-op.
-		expect(first.retime!(A)).toEqual(first.entries);
+		expectSameFiles(first.retime!(A)!, first.entries, engine);
 	});
 
 test.each(['godot', 'phaser', 'phaser-ae', 'unity'] as const)(

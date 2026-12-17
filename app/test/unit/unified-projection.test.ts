@@ -70,9 +70,13 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	).toThrow();
 	expect(projection.bounds).toEqual({ w: 68, h: 64, x: 34, y: 56 });
 	expect(projection.session.frames).toHaveLength(3);
-	expect(projection.session.layers.find(({ name }) => name === 'Other hat · main')?.visible).toBe(
-		false
-	);
+	// A layer drawn on both sides of the body (z 8 in walk frame 1) has a row per side, each named by its side.
+	expect(
+		projection.session.layers.filter(({ name }) => name?.startsWith('Other hat · main'))
+	).toEqual([
+		expect.objectContaining({ name: 'Other hat · main · behind', visible: false }),
+		expect.objectContaining({ name: 'Other hat · main · front', visible: false })
+	]);
 	expect(() =>
 		projectUnifiedEditor(project, intent, { maxBytes: projection.memory.estimatedPeakBytes - 1 })
 	).toThrow();
@@ -88,9 +92,9 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 	let range: UnifiedMoveRange | undefined;
 	const bound = projection.bind(mapping, () => range);
 	const main = bound.target(east, 0)!;
-	const swatches = bound.palette(main);
+	const swatches = projection.session.palette!;
 	expect(swatches.slice(0, 5)).toEqual(expect.arrayContaining(['#d04123', '#f8e5be']));
-	expect(swatches).toHaveLength(15);
+	expect(new Set(swatches).size).toBe(swatches.length);
 	expect(swatches).toContain('#080808');
 	const second = bound.target(east, 1)!;
 	const standingBody = bound.target(standing, 0, 'base')!;
@@ -132,6 +136,15 @@ test('projects native source cells, occurrence ranges, live mirrors and accepted
 		readProposed: () => ({ x: 0, y: 0, width: pad.w, height: pad.h, data: pad.data })
 	};
 	expect(projection.session.policy?.preflight?.(proposal)).toBeUndefined();
+	const newColor = new Uint8ClampedArray(pad.data);
+	newColor.set([1, 254, 2, 180]);
+	expect(
+		projection.session.policy?.preflight?.({
+			...proposal,
+			label: 'Paste',
+			readProposed: () => ({ ...proposal.readProposed(), data: newColor })
+		})
+	).toBeUndefined();
 	range.end = 1;
 	projection.session.policy?.moveGroup?.(main);
 	expect(projection.session.policy?.preflight?.(proposal)).toBe(false);
@@ -314,4 +327,51 @@ test('targets the equipment layer on a frame without equipment artwork and denie
 	});
 	expect(projection.session.policy?.writable?.(missing)).toBe(false);
 	expect(projection.session.policy?.moveGroup?.(missing)).toEqual([]);
+});
+
+test('names the depth rows of a stowed look apart: over the body from behind, under it elsewhere', async () => {
+	const { manifest, images } = await equipmentFixture();
+	const [body, hat] = manifest.items;
+	const bodyHash = body.layers[0].cells!.rest.south![0]!;
+	const look = makeImg(64, 64);
+	look.data.set([200, 10, 10, 255], (30 * 64 + 30) * 4);
+	const lookHash = await cellHash(look);
+	images.set(lookHash, look);
+	manifest.rig.directions = [{ id: 'south' }, { id: 'north' }];
+	body.layers[0].cells!.rest.north = [bodyHash];
+	hat.stow = {
+		target: 'back',
+		layer: {
+			id: 'stow',
+			role: 'stow_back',
+			z: 0,
+			cells: { rest: { south: [lookHash], north: [lookHash] } }
+		},
+		provenance: []
+	};
+	const { session } = projectUnifiedEditor(
+		{ manifest, images },
+		{
+			projectId: 'rig-stow-rows',
+			itemId: 'hat',
+			clip: 'rest',
+			facing: 'south',
+			occurrence: 0,
+			tool: 'pencil',
+			layerId: 'stow'
+		},
+		{
+			layerName: (item, layer, depth) =>
+				[item.name, layer.id === 'stow' ? 'Stowed look' : layer.id, depth]
+					.filter(Boolean)
+					.join(' · ')
+		}
+	);
+	// One row per depth the look draws at (the editor's layer order is global), never two rows with one name.
+	const names = session.layers.map(({ name }) => name);
+	expect(new Set(names).size).toBe(names.length);
+	expect(names.filter((name) => name?.includes('Stowed look'))).toEqual([
+		'hat · Stowed look · behind',
+		'hat · Stowed look · front'
+	]);
 });

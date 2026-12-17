@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
+import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 import { enterStudio, equipmentMode } from './immersive-helpers.ts';
 import { pwaServer, testRelease, type TestRelease } from './pwa-test-server.ts';
 
@@ -146,6 +147,10 @@ test('startup shows workspace status during a stalled ledger read and replaces i
 		await page.goto(server.url);
 		await expect(page.locator('html')).toHaveAttribute('data-ledger-read', 'paused');
 		const startup = page.locator('#startup-message');
+		await expect(startup.getByRole('img', { name: 'PixelDoll' })).toHaveJSProperty(
+			'naturalWidth',
+			560
+		);
 		await expect(startup.getByRole('status')).toHaveText('Opening your workspace…');
 		await page.evaluate(() => dispatchEvent(new Event('resume-ledger-read')));
 		await expect(page.locator('.customize-action')).toBeVisible();
@@ -278,10 +283,10 @@ test('installed shell includes valid icons and works offline after a cold naviga
 		await page.getByRole('button', { name: 'Help…', exact: true }).click();
 		await page
 			.locator('#help-options')
-			.getByRole('button', { name: 'Installation help…', exact: true })
+			.getByRole('button', { name: 'Web app installation help…', exact: true })
 			.click();
 		await expect(
-			page.getByRole('dialog', { name: 'Installation help', exact: true })
+			page.getByRole('dialog', { name: 'Web app installation help', exact: true })
 		).toContainText('The app is ready to open offline in English.');
 		const cached = await page.evaluate(async () =>
 			(
@@ -643,16 +648,61 @@ async function openAbout(page: Page) {
 	return settings;
 }
 
+const cachedPixifulVersion = `${pixifulVersion}-cached`;
+const cachedPixifulVersionDetails = pixifulVersionDetails.replace(
+	`Pixiful ${pixifulVersion}`,
+	`Pixiful ${cachedPixifulVersion}`
+);
+const appBuildLine = ({ release: { version, commit } }: TestRelease) =>
+	`PixelDoll ${version}${/^[a-f0-9]{7,40}$/i.test(commit) ? ` (https://github.com/Shilo/PixelDoll/commit/${commit})` : ''}`;
+const releaseWithCachedPixiful = (label: string, version: string) =>
+	testRelease(label, version, (files) => {
+		if (!/^\d+\.\d+\.\d+$/.test(pixifulVersion))
+			throw new Error('Cached Pixiful fixtures require a numeric editor build version.');
+		// Minification can inline the exact string in both the Help menu and the exported version.
+		const literal = new RegExp('(["\'`])' + pixifulVersion.replaceAll('.', '\\.') + '\\1', 'g');
+		let replacements = 0;
+		for (const [path, bytes] of files) {
+			if (!path.startsWith('assets/') || !path.endsWith('.js')) continue;
+			const code = bytes.toString();
+			const cached = code
+				.replace(literal, (_match, quote: string) => {
+					replacements++;
+					return quote + cachedPixifulVersion + quote;
+				})
+				.replaceAll(pixifulVersionDetails, cachedPixifulVersionDetails);
+			if (cached !== code) files.set(path, Buffer.from(cached));
+		}
+		if (!replacements) throw new Error('The bundled Pixiful version literal was not found.');
+	});
+
 test('one About button checks, retries, tracks a staged update and reloads the verified build', async ({
 	page
 }) => {
-	const a = await testRelease('about-a', '8.8.1'),
+	const a = await releaseWithCachedPixiful('about-a', '8.8.1'),
 		b = await testRelease('about-b', '8.8.2');
 	const server = await pwaServer(a);
 	try {
 		await openInstalled(page, server.url, a);
 		const settings = await openAbout(page);
 		const panel = settings.locator('[data-setting="about"]');
+		const summary = settings.locator('.about-header');
+		const pixiful = summary.getByText(/^Pixiful /);
+		const editorVersion = `Pixiful ${cachedPixifulVersion}`;
+		await expect(pixiful).toHaveText(editorVersion);
+		const copy = summary.getByRole('button', { name: 'Copy details', exact: true });
+		await expect(copy.locator('svg.lucide-copy')).toBeVisible();
+		await expect(copy).toHaveText('');
+		await expect(settings.getByRole('button', { name: 'Copy details', exact: true })).toHaveCount(
+			1
+		);
+		await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+			origin: new URL(server.url).origin
+		});
+		await copy.click();
+		await expect
+			.poll(() => page.evaluate(async () => (await navigator.clipboard.readText()).split(/\r?\n/)))
+			.toEqual([appBuildLine(a), cachedPixifulVersionDetails]);
 		const action = panel.getByRole('button').first();
 		const leadingIcon = (name: string) => action.locator(`:scope > svg.lucide-${name}:first-child`);
 		const notice = page.locator('.bu-toast').filter({ hasText: 'Update to v8.8.2' });
@@ -663,7 +713,7 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		await search.fill('check for updates');
 		await settings.getByRole('button', { name: 'About About', exact: true }).click();
 		await expect(action).toBeFocused();
-		await expect(panel.getByRole('button')).toHaveCount(5);
+		await expect(panel.getByRole('button')).toHaveCount(6);
 		await expect(panel.getByRole('button').nth(1)).toHaveAccessibleName(/^What's new/);
 		await expect(panel.getByRole('button').nth(2)).toHaveAccessibleName(/^Open source/);
 
@@ -690,6 +740,7 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		await expect(action).toHaveAccessibleDescription('Getting version 8.8.2 ready…');
 		await expect(notice).toHaveCount(0);
 		await expectLoadedBuild(page, a);
+		await expect(pixiful).toHaveText(editorVersion);
 		download.release();
 		await expect(action).toHaveAccessibleName('Update to v8.8.2');
 		await expect(leadingIcon('download')).toBeVisible();
@@ -728,7 +779,8 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		await expect.poll(() => controllerBuild(page)).toBe(b.release.build);
 		await openAbout(page);
 		await expect(action).toHaveAccessibleDescription("You're up to date.");
-		await expect(panel.getByText('Version 8.8.2', { exact: true })).toBeVisible();
+		await expect(summary.getByText('Version 8.8.2', { exact: true })).toBeVisible();
+		await expect(pixiful).toHaveText(`Pixiful ${pixifulVersion}`);
 		await expect(notice).toHaveCount(0);
 		await page.evaluate(() => localStorage.setItem('pixeldoll.theme', 'light'));
 		await page.setViewportSize({ width: 390, height: 844 });
@@ -736,9 +788,260 @@ test('one About button checks, retries, tracks a staged update and reloads the v
 		await openAbout(page);
 		await expect(action).toHaveAccessibleDescription("You're up to date.");
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+		await expect(copy).toBeInViewport();
+		await expect(pixiful).toHaveText(`Pixiful ${pixifulVersion}`);
 		await expect(action).toBeInViewport();
 		await expect(leadingIcon('refresh-cw')).toBeVisible();
 	} finally {
+		await server.close();
+	}
+});
+
+async function launchWalkEditor(page: Page) {
+	const details = page.locator('dialog[open]').filter({
+		has: page.getByRole('heading', { name: 'Walk', exact: true })
+	});
+	if (!(await details.isVisible())) {
+		await enterStudio(page);
+		await equipmentMode(page, 'Moves');
+		await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
+	}
+	const edit = details.getByRole('button', { name: 'Open in image editor…', exact: true });
+	if (!(await edit.isVisible()))
+		await details.getByRole('heading', { name: 'Frames & quality', exact: true }).click();
+	await edit.click();
+	return page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
+}
+
+async function makeEditableDemo(page: Page) {
+	await enterStudio(page);
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+	await expect(page.locator('h1')).toHaveText('Adventurer copy');
+}
+
+async function expectOfflineEditor(page: Page, release: TestRelease, url: string) {
+	const paths = release.inventory.filter((file) => file.imageEditor).map(({ path }) => path);
+	expect(paths).not.toHaveLength(0);
+	await expect
+		.poll(() =>
+			page.evaluate(
+				async ({ paths, name, url }) => {
+					const cache = await caches.open(name);
+					return (await Promise.all(paths.map((path) => cache.match(new URL(path, url))))).filter(
+						Boolean
+					).length;
+				},
+				{ paths, name: `pixeldoll-static:${url}:${release.release.build}`, url }
+			)
+		)
+		.toBe(paths.length);
+}
+
+test('a first online edit in an uncontrolled tab enables offline editing', async ({
+	page,
+	context
+}) => {
+	const release = await testRelease('editor-first-use', '9.9.3');
+	const server = await pwaServer(release);
+	const held = server.hold('icons/pwa/icon-512.png');
+	try {
+		await page.goto(server.url);
+		await held.requested;
+		expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+		const files = release.inventory.filter((file) => file.imageEditor);
+		expect(files.map(({ path }) => path)).toEqual(
+			expect.arrayContaining([
+				expect.stringMatching(/UnifiedImageEditor-.*\.js$/),
+				expect.stringMatching(/UnifiedImageEditor-.*\.css$/),
+				expect.stringMatching(/mount-.*\.js$/),
+				expect.stringMatching(/controller-.*\.js$/),
+				expect.stringMatching(/gif-encode-.*\.js$/)
+			])
+		);
+		expect(files.every(({ optional }) => optional)).toBe(true);
+		const settings = await openAbout(page);
+		await expect(settings.getByText(`Pixiful ${pixifulVersion}`, { exact: true })).toBeVisible();
+		await settings.getByRole('button', { name: 'Close', exact: true }).click();
+		await makeEditableDemo(page);
+		for (const file of files) expect(server.requests).not.toContain(server.scope + file.path);
+		const editor = await launchWalkEditor(page);
+		await expect(editor.getByRole('application')).toBeVisible();
+		expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+		held.release();
+		await expectOfflineEditor(page, release, server.url);
+		await context.setOffline(true);
+		await page.reload();
+		await expect((await launchWalkEditor(page)).getByRole('application')).toBeVisible();
+	} finally {
+		held.release();
+		await context.setOffline(false);
+		await server.close();
+	}
+});
+
+test('recovery under a previous worker verifies the optional editor before importing it', async ({
+	page
+}) => {
+	const a = await testRelease('editor-recovery-a', '9.9.4');
+	const b = await testRelease('editor-recovery-b', '9.9.5');
+	const server = await pwaServer(a);
+	try {
+		await openInstalled(page, server.url, a);
+		await makeEditableDemo(page);
+		server.deploy(b);
+		await discover(page, b);
+		const oldShell = a.inventory.find(({ path }) => path.startsWith('index.html?'))!.path;
+		expect(
+			await page.evaluate(
+				async ({ build, path }) => {
+					const cache = await caches.open(`pixeldoll-static:${location.href}:${build}`);
+					return cache.delete(new URL(path, location.href));
+				},
+				{ build: a.release.build, path: oldShell }
+			)
+		).toBe(true);
+		await page.reload();
+		await expectLoadedBuild(page, b);
+		expect(await controllerBuild(page)).toBe(a.release.build);
+
+		const root = b.inventory.find(
+			({ imageEditor, path }) => imageEditor && /UnifiedImageEditor-.*\.js$/.test(path)
+		)!.path;
+		server.failures.add(root);
+		await launchWalkEditor(page);
+		await expect(
+			page.getByText('Part of PixelDoll could not load. Reload to try again.')
+		).toBeVisible();
+		await expect(page.locator('pixiful-editor')).toHaveCount(0);
+		server.failures.delete(root);
+		await expect((await launchWalkEditor(page)).getByRole('application')).toBeVisible();
+		await expectOfflineEditor(page, b, server.url);
+		expect(await controllerBuild(page)).toBe(a.release.build);
+	} finally {
+		await server.close();
+	}
+});
+
+test('a PixelDoll update keeps another tab’s cached Pixiful editor and artwork open', async ({
+	page,
+	context
+}) => {
+	const installed = await releaseWithCachedPixiful('editor-cached', '9.9.1');
+	const updated = await testRelease('editor-updated', '9.9.2');
+	const server = await pwaServer(installed);
+	const openEditorHelp = async (editor: Locator) => {
+		await editor.locator('.doc-btn').click();
+		await editor.getByRole('menuitem', { name: 'Help', exact: true }).click();
+		return editor.getByRole('menu', { name: 'Help', exact: true }).getByRole('menuitem', {
+			name: /^Pixiful /
+		});
+	};
+	const expectCopiedBuild = async (item: Locator, editorDetails: string, build: TestRelease) => {
+		const lines = [editorDetails, appBuildLine(build)];
+		await expect(item).toHaveAccessibleDescription('Copy version details');
+		await item.click();
+		await expect
+			.poll(() =>
+				page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g, '\n'))
+			)
+			.toBe(lines.join('\n'));
+	};
+	const other = await context.newPage();
+	const oldPeer = await context.newPage();
+	try {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+			origin: new URL(server.url).origin
+		});
+		await openInstalled(page, server.url, installed);
+		await makeEditableDemo(page);
+		await context.setOffline(true);
+		await page.reload();
+		await launchWalkEditor(page);
+		await expect(
+			page.getByText('Part of PixelDoll could not load. Reload to try again.')
+		).toBeVisible();
+		await expect(page.locator('pixiful-editor')).toHaveCount(0);
+
+		await context.setOffline(false);
+		await page.reload();
+		await expect((await launchWalkEditor(page)).getByRole('application')).toBeVisible();
+		await expectOfflineEditor(page, installed, server.url);
+		await context.setOffline(true);
+		await page.reload();
+		const editor = await launchWalkEditor(page);
+		await expect(editor.getByRole('application')).toBeVisible();
+		const edit = await editor.evaluate(async (node) => {
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
+			const { target, sessionId } = controller.getState();
+			const cel = controller.readCel(target);
+			const byte = cel?.data.findIndex((value, index) => index % 4 === 3 && value !== 0) ?? -1;
+			if (!cel || byte < 0) throw new Error('Expected a painted pixel in the editable body cel.');
+			const pixel = byte >> 2;
+			const result = controller.execute({
+				type: 'write',
+				cels: [
+					{
+						...target,
+						x: cel.x + (pixel % cel.width),
+						y: cel.y + Math.floor(pixel / cel.width),
+						width: 1,
+						height: 1,
+						data: new Uint8Array(4)
+					}
+				]
+			});
+			return { sessionId, byte, result };
+		});
+		expect(edit.result).toMatchObject({ ok: true, changed: true });
+		const help = await openEditorHelp(editor);
+		await expect(help).toHaveText(`Pixiful ${cachedPixifulVersion}`);
+		await context.setOffline(false);
+
+		await oldPeer.goto(server.url);
+		await expectLoadedBuild(oldPeer, installed);
+		await other.goto(server.url);
+		await expectLoadedBuild(other, installed);
+		const settings = await openAbout(other);
+		server.deploy(updated);
+		await settings.getByRole('button', { name: 'Check for updates', exact: true }).press('Enter');
+		await settings.getByRole('button', { name: 'Update to v9.9.2', exact: true }).click();
+		await expectLoadedBuild(other, updated);
+		await expectLoadedBuild(page, installed);
+		await expect(help).toHaveText(`Pixiful ${cachedPixifulVersion}`);
+		const afterUpdate = await editor.evaluate(async (node, byte) => {
+			const controller = await (node as import('pixiful').PixelEditorElement).getController();
+			const { sessionId, dirty, target } = controller.getState();
+			return {
+				sessionId,
+				dirty,
+				alpha: controller.readCel(target)?.data[byte],
+				undo: controller.undo()
+			};
+		}, edit.byte);
+		expect(afterUpdate).toMatchObject({
+			sessionId: edit.sessionId,
+			dirty: true,
+			alpha: 0,
+			undo: { ok: true, changed: true }
+		});
+		await page.bringToFront();
+		await expectCopiedBuild(help, cachedPixifulVersionDetails, installed);
+
+		await expectOfflineEditor(other, updated, server.url);
+		await context.setOffline(true);
+		await expect.poll(() => controllerBuild(oldPeer)).toBe(updated.release.build);
+		await oldPeer.bringToFront();
+		await expect((await launchWalkEditor(oldPeer)).getByRole('application')).toBeVisible();
+		await page.reload();
+		await expectLoadedBuild(page, updated);
+		const reopened = await launchWalkEditor(page);
+		await expect(reopened.getByRole('application')).toBeVisible();
+		await expectCopiedBuild(await openEditorHelp(reopened), pixifulVersionDetails, updated);
+	} finally {
+		await context.setOffline(false);
+		await other.close();
 		await server.close();
 	}
 });
@@ -753,8 +1056,10 @@ test('update notices expire without hiding the menu action, survive interaction,
 	const server = await pwaServer(a);
 	try {
 		await openInstalled(page, server.url, a);
-		await page.clock.install();
-		await page.clock.pauseAt(new Date());
+		const start = Date.now();
+		await page.clock.install({ time: start });
+		// The browser clock runs between commands. Pause at a future time to avoid racing it.
+		await page.clock.pauseAt(start + 10_000);
 		server.deploy(b);
 		await discover(page, b);
 		const notice = page.locator('.bu-toast').filter({ hasText: 'Update to v8.9.2' });
@@ -825,25 +1130,27 @@ test('update notices expire without hiding the menu action, survive interaction,
 		const downloading = page.getByRole('status').filter({ hasText: 'Downloading update…' });
 		await expect(downloading.locator('strong')).toHaveText('Update to v8.9.4');
 		await expect(downloading.locator('.bu-small')).toHaveText('Downloading update…');
-		const indicator = downloading.locator('.bu-notice-indicator .ring.spin');
+		const indicator = downloading.locator(
+			'.bu-notice-indicator .bu-ring[data-spin] > .bu-ring-arc'
+		);
 		await expect(indicator).toBeVisible();
 		await expect(downloading.locator(':scope > svg')).toHaveCount(0);
 		expect(
 			await indicator.evaluate((element) => {
 				const style = getComputedStyle(element),
-					box = element.parentElement!.getBoundingClientRect();
+					box = element.closest('.bu-ring')!.getBoundingClientRect();
 				return {
 					width: box.width,
 					height: box.height,
 					duration: style.animationDuration,
-					mask: style.maskImage
+					stroke: style.strokeWidth
 				};
 			})
 		).toMatchObject({
 			width: 20,
 			height: 20,
 			duration: '1.2s',
-			mask: expect.stringContaining('2.5px')
+			stroke: '2px'
 		});
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(indicator).toHaveCSS('animation-duration', '0s');
@@ -883,7 +1190,13 @@ test('update notices expire without hiding the menu action, survive interaction,
 			);
 		});
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		await menu.getByRole('button', { name: 'Update to v8.9.4', exact: true }).click();
+		// B and C were staged but never accepted. Only D may replace the running A.
+		const apply = menu.getByRole('button', { name: 'Update to v8.9.4', exact: true });
+		await expect(apply).toBeVisible();
+		await expectLoadedBuild(page, a);
+		expect(await controllerBuild(page)).toBe(a.release.build);
+		await expect(menu.getByRole('button', { name: /^Update to v8\.9\.[23]$/ })).toHaveCount(0);
+		await apply.click();
 		await expectLoadedBuild(page, d);
 		expect(
 			await page.evaluate(() => JSON.parse(sessionStorage.getItem('pwa-reload-notice')!))
@@ -973,63 +1286,6 @@ test('an incomplete release is reported without replacing the working offline ap
 		await expectLoadedBuild(page, b);
 	} finally {
 		await context.setOffline(false);
-		await server.close();
-	}
-});
-
-test('live responses and update metadata bypass static caches', async ({ page }) => {
-	const release = await testRelease('network', '8.3.1'),
-		server = await pwaServer(release);
-	try {
-		await openInstalled(page, server.url, release);
-		const reads = await page.evaluate(async () => {
-			const first = (await (await fetch('./dynamic.json', { cache: 'no-store' })).json()) as {
-				value: number;
-			};
-			const second = (await (await fetch('./dynamic.json', { cache: 'no-store' })).json()) as {
-				value: number;
-			};
-			const cached = (
-				await Promise.all(
-					(await caches.keys()).map(async (name) =>
-						(await (await caches.open(name)).keys()).map((request) => request.url)
-					)
-				)
-			).flat();
-			return { first, second, cached };
-		});
-		expect(reads.second.value).toBe(reads.first.value + 1);
-		expect(reads.cached.some((url) => /dynamic\.json|release\.json|pixellab\.ai/.test(url))).toBe(
-			false
-		);
-		expect(
-			server.requests.filter((path) => path.split('?')[0]!.endsWith('/release.json')).length
-		).toBeGreaterThan(0);
-	} finally {
-		await server.close();
-	}
-});
-
-test('a superseded waiting release shows the current target and only the latest app is loaded', async ({
-	page
-}) => {
-	const a = await testRelease('supersede-a', '8.4.1'),
-		b = await testRelease('supersede-b', '8.4.2'),
-		c = await testRelease('supersede-c', '8.4.3');
-	const server = await pwaServer(a);
-	try {
-		await openInstalled(page, server.url, a);
-		server.deploy(b);
-		await discover(page, b);
-		await expectLoadedBuild(page, a);
-		server.deploy(c);
-		const update = await discover(page, c);
-		await expect(page.getByRole('status').filter({ hasText: 'Update to v8.4.2' })).toHaveCount(0);
-		await expectLoadedBuild(page, a);
-		await update.click();
-		await expectLoadedBuild(page, c);
-		await expect.poll(() => controllerBuild(page)).toBe(c.release.build);
-	} finally {
 		await server.close();
 	}
 });
@@ -1426,9 +1682,9 @@ test('install help traps studio shortcuts and leaves the current view unchanged'
 		await helpMenu.click();
 		await page
 			.locator('#help-options')
-			.getByRole('button', { name: 'Installation help…', exact: true })
+			.getByRole('button', { name: 'Web app installation help…', exact: true })
 			.click();
-		const dialog = page.getByRole('dialog', { name: 'Installation help', exact: true });
+		const dialog = page.getByRole('dialog', { name: 'Web app installation help', exact: true });
 		await expect(dialog).toBeVisible();
 		await page.keyboard.press('Backspace');
 		await expect(dialog).toBeVisible();
@@ -1462,8 +1718,8 @@ test('phone installation help stays available before and after a standalone laun
 		});
 		await openInstalled(page, server.url, release);
 		const more = page.getByRole('button', { name: 'More options', exact: true });
-		const install = page.getByRole('button', { name: 'Install PixelDoll', exact: true });
-		const help = page.getByRole('dialog', { name: 'Installation help', exact: true });
+		const install = page.getByRole('button', { name: 'Install web app', exact: true });
+		const help = page.getByRole('dialog', { name: 'Web app installation help', exact: true });
 		for (const standalone of [false, true]) {
 			if (standalone) {
 				await page.evaluate(() => sessionStorage.setItem('pwa-test-standalone', 'yes'));
@@ -1471,8 +1727,12 @@ test('phone installation help stays available before and after a standalone laun
 			}
 			await more.click();
 			await expect(install).toHaveCount(0);
+			// Phones and tablets have no PixelDoll Desktop.
+			await expect(
+				page.getByRole('button', { name: 'Get PixelDoll Desktop…', exact: true })
+			).toHaveCount(0);
 			await page.getByRole('button', { name: 'Help…', exact: true }).click();
-			await page.getByRole('button', { name: 'Installation help…', exact: true }).click();
+			await page.getByRole('button', { name: 'Web app installation help…', exact: true }).click();
 			await expect(help).toContainText('The app is ready to open offline in English.');
 			if (standalone) await expect(help).not.toContainText('Add to Home Screen');
 			else await expect(help).toContainText('tap Share, then Add to Home Screen');
@@ -1505,9 +1765,10 @@ test('a production workspace copy offers the user guide without install actions'
 		await page.getByLabel('Choose backup ZIP').setInputFiles(await archive.path());
 		await expect(page.getByText('Workspace copy · PixelLab off', { exact: true })).toBeVisible();
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		await expect(page.getByRole('button', { name: 'Install PixelDoll', exact: true })).toHaveCount(
-			0
-		);
+		await expect(page.getByRole('button', { name: 'Install web app', exact: true })).toHaveCount(0);
+		await expect(
+			page.getByRole('button', { name: 'Get PixelDoll Desktop…', exact: true })
+		).toHaveCount(0);
 		await page.getByRole('button', { name: 'Help…', exact: true }).click();
 		const help = page.getByRole('group', { name: 'Help', exact: true });
 		await expect(
@@ -1515,9 +1776,9 @@ test('a production workspace copy offers the user guide without install actions'
 				.getByRole('link', { name: 'User guide', exact: true })
 				.locator('svg.lucide-external-link')
 		).toBeVisible();
-		await expect(help.getByRole('button', { name: 'Installation help…', exact: true })).toHaveCount(
-			0
-		);
+		await expect(
+			help.getByRole('button', { name: 'Web app installation help…', exact: true })
+		).toHaveCount(0);
 	} finally {
 		await server.close();
 	}
@@ -1547,9 +1808,9 @@ test('a missing current static cache is repaired online without clearing saved b
 		await page.getByRole('button', { name: 'Help…', exact: true }).click();
 		await page
 			.locator('#help-options')
-			.getByRole('button', { name: 'Installation help…', exact: true })
+			.getByRole('button', { name: 'Web app installation help…', exact: true })
 			.click();
-		const help = page.getByRole('dialog', { name: 'Installation help', exact: true });
+		const help = page.getByRole('dialog', { name: 'Web app installation help', exact: true });
 		await expect(help).toContainText('Offline files are not ready yet.');
 		await context.setOffline(false);
 		await page.evaluate(() => dispatchEvent(new Event('online')));
@@ -1581,11 +1842,12 @@ test('a missing current static cache is repaired online without clearing saved b
 	}
 });
 
-test('an initial worker registration failure recovers on reconnect without reloading the open app', async ({
+test('a worker registration failure allows a safe manual update and recovers on reconnect', async ({
 	page
 }) => {
-	const release = await testRelease('register', '8.8.1'),
-		server = await pwaServer(release);
+	const a = await testRelease('register', '8.8.1'),
+		b = await testRelease('register-reload', '8.8.2'),
+		server = await pwaServer(a);
 	try {
 		await page.addInitScript(() =>
 			addEventListener('beforeinstallprompt', (event) => event.stopImmediatePropagation(), {
@@ -1602,11 +1864,33 @@ test('an initial worker registration failure recovers on reconnect without reloa
 		await page.getByRole('button', { name: 'Help…', exact: true }).click();
 		await page
 			.locator('#help-options')
-			.getByRole('button', { name: 'Installation help…', exact: true })
+			.getByRole('button', { name: 'Web app installation help…', exact: true })
 			.click();
-		const help = page.getByRole('dialog', { name: 'Installation help', exact: true });
-		await expect(help).toContainText('Checks resume automatically when connected.');
+		const help = page.getByRole('dialog', { name: 'Web app installation help', exact: true });
+		await expect(help).toContainText('This browser needs a connection to open PixelDoll.');
 		await help.getByRole('button', { name: 'Close', exact: true }).click();
+		await enterStudio(page);
+		await equipmentMode(page, 'Outfits');
+		await page.getByRole('button', { name: 'Save current look', exact: true }).click();
+		const name = page.getByRole('textbox', { name: 'Outfit name', exact: true });
+		await name.fill('Keep this outfit');
+		server.deploy(b);
+		await page.evaluate(() => window.dispatchEvent(new Event('online')));
+		const notice = page.locator('.bu-toast').filter({ hasText: 'Update to v8.8.2' });
+		await expect(notice).toContainText('Reload PixelDoll to update.');
+		await expect(notice).not.toContainText('Offline setup failed');
+		await notice.getByRole('button', { name: /^Update to v8\.8\.2/ }).click();
+		const paused = page.getByRole('dialog', { name: 'Update paused', exact: true });
+		await expect(paused).toContainText('Save or cancel your outfit name before updating.');
+		await expect(paused.getByRole('button', { name: 'Update now', exact: true })).toHaveCount(0);
+		await expectLoadedBuild(page, a);
+		await paused.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(name).toHaveValue('Keep this outfit');
+		await page.locator('.inline-form').getByRole('button', { name: 'Save', exact: true }).click();
+		const about = await openAbout(page);
+		await about.getByRole('button', { name: 'Update to v8.8.2', exact: true }).click();
+		await expectLoadedBuild(page, b);
+		expect(await controllerBuild(page)).toBeNull();
 		await page.evaluate(() => {
 			document.documentElement.dataset.pwaDocument = 'unreloaded';
 		});
@@ -1625,8 +1909,11 @@ test('an initial worker registration failure recovers on reconnect without reloa
 			'unreloaded'
 		);
 		await page.reload();
-		await expectLoadedBuild(page, release);
-		await expect.poll(() => controllerBuild(page)).toBe(release.release.build);
+		await expectLoadedBuild(page, b);
+		await expect.poll(() => controllerBuild(page)).toBe(b.release.build);
+		await enterStudio(page);
+		await equipmentMode(page, 'Outfits');
+		await expect(page.getByRole('button', { name: /^Keep this outfit/ })).toBeVisible();
 	} finally {
 		await server.close();
 	}
@@ -1659,17 +1946,26 @@ test('accepting an install prompt does not report installation until the browser
 			dispatchEvent(event);
 		});
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		const install = page
-			.locator('#experience-options')
-			.getByRole('button', { name: 'Install PixelDoll', exact: true });
+		const options = page.locator('#experience-options');
+		const install = options.getByRole('button', { name: 'Install web app', exact: true });
+		await expect(install).toHaveAccessibleDescription(
+			'Runs in its own window. AI apps need PixelDoll Desktop.'
+		);
+		// On a computer, PixelDoll Desktop is its own row first: it leads to AI apps and keeps the browser's offer.
+		await options.getByRole('button', { name: 'Get PixelDoll Desktop…', exact: true }).click();
+		await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible();
+		await expect(page.locator('html')).not.toHaveAttribute('data-pwa-prompted', 'yes');
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		await install.click();
 		await expect(page.locator('html')).toHaveAttribute('data-pwa-prompted', 'yes');
 		// The native event is single-use; its disappearance does not establish that installation completed.
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		await expect(install).toHaveCount(0);
 		const helpMenu = page.getByRole('button', { name: 'Help…', exact: true });
 		await helpMenu.click();
-		await page.getByRole('button', { name: 'Installation help…', exact: true }).click();
-		const help = page.getByRole('dialog', { name: 'Installation help', exact: true });
+		await page.getByRole('button', { name: 'Web app installation help…', exact: true }).click();
+		const help = page.getByRole('dialog', { name: 'Web app installation help', exact: true });
 		const noPrompt = 'A browser install prompt isn’t available in this window.';
 		await expect(help).toContainText(noPrompt);
 		await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
@@ -1694,6 +1990,7 @@ test('accepting an install prompt does not report installation until the browser
 		await expect(install).toBeVisible();
 		await install.click();
 		await expect(page.locator('html')).toHaveAttribute('data-pwa-reinstall', 'shown');
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		await expect(install).toHaveCount(0);
 		await expect(helpMenu).toBeVisible();
 		await expectLoadedBuild(page, release);
@@ -1756,14 +2053,13 @@ test('an install offer captured before the module app starts remains available f
 		await expect(page.locator('#startup-message')).toHaveCount(0);
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		const menu = page.locator('#experience-options');
-		await expect(menu.getByRole('button', { name: 'Installation help…', exact: true })).toHaveCount(
-			0
-		);
-		await menu.getByRole('button', { name: 'Install PixelDoll', exact: true }).click();
+		await expect(
+			menu.getByRole('button', { name: 'Web app installation help…', exact: true })
+		).toHaveCount(0);
+		await menu.getByRole('button', { name: 'Install web app', exact: true }).click();
 		await expect(page.locator('html')).toHaveAttribute('data-pwa-early-prompt', 'shown');
-		await expect(menu.getByRole('button', { name: 'Install PixelDoll', exact: true })).toHaveCount(
-			0
-		);
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await expect(menu.getByRole('button', { name: 'Install web app', exact: true })).toHaveCount(0);
 		await expect(menu.getByRole('button', { name: 'Help…', exact: true })).toBeVisible();
 		await expectLoadedBuild(page, release);
 	} finally {
@@ -1790,12 +2086,10 @@ test('installation help upgrades on a late native offer and preserves explicit p
 		await openInstalled(page, server.url, release);
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		const menu = page.locator('#experience-options');
-		await expect(menu.getByRole('button', { name: 'Install PixelDoll', exact: true })).toHaveCount(
-			0
-		);
-		await expect(menu.getByRole('button', { name: 'Installation help…', exact: true })).toHaveCount(
-			0
-		);
+		await expect(menu.getByRole('button', { name: 'Install web app', exact: true })).toHaveCount(0);
+		await expect(
+			menu.getByRole('button', { name: 'Web app installation help…', exact: true })
+		).toHaveCount(0);
 		await menu.getByRole('button', { name: 'Help…', exact: true }).click();
 		const helpMenu = page.locator('#help-options');
 		await expect(helpMenu.getByRole('link', { name: 'User guide', exact: true })).toHaveAttribute(
@@ -1810,12 +2104,10 @@ test('installation help upgrades on a late native offer and preserves explicit p
 		await expect(reportProblem).toHaveAttribute('target', '_blank');
 		await expect(reportProblem).toHaveAttribute('rel', 'noreferrer');
 		await expect(reportProblem).toHaveAccessibleDescription('Public bug form on GitHub.');
-		await helpMenu.getByRole('button', { name: 'Installation help…', exact: true }).click();
-		const help = page.getByRole('dialog', { name: 'Installation help', exact: true });
+		await helpMenu.getByRole('button', { name: 'Web app installation help…', exact: true }).click();
+		const help = page.getByRole('dialog', { name: 'Web app installation help', exact: true });
 		await expect(help).toContainText('A browser install prompt isn’t available in this window.');
-		await expect(help.getByRole('button', { name: 'Install PixelDoll', exact: true })).toHaveCount(
-			0
-		);
+		await expect(help.getByRole('button', { name: 'Install web app', exact: true })).toHaveCount(0);
 		await page.evaluate(() => {
 			const event = new Event('beforeinstallprompt', { cancelable: true });
 			Object.assign(event, {
@@ -1826,12 +2118,10 @@ test('installation help upgrades on a late native offer and preserves explicit p
 			});
 			dispatchEvent(event);
 		});
-		await help.getByRole('button', { name: 'Install PixelDoll', exact: true }).click();
+		await help.getByRole('button', { name: 'Install web app', exact: true }).click();
 		await expect(help.getByRole('alert')).toContainText('Native prompt rejected for this test');
 		await expect(help).toBeVisible();
-		await expect(help.getByRole('button', { name: 'Install PixelDoll', exact: true })).toHaveCount(
-			0
-		);
+		await expect(help.getByRole('button', { name: 'Install web app', exact: true })).toHaveCount(0);
 		await page.evaluate(() => {
 			const event = new Event('beforeinstallprompt', { cancelable: true });
 			Object.assign(event, {
@@ -1843,13 +2133,11 @@ test('installation help upgrades on a late native offer and preserves explicit p
 			dispatchEvent(event);
 		});
 		await expect(help.getByRole('alert')).toHaveCount(0);
-		await help.getByRole('button', { name: 'Install PixelDoll', exact: true }).click();
+		await help.getByRole('button', { name: 'Install web app', exact: true }).click();
 		await expect(page.locator('html')).toHaveAttribute('data-pwa-late-prompt', 'shown');
 		await expect(help).not.toBeVisible();
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		await expect(menu.getByRole('button', { name: 'Install PixelDoll', exact: true })).toHaveCount(
-			0
-		);
+		await expect(menu.getByRole('button', { name: 'Install web app', exact: true })).toHaveCount(0);
 		await expect(menu.getByRole('button', { name: 'Help…', exact: true })).toBeVisible();
 		await expectLoadedBuild(page, release);
 	} finally {

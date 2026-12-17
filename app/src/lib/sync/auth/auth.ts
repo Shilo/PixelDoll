@@ -1,11 +1,13 @@
 // A full-page redirect with PKCE covers OAuth sign-in. Google and GitHub use the D34 token endpoint,
 // which holds their client secrets. Dropbox issues refresh tokens to PKCE clients directly.
 // Only GitHub stores its expiring access token alongside the refresh token, because rotation invalidates both.
+import { errorText, LocalizedError } from '../../message.ts';
+import { isDesktop } from '../../renderer.ts';
 import { SYNC_CONFIG, redirectUri } from '../config.ts';
 import type { IndexedSyncStore } from '../core/store.ts';
 import { browserTransport, type Transport } from '../providers/http.ts';
 import { SyncError, type TokenSource } from '../providers/types.ts';
-import { challenge, randomToken } from './pkce.ts';
+import { challenge, fromBase64url, randomToken } from './pkce.ts';
 
 /** Key-value storage for pending sign-ins (the Lead backs it with IndexedDB "pixeldoll-sync"). */
 export interface AuthKV {
@@ -44,10 +46,11 @@ export async function invalidateSignIn(scope: SignInScope, kv: AuthKV): Promise<
 
 export interface Credentials {
 	provider: SignInProvider;
+	/** Empty when the saved token can no longer be read on this device: connect again. */
 	refreshToken: string;
 	/** Provider-issued immutable ID. The address shown in Settings can change. */
 	accountId: string;
-	/** Shown next to the connection; never verified. */
+	/** Google only, shown next to the connection; never verified. Dropbox does not allow storing it. */
 	email?: string;
 }
 
@@ -71,11 +74,53 @@ export const SUPERSEDED = 'superseded';
 /** The user unticked the Google Drive permission on Google's consent screen. */
 export const NO_DRIVE_ACCESS = 'no-drive-access';
 
+/** Remembers which provider a completed callback failed for without changing an existing connection. */
+export class DropboxSignInError extends SyncError {
+	constructor(error: unknown) {
+		super(error instanceof SyncError ? error.code : 'failed', errorText(error), { cause: error });
+	}
+}
+
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DROPBOX_TOKEN = 'https://api.dropboxapi.com/oauth2/token';
 const DROPBOX_API = 'https://api.dropboxapi.com/2';
 const GITHUB_API = 'https://api.github.com';
-const PENDING_LIFE_MS = 10 * 60_000;
+/** How long a started sign-in stays valid. */
+export const PENDING_LIFE_MS = 10 * 60_000;
+/** Marks a sign-in Desktop started: the provider returns it to the system browser, which hands it back to the app. */
+const DESKTOP_STATE = 'd.';
+/** The address the system browser hands a Desktop sign-in back through. The shell accepts nothing else. */
+export const DESKTOP_CALLBACK = 'pixeldoll://oauth';
+/** The callback parameters the shell passes back, and the only ones Desktop completes a sign-in from. */
+const DESKTOP_PARAMS = ['state', 'code', 'error'] as const;
+
+export const isDesktopSignIn = (state: string | null) => !!state?.startsWith(DESKTOP_STATE);
+
+/** The pixeldoll:// address that hands a Desktop sign-in's callback from the system browser to the app, or undefined
+ *  when the callback is not a Desktop one. The browser never exchanges such a code: its verifier is in the app. */
+export function desktopHandoff(callback: URL): string | undefined {
+	if (!isDesktopSignIn(callback.searchParams.get('state'))) return undefined;
+	const handoff = new URL(DESKTOP_CALLBACK);
+	for (const name of DESKTOP_PARAMS) {
+		const value = callback.searchParams.get(name);
+		if (value !== null) handoff.searchParams.set(name, value);
+	}
+	return handoff.href;
+}
+
+/** The callback URL completeSignIn reads, from the query the shell received through pixeldoll://oauth. Only a Desktop
+ *  sign-in's parameters carry over; completeSignIn still requires this device's pending sign-in for its state. */
+export function desktopCallback(query: string, redirect: string = redirectUri()): URL {
+	const received = new URLSearchParams(query);
+	if (!isDesktopSignIn(received.get('state')))
+		throw new SyncError('failed', 'This sign-in was not started in PixelDoll Desktop.');
+	const url = new URL(redirect);
+	for (const name of DESKTOP_PARAMS) {
+		const value = received.get(name);
+		if (value !== null) url.searchParams.set(name, value);
+	}
+	return url;
+}
 /** Refresh this long before an access token expires, so a request never starts with one about to lapse. */
 const EXPIRY_MARGIN_MS = 60_000;
 
@@ -94,15 +139,26 @@ function requireConfig(provider: OAuthProvider, config: SyncConfig) {
 	if (!ready) throw new SyncError('failed', NOT_CONFIGURED);
 }
 
+/** Whether this app has the sign-in settings for a provider. */
+export function signInConfigured(provider: OAuthProvider, config: SyncConfig = SYNC_CONFIG) {
+	try {
+		requireConfig(provider, config);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export async function signInUrl(
 	provider: OAuthProvider,
 	kv: AuthStore,
 	config: SyncConfig = SYNC_CONFIG,
-	redirect: string = redirectUri()
+	redirect: string = redirectUri(),
+	desktop: boolean = isDesktop()
 ): Promise<string> {
 	requireConfig(provider, config);
 	const verifier = randomToken();
-	const state = randomToken();
+	const state = (desktop ? DESKTOP_STATE : '') + randomToken();
 	const scope = signInScope(provider);
 	const code_challenge = await challenge(verifier);
 	const common = await kv.lock(scope, async () => {
@@ -157,7 +213,10 @@ export async function completeSignIn(
 	if (!state) return undefined;
 	const pending = await kv.take<Pending>(`pending:${state}`);
 	if (!pending)
-		throw new SyncError('failed', 'This sign-in was already finished or was not started here.');
+		throw new LocalizedError(
+			'This sign-in was already finished or was not started here.',
+			'cloudSync.signInContextMissing'
+		);
 	const scope = signInScope(pending.provider);
 	const isCurrent = async () => (await kv.get<string>(latest(scope))) === state;
 	if (!(await isCurrent())) throw new SyncError('failed', SUPERSEDED);
@@ -171,7 +230,10 @@ export async function completeSignIn(
 		async () => {
 			if (!(await isCurrent())) throw new SyncError('failed', SUPERSEDED);
 			await invalidateSignIn(scope, kv);
-			if ('error' in result) throw result.error;
+			if ('error' in result) {
+				if (pending.provider === 'dropbox') throw new DropboxSignInError(result.error);
+				throw result.error;
+			}
 			await kv.save(result.credentials);
 			return result.credentials;
 		},
@@ -259,8 +321,7 @@ async function exchangeSignIn(
 	return {
 		provider: 'dropbox',
 		accountId: requireString(account.account_id, 'account ID'),
-		refreshToken: requireString(tokens.refresh_token, 'refresh token'),
-		email: typeof account.email === 'string' ? account.email : undefined
+		refreshToken: requireString(tokens.refresh_token, 'refresh token')
 	};
 }
 
@@ -272,6 +333,8 @@ export function tokenSource(
 ): TokenSource {
 	return accessTokens(async () => {
 		requireConfig(credentials.provider, config);
+		if (!credentials.refreshToken)
+			throw new SyncError('reconnect', 'The cloud sign-in has ended. Please connect again.');
 		return credentials.provider === 'google'
 			? await call(
 					`${config.tokenEndpoint}/refresh`,
@@ -435,8 +498,5 @@ function requireString(value: unknown, what: string): string {
 
 /** Identity returned directly by the Google token endpoint over TLS, used to key this device's sync metadata. */
 function googleIdentity(idToken: string) {
-	const payload = idToken.split('.')[1] ?? '';
-	const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
-	const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-	return parseObject(new TextDecoder().decode(bytes));
+	return parseObject(new TextDecoder().decode(fromBase64url(idToken.split('.')[1] ?? '')));
 }

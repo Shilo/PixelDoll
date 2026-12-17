@@ -214,14 +214,17 @@ export function attackFacing(candidates, aim, current, side = false) {
  * @param {boolean | null | undefined} movingNow what the last call returned as `moving`
  */
 export function roleStep(role, clip, playing, movingNow) {
-	if (
-		!Object.hasOwn(ROLE_RULES, role) ||
-		ROLE_RULES[/** @type {keyof typeof ROLE_RULES} */ (role)] !== 'gait'
-	)
-		return { turn: false, restart: false, moving: null };
+	const rule = Object.hasOwn(ROLE_RULES, role)
+		? ROLE_RULES[/** @type {keyof typeof ROLE_RULES} */ (role)]
+		: undefined;
+	if (rule !== 'gait') return { turn: false, restart: false, moving: null };
 	const moving = role !== 'idle';
 	const same = clip === playing && typeof movingNow === 'boolean';
-	return { turn: same && moving === movingNow, restart: same && moving !== movingNow, moving };
+	return {
+		turn: same && moving === movingNow,
+		restart: same && moving !== movingNow,
+		moving
+	};
 }
 
 /** A role request's direction as text, for messages. @param {unknown} direction */

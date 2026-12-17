@@ -2,7 +2,6 @@
 export const TIP_IDS = [
 	'customize',
 	'new-character',
-	'cloud-sync',
 	'pixellab',
 	'gear',
 	'export',
@@ -10,6 +9,7 @@ export const TIP_IDS = [
 	'add-drafts',
 	'generate-items',
 	'add-move',
-	'add-state'
+	'add-state',
+	'ai-apps'
 ] as const;
 export type TipId = (typeof TIP_IDS)[number];

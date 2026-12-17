@@ -1,4 +1,5 @@
 import { tick } from 'svelte';
+import { t } from 'whisper-i18n/svelte';
 import { dollPixels, equipped, hiddenSlots } from '../lib/runtime/paperdoll.js';
 import { mirrorFollowsSource } from '../lib/frames/mirror-ownership.ts';
 import { bodyEditorFrame } from '../lib/frames/body-editor.ts';
@@ -8,12 +9,17 @@ import {
 	withCarriedEditorArtwork
 } from '../lib/frames/editor.ts';
 import { animationJointBaseline } from '../lib/frames/unified-joints.ts';
+import { standingMove } from '../lib/equipment/refit.ts';
+import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+import { prepareStandingRevision } from '../lib/rig/standing-revision.ts';
 import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 import type { DirectionName, Item, Preset, Project, RigDirection } from '../lib/store/manifest.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+import { displayDirection } from './displayDirection.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
-import { bodyEditorEnabled, doc, store } from './state.svelte.ts';
+import { bodyEditorEnabled, doc, framesBlocked, store, ui } from './state.svelte.ts';
+import { displayTabError } from './tabGuidance.svelte.ts';
 
 export function canLaunchUnifiedEditor({
 	projectId,
@@ -29,10 +35,9 @@ export function canLaunchUnifiedEditor({
 	);
 }
 
-let activeIntent = $state.raw<UnifiedEditorIntent>();
 export const unifiedEditorLaunch = {
 	get intent() {
-		return activeIntent;
+		return ui.imageEditorIntent;
 	}
 };
 let returnContext:
@@ -47,20 +52,91 @@ export function launchUnifiedEditor(
 	trigger?: HTMLElement,
 	onReturn?: () => void
 ) {
-	if (!canLaunchUnifiedEditor(intent) || activeIntent) return false;
+	if (!canLaunchUnifiedEditor(intent) || ui.imageEditorIntent) return false;
 	returnContext = { trigger: trigger ?? openingTrigger(), onReturn };
-	activeIntent = intent;
+	ui.imageEditorIntent = intent;
 	return true;
 }
 
 export function closeUnifiedEditor() {
 	const context = returnContext;
 	returnContext = undefined;
-	activeIntent = undefined;
+	ui.imageEditorIntent = undefined;
 	void tick().then(() => {
 		context?.onReturn?.();
-		if (context && !activeIntent) restoreTrigger(context.trigger);
+		if (context && !ui.imageEditorIntent) restoreTrigger(context.trigger);
 	});
+}
+
+/** Facings whose standing joints can be edited. Standing pixels are the rest image, which the editor shows read-only. */
+export function standingJointTargets(
+	project: Project | null | undefined,
+	projectId: string,
+	record?: StoredProject | null
+) {
+	const itemId = project?.manifest.rig.baseItem;
+	const base = project?.manifest.items.find(({ id }) => id === itemId);
+	if (
+		!project ||
+		!base?.layers.length ||
+		!projectId.startsWith('rig-') ||
+		!canLaunchUnifiedEditor({ projectId, itemId: base.id, tool: 'joints' })
+	)
+		return [];
+	const { rig } = project.manifest;
+	return rig.directions.flatMap(({ id: facing, mirrorOf }) => {
+		const source = mirrorOf ?? facing;
+		const image = rig.rest?.[source]?.image;
+		const artwork = image && project.images.get(image);
+		if (!image || !artwork || artwork.w !== rig.cell.w || artwork.h !== rig.cell.h) return [];
+		const baseline = prepareStandingRevision({
+			rig,
+			image,
+			target: { projectId, direction: source },
+			current: record?.id === projectId ? record.standingRevisions?.[source] : undefined
+		});
+		return baseline ? [{ facing, source }] : [];
+	});
+}
+
+export function standingJointIntent(
+	projectId: string,
+	itemId: string,
+	facing: DirectionName
+): UnifiedEditorIntent {
+	return {
+		projectId,
+		itemId,
+		clip: DEFAULT_MOVE,
+		facing,
+		occurrence: 0,
+		source: { facing, cell: 0 },
+		standing: true,
+		tool: 'joints'
+	};
+}
+
+/** Names what Edit opens, so a standing preview does not promise pixel editing. A mirrored facing's standing joints
+ *  are edited on the facing it mirrors, which the label names. */
+export function editActionLabel(intent: UnifiedEditorIntent, shown?: string) {
+	if (!intent.standing) return t('imageEditor.unified.open');
+	const label = t('imageEditor.standing.edit');
+	return shown && shown !== intent.facing ? `${label} · ${displayDirection(intent.facing)}` : label;
+}
+
+/** A Standing preview opens that facing's standing joints when they can be edited. */
+export function standingPreviewIntent(
+	project: Project | null | undefined,
+	projectId: string,
+	facing: string,
+	record?: StoredProject | null
+) {
+	const target = standingJointTargets(project, projectId, record).find(
+		(candidate) => candidate.facing === facing
+	);
+	return target && project
+		? standingJointIntent(projectId, project.manifest.rig.baseItem, target.source)
+		: undefined;
 }
 
 /** A contextual starting point when the invoking surface has no editable frame selected. */
@@ -178,6 +254,66 @@ export function firstUnifiedClipFrame(
 			if (chosen) return chosen;
 		}
 	}
+}
+
+/** The open character's first editable frame of one item in one clip. With `view` (what the stage shows), the search
+ *  starts at that facing and frame; without it, the answer does not follow playback, so menus can check it cheaply. */
+export function clipEditIntent(
+	itemId: string,
+	clipId: string,
+	view?: { facing: DirectionName; frame: number; clip: string },
+	tool: 'pencil' | 'joints' = 'pencil'
+) {
+	const project = store.project;
+	const clip = project?.manifest.rig.animations.find(({ id }) => id === clipId);
+	if (!project || doc.loading || !clip?.frames.length) return;
+	const occurrence = view?.clip === clipId ? view.frame % clip.frames.length : 0;
+	return firstUnifiedClipFrame(
+		project,
+		{ projectId: doc.id, itemId, clip: clipId, facing: view?.facing, occurrence, tool },
+		store.exportRecord
+	);
+}
+
+/** The open character's frame holding a held item's stowed look in one drawn facing (Standing, cell 0), opened on that
+ *  look's layer. */
+export function stowEditIntent(itemId: string, facing: DirectionName) {
+	const project = store.project;
+	if (!project || doc.loading) return;
+	const m = project.manifest;
+	const clip = standingMove(m, facing);
+	const item = m.items.find(({ id }) => id === itemId);
+	const occurrence =
+		m.rig.animations.find(({ id }) => id === clip)?.frames.findIndex(({ cell }) => cell === 0) ??
+		-1;
+	if (!clip || occurrence < 0 || !item?.stow?.layer.cells?.[clip]?.[facing]?.[0]) return;
+	return unifiedFrameLaunchIntent(
+		project,
+		{ projectId: doc.id, itemId, clip, facing, occurrence, tool: 'pencil', layerId: 'stow' },
+		store.exportRecord
+	);
+}
+
+/** The open character's first editable frame of an item (or the body), preferring the clip the stage shows. */
+export function itemEditIntent(
+	itemId: string,
+	view?: { facing: DirectionName; frame: number; clip: string }
+) {
+	const clips = store.project?.manifest.rig.animations ?? [];
+	for (const clip of new Set([view?.clip ?? '', ...clips.map(({ id }) => id)])) {
+		const intent = clip ? clipEditIntent(itemId, clip, view) : undefined;
+		if (intent) return intent;
+	}
+}
+
+/** Why a menu's Open in image editor… row cannot open this character's artwork now; empty when it can try. */
+export function editorLock(projectId: string, standing = false): string {
+	if (projectId.startsWith('fixture:')) return t('imageEditor.unified.demoLocked');
+	if (standing) return t('imageEditor.unified.standingLocked');
+	const blocked = framesBlocked(projectId);
+	if (blocked) return displayTabError(blocked);
+	// A workspace copy edits only the open character (canLaunchUnifiedEditor).
+	return workspaceCopy && projectId !== doc.id ? t('imageEditor.unified.unavailable') : '';
 }
 
 /** A composite preview can open saved artwork that contributes nontransparent pixels to the draw stack. */

@@ -3,6 +3,32 @@
 PixelDoll makes a pixel-art character you can dress up. Every hat, top or weapon is its own layer, so your game can swap
 them at runtime. The pictures are drawn by [PixelLab](https://pixellab.ai) using your PixelLab account.
 
+## Install PixelDoll Desktop
+
+PixelDoll Desktop is available for Windows x64, macOS 14 or later (Apple silicon and Intel) and 64-bit Debian-based Linux (tested on Ubuntu 22.04 and 24.04; other distributions need WebKitGTK 4.1). Download the file for your computer from the [latest release on GitHub](https://github.com/Shilo/PixelDoll/releases/latest) and verify it against the checksum file from the same release before you open it: `PixelDoll_<version>_SHA256SUMS.txt` on a weekly release, `SHA256SUMS` on a desktop release.
+
+- **Windows:** download the setup `.exe` and check it with `Get-FileHash -Algorithm SHA256` in PowerShell. Open the unsigned installer. If SmartScreen shows **Windows protected your PC**, select **More info**, then **Run anyway** if Windows offers it. If Smart App Control or your organization's policy blocks the installer, use PixelDoll in your browser. [Microsoft SmartScreen guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) · [Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+- **macOS:** download the `.dmg` and check it with `shasum -a 256` in Terminal. Open it and drag PixelDoll to **Applications**. PixelDoll is not notarized, so the first time you open it macOS says it cannot check the app. Choose **Done**, open **System Settings > Privacy & Security**, choose **Open Anyway** next to PixelDoll and confirm. A Mac managed by an organization may not offer **Open Anyway**. [Apple's guidance](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
+- **Linux:** download the `.deb`, check it with `sha256sum --ignore-missing -c` followed by the checksum file's name, and install it with `sudo apt install ./` followed by the file name.
+
+## Use PixelDoll Desktop with AI apps
+
+After [installing PixelDoll](#install-pixeldoll-desktop), open it from the Start menu, Applications folder or your app launcher.
+
+1. Open **Settings > AI apps**. Choose **Add** for the app you want. For manual setup, choose **Set up**, follow the instructions, and turn on **Allow AI apps to access PixelDoll**.
+2. Reload the client's MCP configuration or start a fresh session. Ask, “Use PixelDoll to list my characters and show me a preview of the demo.” The desktop connection is designed to open PixelDoll on demand, including when its window is closed. [Client setup and troubleshooting](agent-integration.md)
+3. For generation, connect your PixelLab key in desktop PixelDoll and review the spending request there. If the AI app loses its connection during a job, check PixelDoll **Activity** before asking it to retry. A request already sent to PixelLab may finish and charge your account.
+
+Desktop PixelDoll has its own local library. To bring over characters from the website or PWA, export a Library backup there and restore it in the desktop app. Connected apps can read and edit the desktop library and may send tool results, including previews, to their AI provider. [Library backups](#library-backups)
+
+To let connected AI apps spend without asking each time, turn on **Auto-approve future requests** in **Settings > AI apps** or when approving a request. The default is 100 gens per day. Enter 0 for no daily limit.
+
+PixelDoll Desktop stages signed native updates in the background and applies them on a safe quit or launch. Choose **Restart to update** to apply one sooner. On Linux, installing an update asks for an administrator password. If no password prompt can appear, PixelDoll offers the new package from About instead. Website updates reload Studio in the same window. If the built-in updater is unavailable, download the new installer from About. Quit PixelDoll and close connected AI apps before installing. On Windows, choose **Update in place and keep MCP connections** when offered.
+
+For phone access, first try a PixelDoll tool on the desktop host. Then connect to that host's Claude Code session with Claude Remote Control, or pair the ChatGPT mobile app with the host for Codex. Keep the host online and use PixelDoll on the host to approve spending. [Phone setup](agent-integration.md#use-your-phone-through-the-desktop-host)
+
+To stop access immediately, use **Turn off AI access** in the tray or turn off **Allow AI apps to access PixelDoll** in Settings. Setup stays in each app. To remove an app’s setup, choose **Remove** or delete the entry you added by hand, then restart that app. Closing the Studio window keeps PixelDoll in the tray while access is on. To uninstall, back up the characters you want to keep first. On Windows, uninstall **PixelDoll** from **Settings > Apps > Installed apps**. On macOS, choose **Uninstall PixelDoll…** from PixelDoll's menu bar icon; PixelDoll then moves to the Trash. On Linux, choose **Uninstall PixelDoll…** from the tray icon or the launcher, then run `sudo apt remove pixel-doll` to finish. If PixelDoll or an AI app using it is still running, setup and uninstall ask before closing it. PixelDoll saves your work first, or asks you if it cannot, and connected AI apps lose PixelDoll until they reconnect. If uninstall warns that AI app setup may remain, remove the `pixeldoll` entry from the affected clients and restart them. **Delete app data** keeps MCP configuration recovery backups. [Desktop verification status](known-issues.md#desktop-app-and-mcp) · [Recovery backup locations](research/2026-11-29-desktop-mcp/installer-qualification.md#what-delete-app-data-retains)
+
 ## Try the demo
 
 The app opens to **Characters**, including the bundled demo and characters saved on this device. Choose **Customize** to dress the selected character. Clicking an already-selected character also opens customization. The demo needs no account: you can dress it, recolor it, save outfits and export it. Creating characters and items requires a PixelLab key.
@@ -365,6 +391,8 @@ In **States**, choose **Add a state...**. **New** edits your Standing artwork wi
 
 If a local edit finishes some batches before the rest enter the queue, reopen **New** and choose **Check remaining cost** when offered. Use the original PixelLab key. **Generate remaining views** keeps the completed views and sends only views that haven't been queued. PixelDoll won't offer this option when it can't verify which requests were sent.
 
+Choose **⋮ → Make copy with new pose…** on a saved State to use that pose as the source for a new one. Leave the instructions and reference empty to redraw the same pose, or describe a change. Check the estimate, generate, and review the result before saving. For Standing artwork, use the character's **Make copy with new look…** action.
+
 Choose **From Move** to save a frame without spending credits. A Move's **More actions → Create State from...** opens the same tab with that Move selected. The preview rotates through the available facings of the last saved playback frame. Use the arrows to change frames without restarting the rotation, or click the preview to pause or resume. Single-frame Moves show a still preview. Changing the source resets the suggested State name. Name the State and save it. Studio switches to **States** and previews the new pose. Equipment isn't copied or borrowed from Standing. Deleting a State removes its own frames and fits, not finished Moves that used it. Generic runtime exports include both States and Moves; engine formats limited to specific animations may omit additional States.
 
 **Generate move** buys only the character's motion. In **Review move**, play or step through the new frames and check
@@ -373,6 +401,8 @@ item picker opens with nothing selected. Each item has its own estimate, and the
 Click **Animate** with the selected count to request those frames, or **Done** to finish without spending more.
 Items you leave out stay hidden in that move until you make them. A worn item without
 frames for the current move shows a note on the stage with **Make it** and its price.
+
+Choose **⋮ → Make copy with new motion…** on a saved Move to start with its motion prompt and its saved starting frame when available. Give the copy a name, adjust the motion, and review the generation before saving it as a separate Move. To replace directions on the original, open **View and edit… → Frames & quality → Redraw**.
 
 **Queue another move** lets you set up the next move while one is running. Moves run one at a time. Completed reviews
 stay in **Moves**, even after reloading, and don't hold up the queue. If a move fails, the queue waits: **Try again**
@@ -433,18 +463,34 @@ usage. Your browser may warn you before leaving while jobs are in progress. This
 Unreadable ZIPs cannot be opened. Backups are limited to 64 MB, 5,000 files, and additional artwork and record limits;
 for larger libraries, export individual character ZIPs. Uncommitted edits outside the current character are not included.
 
+### Keep library backups in a synced folder
+
+1. Choose **Back up library** and save or move the downloaded ZIP into a folder shared by
+   [Syncthing](https://syncthing.net/) or another file sync tool. Give each backup a distinct date or time in its filename
+   so it stays separate from older copies.
+2. On the other device, wait for the ZIP to finish syncing. In PixelDoll, choose **Settings → Library → Restore from backup**
+   and review what will be added before confirming.
+
+Share the ZIPs only with devices you trust. Keep another copy outside the synced folder because deletions can spread to
+every device, including [receive-only Syncthing folders](https://docs.syncthing.net/users/foldertypes.html#receive-only-folder).
+
+Use **[Project folder](#publish-to-a-project-folder)** to keep exported game assets up to date in a local folder, including
+one managed by a file sync tool. For automatic syncing of the editable PixelDoll library, use [Cloud Sync](#cloud-sync).
+
 ## Cloud Sync
 
 Cloud Sync keeps a copy of your saved characters in Google Drive, Dropbox, or a private GitHub team library. It is
 optional. PixelDoll saves on your device and syncs while the app is open.
+
+Cloud Sync sign-in is available in the browser and installed PWA. To move characters between PixelDoll Desktop and your browser library, use a Library backup.
 
 1. Choose **Settings → Cloud Sync → Connect Google Drive** (or **Connect Dropbox**).
 2. Sign in on Google's or Dropbox's own page and allow access. PixelDoll can use only its own folder: **PixelDoll** in
    Google Drive, or **Apps/PixelDoll** in Dropbox.
 3. Back in PixelDoll, your library uploads by itself. On another device, connect the same account and it downloads.
 
-If browser storage was cleared, open **Cloud Sync** from the empty Characters library and reconnect the same account or
-team repository.
+If browser storage was cleared, open **More options → Settings → Cloud Sync** and reconnect the same account or team
+repository. You can also use **Import a downloaded copy** there.
 
 With PixelDoll open, saved edits usually sync after five seconds. It checks for remote changes on open and then
 every one to five minutes, depending on activity. Offline work syncs when you return online. If the same item was
@@ -604,6 +650,10 @@ Then open **Project folder → Choose folder…** and grant access to your game'
 With **Update automatically** on, saved changes publish there as you work. Follow any engine-specific steps shown
 under **Project folder** to bring those updates into your game.
 
+In PixelDoll Desktop on Windows, **Choose folder…** opens the system folder window. Desktop remembers that folder
+across restarts, so it never asks you to Reconnect. An AI app can also ask you to link one: answer in the AI app by
+opening the folder window or typing the folder's full path.
+
 If files change outside PixelDoll, open **Review** to see which files need attention before publishing. Download a ZIP
 on browsers without folder access.
 
@@ -617,6 +667,10 @@ with **Include PixelDoll project**.
 - **Report a problem:** **More options > Help > Report a problem** opens the public GitHub issue form in a new tab.
   A GitHub account is required to post. PixelDoll does not send app data or add anything to your clipboard or report.
   Describe what happened and how to reproduce it, but leave out API keys and private information.
+- **Report** beside an error previews a public report with only app, browser and error facts. Under **Add private
+  details** you can tick what would help with that error, such as the prompt, request settings, full error text or images
+  sent to PixelLab; nothing private is added unless you tick it, and your PixelLab key is always removed. Images cannot
+  travel in the link: save them and drag them into the GitHub issue.
 - Failed character creation, moves and setup stay stopped after reload. Open their progress sheet to review the error;
   use the explicit retry/resume action or dismiss it. Reloading does not retry a recorded failure.
 - With PixelDoll open in two tabs, one tab runs the jobs (the other shows "Other tab" beside Activity). Keys are not passed between tabs.
@@ -635,8 +689,10 @@ with **Include PixelDoll project**.
   rather than being sent again. Once the app files are downloaded and you relaunch, saved characters, the demo,
   dressing, recoloring, outfits, device import and export also work after an offline reload. PixelLab generation,
   account information, its library and remote artwork need a connection. Imported characters are local snapshots.
-- **Install:** **More options > Install PixelDoll** appears only when your browser offers an install prompt.
-  **More options > Help > Installation help** explains manual installation and reports offline-file readiness.
+- **Install:** on a computer, **More options > Get PixelDoll Desktop** opens **Settings > AI apps**, which offers the download
+  for your system when one is available. Desktop is the app AI apps such as Claude Code and Codex connect to. **More options > Install web app**
+  appears when your browser offers an install prompt and installs this browser app, which AI apps cannot connect to.
+  **More options > Help > Web app installation help** explains manual installation and reports offline-file readiness.
   On iPhone or iPad, use Safari's **Share > Add to Home Screen** and enable **Open as Web App** if offered; Safari on
   Mac offers **Add to Dock**. Install promotion hides once installation is confirmed or PixelDoll launches as an
   installed app. A used or dismissed prompt stays unavailable until the browser offers another one.

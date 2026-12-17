@@ -1,4 +1,5 @@
-import { formatNumber, getLocale, t } from 'svelte-whisper';
+import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 import type { Manifest } from '../lib/store/manifest.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import { app } from '../lib/app.svelte.ts';
@@ -78,7 +79,7 @@ export function fitMethodLabel(offer: NonNullable<FitOffer>, requested: ItemDraw
 			);
 		return choiceLabel('itemMove', method);
 	});
-	return new Intl.ListFormat(getLocale()).format([...new Set(labels)]);
+	return intl('ListFormat', undefined, getLocale()).format([...new Set(labels)]);
 }
 
 export function fitPriceLabel(offer: FitOffer, requested: ItemDrawing) {

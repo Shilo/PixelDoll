@@ -130,6 +130,7 @@
 		.mobile-audio,
 		.mobile-inspect,
 		.mobile-mount,
+		.mobile-stow,
 		.mobile-sep
 	) {
 	display: none !important;
@@ -382,9 +383,6 @@
 	justify-content: center;
 	translate: 0 -50%;
 }
-.world-loading .spin {
-	animation: spin 1.2s linear infinite;
-}
 .world-loading-label {
 	position: absolute;
 	clip-path: inset(50%);
@@ -445,7 +443,7 @@
 	padding: 0;
 }
 /* A narrow stage (geometry.ts compactPlayback) keeps every control a full 44 px target instead of compressing them:
-   Inspect (infrequent) moves into More, the separators and the "Still" word go (the world note says why), and the
+   Inspect (infrequent), Mount settings and Stow move into More, the separators and the "Still" word go (the world note says why), and the
    move select takes the room left. Narrower still (cycleFacing), one facing button steps through the directions so
    the bar stays one row. */
 .compact-playback .experience-playback {
@@ -461,11 +459,11 @@
 .compact-playback .playback-move {
 	flex: 1 1 auto;
 }
-.compact-playback :is(.playback-inspect, .playback-mount, .playback-still),
+.compact-playback :is(.playback-inspect, .playback-mount, .playback-stow, .playback-still),
 .compact-playback .playback-bar:not(.comparison-bar) > .playback-sep {
 	display: none !important;
 }
-.compact-playback :is(.mobile-inspect, .mobile-mount) {
+.compact-playback :is(.mobile-inspect, .mobile-mount, .mobile-stow) {
 	display: flex !important;
 }
 .facing-cycle {
@@ -1155,7 +1153,9 @@
 	width: 12px;
 	height: 12px;
 }
-.generation-ring {
+.bu-ring.generation-ring {
+	/* It sits on item art, where the translucent track would disappear. */
+	--bu-ring-track: var(--bu-border);
 	position: absolute;
 	inset: 0;
 	margin: auto;
@@ -1634,32 +1634,22 @@
 	max-width: min(420px, calc(100% - var(--stage-left) - var(--stage-right) - 2 * var(--edge)));
 	pointer-events: none;
 }
-.world-notes p {
-	margin: 0;
+/* Short screens fit stage toasts into a strip beside the touch controls as plain lines, without the surface. */
+.short-layout .stage-toast {
+	padding: 0;
+	border: 0;
+	background: none;
 }
-.world-coverage {
-	font-size: 13px;
-	color: var(--bu-muted);
-}
-/* Live views keep their coverage note on short screens unless a renderer failure needs the space. */
-.short-layout .world-coverage:not(.world-renderer-warning, .world-live-note) {
+.short-layout .stage-toast > :is(svg, .bu-notice-indicator) {
 	display: none;
 }
-.world-live-note {
-	overflow-wrap: anywhere;
+.short-layout .stage-toast .bu-small {
+	font-size: 13px;
+	line-height: 1.2;
 }
-.world-loading-items {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-}
-.world-loading-items .spin {
-	flex: none;
-	animation: spin 1.2s linear infinite;
-}
-.world-hint {
-	max-width: 260px;
-	font-size: 14px;
+/* Short screens keep the newest two. */
+.short-layout .stage-toast-row:nth-last-child(n + 3) {
+	display: none;
 }
 .studio-app .world-stick {
 	z-index: 3;

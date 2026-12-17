@@ -6,23 +6,23 @@ December 4, 2026. Before this change, **New looks** (Try on) in Studio offered P
 
 ## Results
 
-| Case                            | Endpoint                   | Cells and canvas                | Pass | Warn | Fail | Notes                                                                                                  |
-| ------------------------------- | -------------------------- | ------------------------------- | ---: | ---: | ---: | ------------------------------------------------------------------------------------------------------ |
-| Inpaint V3, named hats          | `/inpaint-v3`              | 2×2 at 64 px                    |    4 |    0 |    0 | Control                                                                                                |
-| Inpaint V3, named hats          | `/inpaint-v3`              | 3×3 at 80 px (240 px)           |    9 |    0 |    0 | Owner's rig size                                                                                       |
-| Inpaint V3, generic hats        | `/inpaint-v3`              | 3×3 at 64 px                    |    9 |    0 |    0 | App's generic design lines                                                                             |
-| Inpaint V3, swords              | `/inpaint-v3`              | 2×1 at 64 px                    |    0 |    2 |    0 | Warning only: the harness body has no grip rig                                                         |
-| Pro Flash edit, named hats      | `/edit-image-pro-flash`    | 2×2 at 64 px, two seeds         |    8 |    0 |    0 |                                                                                                        |
-| Pro Flash edit, generic hats    | `/edit-image-pro-flash`    | 3×3 at 64 px (192 px)           |    9 |    0 |    0 | Largest passing sheet                                                                                  |
-| Pro Flash edit, named hats      | `/edit-image-pro-flash`    | 2×2 at 80 px (160 px)           |    2 |    0 |    2 | Hats look right; two cells changed about 3% of the mannequin (a review flag, not a dropped look)       |
-| Pro Flash edit, named hats      | `/edit-image-pro-flash`    | 3×3 at 80 px (240 px)           |    5 |    0 |    4 | 1 px drift and key outside the item                                                                    |
-| Pro Flash edit, named hats      | `/edit-image-pro-flash`    | 4×4 at 64 px (256 px)           |   11 |    0 |    5 | 1 px drift, repainted body pixels, two cells drew hair instead of a hat                                |
-| Pro Flash edit, swords          | `/edit-image-pro-flash`    | 2×1 and 2×2 at 64 px            |    0 |    6 |    0 | Grip unchecked (no rig); body pixels changed outside the item, which extraction removes                |
-| Pro Flash inpaint (not allowed) | `/inpaint-image-pro-flash` | 2×2 hats, 2×1 swords, 3×3 at 80 |    4 |    2 |    9 | Every 80 px cell failed; one-off comparison, removed from the harness because the model is not allowed |
-| Pro edit, named hats            | `/edit-animation-v2`       | 4 frames at 64 px               |    4 |    0 |    0 | Per-frame lines; "separate design options, not an animation"                                           |
-| Pro edit, named hats            | `/edit-animation-v2`       | 9 frames at 80 px               |    9 |    0 |    0 | Frame cap at 80 px                                                                                     |
-| Pro edit, generic hats          | `/edit-animation-v2`       | 6 frames at 64 px               |    6 |    0 |    0 | Designs were similar to each other                                                                     |
-| Pro edit, swords (two wordings) | `/edit-animation-v2`       | 2 and 4 frames at 64 px         |    0 |   10 |    0 | Grip unchecked (no rig)                                                                                |
+| Case                            | Endpoint                   | Cells and canvas                | Pass | Warn | Fail | Notes                                                                                            |
+| ------------------------------- | -------------------------- | ------------------------------- | ---: | ---: | ---: | ------------------------------------------------------------------------------------------------ |
+| Inpaint V3, named hats          | `/inpaint-v3`              | 2×2 at 64 px                    |    4 |    0 |    0 | Control                                                                                          |
+| Inpaint V3, named hats          | `/inpaint-v3`              | 3×3 at 80 px (240 px)           |    9 |    0 |    0 | Owner's rig size                                                                                 |
+| Inpaint V3, generic hats        | `/inpaint-v3`              | 3×3 at 64 px                    |    9 |    0 |    0 | App's generic design lines                                                                       |
+| Inpaint V3, swords              | `/inpaint-v3`              | 2×1 at 64 px                    |    0 |    2 |    0 | Warning only: the harness body has no grip rig                                                   |
+| Pro Flash edit, named hats      | `/edit-image-pro-flash`    | 2×2 at 64 px, two seeds         |    8 |    0 |    0 |                                                                                                  |
+| Pro Flash edit, generic hats    | `/edit-image-pro-flash`    | 3×3 at 64 px (192 px)           |    9 |    0 |    0 | Largest passing sheet                                                                            |
+| Pro Flash edit, named hats      | `/edit-image-pro-flash`    | 2×2 at 80 px (160 px)           |    2 |    0 |    2 | Hats look right; two cells changed about 3% of the mannequin (a review flag, not a dropped look) |
+| Pro Flash edit, named hats      | `/edit-image-pro-flash`    | 3×3 at 80 px (240 px)           |    5 |    0 |    4 | 1 px drift and key outside the item                                                              |
+| Pro Flash edit, named hats      | `/edit-image-pro-flash`    | 4×4 at 64 px (256 px)           |   11 |    0 |    5 | 1 px drift, repainted body pixels, two cells drew hair instead of a hat                          |
+| Pro Flash edit, swords          | `/edit-image-pro-flash`    | 2×1 and 2×2 at 64 px            |    0 |    6 |    0 | Grip unchecked (no rig); body pixels changed outside the item, which extraction removes          |
+| Pro Flash inpaint               | `/inpaint-image-pro-flash` | 2×2 hats, 2×1 swords, 3×3 at 80 |    4 |    2 |    9 | Every 80 px cell failed; one-off comparison, removed from the harness                            |
+| Pro edit, named hats            | `/edit-animation-v2`       | 4 frames at 64 px               |    4 |    0 |    0 | Per-frame lines; "separate design options, not an animation"                                     |
+| Pro edit, named hats            | `/edit-animation-v2`       | 9 frames at 80 px               |    9 |    0 |    0 | Frame cap at 80 px                                                                               |
+| Pro edit, generic hats          | `/edit-animation-v2`       | 6 frames at 64 px               |    6 |    0 |    0 | Designs were similar to each other                                                               |
+| Pro edit, swords (two wordings) | `/edit-animation-v2`       | 2 and 4 frames at 64 px         |    0 |   10 |    0 | Grip unchecked (no rig)                                                                          |
 
 Pass, warn and fail come from the app's item checks. A warning here is the missing grip rig on the harness body, not a drawing fault.
 
@@ -33,7 +33,7 @@ Pass, warn and fail come from the app's item checks. A warning here is the missi
 - **Pro** sends one `/edit-animation-v2` request with a mannequin frame per look (after the reference frame, if any) and one line per frame. The earlier multi-frame route was dropped in November because repeated frames had no per-frame instructions. The new wording fixes that, but looks can still resemble each other, and the picker says so.
 - **Both stop at 9 looks**, the most any live case covered, even where the canvas or the 16-frame cap allows more.
 - **Choose for me stays on Inpaint V3.** It passed every tested look at both sizes. Pro Flash would save only a few generations at 64 px.
-- **No generate-image route.** Try on never had one, and `generate-image-v2` and `create-image-pro-flash` draw without the body, so their output cannot be fitted. Neither is on the allowed model list.
+- **No generate-image route.** Try on never had one, and `generate-image-v2` and `create-image-pro-flash` draw without the body, so their output cannot be fitted.
 
 ## Not tested
 

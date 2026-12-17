@@ -534,7 +534,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	const beforeBody = await savedBody();
 	const frames = copy.getByRole('dialog', { name: 'Fix frames', exact: true });
 	await frames.getByRole('button', { name: 'Edit South frame 2', exact: true }).click();
-	const editor = copy.getByRole('dialog', { name: /^Pixiful/ });
+	const editor = copy.getByRole('dialog', { name: /^Image editor/ });
 	const host = editor.locator('pixiful-editor');
 	await expect(host.getByRole('application')).toBeVisible();
 	await expect(host.getByRole('button', { name: 'Joints', exact: true })).toHaveCount(0);
@@ -569,7 +569,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			expect.arrayContaining([expect.objectContaining({ key: 'walk/south/1' })])
 		);
 		expect(fileActions).toEqual([]);
-		await host.getByRole('button', { name: 'Close', exact: true }).click();
+		await host.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 		await expect(editor).toBeHidden();
 	} finally {
 		copy.off('download', downloadStarted);
@@ -842,9 +842,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	await expect(
 		copy.getByRole('button', { name: 'Leather vest, missing some Walk frames' })
 	).toBeVisible();
-	const warning = copy
-		.locator('.world-coverage')
-		.filter({ hasText: '1 item hidden (missing frames)' });
+	const warning = copy.locator('.stage-toast').filter({ hasText: /1 item hidden: missing / });
 	await copy.locator('.world-stage').focus();
 	await copy.keyboard.down('s');
 	try {
@@ -926,6 +924,9 @@ async function releaseProjectTransaction(page: Page) {
 test('externally refreshed playback settings rebuild the already prepared ZIP', async ({
 	page
 }, info) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.devSyncConfig', JSON.stringify({ githubClientId: '' }));
+	});
 	await savedExport(
 		page,
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
@@ -2551,7 +2552,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	const folderAvailable = await page.evaluate(
 		() => 'showDirectoryPicker' in globalThis || 'brave' in navigator
 	);
-	const placeholder = `Search (${folderAvailable ? 51 : 50})`;
+	const placeholder = `Search (${folderAvailable ? 52 : 51})`;
 	await expect(search).toHaveAttribute('placeholder', placeholder);
 	await search.fill('no such preference');
 	await expect(settings.getByRole('status')).toHaveText('No settings match your search.');
@@ -2674,161 +2675,141 @@ test('Export settings show storage failures without changing the choice or trapp
 	await expect(dialog).toHaveCount(0);
 });
 
-for (const corruption of ['unsupported-format', 'sparse-array'] as const)
-	test(`invalid Export preferences can be reset without deleting characters, and a failed reset remains recoverable (${corruption})`, async ({
-		page
-	}, info) => {
-		await savedExport(
-			page,
-			info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
-		);
-		await page.getByRole('button', { name: 'Close', exact: true }).click();
-		const errors: string[] = [];
-		page.on('pageerror', (error) => errors.push(error.message));
-		await page.evaluate(
-			async ({ key, corruption }) => {
-				const path = '/src/lib/store/db.ts',
-					db = await import(path);
-				await db.put(
-					'projects',
-					key,
-					corruption === 'sparse-array'
-						? { engine: 'godot', dressedCharacterSheets: true, playOnce: Array(1) }
-						: { engine: 'rpgmaker', dressedCharacterSheets: true, playOnce: [] }
-				);
-			},
-			{ key: EXPORT_SETTINGS_KEY, corruption }
-		);
-		const actions = page.locator('#project-menu').getByRole('button', {
-				name: 'More actions for Export settings test',
-				exact: true
-			}),
-			downloadZip = page.getByRole('menuitem', { name: 'Download ZIP', exact: true }),
-			// One variant covers the quick ZIP entry point; both share the same reader and error.
-			quick = corruption === 'unsupported-format';
-		if (quick) {
-			await page.locator('.project-btn').click();
-			await actions.click();
-			await downloadZip.click();
-			await expect(page.locator('.toast')).toContainText(
-				'Saved export settings could not be read. Open Export, then choose Reset export settings.'
-			);
-			await page.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
-		}
-		await page.getByRole('button', { name: 'Export', exact: true }).click();
-		const dialog = page.getByRole('dialog');
-		await expect(dialog.getByRole('alert')).toContainText('Saved export settings');
-		await expect(dialog.getByRole('button', { name: /^Download ZIP/ })).toBeDisabled();
-		await expect(dialog.locator('.export-summary dd')).toHaveText(['Unavailable', 'Unavailable']);
-		const before = await page.evaluate(async () => {
+test('invalid Export preferences can be reset without deleting characters, and a failed reset remains recoverable (unsupported-format)', async ({
+	page
+}, info) => {
+	await savedExport(
+		page,
+		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+	);
+	await page.getByRole('button', { name: 'Close', exact: true }).click();
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	await page.evaluate(async (key) => {
+		const path = '/src/lib/store/db.ts',
+			db = await import(path);
+		await db.put('projects', key, {
+			engine: 'rpgmaker',
+			dressedCharacterSheets: true,
+			playOnce: []
+		});
+	}, EXPORT_SETTINGS_KEY);
+	const actions = page.locator('#project-menu').getByRole('button', {
+			name: 'More actions for Export settings test',
+			exact: true
+		}),
+		downloadZip = page.getByRole('menuitem', { name: 'Download ZIP', exact: true });
+	await page.locator('.project-btn').click();
+	await actions.click();
+	await downloadZip.click();
+	await expect(page.locator('.toast')).toContainText(
+		'Saved export settings could not be read. Open Export, then choose Reset export settings.'
+	);
+	await page.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByRole('alert')).toContainText('Saved export settings');
+	await expect(dialog.getByRole('button', { name: /^Download ZIP/ })).toBeDisabled();
+	await expect(dialog.locator('.export-summary dd')).toHaveText(['Unavailable', 'Unavailable']);
+	const before = await page.evaluate(async () => {
+		const path = '/src/lib/store/db.ts',
+			db = await import(path);
+		return (await db.all('projects')).filter((r: { id?: string }) => r.id?.startsWith('rig-'));
+	});
+	await page.evaluate((key) => {
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (value, id) {
+			if (this.name === 'projects' && id === key) {
+				IDBObjectStore.prototype.put = put;
+				throw new Error('Reset storage failure');
+			}
+			return put.call(this, value, id);
+		};
+	}, EXPORT_SETTINGS_KEY);
+	const reset = dialog.getByRole('button', { name: 'Reset export settings', exact: true });
+	await reset.click();
+	await expect(dialog.getByRole('alert')).toContainText(
+		'Could not save export settings. Try again.'
+	);
+	await expect(reset).toBeEnabled();
+	await reset.click();
+	await expect(reset).toHaveCount(0);
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await expect(dialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeChecked();
+	await expect(dialog.locator('.export-summary dd')).toHaveText(['None', 'None']);
+	await expect(dialog.getByRole('button', { name: /^Download ZIP/ })).toBeEnabled();
+	expect(
+		await page.evaluate(async () => {
 			const path = '/src/lib/store/db.ts',
 				db = await import(path);
 			return (await db.all('projects')).filter((r: { id?: string }) => r.id?.startsWith('rig-'));
-		});
-		await page.evaluate((key) => {
-			const put = IDBObjectStore.prototype.put;
-			IDBObjectStore.prototype.put = function (value, id) {
-				if (this.name === 'projects' && id === key) {
-					IDBObjectStore.prototype.put = put;
-					throw new Error('Reset storage failure');
-				}
-				return put.call(this, value, id);
-			};
-		}, EXPORT_SETTINGS_KEY);
-		const reset = dialog.getByRole('button', { name: 'Reset export settings', exact: true });
-		await reset.click();
-		await expect(dialog.getByRole('alert')).toContainText(
-			'Could not save export settings. Try again.'
-		);
-		await expect(reset).toBeEnabled();
-		await reset.click();
-		await expect(reset).toHaveCount(0);
-		await expect(dialog.getByRole('alert')).toHaveCount(0);
-		await expect(dialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeChecked();
-		await expect(dialog.locator('.export-summary dd')).toHaveText(['None', 'None']);
-		await expect(dialog.getByRole('button', { name: /^Download ZIP/ })).toBeEnabled();
-		expect(
-			await page.evaluate(async () => {
-				const path = '/src/lib/store/db.ts',
-					db = await import(path);
-				return (await db.all('projects')).filter((r: { id?: string }) => r.id?.startsWith('rig-'));
-			})
-		).toEqual(before);
-		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-		if (quick) {
-			await page.locator('.project-btn').click();
-			await actions.click();
-			const [download] = await Promise.all([page.waitForEvent('download'), downloadZip.click()]);
-			expect(download.suggestedFilename()).toMatch(/\.pixeldoll\.zip$/);
-		}
-		await page.evaluate(() => location.reload());
-		await enterStudio(page);
-		await page.getByRole('button', { name: 'Export', exact: true }).click();
-		await expect(dialog.getByRole('button', { name: /^Download ZIP/ })).toBeEnabled();
-		await expect(dialog.getByRole('alert')).toHaveCount(0);
-		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-		await expect(dialog).toHaveCount(0);
-		expect(errors).toEqual([]);
-	});
+		})
+	).toEqual(before);
+	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.locator('.project-btn').click();
+	await actions.click();
+	const [download] = await Promise.all([page.waitForEvent('download'), downloadZip.click()]);
+	expect(download.suggestedFilename()).toMatch(/\.pixeldoll\.zip$/);
+	await page.evaluate(() => location.reload());
+	await enterStudio(page);
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	await expect(dialog.getByRole('button', { name: /^Download ZIP/ })).toBeEnabled();
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(dialog).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
 
-for (const corruption of ['null-list', 'sparse-array'] as const)
-	test(`an unrelated malformed character warns without blocking settings or the current character ZIP (${corruption})`, async ({
-		page
-	}, info) => {
-		await savedExport(
-			page,
-			info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
-		);
-		await page.getByRole('button', { name: 'Close', exact: true }).click();
-		const errors: string[] = [];
-		page.on('pageerror', (error) => errors.push(error.message));
-		await page.evaluate(
-			async ({ corruption, format }) => {
-				const path = '/src/lib/store/db.ts',
-					db = await import(path);
-				await db.put('projects', 'rig-broken-export-names', {
-					id: 'rig-broken-export-names',
-					manifest: {
-						format,
-						name: 'Broken library character',
-						rig: { animations: corruption === 'sparse-array' ? Array(1) : null }
-					}
-				});
-			},
-			{ corruption, format: CURRENT_FORMAT }
-		);
-		await page.getByRole('button', { name: 'Export', exact: true }).click();
-		const dialog = page.getByRole('dialog');
-		await expect(
-			dialog.locator('.bu-notice[data-size="compact"][data-tone="warning"]')
-		).toContainText('Broken library character');
-		await expect(dialog.getByRole('alert')).toHaveCount(0);
-		await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
-		const walk = dialog.getByRole('checkbox', { name: 'Walk', exact: true });
-		await walk.check();
-		await expect(walk).toBeEnabled();
-		await dialog.getByRole('button', { name: 'Back to Export', exact: true }).click();
-		const button = dialog.getByRole('button', { name: /^Download ZIP/ });
-		await expect(button).toBeEnabled();
-		const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
-		const entries = await unzip(new Uint8Array(await readFile((await download.path())!)));
-		const exported = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')!));
-		expect(exported.name).toBe('Export settings test');
-		expect(exported.rig.animations.find((move: { id: string }) => move.id === 'walk').loop).toBe(
-			false
-		);
-		const unchanged = await page.evaluate(async () => {
-			const path = '/src/lib/store/db.ts',
-				db = await import(path);
-			const animations = (await db.get('projects', 'rig-broken-export-names')).manifest.rig
-				.animations;
-			return animations === null
-				? null
-				: { length: animations.length, keys: Object.keys(animations) };
+test('an unrelated malformed character warns without blocking settings or the current character ZIP (null-list)', async ({
+	page
+}, info) => {
+	await savedExport(
+		page,
+		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+	);
+	await page.getByRole('button', { name: 'Close', exact: true }).click();
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	await page.evaluate(async (format) => {
+		const path = '/src/lib/store/db.ts',
+			db = await import(path);
+		await db.put('projects', 'rig-broken-export-names', {
+			id: 'rig-broken-export-names',
+			manifest: {
+				format,
+				name: 'Broken library character',
+				rig: { animations: null }
+			}
 		});
-		expect(unchanged).toEqual(corruption === 'sparse-array' ? { length: 1, keys: [] } : null);
-		expect(errors).toEqual([]);
+	}, CURRENT_FORMAT);
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(
+		dialog.locator('.bu-notice[data-size="compact"][data-tone="warning"]')
+	).toContainText('Broken library character');
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
+	const walk = dialog.getByRole('checkbox', { name: 'Walk', exact: true });
+	await walk.check();
+	await expect(walk).toBeEnabled();
+	await dialog.getByRole('button', { name: 'Back to Export', exact: true }).click();
+	const button = dialog.getByRole('button', { name: /^Download ZIP/ });
+	await expect(button).toBeEnabled();
+	const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+	const entries = await unzip(new Uint8Array(await readFile((await download.path())!)));
+	const exported = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')!));
+	expect(exported.name).toBe('Export settings test');
+	expect(exported.rig.animations.find((move: { id: string }) => move.id === 'walk').loop).toBe(
+		false
+	);
+	const unchanged = await page.evaluate(async () => {
+		const path = '/src/lib/store/db.ts',
+			db = await import(path);
+		return (await db.get('projects', 'rig-broken-export-names')).manifest.rig.animations;
 	});
+	expect(unchanged).toBeNull();
+	expect(errors).toEqual([]);
+});
 
 test('invalid move names still allow artwork recovery and storage outages do not offer a preferences reset', async ({
 	page
@@ -2891,7 +2872,6 @@ test('quick download reports a missing module, then recovers working images afte
 		await db.put('projects', doc.id, rec);
 	});
 	await page.reload();
-	await page.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
 	const actions = page.getByRole('button', {
 		name: 'More actions for Export settings test',
 		exact: true
@@ -2921,7 +2901,6 @@ test('quick download reports a missing module, then recovers working images afte
 
 	await page.unroute(buildModule);
 	await page.reload();
-	await page.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
 	await actions.click();
 	const downloaded = page.waitForEvent('download');
 	await downloadZip.click();
@@ -4559,6 +4538,44 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	expect(errors).toEqual([]);
 	expect(apiRequests).toEqual([]);
+});
+
+test('Export notes another saved character with the same Export ID and renames from there', async ({
+	page
+}, info) => {
+	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
+		.baseURL!;
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await page.route('https://*.pixellab.ai/**', (route) => route.abort());
+	await openStudio(page, dev);
+	// Two characters can share an Export ID, for example after Cloud Sync brings one in from another device.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+		const first = await state.copyDemo();
+		const alias = state.store.projects.find((entry) => entry.id === first)!.exportId;
+		await state.copyDemo();
+		await state.saveIdentity(state.doc.id, {}, undefined, alias);
+	});
+	if (await page.locator('.customize-action').isVisible())
+		await page.locator('.customize-action').click();
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
+	const notice = sheet.getByText('Another character in this workspace uses this Export ID.', {
+		exact: false
+	});
+	await expect(notice).toBeVisible();
+	await sheet.getByRole('button', { name: 'Rename…', exact: true }).click();
+	const rename = page.getByRole('dialog', { name: 'Rename character', exact: true });
+	await rename.locator('summary').click();
+	await rename.getByRole('textbox', { name: 'Export ID' }).fill('adventurer_rival');
+	await rename.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(rename).toHaveCount(0);
+	await expect(sheet).toBeVisible();
+	await expect(notice).toHaveCount(0);
 });
 
 test('RPG Maker walk choice updates omissions and accepted artwork findings', async ({

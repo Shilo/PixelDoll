@@ -1,4 +1,5 @@
-import { getLocale, t } from 'svelte-whisper';
+import { getLocale, t } from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
 import { displayNestedMessage } from './nestedMessage.ts';
 import type { Message } from '../lib/message.ts';
 import { directionLabel } from '../lib/rig/directions.ts';
@@ -6,8 +7,19 @@ import { DIRECTIONS, type DirectionName } from '../lib/rig/rig.ts';
 import { displayDirection } from './displayDirection.ts';
 import { displayMove } from './displayMove.ts';
 
-export function formatList(names: readonly string[]): string {
-	return new Intl.ListFormat(getLocale() || 'en', { type: 'unit', style: 'short' }).format(names);
+/** A short list ("a, b"), or with `and` ("a, b and c") where it reads as a sentence. */
+export function formatList(
+	names: readonly string[],
+	type: 'unit' | 'conjunction' = 'unit'
+): string {
+	return intl(
+		'ListFormat',
+		{
+			type,
+			style: type === 'unit' ? 'short' : 'long'
+		},
+		getLocale()
+	).format(names);
 }
 
 export function displayDirectionList(ids: readonly DirectionName[]): string {

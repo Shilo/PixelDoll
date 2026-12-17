@@ -43,7 +43,7 @@ Show it, in the Current settings `<dl>` (`ExportSheet.svelte:1070-1087`), only w
 - Cross-tab. `subscribeExportSettings` and the sheet's focus/visibility refresh already propagate it (`export-settings.ts:29-53`, `ExportSheet.svelte:321-383`). No new channel.
 - Two render sites. The snippet mounts standalone through `SettingsSheet.svelte:53-61` (embedded ExportSheet) and inside ExportSheet's settings view. Keep all state in the store and the host component; do not copy the control per view.
 - Conditional support. Gate the summary row on the visible target. Do not gate the Settings control on the stored default; name the four formats in the hint instead.
-- Localization. Two new value keys plus a hint revision across ten catalogs (`app/src/locales/`), reviewed per `TRANSLATING.md`; `npm run check` runs `svelte-whisper check --usage src`. This is the largest hidden cost of the summary row.
+- Localization. Two new value keys plus a hint revision across ten catalogs (`app/src/locales/`), reviewed per `TRANSLATING.md`; `npm run check` runs `whisper-i18n check --usage src`. This is the largest hidden cost of the summary row.
 - Accessibility. Reuse the `export-dressed` label pattern (`ExportSheet.svelte:747-764`) with `aria-describedby` on the hint; add `data-setting="action-layers"` and an index entry so search and focus land there.
 - Tests today. No E2E touches this control; only pipeline unit tests exist (`live-layering.test.ts`, `export-phaser.test.ts`, `gdevelop-export.test.ts`).
 

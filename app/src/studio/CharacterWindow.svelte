@@ -16,7 +16,7 @@
 	// any facing opens full size), then Frame & Directions, Cost and About, each tool beside what it changes. Works for the
 	// open character and for any other one (loaded by id, the stage unchanged); Open character switches to it.
 	import { untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ObjectWindow from './ObjectWindow.svelte';
 	import WindowSection from './WindowSection.svelte';
 	import FacingStrip from './FacingStrip.svelte';
@@ -42,14 +42,16 @@
 	import { LocalizedError, type Message } from '../lib/message.ts';
 	import type { DirectionName, Manifest, Project } from '../lib/store/manifest.ts';
 	import type { StoredProject } from '../lib/store/project.ts';
-	import { prepareStandingRevision } from '../lib/rig/standing-revision.ts';
 	import * as db from '../lib/store/db.ts';
-	import { Calculator, Compass, Frame, Pencil, PersonStanding } from './icons.ts';
+	import { Calculator, Compass, Frame, Brush, PersonStanding } from './icons.ts';
 	import {
 		canLaunchUnifiedEditor,
 		firstUnifiedBodyFrame,
 		firstUnifiedClipFrame,
 		launchUnifiedEditor,
+		standingJointIntent,
+		standingJointTargets,
+		standingPreviewIntent,
 		unifiedFrameLaunchIntent,
 		unifiedPreviewFrameIntent
 	} from './unifiedEditorLaunch.svelte.ts';
@@ -116,29 +118,7 @@
 	);
 	const editable = id.startsWith('rig-');
 	let selectedStanding = $state<DirectionName>();
-	const standingTargets = $derived.by(() => {
-		if (
-			!editable ||
-			!project ||
-			!base?.layers.length ||
-			!canLaunchUnifiedEditor({ projectId: id, itemId: base.id, tool: 'joints' })
-		)
-			return [];
-		const { rig } = project.manifest;
-		return rig.directions.flatMap(({ id: facing, mirrorOf }) => {
-			const source = mirrorOf ?? facing;
-			const image = rig.rest?.[source]?.image;
-			const artwork = image && project.images.get(image);
-			if (!image || !artwork || artwork.w !== rig.cell.w || artwork.h !== rig.cell.h) return [];
-			const baseline = prepareStandingRevision({
-				rig,
-				image,
-				target: { projectId: id, direction: source },
-				current: record?.id === id ? record.standingRevisions?.[source] : undefined
-			});
-			return baseline ? [{ facing, source }] : [];
-		});
-	});
+	const standingTargets = $derived(editable ? standingJointTargets(project, id, record) : []);
 	const standingChoice = $derived(
 		standingTargets.find(
 			({ facing }) => facing === (selectedStanding ?? (id === doc.id ? ui.dir : undefined))
@@ -243,6 +223,7 @@
 
 	function bodyEditIntent(clip: string, facing: string, occurrence: number, preview = false) {
 		if (!base || (preview && framesBlocked(id))) return;
+		if (preview && clip === DEFAULT_MOVE) return standingPreviewIntent(project, id, facing, record);
 		const resolve = preview ? unifiedPreviewFrameIntent : unifiedFrameLaunchIntent;
 		return resolve(project, {
 			layerId: 'main',
@@ -287,17 +268,7 @@
 	});
 	const standingEditIntent = $derived.by((): UnifiedEditorIntent | undefined => {
 		if (!standingChoice || !base) return;
-		const facing = standingChoice.source;
-		return {
-			projectId: id,
-			itemId: base.id,
-			clip: DEFAULT_MOVE,
-			facing,
-			occurrence: 0,
-			source: { facing, cell: 0 },
-			standing: true,
-			tool: 'joints'
-		};
+		return standingJointIntent(id, base.id, standingChoice.source);
 	});
 
 	function frameDetail(intent: UnifiedEditorIntent) {
@@ -443,8 +414,8 @@
 								</div>
 								{#if frameIntent}
 									<ToolRow
-										icon={Pencil}
-										label={t('frameEditor.unified.openBody')}
+										icon={Brush}
+										label={t('imageEditor.unified.open')}
 										aside=""
 										opens
 										trail="characterWindow.unifiedBody"
@@ -454,7 +425,7 @@
 								{#if animationJointIntent}
 									<ToolRow
 										icon={PersonStanding}
-										label={t('frameEditor.unified.editJoints')}
+										label={t('imageEditor.unified.editJoints')}
 										detail={frameDetail(animationJointIntent)}
 										aside=""
 										opens
@@ -489,8 +460,8 @@
 									{/if}
 									<ToolRow
 										icon={PersonStanding}
-										label={t('frameEditor.standing.edit')}
-										detail={t('frameEditor.standing.context', {
+										label={t('imageEditor.standing.edit')}
+										detail={t('imageEditor.standing.context', {
 											dir: displayDirection(standingChoice.source)
 										})}
 										aside=""

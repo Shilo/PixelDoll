@@ -3,7 +3,7 @@
 	import { displayTabError, queueTabBlock } from './tabGuidance.svelte.ts';
 	// Fix frames: every frame of one item (or the body) in one move, as the PNG it downloads as. Download, edit anywhere,
 	// import, review what changed, then replace. Free and local; Undo in the toast and Restore originals here.
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import Sheet from './Sheet.svelte';
 	import Sprite from './Sprite.svelte';
@@ -82,7 +82,7 @@
 	});
 	const changed = $derived(new Set(prepared?.plan.changed.map((c) => `${c.dir}/${c.cell}`) ?? []));
 	const edited = $derived(
-		m && item && !prepared ? editedFrames(m, item, frames.anim) : new Set<string>()
+		m && item && !prepared ? editedFrames(m, item, frames.anim, true) : new Set<string>()
 	);
 	const restorable = $derived(m && item ? editedCount(m, item) : 0);
 	const rows = $derived.by(() => {
@@ -346,7 +346,7 @@
 							<button
 								class="bu-action tile"
 								type="button"
-								aria-label={t('frameEditor.open', frameName(row.dir, c))}
+								aria-label={t('imageEditor.open', frameName(row.dir, c))}
 								onclick={(event) => launchUnifiedEditor(intent, event.currentTarget)}
 							>
 								<Sprite img={tile} {k} limit={tileLimit} checker label="" />

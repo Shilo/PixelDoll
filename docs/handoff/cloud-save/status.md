@@ -1,12 +1,56 @@
 # Cloud Sync iteration status
 
-Updated 2026-12-02. Branch `feat/cloud-save`, [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
+Updated 2026-12-06.
 
 ## Current phase
 
 Cloud Sync supports personal Google Drive and Dropbox libraries, private GitHub team libraries, and standalone GitHub exports.
-The parent roadmap card is in Progress for live provider registration and verification. See the
-[handoff](../2026-11-29-cloud-sync-full-iteration.md), [review](review-2026-11-29.md), and [decisions](decisions.md).
+PixelDoll 2.1.12 enabled Google Drive and GitHub on the public site. PixelDoll 2.1.13 added Safari sign-in recovery. PixelDoll 2.1.14 added an opt-in Dropbox pilot. The public site now shows Dropbox using development access while Dropbox reviews the production application. PixelDoll 2.1.15 reopens the Cloud Sync database after an unexpected browser close. The app uses the verified Google OAuth branding, and all three providers passed authenticated smoke tests on the deployed site.
+
+The [owner checklist](owner-checklist.md) tracks the completed rollout and remaining provider checks. Physical verification on Safari and installed iOS is deferred on the linked Later card. The sections below record earlier verification on `feat/cloud-save` and [PR #8](https://github.com/Shilo/PixelDoll/pull/8).
+
+## Cloud recovery release on 2026-12-06
+
+PixelDoll 2.1.23 added **Settings → Trash → Recover from cloud**. On the deployed site, a disposable Dropbox character recovered a deleted item, a deleted State and the full character after its local Trash entry was removed. All three recoveries reached a second browser profile. A local library backup skipped an identical character, rejected a corrupt ZIP and restored changed content as a separate copy. The original test character remained intact. [Pages deployment](https://github.com/Shilo/PixelDoll/actions/runs/47625614377)
+
+A GitHub team writer also recovered a whole character after clearing its local Trash entry. GitHub received the restored character in a commit to an isolated folder in the private test repository. Google Drive passed authenticated backup and sync checks on the deployed site before this release. A later authenticated adapter test used the deployed token Worker and an isolated folder in real Google Drive. It restored a deleted item while preserving a newer character name, recovered a synced character deletion on a clean device, verified the artwork, and synced the result to a second device. The disposable folder was moved to Drive Trash. The deployed Drive recovery UI in Edge passed a later check described below.
+
+The Drive browser regression completes the same full-character round trip with a simulated provider. It observes the deletion on a second profile, recovers the character from a clean profile, and waits for it to return to the second profile while preserving that profile's existing character. [Browser check](https://github.com/Shilo/PixelDoll/actions/runs/47630357214/job/146021288178)
+
+## Production recovery qualification on 2026-12-06
+
+The public build from `52170089b` passed selective Drive recovery across two Edge profiles. A copied test character’s deleted cape propagated to the second profile. Restoring it from Cloud Sync kept the newer character name and restored the item on both profiles. All 62 checked cape artwork blobs decoded to matching pixels.
+
+After the test character was moved to Trash, a disposable Edge profile was cleared and reauthorized with the spare Drive account. It recovered the five live pilot characters, then restored the earlier version of the deleted character from cloud history. The other profile received that version with all ten equipment items and matching artwork. The test character was moved back to Trash on both profiles.
+
+All 27 Chromium, Firefox and mixed-browser Cloud Sync tests passed with simulated providers. The Windows WebKit IndexedDB artwork probe passed. The Drive recovery and Dropbox generation cases still failed on Windows WebKit after a rerun. All 13 Linux WebKit cases passed, including the two flows that failed in Windows WebKit. The Linux production build passed the distribution guard. Safari and installed iOS still need physical-device qualification. [Windows WebKit follow-up](https://github.com/users/Shilo/projects/7/views/1?pane=issue&itemId=330855099)
+
+Google Drive sign-in returned to the installed Android web app and restored all five pilot characters. The app recovered the earlier deleted-character version. The first upload stayed in progress past the desktop wait, and reloading Android kept the recovered character and resumed its publication. Desktop Edge received the restore, put the test character back in Trash, and Android received that deletion.
+
+Dropbox sign-in returned to the installed Chrome web app on the Android 36 emulator. The app restored the pilot character. A rename from Android reached desktop Edge, and restoring the original name in Edge synced back to Android.
+
+GitHub sign-in on installed Android passed after a new authorization and two-factor approval. The export picker listed the private pilot repository and loaded all three branches, including main. The test ended before submitting an export.
+
+The Dropbox App Console still showed “Awaiting review pending app eligibility.” All four authentication Worker routes accepted production-origin preflight requests.
+
+## Artwork verification performance follow-up
+
+Windows WebKit traces found a gap of about 19 seconds between the Dropbox pack listing and the first artwork upload. The fake CDN and cloud requests returned in milliseconds. Bounded artwork reads cut that gap to about four seconds in a comparable run. Sync and version history verify artwork against its pixel hash in bounded batches. Concurrent readers share one ZIP download. The unit regression checks both the verification limit and the single ZIP read. A second regression covers a synced rename arriving while Studio is opening the character. Studio discards the older read so the open character and its library summary show the saved name.
+
+All 13 Cloud Sync cases passed on Windows WebKit across the full run and targeted reruns. The release commit `22ba00433` passed all 13 in one Linux WebKit run. Browser fixtures now wait for published device heads, completion of a GitHub sync before simulating removal of its files, and completion of Customize loading after a cold reload. The 14 Firefox and mixed-browser cases also passed across the suite and one isolated retry. The retry used a longer overall budget for the five-profile backup scenario after its first run reached the final import at the 90-second test deadline. All 16 Chromium CI shards passed. [Pages deployment](https://github.com/Shilo/PixelDoll/actions/runs/47654368102)
+
+The deployed build synced the Drive and Dropbox pilot libraries in foreground Edge. The installed Android app used its existing GitHub sign-in to read the private pilot repository and its main branch. These checks used live provider responses.
+
+## Production candidate verification on 2026-12-05
+
+Tested `309f00b07` with Node 24.22.1 and the Pixiful revision that deployment CI resolved, `9c062e316`.
+Type checking, formatting, locale consistency and the distribution guard passed. The full unit run passed 4,742 tests across 329 files, with four expected failures and 12 skips.
+
+The provider-enabled Chromium run finished with 531 passes and 15 failures. The failures exposed browser test setup that assumed the backup tip was dismissed or GitHub was disabled, and a layered GitHub export whose paced writes reached the test's receipt deadline. The remaining failures were an animation timing assertion and two multi-tab workspace startup timeouts.
+
+The single-worker rerun passed 12 of the 15 cases, including the layered GitHub export and all three unchanged timing and startup cases. The three remaining failures shared a character test setup hook that supplied a stale tip list on each navigation. All three passed against `f841390a4`, which replaces the hook's list with the shared tip catalog. Each of the 546 cases passed across the full run and focused reruns.
+
+The provider-enabled candidate then passed all 13 Firefox and mixed Chromium-to-Firefox Cloud Sync tests. The matrix exercised artwork persistence, restore, simultaneous edits, offline recovery, tab handoff, remote deletion, and simulated phone generation with separate profiles. The browser automation used provider and PixelLab fixtures. T3 also verified the real onboarding tip, Settings buttons, and character menu against the same build at desktop and phone widths.
 
 ## Main integration on 2026-12-02
 
@@ -36,7 +80,7 @@ passed the distribution guard. Verification used fake provider and PixelLab resp
 ## Latest hardening
 
 - The browser lock and IndexedDB fixes protect newer connections and avoid writing stale sync metadata after a failed read.
-- Drive verifies resumable upload receipts and stops writing when it finds a split root. Dropbox honors long throttles and checks uncertain writes. GitHub retries retain confirmed uploads for the current batch.
+- Drive verifies resumable upload receipts and reads across roots created during concurrent first connections. Dropbox honors long throttles and checks uncertain writes. GitHub retries retain confirmed uploads for the current batch.
 - Version restore keeps the displaced save and artwork available before publication. Backup repair verifies item objects. Cloud revival recovers local drafts, and outfit saves preserve concurrent hide-rule updates.
 - An empty Characters library offers recovery. Writers can rebuild a missing GitHub team library after confirming the repository.
 - The [owner checklist](owner-checklist.md) covers deployed OAuth and CORS, interrupted Drive uploads, GitHub GraphQL and branch rules, spare Dropbox accounts, and installed phones.
@@ -140,14 +184,14 @@ The completed cards cover [name](https://github.com/users/Shilo/projects/7/views
 
 ## Live verification
 
-Provider sign-in, GitHub slash-branch routing and GraphQL CORS, the deployed Worker, and installed-phone flows remain in the [owner checklist](owner-checklist.md). Test with disposable accounts and repositories before enabling sign-in for users.
+Spare-account sign-in and recovery, GitHub branch routing, and the deployed Worker results are in the [owner checklist](owner-checklist.md). The Google Drive and GitHub public-site checks and the bundled Windows installation checks are complete.
 
-## Next three actions
+The current Cloud Sync matrix passed all 27 Chromium, Firefox and mixed-browser fixture cases. The deployed-origin Edge probe resumed a real 6 MiB Drive upload and downloaded the matching SHA-256 digest. Live endpoint preflights allowed the production origin for Drive resumable uploads, Dropbox content uploads and GitHub GraphQL.
 
-1. Register the provider applications using the [owner checklist](owner-checklist.md).
-2. Configure the D34 Worker and the public app IDs.
-3. Validate live sign-in, CORS, desktop sync, and installed-phone flows.
+## Remaining release steps
+
+Live Dropbox sign-in, save, restore, and two-way sync passed in two independent browser profiles. The default Dropbox option is live under Dropbox’s development access limits and uses the same client ID as the pilot. All 16 CI browser shards passed. A public-site smoke test in a fresh profile verified the default button and an inline retry message after a simulated Dropbox refusal. When Dropbox grants production approval, repeat the live checks. Approval lifts Dropbox’s account limit without an app update.
 
 ## Open disagreements
 
-The challenger preferred a banner and reminder. The team adopted the one-time tip, one active library per profile, and deferral of OneDrive. Decisions and reversal conditions are recorded in the [decision log](decisions.md).
+The team replaced the one-time tip with the Cloud Sync reminder. Each profile still uses one active library. OneDrive remains deferred. Decisions and reversal conditions are recorded in the [decision log](decisions.md).

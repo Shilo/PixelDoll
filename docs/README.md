@@ -1,5 +1,7 @@
 # PixelDoll docs index
 
+[Brand assets](brand.md) includes the final PixelDoll logos, website examples and icon export instructions.
+
 Start with [architecture.md](architecture.md) (v1.3, current pipeline) and [manifest-spec.md](manifest-spec.md) (export
 format). Project decisions are in [PLAN.md](../PLAN.md). See the [board](https://github.com/users/Shilo/projects/7) for open
 work and [known issues](known-issues.md) for accepted limits.
@@ -7,9 +9,15 @@ work and [known issues](known-issues.md) for accepted limits.
 For the Studio workflow, see the [user guide](user-guide.md). For local setup, testing and deployment, see the
 [development guide](development.md).
 
+For Pixiful in Studio, see the [Image Editor design and integration principles](design/image-editor/README.md).
+
 The [shared JavaScript runtime and cross-engine API contract](architecture/javascript-runtime.md) documents canonical application/JavaScript behavior, native-port responsibilities and required parity checks. The [cross-engine audit](testing/cross-engine-api-contract-2026-11-12.md) records the challenged fixes and verification.
 
+For PixelDoll Desktop, see [installation and first use](user-guide.md#use-pixeldoll-desktop-with-ai-apps), [AI client setup](agent-integration.md), and [desktop and MCP architecture](architecture/desktop-mcp.md), with [what AI apps cannot do yet, and why](architecture/mcp-gaps.md).
+
 The [export style guide](architecture/export-style-guide.md) defines the character package layout, optional files and native entry points shared by ZIPs and linked project folders.
+
+[Problem reports](architecture/problem-reports.md) explains the public Report preview: its privacy contract, opt-in private details, link limits, MCP parity and tests.
 
 [Joint follow](architecture/joint-follow.md) explains how items without frames for a move follow their slot's joint in Play mode and every export.
 
@@ -66,6 +74,8 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 ## Current review handoffs and research
 
+- [PixelDoll in AI apps' built-in browsers](handoff/embedded-browser-storage-test.md): prompt for a Claude Desktop, Codex Desktop or T3 Code session to test storage safety, Cloud Sync across a restart, install and AI apps wording, updates and the item editing and Keep fixes in its browser pane.
+- [Holstering held items on the back](research/2026-12-07-weapon-holstering/README.md) researches how games stow weapons, tests generated back art and plans Stow; implemented (MVP), see its implementation log.
 - [Try on looks with Pro and Pro Flash](research/2026-12-04-try-on-models/README.md) tests several looks per request on Pro Flash sheets and multi-frame Pro edits against Inpaint V3, and sets their limits.
 - [Held Try on wording](research/2026-12-04-held-try-on-wording/README.md) tests held-specific fit and design wording for Main hand and Off hand looks against the current prompt and keeps the current prompt.
 - [Cost estimate receipts](research/2026-12-04-cost-estimate-receipts.md) prices every endpoint the Cost estimate uses against live charges and records the pricing rules and remaining gaps.

@@ -22,7 +22,7 @@
 	import { tick, untrack } from 'svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { buildExport } from '../lib/export/build.ts';
-	import { downloadFilename } from '../lib/export/download-filename.ts';
+	import { exportZipFilename } from '../lib/export/download-filename.ts';
 	import { projectBodyFittingForExport } from '../lib/export/body-fitting.ts';
 	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
@@ -45,14 +45,23 @@
 		type ExportSettings
 	} from '../lib/store/export-settings.ts';
 	import type { DirectionName, Engine } from '../lib/store/manifest.ts';
-	import { ui, doc, store, toast, lookWithSharedPreviews } from './state.svelte.ts';
+	import {
+		ui,
+		doc,
+		store,
+		toast,
+		lookWithSharedPreviews,
+		characterExportIdHolder,
+		openRename
+	} from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
 	import { ChevronRight, CodeXml, Download, Github, Settings2, TriangleAlert } from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
-	import { getLocale, t } from 'svelte-whisper';
+	import { getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import { formatList } from './displayDirectionProblem.ts';
 	import ReportButton from './ReportButton.svelte';
-	import type { WhisperKey } from 'svelte-whisper';
+	import type { WhisperKey } from 'whisper-i18n/svelte';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { clipCounts } from './model.ts';
 	import { message, type Message } from '../lib/message.ts';
@@ -65,6 +74,7 @@
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import type { ZipEntry } from '../lib/store/zip.ts';
 	import ProjectFolderSetting from './ProjectFolderSetting.svelte';
+	import { takeGitHubExport, type GitHubExportChoices } from './githubExportResume.ts';
 	let {
 		embedded = false,
 		onSaving,
@@ -215,7 +225,8 @@
 	const OTHER_ENGINES = ENGINES.filter((target) => target.id !== DEFAULT_EXPORT_ENGINE);
 	let preferences = $state.raw<ExportSettings | null>(null);
 	let savedProjects = $state.raw<StoredProject[]>([]);
-	let formatChoice = $state<Engine | null>(null);
+	let resumeGitHub = takeGitHubExport(doc.id);
+	let formatChoice = $state<Engine | null>(resumeGitHub?.engine ?? null);
 	const engine = $derived(formatChoice ?? preferences?.engine ?? DEFAULT_EXPORT_ENGINE);
 	/** Formats whose runtime plays the character's Play mode animations (playRole). */
 	const PLAY_ROLE_ENGINES = new Set<Engine>([
@@ -298,13 +309,26 @@
 		/** The exception behind a failed preparation, for Report. */
 		cause?: unknown;
 	} | null>(null);
-	let githubExport = $state.raw<{ entries: readonly ZipEntry[]; fileId: string; format: string }>();
+	let githubExport = $state.raw<{
+		entries: readonly ZipEntry[];
+		fileId: string;
+		format: string;
+		resume: GitHubExportChoices;
+		walkChanged: boolean;
+	}>();
 	const loadGitHubExport = () => import('./PublishGitHub.svelte');
 	let busy = $state(false);
 	let attempt = $state(0);
-	let includeEditable = $state(false);
+	let includeEditable = $state(resumeGitHub?.includeEditable === true);
 	const exportView = $derived(store.project && lookWithSharedPreviews(store.project));
 	const m = $derived(exportView?.project.manifest);
+	/** Another saved character exports under this one's Export ID: both can't go in the same game. */
+	const sharedExportId = $derived(
+		!!characterExportIdHolder(
+			doc.id,
+			store.projects.find((entry) => entry.id === doc.id && !entry.demo)?.exportId
+		)
+	);
 	const sharedNames = $derived(
 		exportView
 			? [
@@ -353,7 +377,7 @@
 	// RPG Maker sheets are always dressed composites, whatever the setting says
 	const rpg = $derived(engine === 'rpg-maker' || engine === 'rpg-maker-xp');
 	// The walk an RPG Maker sheet steps through, chosen for this export only; the first eligible walk until one is picked
-	let walkChoice = $state<string>();
+	let walkChoice = $state<string | undefined>(resumeGitHub?.walk);
 	const walks = $derived(rpg && m ? walkMoves(m) : []);
 	const rpgWalk = $derived((walks.find((move) => move.id === walkChoice) ?? walks[0])?.id);
 	const outfitSummary = $derived(
@@ -396,7 +420,7 @@
 	function noteValue(value: unknown): unknown {
 		if (Array.isArray(value))
 			// A comma list in each language ("a, b" in English), as these notes read before localization
-			return new Intl.ListFormat(getLocale() || 'en', { type: 'unit', style: 'short' }).format(
+			return intl('ListFormat', { type: 'unit', style: 'short' }, getLocale()).format(
 				value.map((entry) => String(noteValue(entry)))
 			);
 		if (typeof value !== 'object' || value === null) return value;
@@ -734,6 +758,22 @@
 	});
 	const kb = $derived(result?.zip ? Math.max(1, Math.round(result.zip.length / 1024)) : null);
 	const pendingExport = $derived((busy && ready) || saving || refreshing);
+	function commitToGitHub(destination?: GitHubExportChoices) {
+		if (!result?.entries || !result.fileId) return;
+		githubExport = {
+			entries: result.entries,
+			fileId: result.fileId,
+			format: engine,
+			resume: { ...destination, character: doc.id, engine, includeEditable, walk: rpgWalk },
+			walkChanged: rpg && !!destination?.walk && destination.walk !== rpgWalk
+		};
+	}
+	$effect(() => {
+		if (!resumeGitHub || pendingExport || !ready || !result) return;
+		const destination = resumeGitHub;
+		resumeGitHub = undefined;
+		if (result.kind === 'requested') untrack(() => commitToGitHub(destination));
+	});
 	const hasNotes = $derived(
 		!!(
 			reviewItems.length ||
@@ -750,10 +790,7 @@
 		if (!result?.zip || result.downloadName === undefined || busy || saving || refreshing || !ready)
 			return;
 		const name = result.downloadName;
-		const filename = downloadFilename(
-			[name],
-			result.kind === 'recovery' ? '-recovered-artwork.zip' : `-${engine}.pixeldoll.zip`
-		);
+		const filename = exportZipFilename([name], result.kind === 'recovery', engine);
 		try {
 			saveZip(result.zip, filename);
 		} catch (error) {
@@ -808,10 +845,7 @@
 			class="bu-action btn lg"
 			data-variant="outline"
 			disabled={pendingExport || !ready}
-			onclick={() => {
-				if (result?.entries && result.fileId)
-					githubExport = { entries: result.entries, fileId: result.fileId, format: engine };
-			}}
+			onclick={() => commitToGitHub()}
 		>
 			<Github size={16} />{t('github.commit')}
 		</button>
@@ -1129,6 +1163,18 @@
 							/>{#if PLAY_ROLE_ENGINES.has(engine)}
 								{' '}{t('export.sheet.playModeNote')}{/if}
 						</p>{/if}
+					{#if sharedExportId}
+						<div class="bu-notice export-id-notice" data-size="compact" data-tone="neutral">
+							<span>{t('renameSheet.characterIdConflict')}</span>
+							<button
+								type="button"
+								class="bu-btn"
+								data-variant="outline"
+								data-trail="export.rename"
+								onclick={() => openRename(doc.id, { back: 'export' })}>{t('toolbar.rename')}</button
+							>
+						</div>
+					{/if}
 					{#if walks.length > 1}<label class="field"
 							><span class="label small">{t('export.settings.walkMove')}</span><select
 								class="bu-input input"
@@ -1510,6 +1556,15 @@
 	.export-description {
 		margin: 0;
 		min-height: 3em;
+	}
+	.export-id-notice {
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.export-id-notice > span {
+		flex: 1 1 16em;
 	}
 	@media (max-width: 420px) {
 		.export-target {

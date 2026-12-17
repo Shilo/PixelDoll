@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { ownTabTitle, trackTabGuidance } from './tabGuidance.svelte.ts';
 	import { message } from '../lib/message.ts';
-	import { t } from 'svelte-whisper';
+	import { studioHooks } from '../lib/sync/connection.ts';
+	import { t } from 'whisper-i18n/svelte';
 	import './studio.css';
 	import './share.css';
 	import './experience/theme.css';
@@ -24,7 +25,7 @@
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
-	import { queue } from '../lib/pixellab/queue.ts';
+	import { queue, setPostAdmission } from '../lib/pixellab/queue.ts';
 	import Lazy from './Lazy.svelte';
 	import { closeUnifiedEditor, unifiedEditorLaunch } from './unifiedEditorLaunch.svelte.ts';
 	import RenameSheet from './RenameSheet.svelte';
@@ -55,8 +56,6 @@
 		lastProject,
 		loadGens,
 		toast,
-		activateToast,
-		dismissToast,
 		resumeCreate,
 		resumeMove,
 		resumeSetup,
@@ -72,15 +71,34 @@
 	import { lazy } from '../lib/lazy.ts';
 	import { loadExportBuild } from './download.svelte.ts';
 	import { WifiOff } from './icons.ts';
-	import { PRE_RELEASE, PREVIEW_NOTICE } from './previewNotice.ts';
 	import Toast from './Toast.svelte';
+	import {
+		canRemindAboutCloudSync,
+		followingFinishedWork,
+		noteFinishedWork,
+		noteStoredAtStartup,
+		noteStoredResults
+	} from './cloudSyncReminder.svelte.ts';
+	import { newestUnsyncedLook, unkeptResults } from '../lib/store/local-work.ts';
+	import { all as storedRecords, projectWrites } from '../lib/store/db.ts';
+	import { showCloudSignInRecovery } from './cloudSyncAttention.svelte.ts';
 	import ReportDialog from './ReportDialog.svelte';
+	import StorageRiskDialog from './StorageRiskDialog.svelte';
+	import {
+		admitPost,
+		browserForgetsLibrary,
+		requestWaitingForRiskAnswer
+	} from './storageRisk.svelte.ts';
 	import { reportDialog } from './report.svelte.ts';
-	import LibraryBackupButton from './LibraryBackupButton.svelte';
-	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
+	setPostAdmission(admitPost);
+	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
+	import { isDesktop, studioPwaAvailable } from '../lib/renderer.ts';
 	import { offerReleaseNews, releaseNews, startReleaseNews } from './releaseNews.svelte.ts';
 	import TipsHost from './tips/TipsHost.svelte';
+	import { cacheImageEditorForOffline, prepareImageEditorImport } from '../lib/pwa.ts';
+
+	let imageEditorLoaded = false;
 
 	// On-demand parts, out of the startup bundle.
 	const parts = {
@@ -110,23 +128,21 @@
 		adjustFrame: () => import('./AdjustFrameSheet.svelte'),
 		cost: () => import('./CostSheet.svelte'),
 		workspace: () => import('./WorkspaceSheet.svelte'),
-		projectFolder: () => import('./ProjectFolderAuto.svelte'),
-		unifiedEditor: () => import('./UnifiedFrameEditor.svelte')
+		projectFolder: () => import('./ProjectFolderAuto.svelte')
 	};
+
+	// Studio prefetches the sheets above. The editor waits for an edit request.
+	async function loadImageEditor() {
+		if (!imageEditorLoaded) await prepareImageEditorImport();
+		const editor = await import('./UnifiedImageEditor.svelte');
+		imageEditorLoaded = true;
+		cacheImageEditorForOffline();
+		return editor;
+	}
 
 	$effect(() => {
 		if (ui.sheet === 'gen' && (!genOf(ui.selected) || genOf(ui.selected)?.phase === 'running'))
 			ui.sheet = null;
-	});
-	$effect(() => {
-		if (!restoringCharacter && experience.screen === 'characters') openedInCustomize = false;
-		if (
-			!openedInCustomize &&
-			experience.screen === 'studio' &&
-			ui.toast === previewNoticeDetails &&
-			!backingUp
-		)
-			untrack(dismissToast);
 	});
 	$effect(() => {
 		if (!workspaceCopy || !generationPending()) return;
@@ -134,6 +150,18 @@
 		window.addEventListener('beforeunload', warn);
 		return () => window.removeEventListener('beforeunload', warn);
 	});
+
+	let backingUp = $state(false);
+	let cloudReminderReady = $state(false);
+	const cloudReminder = $derived(
+		cloudReminderReady &&
+			!doc.loading &&
+			(experience.screen === 'characters' || experience.mode === 'preview') &&
+			// After a restart erased the library there is nothing saved left, which is when the warning matters most.
+			(browserForgetsLibrary() ||
+				store.projects.some((project) => !project.demo && !project.dev)) &&
+			canRemindAboutCloudSync()
+	);
 
 	// once on mount (an $effect would re-run on every state it reads, e.g. the theme)
 	onMount(() => {
@@ -149,26 +177,38 @@
 				reviewFailedCreate,
 				loadGens
 			};
+		const previousSignInContextMissing = studioHooks.signInContextMissing;
+		studioHooks.signInContextMissing = () => {
+			showCloudSignInRecovery();
+			openSettings('cloud', 'cloud-sync');
+		};
+		const previousReturnToDesktop = studioHooks.returnToDesktop;
+		studioHooks.returnToDesktop = (link) => {
+			// The browser asks before opening the app, so the notice keeps the way back if the user dismisses that.
+			const open = () => location.assign(link);
+			toast(message('cloudSync.returnToDesktop'), {
+				duration: 0,
+				action: open,
+				actionLabel: message('cloudSync.openDesktop')
+			});
+			open();
+		};
+		const previousDropboxSignInFailed = studioHooks.dropboxSignInFailed;
+		studioHooks.dropboxSignInFailed = () => openSettings('cloud', 'cloud-sync');
 		const off = initUi();
 		const stopTabGuidance = trackTabGuidance();
 		const stopTrail = installTrail();
-		const previewNotice = () =>
-			toast(previewNoticeDetails, { ...PREVIEW_NOTICE, action: downloadLibraryBackupWithFeedback });
-		// A first visit has no work at risk yet, so the warning waits for a later visit instead of greeting a newcomer
-		// with it. Any saved character brings it back at once.
 		const firstVisit = claimFirstVisit();
 		const stopReleaseNews = !workspaceCopy ? startReleaseNews(firstVisit) : undefined;
-		if (PRE_RELEASE && !workspaceCopy && !firstVisit) previewNotice();
 		void (async () => {
 			if (returningProject) await restoreCharacter(returningProject);
 			const listed = await refreshProjects();
-			if (
-				PRE_RELEASE &&
-				!workspaceCopy &&
-				firstVisit &&
-				(!listed || store.projects.some((p) => !p.demo))
-			)
-				previewNotice();
+			// Back from a GitHub sign-in that Export started: reopen Export for the same character.
+			const githubExport = workspaceCopy ? undefined : pendingGitHubExport();
+			if (githubExport && store.projects.some((p) => p.id === githubExport.character)) {
+				await restoreCharacter(githubExport.character);
+				if (doc.id === githubExport.character) ui.sheet = 'export';
+			}
 			if (!doc.id && !restoringCharacter) {
 				const initial = lastProject();
 				const project = store.projects.find((p) => p.id === initial);
@@ -208,6 +248,7 @@
 			if (!listed)
 				return startupFailed(new Error('Your saved characters could not be read.'), true);
 			startupResumed();
+			cloudReminderReady = true;
 			// Once startup is done, fetch the on-demand code so it keeps working if the connection drops or a deploy replaces its
 			// files. Production only: the dev server would transform every module on each page load. lazy() logs failures.
 			if (import.meta.env.PROD)
@@ -220,6 +261,9 @@
 		return () => {
 			stopReleaseNews?.();
 			stopTabGuidance?.();
+			studioHooks.signInContextMissing = previousSignInContextMissing;
+			studioHooks.dropboxSignInFailed = previousDropboxSignInFailed;
+			studioHooks.returnToDesktop = previousReturnToDesktop;
 			off();
 			stopTrail();
 			delete document.documentElement.dataset.app;
@@ -251,7 +295,6 @@
 			? savedView.projectId
 			: '';
 	let restoringCharacter = $state(!!returningProject);
-	let openedInCustomize = !!returningProject;
 	if (returningProject) customize();
 	const historySession = hasSavedView ? savedView.historySession : crypto.randomUUID();
 	const charactersEntry: ViewEntry = { studio: false, sheet: false };
@@ -260,7 +303,9 @@
 			? savedView.viewEntry
 			: charactersEntry;
 	let returningToView = false;
-	let frameEditorEntry = false;
+	let imageEditorEntry = false;
+	// History entries can outlive a reload, including entries created before the editor was renamed.
+	const imageEditorHistoryKey = 'frameEditor';
 	let restoreRequest = 0;
 	const sheetOpen = () => !!ui.sheet || ui.settingsOverlay || ui.releaseOverlay;
 	const historyView = () => ({
@@ -294,14 +339,14 @@
 		if (restoringCharacter) return;
 		const studio = experience.screen === 'studio';
 		const sheet = sheetOpen();
-		const frameEditor = !!unifiedEditorLaunch.intent;
+		const imageEditor = !!unifiedEditorLaunch.intent;
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
 		// closed must still reach the entry a refresh reopens.
 		const id = doc.id;
 		if (returningToView) return;
-		if (frameEditorEntry) {
-			if (!frameEditor) {
-				frameEditorEntry = false;
+		if (imageEditorEntry) {
+			if (!imageEditor) {
+				imageEditorEntry = false;
 				returningToView = true;
 				expectAppTraversal();
 				history.back();
@@ -330,9 +375,9 @@
 		}
 		if (studio && !workspaceCopy && id !== history.state?.projectId)
 			history.replaceState(historyView(), '');
-		if (frameEditor) {
-			frameEditorEntry = true;
-			history.pushState({ ...historyView(), frameEditor: true }, '');
+		if (imageEditor) {
+			imageEditorEntry = true;
+			history.pushState({ ...historyView(), [imageEditorHistoryKey]: true }, '');
 		}
 	}
 	$effect(syncViewHistory);
@@ -393,10 +438,10 @@
 
 	function onpop(event: PopStateEvent) {
 		if (
-			!frameEditorEntry &&
+			!imageEditorEntry &&
 			!unifiedEditorLaunch.intent &&
 			event.state?.historySession === historySession &&
-			event.state.frameEditor === true
+			event.state[imageEditorHistoryKey] === true
 		) {
 			// A closed local editor cannot be restored by Forward. Return to its invoking view.
 			returningToView = true;
@@ -404,9 +449,13 @@
 			history.back();
 			return;
 		}
-		if (frameEditorEntry && unifiedEditorLaunch.intent && event.state?.frameEditor !== true) {
-			frameEditorEntry = false;
-			if (document.querySelector('dialog.unified-frame-editor:modal')) sheetBrowserBack();
+		if (
+			imageEditorEntry &&
+			unifiedEditorLaunch.intent &&
+			event.state?.[imageEditorHistoryKey] !== true
+		) {
+			imageEditorEntry = false;
+			if (document.querySelector('dialog.unified-image-editor:modal')) sheetBrowserBack();
 			else closeUnifiedEditor();
 			syncViewHistory();
 			return;
@@ -454,6 +503,59 @@
 				]
 			})
 		);
+	});
+	// Where a restart may erase work, the storage warning comes back once PixelLab work that finished on this visit has
+	// settled, and follows whether its results are still waiting to be kept (cloudSyncReminder.svelte.ts).
+	const openedAt = Date.now();
+	const finishedSeen = new Set<string>();
+	const readStoredResults = () =>
+		storedRecords('projects').then(
+			(records) => ({ unkept: unkeptResults(records), looksAt: newestUnsyncedLook(records) }),
+			(error: unknown) => {
+				// Unknown counts as unkept: the warning then asks to keep results that may already be kept, never the reverse.
+				console.warn('PixelDoll could not check for results waiting to be kept.', error);
+				return { unkept: true, looksAt: Date.now() };
+			}
+		);
+	if (browserForgetsLibrary()) void readStoredResults().then(noteStoredAtStartup);
+	$effect(() => {
+		if (!browserForgetsLibrary()) return;
+		const { jobs, counts } = $queue;
+		if (counts.pending || counts.running) return;
+		// Work that finished before this page opened belongs to an earlier visit.
+		const fresh = jobs.filter(
+			(job) =>
+				job.method === 'POST' &&
+				job.state === 'done' &&
+				(job.finishedAt ?? -Infinity) >= openedAt &&
+				!finishedSeen.has(job.id)
+		);
+		if (!fresh.length) return;
+		for (const job of fresh) finishedSeen.add(job.id);
+		void readStoredResults().then(noteFinishedWork);
+	});
+	// One reread at a time, plus one more for writes made while it ran, so a burst of saves reads the store twice at most.
+	let rereading: Promise<void> | undefined;
+	let rereadAgain = false;
+	const reread = (): void => {
+		if (!followingFinishedWork()) return;
+		if (rereading) {
+			rereadAgain = true;
+			return;
+		}
+		rereading = readStoredResults()
+			.then(noteStoredResults)
+			.finally(() => {
+				rereading = undefined;
+				if (rereadAgain) {
+					rereadAgain = false;
+					reread();
+				}
+			});
+	};
+	$effect(() => {
+		projectWrites.addEventListener('write', reread);
+		return () => projectWrites.removeEventListener('write', reread);
 	});
 	// the page title shows running work
 	const running = $derived(
@@ -554,20 +656,7 @@
 	// B15: offline (browser says so, or PixelLab got no answer and the queue paused): a small banner, never a blocker
 	let online = $state(navigator.onLine);
 	const offline = $derived(!online || $queue.paused === 'offline');
-	let backingUp = $state(false);
 </script>
-
-{#snippet previewNoticeDetails()}
-	<div><strong class="preview-risk">{t('studio.previewRisk')}</strong></div>
-	<span>{t('studio.previewBackupDescription')}</span>
-	<div class="toast-actions">
-		<LibraryBackupButton
-			disabled={!store.project}
-			bind:pending={backingUp}
-			onbackup={activateToast}
-		/>
-	</div>
-{/snippet}
 
 <svelte:window
 	onkeydown={onkey}
@@ -577,9 +666,10 @@
 />
 
 <div class="studio-app" onclickcapture={rememberActivation}>
-	{#if !workspaceCopy}<PwaRuntime />{/if}
-	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. -->
-	{#if !workspaceCopy && 'showDirectoryPicker' in window}<Lazy
+	{#if studioPwaAvailable && !workspaceCopy}<PwaRuntime />{/if}
+	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. Desktop shells may
+	 grant folders natively, which the component checks itself. -->
+	{#if !workspaceCopy && ('showDirectoryPicker' in window || isDesktop())}<Lazy
 			load={parts.projectFolder}
 			sheet={false}
 			onLoadError={() => {}}
@@ -589,7 +679,10 @@
 	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
 		</div>{/if}
-	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast />{/if}
+	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast
+			{cloudReminder}
+			bind:backingUp
+		/>{/if}
 
 	{#if ui.sheet === 'inspect'}<Lazy load={parts.notes} />{/if}
 	{#if ui.sheet === 'connect'}<Lazy load={parts.connect} />{/if}
@@ -637,21 +730,13 @@
 	{/if}
 	{#if unifiedEditorLaunch.intent}
 		<Lazy
-			load={parts.unifiedEditor}
+			load={loadImageEditor}
 			sheet={false}
 			intent={unifiedEditorLaunch.intent}
 			close={closeUnifiedEditor}
 			onLoadError={closeUnifiedEditor}
 		/>
 	{/if}
-	{#if reportDialog.report}{#key reportDialog.report}<ReportDialog
-				report={reportDialog.report}
-			/>{/key}{/if}
+	{#if reportDialog.open}{#key reportDialog.open}<ReportDialog {...reportDialog.open} />{/key}{/if}
+	{#if requestWaitingForRiskAnswer()}<StorageRiskDialog />{/if}
 </div>
-
-<style>
-	.preview-risk {
-		font-weight: 600;
-		text-wrap: pretty;
-	}
-</style>

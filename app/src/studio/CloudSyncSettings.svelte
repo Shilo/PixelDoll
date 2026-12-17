@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	// Settings › Cloud Sync: connect a provider, see whether saves reached the cloud, settle conflicts, restore an earlier
 	// version, recover from a downloaded copy, and leave. Loaded on demand, so the sync client stays out of startup.
 	import { onMount, tick } from 'svelte';
-	import { getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import {
 		cloudSync,
 		conflicts as openConflicts,
@@ -10,18 +12,24 @@
 		prepareCloudDeletion,
 		disconnect,
 		importFolder,
-		keepBothCharacters,
+		loadAccountEmail,
 		rebuild,
-		resolve,
 		retrySync,
 		restoreVersion,
 		start,
+		SYNC_LOCKS_REQUIRED,
 		syncNow,
 		versions,
 		type CloudState
 	} from '../lib/sync/client.ts';
 	import { CANCELED, NO_DRIVE_ACCESS, NOT_CONFIGURED, SUPERSEDED } from '../lib/sync/auth/auth.ts';
 	import { SYNC_CONFIG } from '../lib/sync/config.ts';
+	import {
+		clearCloudSignInRecovery,
+		cloudRestoredLocalDeletions,
+		cloudSignInRecovery
+	} from './cloudSyncAttention.svelte.ts';
+	import { cloudSyncReminderOff, enableCloudSyncReminders } from './cloudSyncReminder.svelte.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
 	import { displayMove } from './displayMove.ts';
 	import { formatList } from './displayDirectionProblem.ts';
@@ -29,23 +37,23 @@
 	import type { ConflictNote } from '../lib/sync/core/engine.ts';
 	import { conflictChoices } from '../lib/sync/core/merge.ts';
 	import { SyncError } from '../lib/sync/providers/types.ts';
-	import { copyShell } from '../lib/equipment/copy.ts';
-	import { putItem, slotLadder } from '../lib/items/items.ts';
-	import { newItemExportId, withDefaultItemExportIds } from '../lib/store/identity.ts';
-	import type { Item, Manifest } from '../lib/store/manifest.ts';
-	import { removeItems, type DressedRecord } from '../lib/store/project.ts';
-	import { displayDate, displayError } from '../lib/i18n.ts';
-	import { store } from './state.svelte.ts';
+	import type { DressedRecord } from '../lib/store/project.ts';
 	import {
-		Cloud,
-		ExternalLink,
-		LogOut,
-		RefreshCw,
-		TriangleAlert,
-		Unplug,
-		Upload
-	} from './icons.ts';
+		canKeepBoth,
+		conflictKey,
+		conflictTarget,
+		settleConflict,
+		type ConflictKeep
+	} from './cloudConflicts.ts';
+	import { displayDate, displayError } from '../lib/i18n.ts';
+	import { openSettings } from './settingsNavigation.svelte.ts';
+	import { store } from './state.svelte.ts';
+	import { ExternalLink, LogOut, RefreshCw, TriangleAlert, Unplug, Upload } from './icons.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
+	import KeyReloadNote from './KeyReloadNote.svelte';
+	// Direct imports keep these brand marks in this lazy chunk; via icons.ts they land in the main bundle.
+	import GoogleDrive from './GoogleDriveIcon.svelte';
+	import Dropbox from './DropboxIcon.svelte';
 	import GitHubTeamSettings from './GitHubTeamSettings.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
@@ -77,14 +85,18 @@
 		[NOT_CONFIGURED]: 'cloudSync.notConfigured',
 		[CANCELED]: 'cloudSync.canceled',
 		[SUPERSEDED]: 'connectSheet.connectionChanged',
-		[NO_DRIVE_ACCESS]: 'cloudSync.noDriveAccess'
+		[NO_DRIVE_ACCESS]: 'cloudSync.noDriveAccess',
+		[SYNC_LOCKS_REQUIRED]: 'cloudSync.locksRequired'
 	};
 
 	const googleAvailable = !!(SYNC_CONFIG.googleClientId && SYNC_CONFIG.tokenEndpoint);
 	const dropboxAvailable = !!SYNC_CONFIG.dropboxAppKey;
 	const githubAvailable = !!(SYNC_CONFIG.githubClientId && SYNC_CONFIG.tokenEndpoint);
 	const provider = $derived($cloudSync.provider);
+	const account = $derived($cloudSync.account);
+	const synced = $derived($cloudSync.status === 'synced');
 	const readOnly = $derived(provider === 'github' && $cloudSync.readOnly);
+	const locksRequired = $derived($cloudSync.error === SYNC_LOCKS_REQUIRED);
 	let busy = $state(false);
 	let ready = $state(false);
 	let connectingTeam = $state(false);
@@ -104,6 +116,11 @@
 	let openPicker = $state<HTMLButtonElement>();
 	const characters = $derived(store.projects.filter((entry) => !entry.demo && !entry.dev));
 	const statusId = $props.id();
+
+	$effect(() => {
+		// Asked again after a successful sync, for Settings opened while offline.
+		if (provider === 'dropbox' && (account || synced)) void loadAccountEmail();
+	});
 
 	onMount(() => {
 		void start()
@@ -166,7 +183,7 @@
 	function savedAgo(at: number) {
 		const seconds = Math.round((at - now) / 1000);
 		if (seconds > -60) return t('cloudSync.status.syncedJustNow');
-		const format = new Intl.RelativeTimeFormat(getLocale() || 'en', { numeric: 'auto' });
+		const format = intl('RelativeTimeFormat', { numeric: 'auto' }, getLocale());
 		const minutes = Math.round(seconds / 60);
 		const hours = Math.round(minutes / 60);
 		const time =
@@ -210,44 +227,21 @@
 		}
 	}
 
-	const connectTo = (kind: Provider) => run(() => connect(kind));
+	const connectTo = (kind: Provider) =>
+		run(() => {
+			clearCloudSignInRecovery();
+			return connect(kind);
+		});
 
 	function describe(note: ConflictNote) {
-		const [root, list] = note.path;
-		if (!note.path.length) return t('cloudSync.conflicts.whole');
-		if (note.path.length === 3 && root === 'manifest' && list === 'items')
-			return ((note.a ?? note.b) as Item | undefined)?.name ?? String(note.path[2]);
-		return String(note.path.at(-1));
+		const { kind, name } = conflictTarget(note);
+		return kind === 'character' ? t('cloudSync.conflicts.whole') : name;
 	}
-
-	const isItem = (note: ConflictNote) =>
-		note.path.length === 3 && note.path[0] === 'manifest' && note.path[1] === 'items';
 
 	function characterLabel(id: string) {
 		return (
 			store.projects.find((entry) => entry.id === id)?.name ?? t('cloudSync.conflicts.unnamed')
 		);
-	}
-
-	/** Keep this device's item and add the other device's as a copy with its own ids and materials. */
-	function keepBothItems(record: string, note: ConflictNote) {
-		return resolve(record, note, 'live', (value) => {
-			const body = value as { manifest: Manifest } | undefined;
-			if (!body) throw new Error(t('cloudSync.conflicts.failed'));
-			const other = conflictChoices(note).other as Item;
-			const { manifest } = body;
-			const { item, materials } = copyShell(manifest, other, {}, manifest, other.coverage ?? []);
-			// The same character: the other device's coverage and checks still describe the copy as drawn.
-			if (other.coverage) item.coverage = other.coverage;
-			else delete item.coverage;
-			if (other.qa) item.qa = structuredClone(other.qa);
-			else delete item.qa;
-			manifest.items = withDefaultItemExportIds(manifest.items);
-			item.exportId = newItemExportId(manifest.items, item);
-			putItem(manifest, item, slotLadder(manifest.rig));
-			manifest.materials.push(...materials);
-			return body;
-		});
 	}
 
 	function summaryManifest(value: unknown) {
@@ -293,30 +287,10 @@
 			.join(' · ');
 	}
 
-	function chooseOther(record: string, note: ConflictNote) {
-		const itemId = note.path[2];
-		if (conflictChoices(note).other === undefined && isItem(note) && typeof itemId === 'string') {
-			return resolve(record, note, 'other', (value) => {
-				const body = value as DressedRecord | undefined;
-				if (!body) throw new Error(t('cloudSync.conflicts.failed'));
-				removeItems(body, new Set([itemId]));
-				return body;
-			});
-		}
-		return resolve(record, note, 'other');
-	}
-
-	function choose(record: string, note: ConflictNote, keep: 'live' | 'other' | 'both') {
+	function choose(record: string, note: ConflictNote, keep: ConflictKeep) {
 		return run(async () => {
-			const settled =
-				keep === 'both'
-					? note.path.length
-						? await keepBothItems(record, note)
-						: await keepBothCharacters(record, note)
-					: keep === 'other'
-						? await chooseOther(record, note)
-						: await resolve(record, note, 'live');
-			if (!settled) throw new Error(t('cloudSync.conflicts.failed'));
+			if (!(await settleConflict(record, note, keep)))
+				throw new Error(t('cloudSync.conflicts.failed'));
 			pending = [...(await openConflicts())];
 			confirmingConflictDelete = undefined;
 		});
@@ -375,21 +349,34 @@
 </script>
 
 <div class="cloud-sync" aria-busy={busy}>
+	{#if cloudSignInRecovery() || $cloudSync.dropboxSignInFailed}
+		<p class="notice warn small" role="alert">
+			<TriangleAlert size={14} aria-hidden="true" />
+			{t(
+				cloudSignInRecovery() ? 'cloudSync.signInContextMissing' : 'cloudSync.dropboxSignInFailed'
+			)}
+		</p>
+	{/if}
+	{#each cloudRestoredLocalDeletions() as name, index (index)}
+		<p class="bu-muted settings-description">{t('cloudSync.restoredLocalDeletion', { name })}</p>
+	{/each}
 	{#if problem}<p class="notice bad small action-problem" role="alert" bind:this={problemNotice}>
 			<TriangleAlert size={14} aria-hidden="true" />{problem}
 		</p>{/if}
+	{#snippet keyNote()}<KeyReloadNote disabled={busy || connectingTeam} />{/snippet}
 	{#if !provider}
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.intro')}</p>
+			{@render keyNote()}
 			{#if googleAvailable}
 				<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('google')}>
-					<Cloud size={18} aria-hidden="true" />
+					<GoogleDrive size={18} />
 					{t('cloudSync.connectGoogle')}
 				</SettingsItemButton>
 			{/if}
 			{#if dropboxAvailable}
 				<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('dropbox')}>
-					<Cloud size={18} aria-hidden="true" />
+					<Dropbox size={18} />
 					{t('cloudSync.connectDropbox')}
 				</SettingsItemButton>
 			{/if}
@@ -402,6 +389,11 @@
 			{#if $cloudSync.error}<p class="notice warn small" role="alert">
 					<TriangleAlert size={14} aria-hidden="true" />{signInError($cloudSync.error)}
 				</p>{/if}
+			{#if cloudSyncReminderOff()}
+				<SettingsItemButton onclick={enableCloudSyncReminders}>
+					{t('cloudSync.reminder.enable')}
+				</SettingsItemButton>
+			{/if}
 		</section>
 	{:else}
 		<section class="cloud-task" aria-labelledby={statusId}>
@@ -412,6 +404,9 @@
 					</p>{/if}
 				{#if provider === 'github' && $cloudSync.repository}
 					<p class="bu-muted settings-description email"><bdi>{$cloudSync.repository}</bdi></p>
+					{#if $cloudSync.folder}<p class="bu-muted settings-description email">
+							<bdi>{$cloudSync.folder}/</bdi>
+						</p>{/if}
 				{/if}
 			</div>
 			{#if readOnly}
@@ -423,8 +418,29 @@
 					class={['settings-description', { attention: $cloudSync.status !== 'synced' }]}
 					aria-live="polite"
 				>
+					{#if $cloudSync.status === 'syncing'}
+						<span class="sync-spinner" role="progressbar" aria-label={statusText}>
+							<Ring size={14} />
+						</span>
+					{/if}
 					{statusText}
 				</p>
+			{/if}
+			{#if $cloudSync.status === 'syncing'}
+				{#if $cloudSync.downloaded}
+					<p class="bu-muted settings-description">
+						{t('cloudSync.downloaded', {
+							count: new Intl.NumberFormat(getLocale()).format($cloudSync.downloaded)
+						})}
+					</p>
+				{/if}
+				{#if $cloudSync.uploaded}
+					<p class="bu-muted settings-description">
+						{t('cloudSync.uploaded', {
+							count: new Intl.NumberFormat(getLocale()).format($cloudSync.uploaded)
+						})}
+					</p>
+				{/if}
 			{/if}
 			{#if $cloudSync.status === 'failed'}
 				{#if $cloudSync.error}<p class="bu-muted settings-description">
@@ -433,10 +449,13 @@
 							><br />{/if}
 						{signInError($cloudSync.error)}
 					</p>{/if}
-				<SettingsItemButton disabled={busy} onclick={() => run(retrySync)}>
-					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
-				</SettingsItemButton>
+				{#if !locksRequired}
+					<SettingsItemButton disabled={busy} onclick={() => run(retrySync)}>
+						<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.retry')}
+					</SettingsItemButton>
+				{/if}
 			{:else if $cloudSync.status === 'reconnect'}
+				{@render keyNote()}
 				<SettingsItemButton disabled={busy} onclick={() => connectTo(provider)}>
 					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.reconnect')}
 				</SettingsItemButton>
@@ -474,7 +493,7 @@
 				{#each pending as [record, notes] (record)}
 					<div class="conflict-character">
 						<h5 class="settings-label"><bdi>{characterLabel(record)}</bdi></h5>
-						{#each notes as note (`${note.path.join('/')}:${note.aRev}:${note.bRev}`)}
+						{#each notes as note (conflictKey(note))}
 							{@const { live, other } = conflictChoices(note)}
 							<div class="conflict">
 								<p class="settings-description"><bdi>{describe(note)}</bdi></p>
@@ -507,7 +526,7 @@
 										{#if describeChoice(other, note)}<bdi>{describeChoice(other, note)}</bdi
 											>{/if}</button
 									>
-									{#if (!note.path.length || isItem(note)) && live !== undefined && other !== undefined}
+									{#if canKeepBoth(note)}
 										<button
 											type="button"
 											class="bu-btn"
@@ -525,10 +544,15 @@
 			</section>
 		{/if}
 
-		{#if !readOnly}
+		{#if !readOnly && !locksRequired}
 			<hr class="bu-separator" />
 			<section class="cloud-task" aria-labelledby="{statusId}-restore">
 				<h4 class="settings-label" id="{statusId}-restore">{t('cloudSync.restore.title')}</h4>
+				<button
+					class="bu-action btn"
+					data-variant="outline"
+					onclick={() => openSettings('trash', 'cloud-recovery')}>{t('cloudRecovery.open')}</button
+				>
 				<select
 					class="bu-input input"
 					aria-label={t('cloudSync.restore.character')}
@@ -564,13 +588,14 @@
 		{/if}
 	{/if}
 
-	{#if ready && githubAvailable && provider !== 'github'}
+	{#if ready && githubAvailable && provider !== 'github' && navigator.locks}
 		<hr class="bu-separator" />
 		<GitHubTeamSettings
 			disabled={busy}
 			libraryActive={!!provider}
 			bind:connecting={connectingTeam}
 			onsignin={() => void run(connectGitHub)}
+			beforeSignIn={provider ? keyNote : undefined}
 		/>
 	{/if}
 	<hr class="bu-separator" />
@@ -622,7 +647,7 @@
 			</a>
 		</section>
 	{/if}
-	{#if provider && provider !== 'github'}
+	{#if provider && provider !== 'github' && !locksRequired}
 		<hr class="bu-separator" />
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.delete.description')}</p>
@@ -684,7 +709,7 @@
 	{@const targetChanged =
 		readOnly ||
 		provider !== target.provider ||
-		$cloudSync.email !== target.email ||
+		$cloudSync.account !== target.account ||
 		$cloudSync.repository !== target.repository}
 	<ConfirmDialog
 		title={t('cloudSync.rebuild')}
@@ -749,6 +774,11 @@
 	.conflict-character {
 		display: grid;
 		gap: 8px;
+	}
+	.sync-spinner {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-inline-end: 4px;
 	}
 	.cloud-sync hr {
 		margin-block: 0;

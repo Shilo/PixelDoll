@@ -4,7 +4,7 @@
 	// centered title, header tools, then the X at the end. A footer exists only for a commit, primary action last.
 	import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 	import type { Component, Snippet } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { WORLDS } from './experience/config.ts';
 	import { ui, canReturnToCreator, returnToCreator } from './state.svelte.ts';
 	import Toast from './Toast.svelte';
@@ -153,14 +153,18 @@
 	class="sheet {kind} {className}"
 	class:wide
 	aria-labelledby={titleId}
+	closedby={locked ? 'none' : undefined}
 	onclose={() => {
-		if (!unmounting && !locked) onclose();
+		if (unmounting) return;
+		// Chromium closes on a repeated Escape without a say from oncancel; unsaved changes still ask first.
+		if (dirty) dlg.showModal();
+		requestClose();
 	}}
 	oncancel={(e) => {
 		// A file input inside fires a bubbling cancel when its picker is closed; only Escape on the dialog closes it.
 		if (e.target !== e.currentTarget) return;
 		e.preventDefault();
-		requestClose();
+		if (e.cancelable) requestClose();
 	}}
 	use:backdropDismiss={dismissFromBackdrop}
 >

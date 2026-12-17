@@ -11,6 +11,7 @@ import {
 import { makeImg, type Img } from '../image/png.ts';
 import { layerFrame } from '../compose/compose.ts';
 import { padKeypoints } from '../items/items.ts';
+import { itemArtLayers } from '../store/artwork.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
 import type { Item, Layer, Manifest } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
@@ -217,7 +218,7 @@ function pointFree(record: FrameRecord): FrameFree {
 	edge(rig.pivot.x, rig.pivot.y);
 	// A layer with its own canvas keeps its pivot on that canvas, which grows and shrinks by the same 2p.
 	for (const item of record.manifest.items)
-		for (const layer of item.layers)
+		for (const layer of itemArtLayers(item))
 			if (layer.cell) {
 				const f = layerFrame(rig, layer);
 				within(free, f.y, f.h - f.y, f.x, f.w - f.x);
@@ -307,7 +308,9 @@ export function frameMax(m: Manifest): number {
 	const c = m.rig.cell.w;
 	const extra = Math.max(
 		0,
-		...m.items.flatMap((i) => i.layers.map((l) => (l.cell ? Math.max(l.cell.w, l.cell.h) - c : 0)))
+		...m.items.flatMap((i) =>
+			itemArtLayers(i).map((l) => (l.cell ? Math.max(l.cell.w, l.cell.h) - c : 0))
+		)
 	);
 	return capped(c, MAX_FRAME - extra);
 }
@@ -394,6 +397,7 @@ export interface FrameUse {
 	clip?: string;
 	dir?: DirectionName;
 	cell?: number;
+	/** `stow`: the item's stowed look (`item.stow.layer`). */
 	layer?: Layer['id'];
 }
 /** Every stored image's uses; the base body's own supporting artwork belongs to the body item. */
@@ -414,12 +418,19 @@ export function frameUses(m: Manifest): Map<Sha256, FrameUse[]> {
 		for (const s of Object.values(a.sources ?? {})) add(s?.reference, body);
 	for (const item of m.items) {
 		const own = { item: item.id };
-		for (const layer of item.layers)
+		for (const layer of itemArtLayers(item)) {
 			for (const [clip, rows] of Object.entries(layer.cells ?? {}))
 				for (const [dir, row] of Object.entries(rows ?? {}))
 					row?.forEach((h, cell) =>
-						add(h, { item: item.id, clip, dir: dir as DirectionName, cell, layer: layer.id })
+						add(h, {
+							item: item.id,
+							clip,
+							dir: dir as DirectionName,
+							cell,
+							layer: layer.id
+						})
 					);
+		}
 		for (const h of Object.values(item.dressed ?? {})) add(h, own);
 		for (const edit of item.frameEdits ?? [])
 			for (const f of edit.frames) {
@@ -710,7 +721,7 @@ export async function reframeCharacter<R extends FrameRecord>(
 			for (const [dir, pts] of Object.entries(rows ?? {}))
 				if (pts) rows![dir as keyof typeof rows] = pts.map(([x, y]) => [x + p, y + q]);
 	for (const item of m.items) {
-		for (const layer of item.layers) {
+		for (const layer of itemArtLayers(item)) {
 			if (layer.cell) layer.cell = { w: layer.cell.w + 2 * p, h: layer.cell.h + 2 * p };
 			if (layer.pivot) layer.pivot = { x: layer.pivot.x + p, y: layer.pivot.y + q };
 			const marks = layer.independentMirrors;

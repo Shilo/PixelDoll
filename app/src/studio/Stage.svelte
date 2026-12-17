@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { Ring } from '@shilo/bronze-ui/svelte';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import {
 		displayDirection,
 		displayDirectionInSentence,
@@ -23,7 +25,11 @@
 	} from './state.svelte.ts';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { displayMove } from './displayMove.ts';
-	import { unifiedCompositeFrameIntent } from './unifiedEditorLaunch.svelte.ts';
+	import {
+		standingPreviewIntent,
+		unifiedCompositeFrameIntent
+	} from './unifiedEditorLaunch.svelte.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import {
 		ChevronDown,
@@ -174,7 +180,10 @@
 					name,
 					move,
 					facing,
-					items: locale === 'en' ? wearing.join(', ') : new Intl.ListFormat(locale).format(wearing)
+					items:
+						locale === 'en'
+							? wearing.join(', ')
+							: intl('ListFormat', undefined, locale).format(wearing)
 				})
 			: t('stage.characterFacing', { name, move, facing });
 	};
@@ -203,7 +212,11 @@
 						{ project: preview, items, savedItems },
 						{ projectId, clip, facing, occurrence, tool: 'pencil' },
 						record
-					)
+					) ??
+						// Standing body pixels are read-only, so a body-only Standing preview offers its joints.
+						(clip === DEFAULT_MOVE
+							? standingPreviewIntent(project, projectId, facing, record)
+							: undefined)
 				);
 			return cache.get(key);
 		};
@@ -239,9 +252,7 @@
 >
 	{#if doc.loading && !m}
 		<div class="stage-msg">
-			<span class="bu-ring ring spin" aria-hidden="true"></span><span class="sr"
-				>{t('stage.loading')}</span
-			>
+			<Ring size={18} /><span class="sr">{t('stage.loading')}</span>
 		</div>
 	{:else if m}
 		<div class="stage-art" style:margin-bottom="{barH}px">
@@ -433,6 +444,7 @@
 				label: t('wardrobe.moreOptionsForName', { name: title }),
 				enlarge: () => enlarge(facing, shown, clip),
 				intent,
+				facing,
 				pause: pausePreview
 			});
 		}}

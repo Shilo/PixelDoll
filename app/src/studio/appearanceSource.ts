@@ -4,8 +4,8 @@ import { KEYS, referenceKey, referenceKeyCollisions, toChroma } from '../lib/ima
 import { stableStringify } from '../lib/image/hash.ts';
 import { LocalizedError } from '../lib/message.ts';
 import { makeImg, type Img } from '../lib/image/png.ts';
-import { neckY } from '../lib/items/items.ts';
-import { behaviorOf, itemAnimationSlot } from '../lib/items/slots.ts';
+import { splitFront } from '../lib/items/items.ts';
+import { itemAnimationSlot } from '../lib/items/slots.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import { hasAll } from '../lib/rig/poses.ts';
 import {
@@ -83,6 +83,18 @@ export function appearancePrompt(choice: AppearanceChoice, custom: string, item:
 	if (!change) return '';
 	return `${change} Apply the same change to all supplied views. Preserve each view's facing, pose, scale, canvas, and placement.${item ? ' Draw only the equipment on a transparent background.' : ''}`;
 }
+
+/** The short description saved with the copy, as Studio's review shows it. */
+export const appearanceCaption = (choice: AppearanceChoice, custom: string) =>
+	choice === 'custom'
+		? custom.trim()
+		: choice === 'underwear'
+			? 'Plain white underwear'
+			: 'Bare paper-doll base';
+
+/** The longest custom edit the model takes once the shared instructions are added. */
+export const appearancePromptLimit = (model: string, item: boolean) =>
+	(model === 'pixen' ? 500 : 2000) - appearancePrompt('custom', 'x', item).length + 1;
 
 export async function appearanceSource(
 	project: Project,
@@ -217,7 +229,7 @@ export async function editedItem(
 ) {
 	const original = source.item!;
 	const { rig } = project.manifest;
-	const hair = behaviorOf(itemAnimationSlot(project.manifest, original)) === 'hair';
+	const slot = itemAnimationSlot(project.manifest, original);
 	const baseLayer = project.manifest.items.find(({ id }) => id === rig.baseItem)!.layers[0];
 	const coverage: CellKey[] = [];
 	const images = new Map<Sha256, Img>();
@@ -254,9 +266,12 @@ export async function editedItem(
 					? splitFgBg(
 							image,
 							compatibleBase,
-							hair
-								? neckY(rig, `${source.clip}/${direction}/${source.cell}`, frame.y - rig.pivot.y)
-								: undefined
+							splitFront(
+								slot,
+								rig,
+								`${source.clip}/${direction}/${source.cell}`,
+								frame.y - rig.pivot.y
+							)
 						)
 					: { fg: image, bg: compatibleBase };
 		for (const layer of layers) {

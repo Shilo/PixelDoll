@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { formatNumber, t } from 'svelte-whisper';
+	import { Ring } from '@shilo/bronze-ui/svelte';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import type { Img } from '../lib/image/png.ts';
@@ -19,11 +20,13 @@
 	import Sprite from './Sprite.svelte';
 	import { doc, store, ui, withStateHandoff } from './state.svelte.ts';
 	import {
+		asDrawn,
 		discardState,
 		hasStateContinuation,
 		pendingState,
 		quoteStateContinuation,
 		saveState,
+		savesWithoutViews,
 		type StateContinuationQuote,
 		type StateReview
 	} from './stateGeneration.ts';
@@ -69,13 +72,7 @@
 	const reviewed = $derived.by(() => {
 		const current = review;
 		if (!current || keepGrounded) return current;
-		return {
-			...current,
-			views: current.views.map((view) => ({
-				...view,
-				image: current.ungrounded[view.direction] ?? view.image
-			}))
-		};
+		return asDrawn(current);
 	});
 	let reviewHeading = $state<HTMLElement>();
 	let focusedReview = '';
@@ -93,10 +90,7 @@
 		return current.missing.filter((direction) => !named.has(direction));
 	});
 	// Saving now gives up views that could still be fetched or made, so the choice says so.
-	const withoutViews = $derived(
-		!!review &&
-			(review.unfetched.length > 0 || review.canceled.length > 0 || review.unmade.length > 0)
-	);
+	const withoutViews = $derived(!!review && savesWithoutViews(review));
 	// Mounted riding uses the State saved as `riding`, whatever prompt made it.
 	const reviewRiding = $derived(!!review?.riding || review?.id === RIDING_STATE);
 	const reviewSource = $derived(review && project && stateGenerationSource(project, review.source));
@@ -422,7 +416,7 @@
 					>{/if}
 			</span>
 			<p role="status">
-				<span class="bu-ring spin" aria-hidden="true"></span>{progress && stateStatusText(progress)}
+				<Ring />{progress && stateStatusText(progress)}
 			</p>
 			<p class="muted small">{t('stateGeneration.background')}</p>
 			{#if attempt?.description?.trim()}<PromptLine text={attempt.description.trim()} />{/if}

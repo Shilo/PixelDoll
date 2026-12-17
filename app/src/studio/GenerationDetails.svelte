@@ -4,13 +4,14 @@
 	import {
 		cameraMessage,
 		generationDetails,
+		itemReceipts,
 		recordedCost,
 		seedOf,
 		toolOf,
 		requestPromptOf
 	} from '../lib/store/generation.ts';
 	import { Check, ChevronRight, Copy } from './icons.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import { displayDate, displayMessage } from '../lib/i18n.ts';
 	import { displayCost, usdText } from './displayCost.ts';
 
@@ -24,7 +25,7 @@
 		part?: 'all' | 'about';
 	} = $props();
 	const g = $derived(generationDetails(m, it));
-	const prov = $derived(it.provenance ?? []);
+	const prov = $derived(itemReceipts(it));
 	let copied = $state<'prompt' | 'json' | null>(null),
 		copyFailed = $state(false);
 	const when = (iso: string) => {

@@ -701,6 +701,40 @@ test('generated runtime keeps the later slot visible when two equipped items hid
 	expect(shown('off_hand')).toBe(true);
 });
 
+test('Phaser stows a held item on its own role node and keeps the flag through equipment changes', async () => {
+	const m = fixture(),
+		api = runtime(),
+		h = sceneHarness();
+	m.slots.push({ id: 'main_hand', class: 'held', z: 150 } as never);
+	for (const [id, role, extra] of [
+		['sword', 'fg', {}],
+		['sword@stowed', 'stow_back', { variantOf: 'sword', stowed: true }],
+		['dagger', 'fg', {}]
+	] as const)
+		m.items.push({
+			id,
+			slot: 'main_hand',
+			materials: [],
+			...extra,
+			layers: [{ id: 'main', role, z: 150, sheets: { walk: `layers/${id}.png` } }]
+		} as never);
+	browserHarness(m);
+	const doll = new api.Paperdoll(h.scene, 0, 0, await api.loadPaperdoll(h.scene, '/hero/'));
+	doll.play('walk', 'south');
+	doll.equip('main_hand', 'sword');
+	const node = (role: string) =>
+		doll.nodes.find((n: any) => n.slot.id === 'main_hand' && n.role === role).sprite.visible;
+	expect([doll.isStowed(), node('fg'), node('stow_back')]).toEqual([false, true, false]);
+	doll.setStowed(true);
+	expect([doll.shown('main_hand'), node('fg'), node('stow_back')]).toEqual([
+		'sword@stowed',
+		false,
+		true
+	]);
+	doll.equip('main_hand', 'dagger');
+	expect([doll.isStowed(), node('fg'), node('stow_back')]).toEqual([true, false, false]);
+});
+
 test('Phaser plays a one-shot over its native walk clock, with optional precut stacks', () => {
 	const m = fixture(),
 		h = sceneHarness(),

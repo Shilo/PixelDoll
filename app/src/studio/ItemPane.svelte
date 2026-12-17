@@ -18,6 +18,8 @@
 </script>
 
 <script lang="ts">
+	import { queue } from '../lib/pixellab/queue.ts';
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	// Item details (docs/design/production-experience.md): what the item is, what it looks like, and one place per job.
 	// Moves & States adds missing artwork, Quality reviews and fixes one view, Outfit sets layer order and hiding, About
 	// says how it was made. Wear is the only footer action; the rest of the item's verbs live in the ⋮ menu, as on its tile.
@@ -26,12 +28,14 @@
 	import ObjectWindow from './ObjectWindow.svelte';
 	import { itemSuccessor } from './experience/focus.ts';
 	import WindowSection from './WindowSection.svelte';
+	import StowedLookSection from './StowedLookSection.svelte';
 	import FacingStrip from './FacingStrip.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import ItemActions from './ItemActions.svelte';
 	import ItemFitPicker from './ItemFitPicker.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import ReportButton from './ReportButton.svelte';
 	import { displayMessage, displayNestedMessage, errorMessage } from '../lib/i18n.ts';
 	import { message, type Message } from '../lib/message.ts';
@@ -43,8 +47,9 @@
 	import { displayMove } from './displayMove.ts';
 	import { displayKey } from './displayKey.ts';
 	import { coverageGaps, moveDirs } from '../lib/dress/dress.ts';
-	import { hidesOf, oppositeHands, twoHanded } from '../lib/compose/compose.ts';
-	import { canPoseItem, repairGridPlan, SLOTS } from '../lib/items/items.ts';
+	import { handSide, hidesOf, twoHanded } from '../lib/compose/compose.ts';
+	import { repairGridPlan, SLOTS } from '../lib/items/items.ts';
+	import { extraPartsMoves } from '../lib/items/extra-parts.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import {
 		gapMoves,
@@ -64,18 +69,20 @@
 	import {
 		followDefault,
 		followInfo,
-		followJoint,
 		followMode,
+		followOverride,
 		followView,
+		itemFollowJoint,
 		type FollowMode
 	} from '../lib/compose/follow.ts';
 	import { extendable } from './movePricing.ts';
 	import { redrawItem } from './redrawItem.ts';
+	import { itemFixSpec } from './itemFix.ts';
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
 	import { clipFitOffers, fitPriceLabel } from './itemFitLabels.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { app } from '../lib/app.svelte.ts';
-	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
 	import GenerationDetails from './GenerationDetails.svelte';
@@ -107,7 +114,7 @@
 		unfitText,
 		uniqueBy
 	} from './model.ts';
-	import { defaultFrontOrder, slotLabelMessage } from './slots.ts';
+	import { defaultFrontOrder, layerRuleChoices, slotLabelMessage } from './slots.ts';
 	import {
 		ui,
 		doc,
@@ -143,6 +150,7 @@
 		openProject,
 		startMove,
 		queueMoves,
+		characterItemJobs,
 		pendingMoves,
 		moving,
 		settingUp,
@@ -151,6 +159,7 @@
 		shared,
 		copyFromSource,
 		restoreFromDesign,
+		removeExtraParts,
 		openPendingWork,
 		openFrames,
 		framesBlocked,
@@ -167,12 +176,12 @@
 		EyeOff,
 		Frame,
 		Grid2x2,
-		LoaderCircle,
 		Maximize,
 		Palette,
-		Pencil,
+		Brush,
 		RefreshCw,
 		RotateCcw,
+		Scissors,
 		TriangleAlert,
 		WandSparkles,
 		Wrench
@@ -189,7 +198,7 @@
 		const values = parts.map((part) => (typeof part === 'number' ? number(part) : part));
 		return getLocale() === 'en' && values.length > 1
 			? values.slice(0, -1).join(', ') + ' and ' + values.at(-1)
-			: new Intl.ListFormat(getLocale()).format(values);
+			: intl('ListFormat', undefined, getLocale()).format(values);
 	};
 	const directionName = (id: string) => {
 		const direction = m?.rig.directions.find((entry) => entry.id === id);
@@ -361,6 +370,12 @@
 	const pendingMoveIds = $derived(
 		m && it ? [...new Set(pendingMoves(doc.id, it.id).map((spec) => spec.id))] : []
 	);
+	// Of those, the ones being drawn now; the rest wait their turn.
+	const drawingMoveIds = $derived(
+		characterItemJobs(doc.id, $queue.jobs)
+			.filter((job) => job.item === it?.id && job.status === 'drawing')
+			.map((job) => job.clip)
+	);
 	const savedDrawing = $derived(currentItemDrawing());
 	let picked = $state<ItemDrawing | undefined>(resumed?.choice);
 	const choice = $derived(picked ?? savedDrawing);
@@ -479,21 +494,12 @@
 	// ---------- moves without frames: follow the slot's joint (joint-follow.md) ----------
 	// Read through `m`: a slot's settings are edited in place, so the slot object alone would not change.
 	const slotOf = () => (m && it ? m.slots.find((s) => s.id === it.slot) : undefined);
-	const joint = $derived(m && followJoint(slotOf()));
+	const joint = $derived(m && it ? itemFollowJoint(m, it) : undefined);
 	const followByDefault = $derived(m ? followDefault(slotOf()) : 'off');
 	const following = $derived(m && it ? followMode(m, it) : 'off');
 	/** Read through `m`: a commit edits the item in place, so `it` alone would not change. */
 	const followChosen = $derived(m && it ? it.follow !== undefined : false);
-	/** The body, a copy worn as drawn for another body and a slot without a joint have nothing to follow. */
-	const followable = $derived(
-		!!m &&
-			!!it &&
-			!!joint &&
-			it.id !== m.rig.baseItem &&
-			!it.unfitted &&
-			!it.variantOf &&
-			it.baseHash === m.rig.baseHash
-	);
+	const followable = $derived(!!joint);
 	/** The part whose angle a turned item takes: the forearm or lower leg for hands and feet, else the head or body. */
 	const bone = $derived(
 		joint?.startsWith('hand')
@@ -504,9 +510,8 @@
 					? 'head'
 					: 'body'
 	);
-	/** Stores a choice only where it differs from the category's default, so the default can change under it. */
 	const chooseFollow = (mode: FollowMode) =>
-		it && setFollow(it.id, mode === followByDefault ? undefined : mode);
+		it && setFollow(it.id, followOverride(mode, followByDefault));
 	const followed = $derived(
 		store.project && it && followable ? followInfo(followView(store.project)).get(it.id) : undefined
 	);
@@ -563,6 +568,13 @@
 	const restorable = $derived(
 		m && it && !isDemo() ? restorableViews(m, it).map((key) => key.split('/')[1]) : []
 	);
+	// Saved frames with parts past the standing design (or lone white hem px), which items made before that cleanup keep.
+	const extraFrames = $derived(
+		store.project && it && !isDemo()
+			? extraPartsMoves(store.project, it.id).reduce((n, move) => n + move.frames, 0)
+			: 0
+	);
+	let removingExtra = $state(false);
 	// A copy without its own standing design cannot be extended to more moves: only an item made for this character can.
 	const remakeOnly = $derived(!!m && !!it?.copiedFrom && !extendable(m, it.id));
 	// An own item without a saved design to pose has no way onto its missing moves: a new version for this character does.
@@ -615,47 +627,13 @@
 	function itemEditIntent(clip: string, facing: string, occurrence: number) {
 		return outfitEditIntent(clip, facing, occurrence, true);
 	}
-	function repairSpecFor(
-		manifest: Manifest | undefined,
-		itemId: string,
-		clipId: string,
-		direction: DirectionName
-	): MoveSpec | null {
-		const item = manifest?.items.find((entry) => entry.id === itemId);
-		const clip = manifest?.rig.animations.find((entry) => entry.id === clipId);
-		if (
-			!clip ||
-			!manifest ||
-			!item ||
-			!canPoseItem(manifest, item, [direction]) ||
-			!item.key ||
-			!item.dressed?.[direction] ||
-			clip.sources?.[direction]?.keypoints?.length !== clip.cells
-		)
-			return null;
-		return {
-			id: clip.id,
-			frames: clip.cells,
-			items: [item.id],
-			dirs: [direction],
-			itemMethod: 'grid',
-			preferTierOneRepair: (accountTier(app.balance) ?? 1) < 2 ? true : undefined,
-			itemsOnly: true,
-			seed: 0
-		};
-	}
-	const repairSpec = $derived(repairSpecFor(m, id, animId, sourceDir));
+	const repairSpec = $derived(itemFixSpec(m, id, animId, sourceDir));
 	const repairOffer = $derived(
 		m && repairSpec ? itemMoveOffer(m, [repairSpec], redo, record) : null
 	);
 	const redrawOffer = $derived(
 		m && repairSpec
-			? itemMoveOffer(
-					m,
-					[{ ...repairSpec, preferTierOneRepair: undefined, redrawItem: true }],
-					redo,
-					record
-				)
+			? itemMoveOffer(m, [itemFixSpec(m, id, animId, sourceDir, 'redraw')!], redo, record)
 			: null
 	);
 	// Fixing a facing that others mirror updates those too.
@@ -722,8 +700,9 @@
 	const repairInProgress = () =>
 		(!!moving.spec && !moving.done) || (!!settingUp.spec && !settingUp.done);
 	const repairBusy = $derived(repairInProgress());
-	// Free local accepts wait only for work on this character that involves this item (itemAcceptWaits).
-	const acceptWaits = $derived(!!it && itemAcceptWaits(it.id, doc.id, moving, settingUp));
+	// Free local accepts wait only for work on this character that changes this item or its rig (itemAcceptWaits).
+	const acceptWait = $derived(it ? itemAcceptWaits(it.id, doc.id, moving, settingUp) : undefined);
+	const acceptWaits = $derived(!!acceptWait);
 	function repairFrames(offer: typeof repairOffer, tier: number) {
 		if (!m || !it || !offer?.specs[0] || offer.gens == null || repairBusy || tierBlocked(tier))
 			return;
@@ -746,11 +725,13 @@
 			if (!current()) return;
 			const { manifest } = project;
 			const item = manifest?.items.find((entry) => entry.id === saved.id);
-			const next = repairSpecFor(manifest, saved.id, approved.id, direction);
-			if (next && redraw) {
-				next.preferTierOneRepair = undefined;
-				next.redrawItem = true;
-			}
+			const next = itemFixSpec(
+				manifest,
+				saved.id,
+				approved.id,
+				direction,
+				redraw ? 'redraw' : 'repair'
+			);
 			const latestRedo = setupRedoMoves(rec);
 			const fresh = manifest && next ? itemMoveOffer(manifest, [next], latestRedo, rec) : null;
 			const cell = item?.layers[0]?.cell ?? manifest?.rig.cell;
@@ -835,6 +816,15 @@
 		}
 	}
 	// The pending-work notice explains a disabled action, so it shows only while one it covers is actually waiting.
+	// Names the work the notice is about: the accept's own reason, else the running move or setup a repair waits for.
+	const blockingWork = $derived(
+		acceptWait ??
+			(settingUp.spec && !settingUp.done
+				? { setup: true as const }
+				: moving.spec && !moving.done
+					? { move: moving.spec.id, stopped: false }
+					: undefined)
+	);
 	const pendingBlocks = $derived(
 		(repairBusy && (!!repairSpec || !!colorPlan)) ||
 			(acceptWaits && (it?.qa?.status === 'warn' || it?.qa?.status === 'fail'))
@@ -969,35 +959,22 @@
 		)?.focus({ preventScroll: true });
 	}
 	const otherHand = $derived(m && it ? otherHandOf(m, it.slot) : undefined);
-	const oppositeSlots = $derived(m && it && otherHand ? oppositeHands(m, it.slot) : []);
-	const others = $derived(
-		m && it
-			? m.slots
-					.filter(
-						(s) => s.id !== 'body' && s.id !== it.slot && m.items.some((x) => x.slot === s.id)
-					)
-					.map((slot) => slot.id)
-			: []
-	);
-	// The opposite hand, custom categories assigned to it included, is the Two-handed switch's, not a hiding choice.
-	const hideChoices = $derived(others.filter((slot) => !oppositeSlots.includes(slot)));
 	// The project manifest is raw state: an edit to an item's or slot's fields is announced by `bump()` through doc.rev.
 	const hides = $derived.by(() => {
 		void doc.rev;
 		return m && it ? hidesOf(m, it) : [];
 	});
+	const ruleChoices = $derived.by(() => {
+		void doc.rev;
+		return m && it ? layerRuleChoices(m, it) : { hide: [], untuck: [] };
+	});
+	// The opposite hand, custom categories assigned to it included, is the Two-handed switch's, not a hiding choice.
+	const hideChoices = $derived(ruleChoices.hide);
 	const hideCount = $derived(
 		hideChoices.filter((slot) => hides.includes(slot)).length +
 			(m && it && twoHanded(m, it) ? 1 : 0)
 	);
-	const tucks = $derived.by(() => {
-		void doc.rev;
-		return it
-			? (m?.slots.find((s) => s.id === it.slot)?.clips ?? []).filter(
-					(s) => others.includes(s) && !hides.includes(s)
-				)
-			: [];
-	});
+	const tucks = $derived(ruleChoices.untuck);
 	// The slots this item still trims; one shown whole under it is not "partly covered".
 	const trimmed = $derived.by(() => {
 		void doc.rev;
@@ -1008,7 +985,7 @@
 	const generating = $derived(pendingMoveIds.length > 0);
 	// One status, most urgent first: fit, review, running work, missing artwork, then the settled states.
 	const status = $derived.by((): { label: string; tone: Tone } | null => {
-		if (fittingScopes.length) return { label: t('frameEditor.fitting.pending'), tone: 'warn' };
+		if (fittingScopes.length) return { label: t('imageEditor.fitting.pending'), tone: 'warn' };
 		if (displayedHealth === 'unfitted')
 			return { label: displayMessage(HEALTH_LABEL.unfitted), tone: 'warn' };
 		if (displayedHealth === 'look')
@@ -1325,7 +1302,11 @@
 			{/if}
 			{#if !isDemo() && pendingBlocks}
 				<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
-					{t('itemPane.pendingWorkBusy')}
+					{blockingWork && 'setup' in blockingWork
+						? t('itemPane.waitsForSetup')
+						: t(blockingWork?.stopped ? 'itemPane.waitsForStoppedMove' : 'itemPane.waitsForMove', {
+								move: displayMove(blockingWork?.move ?? '', moveRefs)
+							})}
 					<button
 						class="bu-action btn plain callout-link"
 						data-variant="quiet"
@@ -1485,7 +1466,10 @@
 									{:else}
 										<div class="clip-row" data-missing={!clip.drawn || undefined}>
 											<span class="clip-mark" aria-hidden="true"
-												>{#if pending}<LoaderCircle size={16} />{:else if clip.drawn}<Check
+												>{#if pending}<Ring
+														size={16}
+														value={drawingMoveIds.includes(clip.id) ? undefined : 0}
+													/>{:else if clip.drawn}<Check
 														size={16}
 														strokeWidth={2.5}
 													/>{:else}<TriangleAlert size={16} />{/if}</span
@@ -1657,11 +1641,13 @@
 						label={t('itemPane.qualitySection')}
 						state={displayedHealth === 'look' || displayedHealth === 'unfitted'
 							? { text: displayMessage(HEALTH_LABEL[displayedHealth]), tone: 'warn' }
-							: displayedHealth === 'accepted'
-								? { text: displayMessage(HEALTH_LABEL.accepted), tone: 'neutral' }
-								: !fittingScopes.length && it.qa?.status === 'pass'
-									? { text: t('itemPane.passed'), tone: 'ok' }
-									: undefined}
+							: extraFrames
+								? { text: t('itemPane.extraParts'), tone: 'warn' }
+								: displayedHealth === 'accepted'
+									? { text: displayMessage(HEALTH_LABEL.accepted), tone: 'neutral' }
+									: !fittingScopes.length && it.qa?.status === 'pass'
+										? { text: t('itemPane.passed'), tone: 'ok' }
+										: undefined}
 						bind:element={sections.quality}
 						bind:open={open.quality}
 					>
@@ -1670,8 +1656,8 @@
 								<div class="tool-list">
 									<ToolRow
 										icon={Grid2x2}
-										label={t('frameEditor.fitting.review')}
-										detail={t('frameEditor.fitting.detail')}
+										label={t('imageEditor.fitting.review')}
+										detail={t('imageEditor.fitting.detail')}
 										aside={t('common.free')}
 										opens
 										trail="itemPane.reviewFitting"
@@ -1795,6 +1781,24 @@
 							{/if}
 
 							<div class="tool-list">
+								{#if extraFrames}<ToolRow
+										{...{
+											icon: Scissors,
+											label: t('itemPane.removeExtraParts'),
+											detail: t('itemPane.removeExtraPartsDetail', { count: extraFrames }),
+											aside: t('common.free'),
+											disabled: removingExtra || !!shared.adding,
+											trail: 'itemPane.removeExtraParts',
+											onclick: async () => {
+												removingExtra = true;
+												try {
+													await removeExtraParts(it.id);
+												} finally {
+													removingExtra = false;
+												}
+											}
+										}}
+									/>{/if}
 								<ToolRow
 									{...{
 										icon: Grid2x2,
@@ -1808,8 +1812,8 @@
 								/>
 								{#if unifiedItemIntent}
 									<ToolRow
-										icon={Pencil}
-										label={t('frameEditor.unified.openItem')}
+										icon={Brush}
+										label={t('imageEditor.unified.open')}
 										aside=""
 										opens
 										trail="itemPane.unifiedItem"
@@ -1817,7 +1821,7 @@
 									/>
 									<ToolRow
 										icon={Frame}
-										label={t('frameEditor.unified.alignItem')}
+										label={t('imageEditor.unified.alignItem')}
 										aside=""
 										opens
 										trail="itemPane.unifiedAlignment"
@@ -2224,6 +2228,9 @@
 						{/if}
 					</div>
 				</WindowSection>
+
+				<!-- Stowed look: held items only; what the item looks like on the back while the character is stowed. -->
+				{#if handSide(m, it.slot) && !it.variantOf}<StowedLookSection item={it} />{/if}
 
 				<!-- About: how it was made, then the raw numbers one level deeper. -->
 				<WindowSection

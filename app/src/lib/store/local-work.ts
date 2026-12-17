@@ -3,7 +3,13 @@
 // feature saved), so it deletes only the record kinds it knows, never whole stores.
 import { ITEM_TRIAL_TAG, MOTION_LAB_TAG } from '../pixellab/queue.ts';
 import { LocalizedError } from '../message.ts';
-import { deleteStoredWork, generationWork, runningFlow, type StoredWork } from './db.ts';
+import {
+	deleteStoredWork,
+	generationWork,
+	runningFlow,
+	ZIP_IMPORT_RECEIPT_PREFIX,
+	type StoredWork
+} from './db.ts';
 import { CREATE_DRAFT_PREFIX, incompatibleKind } from './incompatible.ts';
 import { RECENTLY_DELETED_PREFIX } from './recently-deleted.ts';
 import { CHARACTER_DELETION_PREFIX } from './character-deletion.ts';
@@ -18,6 +24,7 @@ const workKey = (key: string) =>
 	key.startsWith(CREATE_DRAFT_PREFIX) ||
 	key.startsWith(RECENTLY_DELETED_PREFIX) ||
 	key.startsWith(CHARACTER_DELETION_PREFIX) ||
+	key.startsWith(ZIP_IMPORT_RECEIPT_PREFIX) ||
 	WORK_KEYS.has(key);
 /** Research pages keep their own ledgers and budgets beside the Studio's. */
 const studioJob = (job: { tag?: unknown }) =>
@@ -47,6 +54,62 @@ export function savedGenerationReviews(values: Iterable<unknown>) {
 			});
 	}
 	return reviews;
+}
+
+/** Paid results this device holds outside saved characters, ready for the person to keep: item drafts and creations,
+ *  moves or setups waiting for review or stopped after a paid step, and move, state and appearance reviews. Work still
+ *  running is not a result yet, and failures that produced nothing are none. No Library backup or Cloud Sync carries
+ *  these until the person keeps them (backup.ts exportBackup, sync/pixeldoll.ts syncedBody). */
+export function unkeptResults(records: readonly unknown[]): boolean {
+	return (
+		records.some((value) => {
+			const record = value as
+				| { id?: unknown; gens?: { phase?: unknown }[]; status?: unknown; paid?: unknown }
+				| undefined;
+			if (record?.id === 'studio-drafts')
+				return Array.isArray(record.gens) && record.gens.some(({ phase }) => phase === 'review');
+			const flow =
+				typeof record?.id === 'string' &&
+				(record.id.startsWith(CREATE_DRAFT_PREFIX) ||
+					record.id === 'studio-move' ||
+					record.id === 'studio-setup');
+			return (
+				flow &&
+				!incompatibleKind(record) &&
+				(record.status === 'review' || (record.status === 'failed' && !!record.paid))
+			);
+		}) ||
+		records.some((value) => {
+			const record = value as { id?: unknown; moveReviews?: object } | undefined;
+			return (
+				typeof record?.id === 'string' &&
+				record.id.startsWith('rig-') &&
+				!incompatibleKind(record) &&
+				Object.keys(record.moveReviews ?? {}).length > 0
+			);
+		}) ||
+		savedGenerationReviews(records).length > 0
+	);
+}
+
+/** When the newest Try on look finished, or 0 for none. Library backups carry these looks but Cloud Sync never does
+ *  (sync/pixeldoll.ts LOCAL_FIELDS), so only a backup made after this time covers them. */
+export function newestUnsyncedLook(records: readonly unknown[]): number {
+	let newest = 0;
+	for (const value of records) {
+		const record = value as Partial<StoredProject> | undefined;
+		if (typeof record?.id !== 'string' || !record.id.startsWith('rig-') || incompatibleKind(record))
+			continue;
+		for (const batch of Object.values(record.itemVariations ?? {}))
+			for (const job of [
+				batch?.savedSource,
+				...Object.values(batch?.finishes ?? {}).flatMap(({ draft }) =>
+					(draft?.calls ?? []).map(({ savedResult }) => savedResult)
+				)
+			])
+				newest = Math.max(newest, job?.finishedAt ?? 0);
+	}
+	return newest;
 }
 
 /** What Delete local work removes from `stored`, or why it must not run. Archived records from earlier versions are kept:

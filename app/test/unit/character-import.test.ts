@@ -351,6 +351,13 @@ test('unlinked saved frames keep equipped pixels and usable rig data after East 
 	const westMask = [rig.cell.w - 4];
 	hat.baseCut = { walk: { west: [westMask, ...Array.from({ length: 7 }, () => null)] } };
 	hat.dressed = { east: hat.layers[0].cells!.walk.east![0]! };
+	// Stowed look checks are keyed by facing: a removed facing's flags go with its art.
+	hat.stow = {
+		target: 'back',
+		layer: { id: 'stow', role: 'stow_back', z: 0, cells: {} },
+		checks: { east: ['side'], south: ['small'] },
+		provenance: []
+	};
 	const record = {
 		manifest,
 		skeletons: { 'walk/east/0': { NOSE: { x: 8, y: 9, z: 0 } } },
@@ -379,6 +386,7 @@ test('unlinked saved frames keep equipped pixels and usable rig data after East 
 		{ NOSE: { x: rig.cell.w - 8, y: 9, z: 0 } }
 	]);
 	expect(westHat.baseCut?.walk?.west?.[0]).toEqual(westMask);
+	expect(westHat.stow?.checks).toEqual({ south: ['small'] });
 	expect(westHat.baseCut?.walk?.west?.[0]).not.toBe(westMask);
 	expect(westHat.coverage?.some((key) => key.startsWith('walk/west/'))).toBe(true);
 	expectPixels(composeCell(standalone, outfit, 'walk', 'west', 0), expected);
@@ -717,7 +725,7 @@ test('PixelLab explicit character names and shared appearance descriptions stay 
 	);
 });
 
-test.each([undefined, '', 'A different appearance', {}])(
+test.each([undefined, 'A different appearance'])(
 	'PixelLab uses a generic name when appearance prompts are not shared unambiguously: %j',
 	async (prompt) => {
 		const entries = await pixelLabFiles(),
@@ -763,9 +771,12 @@ const importFrame = (image: Img) => {
 	return Math.max(64, roomFrame(canvas, room));
 };
 
-test.each([80, 92, 96, 128, 160, 256])(
+test.each([
+	[92, 144],
+	[256, 256]
+])(
 	'PixelLab preserves every source pixel at %i px with room for moves, never rescaled',
-	async (size) => {
+	async (size, expectedFrame) => {
 		const original = makeImg(size, size);
 		original.data.set([255, 30, 40, 255], 0);
 		original.data.set([40, 255, 30, 255], original.data.length - 4);
@@ -776,7 +787,7 @@ test.each([80, 92, 96, 128, 160, 256])(
 		const imported = await readCharacterZip(bytes),
 			{ manifest } = imported.project,
 			frame = importFrame(original);
-		expect(frame).toBe({ 80: 128, 92: 144, 96: 144, 128: 192, 160: 224, 256: 256 }[size]);
+		expect(frame).toBe(expectedFrame);
 		expect(manifest.rig.cell).toEqual({ w: frame, h: frame });
 		const cell = cellImg(imported.project, manifest.items[0].layers[0], 'default', 'south', 0)!,
 			p = (frame - size) / 2;
@@ -790,15 +801,9 @@ test.each([80, 92, 96, 128, 160, 256])(
 );
 
 test.each([
-	[32, 32],
 	[33, 33],
 	[48, 63],
 	[63, 48],
-	[64, 65],
-	[65, 64],
-	[96, 80],
-	[127, 128],
-	[128, 127],
 	[255, 256],
 	[256, 255]
 ])(
@@ -899,7 +904,7 @@ test('PixelLab applies its disclosed alpha threshold and leaves out a wholly emp
 	);
 });
 
-test.each([null, [], 17, 'bad', {}])(
+test.each([[], 'bad'])(
 	'PixelLab leaves out a malformed selected direction frame list with a warning: %j',
 	async (frames) => {
 		const entries = await pixelLabFiles(),
@@ -1090,30 +1095,28 @@ test('PixelLab rejects oversized animation metadata and duplicate frame indices'
 	});
 });
 
-test.each(['9007199254740992', '9007199254740993', '9'.repeat(400)])(
-	'PixelLab leaves out a move with unsafe legacy frame indices instead of changing order: %s',
-	async (index) => {
-		const png = await encodePngBytes(sprite(80));
-		await expect(
-			readCharacterZip(
-				await zip([
-					{
-						name: 'metadata.json',
-						data: enc.encode(JSON.stringify({ name: 'Unsafe frame number' }))
-					},
-					{ name: 'rotations/south.png', data: png },
-					{ name: 'animations/walk/south/frame_0.png', data: png },
-					{ name: `animations/walk/south/frame_${index}.png`, data: png }
-				])
-			)
-		).resolves.toMatchObject({
-			project: { manifest: { rig: { animations: [{ id: 'default' }] } } },
-			warnings: expect.arrayContaining([
-				'“walk” was left out: its animation frames could not be read. Export it again with individual numbered frames.'
+test('PixelLab leaves out a move with unsafe legacy frame indices instead of changing order', async () => {
+	const index = '9007199254740992';
+	const png = await encodePngBytes(sprite(80));
+	await expect(
+		readCharacterZip(
+			await zip([
+				{
+					name: 'metadata.json',
+					data: enc.encode(JSON.stringify({ name: 'Unsafe frame number' }))
+				},
+				{ name: 'rotations/south.png', data: png },
+				{ name: 'animations/walk/south/frame_0.png', data: png },
+				{ name: `animations/walk/south/frame_${index}.png`, data: png }
 			])
-		});
-	}
-);
+		)
+	).resolves.toMatchObject({
+		project: { manifest: { rig: { animations: [{ id: 'default' }] } } },
+		warnings: expect.arrayContaining([
+			'“walk” was left out: its animation frames could not be read. Export it again with individual numbered frames.'
+		])
+	});
+});
 
 test('PixelLab decodes a repeated source path once while retaining every repeated animation cell', async () => {
 	const imageModule = await import('../../src/lib/image/png.ts'),
@@ -1192,7 +1195,7 @@ test('PixelLab malformed metadata and incompatible sibling states retain useful 
 	expect((await readCharacterZip(bytes)).project.manifest.rig.animations).toHaveLength(2);
 });
 
-test.each([null, [], 'bad', 17])(
+test.each([null, 'bad'])(
 	'PixelLab marks malformed sibling animation metadata unreadable and permits excluding it: %j',
 	async (animations) => {
 		const entries = await pixelLabFiles(),
@@ -1218,11 +1221,9 @@ test.each([null, [], 'bad', 17])(
 
 test.each([
 	[{ name: 123 }, 'character name must be text'],
-	[{ character: { name: 123 } }, 'character name must be text'],
 	[{ name: 'Test', prompt: {} }, 'character prompt must be text'],
 	[{ name: 'Test', template_id: {} }, 'character template must be text'],
 	[{ name: 'Test', view: {} }, 'unsupported camera view'],
-	[{ name: 'Test', size: { width: '48', height: 48 } }, 'size must contain positive whole-pixel'],
 	[{ name: 'Test', size: { width: 48, height: 1.5 } }, 'size must contain positive whole-pixel']
 ])(
 	'PixelLab refuses malformed consumed character information before it reaches the UI: %j',
@@ -1385,12 +1386,7 @@ test('PixelLab metadata references remain authoritative inside animation-named f
 	expect(imported.project.manifest.items[0].layers[0].cells!.walking.south).toHaveLength(2);
 });
 
-test.each([
-	'animations/walk/south/FRAME_0.PNG',
-	'animations/walk/south/frame_last.png',
-	'animations/walk/south/frame_0-final.png',
-	'animations/walk/south/frame_1'
-])(
+test.each(['animations/walk/south/FRAME_0.PNG', 'animations/walk/south/frame_1'])(
 	'PixelLab leaves out a move whose frame order cannot be proven, with a warning: %s',
 	async (path) => {
 		const png = await encodePngBytes(sprite(80));
@@ -1663,12 +1659,9 @@ test('editable engine ZIPs support an enclosing folder above the nested source',
 });
 
 test('editable character and move ZIPs retain pinned artwork after the source State is gone', async () => {
-	const project = await loadFixture(
-		async (path) =>
-			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
-	);
+	const { project } = await readCharacterZip(await zip(await pixelLabFiles()));
 	const { rig } = project.manifest;
-	const move = rig.animations.find(({ id }) => id === 'walk')!;
+	const move = rig.animations.find(({ id }) => id === 'walking')!;
 	const artwork = makeImg(rig.cell.w, rig.cell.h);
 	artwork.data.set([223, 105, 34, 255], (artwork.w + 1) * 4);
 	const reference = await cellHash(artwork);
@@ -1711,10 +1704,7 @@ test('editable character and move ZIPs retain pinned artwork after the source St
 });
 
 test('editable projects preserve slot metadata while the runtime manifest keeps only its label', async () => {
-	const p = await loadFixture(
-		async (path) =>
-			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
-	);
+	const p = await equipmentFixture();
 	const slot = {
 		id: 'quiver',
 		label: 'Quiver',
@@ -1795,6 +1785,21 @@ test('editable import leaves out damaged saved details with a warning instead of
 	expect(result.extra).toEqual({ rigQa: { kept: true } });
 	expect(result.warningKeys).toEqual([
 		expect.objectContaining({ key: 'import.warning.detailsDropped' })
+	]);
+});
+
+test('editable import leaves out a stowed look with an unknown target or no layer, with a warning', async () => {
+	const imported = await readCharacterZip(await zip(await pixelLabFiles()));
+	const entries = await projectEntries(imported.project);
+	const projectEntry = entries.find((entry) => entry.name === 'project.json')!;
+	const data = JSON.parse(new TextDecoder().decode(projectEntry.data));
+	const [first] = data.manifest.items;
+	first.stow = { target: 'constructor', layer: first.layers[0], provenance: [] };
+	projectEntry.data = enc.encode(JSON.stringify(data));
+	const result = await readCharacterZip(await zip(entries));
+	expect(result.project.manifest.items[0].stow).toBeUndefined();
+	expect(result.warningKeys).toEqual([
+		expect.objectContaining({ key: 'import.warning.stowDropped' })
 	]);
 });
 

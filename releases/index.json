@@ -1,6 +1,60 @@
 {
 	"releases": [
 		{
+			"version": "2.6.47",
+			"date": "2026-12-16",
+			"features": 12,
+			"banner": true,
+			"headline": {
+				"en": "More control over your creations",
+				"de": "Mehr Kontrolle über deine Kreationen",
+				"es": "Más control sobre tus creaciones",
+				"fr": "Plus de contrôle sur vos créations",
+				"id": "Kendali lebih besar atas kreasi Anda",
+				"ja": "作品をもっと自由にコントロール",
+				"ko": "창작물을 더 세밀하게 제어",
+				"pt-BR": "Mais controle sobre suas criações",
+				"tr": "Çalışmalarınız üzerinde daha fazla kontrol",
+				"zh-Hans": "更自如地掌控你的作品"
+			}
+		},
+		{
+			"version": "2.5.71",
+			"date": "2026-12-11",
+			"features": 160,
+			"banner": true,
+			"headline": {
+				"en": "More control over every pose",
+				"de": "Mehr Kontrolle über jede Pose",
+				"es": "Más control sobre cada pose",
+				"fr": "Plus de maîtrise sur chaque pose",
+				"id": "Lebih banyak kendali atas setiap pose",
+				"ja": "あらゆるポーズをより細かく制御",
+				"ko": "모든 포즈를 더 세밀하게 제어",
+				"pt-BR": "Mais controle sobre cada pose",
+				"tr": "Her poza daha fazla kontrol",
+				"zh-Hans": "更好地控制每个姿势"
+			}
+		},
+		{
+			"version": "2.0.71",
+			"date": "2026-12-04",
+			"features": 146,
+			"banner": true,
+			"headline": {
+				"en": "Smarter gear, wider imports, simpler exports",
+				"de": "Smartere Ausrüstung, breitere Importe, einfachere Exporte",
+				"es": "Equipo más inteligente, importaciones más amplias, exportaciones más sencillas",
+				"fr": "Équipement plus malin, imports élargis, exports simplifiés",
+				"id": "Gear yang lebih pintar, impor yang lebih luas, ekspor yang lebih sederhana",
+				"ja": "装備の賢い追従、広がるインポート、シンプルなエクスポート",
+				"ko": "더 똑똑한 장비, 넓은 가져오기, 간단한 내보내기",
+				"pt-BR": "Equipamentos mais inteligentes, importações mais amplas, exportações mais simples",
+				"tr": "Daha akıllı ekipman, daha geniş içe aktarma, daha basit dışa aktarma",
+				"zh-Hans": "更智能的装备、更广的导入、更简单的导出"
+			}
+		},
+		{
 			"version": "1.4.42",
 			"date": "2026-11-27",
 			"features": 179,

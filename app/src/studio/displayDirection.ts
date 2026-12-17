@@ -1,4 +1,4 @@
-import { getLocale, t } from 'svelte-whisper';
+import { getLocale, t } from 'whisper-i18n/svelte';
 import type { DirectionName } from '../lib/rig/rig.ts';
 import { directionNames, directionShort } from './directionKeys.ts';
 

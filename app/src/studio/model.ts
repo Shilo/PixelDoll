@@ -27,9 +27,9 @@ import { opaqueBox } from '../lib/rig/normalize.ts';
 import { moveExportId } from '../lib/store/identity.ts';
 import { stateClipName } from '../lib/rig/poses.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
-import { editedCount } from '../lib/frames/history.ts';
+import { userEdited } from '../lib/frames/history.ts';
 import { message, type Message } from '../lib/message.ts';
-import type { Translate, WhisperKey, WhisperVars } from 'svelte-whisper';
+import type { Translate, WhisperKey, WhisperVars } from 'whisper-i18n/svelte';
 
 /** A body-QA note with a readable clip and direction prefix ("walk/west: ..." -> "Walk west: ..."). */
 export function bodyQualityNote(
@@ -119,23 +119,30 @@ export function setupWarningNote(
 
 /** A character's shape at a glance: "64 px · 4 directions · 2 moves · 6 items". */
 export const pixelSize = ({ w, h }: { w: number; h: number }) => `${w}×${h} px`;
-/** States and moves counted apart, as the header shows them: "1 state · 2 moves". */
-export function clipCounts(m: Manifest): Message[] {
+/** Separate States from Moves in both the Studio header and tool results. */
+function clipTotals(m: Manifest) {
 	const states = m.rig.animations.filter((clip) => clipKind(clip) === 'state').length;
+	return { states, moves: m.rig.animations.length - states };
+}
+export function clipCounts(m: Manifest): Message[] {
+	const { states, moves } = clipTotals(m);
 	return [
 		...(states ? [message('import.count.states', { count: states })] : []),
-		message('export.count.moves', { count: m.rig.animations.length - states })
+		message('export.count.moves', { count: moves })
 	];
 }
-export function characterFacts(m: Manifest): { frame: string; counts: Message[] } {
+export function characterFacts(m: Manifest) {
+	const directions = m.rig.directions.length;
+	const items = m.items.filter(
+		(item) => item.id !== m.rig.baseItem && !outfitOnlyItem(item)
+	).length;
 	return {
 		frame: pixelSize(m.rig.cell),
+		totals: { directions, ...clipTotals(m), items },
 		counts: [
-			message('export.count.directions', { count: m.rig.directions.length }),
+			message('export.count.directions', { count: directions }),
 			...clipCounts(m),
-			message('export.count.items', {
-				count: m.items.filter((item) => item.id !== m.rig.baseItem && !outfitOnlyItem(item)).length
-			})
+			message('export.count.items', { count: items })
 		]
 	};
 }
@@ -371,25 +378,36 @@ export function itemNameFrom(desc: string): string {
 	return w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : '';
 }
 
-/** Whether the free Accept as is and Keep without moves of an item wait for other work: a move or setup still running on
- *  its character, or a stopped move whose review involves the item. A move stopped elsewhere or for other items never
- *  blocks them (acceptItemReview still refuses a change that happened meanwhile). */
+/** What the free Accept as is and Keep without moves of an item wait for, or undefined when nothing: a setup running on
+ *  its character, a running move there that changes the rig (a body move publishes a new base, a joint measurement writes
+ *  the clip; either changes every item's checks) or poses this item, or a stopped move whose review involves the item. An
+ *  items-only move for other items writes only those items, so it never blocks them (Dead Zone report 3c);
+ *  acceptItemReview still refuses a change that happened meanwhile. */
 export function itemAcceptWaits(
 	item: string,
 	character: string,
 	move: {
-		spec: { items: readonly string[] } | null;
+		spec: {
+			id: string;
+			items: readonly string[];
+			itemsOnly?: boolean;
+			measureItemJoints?: boolean;
+		} | null;
 		projectId: string;
 		done: boolean;
 		error: unknown;
 	},
 	setup: { spec: { projectId: string } | null; done: boolean; error: unknown }
-): boolean {
-	const moveHere = !!move.spec && !move.done && move.projectId === character;
-	return (
-		(moveHere && (!move.error || move.spec!.items.includes(item))) ||
-		(!!setup.spec && !setup.done && !setup.error && setup.spec.projectId === character)
-	);
+): { setup: true } | { move: string; stopped: boolean } | undefined {
+	if (!!setup.spec && !setup.done && !setup.error && setup.spec.projectId === character)
+		return { setup: true };
+	const spec = move.spec;
+	if (!spec || move.done || move.projectId !== character) return undefined;
+	const posesItem = spec.items.includes(item);
+	if (move.error) return posesItem ? { move: spec.id, stopped: true } : undefined;
+	return !spec.itemsOnly || spec.measureItemJoints || posesItem
+		? { move: spec.id, stopped: false }
+		: undefined;
 }
 
 export type Health = 'clean' | 'accepted' | 'look' | 'unfitted' | 'stale' | 'demo' | 'edited';
@@ -401,7 +419,7 @@ export function healthOf(m: Manifest, it: Item): Health {
 	if (it.qa?.status === 'fail' || it.qa?.status === 'warn') return 'look';
 	if (it.designWarnings?.length || it.qa?.status === 'accepted') return 'accepted';
 	// Checks never measured frames the user replaced (Fix frames), so they cannot claim a pass.
-	if (editedCount(m, it)) return 'edited';
+	if (userEdited(m, it).length) return 'edited';
 	if (!it.qa) return 'demo';
 	return it.qa.status === 'pass' ? 'clean' : 'look';
 }
@@ -489,6 +507,7 @@ function describeReason(s: string): { text: string; translation: Message | strin
 	if (s.startsWith('G13 ')) return appearanceFinding('G13');
 	if (s.startsWith('G14 ')) return appearanceFinding('G14');
 	if (s.startsWith('G15 ')) return appearanceFinding('G15');
+	if (s.startsWith('G18 ')) return appearanceFinding('G18');
 	if (s.startsWith('G16')) return appearanceFinding('G16');
 	if (s.startsWith('G17')) return appearanceFinding('G17');
 	if (s.startsWith('G2') && s.includes('not measurable'))
@@ -633,6 +652,7 @@ function qaReasonCodes(
 	if (q.facingReviewFrames) r.push('G14 torso consistency');
 	if (q.jointReviewFrames) r.push('J1 joint review');
 	if (q.detailReviewFrames) r.push('G15 design detail');
+	if (q.extraPartsReviewFrames) r.push('G18 extra parts');
 	if (q.heldLoopReviewClips) r.push('The held item changes shape or angle when a move loops');
 	if (q.heldHangReviewClips)
 		r.push('The held item hangs or sways instead of turning with the hand; check that it should');

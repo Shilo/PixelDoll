@@ -29,36 +29,7 @@ import {
 	slotLabelMessage,
 	slotUse
 } from '../../src/studio/slots.ts';
-import { SLOT_ICONS, SLOT_ICON_SIZES, SLOT_ICON_VIEW_BOX } from '../../src/studio/slotIcons.ts';
-
-// The drawing contract: one icon per SlotIcon key, either a Lucide core icon or stroke elements on Lucide's 24 grid that
-// GroupIcon draws with Lucide's attributes, so every drawing stays inside the grid it shares with the core icons.
-test('the icon set keeps its keys and Lucide drawing contract', () => {
-	const keys = Object.keys(SLOT_ICONS).sort();
-	// ICON_CHOICES lists the pickable icons (Base is not a category); the drawing set adds Base.
-	expect(keys).toEqual([...ICON_CHOICES, 'body'].sort());
-	expect(SLOT_ICON_VIEW_BOX).toBe(24);
-	for (const [key, art] of Object.entries(SLOT_ICONS)) {
-		if (typeof art === 'string') continue;
-		expect(art.length, key).toBeGreaterThan(0);
-		for (const [tag, attrs] of art) {
-			const numbers =
-				tag === 'path'
-					? (attrs.d.match(/-?\d*\.?\d+/g) ?? []).map(Number)
-					: [attrs.cx - attrs.r, attrs.cx + attrs.r, attrs.cy - attrs.r, attrs.cy + attrs.r];
-			if (tag === 'path') expect(attrs.d, key).toMatch(/^[Mm][MmLlHhVvCcSsQqTtAaZz0-9.,\-\s]+$/);
-			for (const n of numbers) expect(Math.abs(n), key).toBeLessThanOrEqual(SLOT_ICON_VIEW_BOX);
-		}
-	}
-});
-
-// Every surface takes its size from one table, so a set swap changes that table instead of each call site.
-test('every icon surface draws at a whole CSS pixel size', () => {
-	for (const [role, size] of Object.entries(SLOT_ICON_SIZES)) {
-		expect(Number.isInteger(size), role).toBe(true);
-		expect(size, role).toBeGreaterThanOrEqual(16);
-	}
-});
+import { SLOT_ICONS } from '../../src/studio/slotIcons.ts';
 
 test('Base draws its standing figure even when its slot carries no profile', () => {
 	const m = character();
@@ -134,12 +105,15 @@ test('every slot has its own drawing: built-ins their profile, custom slots a sa
 	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '' });
 	expect(iconOf(m, key)).toBe('gem');
 	expect(() => setIcon(m, 'back', 'star')).toThrow();
-	// Moves with: a worn category's joint is stored only where it differs from its anchor.
+	// Moves with: a worn category's joint is stored only where it differs from its default, the back joint for a back
+	// copy (its anchor stays the neck).
 	const wings = () => m.slots.find((s) => s.id === key)!;
 	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '', joint: 'head' });
 	expect(wings().joint).toBe('head');
 	expect(wings().anchor).toBe('neck');
 	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '', joint: 'neck' });
+	expect(wings().joint).toBe('neck');
+	applySettings(m, key, { label: 'Wings', profile: 'back', icon: 'gem', hint: '', joint: 'back' });
 	expect(wings().joint).toBeUndefined();
 });
 

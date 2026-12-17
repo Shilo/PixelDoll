@@ -1,6 +1,7 @@
 import {
 	shopCandidateIndex,
 	shopCandidateKey,
+	shopDirectionSource,
 	stringList,
 	validShopBatch,
 	type ShopBatch
@@ -17,6 +18,7 @@ import type { StoredProject } from './project.ts';
 import { supportedFormat } from './manifest.ts';
 import { stableStringify } from '../image/hash.ts';
 import { itemExportId } from './identity.ts';
+import { itemArtLayers } from './artwork.ts';
 import type { Item } from './manifest.ts';
 
 export const RECENTLY_DELETED_PREFIX = 'recently-deleted:';
@@ -71,6 +73,8 @@ export interface RecentlyDeleted {
 	before: StoredProject;
 	/** A character's unkept item drafts, which its delete removed with it. */
 	drafts?: DeletedDraft[];
+	/** The original already returned through sync. Restore this snapshot as a separate copy. */
+	retainedAfterRevival?: true;
 }
 
 const KIND_NAMES: readonly DeletedKind[] = [
@@ -153,6 +157,10 @@ function snapshotShopBatches(record: StoredProject, kind: DeletedKind, scope: De
 		const batch = record.itemVariations?.[id];
 		if (!batch) continue;
 		const snapshot = structuredClone(batch);
+		snapshot.trashedBody = {
+			...shopDirectionSource(record),
+			character: structuredClone(record.character)
+		};
 		if (kind !== 'shop-folder') {
 			const ids = new Set(scope.shopLooks?.[id]?.ids ?? scope.shopCandidateIds);
 			snapshot.finishes = Object.fromEntries(
@@ -217,7 +225,7 @@ function trimBefore(record: StoredProject, kind: DeletedKind, scope: DeletedScop
 	if (kind === 'move') {
 		m.items = m.items.map((item) => {
 			const copy = structuredClone(item);
-			for (const layer of copy.layers)
+			for (const layer of itemArtLayers(copy))
 				for (const key of ['cells', 'sheets', 'sourceSheets'] as const) {
 					const only = layer[key]?.[scope.moveId!];
 					const target = (layer[key] ??= {}) as Record<string, unknown>;
@@ -394,6 +402,9 @@ export function listEntries(values: readonly unknown[], now = Date.now()): Recen
 		.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
 }
 
+export const hasTrashRoom = (values: readonly unknown[], now = Date.now()) =>
+	listEntries(values, now).length < MAX_ENTRIES;
+
 const readable = (values: readonly unknown[]) =>
 	values.map(readEntry).filter((e): e is RecentlyDeleted => !!e);
 
@@ -422,6 +433,7 @@ export function pruneKeys(values: readonly unknown[], now = Date.now()): string[
 	const kept = all.filter((e) => !expired(e, now)).slice(0, MAX_ENTRIES);
 	const keep = new Set(kept.map((e) => e.id));
 	const doomed = all.filter((e) => !keep.has(e.id));
+	const removedCharacters = doomed.filter((e) => e.kind === 'character' && !e.retainedAfterRevival);
 	const gone = new Set([...doomed.map((e) => e.id), ...expiredTrashKeys(values, now)]);
 	// A child entry is useless without the character it came from, so it leaves with it rather than lingering as an error.
 	// Only entries of the same saved character: a copy restored under a new key keeps its own children.
@@ -437,17 +449,14 @@ export function pruneKeys(values: readonly unknown[], now = Date.now()): string[
 			const recoverableCharacter = kept.some(
 				(parent) =>
 					parent.kind === 'character' &&
+					!parent.retainedAfterRevival &&
 					parent.projectId === e.projectId &&
 					parent.lineageId === e.lineageId
 			);
 			if (!hasCharacter && !recoverableCharacter) gone.add(e.id);
 			continue;
 		}
-		if (
-			doomed.some(
-				(d) => d.kind === 'character' && d.projectId === e.projectId && d.lineageId === e.lineageId
-			)
-		)
+		if (removedCharacters.some((d) => d.projectId === e.projectId && d.lineageId === e.lineageId))
 			gone.add(e.id);
 	}
 	for (const value of values) {
@@ -455,7 +464,7 @@ export function pruneKeys(values: readonly unknown[], now = Date.now()): string[
 		if (child?.kind === 'character' || typeof child?.projectId !== 'string') continue;
 		const id = claimedId(value);
 		if (!id || keep.has(id)) continue;
-		if (doomed.some((d) => d.kind === 'character' && d.projectId === child.projectId)) gone.add(id);
+		if (removedCharacters.some((d) => d.projectId === child.projectId)) gone.add(id);
 	}
 	return [...gone];
 }

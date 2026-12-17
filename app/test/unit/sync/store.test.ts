@@ -32,3 +32,42 @@ it('retries an open after a blocked request and closes the late connection', asy
 		vi.unstubAllGlobals();
 	}
 });
+
+it('reopens storage after the browser unexpectedly closes its connection', async () => {
+	const request = () => ({
+		onsuccess: () => {},
+		result: {
+			onclose: () => {},
+			transaction: vi.fn(() => {
+				const transaction = {
+					oncomplete: () => {},
+					objectStore: () => ({ get: () => ({ result: 'saved value' }) })
+				};
+				queueMicrotask(() => transaction.oncomplete());
+				return transaction;
+			})
+		}
+	});
+	const first = request();
+	const reopened = request();
+	const open = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(reopened);
+	vi.stubGlobal('indexedDB', { open });
+	try {
+		const store = new IndexedSyncStore();
+		const initial = store.get('kv', 'test');
+		first.onsuccess();
+		await expect(initial).resolves.toBe('saved value');
+
+		first.result.transaction.mockImplementation(() => {
+			throw new DOMException('The database connection is closed.', 'InvalidStateError');
+		});
+		first.result.onclose();
+
+		const next = store.get('kv', 'test');
+		reopened.onsuccess();
+		await expect(next).resolves.toBe('saved value');
+		expect(open).toHaveBeenCalledTimes(2);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});

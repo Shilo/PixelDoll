@@ -9,7 +9,7 @@
 	import Sheet from './Sheet.svelte';
 	import Sprite from './Sprite.svelte';
 	import { LocalizedError, errorMessage, type Message } from '../lib/message.ts';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { composeCell } from '../lib/compose/compose.ts';
@@ -68,16 +68,8 @@
 	const clips = $derived(
 		facts && m && uses && changed && !issue ? frameClips(facts, m, { size, dy }, uses) : []
 	);
-	const shopDrafts = $derived(!!Object.keys(loaded?.rec.itemVariations ?? {}).length);
-	const blocked = $derived(
-		frameEditsBlocked(id) ||
-			(shopDrafts
-				? new LocalizedError(
-						'Keep or dismiss this character’s item drafts before adjusting the frame.',
-						'adjustFrame.errors.resolveDrafts'
-					)
-				: '')
-	);
+	const keepsLooks = $derived(!!Object.keys(loaded?.rec.itemVariations ?? {}).length);
+	const blocked = $derived(frameEditsBlocked(id));
 	// The room the draft leaves around the standing views, so a tight Trim warns before it is saved.
 	const short = $derived.by(() => {
 		const room = facts?.room;
@@ -363,22 +355,11 @@
 						{t(STEP_TEXT[step])}
 					</p>{/if}
 				{#if changed}<p class="muted small">{t('adjustFrame.consequences')}</p>{/if}
+				{#if keepsLooks}<p class="muted small">{t('directionsSheet.keepsLooks')}</p>{/if}
 				{#if blocked}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 						{displayTabError(blocked)}
 					</p>{/if}
-				{#if queueTabBlock(blocked)}<TabHandoff
-					/>{:else if shopDrafts && doc.id === id && experience.screen === 'studio'}
-					<button
-						class="bu-btn"
-						onclick={() => {
-							ui.sheet = null;
-							setMode('preview');
-							setPanelOpen(true);
-							ui.tab = 'wardrobe';
-							ui.tryOnCharacter = doc.id;
-						}}>{openerLabel(t('experience.tabShop'))}<SurfaceChevron /></button
-					>
-				{:else if blockedByWork(blocked)}<button
+				{#if queueTabBlock(blocked)}<TabHandoff />{:else if blockedByWork(blocked)}<button
 						class="bu-btn"
 						data-trail="adjustFrame.viewPendingWork"
 						onclick={() =>

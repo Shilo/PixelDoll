@@ -1,18 +1,21 @@
 <script lang="ts">
 	// A move's or State's actions, the same rows wherever its ⋮ opens: its row in the Moves or States tab (with View and
 	// edit first) and its View and edit window (without). Frame tools, Redraw, new States and item drawing live in the
-	// window, beside the frames they change; like every object's menu it ends with Rename, Download ZIP and Move to Trash
-	// (docs/design/menus-and-details.md).
-	import { t } from 'svelte-whisper';
+	// window, beside the frames they change; Open in image editor… is the shortcut to its frames; like every object's
+	// menu it ends with Rename, Download ZIP and Move to Trash (docs/design/menus-and-details.md).
+	import { t } from 'whisper-i18n/svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import DeleteRow from './DeleteRow.svelte';
+	import OpenInEditorRow from './OpenInEditorRow.svelte';
 	import RenameRow from './RenameRow.svelte';
-	import { Download, Eye } from './icons.ts';
+	import { Download, Eye, Sparkles } from './icons.ts';
 	import { displayTabError } from './tabGuidance.svelte.ts';
-	import { doc, isDemo, openRename, ui } from './state.svelte.ts';
+	import { doc, isDemo, openRename, store, ui } from './state.svelte.ts';
+	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+	import { clipEditIntent, editorLock } from './unifiedEditorLaunch.svelte.ts';
 	import { downloadMoveZip } from './download.svelte.ts';
-	import { moveDeletionBlocked } from './moveActions.svelte.ts';
+	import { moveDeletionBlocked, stateCaptureSource } from './moveActions.svelte.ts';
 
 	let {
 		id,
@@ -35,6 +38,30 @@
 		ontrash: () => void;
 	} = $props();
 	const trashLocked = $derived(displayTabError(moveDeletionBlocked(id)));
+	const base = $derived(store.project?.manifest.rig.baseItem ?? '');
+	const canCopy = $derived(
+		!isDemo() &&
+			id !== DEFAULT_MOVE &&
+			(kind === 'move' ||
+				Boolean(store.project && stateCaptureSource(store.project.manifest, id)?.drawn.length))
+	);
+	function makeCopy() {
+		close();
+		leave?.();
+		if (kind === 'state') {
+			ui.stateCaptureMove = id;
+			ui.stateCaptureCopy = true;
+			ui.sheet = 'stateCapture';
+		} else {
+			ui.copyMove = id;
+			ui.sheet = 'move';
+		}
+	}
+	// Standing is the reference pose the editor shows read-only.
+	const editLock = $derived(
+		editorLock(doc.id, id === DEFAULT_MOVE) ||
+			(clipEditIntent(base, id) ? '' : t('imageEditor.unified.unavailable'))
+	);
 </script>
 
 {#if !inWindow}<button
@@ -47,6 +74,24 @@
 			ui.sheet = 'clip';
 		}}><Eye size={16} />{openerLabel(t('common.detailsMenu'))}<SurfaceChevron /></button
 	>{/if}
+<OpenInEditorRow
+	trail="clipMenu.openEditor"
+	locked={editLock}
+	act={(action) => {
+		close();
+		action();
+	}}
+	resolve={() => clipEditIntent(base, id, { facing: ui.dir, frame: ui.frame, clip: ui.anim })}
+/>
+<hr class="bu-separator" />
+{#if canCopy}
+	<button class="row" role="menuitem" data-trail="clipMenu.makeCopy" onclick={makeCopy}>
+		<Sparkles size={16} aria-hidden="true" />{openerLabel(
+			t(kind === 'state' ? 'stateCapture.copyPose' : 'moveSheet.copyMotion')
+		)}<SurfaceChevron />
+	</button>
+	<hr class="bu-separator" />
+{/if}
 <RenameRow
 	trail="clipMenu.rename"
 	locked={isDemo() ? t('savedActions.demoRenameLocked') : ''}

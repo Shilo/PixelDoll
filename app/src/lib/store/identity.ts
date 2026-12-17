@@ -34,6 +34,20 @@ export function savedCharacterExportId(recordId: string, name: string, exportId?
 		: exportId;
 }
 
+/** A character added to a library (a Cloud Sync "Keep both" copy) keeps its Export ID unless another saved character
+ *  holds it, and then gets a free readable one. `taken` gains the result. */
+export function addedCharacterExportId(
+	recordId: string,
+	name: string,
+	exportId: string | undefined,
+	taken: Set<string>
+) {
+	const own = savedCharacterExportId(recordId, name, exportId);
+	const alias = taken.has(own) ? defaultCharacterExportId(name, taken) : own;
+	taken.add(alias);
+	return alias;
+}
+
 export const itemExportId = (item: Pick<Item, 'id' | 'exportId'>) => item.exportId ?? item.id;
 
 export function itemExportIdTaken(items: readonly Item[], itemId: string, exportId: string) {
@@ -285,7 +299,7 @@ export function editMoveIdentity(
 	if (name !== undefined) checkName(name);
 	const move = manifest.rig.animations.find((entry) => entry.id === moveId);
 	if (!move) throw new LocalizedError('The move no longer exists.', 'renameSheet.moveMissing');
-	if (exportId !== undefined) {
+	if (exportId !== undefined && !(moveId === DEFAULT_MOVE && exportId === 'standing')) {
 		if (!clearsStandingAlias(manifest.rig.animations, moveId, exportId))
 			checkMoveExportId(moveId, exportId);
 		if (moveExportIdTaken(manifest.rig.animations, moveId, exportId)) throw duplicateMoveExportId();

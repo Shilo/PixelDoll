@@ -193,7 +193,7 @@ async function linkedStudio() {
 
 it('requires approval to recreate a placeholder deleted during its first write', async () => {
 	const { disk, link, stage } = destination('hero');
-	const target = directoryTarget(link.handle, [link.subfolder]);
+	const target = directoryTarget(link.handle as FileSystemDirectoryHandle, [link.subfolder]);
 	const written: Record<string, string> = {};
 	const publish = () =>
 		publishFiles(target, files({ [sprite]: 'first export' }), {

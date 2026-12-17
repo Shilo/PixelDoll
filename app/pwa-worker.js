@@ -8,12 +8,22 @@ const META = `pixeldoll-meta:${SCOPE}`;
 const RELEASE_NOTES = `pixeldoll-release-notes:${SCOPE}`;
 const ACTIVE = new URL('.pwa-meta/active', SCOPE).href;
 const LANGUAGE = new URL('.pwa-meta/language', SCOPE).href;
+const EDITOR_REQUESTED = new URL('.pwa-meta/image-editor', SCOPE).href;
+const EDITOR_COMPLETE = new URL('.pwa-meta/image-editor-complete', SCOPE).href;
 const PENDING = new URL('.pwa-meta/pending/', SCOPE).href;
 const METADATA_LOCK = `pixeldoll-cache-metadata:${SCOPE}`;
 const FILE_URLS = FILES.map((file) => ({ ...file, url: new URL(file.path, SCOPE).href }));
 const CURRENT_FILES = new Map(FILE_URLS.map((file) => [file.url, file]));
 const REQUIRED_FILES = FILE_URLS.filter((file) => !file.optional);
 const LOCALES = new Map(FILE_URLS.filter((file) => file.locale).map((file) => [file.locale, file]));
+// Desktop-only chunks and styles. They never block install and stay out of the web precache; the shell warms them
+// into this release's cache after it detects the native bridge, so its workspace still opens offline.
+// Older test fixtures and recovery payloads may predate the desktop inventory; warming then has nothing to do.
+const DESKTOP_URLS = (typeof DESKTOP_FILES === 'undefined' ? [] : DESKTOP_FILES).map((file) => ({
+	...file,
+	url: new URL(file.path, SCOPE).href
+}));
+const IMAGE_EDITOR_FILES = FILE_URLS.filter((file) => file.optional && file.imageEditor);
 const optionalDownloads = new Map();
 const INDEX = new URL(`index.html?pd-build=${encodeURIComponent(RELEASE.build)}`, SCOPE).href;
 
@@ -84,6 +94,7 @@ async function retireUnusedReleases() {
 			if (
 				request.url !== ACTIVE &&
 				request.url !== LANGUAGE &&
+				request.url !== EDITOR_REQUESTED &&
 				!request.url.startsWith(PENDING) &&
 				!live.has(request.url)
 			)
@@ -125,7 +136,7 @@ async function verified(response, file) {
 	return () => new Response(bytes, { status, statusText, headers });
 }
 
-async function currentResponse(file, repair = true) {
+async function currentResponse(file, repair = true, signal) {
 	const cache = await caches.open(CACHE);
 	const stored = await verified(await cache.match(file.url), file);
 	if (stored) return stored();
@@ -135,15 +146,15 @@ async function currentResponse(file, repair = true) {
 	if (!optionalDownloads.has(file.url)) {
 		optionalDownloads.set(
 			file.url,
-			loadOptional(file, cache).finally(() => optionalDownloads.delete(file.url))
+			loadOptional(file, cache, signal).finally(() => optionalDownloads.delete(file.url))
 		);
 	}
 	return (await optionalDownloads.get(file.url))();
 }
 
-async function loadOptional(file, cache) {
+async function loadOptional(file, cache, signal) {
 	const stored = await retainedFile(file, await caches.keys());
-	if (!stored) return download(file, cache);
+	if (!stored) return download(file, cache, signal);
 	await saveDownload(file, cache, stored);
 	return stored;
 }
@@ -229,6 +240,39 @@ async function verify(repair = true) {
 	return true;
 }
 
+let desktopWarm;
+async function cacheDesktopFiles() {
+	const cache = await caches.open(CACHE);
+	let warmed = 0;
+	for (const file of DESKTOP_URLS) {
+		try {
+			if (!(await verified(await cache.match(file.url), file))) await download(file, cache);
+			warmed++;
+		} catch (error) {
+			console.warn('PixelDoll could not cache a desktop file for offline use:', file.path, error);
+		}
+	}
+	return warmed;
+}
+
+function warmDesktop(currentPage) {
+	if (desktopWarm && (!currentPage || desktopWarm.currentPage)) return desktopWarm.result;
+	const pending = desktopWarm?.result;
+	// The new page can arrive before staging finishes. Give any missing files another attempt afterwards.
+	const result = (
+		pending
+			? pending.then(
+					(warmed) => (warmed === DESKTOP_URLS.length ? warmed : cacheDesktopFiles()),
+					() => cacheDesktopFiles()
+				)
+			: cacheDesktopFiles()
+	).finally(() => {
+		if (desktopWarm?.result === result) desktopWarm = undefined;
+	});
+	desktopWarm = { currentPage, result };
+	return result;
+}
+
 async function savePartial(cache) {
 	const requests = await cache.keys();
 	if (!requests.length) return;
@@ -253,6 +297,26 @@ async function prepareLanguage(cache) {
 	} finally {
 		deadline.clear();
 	}
+}
+
+async function cacheImageEditor(signal) {
+	const results = await Promise.allSettled(
+		IMAGE_EDITOR_FILES.map((file) => currentResponse(file, true, signal))
+	);
+	const failure = results.find((result) => result.status === 'rejected');
+	if (failure) throw failure.reason;
+	if (!IMAGE_EDITOR_FILES.length) return;
+	// Record only a complete set of stored, verified bytes. Optional cache writes can fail without failing fetches.
+	await Promise.all(IMAGE_EDITOR_FILES.map((file) => currentResponse(file, false)));
+	await (
+		await caches.open(CACHE)
+	).put(EDITOR_COMPLETE, new Response(JSON.stringify(IMAGE_EDITOR_FILES.map((file) => file.url))));
+}
+
+async function prepareImageEditor() {
+	if (!IMAGE_EDITOR_FILES.length || !(await caches.keys()).includes(META)) return;
+	if (await (await caches.open(META)).match(EDITOR_REQUESTED))
+		await cacheImageEditor(AbortSignal.timeout(8_000));
 }
 
 self.addEventListener('install', (event) => {
@@ -305,11 +369,14 @@ self.addEventListener('install', (event) => {
 			} finally {
 				deadline.clear();
 			}
-			try {
-				await prepareLanguage(cache);
-			} catch (error) {
-				console.warn('PixelDoll could not prepare a language for offline use:', error);
-			}
+			await Promise.all([
+				prepareLanguage(cache).catch((error) => {
+					console.warn('PixelDoll could not prepare a language for offline use:', error);
+				}),
+				prepareImageEditor().catch((error) => {
+					console.warn('PixelDoll could not prepare the image editor for offline use:', error);
+				})
+			]);
 			// Updates wait for an explicit action. Automatically activating can interrupt a paid request or an unsaved form.
 		})()
 	);
@@ -331,6 +398,22 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
 	const message = event.data;
+	if (message?.type === 'CACHE_IMAGE_EDITOR') {
+		if (message.build !== RELEASE.build || !event.source?.url?.startsWith(SCOPE)) return;
+		const port = event.ports[0];
+		event.waitUntil(
+			(async () => {
+				const meta = await caches.open(META);
+				if (!(await meta.match(EDITOR_REQUESTED))) await meta.put(EDITOR_REQUESTED, new Response());
+				await cacheImageEditor();
+				port?.postMessage({ ready: true });
+			})().catch((error) => {
+				port?.postMessage({ error: 'The image editor could not be cached. Reconnect and reload.' });
+				console.warn('PixelDoll could not cache the image editor for offline use:', error);
+			})
+		);
+		return;
+	}
 	if (message?.type === 'CACHE_LOCALE') {
 		const file = LOCALES.get(message.locale);
 		if (
@@ -356,6 +439,26 @@ self.addEventListener('message', (event) => {
 					console.warn('PixelDoll could not prepare a language for offline use:', error);
 				})
 			);
+		return;
+	}
+	if (message?.type === 'WARM_DESKTOP') {
+		const port = event.ports[0];
+		// Optional warming may be interrupted by worker replacement. Extending the message lifetime
+		// could hold activation of the next release while an active worker is still warming.
+		void (async () => {
+			try {
+				if (message.build && message.build !== RELEASE.build)
+					throw new Error('The update changed. Try again.');
+				const warmed = await warmDesktop(message.clientBuild === RELEASE.build);
+				port?.postMessage({ warmed });
+			} catch (error) {
+				if (port)
+					port.postMessage({
+						error: error instanceof Error ? error.message : 'The desktop files could not be cached.'
+					});
+				else console.warn('PixelDoll could not cache the desktop files for offline use:', error);
+			}
+		})();
 		return;
 	}
 	const port = event.ports[0];
@@ -517,12 +620,14 @@ async function staticResponse(request) {
 			);
 		}
 	}
+	// Match by URL: a module request can carry an Origin the stored response varies on, while the cached
+	// download kept none. Verified bytes are keyed by URL only, as currentResponse already does.
 	const own = await caches.open(CACHE);
-	const match = await own.match(request);
+	const match = await own.match(request.url);
 	if (match) return match;
 	for (const name of await caches.keys()) {
 		if (!name.startsWith(PREFIX) || name === CACHE) continue;
-		const response = await (await caches.open(name)).match(request);
+		const response = await (await caches.open(name)).match(request.url);
 		if (response) return response;
 	}
 	// Fetching an old public path from today's deploy would silently substitute another release's bytes.

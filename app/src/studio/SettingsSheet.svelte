@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import Sheet from './Sheet.svelte';
 	import Lazy from './Lazy.svelte';
 	import SettingsContent from './SettingsContent.svelte';
@@ -11,8 +11,8 @@
 	import {
 		closeSettings,
 		openSettingsExport,
-		settingsLabels,
-		settingsNavigation
+		settingsNavigation,
+		settingsPageTitle
 	} from './settingsNavigation.svelte.ts';
 
 	const loadExport = () => import('./ExportSheet.svelte');
@@ -43,7 +43,7 @@
 	onclose={closeSettings}
 >
 	{#snippet heading()}{#if settingsNavigation.section}<span class="settings-page-title"
-				>{t(settingsLabels[settingsNavigation.section])}</span
+				>{settingsPageTitle(settingsNavigation.section)}</span
 			>{/if}{/snippet}
 	<SettingsContent
 		{busy}

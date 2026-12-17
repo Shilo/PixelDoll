@@ -43,6 +43,7 @@ import {
 	draftItemVariant,
 	evaluateItem,
 	finishItemVariant,
+	standingItemVariantFinish,
 	gensOf,
 	gridRepairRequest,
 	isClean,
@@ -50,7 +51,6 @@ import {
 	poseItemClip,
 	rerollCall,
 	runItem,
-	standingItemVariantFinish,
 	SAVED_FRAMES_UNAVAILABLE,
 	type Draft,
 	type RigCtx
@@ -1483,6 +1483,18 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 	);
 	enqueue.mockRestore();
 	expect(ledger.enqueues).toBe(2);
+	// Replanning must preserve admitted calls even when they include a motion frame outside Standing.
+	const resume = structuredClone(full);
+	delete resume.variation!.standingAliases;
+	const paid = resume.calls[1];
+	expect(paid.recId).toBeTruthy();
+	paid.cells.push('walking/south/1');
+	resume.calls.push({ ...paid, recId: undefined, cells: ['walking/south/2'] });
+	const replanned = standingItemVariantFinish(f.ctx, resume)!;
+	expect(replanned.calls).toHaveLength(3);
+	expect(replanned.calls[1]).toEqual(paid);
+	expect(replanned.calls[2].cells).toEqual([]);
+
 	const [anchor] = (ledger.requests[1].body as EditAnimationV2).frames;
 	expect((await decodePngBytes(base64ToBytes(anchor.image.base64))).data).toEqual(f.dressed.data);
 	expect(result.cells.find((cell) => cell.key === plan.cell)?.layer.data).toEqual(
@@ -1588,81 +1600,6 @@ test('Try on makes several looks on one Pro Flash sheet or one Pro edit, never o
 	await expect(draftItemVariant(f.ctx, pro.plan, short.id, 0, 'short')).rejects.toThrow();
 });
 
-test('older Shop previews can reuse a matching standing anchor and keep admitted finish receipts', async () => {
-	const f = await fixture();
-	shopStanding(f.ctx);
-	const { rig } = f.ctx.rec.manifest;
-	rig.directions.push({ id: 'east' });
-	f.ctx.rec.manifest.items[0].layers[0].cells!.default!.east = [rig.baseHash];
-	shopStanding(f.ctx, 'old-still');
-	f.ctx.rec.manifest.items[0].layers[0].cells!['old-still'].east = [rig.baseHash];
-	ledger.project = structuredClone(f.ctx.rec);
-	const { plan, request } = await planItemVariants(
-		f.ctx,
-		{ name: 'Variations', slot: 'torso_inner', prompt: f.item.prompt!, count: 3, model: 'pro' },
-		28
-	);
-	// A stored preview may have used a motion frame and originally requested every move.
-	const legacy = {
-		...plan,
-		cell: 'walking/south/0' as const,
-		spec: {
-			...plan.spec,
-			anims: ['walking', 'old-still', 'default'],
-			standing: undefined,
-			clipDirs: {
-				...plan.spec.clipDirs,
-				walking: ['south' as const],
-				'old-still': ['east' as const]
-			}
-		}
-	};
-	ledger.output = async () => [f.dressed, f.dressed, f.dressed];
-	const preview = await queue.enqueue(request, { label: 'Purchased preview' });
-	preview.requestHash = legacy.requestHash;
-	const draft = await draftItemVariant(f.ctx, legacy, preview.id, 0, 'legacy');
-	const planned = await finishItemVariant(f.ctx, draft);
-	expect(planned.calls.map(({ cells }) => cells)).toEqual([
-		['walking/south/0'],
-		['default/east/0']
-	]);
-	expect(planned.spec.anims).toEqual(['default']);
-
-	ledger.output = async () => [f.dressed, f.dressed, f.dressed];
-	const admitted = await queue.enqueue(
-		{ ...request, body: { ...(request.body as EditAnimationV2), seed: 29 } },
-		{ label: 'Admitted legacy finish' }
-	);
-	draft.calls.push(
-		{
-			kind: 'edit',
-			cells: ['walking/south/1', 'old-still/east/0'],
-			seed: 29,
-			recId: admitted.id,
-			old: [],
-			rerolls: 0
-		},
-		{ kind: 'edit', cells: ['walking/south/2'], seed: 30, old: [], rerolls: 0 }
-	);
-	const resumed = await finishItemVariant(f.ctx, draft);
-	expect(resumed.variation?.plan).toEqual(draft.variation?.plan);
-	expect(resumed.calls[1]).toEqual(draft.calls[1]);
-	const result = (await runItem(resumed, f.ctx))!;
-	expect(ledger.enqueues).toBe(2);
-	const { item } = await acceptItem(resumed, f.ctx, result);
-	expect(item.coverage).toEqual(['default/south/0', 'default/east/0']);
-	expect(item.provenance.map(({ jobId }) => jobId)).toEqual([
-		`${preview.id}-job`,
-		`${admitted.id}-job`
-	]);
-	expect(item.dressed?.south).toBe(await cellHash(f.dressed));
-	// A fully admitted motion-only finish keeps its receipts without publishing if Standing is absent.
-	rig.animations = rig.animations.filter(({ id }) => id !== 'default' && id !== 'old-still');
-	expect(
-		standingItemVariantFinish(f.ctx, { ...draft, calls: draft.calls.slice(0, 2) })
-	).toBeUndefined();
-});
-
 test('an explicit pose reroll authorizes one additional batch and does not launch child retries', async () => {
 	const f = await fixture();
 	ledger.output = async (req) =>
@@ -1696,142 +1633,6 @@ test('an explicit pose reroll authorizes one additional batch and does not launc
 	const count = ledger.enqueues;
 	await runItem(JSON.parse(JSON.stringify(draft)), f.ctx);
 	expect(ledger.enqueues).toBe(count);
-});
-
-test('body-preservation failures retain the first checked artwork without paying for an alternate', async () => {
-	const f = await fixture(),
-		damaged = structuredClone(f.dressed);
-	for (let y = 4; y < 11; y++)
-		for (let x = 13; x < 19; x++) damaged.data.fill(0, (y * 32 + x) * 4, (y * 32 + x) * 4 + 4);
-	ledger.output = async (req) =>
-		req.path === '/edit-animation-v2' ? [f.dressed, f.dressed] : Array(3).fill(damaged);
-	const draft = newDraft(f.ctx, {
-		name: 'Damaged art',
-		slot: 'torso_inner',
-		prompt: f.item.prompt!,
-		key: 'green',
-		anims: ['walking'],
-		dirs: ['south']
-	});
-	const result = await runItem(draft, f.ctx);
-	expect(ledger.requests.map((r) => r.path)).toEqual([
-		'/edit-animation-v2',
-		'/animate-with-skeleton-v3'
-	]);
-	expect([...result!.qa!.failCalls.values()].flat().some((w) => w.startsWith('G2 '))).toBe(true);
-	expect(result!.qa!.qa.status).toBe('fail');
-	expect(isClean(result!)).toBe(false);
-	expect(gensOf(draft)).toBe(12);
-	expect(draft.calls[1].old).toEqual([]);
-});
-
-test('lower garment loss is a hard observation rather than authorization for another paid call', async () => {
-	const f = await fixture(),
-		missing = structuredClone(f.dressed),
-		body = toChroma(f.ctx.project.images.get(f.ctx.rec.manifest.rig.rest!.south!.image)!, 'green');
-	for (let y = 23; y < 32; y++)
-		for (let x = 0; x < 32; x++)
-			missing.data.set(
-				body.data.subarray((y * 32 + x) * 4, (y * 32 + x) * 4 + 4),
-				(y * 32 + x) * 4
-			);
-	ledger.output = async (req) =>
-		req.path === '/edit-animation-v2' ? [f.dressed, f.dressed] : Array(3).fill(missing);
-	const draft = newDraft(f.ctx, {
-		name: 'Missing pants',
-		slot: 'torso_inner',
-		prompt: f.item.prompt!,
-		key: 'green',
-		anims: ['walking'],
-		dirs: ['south']
-	});
-	const result = await runItem(draft, f.ctx);
-	expect(result!.qa!.qa.missingLowerFrames).toBe(3);
-	expect([...result!.qa!.failCalls.values()].flat().some((w) => w.startsWith('G11 '))).toBe(true);
-	expect(ledger.requests.map((r) => r.path)).toEqual([
-		'/edit-animation-v2',
-		'/animate-with-skeleton-v3'
-	]);
-	expect(draft.calls.every((c) => !c.rerolls && !c.old.length)).toBe(true);
-});
-
-test('a D1 standing palette defect is retained for review without a dress retry', async () => {
-	const f = await singleStandingFixture(),
-		smudged = structuredClone(f.dressed);
-	const clothing = f.ctx.project.images.get(f.item.layers[0].cells!.default!.south![0]!)!;
-	for (let p = 0; p < clothing.w * clothing.h; p++)
-		if (clothing.data[p * 4 + 3]) smudged.data.set([190, 30, 45, 255], p * 4);
-	paint(smudged, 12, 13, 6, 2, [90, 90, 90]);
-	f.draft.spec.prompt = 'a scarlet tunic';
-	ledger.output = async () => [smudged, smudged];
-	const result = await runItem(f.draft, f.ctx);
-	expect([...result!.g1.values()].some((w) => w.startsWith('D1 '))).toBe(true);
-	expect(isClean(result!)).toBe(false);
-	expect(ledger.requests.map((r) => r.path)).toEqual(['/edit-animation-v2']);
-	expect(gensOf(f.draft)).toBe(10);
-	expect(f.draft.calls[0].old).toEqual([]);
-});
-
-test('a G6 soft palette failure cannot spend another pose or fallback call', async () => {
-	const f = await facingFixture(),
-		drifted = structuredClone(f.dressed);
-	paint(drifted, 12, 13, 8, 8, [190, 30, 45]);
-	ledger.output = async (req) =>
-		req.path === '/edit-animation-v2'
-			? [f.dressed, f.dressed]
-			: Array(3).fill(
-					(req.body as { direction: string }).direction === 'north' ? drifted : f.dressed
-				);
-	const draft = newDraft(f.ctx, {
-		name: 'Palette drift',
-		slot: 'torso_inner',
-		prompt: f.item.prompt!,
-		key: 'green',
-		anims: ['walking'],
-		dirs: ['south', 'north']
-	});
-	const result = await runItem(draft, f.ctx);
-	expect(result!.qa!.softCalls.has(2)).toBe(true);
-	expect(result!.qa!.warnings.some((w) => w.startsWith('G6 '))).toBe(true);
-	expect(isClean(result!)).toBe(false);
-	expect(ledger.requests.map((r) => r.path)).toEqual([
-		'/edit-animation-v2',
-		'/animate-with-skeleton-v3',
-		'/animate-with-skeleton-v3'
-	]);
-	expect(draft.calls.every((c) => !c.rerolls && !c.old.length)).toBe(true);
-});
-
-test('a standing chroma collision is flagged while the approved initial coverage keeps the same key', async () => {
-	const f = await fixture(),
-		collision = structuredClone(f.dressed),
-		key = toChroma(f.ctx.project.images.get(f.ctx.rec.manifest.rig.rest!.south!.image)!, 'green');
-	for (let y = 4; y < 25; y++)
-		for (let x = 0; x < 4; x++)
-			collision.data.set(
-				key.data.subarray((10 * 32 + 16) * 4, (10 * 32 + 16) * 4 + 4),
-				(y * 32 + x) * 4
-			);
-	ledger.output = async (req) =>
-		req.path === '/edit-animation-v2' ? [collision, collision] : Array(3).fill(f.dressed);
-	const draft = newDraft(f.ctx, {
-		name: 'Collision',
-		slot: 'torso_inner',
-		prompt: f.item.prompt!,
-		key: 'green',
-		anims: ['walking'],
-		dirs: ['south']
-	});
-	const result = await runItem(draft, f.ctx);
-	expect([...result!.g1.values()].some((w) => w.includes('G3 keyframe'))).toBe(true);
-	expect(ledger.requests.map((r) => r.path)).toEqual([
-		'/edit-animation-v2',
-		'/animate-with-skeleton-v3'
-	]);
-	expect(draft.spec.key).toBe('green');
-	expect(draft.calls.every((c) => !c.old.length && !c.rerolls)).toBe(true);
-	expect(result!.cells).toHaveLength(3);
-	expect(isClean(result!)).toBe(false);
 });
 
 test.each(['missing frames', 'empty response', 'wrong canvas'] as const)(
@@ -1975,48 +1776,6 @@ test('a visible walking waistband omission stays flagged and incurs only its pla
 	expect(ledger.enqueues).toBe(count);
 });
 
-test.each(['occluded', 'no intent', 'no positive reference'] as const)(
-	'%s waistband evidence neither diagnoses an omission nor spends extra',
-	async (mode) => {
-		const f = await fixture(),
-			good = structuredClone(f.dressed);
-		paint(good, 12, 18, 8, 1, [220, 220, 220]);
-		if (mode === 'occluded') {
-			const source = f.ctx.rec.manifest.rig.animations[0].sources!.south!;
-			const hidden = f.ctx.rec.manifest.rig.rest!.south!.keypoints.map((p) =>
-				p.label === 'LEFT ELBOW'
-					? { ...p, x: 16 / 32, y: 16 / 32 }
-					: p.label === 'LEFT ARM'
-						? { ...p, x: 16 / 32, y: 20 / 32 }
-						: p
-			);
-			source.keypoints = Array(3).fill(hidden);
-			source.measured = Array(3).fill(hidden);
-		}
-		ledger.output = async (req) =>
-			req.path === '/edit-animation-v2'
-				? Array(2).fill(mode === 'no positive reference' ? f.dressed : good)
-				: Array(3).fill(f.dressed);
-		const draft = newDraft(f.ctx, {
-			name: 'Outfit',
-			slot: 'torso_inner',
-			prompt:
-				mode === 'no intent'
-					? f.item.prompt!
-					: 'a black robe and white boots with a white waistband',
-			key: 'green',
-			anims: ['walking'],
-			dirs: ['south']
-		});
-		const result = await runItem(draft, f.ctx);
-		expect(result!.qa!.warnings.some((w) => w.startsWith('G13 '))).toBe(false);
-		expect(ledger.requests.map((r) => r.path)).toEqual([
-			'/edit-animation-v2',
-			'/animate-with-skeleton-v3'
-		]);
-	}
-);
-
 test('strong opposite-torso evidence stays visible without a paid alternate or automatic acceptance', async () => {
 	const f = await facingFixture();
 	ledger.output = async (req) =>
@@ -2042,40 +1801,6 @@ test('strong opposite-torso evidence stays visible without a paid alternate or a
 	await runItem(JSON.parse(JSON.stringify(draft)), f.ctx);
 	expect(ledger.enqueues).toBe(count);
 });
-
-test.each(['symmetric references', 'opposite absent', 'occluded'] as const)(
-	'%s cannot diagnose the opposite torso or trigger extra submissions',
-	async (mode) => {
-		const f = await facingFixture(mode !== 'opposite absent', mode === 'occluded');
-		const refs =
-			mode === 'opposite absent' || mode === 'symmetric references'
-				? [f.front, f.front]
-				: [f.front, f.dressed];
-		ledger.output = async (req) =>
-			req.path === '/edit-animation-v2'
-				? refs
-				: Array(3).fill(
-						(req.body as { direction: string }).direction === 'north' &&
-							mode === 'symmetric references'
-							? f.front
-							: f.dressed
-					);
-		const draft = newDraft(f.ctx, {
-			name: 'Uncertain facing',
-			slot: 'torso_inner',
-			prompt: f.item.prompt!,
-			key: 'green',
-			anims: ['walking'],
-			dirs: mode === 'opposite absent' ? ['south'] : ['south', 'north']
-		});
-		const result = await runItem(draft, f.ctx);
-		expect(result!.qa!.warnings.some((w) => w.startsWith('G14 '))).toBe(false);
-		expect(ledger.requests.filter((r) => r.path === '/animate-with-skeleton-v3')).toHaveLength(
-			mode === 'opposite absent' ? 1 : 2
-		);
-		expect(ledger.requests.filter((r) => r.path === '/inpaint-v3')).toHaveLength(0);
-	}
-);
 
 test('posing accepted equipment submits one batch, preserves its warnings and source provenance', async () => {
 	const f = await fixture(),

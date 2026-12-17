@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { otherQueueTab, refreshTabGuidance } from './tabGuidance.svelte.ts';
 

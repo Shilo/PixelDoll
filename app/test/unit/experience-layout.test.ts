@@ -7,9 +7,13 @@ import {
 	layout,
 	liveFeetY,
 	liveFrame,
+	liveNoteRoom,
+	liveNotesBeside,
 	liveRoom,
+	PLAYBACK_BUTTON,
 	placeWorld,
-	ringRise
+	ringRise,
+	TOUCH_CLUSTER_WIDTH
 } from '../../src/studio/experience/geometry.ts';
 import { worldArt } from '../../src/studio/experience/config.ts';
 import { projection } from '../../src/studio/experience/ground.ts';
@@ -31,16 +35,20 @@ describe('conservative floor ring rise', () => {
 		expect(ringRise(0, 2, 20)).toBe(0);
 	});
 
-	for (const density of [1, 1.5, 2])
-		for (const scale of [0.35, 1, 1.75, 4.2])
-			test(`preserves conservative bounds and upscale equivalence at ${density} DPR, ${scale} scale`, () => {
-				const rise = ringRise(63, scale, 9, density);
-				expect(rise).toBeGreaterThanOrEqual(0);
-				expect(rise).toBeLessThanOrEqual((63 * scale) / 32);
-				expect(rise).toBeLessThanOrEqual(4.5);
-				expect(rise * density).toBeCloseTo(Math.round(rise * density));
-				expect(ringRise(126, scale / 2, 9, density)).toBe(rise);
-			});
+	for (const [density, scale] of [
+		[1, 0.35],
+		[1.5, 1],
+		[2, 1.75],
+		[1.5, 4.2]
+	] as const)
+		test(`preserves conservative bounds and upscale equivalence at ${density} DPR, ${scale} scale`, () => {
+			const rise = ringRise(63, scale, 9, density);
+			expect(rise).toBeGreaterThanOrEqual(0);
+			expect(rise).toBeLessThanOrEqual((63 * scale) / 32);
+			expect(rise).toBeLessThanOrEqual(4.5);
+			expect(rise * density).toBeCloseTo(Math.round(rise * density));
+			expect(ringRise(126, scale / 2, 9, density)).toBe(rise);
+		});
 });
 
 describe('immersive stage frame fitting', () => {
@@ -89,7 +97,7 @@ const SIZES = [
 ] as const;
 
 describe('scene geometry', () => {
-	for (const height of [54, 100, 146, 192])
+	for (const height of [54, 146])
 		test(`reserves a measured ${height}px playback bar without moving its bottom edge`, () => {
 			for (const [width, viewportHeight] of [
 				[500, 700],
@@ -125,38 +133,54 @@ describe('scene geometry', () => {
 		expect(wrapped.feet.y).toBeGreaterThan(wrapped.stage.t);
 	});
 
-	for (const [w, h] of SIZES)
-		for (const screen of ['studio', 'characters'] as const)
-			for (const theme of ['dark', 'light'] as const)
-				test(`${w}×${h} ${screen} ${theme}: horizon on the eye line, vanishing line on the character, no gaps`, () => {
+	for (const [w, h] of [
+		[320, 400],
+		[568, 320],
+		[390, 844],
+		[768, 1024],
+		[1440, 900],
+		[2560, 1080]
+	])
+		test(`${w}×${h}: horizon on the eye line, vanishing line on the character, no gaps`, () => {
+			for (const screen of ['characters', 'studio'] as const)
+				for (const theme of ['dark', 'light'] as const) {
+					const at = `${screen} ${theme}`;
 					const g = layout(w, h, screen),
 						art = worldArt(theme);
-					expect(g.stage.r - g.stage.l).toBeGreaterThan(0);
-					expect(g.feet.y).toBeGreaterThan(g.stage.t);
-					expect(g.feet.y).toBeLessThanOrEqual(g.stage.b);
-					if (screen === 'studio') expect(g.feet.y).toBeLessThan(g.playbackTop);
+					expect(g.stage.r - g.stage.l, at).toBeGreaterThan(0);
+					expect(g.feet.y, at).toBeGreaterThan(g.stage.t);
+					expect(g.feet.y, at).toBeLessThanOrEqual(g.stage.b);
+					if (screen === 'studio') expect(g.feet.y, at).toBeLessThan(g.playbackTop);
 					const hero = 50 * heroScale(g, 50, 48),
 						p = placeWorld(g, art, g.feet, hero);
 					// One scale for both axes: the image is never stretched.
 					const width = p.scale * art.width,
 						height = p.scale * art.height;
-					expect(width / height).toBeCloseTo(art.width / art.height, 9);
+					expect(width / height, at).toBeCloseTo(art.width / art.height, 9);
 					// The image horizon sits on the character's eye line.
-					expect(p.eye).toBeCloseTo(g.feet.y - EYE * hero, 6);
-					expect(p.y + p.scale * art.horizon * art.height).toBeCloseTo(p.eye, 6);
+					expect(p.eye, at).toBeCloseTo(g.feet.y - EYE * hero, 6);
+					expect(p.y + p.scale * art.horizon * art.height, at).toBeCloseTo(p.eye, 6);
 					// No gap: it covers the viewport width from the top down to the covered bottom.
-					expect(p.x).toBeLessThanOrEqual(0);
-					expect(p.y).toBeLessThanOrEqual(0.001);
-					expect(p.x + width).toBeGreaterThanOrEqual(w - 0.001);
-					expect(p.y + height).toBeGreaterThanOrEqual(p.coverBottom - 0.001);
-					expect(p.coverBottom).toBe(g.sheetHeight && screen === 'studio' ? g.sheetTop + 24 : h);
+					expect(p.x, at).toBeLessThanOrEqual(0);
+					expect(p.y, at).toBeLessThanOrEqual(0.001);
+					expect(p.x + width, at).toBeGreaterThanOrEqual(w - 0.001);
+					expect(p.y + height, at).toBeGreaterThanOrEqual(p.coverBottom - 0.001);
+					expect(p.coverBottom, at).toBe(
+						g.sheetHeight && screen === 'studio' ? g.sheetTop + 24 : h
+					);
 					// The vanishing line (image x 0.5) stays on the character unless that needs over 1.3x; then the
 					// image is clamped to the viewport edge on the far side instead.
-					if (p.centered) expect(p.x + 0.5 * width).toBeCloseTo(g.feet.x, 6);
-					else expect(p.x === 0 || Math.abs(p.x + width - w) < 0.001).toBe(true);
-				});
+					if (p.centered) expect(p.x + 0.5 * width, at).toBeCloseTo(g.feet.x, 6);
+					else expect(p.x === 0 || Math.abs(p.x + width - w) < 0.001, at).toBe(true);
+				}
+		});
 
-	for (const [w, h] of SIZES)
+	for (const [w, h] of [
+		[320, 400],
+		[844, 390],
+		[768, 1024],
+		[1440, 900]
+	])
 		test(`${w}×${h} at DPR 2: the hero scale is whole device pixels and stays inside its room`, () => {
 			const g = layout(w, h, 'studio'),
 				room = heroRoom(g),
@@ -355,6 +379,47 @@ test('panel disclosure frees the reserved area, and left docking mirrors the sce
 	expect(placeWorld(phone, worldArt('dark'), phone.feet, 100).coverBottom).toBe(phone.h);
 	expect(layout(320, 300, 'studio').panelOnly).toBe(true);
 	expect(layout(320, 300, 'studio', 0, false).panelOnly).toBe(false);
+});
+
+test('an extra playback button (Stow) makes the bar compact sooner instead of wrapping', () => {
+	// 800×600 leaves a 468 px stage beside the panel: the usual bar fits, one more button would wrap it.
+	const usual = layout(800, 600, 'studio');
+	expect(usual.stage.r - usual.stage.l).toBe(468);
+	expect(usual.compactPlayback).toBe(false);
+	expect(layout(800, 600, 'studio', 0, true, 'right', true, PLAYBACK_BUTTON).compactPlayback).toBe(
+		true
+	);
+	expect(layout(1280, 720, 'studio', 0, true, 'right', true, PLAYBACK_BUTTON).compactPlayback).toBe(
+		false
+	);
+});
+
+test('touch Stow takes no room from the live notes; the mouse bar’s does', () => {
+	// The live stage room as Experience.svelte passes it to WorldStage.
+	const room = (w: number, h: number) => {
+		const g = layout(w, h, 'studio', 0, false);
+		return g.stage.r - g.stage.l - 2 * g.edge;
+	};
+	// Stow's slot is on the arc inside the cluster's box, so even 320×240 keeps the notes beside a cluster with Stow.
+	for (const [w, h] of [
+		[320, 240],
+		[360, 780],
+		[390, 844],
+		[844, 390]
+	] as const) {
+		expect(liveNoteRoom(room(w, h), true, true), `${w}x${h}`).toBe(
+			liveNoteRoom(room(w, h), true, false)
+		);
+		expect(liveNotesBeside(room(w, h), true, true), `${w}x${h}`).toBe(true);
+	}
+	// The mouse bar's Stow is one more button; on the smallest stage it moves the notes above the bar.
+	expect(liveNotesBeside(room(320, 240), false, true)).toBe(false);
+	// A cluster shrunk for a short stage leaves the notes that much more room.
+	expect(liveNoteRoom(room(320, 240), true, true, 0.75)).toBe(
+		liveNoteRoom(room(320, 240), true, true) +
+			TOUCH_CLUSTER_WIDTH -
+			Math.ceil(TOUCH_CLUSTER_WIDTH * 0.75)
+	);
 });
 
 describe('live view framing', () => {

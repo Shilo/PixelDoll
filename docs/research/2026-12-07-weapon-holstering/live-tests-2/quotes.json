@@ -1,0 +1,29 @@
+{
+  "at": "2026-12-08T00:55:36.483Z",
+  "balance": {
+    "usd": 11.5351528044102,
+    "generations": 0,
+    "total": 10000
+  },
+  "cost": {
+    "edit 64x64": 5,
+    "edit 96x64": 5,
+    "edit 128x64": 6,
+    "edit 192x64": 6,
+    "edit 256x64": 9,
+    "edit 80x80": 5,
+    "edit 160x80": 6,
+    "edit 200x80": 6,
+    "edit 240x80": 9,
+    "edit 256x80": 9,
+    "edit 128x128": 6,
+    "edit 160x160": 6,
+    "edit 192x160": 6,
+    "edit 208x160": 6,
+    "edit 256x160": 9,
+    "edit 256x256": 9,
+    "inpaint 96x64": 5,
+    "inpaint 192x64": 6,
+    "inpaint 80x80": 5
+  }
+}

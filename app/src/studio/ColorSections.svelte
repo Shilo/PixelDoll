@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { message } from '../lib/message.ts';
 	// The character and worn items each show their materials as palette tiles; a tile opens that material's colors in
 	// place. Wardrobe Recolor can bring one unworn item into the list.
@@ -557,8 +557,8 @@
 	>
 		<PopoverArrow />
 		<div class="menu-surface bu-popover-surface bu-floating">
-			{#if pickerEntry && pickerOpen}
-				{@const { s, mat, name } = pickerEntry}
+			<!-- Keyed, so a material that vanishes takes its body down with it instead of reading a missing entry. -->
+			{#each pickerEntry && pickerOpen ? [pickerEntry] : [] as { s, mat, name } (mat.id)}
 				<p
 					class="color-picker-title"
 					id="color-picker-title"
@@ -574,7 +574,7 @@
 				{:else}
 					<div class="colors"><MaterialSwatches {mat} {name} /></div>
 				{/if}
-			{/if}
+			{/each}
 		</div>
 	</div>
 </div>

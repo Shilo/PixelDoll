@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
-import { readFile } from 'node:fs/promises';
-import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { demoFixture } from './demo-fixture.ts';
 import { exportFiles, type ExportOptions } from '../../src/lib/export/export.ts';
 import { moveProject } from '../../src/lib/export/build.ts';
 import { projectExportIdentity } from '../../src/lib/export/identity.ts';
@@ -22,11 +21,6 @@ import {
 import { moveLabel } from '../../src/studio/model.ts';
 import type { Manifest, Project } from '../../src/lib/store/manifest.ts';
 
-const fixture = () =>
-	loadFixture(
-		async (path) =>
-			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
-	);
 const engines: ExportOptions = {
 	engines: ['generic', 'phaser', 'godot', 'unity', 'gdevelop'],
 	baked: true,
@@ -34,13 +28,13 @@ const engines: ExportOptions = {
 };
 
 test('a move export ID renames every exported reference exactly like an internal rename would', async () => {
-	const loaded = await fixture();
+	const loaded = await demoFixture();
 	// Both sides go through JSON, which drops undefined fields and so changes key order in written files.
 	const renamed: Project = { ...loaded, manifest: JSON.parse(JSON.stringify(loaded.manifest)) };
 	editMoveIdentity(renamed.manifest, 'walk', 'Stride', 'stride');
 	editMoveIdentity(renamed.manifest, 'cross-punch', undefined, 'jab');
 	// Independent oracle: the same character with its internal move IDs replaced in the stored text.
-	const rekeyed = await fixture();
+	const rekeyed = await demoFixture();
 	let text = JSON.stringify(rekeyed.manifest);
 	for (const [from, to] of [
 		['walk', 'stride'],
@@ -82,7 +76,7 @@ test('a move export ID renames every exported reference exactly like an internal
 });
 
 test('move and outfit identity edits keep export IDs valid, unique and reserved', async () => {
-	const { manifest } = await fixture();
+	const { manifest } = await demoFixture();
 	manifest.rig.animations.unshift({
 		id: DEFAULT_MOVE,
 		cells: 1,
@@ -95,6 +89,8 @@ test('move and outfit identity edits keep export IDs valid, unique and reserved'
 	expect(() => editMoveIdentity(manifest, 'walk', undefined, DEFAULT_MOVE)).toThrow(/Invalid/);
 	expect(() => editMoveIdentity(manifest, 'walk', undefined, 'standing')).toThrow(/Invalid/);
 	expect(() => editMoveIdentity(manifest, DEFAULT_MOVE, undefined, 'stand')).toThrow(/standing/);
+	expect(() => editMoveIdentity(manifest, DEFAULT_MOVE, undefined, 'standing')).not.toThrow();
+	expect(manifest.rig.animations[0].exportId).toBeUndefined();
 	for (const invalid of ['Walk', 'con', '_walk', 'a'.repeat(41)])
 		expect(() => editMoveIdentity(manifest, 'walk', undefined, invalid)).toThrow(/Invalid/);
 	expect(() => editMoveIdentity(manifest, 'walk', ' ', undefined)).toThrow(/1–60/);
@@ -140,7 +136,7 @@ test('move and outfit identity edits keep export IDs valid, unique and reserved'
 });
 
 test('Standing and a literal standing clip keep separate sheets and use public playback IDs', async () => {
-	const source = await fixture();
+	const source = await demoFixture();
 	const { manifest } = source;
 	const [walk] = manifest.rig.animations;
 	const literal: RigAnimation = {
@@ -234,7 +230,7 @@ test('Standing and a literal standing clip keep separate sheets and use public p
 });
 
 test('renamed outfits reach exports under their new IDs', async () => {
-	const project = await fixture();
+	const project = await demoFixture();
 	editOutfitIdentity(project.manifest.presets, 'adventurer', 'Knight', 'knight_set');
 	const result = await exportFiles(project, engines);
 	expect(result.errors).toEqual([]);
@@ -250,7 +246,7 @@ test('renamed outfits reach exports under their new IDs', async () => {
 });
 
 test('publishing a move keeps saved names and gives a new move a free export ID', async () => {
-	const { manifest } = await fixture();
+	const { manifest } = await demoFixture();
 	const current = structuredClone(manifest.rig);
 	editMoveIdentity({ ...manifest, rig: current }, 'cross-punch', 'Jab', 'kick');
 	const next = structuredClone(manifest.rig);
@@ -268,7 +264,7 @@ test('publishing a move keeps saved names and gives a new move a free export ID'
 });
 
 test('names and export IDs never change artwork versions, playback settings follow export IDs', async () => {
-	const { manifest } = await fixture();
+	const { manifest } = await demoFixture();
 	const before = rigArtworkVersion(manifest.rig, null);
 	editMoveIdentity(manifest, 'cross-punch', 'Jab', 'jab');
 	expect(rigArtworkVersion(manifest.rig, null)).toBe(before);

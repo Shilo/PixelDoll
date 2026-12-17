@@ -3,14 +3,14 @@ import type { Img } from '../image/png.ts';
 import { LocalizedError } from '../message.ts';
 import { DEFAULT_MOVE, matchesStanding } from '../rig/rig.ts';
 import type { Project } from '../store/manifest.ts';
-import type { FrameEditorIntent } from './editor.ts';
+import type { ImageEditorFrameIntent } from './editor.ts';
 
 function availableImage(image: Img | undefined, { w, h }: Pick<Img, 'w' | 'h'>): image is Img {
 	return !!image && image.w === w && image.h === h && image.data.length === w * h * 4;
 }
 
 /** One stored native source cel. Standing aliases and virtual mirror tiles belong to other flows. */
-export function bodyEditorFrame({ manifest, images }: Project, intent: FrameEditorIntent) {
+export function bodyEditorFrame({ manifest, images }: Project, intent: ImageEditorFrameIntent) {
 	const { rig } = manifest;
 	const { itemId, cell } = intent;
 	if (

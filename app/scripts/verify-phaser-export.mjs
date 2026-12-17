@@ -172,9 +172,9 @@ try {
 							assert(runtime.includes("'animationupdate', "));
 							runtime = runtime.replace("'animationupdate', ", '');
 						} else if (control === 'no-covers') {
-							assert(runtime.includes('for (const item of shownItems(m, on))'));
+							assert(runtime.includes('for (const item of shownItems(m, on, stowed))'));
 							runtime = runtime.replace(
-								'for (const item of shownItems(m, on))',
+								'for (const item of shownItems(m, on, stowed))',
 								'for (const item of on)'
 							);
 						} else if (control === 'no-hides') {

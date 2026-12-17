@@ -1,10 +1,11 @@
-import { t } from 'svelte-whisper';
+import { t } from 'whisper-i18n/svelte';
 import { errorMessage, message, type Message } from '../lib/message.ts';
 import type { JobRec } from '../lib/pixellab/queue.ts';
 import * as db from '../lib/store/db.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import { isGenerationCancellation } from './generationStatus.ts';
+import { notSentByChoice } from './problemSummary.ts';
 import { moveLabel } from './model.ts';
 import { doc, openProject, store, toast, ui } from './state.svelte.ts';
 import {
@@ -63,7 +64,7 @@ function track(projectId: string, token: string, id: string, finished: Promise<u
 		(cause) => {
 			stateRuns[token] = { error: errorMessage(cause) };
 			if (!isGenerationCancellation(cause)) playAudioCue('failure');
-			if (!reviewing(token))
+			if (!reviewing(token) && !notSentByChoice(cause))
 				toast(message('stateGeneration.failedOpen', { name }), {
 					tone: 'danger',
 					report: false,
@@ -75,14 +76,19 @@ function track(projectId: string, token: string, id: string, finished: Promise<u
 }
 
 /** Like a Move, a State generates in the background: it is listed under States and announced when it can be reviewed.
- *  Rejects before a drawing attempt starts, so the form can show why. */
+ *  Rejects before a drawing attempt starts, so the form can show why. `finished` settles when its views are back (an AI
+ *  app's paid start waits on it); it is wrapped so this call does not wait for them. */
 export async function generateState(prepared: PreparedState, riding: boolean) {
 	const { token, finished } = await startState(prepared, riding);
 	track(prepared.projectId, token, prepared.id, finished);
 	await refreshStateAttempts(prepared.projectId);
+	return { token, finished };
 }
 
-/** Sends the views an interrupted State never sent, in the background like the first run. */
-export function continueStateRun(approved: StateContinuationQuote, id: string) {
-	track(approved.projectId, approved.token, id, continueState(approved));
+/** Sends the views an interrupted State never sent, in the background like the first run. `scope`: the AI app's paid
+ *  activity that bought them; its start waits on the returned promise. */
+export function continueStateRun(approved: StateContinuationQuote, id: string, scope?: string) {
+	const finished = continueState(approved, scope);
+	track(approved.projectId, approved.token, id, finished);
+	return finished;
 }

@@ -3,11 +3,11 @@
 	// tap away under Details, beside Report. An unexpected failure keeps its detailed text in view, and a message written for
 	// the user with no kind of its own (stated) is the notice itself.
 	import { CircleAlert } from './icons.ts';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import { errorMessage, type Message } from '../lib/message.ts';
 	import ReportButton from './ReportButton.svelte';
-	import { problemKind, type ProblemKind } from './problemSummary.ts';
+	import { notSentByChoice, problemKind, type ProblemKind } from './problemSummary.ts';
 	import type { Problem } from './report.svelte.ts';
 
 	let {
@@ -79,7 +79,8 @@
 					<summary>{t('problem.details')}</summary>
 					<p>{shown}</p>
 				</details>{/if}
-			<ReportButton {...reported} {name} />
+			<!-- The person's own Cancel at the storage warning is not a problem to report. -->
+			{#if !notSentByChoice(error)}<ReportButton {...reported} {name} />{/if}
 		</div>
 	</div>
 </div>

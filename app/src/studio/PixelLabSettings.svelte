@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { tick } from 'svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import { balanceFacts } from './report.svelte.ts';
 	import { message } from '../lib/message.ts';
@@ -87,7 +88,11 @@
 				aria-label={refreshLabel}
 				title={refreshLabel}
 				aria-disabled={refreshing}
-				onclick={refresh}><RefreshCw size={18} aria-hidden="true" /></button
+				onclick={refresh}
+				>{#if refreshing}<Ring size={18} />{:else}<RefreshCw
+						size={18}
+						aria-hidden="true"
+					/>{/if}</button
 			>
 		{/snippet}
 	</PixelLabUsage>
@@ -195,21 +200,13 @@
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
 		gap: 8px;
 	}
-	/* Keeps the heading row at its text height; the icon only spins while refreshing, so nothing moves. */
+	/* Keeps the heading row at its text height; the ring replaces the icon at its size, so nothing moves. */
 	.usage-refresh {
 		flex: none;
 		position: relative;
 		inset-block-start: 3px;
 		margin-block: calc((0.9375rem * 1.4 - var(--ctl-h)) / 2);
 		margin-inline-end: -8px;
-	}
-	.usage-refresh[aria-disabled='true'] :global(svg) {
-		animation: spin 1s linear infinite;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.usage-refresh[aria-disabled='true'] :global(svg) {
-			animation: none;
-		}
 	}
 	/* Fills the rest of the page; the list scrolls inside it. */
 	.settings-activity {

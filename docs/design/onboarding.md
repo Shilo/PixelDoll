@@ -8,40 +8,48 @@ Welcome page and the unmerged hint-card attempt on `t3/quickstart-onboarding` (c
 1. **Characters, first visit.** The app opens on Characters with the bundled Adventurer selected; the first tip points
    at its Customize button. Characters stays the first screen: it shows both paths (the demo and Add character) and is
    where saved characters live.
-2. **No pre-release warning on a first visit.** The startup "Saved characters may stop working" toast waits for a later
-   visit (its own `pixeldoll.visited` flag, independent of tips). Any saved character or an unreadable library shows it
-   at once.
-3. **Create invites, the form prices.** The Add character menu's Create row carries no paid warning, which discouraged
+2. **Create invites, the form prices.** The Add character menu's Create row carries no paid warning, which discouraged
    trying it (maintainer decision, 2026-11-27); the New character form shows the estimate on its Create button.
-4. **Ten tips, one at a time,** each an arrow callout on the control it is about, with the Bronze UI accent rim. Each
+3. **Ten tips, one at a time,** each an arrow callout on the control it is about, with the Bronze UI accent rim. Each
    is stored once by id, whatever control it points at on a given screen size. When several apply, the lower number
    shows; the tip on screen stays while it still applies.
 
-   | #   | Tip                     | Points at                                                                           | Shows when                                                                                                          | Done when                                                         |
-   | --- | ----------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-   | 1   | Dress up the demo       | Customize on Characters                                                             | Demo selected; only the demo saved and nothing being created (or tips asked for again)                              | Any character's Customize opens, by any control                   |
-   | 2   | Make your own           | Add character on Characters                                                         | Same library rule, on a later arrival on Characters after #1 is done (not in the same breath as closing #1)         | The Add character menu opens, or a character of your own is saved |
-   | 3   | Back up your characters | More options on Characters                                                          | An own character exists, including an editable demo copy or older library, and a Cloud Sync provider is configured. | The tip is dismissed, setup opens, or Cloud Sync connects.        |
-   | 4   | What is PixelLab?       | Start free trial in Connect's first-open guide (Get Secret API Key on later opens)  | Connect's key form                                                                                                  | A PixelLab link followed, a key typed or pasted, or a connection  |
-   | 5   | Try on gear             | A whole Wardrobe tile: unworn first (ready for the move on screen first), then worn | Any character's Customize, in Preview, Wardrobe open                                                                | The outfit changes from what was worn on arrival                  |
-   | 6   | Take it into your game  | Export, or More options when the bar has moved Export into it                       | Same place, after #5                                                                                                | Export opens                                                      |
-   | 7   | Add gear                | A slot's + (the New tile disappears once the slot has gear; + stays), kept visible  | Your own character's Wardrobe (never the bundled demo)                                                              | New item opens                                                    |
-   | 8   | Fit gear to this move   | The ⋮ of a move whose menu offers Generate items, kept visible while the tip shows  | Your own character's Moves                                                                                          | Generate items opens                                              |
-   | 9   | Add a move              | New move                                                                            | Your own character's Moves                                                                                          | New move is pressed                                               |
-   | 10  | Add a state             | New State                                                                           | Your own character's States                                                                                         | New State is pressed                                              |
+   | #   | Tip                    | Points at                                                                           | Shows when                                                                                                  | Done when                                                         |
+   | --- | ---------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+   | 1   | Dress up the demo      | Customize on Characters                                                             | Demo selected; only the demo saved and nothing being created (or tips asked for again)                      | Any character's Customize opens, by any control                   |
+   | 2   | Make your own          | Add character on Characters                                                         | Same library rule, on a later arrival on Characters after #1 is done (not in the same breath as closing #1) | The Add character menu opens, or a character of your own is saved |
+   | 3   | What is PixelLab?      | Start free trial in Connect's first-open guide (Get Secret API Key on later opens)  | Connect's key form                                                                                          | A PixelLab link followed, a key typed or pasted, or a connection  |
+   | 4   | Try on gear            | A whole Wardrobe tile: unworn first (ready for the move on screen first), then worn | Any character's Customize, in Preview, Wardrobe open                                                        | The outfit changes from what was worn on arrival                  |
+   | 5   | Take it into your game | Export, or More options when the bar has moved Export into it                       | Same place, after #4                                                                                        | Export opens                                                      |
+   | 6   | Add gear               | A slot's + (the New tile disappears once the slot has gear; + stays), kept visible  | Your own character's Wardrobe (never the bundled demo)                                                      | New item opens                                                    |
+   | 7   | Try a few looks        | New looks, or the + in the Try on header                                            | Try on is open in your own character's Wardrobe                                                            | New looks opens                                                   |
+   | 8   | Fit gear to this move  | The ⋮ of a move whose menu offers Generate items, kept visible while the tip shows  | Your own character's Moves                                                                                  | Generate items opens                                              |
+   | 9   | Add a move             | New move                                                                            | Your own character's Moves                                                                                  | New move is pressed                                               |
+   | 10  | Add a state            | New State                                                                           | Your own character's States                                                                                 | New State is pressed                                              |
 
    Tapping or clicking anywhere on a tip also closes it. A tip's action ends it even when it never showed. Someone who
-   creates a character first never sees #2. On that character's empty Wardrobe, #7 comes first and #5 follows once an
-   item exists. An editable copy of the demo counts as your own character. The Cloud Sync tip has a setup button before its close button in the Tab order. It also appears for existing libraries, and it stops after a successful connection. #7 to #10 show at most one per arrival on a tab: on Moves,
-   #8 comes first when a move's gear lacks frames for it, and #9 waits until the person leaves the tab and comes back.
+   creates a character first never sees #2. On that character's empty Wardrobe, Add gear comes first and Try on gear follows once an
+   item exists. An editable copy of the demo counts as your own character. Gear and move tips show at most one per
+   arrival on a tab. On Moves, Fit gear to this move takes priority when a move needs gear frames.
 
    Copy marks control names and key words in bold (`**…**` in the strings), and `{more}` / `{menu}` draw the More
    options (⋯) and row menu (⋮) icons inline, so people can tell which words name something on screen.
 
-5. **Show tips again** clears every done tip and lets them show again from where the person is (nothing navigates).
+4. **Show tips again** clears every done tip and lets them show again from where the person is (nothing navigates).
    Tips that otherwise greet only a newcomer show for the rest of that visit. It is in **More options > Help** and
    **Settings > Appearance** (searchable). Workspace copies (someone's backup opened for a look) never show tips and
    hide both rows.
+
+## Cloud Sync reminder
+
+The existing Studio toast region offers Cloud Sync when there is at least one saved, user-owned character and an
+available provider. It covers both Characters and Customize Preview, including a reload that restores the open
+character. Ordinary toasts and open dialogs take priority. The reminder has no timeout. Its primary **Cloud Sync** action opens Settings and hides the reminder for the current tab until the next launch. **Download backup** saves a ZIP and leaves the reminder open. The close button snoozes the reminder for 24 hours and until the next launch. **Don’t remind** can be reversed in **Settings → Cloud Sync**. The bundled demo alone never triggers a reminder. When the available stage space is short, the reminder scrolls so its actions stay reachable.
+
+The **AI apps** tip points at **More options** on Characters after a real character is saved. **Open AI apps**
+takes the user straight to setup. The tip appears on Desktop while access is off or in a browser with a
+compatible assistant feature while access for the tab is off. It waits until a later Characters visit after
+the Cloud Sync reminder. Opening AI apps or dismissing the tip marks it done.
 
 ## How it is built
 

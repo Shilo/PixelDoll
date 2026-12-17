@@ -48,6 +48,8 @@ export const liveRolesSaved = () =>
 export const currentLiveClips = (projectId: string, animations: readonly RigAnimation[]) =>
 	liveClips(animations, experience.liveRoles[projectId]);
 
+export const currentLiveRoleChoices = (projectId: string) => experience.liveRoles[projectId];
+
 /** Each Play mode action's clips in fallback order, with the facings Play mode can play each in (the same candidates
  *  and body artwork checks as Play mode): what the export writes as `export.roles`. Editable clip ids. */
 export function exportPlayRoles(projectId: string, project: Project) {

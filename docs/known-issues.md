@@ -22,6 +22,17 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
   pointing to each other. Reloading the older tabs restores named guidance. If another tab takes a number during a
   reload, the reloading tab uses the lowest available number.
 
+## Desktop app and MCP
+
+- **Desktop qualification runs on GitHub-hosted runners.** Each release installs the Windows, macOS and Linux packages on clean runners (Windows Server, macOS 15 on Apple silicon and Intel, Ubuntu 22.04 and 24.04), drives MCP against the live site, online and offline, and updates and uninstalls them. Real AI app clients on macOS and Linux desktops, macOS 14, and phone access through a desktop host still need verification on real machines. [Desktop research and verification](research/2026-11-29-desktop-mcp/README.md)
+- **Some client profiles need manual setup.** Alternate Claude Desktop installations, custom T3 Code provider homes, or multiple candidate configurations can make detection ambiguous. Use the active client's configuration and reload it before trying a tool. If an installation path changes, update the client's command to the new location. [Client setup](agent-integration.md)
+- **First offline use needs a completed online visit.** Studio and the AI app tools are cached separately. If Studio opens offline before the AI app tools finish caching, reconnect and reload to use them. [Desktop architecture](architecture/desktop-mcp.md)
+- **Previews have a size limit.** A client can receive metadata with the preview omitted when it exceeds the response limit. Ask for fewer frames or directions, or a smaller scale. Use Studio Export for full-size artwork. [Desktop tool workflow](agent-integration.md#use-the-tools)
+- **The Linux update prompt trusts the user's session.** PixelDoll verifies a Debian update against its release key, then asks for an administrator through its own polkit action. The root helper installs only a newer version of the PixelDoll package, and only the exact bytes PixelDoll verified, but it does not check the release signature itself. A program already running as the same user could ask through the same prompt with a package it built under PixelDoll's name. Any such program can already show a generic administrator prompt, so check what you install when PixelDoll did not just offer an update. [Desktop architecture](architecture/desktop-mcp.md)
+- **A Linux update that apt stops partway can leave PixelDoll half-installed.** If apt fails after unpacking the new version, for example in a package script, PixelDoll keeps running and offers the download. The next launch already runs the new version, which then counts itself current. Installing the downloaded package again, or running `sudo dpkg --configure -a`, finishes the update.
+- **A Mac update interrupted at the wrong moment can leave PixelDoll in a backup folder.** PixelDoll updates only an app on APFS, where the updater swaps the old and new app in one step. If that swap fails anyway, the updater falls back to two moves and puts the old app back if the second fails. A crash or power loss between the two moves leaves the old app in a temporary folder and none in Applications; reinstalling from the disk image fixes it.
+- **macOS first launch is not qualified.** The Mac app is ad hoc signed and not notarized. Tests install it from the disk image on GitHub-hosted runners without the quarantine flag. Opening a browser download through Gatekeeper's Open Anyway, and updating such a copy, still need a manual check on a real Mac.
+
 ## Cloud Sync
 
 - **GitHub team libraries use one active destination per browser profile.** A private initialized repository is required.
@@ -29,7 +40,11 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 - **GitHub repository visibility applies immediately.** PixelDoll checks it before publishing, and GitHub checks the
   expected branch head atomically. A GitHub administrator can change repository visibility independently.
 - **Remote deletions wait for open character views.** Switch away from the character in all local tabs to let the
-  next sync apply a remote deletion. Browsers without Web Locks keep these deletions deferred.
+  next sync apply a remote deletion.
+- **Cloud Sync requires Web Locks.** Browsers without them keep changes on this device. You can still edit locally,
+  import a downloaded copy, and disconnect the device. Use a browser with Web Locks for automatic sync.
+- **Publishing checks for missing cloud history and item files.** PixelDoll repairs missing files it still has locally
+  before publishing. Idle sync does not audit every cloud file, and older history needs a surviving copy to recover.
 - **GitHub sync may take several minutes for large first uploads.** The browser stages the batch and sends each distinct
   changed blob through GitHub's rate-limited API. Git history keeps old snapshots. To start a smaller history, use a
   fresh private repository and keep the original available as long as collaborators need it.
@@ -37,9 +52,12 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 Cloud Sync is visible to everyone and offers recovery from a downloaded copy. Connection options appear as the owner
 registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner-checklist.md).
 
-- **iPhone Home Screen sign-in is unproven.** The sign-in is a full-page redirect. Reports up to 2026 say it can land in
-  Safari instead of the installed app. If it does, connect from Safari, or from the app after the owner's phone test
-  settles a fallback.
+- **Safari and installed web apps have separate libraries and sign-ins.** Start and finish Cloud Sync in the same
+  browser or installed app. If a provider returns you to Safari instead of the Home Screen app, retry inside the
+  Home Screen app or use Cloud Sync in Safari. [Apple web app behavior](https://developer.apple.com/videos/play/wwdc2023/10120/?time=884)
+- **Safari can clear local website data after seven days of browser use without a visit that interacts with the site.**
+  Reconnect to recover work that reached your cloud library. Home Screen web apps are exempt from this time limit.
+  [WebKit tracking prevention](https://webkit.org/tracking-prevention/#intelligent-tracking-prevention-itp)
 - **Merges preserve complete versions.** Independent items and outfits can merge. Two changes to the same item keep one
   live and the other in a conflict note. When a merge would separate a move from its body frames or an equipped look from
   its artwork, Cloud Sync keeps both character versions for review.
@@ -50,14 +68,16 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Old revisions and artwork are never pruned in v1.** Each change adds about 15 KB per changed item. Retention is built
   only if real libraries need it.
 - **Import a downloaded copy adds only characters this device lacks,** and reads ZIPs up to 64 MB and 5,000 files each.
-- **Version history requires an online connection and a character in the local library.** Recover locally deleted characters
-  from Recently deleted, or import a downloaded copy that still contains the character.
+- **Cloud recovery needs a connected, writable library.** Use Recover from cloud in Trash to find synced versions of
+  deleted characters, items, and States. Downloaded cloud folders import live characters only. Cloud history includes
+  saved artwork, while drafts and unsynced edits need the original device. If a saved part does not fit the live
+  character, recover the saved character as a separate copy.
 - **Personal cloud copy deletion uses PixelDoll's reserved paths.** Keep unrelated files outside the marker path and the
   generated sync filenames under `devices/`, `revs/`, `objects/` and `packs/` in that folder.
 - **A missing Google Drive folder** pauses a device that has published to that destination. Confirm Rebuild to republish
   the copies and history still available on the device. Writers can also rebuild a missing GitHub team library after confirming its repository.
 - **Two first-time Drive connections can create separate folders** if Drive has yet to show each device the other's folder.
-  Let one device finish setup first. If Cloud Sync flags separate folders, download both before reconnecting.
+  Once Drive listings catch up, PixelDoll reads both folders. Keep both folders because either can hold artwork or history.
 - **If the Google sign-in helper is down or over its free daily limit,** Google Drive sync pauses with Reconnect-style
   status after real failures; local work and Dropbox are unaffected.
 - **Losing the Google OAuth client** (suspension or recreation) leaves the files in Drive but invisible to a new client
@@ -90,6 +110,13 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Canceling a managed State does not guarantee a refund.** In a trial-account check, PixelLab reported cancellation
   and $0 job usage, but the child later completed and the balance fell by 10 generations. Do not retry uncertain jobs
   or use that cancellation receipt as proof of no charge.
+- **A failed AI operation may still be charging.** A Move that stops (for example on a frame overflow) leaves requests
+  already sent running at PixelLab, and their usage arrives later. Until it does, the operation's receipt says
+  `chargePending`, `get_activity` counts those requests in `session.pendingCalls`, and the AI budget keeps the whole
+  reservation. A sent request PixelLab reports no usage for counts as unknown, never $0, so the budget also keeps the
+  maximum. In the 2026-12-06 Ranger run the balance fell $0.35 more than the recorded charges. Four
+  `/characters/animations` jobs from two failed attacks were still running when their receipts settled. Recorded
+  motion jobs also reported only about $0.01 each. Comparing with PixelLab's usage history would show which cause applies.
 - **API drift.** Template list, prices and Pro/Pro Flash behavior change; the OpenAPI snapshot in `research/pixellab/`
   is from 2026-10-20. The [November 2 contract capture](research/pixellab/2026-11-02-managed-custom-v3-contract.json)
   supersedes its managed custom `/characters/animations` description; see the folder's [contract note](research/pixellab/README.md).
@@ -298,9 +325,41 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Garment regions use a 1/255 blue nudge** to keep shirt/shorts colors disjoint (D10). Invisible, but it alters
   PixelLab pixels; upgrade path = per-layer region mask in the manifest.
 - **The authored east axe is an experimental import.** Its full clip can now be opened and inspected in Studio, but only one body/view is supported and rear-foot contact is unknown in two merged poses. The source PNGs and Studio's garment-tagged images have distinct pixel identities. See the [Studio integration evidence](research/2026-11-02-studio-axe-integration.md); it is not a universal preset.
+- **Stowed looks (Stow) are an MVP.** See [the implementation log](research/2026-12-07-weapon-holstering/implementation-log.md).
+  - A mirrored west facing mirrors east, so the hilt shows over the other shoulder there.
+  - Thin items can break up or vanish in side views (a broken blade, a missing bow); Redraw or Edit image.
+  - On 8-direction characters the north diagonals are weaker than the other facings.
+  - A look moves with the back but does not tilt with the torso.
+  - On a rig with no joints in a facing (the demo's copy), moves place the look by the body outline: approximate, and
+    flagged in item details and export notes. States without joints hide it.
+  - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor.
+  - Copying an item to another character drops its stowed look.
+  - By design, attacking never draws a stowed weapon (Studio Play and every runtime): the attack swings empty handed
+    with the weapon on the back. A game that draws weapons to attack calls setStowed(false) first.
+- **Pixel edits stay on the frames they were made on.** The image editor and Fix frames change only the moves and
+  facings edited. Fitting an item to a new move poses its saved Standing design, not its Standing frames, so a
+  hand edit (a cleaned Slash arc, a repainted sleeve, Standing itself) is not fitted onto new moves; the editor says so
+  on an item's Standing frame. Frames an item follows the body with instead (joint follow, the stowed look) are posed
+  from its current Standing, so a Standing edit shows there. To give new moves a
+  new look, use **Make copy with new look…**: a copy made from Standing whose views pass the fitting checks can be fitted
+  to new moves.
 
 ## Library backups
 
+- **Browsers that refuse persistent storage can erase the library.** PixelDoll asks every browser to keep its storage on
+  each launch; Chrome, Edge and Brave decide silently from engagement, bookmarks and installation, and Firefox asks the
+  user. The browser pane in Claude's desktop app refuses and keeps site data in memory only, so the library is gone once
+  Claude restarts (Claude 19.28495.1 on Windows, 2026-12-15; one user lost about 75 generations this way; untested on
+  macOS). Codex desktop's in-app browser does keep it on disk. In Claude's pane, until a healthy Cloud Sync connection
+  keeps a copy, the Cloud Sync reminder becomes a warning on every visit (even with no characters left, and even after
+  Don't remind), and the first new PixelLab request of each visit waits for the person to continue, back up or set up
+  Cloud Sync. A closed warning comes back once PixelLab work finishes, even with Cloud Sync connected, while results
+  still wait to be kept (item drafts, move, state and appearance reviews, unfinished creations: no backup or Cloud Sync
+  carries them) or while Try on looks (never in Cloud Sync) or the library are newer than the last backup. A Keep made in
+  another tab updates the warning only after the next finished work or reload, and work that saves nothing, such as
+  prompt Enhance, also brings it back. Cloud Sync's sign-in there is also erased on restart, so the person signs in
+  again to get the copy back.
+  Settings > Library shows when this device last made a backup; a browser download counts as soon as it starts.
 - **One backup ZIP holds up to 500 valid characters and 5,000 ZIP entries.** The `backup.json` index takes one entry.
   With no retained archives or debug files, at most 4,999 distinct artwork blobs fit. Shared artwork counts once per
   pixel hash, and each attachment takes another entry. The finished ZIP, including headers, must be at most 64 MiB
@@ -339,6 +398,12 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **Project folder: an older tab stops instead of downgrading.** Once a newer PixelDoll tab has updated a folder's shared
   runtime, older tabs pause that folder with a Reload message. Separate browser profiles do not share PixelDoll's records,
   so another profile sees the runtime as files it did not write and asks before replacing them.
+- **GitHub export: files from exports before its record stay.** A folder exported before PixelDoll recorded its files
+  (`.pixeldoll-export.json`) is adopted at the paths the next export writes. Files only an older export wrote, such as a
+  deleted move's sheets or the old `sprites/` layout, are listed as left as is and stay until you delete them, because
+  nothing proves PixelDoll wrote them. The same goes for any file the record does not list.
+- **GitHub export: a file and a folder swapping places stops the export.** If a new export writes a folder where its last
+  one wrote a file (or the reverse), the review lists the path as in the way. Delete it on GitHub, then export again.
 - **Aseprite repeat metadata.** Play animation once exports tag repeat `1`; looping exports repeat `0`, which loops in the editor. Aseprite interprets `0` as unspecified for its own later export, so users must choose repetition there when exporting again. See [Aseprite tag repeats](https://www.aseprite.org/api/tag#tagrepeats).
 
 ## Imports
@@ -463,8 +528,6 @@ can lose unexported work.
   free stage height instead of 60% (Characters) and slightly less than 75% on Customize.
 - Windows shorter than about 250 px (for example 320×240) hide the equipment panel until the window grows, so only the
   stage and playback remain.
-- In short phone landscape (568×320) the Preview notice spans the width under the header and covers the Characters
-  search box until it is dismissed.
 - Side-panel landscape sizes (844×390, 667×375, 568×320) shift the world image off-center when centering it on the
   character would need more than 1.3× upscaling; the horizon still stays at eye level.
 

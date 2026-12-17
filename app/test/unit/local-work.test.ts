@@ -1,6 +1,10 @@
 import { expect, test } from 'vitest';
-import { selectLocalWork } from '../../src/lib/store/local-work.ts';
-import { REQUEST_TEXT } from '../../src/lib/store/db.ts';
+import {
+	newestUnsyncedLook,
+	selectLocalWork,
+	unkeptResults
+} from '../../src/lib/store/local-work.ts';
+import { REQUEST_TEXT, ZIP_IMPORT_RECEIPT_PREFIX } from '../../src/lib/store/db.ts';
 import { EXPORT_SETTINGS_KEY } from '../../src/lib/store/export-settings.ts';
 import { RETAINED_ARCHIVE_PREFIX } from '../../src/lib/store/incompatible.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
@@ -21,6 +25,7 @@ const library = (jobs: [string, unknown][] = [], extra: [string, unknown][] = []
 			['studio-create:1', { id: 'studio-create:1', spec: { directions: [] }, status: 'error' }],
 			['studio-move', { id: 'studio-move', status: 'error' }],
 			['studio-setup', { id: 'studio-setup', status: 'error' }],
+			[ZIP_IMPORT_RECEIPT_PREFIX + 'request', { characterId: 'rig-a' }],
 			[EXPORT_SETTINGS_KEY, { format: 'godot' }],
 			[`${RETAINED_ARCHIVE_PREFIX}abc`, { id: `${RETAINED_ARCHIVE_PREFIX}abc` }],
 			['rig-old', { id: 'rig-old', manifest: { format: 1 } }],
@@ -45,6 +50,7 @@ test('deletes only known work kinds and keeps settings, archives, older records 
 		[
 			'dress-fixture:s2',
 			'm3-drafts',
+			ZIP_IMPORT_RECEIPT_PREFIX + 'request',
 			'rig-a',
 			'studio-create:1',
 			'studio-drafts',
@@ -123,3 +129,44 @@ test.each(['stateGenerations', 'appearanceEdits'])(
 		);
 	}
 );
+
+test('results waiting to be kept are found in every place the Studio keeps them, and saved characters, running work or failures that produced nothing are not', () => {
+	const saved = [
+		character('rig-a'),
+		{ id: 'studio-drafts', gens: [{ phase: 'failed' }] },
+		{ id: 'studio-drafts', gens: [{ phase: 'running' }] },
+		{ id: 'studio-setup', status: 'running', requestText: REQUEST_TEXT },
+		{ id: 'studio-move', status: 'failed', requestText: REQUEST_TEXT }
+	];
+	expect(unkeptResults(saved)).toBe(false);
+	for (const waiting of [
+		{ id: 'studio-drafts', gens: [{ phase: 'review' }] },
+		{ id: 'studio-move', status: 'failed', paid: {}, requestText: REQUEST_TEXT },
+		{
+			id: 'studio-create:7',
+			spec: { directions: [] },
+			status: 'review',
+			requestText: REQUEST_TEXT
+		},
+		{ ...character('rig-b'), moveReviews: { walk: {} } },
+		{ ...character('rig-c'), stateGenerations: { token: {} } },
+		{ ...character('rig-d'), appearanceEdits: { body: {} } }
+	])
+		expect(unkeptResults([...saved, waiting]), JSON.stringify(waiting)).toBe(true);
+	expect(newestUnsyncedLook(saved)).toBe(0);
+	const look = (finishedAt: number) => ({
+		draft: { calls: [{}, { savedResult: { finishedAt } }] }
+	});
+	expect(
+		newestUnsyncedLook([
+			...saved,
+			{
+				...character('rig-e'),
+				itemVariations: {
+					a: { savedSource: { finishedAt: 5 }, finishes: { x: look(9) } },
+					b: { finishes: { y: look(7) } }
+				}
+			}
+		])
+	).toBe(9);
+});

@@ -72,6 +72,52 @@ test('continuation requires both an unqueued batch and the absence of a durable 
 	expect(stateContinuationBatches(managed, [])).toBeNull();
 });
 
+test('an AI app’s batches share its paid scope and are known by their request hashes', () => {
+	const paid = { ...local, scope: 'paid:1', batchHashes: ['hash-0', 'hash-1'] };
+	const first = job(0, { activityScope: 'paid:1' });
+	const second = job(1, { activityScope: 'paid:1' });
+	// Without the hashes, two records in one scope could not be told apart.
+	expect(stateReviewBatches(paid, [second, first])).toEqual({
+		records: [
+			{ index: 0, record: first },
+			{ index: 1, record: second }
+		],
+		unmade: []
+	});
+	expect(stateReviewBatches({ ...paid, batchHashes: undefined }, [second, first])).toBeNull();
+	const stopped = { ...paid, continuation: { unqueued: [1] } };
+	expect(stateContinuationBatches(stopped, [first])).toEqual({
+		records: [{ index: 0, record: first }],
+		missing: [1]
+	});
+	// A continuation bought under another activity sends the remaining batch in that activity's scope.
+	const attempt = { ...stopped, sourceVersion: 'v' } as unknown as StateAttempt;
+	const project = { stateGenerations: { attempt } } as unknown as StoredProject;
+	const changed = () => new Error('State changed');
+	const next = job(1, { activityScope: 'paid:2', state: 'queued' });
+	expect(
+		claimStateBatch(structuredClone(project), attempt, 1, [first], next, true, changed, 'paid:2')
+			.stateGenerations!.attempt.continuation!.unqueued
+	).toEqual([]);
+	// Only the request planned for that batch may claim it.
+	expect(() =>
+		claimStateBatch(
+			structuredClone(project),
+			attempt,
+			1,
+			[first],
+			{ ...next, requestHash: 'other' },
+			true,
+			changed,
+			'paid:2'
+		)
+	).toThrow('State changed');
+	expect(stateRecoveryRecords(paid, [{ ...next, state: 'done' }, first])).toEqual([
+		first,
+		{ ...next, state: 'done' }
+	]);
+});
+
 test('an aborted batch claim leaves earlier views reviewable and only a committed claim consumes approval', async () => {
 	const projectId = 'rig-state';
 	const attempt = {

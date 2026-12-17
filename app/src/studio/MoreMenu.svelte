@@ -7,12 +7,16 @@
 	import LanguagePicker from './LanguagePicker.svelte';
 	import { openSettings, SETTINGS_KEYS } from './settingsNavigation.svelte.ts';
 	import KeyShortcut, { ariaShortcut } from './KeyShortcut.svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { repository } from '../lib/repository.ts';
+	import { browserModelContext, isDesktop } from '../lib/renderer.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+	import Plug from '@lucide/svelte/icons/plug';
 	import { popoverFocus } from './experience/focus.ts';
 	import { experience } from './experience/state.svelte.ts';
+	import { setStowed } from './mountPreview.ts';
+	import { holdsItem } from './experience/presentation.ts';
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { showTipsAgain, tipsEnabled } from './tips/tips.svelte.ts';
 	import DemoCopyRow from './DemoCopyRow.svelte';
@@ -27,17 +31,19 @@
 	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
 	import PixelLabUsage from './PixelLabUsage.svelte';
 	import { queue } from '../lib/pixellab/queue.ts';
-	import { pwa, installApp, requestUpdate, requestInstallHelp } from '../lib/pwa.ts';
+	import { installApp, pwa, requestUpdate, requestInstallHelp } from '../lib/pwa.ts';
+	import { browserDesktopPlatforms } from '../lib/desktopReleases.ts';
 	import { sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
 	import { releaseNews } from './releaseNews.svelte.ts';
 	import ReleaseNewsDot from './ReleaseNewsDot.svelte';
 	import { cloudSyncNeedsAttention } from './cloudSyncAttention.svelte.ts';
-	import { ui, doc, store, undo, redo } from './state.svelte.ts';
+	import { ui, doc, store, undo, redo, view } from './state.svelte.ts';
 	import {
 		Archive,
 		MonitorDown,
+		AppWindow,
 		BookOpen,
 		Sparkles,
 		Bug,
@@ -54,12 +60,18 @@
 		Download,
 		Grid2x2,
 		PawPrint,
+		Backpack,
 		Shirt
 	} from './icons.ts';
 
 	/** `creator`: the New character screen, which has no character actions to move here. */
 	let { context = 'screen' }: { context?: 'screen' | 'creator' } = $props();
 	const studio = $derived(experience.screen === 'studio' && context === 'screen');
+	/** The browser's own web app: never inside PixelDoll Desktop or a backup opened as a copy. */
+	const webAppInstall = import.meta.env.PROD && !workspaceCopy && !isDesktop();
+	/** PixelDoll Desktop is offered on a computer's browser, installed web app included; phones have none. */
+	const onComputer =
+		!workspaceCopy && !isDesktop() && browserDesktopPlatforms(navigator).length > 0;
 	const m = $derived(store.project?.manifest);
 	const undoText = $derived(historyText('undo'));
 	const redoText = $derived(historyText('redo'));
@@ -175,6 +187,17 @@
 					>{openerLabel(t('toolbar.mountSettings'))}</span
 				><SurfaceChevron /></button
 			>{/if}
+		<!-- Compact Preview bars move Stow here. A try-on comparison always shows the hand look, so Stow is not offered there. -->
+		{#if studio && !activeItemVariationComparison() && experience.mode === 'preview' && view.project && holdsItem(view.project.manifest, view.items)}<button
+				class="row bu-action mobile-stow"
+				data-trail="more.stow"
+				data-variant="quiet"
+				aria-pressed={experience.stowed}
+				onclick={() => {
+					closeOptions();
+					setStowed(!experience.stowed);
+				}}><Backpack size={18} /><span class="row-name">{t('liveViews.stow')}</span></button
+			>{/if}
 		{#if studio}<hr class={{ 'mobile-sep': !doc.id.startsWith('fixture:') }} />{/if}
 		<button
 			class="row bu-action"
@@ -193,6 +216,23 @@
 				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
 			/></button
 		>
+		{#if !workspaceCopy && (isDesktop() || browserModelContext())}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				data-ai-apps-help
+				data-trail="more.aiApps"
+				aria-haspopup="dialog"
+				onclick={() => {
+					closeOptions();
+					openSettings('ai-apps');
+				}}
+			>
+				<Plug size={18} aria-hidden="true" />
+				<span class="row-name">{t('aiApps.title')}</span>
+				<SurfaceChevron />
+			</button>
+		{/if}
 		<LanguagePicker />
 		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>
 			{#snippet icon()}<Shirt size={18} aria-hidden="true" />{/snippet}
@@ -242,24 +282,48 @@
 				><SurfaceChevron /></button
 			>
 		{/if}
-		<!-- App actions: installation, updates, and help. -->
-		{#if import.meta.env.PROD && !$pwa.installed && ($pwa.installable || $pwa.installing)}
+		<!-- App actions: installation, updates, and help. On a computer, PixelDoll Desktop comes first (AI apps connect only
+		     to it); the browser's web app is named apart so the two are never taken for each other. -->
+		<!-- Not gated on a published installer: checking would fetch the release feed on every start. Until a release
+		     ships it leads to AI apps, which says so; the AI apps row above opens the same page. -->
+		{#if onComputer && !browserModelContext()}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				aria-haspopup="dialog"
+				data-trail="more.getDesktop"
+				onclick={() => {
+					closeOptions();
+					openSettings('ai-apps');
+				}}
+				><MonitorDown size={18} /><span class="row-name">{openerLabel(t('aiApps.getDesktop'))}</span
+				><SurfaceChevron /></button
+			>
+		{/if}
+		{#if webAppInstall && !$pwa.installed && ($pwa.installable || $pwa.installing)}
 			<button
 				class="row bu-action"
 				data-variant="quiet"
 				disabled={$pwa.installing}
 				data-trail="more.install"
+				aria-labelledby="install-web-app-label"
+				aria-describedby={onComputer ? 'install-web-app-notice' : undefined}
 				onclick={() => {
+					closeOptions();
 					void installApp();
 				}}
-				><MonitorDown size={18} /><span class="row-name">{t('pwaRuntime.installPixelDoll')}</span
+				><AppWindow size={18} /><span class="row-name"
+					><span id="install-web-app-label">{t('pwaRuntime.installWebApp')}</span
+					>{#if onComputer}<span id="install-web-app-notice" class="row-reason bu-muted"
+							>{t('pwaRuntime.webAppNotice')}</span
+						>{/if}</span
 				></button
 			>
 		{/if}
 		{#if $pwa.available}<button
 				class="row bu-action"
 				data-variant="quiet"
-				disabled={!$pwa.ready}
+				disabled={!$pwa.ready && !$pwa.reloadOnly}
 				data-trail="more.update"
 				onclick={() => requestUpdate()}
 				><RefreshCw size={18} /><span class="row-name"
@@ -351,15 +415,16 @@
 					</span>
 					<ExternalLink size={16} aria-hidden="true" />
 				</a>
-				{#if import.meta.env.PROD && !workspaceCopy}
+				{#if webAppInstall}
 					<button
 						class="row bu-action"
 						data-variant="quiet"
+						aria-haspopup="dialog"
 						data-trail="more.installHelp"
 						onclick={requestInstallHelp}
 					>
-						<MonitorDown size={18} /><span class="row-name"
-							>{openerLabel(t('pwaRuntime.installationHelp'))}</span
+						<AppWindow size={18} /><span class="row-name"
+							>{openerLabel(t('pwaRuntime.webAppInstallHelp'))}</span
 						>
 						<SurfaceChevron />
 					</button>

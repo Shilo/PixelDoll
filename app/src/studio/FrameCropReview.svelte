@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Adjust frame's crop review: each item a smaller or moved frame cuts (the body first), its most-cut frame before (the
 	// pixels that go marked) and after, at the same scale. Saving here is the user's consent to lose those pixels.
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import Sprite from './Sprite.svelte';
 	import { displayDirection } from './displayDirection.ts';
@@ -9,6 +9,7 @@
 	import { displayMove } from './displayMove.ts';
 	import { ui } from './state.svelte.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
+	import { artLayer } from '../lib/frames/history.ts';
 	import { makeImg, type Img } from '../lib/image/png.ts';
 	import { cutPixels, shifted, type FrameChange, type ItemClip } from '../lib/rig/reframe.ts';
 	import type { Manifest } from '../lib/store/manifest.ts';
@@ -50,9 +51,8 @@
 		const layer = body?.layers[0];
 		const image = layer && cellImg({ manifest, images }, layer, use.clip!, use.dir!, use.cell!);
 		if (!image) return;
-		const pivot = manifest.items
-			.find((i) => i.id === use.item)
-			?.layers.find((l) => l.id === use.layer)?.pivot;
+		const owner = manifest.items.find((i) => i.id === use.item);
+		const pivot = owner && artLayer(owner, use.layer!)?.pivot;
 		return {
 			image,
 			x: (pivot?.x ?? rig.pivot.x) - rig.pivot.x,

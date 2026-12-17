@@ -1,13 +1,18 @@
-# PixelDoll
+<h1 align="center">
+  <a href="https://pixeldoll.app/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="app/public/brand/stacked.svg">
+      <img src="app/public/brand/stacked-light.svg" width="224" alt="PixelDoll">
+    </picture>
+  </a>
+</h1>
 
-**Dress up your 2D game characters with pixel-perfect paper dolling.** Generate swappable, frame-aligned equipment layers
-with PixelLab AI and export them to any game engine.
+**Dress up your 2D game characters with pixel-perfect paper dolling.** Generate swappable, frame-aligned equipment layers with PixelLab AI and export them to any game engine.
+
+**[Open PixelDoll](https://pixeldoll.app/)** · [Export formats](#export-to-your-engine-or-art-tool) · [Runtime API](#control-equipment-in-your-game) · [User guide](docs/user-guide.md) · [Brand assets](docs/brand.md)
 
 Create animated pixel-art characters with gear your game can swap at runtime. PixelDoll makes **paper dolls** by
 keeping the body and each item on separate layers that line up across frames and facing directions.
-
-**[Open PixelDoll](https://pixeldoll.app/)** · [Export formats](#export-to-your-engine-or-art-tool) ·
-[Runtime API](#control-equipment-in-your-game) · [User guide](docs/user-guide.md)
 
 Try the bundled Adventurer without an account. Choose **Customize**, swap or recolor a piece of gear, then choose
 **Export** to take it into your game. On compact layouts, find **Export** under **More options**. Connect a PixelLab key
@@ -109,3 +114,4 @@ files are ready. See the [user guide](docs/user-guide.md) for setup and recovery
 
 PixelDoll is [MIT-licensed](LICENSE) and independently built. Artwork generation and bundled demo art are powered by
 [PixelLab](https://pixellab.ai). Interface icons are from [Lucide](https://lucide.dev).
+See [Terms & privacy](https://github.com/Shilo/Shilo/blob/main/TERMS.md) and the [PixelDoll privacy policy](https://pixeldoll.app/privacy.html).

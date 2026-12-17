@@ -16,7 +16,7 @@ import { applyBodyEdit } from '../../src/lib/frames/body-revision.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { baseHashOf, cellHash, storedCellHashes } from '../../src/lib/rig/rig.ts';
 import { defaultExportSettings } from '../../src/lib/store/export-settings.ts';
-import { readCharacterZip } from '../../src/lib/store/import.ts';
+import { readCharacterZip, scopeImportedItems } from '../../src/lib/store/import.ts';
 import type { Item, Manifest, Sha256 } from '../../src/lib/store/manifest.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
@@ -121,6 +121,29 @@ test('engine projection excludes pending gear before baking and keeps the unaffe
 		manifest: projected.manifest,
 		images: new Map([...project.images, ...staged.images])
 	};
+	const imported = {
+		project: { manifest: accepted, images: engine.images },
+		extra: { bodyFitting: staged.bodyFitting },
+		warnings: []
+	};
+	const scoped = await scopeImportedItems(imported, ['scarf']);
+	expect(scoped?.project.manifest.items.map(({ id }) => id)).toEqual(['base', 'scarf']);
+	expect(scoped?.extra.bodyFitting?.carried).toEqual(
+		staged.bodyFitting.carried.filter(({ itemId }) => itemId !== 'hat')
+	);
+	expect(scoped?.extra.bodyFitting?.guideDenials).toEqual(staged.bodyFitting.guideDenials);
+	expect(scoped?.project.manifest.presets.map(({ variants }) => variants)).toEqual([
+		{ scarf: '' },
+		{ scarf: 'red' },
+		{ scarf: 'blue' }
+	]);
+	expect(variantOf(scoped!.project.manifest, {}, 'scarf')).toBe('blue');
+	expect(
+		await scopeImportedItems(
+			{ ...imported, extra: { bodyFitting: { ...staged.bodyFitting, body: '' } } },
+			['scarf']
+		)
+	).toBeUndefined();
 	expect(validate(engine)).toEqual([]);
 	const exported = exportManifest(engine, { engines: ['generic'], baked: true }).manifest;
 	const kept = exported.items.find(({ id }) => id === 'scarf')!;
@@ -331,6 +354,31 @@ test('scoped ZIPs keep fitting review after the body returns to its previous has
 		expect(imported.project.manifest.rig.animations.map(({ id }) => id)).toEqual(['rest', 'walk']);
 		expect(imported.project.manifest.presets[0].variants.hat).toBe('');
 	}
+});
+
+test('ZIP item selection keeps a valid tucked body and the original ramp for an unknown linked colorway', async () => {
+	const project = await equipmentFixture();
+	const { manifest } = project;
+	const [base, hat] = manifest.items;
+	const variant = tuckedId(base.id, hat.id);
+	manifest.slots.find(({ id }) => id === hat.slot)!.clips = ['body'];
+	manifest.slots.push({ id: 'neck', class: 'worn', z: 120 });
+	manifest.items.push(
+		{ ...structuredClone(base), id: variant, variantOf: base.id, under: hat.id },
+		{ ...structuredClone(hat), id: 'scarf', slot: 'neck', materials: ['scarf'] }
+	);
+	manifest.materials.find(({ id }) => id === 'base')!.linkTo = 'scarf';
+	manifest.materials.push({
+		id: 'scarf',
+		owner: 'scarf',
+		label: 'Scarf',
+		ramp: ['#787878'],
+		variants: { customScarf: ['#44cc88'] },
+		defaultVariant: 'customScarf'
+	});
+	const scoped = await scopeImportedItems({ project, extra: {}, warnings: [] }, ['hat']);
+	expect(scoped?.project.manifest.items.map(({ id }) => id)).toEqual(['base', 'hat', variant]);
+	expect(variantOf(scoped!.project.manifest, {}, 'base')).toBe('');
 });
 
 async function appendedFittingFixture() {

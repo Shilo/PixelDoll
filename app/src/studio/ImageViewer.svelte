@@ -6,7 +6,7 @@
 	// same spot can be compared across frames; a different box fits again.
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { on } from 'svelte/events';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import type { Img } from '../lib/image/png.ts';
 	import SurfaceHeader from './SurfaceHeader.svelte';
 	import ZoomControls from './experience/ZoomControls.svelte';

@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { writeFile } from 'node:fs/promises';
 import { openStudio, reloadStudio } from './immersive-helpers.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 
-const FRAME_COUNT = 41;
+// Three slots, then three refills of two while the first stays held. The 411-frame unit case covers scale.
+const FRAME_COUNT = 9;
 const keypoints = LABELS.map((label, i) => ({
 	label,
 	x: (25 + (i % 4)) / 64,
@@ -68,15 +68,15 @@ async function projectSnapshot(page: Page, name: string) {
 }
 
 for (const tier of [3, 1] as const)
-	test(`rig setup fills Tier ${tier} capacity, waits for every measurement, and preserves frozen artwork`, async ({
+	test(`rig setup keeps joint checks at 3 on Tier ${tier}, waits for every measurement, and preserves frozen artwork`, async ({
 		page,
 		context
 	}, info) => {
-		const limit = tier === 3 ? 20 : 8,
+		// Joint checks stay at 3 in flight below either plan's capacity (ENDPOINT_LIMITS in src/lib/pixellab/capacity.ts).
+		const limit = 3,
 			name = `Concurrent setup Tier ${tier}`,
 			managedId = `managed-setup-tier-${tier}`;
 		const bytes = await fixture(name);
-		await writeFile(info.outputPath('setup-41-frames.zip'), bytes); // Reusable synthetic fixture for offline Codex browser review.
 		const errors: string[] = [],
 			unexpected: string[] = [],
 			imagesSent = new Set<string>();
@@ -180,7 +180,7 @@ for (const tier of [3, 1] as const)
 			await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
 			const setup = page.getByRole('dialog', { name: 'Set up character', exact: true });
 			await setup.locator('summary', { hasText: 'Details' }).click();
-			await expect(setup).toContainText('Joint checks before registration · 41');
+			await expect(setup).toContainText(`Joint checks before registration · ${FRAME_COUNT}`);
 			const before = await projectSnapshot(page, name);
 			expect(before.ready).toBe(false);
 			if (tier === 3)
@@ -205,7 +205,7 @@ for (const tier of [3, 1] as const)
 					},
 					{ name, managedId }
 				);
-			await setup.getByRole('button', { name: /^Set up.*4.35 gens$/ }).click();
+			await setup.getByRole('button', { name: /^Set up.*1\.15 gens$/ }).click();
 			const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 			await connect
 				.getByLabel('Paste your Secret API key', { exact: true })
@@ -260,13 +260,13 @@ for (const tier of [3, 1] as const)
 			await expect(page.locator('.header-undo')).toHaveAccessibleName('Undo Random look');
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
-			await expect(setup.locator('.steps-list li.now')).toContainText('0/41');
+			await expect(setup.locator('.steps-list li.now')).toContainText(`0/${FRAME_COUNT}`);
 			await page.evaluate(() => {
 				const values: number[] = [],
 					read = () => {
 						const step = document.querySelector('.steps-list li.now');
 						if (!step?.textContent?.includes('Finding joints on every frame')) return;
-						const count = /([0-9]+)\/41/.exec(step.textContent);
+						const count = /([0-9]+)\//.exec(step.textContent);
 						if (count && values.at(-1) !== Number(count[1])) values.push(Number(count[1]));
 					};
 				read();
@@ -286,7 +286,9 @@ for (const tier of [3, 1] as const)
 				expect(registrations).toBe(0);
 			}
 			await release([...pending.keys()].filter((index) => index !== 0).reverse());
-			await expect(setup.locator('.steps-list li.now')).toContainText('40/41');
+			await expect(setup.locator('.steps-list li.now')).toContainText(
+				`${FRAME_COUNT - 1}/${FRAME_COUNT}`
+			);
 			expect(active).toBe(1);
 			expect(registrations).toBe(0);
 			expect((await projectSnapshot(page, name)).ready).toBe(false);
@@ -321,7 +323,7 @@ for (const tier of [3, 1] as const)
 				return history.values;
 			});
 			expect(progress[0]).toBe(0);
-			expect(progress).toContain(40);
+			expect(progress).toContain(FRAME_COUNT - 1);
 			expect(
 				progress.every(
 					(count, index) =>

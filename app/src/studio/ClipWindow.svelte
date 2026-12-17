@@ -15,7 +15,7 @@
 	// every facing of it (the first frame; any facing opens it playing), then Frames & Quality, Items and About, each tool
 	// beside what it changes. Its footer shows it on the stage.
 	import { untrack } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ObjectWindow from './ObjectWindow.svelte';
 	import { rowOf, selectedTab, successorFocus } from './experience/focus.ts';
 	import WindowSection from './WindowSection.svelte';
@@ -25,7 +25,7 @@
 	import TrashDialog from './TrashDialog.svelte';
 	import SpritePreview, { type SpriteView } from './SpritePreview.svelte';
 	import {
-		firstUnifiedClipFrame,
+		clipEditIntent,
 		launchUnifiedEditor,
 		unifiedCompositeFrameIntent
 	} from './unifiedEditorLaunch.svelte.ts';
@@ -62,7 +62,7 @@
 		TriangleAlert,
 		Footprints,
 		Grid2x2,
-		Pencil,
+		Brush,
 		PersonStanding,
 		Image,
 		Plus,
@@ -137,13 +137,8 @@
 		) ?? []
 	);
 	function firstEditIntent(tool: 'pencil' | 'joints') {
-		if (!clip?.frames.length || !store.project || !base || doc.id !== projectId) return;
-		const occurrence = ui.anim === id ? ui.frame % clip.frames.length : 0;
-		return firstUnifiedClipFrame(
-			store.project,
-			{ projectId, itemId: base.id, clip: id, facing: ui.dir, occurrence, tool },
-			store.exportRecord
-		);
+		if (!base || doc.id !== projectId) return;
+		return clipEditIntent(base.id, id, { facing: ui.dir, frame: ui.frame, clip: ui.anim }, tool);
 	}
 	function viewerEditIntent(facing: string, occurrence: number) {
 		if (doc.id !== projectId || !view.project || framesBlocked()) return;
@@ -302,8 +297,8 @@
 						<div class="tool-list">
 							{#if frameIntent}
 								<ToolRow
-									icon={Pencil}
-									label={t('frameEditor.unified.openBody')}
+									icon={Brush}
+									label={t('imageEditor.unified.open')}
 									aside=""
 									opens
 									trail="clipWindow.unifiedBody"
@@ -313,7 +308,7 @@
 							{#if jointsIntent}
 								<ToolRow
 									icon={PersonStanding}
-									label={t('frameEditor.unified.editJoints')}
+									label={t('imageEditor.unified.editJoints')}
 									detail={t('fixFrames.frameLabel', {
 										dir: displayDirection(jointsIntent.facing),
 										n: formatNumber(jointsIntent.occurrence + 1)

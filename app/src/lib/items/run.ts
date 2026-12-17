@@ -61,6 +61,7 @@ import { composeCell, dropCut, layerFrame } from '../compose/compose.ts';
 import { retainItemMoves } from '../rig/moves.ts';
 import { standingMove } from '../equipment/refit.ts';
 import type { DirectionName, Keypoint, Rig } from '../rig/rig.ts';
+import type { Skeleton } from '../rig/skeleton.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
 import { paddedPoses } from '../rig/clips.ts';
 import { readStandingInput, type StandingInputResult } from '../rig/standing-input.ts';
@@ -131,6 +132,7 @@ import {
 	bandMask,
 	cutGrid,
 	cutGridCell,
+	dropRepeatedWhite,
 	g2Fails,
 	automaticRepairError,
 	localizedAutomaticRepairError,
@@ -167,6 +169,7 @@ import {
 	poseFitIssues,
 	suspiciousPoseCells,
 	postProcess,
+	trimBeyondDesign,
 	restKey,
 	unrotate,
 	canSheet,
@@ -235,6 +238,8 @@ export interface Draft {
 	log: (string | LoggedMessage)[];
 	acceptedAt?: string;
 	activityScope?: string;
+	/** The caller chose explicit review even when all automated checks pass. */
+	explicitReview?: true;
 	/** Standing source captured for each independently drawn view of an implicit dress plan. */
 	standingInputs?: ItemStandingInputs;
 	/** Padding of an accepted item's canvas, reused when editing frozen move frames. */
@@ -634,7 +639,11 @@ function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img)
 	const w = layout.w / layout.cols;
 	const h = layout.h / Math.ceil((plan.count + offset) / layout.cols);
 	if (!Number.isInteger(w) || !Number.isInteger(h)) throw variantOutputError();
-	return cutGridCell(image, index + offset, w, h, layout.cols);
+	const looks = Array.from({ length: plan.count }, (_, look) =>
+		cutGridCell(image, look + offset, w, h, layout.cols)
+	);
+	if (plan.spec.key !== 'none') dropRepeatedWhite(looks, plan.spec.key);
+	return looks[index];
 }
 
 async function decodedOutputFrame(ctx: RigCtx, d: Draft, k: number, key: string, sha: string) {
@@ -876,6 +885,7 @@ async function dressedKeys(
 	review?: EquipmentStandingReview
 ) {
 	const keys: Partial<Record<DirectionName, Img>> = {},
+		poses: Partial<Record<DirectionName, Skeleton>> = {},
 		cuts: Cuts = {},
 		H = ctx.rec.manifest.rig.cell.h + 2 * pad,
 		cells: CellOut[] = [];
@@ -907,10 +917,17 @@ async function dressedKeys(
 				cut: cutFor(ctx, item.slot, k, false, {}, true, pad)
 			});
 		keys[d] = c.layer;
+		const joints = padSkeleton(pose, pad);
+		if (joints) poses[d] = joints;
 		if (c.cut) cuts[d] = c.cut;
 		cells.push(c);
 	}
-	return { keys, cuts, hidden: hiddenViews(cells, keys, requireSlot(ctx.rec.manifest, item.slot)) };
+	return {
+		keys,
+		poses,
+		cuts,
+		hidden: hiddenViews(cells, keys, requireSlot(ctx.rec.manifest, item.slot))
+	};
 }
 
 /** Only this request sees the drawing rules. The stored slot still owns wardrobe placement and depth. */
@@ -1293,7 +1310,8 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			c.cells,
 			c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
 			c.concept,
-			rig.sideFacingAngle
+			rig.sideFacingAngle,
+			slot.class === 'held'
 		);
 		req = itemRoute.edit(
 			frames,
@@ -1354,7 +1372,9 @@ async function submit(
 			...(admission
 				? {
 						tag: 'studio-item-variations',
-						activityScope: `${d.activityScope}:${k}`,
+						activityScope: d.activityScope?.startsWith('paid:')
+							? d.activityScope
+							: `${d.activityScope}:${k}`,
 						projectAdmission: admission(k)
 					}
 				: {}),
@@ -2221,6 +2241,7 @@ export function withH4(
 			missingLowerFrames?: number;
 			footwearReviewFrames?: number;
 			waistReviewFrames?: number;
+			extraPartsReviewFrames?: number;
 			facingReviewFrames?: number;
 			detailReviewFrames?: number;
 		},
@@ -2232,6 +2253,9 @@ export function withH4(
 		else delete summary.footwearReviewFrames;
 		if (checks.waistReviewFrames) summary.waistReviewFrames = checks.waistReviewFrames;
 		else delete summary.waistReviewFrames;
+		if (checks.extraPartsReviewFrames)
+			summary.extraPartsReviewFrames = checks.extraPartsReviewFrames;
+		else delete summary.extraPartsReviewFrames;
 		if (checks.facingReviewFrames) summary.facingReviewFrames = checks.facingReviewFrames;
 		else delete summary.facingReviewFrames;
 		if (checks.detailReviewFrames) summary.detailReviewFrames = checks.detailReviewFrames;
@@ -2292,7 +2316,7 @@ async function previewProject(
 }
 
 // ---------- accept ----------
-const toProv = (r: JobRec, c: CallState): Provenance => ({
+export const toProv = (r: JobRec, c: CallState): Provenance => ({
 	endpoint: r.endpoint,
 	params: JSON.parse(
 		JSON.stringify(r.params, (_k, v) =>
@@ -2916,11 +2940,19 @@ export async function poseItemClip(
 		true
 	);
 	const keys: Partial<Record<DirectionName, Img>> = {};
-	const { keys: k0, cuts, hidden } = await dressedKeys(ctx, item, pad, dirs, standingReview);
+	const {
+		keys: k0,
+		poses: designs,
+		cuts,
+		hidden
+	} = await dressedKeys(ctx, item, pad, dirs, standingReview);
 	const bodies = referenceBodies(rig, ctx.project.images);
 	Object.assign(keys, k0);
 	const posed: { kind: 'pose'; cells: CellKey[] }[] = [];
 	const usedGridGuides: EquipmentBodyGuide[] = [];
+	// Frozen-frame redraws keep their own art: only skeleton-posed frames are judged against the design.
+	const gridded = new Set<CellOut>(),
+		retained = new Set<string>();
 	const perDir = await Promise.allSettled(
 		dirs.map(async (dir, k) => {
 			const facingReview = fitStandingFacings(standingReview, [dir]);
@@ -2931,6 +2963,7 @@ export async function poseItemClip(
 				prov: Provenance[] = [];
 			const batches = plan.filter((call) => call.cells[0].split('/')[1] === dir);
 			const kept = batches.filter((call) => call.kept).flatMap((call) => call.cells);
+			if (kept.length) retained.add(`${anim}/${dir}`);
 			for (const [b, call] of batches.entries()) {
 				if (call.kept) continue;
 				const { cells, inputs } = call;
@@ -2964,6 +2997,7 @@ export async function poseItemClip(
 						onCall();
 						prov.push({ ...g.prov, ...(inputs && { itemPoseInputs: inputs }) });
 						collected.push(...g.cells);
+						for (const cell of g.cells) gridded.add(cell);
 						usedGridGuides.push(...gridBodyGuides(ctx, item, cells));
 						continue;
 					}
@@ -3083,6 +3117,16 @@ export async function poseItemClip(
 		cells = done.flatMap((r) => r.collected),
 		prov = done.flatMap((r) => r.prov);
 	if (failures.length && !cells.length) throw failure;
+	// Whole clips at once, so a part is removed from every frame that shows it (trimBeyondDesign).
+	trimBeyondDesign(
+		rig,
+		slot,
+		cells.filter((cell) => !gridded.has(cell)),
+		keys,
+		designs,
+		pad,
+		retained
+	);
 	if (!cells.length)
 		throw new LocalizedError(
 			`${item.name}: PixelLab returned no usable ${anim} frames`,
@@ -3453,6 +3497,7 @@ function mergeRetainedQa(
 		'missingLowerFrames',
 		'footwearReviewFrames',
 		'waistReviewFrames',
+		'extraPartsReviewFrames',
 		'facingReviewFrames',
 		'detailReviewFrames',
 		'rawKeyReviewFrames'
@@ -3730,7 +3775,7 @@ export async function acceptItemReview(
 ): Promise<void> {
 	const ctx = await loadProject(projectId),
 		item = ctx.rec.manifest.items.find((i) => i.id === itemId);
-	const expected = stableStringify(itemContent(reviewed)),
+	const expected = reviewContent(reviewed),
 		version = rigArtworkVersion(ctx.rec.manifest.rig, ctx.rec.character);
 	if (
 		!item ||
@@ -3739,7 +3784,7 @@ export async function acceptItemReview(
 		item.status !== 'accepted' ||
 		!item.qa ||
 		item.baseHash !== ctx.rec.manifest.rig.baseHash ||
-		stableStringify(itemContent(item)) !== expected ||
+		reviewContent(item) !== expected ||
 		(keepWithout &&
 			stableStringify(gapMoves(ctx.rec.manifest, item)) !== stableStringify(keepWithout))
 	) {
@@ -3754,13 +3799,25 @@ export async function acceptItemReview(
 		if (
 			rigArtworkVersion(current.manifest.rig, current.character) !== version ||
 			!currentItem ||
-			stableStringify(itemContent(currentItem)) !== expected
+			reviewContent(currentItem) !== expected
 		) {
 			throw itemReviewChangedError();
+		}
+		accepted.materials = currentItem.materials;
+		for (const field of OUTFIT_ITEM_FIELDS) {
+			if (currentItem[field] === undefined) delete accepted[field];
+			else Object.assign(accepted, { [field]: currentItem[field] });
 		}
 	});
 }
 
+/** Item fields the outfit autosave writes at any time: its colors and its hide and follow rules. The Studio also derives
+ *  colors on open for an item saved without them (an edited copy) and saves them later, so they are no part of a review. */
+const OUTFIT_ITEM_FIELDS = ['hides', 'follow'] as const;
+function reviewContent(item: Item) {
+	const { materials: _materials, hides: _hides, follow: _follow, ...content } = itemContent(item);
+	return stableStringify(content);
+}
 function itemReviewChangedError() {
 	return new LocalizedError(
 		'This item or its checks changed. Reopen it before accepting its current artwork.',

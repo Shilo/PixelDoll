@@ -19,7 +19,7 @@ import {
 	unionFrame,
 	type Frame
 } from '../compose/compose.ts';
-import { colorCounts, fromHex, lab, toHex } from '../dress/palette.ts';
+import { fromHex, lab, toHex } from '../dress/palette.ts';
 import { makeImg, type Img } from '../image/png.ts';
 import { LocalizedError } from '../message.ts';
 import { flipH } from '../rig/mirror.ts';
@@ -27,11 +27,15 @@ import { DEFAULT_MOVE, type Sha256 } from '../rig/rig.ts';
 import { dollPixels, equipped as wornItems, hiddenSlots } from '../runtime/paperdoll.js';
 import type { DirectionName, Item, Layer, Preset, Project } from '../store/manifest.ts';
 import { bodyEditorFrame, bodyEditorUnavailable } from './body-editor.ts';
+import { STOW_TARGETS } from '../compose/stow.ts';
+import { itemArtLayers } from '../store/artwork.ts';
 import {
 	canEditEquipmentFrame,
+	frameLayers,
 	independentEquipmentCel,
 	withCarriedEditorArtwork
 } from './editor.ts';
+import { artLayer } from './history.ts';
 import { mirrorFollowsSource } from './mirror-ownership.ts';
 import type { BodyFitting } from './body-fit-record.ts';
 
@@ -90,8 +94,10 @@ interface ProjectionOptions {
 	restored?: readonly UnifiedRasterEdit[];
 	drafts?: HostSessionInput['drafts'];
 	clipName?: (context: Omit<UnifiedContext, 'name' | 'occurrences'>) => string;
-	layerName?: (item: Item, layer: Layer) => string;
-	messages?: { palette?: string; moveRange?: string; bodyEmpty?: string };
+	/** `depth` is set only on a layer split into rows by depth (one row per depth it draws at, such as a stowed look over
+	 *  the body from behind and under it elsewhere): which side of the body this row draws on, so the rows read apart. */
+	layerName?: (item: Item, layer: Layer, depth?: 'front' | 'behind') => string;
+	messages?: { moveRange?: string; bodyEmpty?: string };
 	maxBytes?: number;
 }
 
@@ -117,7 +123,6 @@ type FrameSource = Omit<UnifiedRasterEdit, 'itemId' | 'pieces'> & {
 type ReadCel = (address: CelAddress) => SourceCelCopy | undefined;
 
 const key = (...parts: (string | number | boolean)[]) => JSON.stringify(parts);
-const tools = ['pencil', 'eraser', 'picker', 'move', 'hand'];
 const maxLiveBytes = 512 * 1024 * 1024;
 const historyHeadroom = 128 * 1024 * 1024;
 const groupKey = ({ itemId, clip, facing, cell }: Omit<UnifiedRasterEdit, 'pieces'>) =>
@@ -128,8 +133,8 @@ const matches = (data: Uint8ClampedArray, image: Img | null) =>
 	data.every((byte, index) => byte === (image?.data[index] ?? 0));
 const budgetExceeded = () =>
 	new LocalizedError(
-		'This character is too large to open in Pixiful.',
-		'frameEditor.unified.projectLimit'
+		'This character is too large for the image editor.',
+		'imageEditor.unified.projectLimit'
 	);
 /** Put distinct source shades first so the visible strip spans the artwork's palette. */
 function paintSwatches(colors: readonly number[]) {
@@ -178,6 +183,13 @@ export function projectUnifiedEditor(
 		item === body ||
 		item === selectedItem ||
 		(item.slot !== selectedItem.slot && outfit?.[item.slot] === item.id);
+	// Opened on a stowed look, the item shows that look instead of its hand art; elsewhere the look starts hidden.
+	const stowOpen = intent.layerId === 'stow';
+	const pieceVisible = (item: Item, layer: Layer) =>
+		initiallyVisible(item) &&
+		(layer === item.stow?.layer
+			? stowOpen && item === selectedItem
+			: !stowOpen || item !== selectedItem);
 	const items = manifest.items.filter(
 		(item) =>
 			!item.variantOf &&
@@ -187,7 +199,7 @@ export function projectUnifiedEditor(
 	);
 	const bounds = unionFrame([
 		rigFrame(rig),
-		...items.flatMap((item) => item.layers.map((layer) => layerFrame(rig, layer)))
+		...items.flatMap((item) => itemArtLayers(item).map((layer) => layerFrame(rig, layer)))
 	]);
 	const slots = new Map(manifest.slots.map((slot) => [slot.id, slot]));
 	const compare = compareDraws(manifest);
@@ -230,7 +242,7 @@ export function projectUnifiedEditor(
 			};
 			const nativeLayers = source.standing
 				? item.layers.filter((layer) => layer === standingLayer)
-				: item.layers;
+				: frameLayers(item, source.clip, source.facing, source.cell);
 			const natives = nativeLayers.map((layer) => {
 				const geo = source.standing ? rigFrame(rig) : layerFrame(rig, layer);
 				if (!source.linkedFacing)
@@ -257,7 +269,13 @@ export function projectUnifiedEditor(
 			if (source.linkedFacing && !writable) continue;
 			for (const { layer, geo, image } of natives) {
 				if (image === undefined) continue;
-				const z = resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
+				const stow = layer === item.stow?.layer && STOW_TARGETS[item.stow.target];
+				// A stowed look draws at its target's depth in this facing, as Play shows it (stowView).
+				const z = stow
+					? stow.depth.over.includes(source.facing)
+						? stow.depth.overZ
+						: stow.depth.underZ
+					: resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
 				// The package's layer order is global. Each cel occupies only its resolved depth row.
 				const row = key(item.id, layer.id, z);
 				const piece = pieces.get(row) ?? { item, layer, z, key: row };
@@ -423,26 +441,19 @@ export function projectUnifiedEditor(
 	)
 		throw budgetExceeded();
 
-	const colorsByItem = new Map<Item, Set<number>>();
-	const paletteImages = new Map<Item, Set<Img>>();
-	for (const {
-		piece: { item },
-		image
-	} of flat) {
-		if (!colorsByItem.has(item)) {
-			colorsByItem.set(
-				item,
-				new Set(
-					manifest.materials.filter((m) => m.owner === item.id).flatMap((m) => m.ramp.map(fromHex))
-				)
-			);
-			paletteImages.set(item, new Set());
-		}
-		if (!image || paletteImages.get(item)!.has(image)) continue;
-		paletteImages.get(item)!.add(image);
+	// Seed Pixiful’s native palette once, using the selected artwork for the first swatch.
+	const colors = new Set<number>();
+	const paletteImages = new Set<Img>();
+	for (const { image } of [initialRaster, ...flat]) {
+		if (!image || paletteImages.has(image)) continue;
+		paletteImages.add(image);
 		for (let i = 0; i < image.data.length; i += 4)
-			if (image.data[i + 3]) colorsByItem.get(item)!.add(colorAt(image.data, i));
+			if (image.data[i + 3]) colors.add(colorAt(image.data, i));
 	}
+	const includedItems = new Set(flat.map(({ piece }) => piece.item.id));
+	for (const material of manifest.materials)
+		if (includedItems.has(material.owner))
+			for (const shade of material.ramp) colors.add(fromHex(shade));
 
 	const rect = (r: Raster) => ({
 		x: bounds.x - r.bounds.x,
@@ -462,18 +473,27 @@ export function projectUnifiedEditor(
 			throw bodyEditorUnavailable();
 	};
 	const rasterByHostKey = new Map(flat.map((r) => [key(r.frame, r.piece.key), r]));
+	const rowsPerLayer = new Map<Layer, number>();
+	for (const { layer } of pieces.values())
+		rowsPerLayer.set(layer, (rowsPerLayer.get(layer) ?? 0) + 1);
+	const splitRows = new Set([...rowsPerLayer].filter(([, n]) => n > 1).map(([layer]) => layer));
 	let boundPolicy: EditPolicy | undefined;
 	const session: HostSessionInput = {
 		title: manifest.name,
 		width: bounds.w,
 		height: bounds.h,
-		layers: [...pieces.values()].sort(compare).map(({ key, item, layer }) => ({
-			key,
-			visible: initiallyVisible(item),
-			name:
-				options.layerName?.(item, layer) ??
-				(item.layers.length === 1 ? item.name : `${item.name} · ${layer.id}`)
-		})),
+		layers: [...pieces.values()].sort(compare).map(({ key, item, layer, z }) => {
+			const depth = splitRows.has(layer) ? (z > standingLayer.z ? 'front' : 'behind') : undefined;
+			return {
+				key,
+				visible: pieceVisible(item, layer),
+				name:
+					options.layerName?.(item, layer, depth) ??
+					[item.layers.length === 1 ? item.name : `${item.name} · ${layer.id}`, depth]
+						.filter(Boolean)
+						.join(' · ')
+			};
+		}),
 		frames: [...rastersByFrame.keys()].map((key) => ({ key })),
 		cels: flat.map((r) => ({
 			frame: r.frame,
@@ -481,15 +501,11 @@ export function projectUnifiedEditor(
 			...rect(r),
 			data: restoredImage(r)?.data
 		})),
-		palette: [...new Set([...colorsByItem.values()].flatMap((colors) => [...colors]))]
-			.sort((a, b) => a - b)
-			.map(toHex),
+		palette: paintSwatches([...colors]),
 		drafts: options.drafts,
 		target: { frame: initialRaster.frame, layer: initialRaster.piece.key },
 		policy: {
 			preset: 'fixed-structure',
-			capabilities: { palette: false, paste: false },
-			tools,
 			writable: (address) => boundPolicy?.writable?.(address) ?? false,
 			moveGroup: (address) => boundPolicy?.moveGroup?.(address) ?? [],
 			previewPaint: (proposal) => boundPolicy?.previewPaint?.(proposal),
@@ -592,7 +608,11 @@ export function projectUnifiedEditor(
 			const position = (entry: UnifiedOccurrence) =>
 				entry.frameKey === raster.frame || entry.alternateKey === raster.frame;
 			const groupFor = (entry: UnifiedOccurrence) => {
-				const parts = layersAt(entry).filter((r) => r.piece.item === raster.piece.item);
+				// Move takes the item's hand layers together; its stowed look moves on its own.
+				const stowed = (r: Raster) => r.piece.layer.id === 'stow';
+				const parts = layersAt(entry).filter(
+					(r) => r.piece.item === raster.piece.item && stowed(r) === stowed(raster)
+				);
 				return parts.every(
 					(part) =>
 						part.writable &&
@@ -630,17 +650,10 @@ export function projectUnifiedEditor(
 		function validatePixels(proposal: EditProposal) {
 			for (const change of proposal.changes) {
 				if (change.kind !== 'pixels') continue;
-				const item = lookup(change)?.piece.item;
+				if (lookup(change)?.piece.item !== body) continue;
 				const data = proposal.readProposed(change)?.data;
-				if (!item || !data) continue;
-				const colors = colorsByItem.get(item);
-				let visible = false;
-				for (let i = 0; i < data.length; i += 4) {
-					if (!data[i + 3]) continue;
-					visible = true;
-					if (!colors?.has(colorAt(data, i))) return options.messages?.palette ?? false;
-				}
-				if (item === body && !visible) return options.messages?.bodyEmpty ?? false;
+				if (data && !data.some((alpha, index) => index % 4 === 3 && alpha !== 0))
+					return options.messages?.bodyEmpty ?? false;
 			}
 		}
 
@@ -750,7 +763,7 @@ export function projectUnifiedEditor(
 								const layers = item.layers.map((layer) => {
 									const raster = rows.find((r) => r.piece.item === item && r.piece.layer === layer);
 									const view = raster && views.get(mapping.layers[raster.piece.key]);
-									if (!(view?.visible ?? initiallyVisible(item))) return layer;
+									if (!(view?.visible ?? pieceVisible(item, layer))) return layer;
 									const current = raster?.writable ? readCel(addressOf(raster)) : undefined;
 									if (
 										!current ||
@@ -854,7 +867,7 @@ export function projectUnifiedEditor(
 				if (accepted === project) return r.image;
 				if (baselines.has(r)) return baselines.get(r)!;
 				const item = accepted.manifest.items.find(({ id }) => id === r.piece.item.id);
-				const layer = item?.layers.find(({ id }) => id === r.piece.layer.id);
+				const layer = item && artLayer(item, r.piece.layer.id);
 				if (!item || !layer) throw bodyEditorUnavailable();
 				const geometry = layerFrame(accepted.manifest.rig, layer);
 				if (
@@ -922,23 +935,6 @@ export function projectUnifiedEditor(
 			return edits.flatMap((edit) => groups.get(groupKey(edit))?.rasters.map(addressOf) ?? []);
 		}
 
-		const celPalettes = new WeakMap<Raster, string[]>();
-		const palette = (address: CelAddress) => {
-			const raster = lookup(address);
-			if (!raster) return [];
-			const cached = celPalettes.get(raster);
-			if (cached) return cached;
-			const observed = raster.image
-				? [...colorCounts([raster.image])].sort((a, b) => b[1] - a[1]).map(([color]) => color)
-				: [];
-			const ramps = manifest.materials
-				.filter(({ owner }) => owner === raster.piece.item.id)
-				.flatMap(({ ramp }) => ramp.map(fromHex));
-			const choices = observed.length ? observed : [...(colorsByItem.get(raster.piece.item) ?? [])];
-			const result = paintSwatches([...new Set([...choices, ...ramps])]);
-			celPalettes.set(raster, result);
-			return result;
-		};
 		return {
 			clips,
 			target,
@@ -948,8 +944,7 @@ export function projectUnifiedEditor(
 			edits,
 			readEdits,
 			restoredAddresses,
-			movePlan,
-			palette
+			movePlan
 		};
 	}
 

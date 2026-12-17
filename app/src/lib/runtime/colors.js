@@ -43,7 +43,8 @@ export function recolor(p, variants, resolveRamp = storedVariantRamp) {
 		const sig = mats.map((x) => x.ramp.join()).join('|'),
 			t = Int32Array.from(table),
 			tsig = table.join();
-		for (const l of it.layers) {
+		// A saved held item's stowed look (Studio only; exports bake it into a variant) shares the item's palette.
+		for (const l of it.stow ? [...it.layers, it.stow.layer] : it.layers) {
 			const local = new Map();
 			for (const d of Object.values(l.cells ?? {}))
 				for (const h of Object.values(d ?? {}).flat()) {

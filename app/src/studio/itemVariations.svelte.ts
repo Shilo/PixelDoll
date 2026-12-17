@@ -1,5 +1,4 @@
-import { formatNumber } from 'svelte-whisper';
-import { experience } from './experience/state.svelte.ts';
+import { formatNumber } from 'whisper-i18n/svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { displayMessage, errorMessage } from '../lib/i18n.ts';
@@ -11,6 +10,7 @@ import { deriveMaterials, randomVariants, recolor } from '../lib/dress/dress.ts'
 import { editGens, putItem, type StandingItemModel } from '../lib/items/items.ts';
 import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
 import { fitStandingDirection, standingFitMirrors } from '../lib/rig/directions.ts';
+import { keepMirroredFacing } from '../lib/rig/mirror.ts';
 import {
 	cellHash,
 	cellKey,
@@ -21,6 +21,7 @@ import {
 import {
 	assertItemVariantPlan,
 	changedItemVariant,
+	defaultItemVariantCount,
 	itemVariantVersionInput,
 	quoteItemVariants,
 	itemVariantCounts,
@@ -30,6 +31,8 @@ import {
 	type ItemVariantInput,
 	type ItemVariantPlan
 } from '../lib/items/variations.ts';
+import { opaqueBox } from '../lib/rig/normalize.ts';
+import { shifted } from '../lib/rig/reframe.ts';
 import {
 	acceptItem,
 	draftItemVariant,
@@ -69,6 +72,7 @@ import type {
 	Preset,
 	Project
 } from '../lib/store/manifest.ts';
+import { accountTier } from '../lib/pixellab/plans.ts';
 import { live as running, queue, type JobRec } from '../lib/pixellab/queue.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import {
@@ -94,7 +98,9 @@ import {
 export type ItemVariationInput = ItemVariantInput;
 type Finish = { draft: Draft };
 export type StoredVariationBatch = {
-	directionSource?: Pick<StoredProject, 'manifest' | 'skeletons'>;
+	directionSource?: Pick<StoredProject, 'manifest' | 'skeletons' | 'bodyFitting'>;
+	/** Only in a Trash entry: the body these looks were on, so a restore can carry them over later edits. */
+	trashedBody?: Pick<StoredProject, 'manifest' | 'skeletons' | 'bodyFitting' | 'character'>;
 	id: string;
 	input: Omit<ItemVariationInput, 'reference'>;
 	plan: ItemVariantPlan;
@@ -150,6 +156,8 @@ type Preview = {
 	item: string;
 	clip: string;
 	direction: DirectionName;
+	/** The look's own pose, which `direction` may show mirrored. */
+	requested: CellKey;
 	cell: number;
 	colors?: PreviewColors;
 };
@@ -192,7 +200,7 @@ export function itemVariationPreview() {
 }
 
 function tryingOn() {
-	return experience.mode === 'preview' && ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id;
+	return ui.tab === 'wardrobe' && ui.tryOnCharacter === doc.id;
 }
 
 export function activeItemVariationComparison() {
@@ -245,6 +253,15 @@ function poseFrom(key: CellKey) {
 	const [clip, direction, cell] = key.split('/');
 	return { clip, direction: direction as DirectionName, cell: Number(cell) };
 }
+/** Try on keeps the character's facing when it only mirrors the look's own one. */
+export function tryOnFacing(direction: DirectionName) {
+	const ctx = currentContext();
+	return ctx ? keepMirroredFacing(ctx.rec.manifest.rig, direction, ui.dir) : direction;
+}
+function shownPose(key: CellKey) {
+	const pose = poseFrom(key);
+	return { ...pose, requested: key, direction: tryOnFacing(pose.direction) };
+}
 
 function uncheckedFitPose(project: Project, key: CellKey) {
 	const { rig, items } = project.manifest;
@@ -293,6 +310,26 @@ export function itemVariationCounts(
 ): number[] {
 	const ctx = currentContext();
 	return ctx && slot ? itemVariantCounts(ctx, slot, hasReference, model) : [];
+}
+/** Every look count a model can make in one request, priced like its paid request. */
+export function itemVariationChoices(
+	slot: string,
+	hasReference: boolean,
+	model: StandingItemModel = 'automatic'
+): Quote[] {
+	return itemVariationCounts(slot, hasReference, model).flatMap(
+		(count) => itemVariationQuote(slot, count, hasReference, model) ?? []
+	);
+}
+/** The wanted look count, else the default for the account. */
+export function pickItemVariation(choices: Quote[], count?: number): Quote | undefined {
+	const preferred = defaultItemVariantCount(choices, accountTier(app.balance));
+	return (
+		choices.find((choice) => choice.count === count) ??
+		choices.find((choice) => choice.count === preferred) ??
+		// No count fits the account tier: keep the cheapest so the slider stays and the upgrade notice explains why.
+		choices[0]
+	);
 }
 export function itemVariationFlashReason(slot: string, hasReference: boolean) {
 	const ctx = currentContext();
@@ -402,7 +439,7 @@ export function previewItemVariation(
 		colors,
 		slot: batch.slot,
 		item: candidateId,
-		...poseFrom(
+		...shownPose(
 			key && review.result.cells.some((cell) => cell.key === key) ? key : (batch.key as CellKey)
 		)
 	};
@@ -496,14 +533,25 @@ export async function directionFits(
 	const target = rig.animations.find(({ id }) => id === pose.clip);
 	if (!target) return [];
 	const images: DirectionLookFit['images'] = new Map();
+	// Adjust frame may have resized or moved the body since: move the look the same way.
+	const from = source.manifest.rig;
+	const p = (rig.cell.w - from.cell.w) / 2;
+	const dy = rig.pivot.y - from.pivot.y - p;
 	const layers = await Promise.all(
 		item.layers.map(async (layer) => {
-			const artwork = cellImg(source, layer, clip, direction, cell);
-			const hash = artwork ? await cellHash(artwork) : null;
+			const original = cellImg(source, layer, clip, direction, cell);
+			const artwork = original && (p || dy) ? shifted(original, p, dy).img : original;
+			// Art the new frame leaves no pixel of would keep an invisible item.
+			const hash = artwork && opaqueBox(artwork) ? await cellHash(artwork) : null;
 			if (artwork && hash) images.set(hash, artwork);
 			const cells = Array<NonNullable<typeof hash> | null>(target.cells).fill(null);
 			cells[pose.cell] = hash;
-			return { ...layer, cells: { [pose.clip]: { [pose.direction]: cells } } };
+			return {
+				...layer,
+				...(layer.cell && { cell: { w: layer.cell.w + 2 * p, h: layer.cell.h + 2 * p } }),
+				...(layer.pivot && { pivot: { x: layer.pivot.x + p, y: layer.pivot.y + p + dy } }),
+				cells: { [pose.clip]: { [pose.direction]: cells } }
+			};
 		})
 	);
 	if (!images.size) return [];
@@ -553,9 +601,7 @@ export function previewDirectionFit(fit: DirectionLookFit, colors?: PreviewColor
 		version: fit.version,
 		slot: fit.item.slot,
 		item: fit.item.id,
-		clip: fit.clip,
-		direction: fit.direction,
-		cell: fit.cell,
+		...shownPose(cellKey(fit.clip, fit.direction, fit.cell) as CellKey),
 		project: colorPreview(
 			{ manifest, images: new Map([...ctx.project.images, ...fit.images]) },
 			fit.item.id,
@@ -670,10 +716,12 @@ export async function startItemVariations(
 	input: ItemVariationInput,
 	quote: Quote,
 	onAdmitted?: (id: string) => void,
-	onPreparing?: (preparing: boolean) => void
+	onPreparing?: (preparing: boolean) => void,
+	automation?: { activityScope: string; characterId: string; batchId: string }
 ) {
 	const projectId = doc.id;
-	const id = crypto.randomUUID();
+	if (automation && (automation.characterId !== projectId || openingProjectId())) throw error();
+	const id = automation?.batchId ?? crypto.randomUUID();
 	const seed = newSeed();
 	const { reference, ...batchInput } = input;
 	if (
@@ -710,10 +758,12 @@ export async function startItemVariations(
 					tag,
 					label: input.name,
 					minimumTier: plan.minimumTier,
-					activityScope: id,
+					// An approved automation run bills under its receipt's paid scope, which the queue gates.
+					activityScope: automation?.activityScope ?? id,
 					projectAdmission: {
 						projectId,
 						admit(rec, _, record) {
+							if (automation && (doc.id !== projectId || openingProjectId())) throw error();
 							assertPurchaseAccount(revision);
 							if (!rec || itemVariantVersionInput(rec, input.slot) !== version) throw error();
 							rec.itemVariations ??= {};
@@ -760,7 +810,9 @@ async function readBatch(
 ): Promise<BatchView> {
 	const originalPose = batch.directionSource ? true : undefined;
 	const live = ctx.rec;
-	if (batch.directionSource) ctx = await loadProjectRecord({ ...live, ...batch.directionSource });
+	// The live body's denied guides describe its new art, not the pose these looks were made on.
+	if (batch.directionSource)
+		ctx = await loadProjectRecord({ ...live, bodyFitting: undefined, ...batch.directionSource });
 	const job = batch.savedSource ?? jobs.get(batch.receiptId);
 	const status =
 		!job || !running(job) ? (job?.state === 'done' ? 'ready' : 'stopped') : 'generating';
@@ -855,13 +907,7 @@ function publishViews(projectId: string, batches: BatchView[], seen: Map<string,
 	if (preview?.projectId !== projectId || !preview.item || preview.fitted) return;
 	const batch = batches.find(({ candidates }) => candidates.some(({ id }) => id === preview.item));
 	if (!batch) clearItemVariationPreview();
-	else
-		previewItemVariation(
-			batch.id,
-			preview.item,
-			cellKey(preview.clip, preview.direction, preview.cell) as CellKey,
-			preview.colors
-		);
+	else previewItemVariation(batch.id, preview.item, preview.requested, preview.colors);
 }
 export async function refreshItemVariations(projectId: string, known?: StoredProject) {
 	if (!projectId || projectId.startsWith('fixture:')) return;
@@ -1063,7 +1109,8 @@ export async function finishItemVariation(
 	batchId: string,
 	candidateId: string,
 	offer: FinishOffer,
-	onAdmitted?: () => void
+	onAdmitted?: () => void,
+	automation?: { activityScope: string; characterId: string }
 ) {
 	if (activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
 	if (offer.gens === 0) {
@@ -1074,6 +1121,7 @@ export async function finishItemVariation(
 		return true;
 	}
 	const projectId = doc.id;
+	if (automation && (automation.characterId !== projectId || openingProjectId())) throw error();
 	return paid(offer.name, offer.gens, offer.tier, async (revision) => {
 		if (doc.id !== projectId || activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
 		activeFinishes.add(reviewKey(projectId, candidateId));
@@ -1088,9 +1136,10 @@ export async function finishItemVariation(
 			const activityId = current.batch.savedSource
 				? reviewKey(projectId, candidateId)
 				: candidateId;
-			planned.activityScope = 'item-variation:' + activityId;
+			planned.activityScope = automation?.activityScope ?? 'item-variation:' + activityId;
 			await db.update<StoredProject>('projects', projectId, (rec) =>
 				replaceBatch(rec, batchId, (value) => {
+					if (automation && (doc.id !== projectId || openingProjectId())) throw error();
 					assertPurchaseAccount(revision);
 					if (
 						!rec ||
@@ -1114,6 +1163,8 @@ export async function finishItemVariation(
 							value.finishes[candidateId] = {
 								draft: {
 									...planned,
+									// A body edit saved after the last request finished may have refreshed its version.
+									variation: previous.draft.variation,
 									calls: planned.calls.map((call, index) => ({
 										...call,
 										recId: previous.draft.calls[index]?.recId ?? call.recId
@@ -1132,7 +1183,7 @@ export async function finishItemVariation(
 						return replaceBatch(rec, batchId, (value) => {
 							const attempt = value.finishes[candidateId];
 							const call = attempt?.draft.calls[index];
-							const scope = finishedScope(activityId, index);
+							const scope = automation?.activityScope ?? finishedScope(activityId, index);
 							assertPurchaseAccount(revision);
 							if (
 								!rec ||
@@ -1142,7 +1193,12 @@ export async function finishItemVariation(
 								!call ||
 								call.recId ||
 								candidate.activityScope !== scope ||
-								jobs.some((job) => job.activityScope === scope)
+								jobs.some(
+									(job) =>
+										job.activityScope === scope &&
+										// Every call of an approved finish shares its paid scope, so identity is the request.
+										(!automation || job.requestHash === candidate.requestHash)
+								)
 							)
 								throw error();
 							call.recId = candidate.id;
@@ -1330,11 +1386,16 @@ export async function trashItemVariationBatches(batchIds: readonly string[]) {
 	});
 }
 
-export async function acceptItemVariation(batchId: string, candidateId: string) {
+export async function acceptItemVariation(
+	batchId: string,
+	candidateId: string,
+	beforeCommit?: () => void
+) {
 	const projectId = doc.id;
-	if (!(await keepVariation(projectId, batchId, candidateId))) return;
+	if (!(await keepVariation(projectId, batchId, candidateId, beforeCommit))) return false;
 	clearItemVariationPreview();
 	await refreshKeptLooks(projectId, true);
+	return true;
 }
 
 export const canBulkKeepLook = (candidate: BatchView['candidates'][number]) =>
@@ -1373,7 +1434,12 @@ async function refreshKeptLooks(projectId: string, saved: boolean) {
 	}
 }
 
-async function keepVariation(projectId: string, batchId: string, candidateId: string) {
+async function keepVariation(
+	projectId: string,
+	batchId: string,
+	candidateId: string,
+	beforeCommit?: () => void
+) {
 	const { ctx, batch, draft } = await currentDraft(batchId, candidateId, projectId);
 	if (batch.directionSource || activeFinishes.has(reviewKey(projectId, candidateId))) throw error();
 	const full = await planFinish(ctx, draft);
@@ -1384,7 +1450,7 @@ async function keepVariation(projectId: string, batchId: string, candidateId: st
 	const onlyCandidate =
 		remaining.candidates.length === 1 && remaining.candidates[0].id === candidateId;
 	const result = await evaluateItem(full, ctx);
-	return saveVariation(ctx, batch, { draft: full, result }, onlyCandidate);
+	return saveVariation(ctx, batch, { draft: full, result }, onlyCandidate, beforeCommit);
 }
 
 function consumeVariation(
@@ -1411,7 +1477,8 @@ async function saveVariation(
 	ctx: RigCtx,
 	batch: StoredVariationBatch,
 	{ draft, result }: Review,
-	onlyCandidate: boolean
+	onlyCandidate: boolean,
+	beforeCommit?: () => void
 ) {
 	const candidateId = draft.spec.id;
 	if (savingVariations.has(reviewKey(ctx.rec.id, candidateId))) return false;
@@ -1420,6 +1487,7 @@ async function saveVariation(
 		const pixels = await assertUsableSource(ctx, draft, batch);
 		const lastCandidateSnapshot = onlyCandidate ? stableStringify(batch) : undefined;
 		await acceptItem(draft, ctx, result, false, (rec) => {
+			beforeCommit?.();
 			consumeVariation(rec, batch.id, candidateId, pixels, lastCandidateSnapshot);
 		});
 		if (currentPreview?.projectId === ctx.rec.id && currentPreview.item === candidateId)

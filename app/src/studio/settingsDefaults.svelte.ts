@@ -16,6 +16,7 @@ import {
 	creationDefaults,
 	creationSections,
 	creationSettingsKey,
+	openingCreationSettings,
 	readCreationSettings,
 	type CreationSection
 } from './creationSettings.ts';
@@ -62,6 +63,14 @@ export function currentItemDrawing(): ItemDrawing {
 		? creationDefaults.moves.itemDrawing
 		: getCreationSettings('moves').values.itemDrawing;
 }
+
+/** The creation choices a cost estimate prices new work with, as the Cost estimate sheet and estimate_costs read them. */
+export const costDefaults = () => ({
+	moveModel: currentCreationSettings('moves').values.model,
+	itemDrawing: currentItemDrawing(),
+	itemModel: openingCreationSettings('items').model,
+	stateModel: currentCreationSettings('states').values.model
+});
 
 export function watchCreationSettings() {
 	if (workspaceCopy) return () => {};

@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import Sprite from './Sprite.svelte';
 	import { lookThumbnails } from './moveThumbnails.ts';
+	import { moveReviewThumbnail, stateReviewThumbnail } from './reviewThumbnails.svelte.ts';
+	import { pendingState } from './stateGeneration.ts';
 	import {
 		ui,
 		doc,
@@ -21,7 +24,7 @@
 	import { inFlight } from './itemJobs.ts';
 	import { ChevronRight, Plus } from './icons.ts';
 	import { displayMove } from './displayMove.ts';
-	import type { MoveSpec } from './create.ts';
+	import { readMoveCandidateImages, type MoveSpec } from './create.ts';
 	import type { RigAnimation } from '../lib/rig/rig.ts';
 	import { STATE_CAPTURE_MODE, setupRedoMoves, unposedView } from '../lib/rig/setup.ts';
 	import { clipItemCoverage } from './itemGeneration.ts';
@@ -32,7 +35,7 @@
 	import { matchesSearch } from '../lib/search/match.ts';
 	import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
-	import { formatNumber, formatPercent, t } from 'svelte-whisper';
+	import { formatNumber, formatPercent, t } from 'whisper-i18n/svelte';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { displayMoveJob, moveLabel } from './model.ts';
 	import { openStateReview, stateProgress, stateStatusText } from './stateJobs.svelte.ts';
@@ -169,11 +172,23 @@
 		data-trail="moves.reviewState"
 		onclick={() => openStateReview(attempt.token)}
 	>
-		{#if progress.status !== 'ready'}<span
-				class="bu-ring ring"
-				class:spin={progress.status === 'generating'}
-				aria-hidden="true"
-			></span>{/if}
+		{#if progress.status === 'ready'}
+			{@const projectId = doc.id}
+			<span class="move-thumb" aria-hidden="true"
+				><Sprite
+					img={stateReviewThumbnail(
+						attempt.token,
+						`${progress.done}/${progress.total}`,
+						m?.rig.directions ?? [],
+						ui.dir,
+						async () => (await pendingState(projectId, attempt.token))?.views ?? []
+					)}
+					k={1}
+					fitToBox
+					label={t('moves.preview', { move: moveLabel(attempt.id) })}
+				/></span
+			>
+		{:else}<Ring size={18} value={progress.status === 'generating' ? undefined : 0} />{/if}
 		<span class="move-text"
 			><b>{moveLabel(attempt.id)}</b><span class="muted small">{stateStatusText(progress)}</span
 			></span
@@ -210,6 +225,20 @@
 							data-trail="moves.reviewMove"
 							onclick={() => openMoveReview(candidate.spec.id)}
 						>
+							<span class="move-thumb" aria-hidden="true"
+								><Sprite
+									img={moveReviewThumbnail(
+										candidate,
+										m.rig.directions,
+										ui.dir,
+										ui.frame,
+										readMoveCandidateImages
+									)}
+									k={1}
+									fitToBox
+									label={t('moves.preview', { move: nice(candidate.spec.id) })}
+								/></span
+							>
 							<span class="move-text"
 								><b>{nice(candidate.spec.id)}</b><span class="muted small"
 									>{t('moveSheet.checkpoint.review')}</span
@@ -260,7 +289,7 @@
 												: t('moves.oneDirection')
 											: t('export.count.directions', { count: nDirs })}</span
 									>{#if now}<span class="muted small item-jobs"
-											><span class="bu-ring ring spin" aria-hidden="true"></span><span
+											><Ring size={12} /><span
 												>{[
 													formatPercent(now.percent / 100),
 													t('moves.drawingItem', { item: itemName(now.item) }),
@@ -274,7 +303,7 @@
 													.join(' · ')}</span
 											></span
 										>{:else if jobs.length}<span class="muted small item-jobs"
-											><span class="bu-ring ring" aria-hidden="true"></span><span
+											><Ring size={12} value={0} /><span
 												>{moving.repairReview
 													? t('moves.waitingForRepairReview')
 													: moving.error
@@ -307,11 +336,10 @@
 							data-trail="moves.openRunning"
 							onclick={() => (ui.sheet = 'move')}
 							><span class="move-thumb"
-								><span
-									class="bu-ring ring"
-									class:spin={!moving.error && !moving.repairReview}
-									aria-hidden="true"
-								></span></span
+								><Ring
+									size={18}
+									value={moving.error || moving.repairReview ? 0 : undefined}
+								/></span
 							><span class="move-text"
 								><b>{jobName(moving.spec)}</b><span class="muted small"
 									>{moving.repairReview
@@ -338,8 +366,7 @@
 							data-variant="tile"
 							data-trail="moves.openQueued"
 							onclick={() => (ui.sheet = 'move')}
-							><span class="move-thumb"><span class="bu-ring ring" aria-hidden="true"></span></span
-							><span class="move-text"
+							><span class="move-thumb"><Ring size={18} value={0} /></span><span class="move-text"
 								><b>{jobName(q.spec)}</b><span class="muted small"
 									>{moving.repairReview
 										? t('moves.waitingForRepairReview')
@@ -355,9 +382,7 @@
 					<!-- Another tab's move and its queue: the same rows, informative and never clickable here. -->
 					{#if elsewhereRunning && matchedElsewhereRunning}
 						<div class="move-row bu-action elsewhere" data-variant="tile">
-							<span class="move-thumb"
-								><span class="bu-ring ring spin" aria-hidden="true"></span></span
-							>
+							<span class="move-thumb"><Ring size={18} /></span>
 							<span class="move-text"
 								><b>{jobName(elsewhereRunning)}</b><span class="muted small"
 									>{ownerGuidance(t('moves.inAnotherTab'), true)}</span
@@ -367,7 +392,7 @@
 					{/if}
 					{#each matchedElsewhereQueued as q, i (i)}
 						<div class="move-row bu-action elsewhere" data-variant="tile">
-							<span class="move-thumb"><span class="bu-ring ring" aria-hidden="true"></span></span>
+							<span class="move-thumb"><Ring size={18} value={0} /></span>
 							<span class="move-text"
 								><b>{jobName(q.spec)}</b><span class="muted small"
 									>{ownerGuidance(t('moves.queuedInAnotherTab'), true)}</span
@@ -455,11 +480,7 @@
 		align-items: center;
 		gap: 6px;
 	}
-	.item-jobs .ring {
-		width: 12px;
-		height: 12px;
-	}
-	.item-jobs > :not(.ring) {
+	.item-jobs > span {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;

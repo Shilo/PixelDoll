@@ -83,6 +83,9 @@ const GAP = 12;
 /** Stage widths below which the playback bar goes compact, then cycles facing (Play, move, four directions need ~300 px). */
 const COMPACT_STAGE = 430,
 	CYCLE_STAGE = 300;
+/** One more 44 px playback button and its gap (Stow, while a held item is equipped): the bar goes compact that much sooner
+ *  instead of wrapping to a second row. */
+export const PLAYBACK_BUTTON = 46;
 /** The shortest bottom sheet that still shows a category header and a row of tiles. */
 const MIN_SHEET = 200;
 /** Stage height the playback bar needs under the header: the feet 16 px below the stage top, 14 px above the bar,
@@ -100,7 +103,9 @@ export function layout(
 	measuredPlaybackHeight = 0,
 	panelOpen = true,
 	panelSide: PanelSide = 'right',
-	showPlayback = true
+	showPlayback = true,
+	/** Width of optional playback buttons beyond the usual set (PLAYBACK_BUTTON each). */
+	playbackExtra = 0
 ): Layout {
 	const playbackHeight = !showPlayback
 		? 0
@@ -148,7 +153,7 @@ export function layout(
 	const left = studio && panelSide === 'left' ? reserved : 0;
 	const stage: Box = { l: left, r: w - (reserved - left), t: headerBottom + tabs, b: sheetTop };
 	const stageWidth = stage.r - stage.l,
-		compactPlayback = stageWidth <= COMPACT_STAGE,
+		compactPlayback = stageWidth <= COMPACT_STAGE + playbackExtra,
 		cycleFacing = stageWidth < CYCLE_STAGE;
 	// A phone held sideways (short, with the floating view tabs) lowers the bar to the window edge and lets the hero
 	// fill more of the little height left, so it still draws at 2 whole pixels per pixel.
@@ -270,6 +275,35 @@ export function liveFeetY(g: Layout, reach: LiveReach): number {
 	return Math.round(
 		Math.max(top, Math.min(bottom - Math.max(0, below), Math.max(middle + body / 2, top + above)))
 	);
+}
+
+/** The narrowest readable column for the live views' notes beside their controls. */
+const LIVE_NOTE_MIN = 80;
+/** The touch cluster's full-size width, which the notes leave room for with 30 px of air: its box (actionArc.ts actionBox, with Stow's slot, shown or not, held by
+ *  live-actions.test). A plain number, as e2e specs import this module outside Vite. */
+export const TOUCH_CLUSTER_WIDTH = 168;
+/**
+ * Room the live views' notes get beside the action controls at the stage's lower right: the touch cluster at
+ * `clusterScale` (actionArc.ts actionScale), the same with or without Stow, or the mouse bar (Stow adds one more button).
+ * Below LIVE_NOTE_MIN the notes stack above the controls.
+ */
+export function liveNoteRoom(
+	stageRoom: number,
+	touch: boolean,
+	stow: boolean,
+	clusterScale = 1
+): number {
+	return (
+		stageRoom - (touch ? Math.ceil(TOUCH_CLUSTER_WIDTH * clusterScale) + 30 : 196 + (stow ? 40 : 0))
+	);
+}
+export function liveNotesBeside(
+	stageRoom: number,
+	touch: boolean,
+	stow: boolean,
+	clusterScale = 1
+): boolean {
+	return liveNoteRoom(stageRoom, touch, stow, clusterScale) >= LIVE_NOTE_MIN;
 }
 
 /** Largest whole-pixel scale at which a `width`×`height` px character above the feet fits its room. */

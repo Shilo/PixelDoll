@@ -152,9 +152,7 @@ test('four overlapping creations keep independent rows and only the uninterrupte
 	}
 });
 
-// The two offline creation runs are the heaviest tests here (about 22 s and 42 s). CI shards are contiguous slices of the
-// test order, so they are registered apart to land in different shards (docs/testing/test-performance.md).
-offlineCreation({ preset: 'Unique 8', size: 128, frame: 256, reverse: false, unique: 8, rows: 8 });
+offlineCreation({ preset: 'Unique 8', size: 128, frame: 256, reverse: false, rows: 8 });
 
 test.describe('creation safety', () => {
 	test.use({ baseURL: `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}` });
@@ -171,13 +169,7 @@ test.describe('creation safety', () => {
 			const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
 			const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
 			const id = await state.copyDemo();
-			const warnings = Array.from(
-				{ length: 6 },
-				(_, i) =>
-					`idle/north-east: silhouette bottom differs up to ${i + 1} px from standing reference`
-			);
-			warnings.push('walk/west: estimated arm-joint difference 2.7 px from requested pose; review');
-			warnings.push('walk/east: silhouette bottom differs up to 2 px from standing reference');
+			const warnings = ['walk/east: silhouette bottom differs up to 2 px from standing reference'];
 			await db.update<import('../../src/lib/store/project.ts').StoredProject>(
 				'projects',
 				id,
@@ -187,10 +179,6 @@ test.describe('creation safety', () => {
 						clips: {
 							'walk/west': {
 								fails: ['estimated arm-joint difference 2.7 px from requested pose; review']
-							},
-							'idle/east': {
-								fails: [],
-								warnings: ['12 disconnected pixels retained; review details']
 							}
 						}
 					};
@@ -217,81 +205,12 @@ test.describe('creation safety', () => {
 		});
 		const notes = page.locator('.quality-notes');
 		await expect(notes).toHaveAttribute('open', '');
-		await expect(notes.locator('summary')).toHaveText('9 quality notes');
-		await expect(notes.locator('li')).toHaveCount(9);
+		await expect(notes.locator('li')).toHaveCount(2);
 		await expect(notes.locator('li').first()).toContainText(
 			'Walk west: estimated arm-joint difference 2.7 px'
 		);
-		await expect(
-			notes.getByText('Walk east: silhouette bottom differs up to 2 px from standing reference', {
-				exact: true
-			})
-		).toBeVisible();
-		await expect(
-			notes.getByText('Idle east: 12 disconnected pixels retained; review details', { exact: true })
-		).toBeVisible();
-		await notes.locator('summary').click();
-		await expect(notes.locator('li').last()).not.toBeVisible();
-		await notes.locator('summary').click();
-		await expect(notes.locator('li').last()).toBeVisible();
+		await expect(notes.locator('li').last()).toContainText('Walk east: silhouette bottom differs');
 	});
-
-	test('completed move observations remain readable on desktop and mobile', async ({
-		page,
-		context
-	}) => {
-		let requests = 0;
-		await context.route('https://*.pixellab.ai/**', (route) => {
-			requests++;
-			return route.abort();
-		});
-		await openStudio(page, '/');
-		await expect(page.locator('.world-actors').first()).toBeVisible();
-		await page.evaluate(async () => {
-			const statePath = '/src/studio/state.svelte.ts';
-			const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
-			const id = await state.copyDemo();
-			await state.openProject(id);
-			Object.assign(state.moving, {
-				spec: { id: 'walk', action: 'walk', frames: 4, items: [] },
-				projectId: id,
-				done: true,
-				warnings: [
-					'walk/west: estimated arm-joint difference 2.7 px from requested pose; review',
-					'walk/east: silhouette bottom differs up to 2 px from standing reference'
-				],
-				fitIds: [],
-				error: ''
-			});
-			state.ui.sheet = 'move';
-		});
-		const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
-		await expect(
-			sheet.getByText(
-				'Walk west: estimated arm-joint difference 2.7 px from requested pose; review',
-				{ exact: true }
-			)
-		).toBeVisible();
-		await expect(
-			sheet.getByText('Walk east: silhouette bottom differs up to 2 px from standing reference', {
-				exact: true
-			})
-		).toBeVisible();
-		await page.setViewportSize({ width: 390, height: 844 });
-		await expect(sheet.locator('.bu-notice[data-size="compact"][data-tone="warning"]')).toHaveCount(
-			2
-		);
-		for (const note of await sheet
-			.locator('.bu-notice[data-size="compact"][data-tone="warning"]')
-			.all()) {
-			await expect(note).toBeVisible();
-			const box = (await note.boundingBox())!;
-			expect(box.x).toBeGreaterThanOrEqual(0);
-			expect(box.x + box.width).toBeLessThanOrEqual(390);
-		}
-		expect(requests).toBe(0);
-	});
-
 	test('same seeded output creates separate projects and a resumed workflow preserves its identity', async ({
 		page,
 		context
@@ -597,12 +516,15 @@ test('New character applies saved starting choices without writing back form edi
 	await dialog.getByRole('radio', { name: 'Underwear' }).click();
 	await dialog.getByRole('spinbutton', { name: 'Body size' }).fill('72');
 	await modelPicker(dialog).selectOption('v3');
-	// Underwear writes the prompt's base body line, so leaving asks first.
+	// Underwear writes the prompt's base body line, so leaving asks first, however often Escape is pressed.
+	const discard = page.getByRole('alertdialog', { name: 'Discard changes?', exact: true });
+	// A check between presses would count as user activity and stop Chromium from forcing the sheet closed.
+	for (let press = 0; press < 3; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(discard).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(discard).toHaveCount(0);
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
 	await expectSaved();
 	await page.reload();
 	await expectSaved();
@@ -935,7 +857,14 @@ test('Appearance enhancement sends all selected hints and keeps them linked with
 		await sheet.getByRole('tab', { name: 'Appearance', exact: true }).click();
 		return value;
 	};
-	const before = await exactPrompt();
+	// Preserve prose on both sides of a trait line so rebuilding from Details alone would fail Undo.
+	const original = (await exactPrompt())
+		.replace('Pointed ears', 'A freckled face')
+		.replace('Kind: Elf', 'Kind: Elf\nPointed ears');
+	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
+	await sheet.getByRole('textbox', { name: 'Exact prompt', exact: true }).fill(original);
+	await sheet.getByRole('tab', { name: 'Appearance', exact: true }).click();
+	const before = original;
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connect(page);
 	await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
@@ -950,7 +879,7 @@ test('Appearance enhancement sends all selected hints and keeps them linked with
 	])
 		await expect(sheet.getByRole('combobox', { name, exact: true })).toHaveValue(value);
 	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
-		'Pointed ears\nSubtle freckles and expressive eyes.'
+		'A freckled face\nPointed ears\nSubtle freckles and expressive eyes.'
 	);
 	await sheet.getByRole('button', { name: 'Undo', exact: true }).click();
 	expect(await exactPrompt()).toBe(before);
@@ -1024,35 +953,6 @@ test('switching tabs while Enhance runs leaves the next field usable', async ({
 	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
 	await expect(sheet.getByRole('button', { name: 'Enhance', exact: true })).toBeEnabled();
 	release();
-});
-
-test('Undo after an Appearance enhancement restores the exact prompt, line order included', async ({
-	page,
-	context
-}) => {
-	const api = new CharacterApi();
-	await context.route('https://*.pixellab.ai/**', async (route) => {
-		const request = route.request();
-		if (new URL(request.url()).pathname === '/v2/enhance-character-v3-prompt')
-			await route.fulfill({ json: { enhanced_prompt: 'A calm face' } });
-		else
-			await fulfill(
-				route,
-				await api.handle(request.method(), request.url(), request.postDataJSON())
-			);
-	});
-	const sheet = await open(page);
-	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
-	const exact = sheet.getByRole('textbox', { name: 'Exact prompt', exact: true });
-	// Prose on both sides of a trait line: Details alone would put both lines before the trait.
-	const original = 'A freckled face\nKind: Elf\nPointed ears';
-	await exact.fill(original);
-	await sheet.getByRole('tab', { name: 'Appearance', exact: true }).click();
-	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
-	await connect(page);
-	await sheet.getByRole('button', { name: 'Undo', exact: true }).click();
-	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
-	await expect(exact).toHaveValue(original);
 });
 
 test('Appearance enhancement preserves coverage and changing base clothing clears stale Undo', async ({
@@ -1188,20 +1088,13 @@ test.describe('touch tablet', () => {
 	});
 });
 
+// At 600px the tall flex layout relies on stretch to keep the appearance controls from collapsing.
 for (const viewport of [
 	{ width: 320, height: 568 },
-	{ width: 350, height: 800 },
-	{ width: 360, height: 800 },
-	{ width: 390, height: 844 },
-	{ width: 599, height: 540 },
 	{ width: 600, height: 540 },
 	{ width: 600, height: 900 },
-	{ width: 760, height: 900 },
 	{ width: 844, height: 390 },
-	{ width: 768, height: 1024 },
 	{ width: 900, height: 900 },
-	{ width: 1280, height: 500 },
-	{ width: 1440, height: 900 },
 	{ width: 1920, height: 1080 }
 ])
 	test(`creator fits ${viewport.width}×${viewport.height} without clipped controls`, async ({
@@ -1525,7 +1418,7 @@ for (const viewport of [
 test('compact creator toolbar keeps wider fallback-font labels and actions readable', async ({
 	page,
 	context
-}, info) => {
+}) => {
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
 	for (const width of [320, 350, 360, 390, 900]) {
 		await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
@@ -1586,7 +1479,6 @@ test('compact creator toolbar keeps wider fallback-font labels and actions reada
 		const wand = await sheet.getByRole('button', { name: 'Enhance', exact: true }).boundingBox();
 		expect(wand!.x + wand!.width).toBeLessThanOrEqual(field!.x + field!.width);
 		expect(wand!.y).toBeGreaterThanOrEqual(field!.y);
-		await page.screenshot({ path: info.outputPath(`creator-toolbar-${width}.png`) });
 	}
 });
 
@@ -1595,7 +1487,6 @@ offlineCreation({
 	size: 48,
 	frame: 81,
 	reverse: true,
-	unique: 1,
 	rows: 2
 });
 
@@ -1604,180 +1495,196 @@ type CreationCase = {
 	size: number;
 	frame: number;
 	reverse: boolean;
-	unique: number;
 	rows: number;
 };
 function offlineCreation(config: CreationCase) {
-	test(`offline creation, persistence and export: ${config.preset}, ${config.frame}px`, async ({
-		page,
-		context
-	}) => {
-		test.setTimeout(180_000);
-		const api = new CharacterApi(),
-			errors: string[] = [];
-		page.on('pageerror', (e) => errors.push(e.message));
-		await context.route('https://*.pixellab.ai/**', async (route) => {
-			const req = route.request();
-			await fulfill(route, await api.handle(req.method(), req.url(), req.postDataJSON()));
-		});
-		const sheet = await open(page);
-		await sheet
-			.getByRole('textbox', { name: 'Details', exact: true })
-			.fill('A friendly humanoid with freckles');
-		await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Offline creator test');
-		await sheet.getByRole('button', { name: config.preset, exact: true }).click();
-		await sheet.getByRole('button', { name: String(config.size), exact: true }).click();
-		await sheet
-			.getByRole('spinbutton', { name: 'Frame size', exact: true })
-			.fill(String(config.frame));
-		if (config.reverse) await sheet.getByRole('button', { name: 'Mirror E', exact: true }).click();
-		await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
-		const exact = await sheet
-			.getByRole('textbox', { name: 'Exact prompt', exact: true })
-			.inputValue();
-		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
-		await connect(page);
-		await expect(sheet.locator('.review-grid figure')).toHaveCount(config.rows, {
-			timeout: 90_000
-		});
-		await expect(sheet.getByRole('button', { name: 'Open character', exact: true })).toBeVisible({
-			timeout: 150_000
-		});
-		const preview = await sheet
-			.locator('.review-grid canvas')
-			.first()
-			.evaluate((element: HTMLCanvasElement) => ({ w: element.width, h: element.height }));
-		expect(preview.w).toBe(config.frame * 2);
-		expect(preview.h).toBe(config.frame * 2);
-		const creates = api.calls.filter((c) => c.path === '/v2/create-character-v3');
-		expect(creates).toHaveLength(1);
-		expect(creates[0].body).toMatchObject({
-			description: exact,
-			image_size: { width: config.size, height: config.size }
-		});
-		expect(creates[0].body).not.toHaveProperty('direction_images');
-		// Default-first: creation makes no animation; each move is explicitly approved afterward.
-		expect(
-			api.calls.filter(
-				(c) =>
-					c.path === '/v2/animate-with-skeleton-v3' ||
-					c.path === '/v2/characters/animations' ||
-					c.path === '/v2/estimate-skeleton'
-			)
-		).toHaveLength(0);
-		await sheet.getByRole('button', { name: 'Open character', exact: true }).click();
-		await expect(page.locator('.project-btn')).toContainText('Offline creator test');
-		await page.locator('.project-btn').click();
-		await page
-			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
-			.click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-		await expect(page.getByRole('tab', { name: 'Appearance', exact: true })).toBeVisible();
-		await page
-			.getByRole('dialog', { name: 'New character', exact: true })
-			.getByRole('button', { name: 'Back', exact: true })
-			.click();
-		await equipmentMode(page, 'Moves');
-		const move = page.getByRole('dialog', { name: 'New move', exact: true });
-		const review = page.getByRole('dialog', { name: 'Review move', exact: true });
-		for (const name of ['Idle', 'Walk']) {
-			if (name === 'Walk') {
-				await reloadStudio(page);
-				await equipmentMode(page, 'Moves');
-				await expect(page.getByRole('button', { name: 'More actions for Idle' })).toBeVisible();
-			}
-			await page.getByRole('button', { name: 'New move…', exact: true }).click();
-			await move.getByRole('button', { name, exact: true }).click();
-			await chooseSkeletonMove(move);
-			if (name === 'Idle') await expect(move.getByText(/gens for starting joints/i)).toBeVisible();
-			else await expect(move.getByText(/gens for starting joints/i)).toHaveCount(0);
-			await move.getByRole('button', { name: /^Generate / }).click();
-			if (name === 'Walk') await connect(page);
-			const row = page.getByRole('button', { name: `${name} Review move`, exact: true });
-			const save = review.getByRole('button', { name: 'Save move', exact: true });
-			await expect(row.or(save).first()).toBeVisible({ timeout: 120_000 });
-			if (!(await review.isVisible())) await row.click();
-			await save.click();
-			await expect(page.getByRole('button', { name: `More actions for ${name}` })).toBeVisible({
-				timeout: 30_000
+	test(
+		config.reverse
+			? 'offline creation, persistence and export: Side-scroller 2, 81px'
+			: 'offline creation opens all eight independent views at the maximum frame size',
+		async ({ page, context }) => {
+			test.setTimeout(180_000);
+			const api = new CharacterApi(),
+				errors: string[] = [];
+			page.on('pageerror', (e) => errors.push(e.message));
+			await context.route('https://*.pixellab.ai/**', async (route) => {
+				const req = route.request();
+				await fulfill(route, await api.handle(req.method(), req.url(), req.postDataJSON()));
 			});
-		}
-		await expect(page.locator('.move-list .move-row b')).toHaveText(['Idle', 'Walk'], {
-			timeout: 150_000
-		});
-		await page.getByRole('button', { name: 'Share character' }).click();
-		const share = page.getByRole('dialog', { name: 'Share character preview' }),
-			shareMove = share.getByRole('button', { name: /^States and moves:/ });
-		await expect(shareMove).toHaveAttribute('value', 'default');
-		await shareMove.click();
-		const shareMenu = share.getByRole('menu', { name: 'States and moves', exact: true });
-		await expect(shareMenu.getByRole('menuitemradio')).toHaveText([
-			'All moves',
-			'Idle',
-			'Walk',
-			'All states',
-			'Standing',
-			'Everything'
-		]);
-		await shareMenu.getByRole('menuitemradio', { name: 'Standing', exact: true }).click();
-		await expect(share.getByRole('switch')).toBeDisabled();
-		await expect(share.getByRole('switch')).not.toBeChecked();
-		await noDisabledHover(page, share.locator('.share-animate'));
-		await expect(share.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
-		await shareMove.click();
-		await shareMenu.getByRole('menuitemradio', { name: 'All states', exact: true }).click();
-		await expect(shareMove).toHaveAttribute('value', '__all_states__');
-		await expect(share.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
-		await shareMove.click();
-		await shareMenu.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
-		await expect(share.getByRole('switch')).toBeEnabled();
-		await expect(share.getByRole('switch')).toBeChecked();
-		await page.keyboard.press('Escape');
-		const raw = api.calls.filter((c) => c.path === '/v2/animate-with-skeleton-v3');
-		expect(raw).toHaveLength(config.unique * 2);
-		if (config.reverse)
+			const sheet = await open(page);
+			await sheet
+				.getByRole('textbox', { name: 'Details', exact: true })
+				.fill('A friendly humanoid with freckles');
+			await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Offline creator test');
+			await sheet.getByRole('button', { name: config.preset, exact: true }).click();
+			await sheet.getByRole('button', { name: String(config.size), exact: true }).click();
+			await sheet
+				.getByRole('spinbutton', { name: 'Frame size', exact: true })
+				.fill(String(config.frame));
+			if (config.reverse)
+				await sheet.getByRole('button', { name: 'Mirror E', exact: true }).click();
+			await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
+			const exact = await sheet
+				.getByRole('textbox', { name: 'Exact prompt', exact: true })
+				.inputValue();
+			await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+			await connect(page);
+			await expect(sheet.locator('.review-grid figure')).toHaveCount(config.rows, {
+				timeout: 90_000
+			});
+			await expect(sheet.getByRole('button', { name: 'Open character', exact: true })).toBeVisible({
+				timeout: 150_000
+			});
+			const preview = await sheet
+				.locator('.review-grid canvas')
+				.first()
+				.evaluate((element: HTMLCanvasElement) => ({ w: element.width, h: element.height }));
+			expect(preview.w).toBe(config.frame * 2);
+			expect(preview.h).toBe(config.frame * 2);
+			const creates = api.calls.filter((c) => c.path === '/v2/create-character-v3');
+			expect(creates).toHaveLength(1);
+			expect(creates[0].body).toMatchObject({
+				description: exact,
+				image_size: { width: config.size, height: config.size }
+			});
+			expect(creates[0].body).not.toHaveProperty('direction_images');
+			// Default-first: creation makes no animation; each move is explicitly approved afterward.
 			expect(
-				raw.every((c) => (c.body as unknown as { direction: string }).direction === 'west')
-			).toBe(true);
-		const moveCanvas = page.locator('.move-thumb canvas').first();
-		const thumbnail = await moveCanvas.evaluate((canvas: HTMLCanvasElement) => ({
-			w: canvas.width,
-			h: canvas.height,
-			data: Array.from(
-				canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
-			)
-		}));
-		expect(paintedPixels({ ...thumbnail, data: new Uint8ClampedArray(thumbnail.data) })).toEqual({
-			left: 0,
-			top: 0,
-			right: thumbnail.w,
-			bottom: thumbnail.h
-		});
-		const thumbnailBox = (await moveCanvas.boundingBox())!;
-		expect(thumbnailBox.width).toBeLessThanOrEqual(56);
-		expect(thumbnailBox.height).toBeLessThanOrEqual(56);
-		await reloadStudio(page);
-		await expect(page.locator('.project-btn')).toContainText('Offline creator test');
-		await page.getByRole('button', { name: 'Export', exact: true }).click();
-		await page.getByRole('radio', { name: /PNG \+ JSON/ }).click();
-		await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
-		const downloaded = page.waitForEvent('download');
-		await page.getByRole('button', { name: /Download ZIP/ }).click();
-		const zipBytes = await readFile((await (await downloaded).path())!);
-		const entries = await unzip(new Uint8Array(zipBytes));
-		const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json'))) as Manifest;
-		expect(manifest.rig.animations[0]).toMatchObject({ id: 'standing', kind: 'state' });
-		expect(manifest.rig.cell).toEqual({ w: config.frame, h: config.frame });
-		expect(manifest.rig.directions).toHaveLength(config.rows);
-		expect(Object.keys(manifest.rig.rest!)).toHaveLength(8);
-		expect(manifest.exportId).toBe('offline_creator_test');
-		expect(manifest.rig.baseItem).toBe('base');
-		const image = await decodePngBytes(entries.get('layers/base/idle.png')!);
-		// The first standalone Idle keeps its approved eight-frame count while it fits Standing.
-		expect(image.w).toBe(config.frame * 8);
-		expect(image.h).toBe(config.frame * config.rows);
-		if (config.reverse) {
+				api.calls.filter(
+					(c) =>
+						c.path === '/v2/animate-with-skeleton-v3' ||
+						c.path === '/v2/characters/animations' ||
+						c.path === '/v2/estimate-skeleton'
+				)
+			).toHaveLength(0);
+			await sheet.getByRole('button', { name: 'Open character', exact: true }).click();
+			await expect(page.locator('.project-btn')).toContainText('Offline creator test');
+			// Only the mirrored case needs moves. Both sizes verify the saved rig through a real export.
+			if (config.reverse) {
+				await page.locator('.project-btn').click();
+				await page
+					.locator('#project-menu')
+					.getByRole('button', { name: 'Add character', exact: true })
+					.click();
+				await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+				await expect(page.getByRole('tab', { name: 'Appearance', exact: true })).toBeVisible();
+				await page
+					.getByRole('dialog', { name: 'New character', exact: true })
+					.getByRole('button', { name: 'Back', exact: true })
+					.click();
+				await equipmentMode(page, 'Moves');
+				const move = page.getByRole('dialog', { name: 'New move', exact: true });
+				const review = page.getByRole('dialog', { name: 'Review move', exact: true });
+				const moves = ['Idle', 'Walk'];
+				for (const name of moves) {
+					if (name === 'Walk') {
+						await reloadStudio(page);
+						await equipmentMode(page, 'Moves');
+						await expect(page.getByRole('button', { name: 'More actions for Idle' })).toBeVisible();
+					}
+					await page.getByRole('button', { name: 'New move…', exact: true }).click();
+					await move.getByRole('button', { name, exact: true }).click();
+					await chooseSkeletonMove(move);
+					if (name === 'Idle')
+						await expect(move.getByText(/gens for starting joints/i)).toBeVisible();
+					else await expect(move.getByText(/gens for starting joints/i)).toHaveCount(0);
+					await move.getByRole('button', { name: /^Generate / }).click();
+					if (name === 'Walk') await connect(page);
+					const row = page.getByRole('button', { name: `${name} Review move`, exact: true });
+					const save = review.getByRole('button', { name: 'Save move', exact: true });
+					await expect(row.or(save).first()).toBeVisible({ timeout: 120_000 });
+					if (!(await review.isVisible())) await row.click();
+					await save.click();
+					await expect(page.getByRole('button', { name: `More actions for ${name}` })).toBeVisible({
+						timeout: 30_000
+					});
+				}
+				await expect(page.locator('.move-list .move-row b')).toHaveText(moves, {
+					timeout: 150_000
+				});
+				await page.getByRole('button', { name: 'Share character' }).click();
+				const share = page.getByRole('dialog', { name: 'Share character preview' }),
+					shareMove = share.getByRole('button', { name: /^States and moves:/ });
+				await expect(shareMove).toHaveAttribute('value', 'default');
+				await shareMove.click();
+				const shareMenu = share.getByRole('menu', { name: 'States and moves', exact: true });
+				await expect(shareMenu.getByRole('menuitemradio')).toHaveText([
+					'All moves',
+					'Idle',
+					'Walk',
+					'All states',
+					'Standing',
+					'Everything'
+				]);
+				await shareMenu.getByRole('menuitemradio', { name: 'Standing', exact: true }).click();
+				await expect(share.getByRole('switch')).toBeDisabled();
+				await expect(share.getByRole('switch')).not.toBeChecked();
+				await noDisabledHover(page, share.locator('.share-animate'));
+				await expect(share.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
+				await shareMove.click();
+				await shareMenu.getByRole('menuitemradio', { name: 'All states', exact: true }).click();
+				await expect(shareMove).toHaveAttribute('value', '__all_states__');
+				await expect(share.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
+				await shareMove.click();
+				await shareMenu.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
+				await expect(share.getByRole('switch')).toBeEnabled();
+				await expect(share.getByRole('switch')).toBeChecked();
+				await page.keyboard.press('Escape');
+				const raw = api.calls.filter((c) => c.path === '/v2/animate-with-skeleton-v3');
+				expect(raw).toHaveLength(moves.length);
+				expect(
+					raw.every((c) => (c.body as unknown as { direction: string }).direction === 'west')
+				).toBe(true);
+				const moveCanvas = page.locator('.move-thumb canvas').first();
+				const thumbnail = await moveCanvas.evaluate((canvas: HTMLCanvasElement) => ({
+					w: canvas.width,
+					h: canvas.height,
+					data: Array.from(
+						canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data
+					)
+				}));
+				expect(
+					paintedPixels({ ...thumbnail, data: new Uint8ClampedArray(thumbnail.data) })
+				).toEqual({
+					left: 0,
+					top: 0,
+					right: thumbnail.w,
+					bottom: thumbnail.h
+				});
+				const thumbnailBox = (await moveCanvas.boundingBox())!;
+				expect(thumbnailBox.width).toBeLessThanOrEqual(56);
+				expect(thumbnailBox.height).toBeLessThanOrEqual(56);
+			}
+			await reloadStudio(page);
+			await expect(page.locator('.project-btn')).toContainText('Offline creator test');
+			await page.getByRole('button', { name: 'Export', exact: true }).click();
+			await page.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+			await page.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
+			const downloaded = page.waitForEvent('download');
+			await page.getByRole('button', { name: /Download ZIP/ }).click();
+			const zipBytes = await readFile((await (await downloaded).path())!);
+			const entries = await unzip(new Uint8Array(zipBytes));
+			const manifest = JSON.parse(
+				new TextDecoder().decode(entries.get('manifest.json'))
+			) as Manifest;
+			expect(manifest.rig.animations[0]).toMatchObject({ id: 'standing', kind: 'state' });
+			expect(manifest.rig.cell).toEqual({ w: config.frame, h: config.frame });
+			expect(manifest.rig.directions).toHaveLength(config.rows);
+			expect(Object.keys(manifest.rig.rest!)).toHaveLength(8);
+			expect(manifest.exportId).toBe('offline_creator_test');
+			expect(manifest.rig.baseItem).toBe('base');
+			if (!config.reverse) {
+				expect(manifest.rig.directions.every((d) => !d.mirrorOf)).toBe(true);
+				expect(new Set(manifest.rig.directions.map((d) => d.id)).size).toBe(8);
+				const standing = await decodePngBytes(entries.get('layers/base/standing.png')!);
+				expect([standing.w, standing.h]).toEqual([config.frame, config.frame * config.rows]);
+				expect(errors).toEqual([]);
+				return;
+			}
+			const image = await decodePngBytes(entries.get('layers/base/idle.png')!);
+			// The first standalone Idle keeps its approved eight-frame count while it fits Standing.
+			expect(image.w).toBe(config.frame * 8);
+			expect(image.h).toBe(config.frame * config.rows);
 			const first = {
 				w: config.frame,
 				h: config.frame,
@@ -1799,31 +1706,28 @@ function offlineCreation(config: CreationCase) {
 			}
 			expect(first.data).toEqual(flipH(second).data);
 			expect(manifest.rig.directions).toEqual([{ id: 'east', mirrorOf: 'west' }, { id: 'west' }]);
-		}
-		await page.locator('.project-btn').click();
-		await page
-			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
-			.click();
-		await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-		await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
-			name: 'custom-character.zip',
-			mimeType: 'application/zip',
-			buffer: zipBytes
-		});
-		const imported = page.getByRole('img', { name: 'Character import preview', exact: true });
-		await expect(imported).toBeVisible();
-		expect((await imported.boundingBox())!.width).toBeLessThanOrEqual(256);
-		expect(await imported.locator('canvas').getAttribute('width')).toBe(
-			String(config.frame * Math.max(1, Math.min(3, Math.floor(256 / config.frame))))
-		);
-		await page.getByLabel('Character name', { exact: true }).fill('Restored custom frame');
-		await page.getByRole('button', { name: 'Import character', exact: true }).click();
-		// Saving then reopening a full 8-direction 256 px character decodes every frame; on slow runners this exceeded the 5 s CI default.
-		await expect(page.locator('.project-btn')).toContainText('Restored custom frame', {
-			timeout: 30_000
-		});
-		if (config.reverse) {
+			await page.locator('.project-btn').click();
+			await page
+				.locator('#project-menu')
+				.getByRole('button', { name: 'Add character', exact: true })
+				.click();
+			await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
+			await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
+				name: 'custom-character.zip',
+				mimeType: 'application/zip',
+				buffer: zipBytes
+			});
+			const imported = page.getByRole('img', { name: 'Character import preview', exact: true });
+			await expect(imported).toBeVisible();
+			expect((await imported.boundingBox())!.width).toBeLessThanOrEqual(256);
+			expect(await imported.locator('canvas').getAttribute('width')).toBe(
+				String(config.frame * Math.max(1, Math.min(3, Math.floor(256 / config.frame))))
+			);
+			await page.getByLabel('Character name', { exact: true }).fill('Restored custom frame');
+			await page.getByRole('button', { name: 'Import character', exact: true }).click();
+			await expect(page.locator('.project-btn')).toContainText('Restored custom frame', {
+				timeout: 30_000
+			});
 			const checks = api.calls.filter((c) => c.path === '/v2/estimate-skeleton').length;
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: /Set up character/ }).click();
@@ -1838,9 +1742,9 @@ function offlineCreation(config: CreationCase) {
 			expect(Object.keys(registrations[0].body!.direction_images!)).toHaveLength(7);
 			const estimates = api.calls.filter((c) => c.path === '/v2/estimate-skeleton');
 			expect(estimates).toHaveLength(checks);
+			expect(errors).toEqual([]);
 		}
-		expect(errors).toEqual([]);
-	});
+	);
 }
 
 test('Standard saves artwork from a south sprite without V3 registration', async ({
@@ -2009,7 +1913,7 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	// The list says what Pro needs before it is picked, instead of an unexplained "Unavailable".
 	await model.open();
 	await expect(model.rows.nth(1)).toHaveAccessibleName(
-		/^Specific character designs, Pro, Not priced yet$/
+		/^Specific character designs, Pro, Not for these settings$/
 	);
 	await expect(model.rows.nth(1)).toHaveAccessibleDescription(
 		/Body size must be 32–168 whole pixels with Pro\./

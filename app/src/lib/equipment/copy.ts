@@ -12,6 +12,7 @@ import { retargetLayerDepth } from '../items/slots.ts';
 import { clipOf, mergeQa, summaryOf } from '../items/qa-summary.ts';
 import type { StoredProject } from '../store/project.ts';
 import { itemContent, newItemExportId, withDefaultItemExportIds } from '../store/identity.ts';
+import { itemArtHashes } from '../store/artwork.ts';
 import type {
 	CellKey,
 	DirectionName,
@@ -50,16 +51,6 @@ export interface CopyCandidate {
 	assessment: CopyAssessment;
 	/** New images the item references (a re-fit's moved cells), stored with it. */
 	images?: Map<Sha256, Img>;
-}
-
-/** Image blobs an item references (cells and dressed references). */
-export function itemHashes(item: Item): Sha256[] {
-	const refs = new Set<Sha256>();
-	for (const h of Object.values(item.dressed ?? {})) if (h) refs.add(h);
-	for (const l of item.layers)
-		for (const ds of Object.values(l.cells ?? {}))
-			for (const cs of Object.values(ds ?? {})) for (const h of cs ?? []) if (h) refs.add(h);
-	return [...refs];
 }
 
 /** Flipped hashes of stored images, keeping each flipped image for publication; `load` reads those too. */
@@ -165,6 +156,8 @@ export function copyShell(
 	delete item.exportId;
 	item.baseHash = target.rig.baseHash;
 	item.coverage = targets as CellKey[];
+	// A stowed look was drawn on the source's back; moving it to another body is not supported yet (stow plan, copies).
+	delete item.stow;
 	const materials = source.materials
 		.filter((mat) => mat.owner === itemId)
 		.map((mat, i) => {
@@ -501,7 +494,7 @@ export async function prepareSharedCopy(
 	};
 	const images = new Map<Sha256, Img>();
 	await Promise.all(
-		itemHashes(item).map(async (hash) => {
+		itemArtHashes(item).map(async (hash) => {
 			const image = made.get(hash) ?? candidate.images?.get(hash) ?? sourceImages?.get(hash);
 			if (image || loadAll) images.set(hash, image ?? (await load(hash)));
 		})
@@ -689,7 +682,7 @@ function stored(item: Item, kept?: ReadonlyMap<string, Img>) {
 async function blobsOf(item: Item, made: (hash: Sha256) => Img | undefined) {
 	const blobs = new Map<string, Blob>(),
 		keys: string[] = [];
-	for (const h of itemHashes(item)) {
+	for (const h of itemArtHashes(item)) {
 		const im = made(h);
 		if (im)
 			blobs.set(

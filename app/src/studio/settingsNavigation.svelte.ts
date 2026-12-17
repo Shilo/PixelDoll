@@ -1,8 +1,8 @@
 import { doc, ui } from './state.svelte.ts';
-import type { WhisperKey } from 'svelte-whisper';
+import { t, type WhisperKey } from 'whisper-i18n/svelte';
 import type { CreationSection } from './creationSettings.ts';
 
-export type SettingsSection =
+type StandardSettingsSection =
 	| 'general'
 	| 'audio'
 	| 'wardrobe'
@@ -34,7 +34,14 @@ export const settingsLabels = {
 	trash: 'settings.trash',
 	developer: 'developer.title',
 	about: 'settings.about'
-} satisfies Record<SettingsSection, WhisperKey>;
+} satisfies Record<StandardSettingsSection, WhisperKey>;
+
+export type SettingsSection = StandardSettingsSection | 'ai-apps';
+
+export function settingsPageTitle(section: SettingsSection) {
+	if (section === 'ai-apps') return t('aiApps.title');
+	return t(settingsLabels[section]);
+}
 
 export const settingsNavigation = $state<{
 	section: SettingsSection | null;
@@ -142,7 +149,11 @@ export function closeSettingsCost(): boolean {
 	return true;
 }
 
+let exportReturn: SettingsSection = 'export';
+
+/** Export for the open character, returning to the Settings page that opened it when it closes. */
 export function openSettingsExport() {
+	exportReturn = settingsNavigation.section ?? 'export';
 	ui.settingsOverlay = false;
 	settingsNavigation.exportOpen = true;
 	ui.sheet = 'export';
@@ -152,7 +163,7 @@ export function closeSettingsExport(): boolean {
 	if (ui.sheet !== 'export' || !settingsNavigation.exportOpen) return false;
 	settingsNavigation.exportOpen = false;
 	settingsNavigation.fromExport = false;
-	settingsNavigation.section = 'export';
+	settingsNavigation.section = exportReturn;
 	ui.sheet = 'settings';
 	return true;
 }

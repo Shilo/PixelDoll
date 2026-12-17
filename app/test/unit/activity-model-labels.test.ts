@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { message } from '../../src/lib/message.ts';
 import { jobModelLabel } from '../../src/studio/activityLabels.ts';
 
-vi.mock('svelte-whisper', () => ({ t: (key: string) => key, formatNumber: String }));
+vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 
 test('Activity names the real model each recorded route ran on and preserves unknown mode IDs', () => {
 	const label = (endpoint: string, params: unknown = {}, tag?: string) =>

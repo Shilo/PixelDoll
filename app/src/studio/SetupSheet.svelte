@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { onDestroy, tick } from 'svelte';
 	import Sheet from './Sheet.svelte';
 	import { customize } from './experience/state.svelte.ts';
@@ -30,6 +31,7 @@
 		generationPurchase,
 		toast,
 		startSetup,
+		studioRetrySpec,
 		dismissSetup,
 		saveDescription,
 		withKey,
@@ -46,7 +48,7 @@
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
 	import { errorKey, errorTranslation, LocalizedError, type Message } from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { cameraMessage } from '../lib/store/generation.ts';
 	import { characterLooks } from './appearanceDescription.ts';
@@ -274,7 +276,7 @@
 		retryOf?: typeof settingUp.spec
 	) {
 		const checkingAfterConnect = !app.key || app.keyRejected;
-		const approved = { ...spec, approvedGens: price };
+		const approved = { ...studioRetrySpec(spec), approvedGens: price };
 		const proceed = async () => {
 			if (doc.id !== spec.projectId || (retryOf && settingUp.spec !== retryOf)) return;
 			const returnTo = ui.sheet;
@@ -487,10 +489,9 @@
 						class:now={i === step}
 						aria-current={i === step ? 'step' : undefined}
 					>
-						{#if i < step}<Check size={16} />{:else if i === step && !settingUp.error}<span
-								class="bu-ring ring spin"
-								aria-hidden="true"
-							></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}{displayMessage(
+						{#if i < step}<Check size={16} />{:else if i === step && !settingUp.error}<Ring
+								size={18}
+							/>{:else}<span class="dot" aria-hidden="true"></span>{/if}{displayMessage(
 							s.label
 						)}{#if i === step && settingUp.progress}<span class="small faint"
 								>{settingUp.progress.done}/{settingUp.progress.total}</span

@@ -12,7 +12,7 @@
 //
 // Revisions form a graph per character. Several heads are concurrent edits, merged three ways against their nearest
 // common ancestor. Merges are deterministic, so two devices that merge the same heads write the same revision.
-import { sha256, stableStringify } from '../../image/hash.ts';
+import { sha256, jsonStableStringify as stableStringify } from '../../image/hash.ts';
 import { unzip, zip } from '../../store/zip.ts';
 import { conflictChoices, merge3, type Conflict, type MergePolicy } from './merge.ts';
 import type { SyncStore } from './store.ts';
@@ -26,6 +26,19 @@ import {
 export const FORMAT = 'pixeldoll-sync/1';
 const MARKER = 'pixeldoll-sync.json';
 const PACK_LIMIT = 4 << 20;
+const ART_READ_BATCH = 4;
+
+// Keep decoded pixels bounded and wait for the whole batch before any failure leaves the sync.
+async function* artworkReads<T>(hashes: string[], read: (hash: string) => Promise<T>) {
+	for (let offset = 0; offset < hashes.length; offset += ART_READ_BATCH) {
+		const batch = hashes.slice(offset, offset + ART_READ_BATCH);
+		const results = await Promise.allSettled(
+			batch.map(async (hash) => [hash, await read(hash)] as const)
+		);
+		for (const result of results) if (result.status === 'rejected') throw result.reason;
+		for (const result of results) if (result.status === 'fulfilled') yield result.value;
+	}
+}
 
 export interface ConflictNote extends Conflict {
 	aRev: string;
@@ -71,6 +84,7 @@ export interface Library {
 		options?: {
 			expectedDeletion?: string | null;
 			localDelete?: boolean;
+			recovery?: 'restore' | 'copy';
 			restoresLocalDeletion?: boolean;
 		}
 	): Promise<boolean>;
@@ -94,6 +108,17 @@ export interface Version {
 	at?: number;
 	deleted?: boolean;
 }
+
+export interface RecoveryVersion {
+	id: string;
+	at: number;
+	body: unknown;
+}
+
+export type RecoveryResult =
+	'restored' | 'stale' | 'incompatible' | 'occupied' | 'unavailable' | 'alreadyCopied';
+
+export class RecoveryOccupiedError extends Error {}
 
 export type Status =
 	'idle' | 'syncing' | 'synced' | 'conflict' | Exclude<SyncErrorCode, 'failed'> | 'failed';
@@ -140,6 +165,7 @@ export interface EngineOptions {
 	writes?: boolean;
 	/** Stable destination identity. Each destination has its own device and revision history. */
 	account?: string;
+	onTransfer?: (direction: 'uploaded' | 'downloaded', files: number) => void;
 }
 
 interface UploadBatch {
@@ -181,6 +207,8 @@ const invalidPath = Symbol();
 
 class IncompleteRecord extends Error {}
 
+const ITEM_DOWNLOAD_BATCH = 6;
+
 const folderGone = () => new SyncError('missing', 'The cloud folder is gone.');
 
 export function newDevice(): string {
@@ -196,9 +224,12 @@ export class Engine {
 	/** Revision graphs listed during this sync. */
 	private dag = new Map<string, Map<string, { depth: number; parents: string[]; path: string }>>();
 	/** Packs downloaded during this sync. */
-	private art = new Map<string, Map<string, Uint8Array>>();
+	private art = new Map<string, Promise<Map<string, Uint8Array>>>();
 	private remoteObjects = new Set<string>();
 	private failures = new Map<string, string>();
+	private uploaded = 0;
+	private downloaded = 0;
+	private readonly onTransfer?: EngineOptions['onTransfer'];
 
 	constructor(
 		private store: SyncStore,
@@ -208,12 +239,15 @@ export class Engine {
 	) {
 		this.writes = options.writes ?? true;
 		this.account = options.account ?? '';
+		this.onTransfer = options.onTransfer;
 	}
 	private writes: boolean;
 	private readonly account: string;
 
 	async sync(): Promise<Status> {
 		this.status = 'syncing';
+		this.uploaded = 0;
+		this.downloaded = 0;
 		this.error = undefined;
 		this.failedRecord = undefined;
 		this.dag.clear();
@@ -231,7 +265,7 @@ export class Engine {
 			const needsMarker = await this.checkFormat();
 			if (this.state.missing) return (this.status = 'missing');
 			if (needsMarker && !this.remote.commitBatch) {
-				await this.remote.put(MARKER, this.formatMarker());
+				await this.put(MARKER, this.formatMarker());
 				this.formatChecked = true;
 			}
 			const heads = await this.pull();
@@ -365,27 +399,27 @@ export class Engine {
 		for (const rev of local.values()) if (rev.record === record) ids.add(rev.id);
 		const out: Version[] = [];
 		const verified = new Map<string, boolean>();
-		let index: Map<string, string[]> | undefined;
+		let index: Promise<Map<string, string[]>> | undefined;
+		const verify = async (hash: string) => {
+			if ((await this.verifiedLocalArt(hash)) || (await this.verifiedStagedArt(hash))) return true;
+			index ??= this.loadPacks().then(() => this.packIndex());
+			return !!(await this.packedArt(hash, (await index).get(hash)));
+		};
 		for (const id of ids) {
 			const rev = await this.rev(record, id).catch((error: unknown) => {
 				if (error instanceof SyncError && error.code === 'update') return undefined;
 				throw error;
 			});
 			if (!rev || (!rev.deleted && this.library.check(rev.body) !== 'ok')) continue;
+			const hashes = [...new Set(rev.deleted ? [] : this.library.refs(rev.body))];
+			if (hashes.some((hash) => verified.get(hash) === false)) continue;
 			let restorable = true;
-			for (const hash of rev.deleted ? [] : this.library.refs(rev.body)) {
-				if (!verified.has(hash)) {
-					if ((await this.verifiedLocalArt(hash)) || (await this.verifiedStagedArt(hash)))
-						verified.set(hash, true);
-					else {
-						if (!index) {
-							await this.loadPacks();
-							index = this.packIndex();
-						}
-						verified.set(hash, !!(await this.packedArt(hash, index.get(hash))));
-					}
-				}
-				if (!verified.get(hash)) {
+			for await (const [hash, valid] of artworkReads(
+				hashes.filter((hash) => !verified.has(hash)),
+				verify
+			)) {
+				verified.set(hash, valid);
+				if (!valid) {
 					restorable = false;
 					break;
 				}
@@ -400,6 +434,202 @@ export class Engine {
 				});
 		}
 		return out.sort((x, y) => y.depth - x.depth || (x.id < y.id ? 1 : -1));
+	}
+
+	/** Discover deletions from published heads, including on a device with no local Trash. */
+	async recoveryRecords() {
+		const { heads, incomplete } = await this.recoveryHeads();
+		const { bodies } = await this.library.read();
+		let partial = incomplete;
+		const deleted: { record: string; at: number; body?: unknown }[] = [];
+		for (const [record, ids] of heads) {
+			if (bodies.has(record)) continue;
+			const head = await this.recoveryHead(record, ids);
+			if (!head) {
+				partial = true;
+				continue;
+			}
+			if (!head.deleted) continue;
+			const page = await this.recoveryPage(record, head, 0, 1);
+			partial ||= page.incomplete;
+			deleted.push({ record, at: head.at, body: page.versions[0]?.body });
+		}
+		return {
+			records: deleted.sort((a, b) => b.at - a.at || a.record.localeCompare(b.record)),
+			incomplete: partial
+		};
+	}
+
+	/** Expand a page of reachable snapshots, leaving artwork verification to the selected restore. */
+	async recoveryVersions(record: string, offset: number, reviewedHead?: string) {
+		if (!safeRecord.test(record)) return;
+		const { heads, incomplete } = await this.recoveryHeads();
+		const head = await this.recoveryHead(record, heads.get(record));
+		const meta = this.state.records[record];
+		if (
+			!head ||
+			meta?.applying ||
+			meta?.base !== head.id ||
+			(reviewedHead && head.id !== reviewedHead)
+		)
+			return;
+		const { bodies } = await this.library.read();
+		const current = bodies.get(record);
+		if (head.deleted === (current !== undefined)) return;
+		const page = await this.recoveryPage(record, head, offset, 8);
+		return { ...page, incomplete: incomplete || page.incomplete, head: head.id, current };
+	}
+
+	async recover(
+		record: string,
+		reviewedHead: string,
+		revision: string,
+		action:
+			| { kind: 'character' }
+			| { kind: 'part'; apply: (current: unknown, before: unknown) => Promise<unknown> }
+			| { kind: 'copy'; apply: (before: unknown, id: string) => unknown }
+	): Promise<RecoveryResult> {
+		if (!this.writes || !safeRecord.test(record) || !hex.test(revision)) return 'stale';
+		const { heads, blocked, knownDevices } = await this.recoveryHeads(record);
+		if (blocked) return 'stale';
+		const head = await this.recoveryHead(record, heads.get(record));
+		const meta = this.state.records[record];
+		if (!head || head.id !== reviewedHead || meta?.applying || meta?.base !== head.id)
+			return 'stale';
+		const { bodies, deleted } = await this.library.read();
+		const current = bodies.get(record);
+		if (head.deleted === (current !== undefined)) return 'stale';
+		if ((action.kind === 'character' && !head.deleted) || (action.kind === 'part' && head.deleted))
+			return 'stale';
+		const ancestry = await this.recoveryAncestry(record, head);
+		if (!ancestry?.depths.has(revision)) return 'unavailable';
+		const rev = await this.rev(record, revision);
+		if (!rev || rev.deleted || this.library.check(rev.body) !== 'ok') return 'unavailable';
+
+		const target =
+			action.kind === 'copy'
+				? 'rig-' + (await sha256(stableStringify(['recovery', record, revision])))
+				: record;
+		if (action.kind === 'copy' && (bodies.has(target) || deleted.has(target) || heads.has(target)))
+			return 'alreadyCopied';
+		const next =
+			action.kind === 'part'
+				? await action.apply(structuredClone(current), structuredClone(rev.body))
+				: action.kind === 'copy'
+					? action.apply(structuredClone(rev.body), target)
+					: rev.body;
+		if (
+			next == null ||
+			this.library.check(next) !== 'ok' ||
+			this.library.checkOutfitSlots?.(next) === false
+		)
+			return 'incompatible';
+		// Even a local blob can be swept while it is referenced only by the version we are recovering.
+		const art = await this.download(this.library.refs(next), true);
+		if (!art) return 'unavailable';
+		if ((await this.library.checkMergeArtwork?.(next, async () => art)) === false)
+			return 'incompatible';
+
+		// Recheck the publication after potentially slow downloads. A later remote edit still goes
+		// through the normal merge. The local character, deletion intent and blobs commit together.
+		const { heads: latest, blocked: changed } = await this.recoveryHeads(record, knownDevices);
+		if (changed || (await this.recoveryHead(record, latest.get(record)))?.id !== head.id)
+			return 'stale';
+		if (action.kind === 'copy' && latest.has(target)) return 'alreadyCopied';
+		try {
+			const applied = await this.library.apply(
+				target,
+				target === record ? current : undefined,
+				next,
+				art,
+				{
+					expectedDeletion: deleted.get(target) ?? null,
+					recovery: action.kind === 'copy' ? 'copy' : 'restore'
+				}
+			);
+			return applied ? 'restored' : 'stale';
+		} catch (error) {
+			if (error instanceof RecoveryOccupiedError) return 'occupied';
+			throw error;
+		}
+	}
+
+	private async recoveryHeads(record?: string, reviewedDevices?: ReadonlySet<string>) {
+		this.state = await this.load();
+		const knownDevices = new Set(reviewedDevices);
+		const rememberDevices = () => {
+			if (record === undefined) return;
+			for (const [path, file] of Object.entries(this.state.devices))
+				if (file.heads && Object.hasOwn(file.heads, record)) knownDevices.add(path);
+		};
+		rememberDevices();
+		this.formatChecked = false;
+		this.dag.clear();
+		this.art.clear();
+		this.failures.clear();
+		await this.remote.refresh?.();
+		let incomplete = false;
+		let blocked = false;
+		const heads = (await this.checkFormat())
+			? new Map<string, Set<string>>()
+			: await this.pull((path, missing, invalidRecord) => {
+					incomplete = true;
+					// An unrelated malformed file leaves independently verified history recoverable.
+					blocked ||=
+						missing ||
+						(invalidRecord === undefined ? knownDevices.has(path) : invalidRecord === record);
+				}, knownDevices);
+		rememberDevices();
+		return { heads, incomplete, blocked, knownDevices };
+	}
+
+	private async recoveryHead(record: string, ids?: ReadonlySet<string>) {
+		if (!ids?.size || this.failures.has(record)) return;
+		const revisions: Rev[] = [];
+		for (const id of ids) {
+			const revision = await this.rev(record, id);
+			if (!revision) return;
+			revisions.push(revision);
+		}
+		const frontier: Rev[] = [];
+		for (const rev of revisions) {
+			let older = false;
+			for (const other of revisions) {
+				if (rev !== other && (await this.isAncestor(record, rev, other))) {
+					older = true;
+					break;
+				}
+			}
+			if (!older) frontier.push(rev);
+		}
+		// Let normal sync reconcile competing heads before enabling a restore.
+		return frontier.length === 1 ? frontier[0] : undefined;
+	}
+
+	private async recoveryAncestry(record: string, head: Rev) {
+		try {
+			return await this.ancestors(record, head);
+		} catch (error) {
+			if (error instanceof IncompleteRecord) return undefined;
+			throw error;
+		}
+	}
+
+	private async recoveryPage(record: string, head: Rev, offset: number, limit: number) {
+		const ancestry = await this.recoveryAncestry(record, head);
+		if (!ancestry) return { versions: [], more: undefined, incomplete: true };
+		const { depths, missingDepth } = ancestry;
+		const order = [...depths].sort(([a, ad], [b, bd]) => bd - ad || a.localeCompare(b));
+		const versions: RecoveryVersion[] = [];
+		let incomplete = missingDepth > 0;
+		let i = offset;
+		// Bound reads even if a long stretch of this character's history is missing or deleted.
+		for (; i < order.length && i < offset + limit * 3 && versions.length < limit; i++) {
+			const rev = await this.rev(record, order[i][0]);
+			if (!rev || (!rev.deleted && this.library.check(rev.body) !== 'ok')) incomplete = true;
+			else if (!rev.deleted) versions.push({ id: rev.id, at: rev.at, body: rev.body });
+		}
+		return { versions, more: i < order.length ? i : undefined, incomplete };
 	}
 
 	/** Make revision `id` the character's current version: an ordinary edit on top of what is there now. */
@@ -430,12 +660,14 @@ export class Engine {
 			current !== undefined &&
 			(changed || (meta?.base && this.state.pending.includes(meta.base)))
 		) {
-			if (this.library.check(current) !== 'ok') return false;
+			// check() repairs what it validates; the caller still applies against the stored body.
+			const checked = structuredClone(current);
+			if (this.library.check(checked) !== 'ok') return false;
 			const base = meta?.base ? await this.rev(record, meta.base) : undefined;
 			if (meta?.base && !base) return false;
 			// Persist the version about to be displaced, even if the last local edit has not synced.
 			const previous =
-				!changed && base ? base : await this.make(record, base ? [base] : [], current, conflicts);
+				!changed && base ? base : await this.make(record, base ? [base] : [], checked, conflicts);
 			if (this.writes && this.state.pending.includes(previous.id)) await this.stageArt(previous);
 			this.state.records[record] = { ...meta, base: previous.id, digest, conflicts };
 			await this.save();
@@ -529,36 +761,55 @@ export class Engine {
 
 	// ---- pull: read changed heads files, then the head revisions this device lacks ----
 
-	private async pull() {
+	private async pull(
+		onIncomplete?: (path: string, missing: boolean, invalidRecord?: string) => void,
+		recoveryDevices?: ReadonlySet<string>
+	) {
 		const state = this.state,
 			heads = new Map<string, Set<string>>();
 		const listed = await this.remote.list('devices/');
 		const mine = `devices/${state.device}.json`;
 		// A delayed listing can hide our last successful write, including a lost first receipt.
-		let unlisted: Uint8Array | null | undefined;
+		const unlisted = new Map<string, Uint8Array>();
 		if (
 			this.writes &&
 			(state.devices[mine] || state.pending.length) &&
 			!listed.some((entry) => entry.path === mine)
 		) {
-			unlisted = await this.remote.get(mine);
-			if (unlisted) listed.push({ path: mine, etag: '', size: unlisted.byteLength });
+			const bytes = await this.remote.get(mine);
+			if (bytes) unlisted.set(mine, bytes);
 			else if (state.devices[mine]) {
 				if (!(await this.remote.get(MARKER))) throw folderGone();
 				this.forgetRemote();
 			}
 		}
+		if (recoveryDevices?.size) {
+			const paths = new Set(listed.map((entry) => entry.path));
+			// Drive listings can lag. Check a previously relevant peer by path before trusting the frontier.
+			for (const path of recoveryDevices) {
+				if (path === mine || paths.has(path)) continue;
+				const bytes = await this.remote.get(path);
+				if (bytes) unlisted.set(path, bytes);
+			}
+		}
+		for (const [path, bytes] of unlisted) listed.push({ path, etag: '', size: bytes.byteLength });
 		for (const entry of listed) {
 			let file = state.devices[entry.path];
-			if (!file || file.etag !== entry.etag || (entry.path === mine && unlisted)) {
-				const bytes = (entry.path === mine && unlisted) || (await this.remote.get(entry.path));
-				if (!bytes) continue; // listed but gone: next time
+			if (!file || file.etag !== entry.etag || unlisted.has(entry.path)) {
+				const bytes = unlisted.get(entry.path) ?? (await this.remote.get(entry.path));
+				if (!bytes) {
+					onIncomplete?.(entry.path, true);
+					continue; // listed but gone: next time
+				}
 				try {
 					const json = JSON.parse(dec.decode(bytes));
+					if (typeof json?.format !== 'string') throw new SyntaxError('Malformed device heads');
 					if (json.format !== FORMAT)
 						throw new SyncError('update', 'A device uses a newer PixelDoll.');
+					if (!json.heads || typeof json.heads !== 'object' || Array.isArray(json.heads))
+						throw new SyntaxError('Malformed device heads');
 					const previous = file;
-					file = { etag: entry.etag, heads: json.heads ?? {} };
+					file = { etag: entry.etag, heads: json.heads };
 					if (
 						this.writes &&
 						entry.path === mine &&
@@ -568,12 +819,25 @@ export class Engine {
 						this.verifyRemote(); // A restored snapshot can still contain our heads file.
 				} catch (error) {
 					if (error instanceof SyncError) throw error;
-					continue; // unreadable: ignored like a missing file
+					onIncomplete?.(entry.path, false);
+					if (this.writes && entry.path === mine && state.devices[mine]) {
+						if (!(await this.remote.get(MARKER))) throw folderGone();
+						delete state.devices[mine];
+						this.verifyRemote();
+					}
+					continue; // Only the owner can restore an unreadable device file.
 				}
 				state.devices[entry.path] = file;
 			}
+			if (!file.heads || typeof file.heads !== 'object' || Array.isArray(file.heads)) {
+				onIncomplete?.(entry.path, false);
+				continue;
+			}
 			for (const [record, rev] of Object.entries(file.heads)) {
-				if (!safeRecord.test(record) || !hex.test(rev)) continue;
+				if (!safeRecord.test(record) || typeof rev !== 'string' || !hex.test(rev)) {
+					onIncomplete?.(entry.path, false, record);
+					continue;
+				}
 				if (!heads.has(record)) heads.set(record, new Set());
 				heads.get(record)!.add(rev);
 			}
@@ -649,7 +913,10 @@ export class Engine {
 		if (cached) {
 			if (cached.record !== record) return undefined;
 			try {
-				return { ...cached, body: await this.expand(cached.body, cached.up) };
+				const body = await this.expand(cached.body, cached.up);
+				// check() repairs what it validates; repair a cached body the same way as a fresh read.
+				if (!cached.deleted && body != null) this.library.check(body);
+				return { ...cached, body };
 			} catch (error) {
 				if (error instanceof IncompleteRecord) return undefined;
 				throw error;
@@ -694,7 +961,7 @@ export class Engine {
 			throw error;
 		}
 		const full = { ...rev, body };
-		if ((await revId(full)) !== id) return undefined;
+		if ((await revId(full)) !== id && !(await this.legacyRevId(full, id))) return undefined;
 		if (!rev.deleted) {
 			if (body == null) return undefined;
 			const validity = this.library.check(body);
@@ -703,6 +970,56 @@ export class Engine {
 			if (validity === 'invalid') return undefined;
 		}
 		return { file: rev, full };
+	}
+
+	/** Revisions uploaded before ids were hashed as JSON hashed an array hole as nothing, while their JSON holds null.
+	 *  Holes only ever stood for absent anchor cells (import turns a null cell of `rig.anchors` into one), so the old id
+	 *  hashes a null inside `rig.anchors` as nothing and every other null as null. Conflict notes held holes when the old
+	 *  app made them, or nulls when it carried a note on from a newer app's revision, so both readings are tried. */
+	private async legacyRevId(rev: Rev, id: string) {
+		const write = (v: unknown, key: string | number | undefined, anchors: boolean): string => {
+			if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+			if (Array.isArray(v))
+				return `[${v.map((x) => (anchors && x === null ? '' : write(x, undefined, anchors))).join(',')}]`;
+			const o = v as Record<string, unknown>;
+			return `{${Object.keys(o)
+				.filter((k) => o[k] !== undefined)
+				.sort()
+				.map(
+					(k) =>
+						`${JSON.stringify(k)}:${write(o[k], k, anchors || (key === 'rig' && k === 'anchors'))}`
+				)
+				.join(',')}}`;
+		};
+		const { record: r, parents, deleted: d, body: b } = rev;
+		const rest = `"b":${write(b, undefined, false)},`;
+		const head = `"d":${JSON.stringify(d)},"p":${write([...parents].sort(), undefined, false)},"r":${JSON.stringify(r)}`;
+		const note = (n: ConflictNote, holes: boolean) => {
+			const anchors = holes && n.path.some((k, i) => k === 'anchors' && n.path[i - 1] === 'rig');
+			const at = n.path.at(-1);
+			const { base, a, b: other, ...fields } = n;
+			return `{${Object.entries({ ...fields, a, b: other, base })
+				.filter(([, value]) => value !== undefined)
+				.sort(([x], [y]) => (x < y ? -1 : 1))
+				.map(([k, value]) => {
+					const side = holes && (k === 'a' || k === 'b' || k === 'base');
+					// Raw reading: a carried note is written as JSON wrote it, nulls and all.
+					return `${JSON.stringify(k)}:${side ? write(value, at, anchors) : stableStringify(value)}`;
+				})
+				.join(',')}}`;
+		};
+		// Each note is read either way; only notes whose two readings differ multiply the tries, which stay few.
+		const readings = rev.conflicts.map((n) => [...new Set([note(n, true), note(n, false)])]);
+		const open = readings.flatMap((options, i) => (options.length > 1 ? [i] : []));
+		if (open.length > 8) return false;
+		for (let mask = 0; mask < 1 << open.length; mask++) {
+			const c = readings.map((options, i) => {
+				const bit = open.indexOf(i);
+				return bit < 0 ? options[0] : options[(mask >> bit) & 1];
+			});
+			if ((await sha256(`{${rest}"c":[${c.join(',')}],${head}}`)) === id) return true;
+		}
+		return false;
 	}
 
 	// ---- items as their own content-addressed objects: a small edit uploads only the item it changed ----
@@ -732,10 +1049,14 @@ export class Engine {
 	private async expand(body: unknown, remote = false) {
 		const value = body as { manifest?: { items?: unknown[] } } | null;
 		if (!Array.isArray(value?.manifest?.items)) return body;
-		const items = [];
-		for (const ref of value.manifest.items as string[]) {
+		const hashes = value.manifest.items.map((ref) => {
 			const hash = typeof ref === 'string' && ref.startsWith('obj:') ? ref.slice(4) : '';
 			if (!hex.test(hash)) throw new IncompleteRecord('Invalid item reference.');
+			return hash;
+		});
+		const items = new Map<string, unknown>();
+		const unique = [...new Set(hashes)];
+		const load = async (hash: string) => {
 			let item = await this.store.get('objects', hash);
 			if (item === undefined) {
 				if (!remote) throw new IncompleteRecord('An item is missing on this device.');
@@ -744,10 +1065,21 @@ export class Engine {
 					throw new IncompleteRecord('An item in the cloud is missing or damaged.');
 				await this.store.put('objects', hash, item);
 				this.remoteObjects.add(hash);
+				if (this.status === 'syncing') this.onTransfer?.('downloaded', ++this.downloaded);
 			}
-			items.push(item);
+			items.set(hash, item);
+		};
+		// Settle every request in a batch before returning an error or moving on to the next character.
+		for (let offset = 0; offset < unique.length; offset += ITEM_DOWNLOAD_BATCH) {
+			const results = await Promise.allSettled(
+				unique.slice(offset, offset + ITEM_DOWNLOAD_BATCH).map(load)
+			);
+			for (const result of results) if (result.status === 'rejected') throw result.reason;
 		}
-		return { ...value, manifest: { ...value.manifest, items } };
+		return {
+			...value,
+			manifest: { ...value.manifest, items: hashes.map((hash) => items.get(hash)) }
+		};
 	}
 
 	// ---- graph walks ----
@@ -845,8 +1177,8 @@ export class Engine {
 		const found: Conflict[] = [];
 		const left = value(a);
 		const right = value(b);
-		// With no common history, neither version can tell us which fields the other intentionally changed.
-		const independent = !base && left !== undefined && right !== undefined;
+		// Neither unrelated histories nor a shared deletion provides a live base for blending two versions.
+		const independent = (!base || base.deleted) && left !== undefined && right !== undefined;
 		const content = (body: unknown) =>
 			this.library.independentContent ? this.library.independentContent(body) : body;
 		const independentConflict =
@@ -986,9 +1318,13 @@ export class Engine {
 		const acknowledgesDeletion = locallyDeleted && !!base;
 		const removed =
 			acknowledgesDeletion && deletion !== meta.acknowledgedDeletion && base?.deleted === false;
+		// check() repairs what it validates (it drops a damaged stowed look, for example). Compare and write against what
+		// this device stores, so a repair is saved here once instead of uploading again on every sync.
+		let stored = local;
 		if (local !== undefined || removed) {
 			const digest = await digestOf(local, meta.conflicts);
 			if (digest !== meta.digest) {
+				stored = structuredClone(local);
 				if (!removed && (local === null || this.library.check(local) !== 'ok'))
 					throw new IncompleteRecord('A character on this device has an invalid record.');
 				const mine = await this.make(record, base ? [base] : [], local, meta.conflicts);
@@ -1007,7 +1343,7 @@ export class Engine {
 		let result = heads[0];
 		for (const head of heads.slice(1)) result = await this.merge(record, result, head);
 		const next = result.deleted ? undefined : result.body;
-		const changed = stableStringify(next) !== stableStringify(local);
+		const changed = stableStringify(next) !== stableStringify(stored);
 		const art =
 			next !== undefined && (changed || (result.up && result.id !== base?.id))
 				? await this.download(this.library.refs(next))
@@ -1041,7 +1377,7 @@ export class Engine {
 			(changed || art.size) &&
 			!(await this.library.apply(
 				record,
-				local,
+				stored,
 				next === undefined ? undefined : structuredClone(next),
 				art,
 				{
@@ -1076,21 +1412,25 @@ export class Engine {
 	): Promise<Map<string, Uint8Array> | undefined> {
 		const out = new Map<string, Uint8Array>();
 		const missing: string[] = [];
-		for (const hash of new Set(hashes)) {
-			const local = await this.verifiedLocalArt(hash);
+		for await (const [hash, { local, staged }] of artworkReads(
+			[...new Set(hashes)],
+			async (hash) => {
+				const local = await this.verifiedLocalArt(hash);
+				const staged = local ? undefined : await this.verifiedStagedArt(hash);
+				return { local, staged };
+			}
+		)) {
 			if (local) {
 				if (includeLocal) out.set(hash, local);
-				continue;
-			}
-			const staged = await this.verifiedStagedArt(hash);
-			if (staged) out.set(hash, staged);
+			} else if (staged) out.set(hash, staged);
 			else missing.push(hash);
 		}
 		if (!missing.length) return out;
 		await this.loadPacks();
 		const index = this.packIndex();
-		for (const hash of missing) {
-			const data = await this.packedArt(hash, index.get(hash));
+		for await (const [hash, data] of artworkReads(missing, (hash) =>
+			this.packedArt(hash, index.get(hash))
+		)) {
 			if (!data) return undefined;
 			out.set(hash, data);
 		}
@@ -1149,22 +1489,30 @@ export class Engine {
 		return index;
 	}
 
+	private async readPack(pack: string) {
+		const files = new Map<string, Uint8Array>();
+		const bytes = await this.remote.get(`packs/${pack}.zip`);
+		if (bytes && (await sha256(bytes)) === pack) {
+			try {
+				for (const [name, data] of await unzip(bytes)) files.set(name.replace(/\.png$/, ''), data);
+			} catch {
+				// The ZIP itself is unreadable. Try any other pack that carries the same artwork.
+			}
+		}
+		return files;
+	}
+
 	private async packedArt(hash: string, packs: string[] = []) {
 		for (const pack of packs) {
-			let files = this.art.get(pack);
-			if (!files) {
-				files = new Map();
-				const bytes = await this.remote.get(`packs/${pack}.zip`);
-				if (bytes && (await sha256(bytes)) === pack) {
-					try {
-						for (const [name, data] of await unzip(bytes))
-							files.set(name.replace(/\.png$/, ''), data);
-					} catch {
-						// The ZIP itself is unreadable. Try any other pack that carries the same artwork.
-					}
-				}
-				this.art.set(pack, files);
+			let reading = this.art.get(pack);
+			if (!reading) {
+				reading = this.readPack(pack);
+				this.art.set(pack, reading);
 			}
+			const files = await reading.catch((error: unknown) => {
+				if (this.art.get(pack) === reading) this.art.delete(pack);
+				throw error;
+			});
 			const data = files.get(hash);
 			if (data && (await this.library.verify(hash, data))) return data;
 		}
@@ -1173,9 +1521,12 @@ export class Engine {
 
 	/** Learn which artwork the cloud holds: packs this device has not seen yet, from their small hash lists. */
 	private async loadPacks() {
+		const listed = new Set<string>();
 		for (const entry of await this.remote.list('packs/')) {
 			const match = /^packs\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
-			if (!match || this.state.packs[match[1]]) continue;
+			if (!match) continue;
+			listed.add(match[1]);
+			if (this.state.packs[match[1]]) continue;
 			const bytes = await this.remote.get(entry.path);
 			if (!bytes) continue;
 			try {
@@ -1186,6 +1537,7 @@ export class Engine {
 				// An unreadable list only hides that pack's artwork until it is written again.
 			}
 		}
+		return listed;
 	}
 
 	// ---- push: artwork first, then items, then revisions, then this device's heads file ----
@@ -1218,13 +1570,37 @@ export class Engine {
 			batch.files.push({ path, bytes });
 			return;
 		}
-		return this.remote.put(path, bytes);
+		const entry = await this.remote.put(path, bytes);
+		this.onTransfer?.('uploaded', ++this.uploaded);
+		return entry;
 	}
 
 	private async pushedRevision(rev: Rev, batch?: UploadBatch) {
 		if (batch) batch.revisions.push(rev);
 		else await this.cacheRevision({ ...rev, up: true });
 		this.state.pending = this.state.pending.filter((id) => id !== rev.id);
+	}
+
+	private async recoverMissingParents(pending: Map<string, Rev>, history: Set<string>) {
+		const checked = new Set<string>();
+		for (const rev of [...pending.values()]) {
+			if (!rev.parents.length || this.failures.has(rev.record)) continue;
+			const graph = await this.graph(rev.record);
+			const parents = [...rev.parents];
+			while (parents.length) {
+				const id = parents.pop()!;
+				if (checked.has(id)) continue;
+				const published = graph.get(id);
+				const cached = pending.get(id) ?? (published ? undefined : await this.cachedRevision(id));
+				if (!published && cached?.record !== rev.record) continue;
+				if (!published && cached && !pending.has(id)) {
+					pending.set(id, cached);
+					history.add(id);
+				}
+				checked.add(id);
+				parents.push(...(published?.parents ?? cached?.parents ?? []));
+			}
+		}
 	}
 
 	private async push(batch?: UploadBatch) {
@@ -1257,6 +1633,7 @@ export class Engine {
 			}
 		}
 		if (pending.size) {
+			if (!state.verifying) await this.recoverMissingParents(pending, history);
 			const required = new Map<Rev, string[]>();
 			const existing = new Set<string>();
 			const optional = new Set<string>();
@@ -1292,19 +1669,24 @@ export class Engine {
 				if (!history.has(rev.id) && !blocked(rev) && hashes.some((hash) => !available.has(hash)))
 					this.failures.set(rev.record, 'A character is missing verified artwork.');
 
-			if (batch && !state.verifying)
+			if (!state.verifying && [...required.keys()].some((rev) => !blocked(rev))) {
+				const listed = new Set<string>();
 				for (const entry of await this.remote.list('objects/')) {
 					const match = /^objects\/([0-9a-f]{64})\.json\.gz$/.exec(entry.path);
-					if (match) this.remoteObjects.add(match[1]);
+					if (match) listed.add(match[1]);
 				}
+				// A pending edit must not reuse a reference to a cloud file that was removed.
+				for (const hash of this.remoteObjects)
+					if (!listed.has(hash)) this.remoteObjects.delete(hash);
+				if (batch) for (const hash of listed) this.remoteObjects.add(hash);
+			}
 			for (const rev of required.keys()) {
 				if (blocked(rev)) continue;
 				const refs = (rev.body as { manifest?: { items?: string[] } } | null)?.manifest?.items;
 				const items = Array.isArray(refs) ? refs : [];
 				for (const ref of items) {
 					const hash = ref.slice(4);
-					// Recovery clears this set. Thereafter it records verified objects so an interrupted
-					// non-atomic push can resume without probing the same items again.
+					// The listing and earlier writes in this push let shared items be uploaded once.
 					if (this.remoteObjects.has(hash)) continue;
 					if (!state.verifying || (await this.remoteItem(hash)) === undefined)
 						await this.put(
@@ -1350,7 +1732,7 @@ export class Engine {
 	) {
 		const available = new Set<string>();
 		if (!required.size && !optional.size) return available;
-		await this.loadPacks();
+		const listed = await this.loadPacks();
 		const index = this.packIndex();
 		let batch: { name: string; data: Uint8Array }[] = [],
 			size = 0;
@@ -1366,20 +1748,40 @@ export class Engine {
 			batch = [];
 			size = 0;
 		};
-		for (const hash of new Set([...required, ...optional])) {
-			const packs = index.get(hash);
-			if (packs && (!required.has(hash) || (await this.packedArt(hash, packs)))) {
+		for await (const [hash, result] of artworkReads(
+			[...new Set([...required, ...optional])],
+			async (hash) => {
+				const packs = index.get(hash);
+				if (packs && (!required.has(hash) || (await this.packedArt(hash, packs))))
+					return { remote: true };
+				return {
+					data: (await this.verifiedLocalArt(hash)) ?? (await this.verifiedStagedArt(hash))
+				};
+			}
+		)) {
+			if (result.remote) {
 				available.add(hash);
 				continue;
 			}
-			const data = (await this.verifiedLocalArt(hash)) ?? (await this.verifiedStagedArt(hash));
-			if (!data) continue;
-			batch.push({ name: `${hash}.png`, data });
+			if (!result.data) continue;
+			batch.push({ name: `${hash}.png`, data: result.data });
 			available.add(hash);
-			size += data.length;
+			size += result.data.length;
 			if (size >= PACK_LIMIT) await flush();
 		}
 		await flush();
+		// A cached index can locate artwork even when that index is gone from the provider.
+		// Rebuild it from the verified archive so a fresh device can find the same artwork.
+		for (const [pack, reading] of this.art) {
+			if (listed.has(pack)) continue;
+			const files = await reading;
+			if (!files.size) continue;
+			const hashes = [...files.keys()].filter((hash) => hex.test(hash));
+			if (hashes.length) {
+				await this.put(`packs/${pack}.json.gz`, await packJson(hashes), upload);
+				this.state.packs[pack] = hashes;
+			}
+		}
 		return available;
 	}
 }

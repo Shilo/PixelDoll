@@ -7,8 +7,17 @@ import { cellHash, type AnchorId, type Keypoint, type Rig } from '../rig/rig.ts'
 import { ANCHOR_LABELS } from '../rig/skeleton.ts';
 import { handsAsDrawn, keypointsAt, standingMove } from '../equipment/refit.ts';
 import { kpAt } from '../items/items.ts';
-import { cellImg, layerCell, layerFrame, missingCells } from '../runtime/paperdoll.js';
-import type { Img } from '../image/png.ts';
+import {
+	cellImg,
+	compareDraws,
+	layerCell,
+	layerFrame,
+	missingCells,
+	resolveZ
+} from '../runtime/paperdoll.js';
+import { makeImg, type Img } from '../image/png.ts';
+import { frontHeldPieces } from './split.ts';
+import { replayable } from '../frames/history.ts';
 import type {
 	CellKey,
 	DirectionName,
@@ -53,9 +62,12 @@ const FORESHORTENED = 0.5;
 /** Share of the item's pixels over the body in Standing that must stay over or beside it (refit's limits). */
 const KEPT_ON_BODY = 0.7,
 	KEPT_REACH = 2;
-export const FOLLOW_JOINTS: readonly AnchorId[] = [
+/** A joint items can follow: a slot anchor, or the derived back point between the neck and the hips. */
+export type FollowJoint = AnchorId | 'back';
+export const FOLLOW_JOINTS: readonly FollowJoint[] = [
 	'head',
 	'neck',
+	'back',
 	'hip',
 	'hand_r',
 	'hand_l',
@@ -63,23 +75,48 @@ export const FOLLOW_JOINTS: readonly AnchorId[] = [
 	'foot_l'
 ];
 const HIPS = ['LEFT HIP', 'RIGHT HIP'];
+/** Where the back joint sits from the neck toward the hip midpoint: the fraction the live walk and cape benches used
+ *  (docs/research/2026-12-07-weapon-holstering/live-tests-2). Follow is move only, so it only sets how much torso lean
+ *  carries into the item. */
+export const BACK_SHARE = 0.35;
+/** Each joint as a weighted blend of slot anchors; only the back joint mixes two. */
+const PARTS: Readonly<Record<FollowJoint, readonly (readonly [AnchorId, number])[]>> = {
+	head: [['head', 1]],
+	neck: [['neck', 1]],
+	back: [
+		['neck', 1 - BACK_SHARE],
+		['hip', BACK_SHARE]
+	],
+	hip: [['hip', 1]],
+	hand_r: [['hand_r', 1]],
+	hand_l: [['hand_l', 1]],
+	foot_r: [['foot_r', 1]],
+	foot_l: [['foot_l', 1]]
+};
 /** The bone that turns each joint: from its parent joint to the joint. */
-const BONES: Readonly<Record<AnchorId, readonly [string[], string[]]>> = {
+const BONES: Readonly<Record<FollowJoint, readonly [string[], string[]]>> = {
 	hand_r: [['RIGHT ELBOW'], ['RIGHT ARM']],
 	hand_l: [['LEFT ELBOW'], ['LEFT ARM']],
 	foot_r: [['RIGHT KNEE'], ['RIGHT LEG']],
 	foot_l: [['LEFT KNEE'], ['LEFT LEG']],
 	head: [['NECK'], ANCHOR_LABELS.head],
 	neck: [HIPS, ['NECK']],
+	back: [HIPS, ['NECK']],
 	hip: [HIPS, ['NECK']]
 };
 
-export const isFollowJoint = (joint: string | undefined): joint is AnchorId =>
-	FOLLOW_JOINTS.includes(joint as AnchorId);
-/** The joint a slot's items follow: its own choice (custom categories), else the slot's attachment anchor. */
-export const followJoint = (slot: Slot | undefined): AnchorId | undefined => {
-	const joint = slot?.joint ?? slot?.anchor;
+export const isFollowJoint = (joint: string | undefined): joint is FollowJoint =>
+	FOLLOW_JOINTS.includes(joint as FollowJoint);
+/** The joint a slot follows unless a custom category picks another: the back point for the back profile (capes, packs and
+ *  quivers hang from the back, built-in and custom copies alike), else the slot's attachment anchor. */
+export const defaultFollowJoint = (slot: Slot | undefined): FollowJoint | undefined => {
+	const joint = (slot?.profile ?? slot?.id) === 'back' ? 'back' : slot?.anchor;
 	return isFollowJoint(joint) ? joint : undefined;
+};
+/** The joint a slot's items follow: its own choice (custom categories), else its default. */
+export const followJoint = (slot: Slot | undefined): FollowJoint | undefined => {
+	const own = slot?.joint;
+	return isFollowJoint(own) ? own : defaultFollowJoint(slot);
 };
 
 /** What a slot's items do by default where they have no frames. A custom category follows the built-in it copies; plain
@@ -89,6 +126,22 @@ export function followDefault(slot: Slot | undefined): FollowMode {
 	if (slot.class === 'held') return 'turn';
 	return DEFAULTS[slot.profile ?? slot.id] ?? 'off';
 }
+
+/** The joint available to a fitted item that owns its follow setting. */
+export function itemFollowJoint(m: Pick<Manifest, 'slots' | 'rig'>, item: Item) {
+	if (
+		item.id === m.rig.baseItem ||
+		item.unfitted ||
+		item.variantOf ||
+		item.baseHash !== m.rig.baseHash
+	)
+		return undefined;
+	return followJoint(m.slots.find(({ id }) => id === item.slot));
+}
+
+/** Store a choice only when it differs from the category default. */
+export const followOverride = (mode: FollowMode | 'category', categoryDefault: FollowMode) =>
+	mode === 'category' || mode === categoryDefault ? undefined : mode;
 
 /** An item's effective mode: its own choice, else its slot's default. The body, unfitted copies (worn as drawn for another
  *  body, never extended) and items drawn for an earlier body never follow. */
@@ -117,28 +170,49 @@ function trackedAt(rig: Rig, anchor: AnchorId, clip: string, dir: DirectionName,
 		? { x: rig.cell.w - 1 - src[0] + 0.5, y: src[1] + 0.5 }
 		: undefined;
 }
+/** The weighted blend of a joint's parts, or undefined when one part has no place. */
+function blend(
+	parts: readonly (readonly [AnchorId, number])[],
+	at: (anchor: AnchorId) => Point | undefined
+) {
+	let x = 0,
+		y = 0;
+	for (const [anchor, weight] of parts) {
+		const p = at(anchor);
+		if (!p) return undefined;
+		x += p.x * weight;
+		y += p.y * weight;
+	}
+	return { x, y };
+}
 /** A joint's place (body px) and its parent-to-joint bone in the source and target cells, or undefined without both places.
- *  Both cells use the same kind of point, so a systematic offset between kinds never becomes a shift. */
-function jointPair(
+ *  Both cells use the same kind of point, so a systematic offset between kinds never becomes a shift: the back joint uses
+ *  tracked neck and hip anchors only when both exist in both cells, else observed keypoints, never a mix. */
+export function jointPair(
 	m: Manifest,
-	anchor: AnchorId,
+	joint: FollowJoint,
 	dir: DirectionName,
 	from: [string, number],
 	to: [string, number]
 ) {
 	const { rig } = m;
+	const parts = PARTS[joint];
 	const ks = keypointsAt(m, from[0], dir, from[1]),
 		kt = keypointsAt(m, to[0], dir, to[1]);
 	const bone = (k: Keypoint[] | undefined): Point | undefined => {
-		const [parent, child] = BONES[anchor];
+		const [parent, child] = BONES[joint];
 		const p = point(k, parent, rig.cell),
 			c = point(k, child, rig.cell);
 		return p && c ? { x: c.x - p.x, y: c.y - p.y } : undefined;
 	};
-	const ts = trackedAt(rig, anchor, from[0], dir, from[1]),
-		tt = trackedAt(rig, anchor, to[0], dir, to[1]);
-	const ps = ts && tt ? ts : point(ks, ANCHOR_LABELS[anchor], rig.cell),
-		pt = ts && tt ? tt : point(kt, ANCHOR_LABELS[anchor], rig.cell);
+	const tracked = ([clip, cell]: [string, number]) =>
+		blend(parts, (anchor) => trackedAt(rig, anchor, clip, dir, cell));
+	const observed = (k: Keypoint[] | undefined) =>
+		blend(parts, (anchor) => point(k, ANCHOR_LABELS[anchor], rig.cell));
+	const ts = tracked(from),
+		tt = tracked(to);
+	const ps = ts && tt ? ts : observed(ks),
+		pt = ts && tt ? tt : observed(kt);
 	return ps && pt
 		? { source: { at: ps, bone: bone(ks) }, target: { at: pt, bone: bone(kt) } }
 		: undefined;
@@ -213,7 +287,13 @@ export function followPixels(
 
 /** Transformed images by source image and transform: rebuilding a view (every recolor or edit) reuses them. */
 const transformed = new WeakMap<Img, Map<string, { image: Img; clipped: number }>>();
-function cachedPixels(src: Img, pivot: [number, number], dx: number, dy: number, angle: number) {
+export function cachedPixels(
+	src: Img,
+	pivot: [number, number],
+	dx: number,
+	dy: number,
+	angle: number
+) {
 	let byTransform = transformed.get(src);
 	if (!byTransform) transformed.set(src, (byTransform = new Map()));
 	const key = `${pivot}:${dx},${dy}:${angle}`;
@@ -224,7 +304,7 @@ function cachedPixels(src: Img, pivot: [number, number], dx: number, dy: number,
 
 /** A project's images (read through, never copied, so later loads show) plus followed images worked out on first read, so
  *  a view costs nothing for clips never drawn. */
-class FollowImages extends Map<string, Img> {
+export class FollowImages extends Map<string, Img> {
 	readonly recipes = new Map<string, () => Img>();
 	constructor(private readonly base: Map<string, Img>) {
 		super();
@@ -276,14 +356,312 @@ export const followInfo = (view: Project): ReadonlyMap<string, FollowedItem> =>
 const opaqueAt = (im: Img | null | undefined, x: number, y: number) =>
 	!!im && x >= 0 && y >= 0 && x < im.w && y < im.h && im.data[(y * im.w + x) * 4 + 3] > 0;
 
+type BodyCells = { frame: ReturnType<typeof layerFrame>; image: Img | null }[] | undefined;
+/** The body's layers in a cell, as Play reads them. */
+const bodyAt = (project: Project, clip: string, dir: DirectionName, i: number): BodyCells => {
+	const { rig } = project.manifest;
+	return project.manifest.items
+		.find((it) => it.id === rig.baseItem)
+		?.layers.map((layer) => ({
+			frame: layerFrame(rig, layer),
+			image: cellImg(project, layer, clip, dir, i)
+		}));
+};
+/** Share of the body's height, from its top, whose opaque columns place the outline point: the head and shoulders, which
+ *  swinging arms and legs barely reach. */
+const OUTLINE_BAND = 0.4;
+const outlines = new WeakMap<Project, Map<string, Point | null>>();
+/** A free, deterministic body point from the cell's opaque pixels alone (body px): the median column of the top
+ *  OUTLINE_BAND of the body at its top row. Only differences between two cells of one facing mean anything, so it stands in
+ *  for a joint where a rig has none (no anchors, keypoints or rest view). */
+function outlineAt(project: Project, clip: string, dir: DirectionName, i: number) {
+	let memo = outlines.get(project);
+	if (!memo) outlines.set(project, (memo = new Map()));
+	const key = `${clip}/${dir}/${i}`;
+	if (memo.has(key)) return memo.get(key) ?? undefined;
+	const { rig } = project.manifest;
+	const pixels: [number, number][] = [];
+	for (const { frame, image } of bodyAt(project, clip, dir, i) ?? [])
+		for (let y = 0; image && y < image.h; y++)
+			for (let x = 0; x < image.w; x++)
+				if (image.data[(y * image.w + x) * 4 + 3])
+					pixels.push([x - frame.x + rig.pivot.x, y - frame.y + rig.pivot.y]);
+	let found: Point | null = null;
+	if (pixels.length) {
+		let top = Infinity,
+			bottom = -Infinity;
+		for (const [, y] of pixels) {
+			top = Math.min(top, y);
+			bottom = Math.max(bottom, y);
+		}
+		const below = top + Math.max(1, Math.round((bottom - top + 1) * OUTLINE_BAND));
+		const xs = pixels
+			.filter(([, y]) => y < below)
+			.map(([x]) => x)
+			.sort((a, b) => a - b);
+		found = { x: xs[(xs.length - 1) >> 1] + 0.5, y: top + 0.5 };
+	}
+	memo.set(key, found);
+	return found ?? undefined;
+}
+type JointPair = NonNullable<ReturnType<typeof jointPair>>;
+const jointlessFacings = new WeakMap<Manifest, Map<DirectionName, boolean>>();
+/** Whether the rig records no joint at all in a facing: no rest view keypoints, no keypoints in any cell and no tracked
+ *  anchors (the bundled demo's copy). Only there may the body outline stand in for a joint. */
+function jointless(m: Manifest, dir: DirectionName) {
+	let memo = jointlessFacings.get(m);
+	if (!memo) jointlessFacings.set(m, (memo = new Map()));
+	const known = memo.get(dir);
+	if (known !== undefined) return known;
+	const { rig } = m;
+	const drawn = rig.directions.find((d) => d.id === dir)?.mirrorOf ?? dir;
+	const found =
+		!rig.rest?.[drawn]?.keypoints?.length &&
+		!Object.values(rig.anchors ?? {}).some((track) =>
+			Object.values(track ?? {}).some((byDir) => byDir?.[drawn]?.length)
+		) &&
+		!rig.animations.some((a) =>
+			Array.from({ length: a.cells }, (_, i) => i).some((i) => keypointsAt(m, a.id, drawn, i))
+		);
+	memo.set(dir, found);
+	return found;
+}
+/**
+ * Where an item moves from its Standing cell `from` into each cell of `to`: the joint's pairs when every cell has one.
+ * With `outline`, a move-only follow falls back to the body outline (outlineAt) in every cell, `approximate`, but only
+ * where the rig has no joint at all in that facing (jointless) and never into a State, whose pose (sitting, lying) moves
+ * the outline far from the back; never a mix within one clip and facing, so a kind change never jumps. Undefined when
+ * neither places every cell (all or nothing).
+ */
+export function placePairs(
+	project: Project,
+	joint: FollowJoint,
+	dir: DirectionName,
+	from: [string, number],
+	to: readonly [string, number][],
+	outline: boolean
+): { pairs: JointPair[]; approximate: boolean } | undefined {
+	const m = project.manifest;
+	const joints = to.map((cell) => jointPair(m, joint, dir, from, cell));
+	if (joints.every((pair): pair is JointPair => !!pair))
+		return { pairs: joints, approximate: false };
+	if (
+		!outline ||
+		!jointless(m, dir) ||
+		to.some(([clip]) => m.rig.animations.find((a) => a.id === clip)?.kind === 'state')
+	)
+		return undefined;
+	const at = outlineAt(project, from[0], dir, from[1]);
+	const pairs = to.map(([clip, i]): JointPair | undefined => {
+		const target = outlineAt(project, clip, dir, i);
+		return at && target
+			? { source: { at, bone: undefined }, target: { at: target, bone: undefined } }
+			: undefined;
+	});
+	return pairs.every((pair): pair is JointPair => !!pair)
+		? { pairs, approximate: true }
+		: undefined;
+}
+/** Whether a body pixel (or one within `reach` of it) is opaque in any of the body's layers. */
+const onBody = (rig: Rig, bodies: BodyCells, x: number, y: number, reach: number) =>
+	!!bodies?.some(({ frame, image }) => {
+		for (let b = -reach; b <= reach; b++)
+			for (let a = -reach; a <= reach; a++)
+				if (opaqueAt(image, x + a - rig.pivot.x + frame.x, y + b - rig.pivot.y + frame.y))
+					return true;
+		return false;
+	});
+/** Of an item's pixels over the body in the source cell, whether enough stay over or beside the body once moved: a moved
+ *  (not turned) item should stay where it sat. `sources` and `outs` are per layer of `layers`. */
+export function keptOnBody(
+	project: Project,
+	layers: readonly Layer[],
+	sources: readonly (Img | null)[],
+	from: [string, DirectionName, number],
+	to: [string, DirectionName, number],
+	outs: readonly (Img | null)[]
+) {
+	const { rig } = project.manifest;
+	const before = bodyAt(project, ...from),
+		after = bodyAt(project, ...to);
+	let over = 0,
+		kept = 0;
+	layers.forEach((layer, n) => {
+		const src = sources[n],
+			out = outs[n];
+		if (!src || !out) return;
+		const f = layerFrame(rig, layer);
+		for (let y = 0; y < src.h; y++)
+			for (let x = 0; x < src.w; x++)
+				if (
+					src.data[(y * src.w + x) * 4 + 3] &&
+					onBody(rig, before, x - f.x + rig.pivot.x, y - f.y + rig.pivot.y, 0)
+				)
+					over++;
+		for (let y = 0; y < out.h; y++)
+			for (let x = 0; x < out.w; x++)
+				if (
+					out.data[(y * out.w + x) * 4 + 3] &&
+					onBody(rig, after, x - f.x + rig.pivot.x, y - f.y + rig.pivot.y, KEPT_REACH)
+				)
+					kept++;
+	});
+	return !over || Math.min(kept, over) / over >= KEPT_ON_BODY;
+}
+
+/**
+ * Held art split before 2026-12-07 kept the off-body part of a piece that crosses the body in its back layer, under every
+ * worn layer, so trousers or a robe cut a bat drawn across the legs. Every stored held cell whose halves share a canvas
+ * reads as splitFgBg splits now (frontHeldPieces), worked out when first read; cells with nothing to move keep their pixels.
+ * Mirrored facings read their source's cells. A frame whose back half still holds a Fix frames edit of it keeps the split
+ * the user drew. Returns the project itself when no held item has both halves.
+ */
+/** Whether a stored held cell has a piece in both halves (a back pixel beside a front pixel), by its stored images: alpha
+ *  is the same in every recolor. Cells without one keep their stored art, so a project whose held art is already split this
+ *  way is its own view. */
+const spanning = new WeakMap<Img, WeakMap<Img, boolean>>();
+function spans(fg: string, bg: string, project: Project) {
+	const f = project.images.get(fg),
+		b = project.images.get(bg);
+	if (!f || !b || f.w !== b.w || f.h !== b.h) return false;
+	let byFront = spanning.get(b);
+	if (!byFront) spanning.set(b, (byFront = new WeakMap()));
+	let hit = byFront.get(f);
+	if (hit === undefined) {
+		hit = false;
+		search: for (let y = 0; y < b.h; y++)
+			for (let x = 0; x < b.w; x++) {
+				if (!b.data[(y * b.w + x) * 4 + 3]) continue;
+				for (let dy = -1; dy <= 1; dy++)
+					for (let dx = -1; dx <= 1; dx++)
+						if ((dx || dy) && opaqueAt(f, x + dx, y + dy)) {
+							hit = true;
+							break search;
+						}
+			}
+		byFront.set(f, hit);
+	}
+	return hit;
+}
+/** frontHeldPieces by the exact images, so rebuilt views (each dress or color change) reuse earlier results. */
+const frontedBy = new WeakMap<Img, WeakMap<Img, ReturnType<typeof frontHeldPieces>>>();
+function fronted(fg: Img | null, bg: Img) {
+	if (!fg) return null;
+	let byFront = frontedBy.get(bg);
+	if (!byFront) frontedBy.set(bg, (byFront = new WeakMap()));
+	if (!byFront.has(fg)) byFront.set(fg, frontHeldPieces(fg, bg));
+	return byFront.get(fg)!;
+}
+function heldFront(project: Project): Project {
+	const m = project.manifest;
+	let images: FollowImages | undefined;
+	let layerImages: Project['layerImages'];
+	const items = m.items.map((item) => {
+		if (m.slots.find((s) => s.id === item.slot)?.class !== 'held') return item;
+		const fgOf = item.layers.findIndex((l) => l.role === 'fg'),
+			bgOf = item.layers.findIndex((l) => l.role === 'bg');
+		if (fgOf < 0 || bgOf < 0) return item;
+		const [front, back] = [item.layers[fgOf], item.layers[bgOf]];
+		const [ff, fb] = [layerFrame(m.rig, front), layerFrame(m.rig, back)];
+		if (ff.w !== fb.w || ff.h !== fb.h || ff.x !== fb.x || ff.y !== fb.y) return item;
+		// Frames whose back layer still holds a Fix frames edit that changed it: the user drew that split.
+		const edited = new Set(
+			(item.frameEdits ?? [])
+				.filter(replayable)
+				.flatMap((edit) =>
+					edit.frames
+						.filter((f) =>
+							f.layers.some(
+								(l) =>
+									l.id === back.id &&
+									l.before !== l.after &&
+									back.cells?.[edit.anim]?.[f.dir]?.[f.cell] === l.after
+							)
+						)
+						.map((f) => `${edit.anim}/${f.dir}/${f.cell}`)
+				)
+		);
+		// A mirrored facing with its own row in only one half reads the other half from its source, so moving pixels between
+		// the source's halves would drop them there (followView leaves such facings alone too).
+		const halfMirrored = (clip: string, dir: DirectionName) =>
+			m.rig.directions.some(
+				(d) => d.mirrorOf === dir && !front.cells?.[clip]?.[d.id] !== !back.cells?.[clip]?.[d.id]
+			);
+		// Only art that is loaded: a missing image keeps its stored hash, so the cell stays invalid as before.
+		const loaded = (layer: Layer, hash: string) =>
+			!!project.layerImages?.get(layer)?.has(hash) || project.images.has(hash);
+		const rows = [{ ...front.cells }, { ...back.cells }];
+		let changed = false;
+		for (const [clip, dirs] of Object.entries(front.cells ?? {})) {
+			for (const [dir, fgRow] of Object.entries(dirs ?? {}) as [
+				DirectionName,
+				(Sha256 | null)[]
+			][]) {
+				const bgRow = back.cells?.[clip]?.[dir];
+				if (!fgRow || !bgRow || halfMirrored(clip, dir)) continue;
+				const next = [fgRow.slice(), bgRow.slice()];
+				fgRow.forEach((f, i) => {
+					const b = bgRow[i];
+					if (
+						!f ||
+						!b ||
+						edited.has(`${clip}/${dir}/${i}`) ||
+						!loaded(front, f) ||
+						!loaded(back, b) ||
+						!spans(f, b, project)
+					)
+						return;
+					const key = `${FOLLOW_KEY}front/${item.id}/${clip}/${dir}/${i}`;
+					let split: { fg: Img; bg: Img } | undefined;
+					const made = () => {
+						if (!split) {
+							const [fi, bi] = [front, back].map((l) => cellImg(project, l, clip, dir, i));
+							split = (bi && fronted(fi, bi)) || {
+								fg: fi ?? makeImg(ff.w, ff.h),
+								bg: bi ?? makeImg(fb.w, fb.h)
+							};
+						}
+						return split;
+					};
+					images ??= new FollowImages(project.images);
+					images.recipes.set(`${key}>fg`, () => made().fg);
+					images.recipes.set(`${key}>bg`, () => made().bg);
+					next[0][i] = `${key}>fg` as Sha256;
+					next[1][i] = `${key}>bg` as Sha256;
+					changed = true;
+				});
+				rows[0][clip] = { ...rows[0][clip], [dir]: next[0] };
+				rows[1][clip] = { ...rows[1][clip], [dir]: next[1] };
+			}
+		}
+		if (!changed) return item;
+		const layers = item.layers.map((layer, n) => {
+			if (n !== fgOf && n !== bgOf) return layer;
+			const next: Layer = { ...layer, cells: rows[n === fgOf ? 0 : 1] };
+			const owned = project.layerImages?.get(layer);
+			if (owned) (layerImages ??= new Map(project.layerImages)).set(next, owned);
+			return next;
+		});
+		return { ...item, layers };
+	});
+	if (!images) return project;
+	return {
+		...project,
+		manifest: { ...m, items },
+		images,
+		...(layerImages ? { layerImages } : {})
+	};
+}
+
 /**
  * The project with every following item's gaps filled from its Standing art. Returns the project itself when nothing
  * follows. Pure: the input is never changed. Followed pixels are worked out when first read and get `follow:` keys
  * (exports call materializeFollow for content hashes).
  */
-export function followView(project: Project): Project {
-	const known = views.get(project);
+export function followView(authored: Project): Project {
+	const known = views.get(authored);
 	if (known) return known;
+	const project = heldFront(authored);
 	const m = project.manifest,
 		{ rig } = m;
 	const info = new Map<string, FollowedItem>();
@@ -292,60 +670,81 @@ export function followView(project: Project): Project {
 	const read = (layer: Layer, clip: string, dir: DirectionName, i: number) =>
 		layerCell(project, layer, clip, dir, i);
 	const body = m.items.find((it) => it.id === rig.baseItem);
-	const bodyAt = (clip: string, dir: DirectionName, i: number) =>
-		body?.layers.map((layer) => ({
-			frame: layerFrame(rig, layer),
-			image: cellImg(project, layer, clip, dir, i)
-		}));
-	/** Of the item's pixels over the body in the source cell, the share still over or beside the body once moved. */
-	const keptOnBody = (
-		item: Item,
-		sources: (Img | null)[],
-		from: [string, DirectionName, number],
+	/**
+	 * A followed held item's back pixels that now lie over the body, moved under its front layer. The Standing split only
+	 * fits the Standing body: a blade or shield swung over a leg kept the pixels that were beside the body in Standing
+	 * behind it, so the leg cut through it. Front pixels stay in front, so gear drawn between the two layers (armor, the
+	 * other hand's item) keeps its order with them. A back pixel under a front pixel stays behind: every output pixel stays
+	 * an exact copy of a source pixel (exact palettes and recolor). `stuck` counts promoted pixels the front canvas cannot
+	 * hold.
+	 */
+	const promoteOver = (
+		fg: Img | null,
+		bg: Img,
+		frames: readonly [ReturnType<typeof layerFrame>, ReturnType<typeof layerFrame>],
 		to: [string, DirectionName, number],
-		outs: (Img | null)[]
+		between: readonly number[]
 	) => {
-		const before = bodyAt(...from),
-			after = bodyAt(...to);
-		const onBody = (bodies: typeof before, x: number, y: number, reach: number) =>
-			!!bodies?.some(({ frame, image }) => {
-				for (let b = -reach; b <= reach; b++)
-					for (let a = -reach; a <= reach; a++)
-						if (opaqueAt(image, x + a - rig.pivot.x + frame.x, y + b - rig.pivot.y + frame.y))
-							return true;
-				return false;
-			});
-		let over = 0,
-			kept = 0;
-		item.layers.forEach((layer, n) => {
-			const src = sources[n],
-				out = outs[n];
-			if (!src || !out) return;
-			const f = layerFrame(rig, layer);
-			for (let y = 0; y < src.h; y++)
-				for (let x = 0; x < src.w; x++)
-					if (
-						src.data[(y * src.w + x) * 4 + 3] &&
-						onBody(before, x - f.x + rig.pivot.x, y - f.y + rig.pivot.y, 0)
-					)
-						over++;
-			for (let y = 0; y < out.h; y++)
-				for (let x = 0; x < out.w; x++)
-					if (
-						out.data[(y * out.w + x) * 4 + 3] &&
-						onBody(after, x - f.x + rig.pivot.x, y - f.y + rig.pivot.y, KEPT_REACH)
-					)
-						kept++;
-		});
-		return !over || Math.min(kept, over) / over >= KEPT_ON_BODY;
+		const bodies = bodyAt(project, ...to)?.filter((_, n) => between.includes(n));
+		const [ff, fb] = frames;
+		const front = fg ? { ...fg, data: new Uint8ClampedArray(fg.data) } : makeImg(ff.w, ff.h),
+			back = makeImg(bg.w, bg.h);
+		let stuck = 0;
+		for (let y = 0; y < bg.h; y++)
+			for (let x = 0; x < bg.w; x++) {
+				const s = (y * bg.w + x) * 4;
+				if (!bg.data[s + 3]) continue;
+				const bx = x - fb.x + rig.pivot.x,
+					by = y - fb.y + rig.pivot.y;
+				const X = bx - rig.pivot.x + ff.x,
+					Y = by - rig.pivot.y + ff.y;
+				const covers = onBody(rig, bodies, bx, by, 0),
+					fits = X >= 0 && Y >= 0 && X < ff.w && Y < ff.h,
+					d = (Y * ff.w + X) * 4;
+				if (covers && fits && !front.data[d + 3]) front.data.set(bg.data.subarray(s, s + 4), d);
+				else {
+					if (covers && !fits) stuck++;
+					back.data.set(bg.data.subarray(s, s + 4), s);
+				}
+			}
+		// Back pixels of a piece now partly in front join it, as splitFgBg keeps held pieces whole.
+		const whole = frontHeldPieces(front, back);
+		return { fg: whole?.fg ?? front, bg: whole?.bg ?? back, stuck };
 	};
+	const drawOrder = compareDraws(m);
+	/** The body layers drawn between an item's back and front layers in a cell (layer depths can vary by cell). */
+	const bodyBetween = (
+		item: Item,
+		back: Layer,
+		front: Layer,
+		[clip, dir, i]: [string, DirectionName, number]
+	) => {
+		const slotOf = (it: Item) => m.slots.find((s) => s.id === it.slot);
+		const draw = (it: Item, layer: Layer) => ({
+			item: it,
+			layer,
+			z: resolveZ(slotOf(it), layer, clip, dir, i)
+		});
+		const b = draw(item, back),
+			f = draw(item, front);
+		return (body?.layers ?? []).flatMap((layer, n) => {
+			const d = draw(body!, layer);
+			return drawOrder(b, d) < 0 && drawOrder(d, f) < 0 ? [n] : [];
+		});
+	};
+	/** Promotions by the moved back image's key and the target body's cells: frames sharing both share one result. */
+	const promoted = new Map<string, ReturnType<typeof promoteOver>>();
 	const swappedHands = handsAsDrawn(m) === false;
 	const items = m.items.map((item) => {
 		const mode = followMode(m, item);
-		const joint = followJoint(m.slots.find((s) => s.id === item.slot));
+		const slot = m.slots.find((s) => s.id === item.slot);
+		const joint = followJoint(slot);
+		// A held item sits in front of the body wherever it covers it, as in its Standing art.
+		const fgOf = slot?.class === 'held' ? item.layers.findIndex((l) => l.role === 'fg') : -1,
+			bgOf = fgOf < 0 ? -1 : item.layers.findIndex((l) => l.role === 'bg');
 		// A skeleton whose hand labels are swapped holds the item at the other label (the orientation refit refuses
 		// to refit across).
-		const anchor =
+		const anchor: FollowJoint | undefined =
 			swappedHands && (joint === 'hand_r' || joint === 'hand_l')
 				? joint === 'hand_r'
 					? 'hand_l'
@@ -380,12 +779,19 @@ export function followView(project: Project): Project {
 						!missingCells(m, item, id, dir, [0], read).length
 				);
 				if (!standing) continue;
-				const plans = missing.map((i) => ({
-					i,
-					pair: jointPair(m, anchor, dir, [standing, 0], [clip.id, i])
-				}));
-				// All or nothing: one frame without a joint keeps the item hidden in this clip and facing, as before.
-				if (plans.some(({ pair }) => !pair)) continue;
+				// All or nothing: one frame without a joint keeps the item hidden in this clip and facing, as before. A cape or
+				// pack moved with the back falls back to the body outline on a rig with no joints in this facing, outside States
+				// (placePairs; approximate, like every followed frame).
+				const placed = placePairs(
+					project,
+					anchor,
+					dir,
+					[standing, 0],
+					missing.map((i) => [clip.id, i]),
+					anchor === 'back' && mode === 'move'
+				);
+				if (!placed) continue;
+				const plans = missing.map((i, n) => ({ i, pair: placed.pairs[n] }));
 				const sources = item.layers.map((layer) => cellImg(project, layer, standing, dir, 0));
 				for (const { i, pair } of plans) {
 					const { source, target } = pair!;
@@ -394,6 +800,10 @@ export function followView(project: Project): Project {
 						dy = Math.round(target.at.y - source.at.y);
 					const key: CellKey = `${clip.id}/${dir}/${i}`;
 					const recipes: (() => { image: Img; clipped: number } | null)[] = [];
+					const made: (
+						{ make: () => { image: Img; clipped: number }; hash: string } | undefined
+					)[] = [];
+					const cellRows: (Sha256 | null)[][] = [];
 					item.layers.forEach((layer, n) => {
 						// A layer with its own reviewed art here keeps it: only the layers missing this frame follow.
 						const own = read(layer, clip.id, dir, i);
@@ -403,22 +813,21 @@ export function followView(project: Project): Project {
 								coverage.has(key) ||
 								(!!own.source && coverage.has(`${clip.id}/${own.source}/${i}`)))
 						) {
-							recipes.push(() => null);
+							recipes[n] = () => null;
 							return;
 						}
 						const src = sources[n];
-						let hash: string | null = null;
 						if (src) {
 							const frame = layerFrame(rig, layer);
 							const pivot: [number, number] = [
 								Math.floor(source.at.x) - rig.pivot.x + frame.x,
 								Math.floor(source.at.y) - rig.pivot.y + frame.y
 							];
-							const make = () => cachedPixels(src, pivot, dx, dy, turn.angle);
-							hash = `${FOLLOW_KEY}${item.id}/${layer.id}/${standing}/${dir}:${pivot}:${dx},${dy}:${turn.angle}`;
-							if (!images.has(hash)) images.recipes.set(hash, () => make().image);
-							recipes.push(make);
-						} else recipes.push(() => null);
+							made[n] = {
+								make: () => cachedPixels(src, pivot, dx, dy, turn.angle),
+								hash: `${FOLLOW_KEY}${item.id}/${layer.id}/${standing}/${dir}:${pivot}:${dx},${dy}:${turn.angle}`
+							};
+						}
 						let byClip = rows[n].get(clip.id);
 						if (!byClip) rows[n].set(clip.id, (byClip = new Map()));
 						let row = byClip.get(dir);
@@ -427,8 +836,59 @@ export function followView(project: Project): Project {
 							row = stored ? stored.slice() : new Array<Sha256 | null>(clip.cells);
 							byClip.set(dir, row);
 						}
+						cellRows[n] = row;
+					});
+					const fg = made[fgOf],
+						bg = made[bgOf];
+					// Promotion moves pixels between layers, not across the frame, so body contact is scored before it.
+					const moved = made.slice();
+					const between =
+						bg && cellRows[fgOf]
+							? bodyBetween(item, item.layers[bgOf], item.layers[fgOf], [clip.id, dir, i])
+							: [];
+					// Both layers follow here and the body draws between them; an empty Standing front (art all beside the body)
+					// still takes promoted pixels. Only the body layers drawn between them hide back pixels.
+					if (bg && between.length) {
+						const bodyCells = between.map((n) => body!.layers[n].cells?.[clip.id]?.[dir]?.[i]);
+						const onto = bodyCells.every(Boolean)
+							? bodyCells.join('+')
+							: `${clip.id}/${i}#${between}`;
+						const memo = `${bg.hash}@${onto}`;
+						const result = () => {
+							let hit = promoted.get(memo);
+							if (!hit)
+								promoted.set(
+									memo,
+									(hit = promoteOver(
+										fg?.make().image ?? null,
+										bg.make().image,
+										[layerFrame(rig, item.layers[fgOf]), layerFrame(rig, item.layers[bgOf])],
+										[clip.id, dir, i],
+										between
+									))
+								);
+							return hit;
+						};
+						made[fgOf] = {
+							make: () => ({
+								image: result().fg,
+								clipped: (fg?.make().clipped ?? 0) + result().stuck
+							}),
+							hash: `${memo}>${item.layers[fgOf].id}`
+						};
+						made[bgOf] = {
+							make: () => ({ image: result().bg, clipped: bg.make().clipped }),
+							hash: memo
+						};
+					}
+					item.layers.forEach((_, n) => {
+						if (!cellRows[n]) return;
+						const piece = made[n];
+						if (piece && !images.has(piece.hash))
+							images.recipes.set(piece.hash, () => piece.make().image);
+						recipes[n] = piece ? piece.make : () => null;
 						// Art outside the item's coverage (unreviewed or rejected) is hidden today; the followed art replaces it.
-						row[i] = hash as Sha256 | null;
+						cellRows[n][i] = (piece?.hash ?? null) as Sha256 | null;
 					});
 					// A followed cell never cuts the body. Cuts are only cleared inside existing rows: creating a cut record
 					// would make the item a body cover and add body variants. A mirrored facing keeps its source's cuts: export
@@ -446,11 +906,12 @@ export function followView(project: Project): Project {
 						if (
 							mode === 'move' &&
 							!keptOnBody(
-								item,
+								project,
+								item.layers,
 								sources,
 								[standing, dir, 0],
 								[clip.id, dir, i],
-								outs.map((o) => o?.image ?? null)
+								moved.map((piece) => piece?.make().image ?? null)
 							)
 						)
 							found.push('body');
@@ -489,6 +950,7 @@ export function followView(project: Project): Project {
 		};
 	});
 	if (!info.size) {
+		views.set(authored, project);
 		views.set(project, project);
 		return project;
 	}
@@ -498,7 +960,7 @@ export function followView(project: Project): Project {
 		images,
 		...(layerImages ? { layerImages } : {})
 	};
-	views.set(project, view);
+	views.set(authored, view);
 	views.set(view, view);
 	infos.set(view, info);
 	return view;
@@ -506,24 +968,34 @@ export function followView(project: Project): Project {
 
 /** followView with content hashes, for exports: every file and validator sees ordinary sha256 cells. */
 export async function materializeFollow(project: Project): Promise<Project> {
-	// A view that already follows is its own followView: check its followed cells, not identity.
+	// A view is its own followView; its worked-out cells (`follow:` keys) get content hashes here.
 	const view = followView(project);
-	if (!followInfo(view).size) return project;
-	const rename = new Map<string, Sha256>();
+	const rename = new Map<string, Sha256 | null>();
 	const images = new Map<string, Img>();
 	for (const [hash, image] of view.images) {
 		if (!hash.startsWith(FOLLOW_KEY)) {
 			images.set(hash, image);
 			continue;
 		}
+		// A followed image left with no pixels (all moved off its canvas, or a held item's front with nothing over the
+		// body) is stored as authored transparency, as generated layers store an empty half.
+		if (!image.data.some((v, i) => i % 4 === 3 && v > 0)) {
+			rename.set(hash, null);
+			continue;
+		}
 		const real = await cellHash(image);
 		rename.set(hash, real);
 		if (!images.has(real)) images.set(real, image);
 	}
+	if (!rename.size) return project;
 	const info = followInfo(view);
 	let layerImages = view.layerImages;
 	const items = view.manifest.items.map((item) =>
-		info.has(item.id)
+		item.layers.some((layer) =>
+			Object.values(layer.cells ?? {}).some((dirs) =>
+				Object.values(dirs ?? {}).some((row) => row?.some((h) => !!h && rename.has(h)))
+			)
+		)
 			? {
 					...item,
 					layers: item.layers.map((layer) => {
@@ -535,7 +1007,7 @@ export async function materializeFollow(project: Project): Promise<Project> {
 									Object.fromEntries(
 										Object.entries(dirs).map(([dir, row]) => [
 											dir,
-											row?.map((h) => (h && rename.get(h)) ?? h)
+											row?.map((h) => (h && rename.has(h) ? (rename.get(h) ?? null) : h))
 										])
 									)
 								])

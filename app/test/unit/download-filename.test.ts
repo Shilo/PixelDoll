@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { downloadFilename } from '../../src/lib/export/download-filename.ts';
+import { downloadFilename, exportZipFilename } from '../../src/lib/export/download-filename.ts';
 
 test('download filenames keep readable Unicode names within portable filesystem limits', () => {
 	expect(downloadFilename(['Jorge', 'Calça 東京'], '.pixeldoll.zip')).toBe(
@@ -13,4 +13,11 @@ test('download filenames keep readable Unicode names within portable filesystem 
 	const long = downloadFilename(['😀'.repeat(100), '帽'.repeat(100)], '-fg.png');
 	expect(long).toMatch(/^😀+ - 帽+-fg\.png$/u);
 	expect(new TextEncoder().encode(long).length).toBeLessThanOrEqual(255);
+});
+
+test('export ZIP filenames distinguish explicit engine exports and recovered artwork', () => {
+	expect(exportZipFilename(['Knight'], false, 'godot')).toBe('Knight-godot.pixeldoll.zip');
+	expect(exportZipFilename(['Knight'], false, 'generic')).toBe('Knight-generic.pixeldoll.zip');
+	expect(exportZipFilename(['Knight'], false)).toBe('Knight.pixeldoll.zip');
+	expect(exportZipFilename(['Knight'], true, 'godot')).toBe('Knight-recovered-artwork.zip');
 });

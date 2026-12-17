@@ -634,6 +634,39 @@ test('exports ship precut source layers and exact integer hip registration only 
 	expect(steered.playAction('slash', 'south')).toBe('layered');
 });
 
+test('an attack made from the walk layers over the walking legs in exports, as in Play mode', async () => {
+	const result = await exportFiles(await fixture(), {
+		engines: ['javascript'],
+		baked: false,
+		roles: { attack: [{ clip: 'walk~attack', directions: ['south'] }] },
+		actionLayering: { waist: 0, walk: ['walk'], attacks: ['walk~attack'] }
+	});
+	expect(result.errors).toEqual([]);
+	const files = new Map(result.entries.map(({ name, data }) => [name, data]));
+	const m = JSON.parse(new TextDecoder().decode(files.get('manifest.json'))) as Project['manifest'];
+	expect(
+		m.actionLayers?.pairs.map(({ walk, action, direction }) => [walk, action, direction])
+	).toEqual([['walk', 'walk-attack', 'south']]);
+	expect(files.has('layers/base/walk-attack.upper.png')).toBe(true);
+	const module = Buffer.from(files.get('javascript/paperdoll.mjs')!);
+	const { loadPaperdoll, Paperdoll } = await import(
+		`data:text/javascript;base64,${module.toString('base64')}`
+	);
+	const root = 'https://example.test/hero/';
+	const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+		const bytes = files.get(String(url).slice(root.length));
+		return bytes ? new Response(bytes.slice()) : new Response(null, { status: 404 });
+	});
+	const asset = await loadPaperdoll(new URL('manifest.json', root)).finally(() =>
+		fetch.mockRestore()
+	);
+	const doll = new Paperdoll(asset);
+	doll.play('walk', 'south');
+	doll.setActionLayering(true);
+	expect(doll.canLayerAction('walk-attack', 'south')).toBe(true);
+	expect(doll.playAction('walk-attack', 'south')).toBe('layered');
+});
+
 test('a compact export draws a mirrored layered action exactly as the full export does', async () => {
 	const p = withGearCoverageGaps(await fixture());
 	p.manifest.rig.directions.push({ id: 'west', mirrorOf: 'south' });

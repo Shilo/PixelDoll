@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
 	addedMoves,
+	billingCyclesNeeded,
 	characterCost,
 	characterOf,
 	currentGens,
@@ -12,7 +13,11 @@ import {
 	type CostInputs
 } from '../../src/studio/costEstimate.ts';
 import { planRate, pricedTier, spentUsd, usdOf } from '../../src/lib/pixellab/plans.ts';
-import { characterRecordedCost, charactersRecordedCost } from '../../src/lib/store/generation.ts';
+import {
+	characterRecordedCost,
+	charactersRecordedCost,
+	generationDetails
+} from '../../src/lib/store/generation.ts';
 import {
 	builtInMotion,
 	estimate,
@@ -736,12 +741,24 @@ describe('cost estimate', () => {
 		const c = newCharacter({ body: 64, frame: 80, model: 'v3', directions: EIGHT }, defaults);
 		const seed = seedInputs(c);
 		expect(seed).toMatchObject({ moves: 0, items: 0, states: 0, retries: 1 });
+		const standing = characterCost(c, firstPass(seed));
+		expect(standing.states.toGo).toBe(0);
+		expect(standing.toGo).toBeCloseTo(estimate({ directions: EIGHT, size: 64 }).maxGens);
 		const r = characterCost(c, { ...firstPass(seed), moves: 1, states: 1 });
-		expect(r.setup.toGo).toBeCloseTo(estimate({ directions: EIGHT, size: 64 }).maxGens);
+		expect(r.setup.toGo).toBe(standing.setup.toGo);
 		expect(r.move(0)).toMatchObject({ id: 'idle', frames: 4 });
 		expect(r.moves.gens).toBeCloseTo(5 * 3.4);
 		expect(r.states.gens).toBeGreaterThan(0);
 		expect(r.toGo).toBeCloseTo(r.total);
+	});
+
+	test('counts full monthly allowances for remaining generations on the selected paid tier', () => {
+		const tierOne = planRate(1);
+		expect(billingCyclesNeeded(0, tierOne)).toBe(0);
+		expect(billingCyclesNeeded(0.1, tierOne)).toBe(1);
+		expect(billingCyclesNeeded(2000.0000000000002, tierOne)).toBe(1);
+		expect(billingCyclesNeeded(2000.01, tierOne)).toBe(2);
+		expect(billingCyclesNeeded(2000.01, planRate(2))).toBe(1);
 	});
 
 	test('offers quality-safe savings that apply the change', () => {
@@ -853,16 +870,17 @@ describe('cost estimate', () => {
 			const mirrored = seed.directions.map((d) =>
 				d.id === 'west' ? { id: d.id, ...(d.mirrorOf ? {} : { mirrorOf: 'east' as const }) } : d
 			);
+			// Without a move, every frame override produces the same input.
 			for (let moves = 0; moves <= 8; moves++)
 				for (let extra = 0; extra <= 3; extra++)
 					for (const directions of [seed.directions, mirrored])
-						for (const frames of [undefined, 3, 12, 16]) {
+						for (const frames of moves ? [undefined, 3, 12, 16] : [undefined]) {
 							const inputs = {
 								...seed,
 								moves,
 								items: seed.items + extra,
 								directions,
-								frames: frames === undefined || !moves ? {} : { [moves - 1]: frames }
+								frames: frames === undefined ? {} : { [moves - 1]: frames }
 							};
 							const r = characterCost(c, inputs);
 							expect(Number.isFinite(r.total) && r.total >= 0).toBe(true);
@@ -970,6 +988,25 @@ describe('cost estimate', () => {
 		});
 		expect(characterRecordedCost(m, 'setup').generations).toBe(0.2);
 		expect(characterRecordedCost(m).generations).toBeCloseTo(0.3);
+	});
+
+	test("a stowed look's receipts count in the character's and the item's recorded cost", () => {
+		const m = demoFixture();
+		const sword = m.items[1];
+		const before = generationDetails(m, sword).cost;
+		sword.stow = {
+			target: 'back',
+			layer: { id: 'stow', role: 'stow_back', z: 0 },
+			provenance: [
+				call('/edit-image-pro-flash', 6, { jobId: 'stow-old', replaced: true }),
+				call('/edit-image-pro-flash', 6, { jobId: 'stow-new' })
+			]
+		};
+		expect(characterRecordedCost(m)).toMatchObject({ generations: 12, calls: 2, replaced: 1 });
+		expect(generationDetails(m, sword).cost).toMatchObject({
+			generations: before.generations + 12,
+			calls: before.calls + 2
+		});
 	});
 
 	test('all characters count a provider job kept by a restored copy once', () => {

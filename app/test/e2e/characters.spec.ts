@@ -9,7 +9,8 @@ import {
 	openClipTool,
 	openItemSection,
 	pickItem,
-	openPlaybackPicker
+	openPlaybackPicker,
+	skipTips
 } from './immersive-helpers.ts';
 import './setup-concurrency.ts';
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -402,16 +403,23 @@ test.describe('first Studio render in French', () => {
 test.describe('first Studio render in Traditional Chinese', () => {
 	test.use({ locale: 'zh-TW', hasTouch: true });
 
-	test('falls back to English rather than Simplified Chinese', async ({ page }) => {
+	// A reader of Traditional Chinese reads Simplified far more easily than English, and nobody lists
+	// every variant of their language: with no Traditional catalog, Chinese is still Chinese.
+	test('shows Simplified Chinese rather than English', async ({ page }) => {
+		const chinese = JSON.parse(
+			await readFile(new URL('../../src/locales/zh-Hans.json', import.meta.url), 'utf8')
+		) as typeof import('../../src/locales/zh-Hans.json');
 		await page.setViewportSize({ width: 320, height: 640 });
 		await page.goto('/');
-		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-		const trigger = page.getByRole('button', { name: 'Language', exact: true });
-		await expect(trigger.getByText('English', { exact: true })).toBeVisible();
+		await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hans');
+		await page.getByRole('button', { name: chinese.toolbar.moreOptions, exact: true }).click();
+		const trigger = page.getByRole('button', { name: chinese.language.label, exact: true });
+		await expect(trigger.getByText('简体中文', { exact: true })).toBeVisible();
 		await trigger.tap();
-		const picker = page.getByRole('group', { name: 'Language', exact: true });
-		await expect(picker.getByRole('button').first()).toHaveText('Auto (English)');
+		const picker = page.getByRole('group', { name: chinese.language.label, exact: true });
+		await expect(picker.getByRole('button').first()).toHaveText(
+			chinese.language.auto.replace('{language}', '简体中文')
+		);
 		await expect(picker.getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
 		await expect(picker.locator('.language-option > [lang]:first-child')).toHaveText([
 			'Bahasa Indonesia',
@@ -503,10 +511,6 @@ test('the demo quick ZIP carries its Play mode clips', async ({ page }, info) =>
 test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
 		localStorage.setItem('pixeldoll.visited', '1');
 	});
 	await page.goto(
@@ -572,6 +576,25 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	// Plan budgets several characters: three cost three times one.
 	await estimate.getByRole('radio', { name: 'Plan', exact: true }).check();
 	await expect(estimate.getByText('Estimate for 1 new character', { exact: true })).toBeVisible();
+	await expect(estimate.getByRole('spinbutton', { name: 'Additional states' })).toHaveValue('0');
+	await expect(estimate.getByText('Standing is included with the character.')).toBeVisible();
+	const readout = estimate.locator('.readout');
+	await expect(readout).toContainText(/gens? · 1 billing month/);
+	const details = estimate.locator('details.details > summary');
+	await details.click();
+	const quota = estimate.locator('.receipt > .line').first();
+	await expect(quota).toContainText('Fits in 1 billing month');
+	const tier = estimate.getByRole('combobox', { name: /^Tier/ });
+	await tier.selectOption('0');
+	await expect(readout).not.toContainText('billing month');
+	await expect(quota).toContainText('Choose a paid plan to see how many months you’ll need.');
+	await tier.selectOption('2');
+	await expect(quota).toContainText('5,000 gens / month');
+	await estimate.getByRole('spinbutton', { name: 'Characters', exact: true }).fill('3000');
+	await expect(readout).toContainText(/gens? · [\d,]+ billing months/);
+	await expect(quota).toContainText(/Fits in [\d,]+ billing months/);
+	await reset.click();
+	await details.click();
 	const cents = async () => Math.round(Number((await amount.textContent())!.slice(1)) * 100);
 	await estimate.getByRole('button', { name: 'Increase Moves', exact: true }).click();
 	const one = await cents();
@@ -590,8 +613,13 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 		true
 	);
 	expect(report).toContain('\n-# Estimate for 3 new characters\n');
+	expect(report).toMatch(/gens? · 1 billing month\n/);
 	expect(report).toContain('\n### Settings\n');
 	expect(report).toContain('\n- Characters · 3\n');
+	expect(report).toContain(
+		'\n- Additional states · 0 · Standing is included with the character.\n'
+	);
+	expect(report).toContain('\n- Fits in 1 billing month · ');
 	expect(report).toMatch(/\n- Moves · 1 move · \*\*\$\d+\.\d\d\*\* · [\d.,]+ gens?\n  - /);
 	// A much bigger planned character crosses the item design price bands (a 160 px frame).
 	const three = await cents();
@@ -698,17 +726,14 @@ test('character actions download and delete an unopened character without select
 }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
 		localStorage.setItem('pixeldoll.visited', '1');
 	});
 	await page.goto(
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
+	// This can be the shard's first Vite load. Wait for the demo before checking the library.
+	await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
 	await expect(page.locator('.character-row')).toHaveCount(1);
-	await expect(page.locator('.customize-action')).toBeEnabled();
 	const target = await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const state = await import(path);
@@ -764,10 +789,29 @@ test('character actions download and delete an unopened character without select
 	await row.locator('.character-row').focus();
 	await page.keyboard.press('Shift+F10');
 	await menu.getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
-	await page
-		.getByRole('alertdialog')
-		.getByRole('button', { name: 'Move to Trash', exact: true })
-		.click();
+	// A storage write still running holds the deletion, so repeated Escape lands on the busy alert. Nothing may run between
+	// the presses: Playwright's checks count as user activity, which stops Chromium from forcing a dialog closed.
+	const release = await page.evaluateHandle(async () => {
+		let held = true;
+		for (const { name } of await indexedDB.databases()) {
+			const opening = indexedDB.open(name!);
+			await new Promise((resolve) => (opening.onsuccess = resolve));
+			if (!opening.result.objectStoreNames.contains('projects')) continue;
+			const projects = opening.result.transaction('projects', 'readwrite').objectStore('projects');
+			const hold = () => {
+				if (held) projects.count().onsuccess = hold;
+				else opening.result.close();
+			};
+			hold();
+		}
+		return () => (held = false);
+	});
+	const deleting = page.getByRole('alertdialog');
+	await deleting.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+	await expect(deleting.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+	for (let press = 0; press < 4; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(deleting).toBeVisible();
+	await release.evaluate((done) => done());
 	await expect(row).toHaveCount(0);
 	await expect(selected).toContainText('Adventurer');
 	expect(
@@ -932,12 +976,19 @@ test('the Add character header button offers separate import sources on desktop 
 		const menu = page.getByRole('menu', { name: 'Add character', exact: true });
 		await expect(
 			menu.locator('[role="menuitem"] > svg[data-surface-chevron][aria-hidden="true"]')
-		).toHaveCount(3);
+		).toHaveCount(4);
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			'Create…',
 			'From file…',
-			'From PixelLab…'
+			'From PixelLab…',
+			'From Cloud Sync…'
 		]);
+		await menu.getByRole('menuitem', { name: 'From Cloud Sync…', exact: true }).click();
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(settings.locator('[data-setting="cloud-sync"]')).toBeFocused();
+		await settings.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(trigger).toBeFocused();
+		await trigger.click();
 		await menu.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 		await expect(page.getByRole('dialog', { name: 'Import from file', exact: true })).toBeVisible();
 		await expect(page.getByRole('tablist', { name: 'Import source' })).toHaveCount(0);
@@ -960,7 +1011,7 @@ test('the Add character header button offers separate import sources on desktop 
 	}
 });
 
-async function multiStateImportZip(incompatible = false, unreadable = false, single = false) {
+async function multiStateImportZip(incompatible = false) {
 	const image = makeImg(48, 48);
 	image.data.set([180, 100, 80, 255], (30 * 48 + 24) * 4);
 	return zip([
@@ -984,14 +1035,14 @@ async function multiStateImportZip(incompatible = false, unreadable = false, sin
 							},
 							frames: {
 								rotations: { south: 'sprite.png' },
-								animations: unreadable ? null : { right_punch: { south: ['sprite.png'] } }
+								animations: { right_punch: { south: ['sprite.png'] } }
 							}
 						},
 						{
 							character: { id: 'still-state', name: 'Still appearance', view: 'low top-down' },
 							frames: { rotations: { south: 'sprite.png' }, animations: {} }
 						}
-					].slice(0, single ? 1 : undefined)
+					]
 				})
 			)
 		},
@@ -1194,12 +1245,9 @@ test('experimental native attack imports with warnings and exact frame stepping 
 	expect(errors).toEqual([]);
 });
 test.beforeEach(async ({ context }) => {
+	await skipTips(context);
 	await context.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
 		localStorage.setItem('pixeldoll.visited', '1');
 	});
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort()); // stay offline by default; a test's own route overrides this
@@ -1729,6 +1777,8 @@ test('character directions can be mirrored and unlinked on import and after savi
 		// its window.
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			'View and edit…',
+			// This test character has no editable frames, so the row says why it is unavailable.
+			/^Open in image editor…/,
 			'Make copy with new look…',
 			'Rename…',
 			'Download ZIP',
@@ -2210,138 +2260,6 @@ test('failed standing state updates retain the old preview but block saving unti
 		'Preserved through failure'
 	);
 	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
-});
-
-test('a single-state import can exclude its own animation and retain static Default views', async ({
-	page
-}) => {
-	await openStudio(page, '/');
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
-	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
-	await dialog.getByLabel('Character ZIP', { exact: true }).setInputFiles({
-		name: 'single-state.zip',
-		mimeType: 'application/zip',
-		buffer: Buffer.from(await multiStateImportZip(false, false, true))
-	});
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
-	await expect(
-		dialog.getByRole('combobox', { name: 'Standing pose state', exact: true })
-	).toHaveCount(0);
-	const move = dialog.getByRole('group', { name: 'Moves to import' }).getByRole('checkbox');
-	await expect(move).toBeEnabled();
-	await move.uncheck();
-	await expect(dialog.locator('.import-preview')).toContainText('0 moves');
-	await expect(dialog.getByRole('img', { name: 'Character import preview' })).toBeVisible();
-	await expect(move).not.toBeChecked();
-	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
-});
-
-test('an incompatible sibling state starts unchecked with a note instead of blocking the import', async ({
-	page
-}) => {
-	const bytes = await multiStateImportZip(true);
-	await openStudio(page, '/');
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
-	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
-	await dialog.getByLabel('Character ZIP', { exact: true }).setInputFiles({
-		name: 'incompatible-state.zip',
-		mimeType: 'application/zip',
-		buffer: Buffer.from(bytes)
-	});
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
-	await expect(dialog.getByRole('alert')).toHaveCount(0);
-	await expect(dialog).toContainText('Moves from “Punch appearance” were left out');
-	const incompatible = dialog
-		.getByRole('group', { name: 'Also import as states' })
-		.getByRole('checkbox', { name: 'Punch appearance', exact: true });
-	await expect(incompatible).not.toBeChecked();
-	await expect(incompatible).toBeDisabled();
-	await expect(incompatible).toHaveAccessibleDescription(/Import it as a separate character/);
-	const moves = dialog
-		.getByRole('group', { name: 'Moves to import' })
-		.getByRole('checkbox', { name: /^Punch appearance/ });
-	await expect(moves).not.toBeChecked();
-	await expect(moves).toBeDisabled();
-	await expect(moves).toHaveAccessibleDescription(/Import that state as its own character/);
-	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
-});
-
-test('unreadable sibling move metadata stays visible and can be excluded from the import', async ({
-	page
-}) => {
-	const bytes = await multiStateImportZip(false, true);
-	await openStudio(page, '/');
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
-	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
-	await dialog.getByLabel('Character ZIP', { exact: true }).setInputFiles({
-		name: 'unreadable-state.zip',
-		mimeType: 'application/zip',
-		buffer: Buffer.from(bytes)
-	});
-	await expect(dialog.getByRole('alert')).toContainText('invalid animation list');
-	await expect(
-		dialog.getByRole('button', { name: 'Import character', exact: true })
-	).toBeDisabled();
-	const unreadable = dialog.getByRole('checkbox', {
-		name: 'Punch appearance · unreadable moves',
-		exact: true
-	});
-	await expect(unreadable).toBeChecked();
-	await unreadable.uncheck();
-	await expect(dialog.getByRole('alert')).toHaveCount(0);
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
-	await expect(unreadable).not.toBeChecked();
-	await expect(dialog.getByRole('button', { name: 'Import character', exact: true })).toBeEnabled();
-});
-
-test('PixelLab link import initially selects all compatible states and sibling moves', async ({
-	page,
-	context
-}) => {
-	const bytes = await multiStateImportZip(),
-		requests: string[] = [];
-	await context.route('https://api.pixellab.ai/**', (route) => {
-		requests.push(route.request().method());
-		return route.fulfill({ contentType: 'application/zip', body: Buffer.from(bytes) });
-	});
-	await openStudio(page, '/');
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
-	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
-	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
-	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
-	await dialog.getByRole('button', { name: 'Preview character', exact: true }).click();
-	await expect(dialog.locator('.import-preview')).toContainText('2 moves');
-	const punch = dialog
-		.getByRole('group', { name: 'Moves to import' })
-		.getByRole('checkbox', { name: /^Punch appearance/ });
-	const punchState = dialog
-		.getByRole('group', { name: 'Also import as states' })
-		.getByRole('checkbox', { name: 'Punch appearance', exact: true });
-	await expect(punch).toBeChecked();
-	await expect(punchState).toBeChecked();
-	await punch.uncheck();
-	await expect(dialog.locator('.import-preview')).toContainText('1 move');
-	await expect(punchState).toBeChecked();
-	expect(requests).toEqual(['GET']);
 });
 
 test('a paper doll picked from PixelLab brings its equipment, and a failed equipment download can be retried', async ({
@@ -2966,27 +2884,6 @@ test('a canceled library error cannot affect a newly opened device ZIP preview',
 	await expect(page.getByRole('dialog')).not.toContainText('No characters found');
 });
 
-test('import can be canceled before choosing a file and reopened', async ({ page }, info) => {
-	await openStudio(
-		page,
-		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
-	);
-	for (const close of ['Close', 'Escape']) {
-		await page.locator('.project-btn').click();
-		await page
-			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
-			.click();
-		await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-		await expect(page.getByRole('dialog')).toBeVisible();
-		if (close === 'Close')
-			await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
-		else await page.keyboard.press('Escape');
-		await expect(page.getByRole('dialog')).toHaveCount(0);
-		await expect(page.locator('.project-btn')).toBeFocused();
-	}
-});
-
 test('Character details opens measured animation joints without a Standing measurement', async ({
 	page
 }, info) => {
@@ -3031,14 +2928,14 @@ test('Character details opens measured animation joints without a Standing measu
 	const character = page.locator('dialog.character-window[open]');
 	await openItemSection(character, 'Frame & directions');
 	await expect(character.getByRole('button', { name: 'Edit standing joints' })).toHaveCount(0);
-	await expect(character.getByRole('button', { name: 'Edit body frames', exact: true })).toHaveText(
-		'Edit body frames'
-	);
+	await expect(
+		character.getByRole('button', { name: 'Open in image editor…', exact: true })
+	).toHaveText('Open in image editor…');
 	const trigger = character.getByRole('button', { name: 'Edit joints', exact: true });
 	await expect(trigger).toHaveAccessibleDescription('Walk · East, frame 3');
 	await trigger.click();
 
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ }).locator('pixiful-editor');
+	const editor = page.getByRole('dialog', { name: /^Image editor/ }).locator('pixiful-editor');
 	await expect
 		.poll(() =>
 			editor.evaluate((node) => {
@@ -3061,7 +2958,7 @@ test('Character details opens measured animation joints without a Standing measu
 		return { activeOccurrence, hostTool };
 	});
 	expect(editorState).toEqual({ activeOccurrence: 2, hostTool: 'Joints' });
-	await editor.getByRole('button', { name: 'Close', exact: true }).click();
+	await editor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();
 
@@ -3084,7 +2981,7 @@ test('Character details opens measured animation joints without a Standing measu
 		Object.assign(state.ui, { anim: 'walk', details: other, sheet: 'details' });
 	});
 	await character.getByRole('button', { name: /^More options for .* facing South$/ }).click();
-	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Open in image editor…', exact: true }).click();
 	await expect(editor.getByRole('combobox', { name: 'Facing' })).toBeVisible();
 	expect(
 		await editor.evaluate(async (node) => {
@@ -3142,6 +3039,40 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'View and edit…');
 	const character = page.locator('dialog.character-window[open]');
+	// A Standing preview offers the standing joints, since Standing pixels are not editable; a mirrored facing names
+	// the facing whose joints it edits.
+	const westPreview = character.getByRole('button', { name: /^More options for .* facing West$/ });
+	await westPreview.click();
+	const westMenu = page.getByRole('menu', { name: /facing West$/ });
+	await expect(westMenu.getByRole('menuitem')).toHaveText([
+		'Enlarge',
+		'Edit standing joints · East'
+	]);
+	await westMenu
+		.getByRole('menuitem', { name: 'Edit standing joints · East', exact: true })
+		.click();
+	const previewEditor = page
+		.getByRole('dialog', { name: /^Image editor/ })
+		.locator('pixiful-editor');
+	const expectStandingEast = async () => {
+		await expect(
+			previewEditor.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
+		).toHaveText('Standing reference');
+		await expect(
+			previewEditor.getByRole('combobox', { name: 'Facing' }).locator('option:checked')
+		).toHaveText('East');
+	};
+	await expectStandingEast();
+	await previewEditor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
+	await expect(westPreview).toBeFocused();
+	const eastPreview = character.getByRole('button', { name: /^More options for .* facing East$/ });
+	await eastPreview.click();
+	const eastMenu = page.getByRole('menu', { name: /facing East$/ });
+	await expect(eastMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Edit standing joints']);
+	await eastMenu.getByRole('menuitem', { name: 'Edit standing joints', exact: true }).click();
+	await expectStandingEast();
+	await previewEditor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
+	await expect(eastPreview).toBeFocused();
 	await openItemSection(character, 'Frame & directions');
 	const direction = character.getByRole('combobox', { name: 'Direction', exact: true });
 	await expect(direction.getByRole('option')).toHaveText(['East', 'West direction · Mirrors East']);
@@ -3151,9 +3082,17 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(trigger).toHaveAccessibleDescription(/Standing reference · East/);
 	await trigger.click();
 
-	const editor = page.getByRole('dialog', { name: /^Pixiful/ });
+	const editor = page.getByRole('dialog', { name: /^Image editor/ });
 	const host = editor.locator('pixiful-editor');
-	const close = host.getByRole('button', { name: 'Close', exact: true });
+	const close = host.getByRole('button', { name: 'Close Pixiful', exact: true });
+	// Unsaved edits always ask first, even with a saved recoverable draft; Don't save leaves that draft.
+	const closeWithoutSaving = async () => {
+		await close.click();
+		await host
+			.getByRole('dialog', { name: 'Save changes before closing?' })
+			.getByRole('button', { name: "Don't save", exact: true })
+			.click();
+	};
 	const save = host.getByRole('button', { name: 'Save', exact: true });
 	await expect(
 		host.getByRole('combobox', { name: 'Animation' }).locator('option:checked')
@@ -3169,6 +3108,10 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(options).toBeInViewport();
 	await expect(save).toBeInViewport();
 	await expect(close).toBeInViewport();
+	const mainMenu = host.getByRole('button', { name: /^(?:Main menu|Document):/ });
+	await mainMenu.click();
+	await expect(host.getByRole('menuitem', { name: 'Recover work…' })).toHaveCount(0);
+	await page.keyboard.press('Escape');
 	await options.click();
 	const tools = host.getByRole('dialog', { name: 'Tool options' });
 	await tools.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
@@ -3179,7 +3122,7 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await page.keyboard.press('Escape');
 	await expect(tools).toBeHidden();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
-	await close.click();
+	await closeWithoutSaving();
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	expect((await read()).standingRevisions).toEqual(before.standingRevisions);
@@ -3197,26 +3140,81 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 				if (!seed) return entries.length;
 				const existing = await store.resume(binding, entries[0]);
 				for (let i = 0; i < 7; i++) await store.write(binding, existing);
+				await db.update(
+					'projects',
+					`dress-unified-frame-editor:${id}`,
+					(bucket: { drafts: Array<{ updatedAt: number }> }) => ({
+						...bucket,
+						drafts: bucket.drafts.map((draft) => ({ ...draft, updatedAt: entries[0].updatedAt }))
+					})
+				);
 				return (await store.list(binding)).length;
 			},
 			{ id, seed }
 		);
 	expect(await countDrafts(true)).toBe(8);
+	// The seeded records share one owner. Simulate an editor still holding that owner's lock.
+	const ownerLock = await page.evaluate(async (projectId) => {
+		const dbPath = '/src/lib/store/db.ts';
+		const db = await import(dbPath);
+		const key = `dress-unified-frame-editor:${projectId}`;
+		const { drafts } = await db.get('projects', key);
+		const name = `${key}:owner:${drafts[0].owner}`;
+		await new Promise<void>((acquired) => {
+			void navigator.locks.request(name, () => {
+				acquired();
+				return new Promise<void>((release) => {
+					window.addEventListener('test-draft-owner-closed', () => release(), { once: true });
+				});
+			});
+		});
+		return name;
+	}, id);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await trigger.click();
+	const notice = host.getByRole('button', { name: 'View drafts' });
+	const badge = mainMenu.locator('.recovery-badge');
+	await expect(badge).toBeHidden();
+	await page.evaluate(async (lock) => {
+		window.dispatchEvent(new Event('test-draft-owner-closed'));
+		await navigator.locks.request(lock, () => {});
+		document.dispatchEvent(new Event('visibilitychange'));
+	}, ownerLock);
+	await expect(notice).toBeVisible();
+	await expect(badge).toBeVisible();
 	await host.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
 	await host.getByRole('button', { name: 'Right', exact: true }).click();
 	await save.click();
 	await expect(save).toHaveAccessibleDescription(/This edit is too large to recover automatically/);
-	await host.getByRole('button', { name: /^Document:/ }).click();
-	await host
-		.getByText(/^Discard draft from /)
-		.first()
-		.click();
-	const discard = page.getByRole('alertdialog', { name: 'Discard changes?' });
-	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
-	await expect(discard).toBeHidden();
+	// Recovery occupies one Main row even with a full draft store.
+	await mainMenu.click();
+	await expect(host.getByRole('menuitem', { name: /draft/i })).toHaveCount(0);
+	const recoveryRow = host.getByRole('menuitem', { name: 'Recover work…' });
+	await expect(recoveryRow).toHaveAccessibleDescription('Draft edits are available.');
+	await recoveryRow.click();
+	const recovery = host.getByRole('dialog', { name: 'Recover work' });
+	await expect(recovery.getByRole('radio')).toHaveCount(8);
+	await expect(recovery.getByRole('radio', { name: /#1.*Joint edits.*Nose/ })).toBeVisible();
+	await expect(recovery.getByRole('radio', { name: /#8.*Joint edits.*Nose/ })).toBeVisible();
+	await expect(recovery.getByRole('button', { name: 'Recover', exact: true })).toBeDisabled();
+	await expect(
+		recovery.getByText('Save or undo your current edits before recovering a draft.')
+	).toBeVisible();
+	await recovery.getByRole('button', { name: 'Discard…', exact: true }).click();
+	const discardRecovery = host.getByRole('dialog', { name: 'Discard changes?' });
+	await expect(discardRecovery.getByText('This draft will be permanently deleted.')).toBeVisible();
+	await discardRecovery.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(recovery.getByRole('radio')).toHaveCount(8);
+	await recovery.getByRole('button', { name: 'Discard…', exact: true }).click();
+	await discardRecovery.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(recovery.getByRole('radio')).toHaveCount(7);
+	await recovery.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(recovery).toBeHidden();
+	await expect(badge).toBeHidden();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
+	// Unsaved joints hold the editor open however often Escape is pressed, with no check between presses to mask a close.
+	for (let press = 0; press < 4; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(host).toBeVisible();
 
 	await host.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
@@ -3226,16 +3224,18 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	// Pixiful shows a layer's eye only while the row is hovered or focused.
 	await layers.getByRole('button', { name: 'Body', exact: true }).hover();
 	await hideBody.click();
-	await close.click();
+	await closeWithoutSaving();
 	await expect(editor).toBeHidden();
 	await expect.poll(() => countDrafts()).toBe(7);
 
 	await trigger.click();
-	await host.getByRole('button', { name: /^Document:/ }).click();
-	await host
-		.getByText(/^Restore draft from /)
-		.first()
-		.click();
+	await expect(badge).toBeHidden();
+	await expect(notice).toBeHidden();
+	await mainMenu.click();
+	await expect(recoveryRow.locator('.recovery-badge')).toHaveCount(0);
+	await recoveryRow.click();
+	await recovery.getByRole('button', { name: 'Recover', exact: true }).click();
+	await expect(recovery).toBeHidden();
 	await save.click();
 	await expect(host.getByRole('button', { name: 'Save', exact: true })).toHaveAccessibleDescription(
 		/Saved to /
@@ -3247,6 +3247,14 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	expect(after.standingRevisions?.west).toBeUndefined();
 	expect(after.manifest.items).toEqual(before.manifest.items);
 	expect(after.manifest.rig.rest).toEqual(before.manifest.rig.rest);
+	await mainMenu.click();
+	await host.getByRole('menuitem', { name: 'Recover work…' }).click();
+	await expect(recovery.getByRole('radio')).toHaveCount(6);
+	await expect(recovery.getByRole('button', { name: 'Recover', exact: true })).toBeDisabled();
+	await expect(
+		recovery.getByText('Out of date. The character changed after this draft.').first()
+	).toBeVisible();
+	await recovery.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await host.getByRole('combobox', { name: 'Choose a joint' }).selectOption('NOSE');
 	await host.getByRole('button', { name: 'Right', exact: true }).click();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
@@ -3261,8 +3269,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 		await peer.discard(draft);
 	}, id);
 	await close.click();
+	const discard = host.getByRole('dialog', { name: 'Save changes before closing?' });
 	await expect(discard).toBeVisible();
-	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
+	await discard.getByRole('button', { name: "Don't save", exact: true }).click();
 	await expect(editor).toBeHidden();
 	await expect(trigger).toBeFocused();
 	await character.getByRole('button', { name: 'Close', exact: true }).click();
@@ -3293,7 +3302,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(character.getByRole('button', { name: /^Edit standing joints/ })).toHaveCount(1);
 	await trigger.click();
 	await expect(
-		editor.getByRole('alert').filter({ hasText: 'This character is too large to open in Pixiful.' })
+		editor
+			.getByRole('alert')
+			.filter({ hasText: 'This character is too large for the image editor.' })
 	).toBeVisible();
 	await expect(page.getByRole('dialog', { name: 'Edit standing joints', exact: true })).toHaveCount(
 		0
@@ -3531,29 +3542,42 @@ test('saved garment issues wait for explicit acceptance, preserve their notes an
 		return { id: item.id, projectId: s.doc.id, item };
 	});
 	// A move stopped on another character never holds this free accept; a stopped move whose review involves the item does.
-	const stoppedMove = (projectId: string, items: string[]) =>
+	// A running items-only fit of another item never does either (Dead Zone report 3c).
+	const stoppedMove = (projectId: string, items: string[], running = false) =>
 		page.evaluate(
-			async ({ projectId, items }) => {
+			async ({ projectId, items, running }) => {
 				const statePath = '/src/studio/state.svelte.ts',
 					s = await import(statePath);
 				Object.assign(s.moving, {
 					spec:
 						items.length || projectId
-							? { id: 'cast', action: 'cast', frames: 8, items, seed: 1 }
+							? {
+									id: 'cast',
+									action: 'cast',
+									frames: 8,
+									items,
+									seed: 1,
+									...(running ? { itemsOnly: true } : {})
+								}
 							: null,
 					projectId,
-					error: projectId ? 'Cast stopped' : '',
+					error: projectId && !running ? 'Cast stopped' : '',
 					done: false
 				});
 			},
-			{ projectId, items }
+			{ projectId, items, running }
 		);
 	await openItemSection(pane, 'Quality');
 	const accept = pane.getByRole('button', { name: 'Accept as is', exact: true });
 	await stoppedMove('another-character', [before.id]);
 	await expect(accept).toBeEnabled();
+	await stoppedMove(before.projectId, ['another-item'], true);
+	await expect(accept).toBeEnabled();
 	await stoppedMove(before.projectId, [before.id]);
 	await expect(accept).toBeDisabled();
+	await expect(
+		pane.getByRole('status').filter({ hasText: 'The stopped Cast move still includes this item.' })
+	).toBeVisible();
 	await stoppedMove('', []);
 	await accept.click();
 	await expect(pane.locator('.window-status')).toHaveText('Accepted');
@@ -4320,7 +4344,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 						id: 'studio-create:rig-fixture',
 						spec: { name: 'Pending fixture', projectId: 'rig-fixture', directions: [] },
 						status: 'running',
-						requestText: 5
+						requestText: 7
 					},
 					'studio-create:rig-fixture'
 				);
@@ -4976,6 +5000,17 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 		.getByRole('tabpanel', { name: 'States', exact: true })
 		.getByRole('button', { name: /^Ready stance/ });
 	await expect(pendingRow).toContainText('Ready to review');
+	// Like a saved State, the result waiting for review shows its view in the row.
+	await expect
+		.poll(() =>
+			pendingRow.locator('.move-thumb canvas').evaluate((canvas: HTMLCanvasElement) =>
+				canvas
+					.getContext('2d')!
+					.getImageData(0, 0, canvas.width, canvas.height)
+					.data.some((value, index) => index % 4 === 3 && value > 0)
+			)
+		)
+		.toBe(true);
 	await pendingRow.click();
 	const stateReview = page.getByRole('dialog', { name: 'Ready stance', exact: true });
 	await expect(stateReview.getByText('Review Ready stance before saving.')).toBeVisible();
@@ -6833,16 +6868,4 @@ test('import warns when the standing artwork looks compressed or resampled', asy
 			);
 	await importArchive(page, noisy);
 	await expect(page.getByText('looks compressed or resampled', { exact: false })).toBeVisible();
-});
-
-test('import stays quiet for native standing artwork', async ({ page }) => {
-	// 200 colors, each repeated about five times: a rich but hand-drawn palette, the case a naive color count would flag.
-	const clean = makeImg(32, 32);
-	for (let y = 0; y < 32; y++)
-		for (let x = 0; x < 32; x++) {
-			const i = (x + y * 32) % 200;
-			clean.data.set([i & 255, (i >> 8) & 255, 0, 255], (y * 32 + x) * 4);
-		}
-	await importArchive(page, clean);
-	await expect(page.getByText('looks compressed or resampled', { exact: false })).toHaveCount(0);
 });

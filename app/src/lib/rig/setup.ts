@@ -24,6 +24,7 @@ import type { Img } from '../image/png.ts';
 import type { Item, Project, Provenance } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
+import { EST } from '../pixellab/plans.ts';
 
 export interface SetupPlan {
 	restAnim: string;
@@ -360,7 +361,7 @@ export async function setupPlan(
 		frames,
 		known,
 		skipped,
-		gens: +(0.25 + frames.size * 0.1).toFixed(2),
+		gens: +(0.25 + frames.size * EST).toFixed(2),
 		warnings,
 		reconnect
 	};

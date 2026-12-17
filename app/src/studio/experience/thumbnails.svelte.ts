@@ -34,23 +34,34 @@ export type CharacterStill = {
 	bodySize: ReturnType<typeof characterBodySize>;
 	facts: ReturnType<typeof characterFacts>;
 };
-const rendered = new WeakMap<
-	Project,
-	{ key: string; bodyFitting?: BodyFitting; still: CharacterStill }
->();
+type Rendered = WeakMap<Project, { key: string; bodyFitting?: BodyFitting; still: CharacterStill }>;
+// Plain and stowed apart, so the selection cast's stowed still never evicts the plain one every thumbnail shows.
+const rendered: Rendered = new WeakMap(),
+	renderedStowed: Rendered = new WeakMap();
 
+/** `stowed` draws held items put away (Stow), for the selection cast only; every other thumbnail is plain. */
 export function characterStill(
 	project: Project,
 	items: Preset['items'],
 	revision = 0,
-	bodyFitting?: BodyFitting
+	bodyFitting?: BodyFitting,
+	stowed = false
 ): CharacterStill {
+	const cache = stowed ? renderedStowed : rendered;
 	const key = stableStringify([revision, items]);
-	const cached = rendered.get(project);
+	const cached = cache.get(project);
 	if (cached?.key === key && cached.bodyFitting === bodyFitting) return cached.still;
 	const assets = buildPresentation(project, { bodyFitting });
 	const pose = portraitStill(assets);
-	const { image, frame } = renderPresentation(assets, items, pose);
+	const { image, frame } = renderPresentation(
+		assets,
+		items,
+		pose,
+		pose.cell,
+		undefined,
+		undefined,
+		stowed
+	);
 	const still = {
 		image,
 		frame,
@@ -58,16 +69,19 @@ export function characterStill(
 		bodySize: characterBodySize(project),
 		facts: characterFacts(project.manifest)
 	};
-	rendered.set(project, { key, bodyFitting, still });
+	cache.set(project, { key, bodyFitting, still });
 	return still;
 }
 
 // One still per character, shared by every thumbnail (cast, its reflection, the list and the name menu): stepping to
 // another character or opening the menu reuses it instead of reading and decoding the character again, so nothing blinks.
 // look is the listed revision it was drawn from; a newer one redraws it in the background, keeping the old one shown.
-// mount is the cast's mounted variant, drawn while the mount shows; key is the mountKey it was drawn with.
-export type MountedVariant = { mount?: { key: string; still: CharacterStill | null } };
-export const stills = new SvelteMap<string, CharacterStill & MountedVariant & { look: string }>();
+// cast is the selection cast's variant, drawn while the mount shows or Stow is on (castMount.ts castVariant); key is the
+// castKey it was drawn with, and still is null where the cast looks plain.
+export type CastVariant = {
+	cast?: { key: string; still: CharacterStill | null; mounted?: boolean; stowed?: boolean };
+};
+export const stills = new SvelteMap<string, CharacterStill & CastVariant & { look: string }>();
 // Per character, the newest write: a live look or a read. Only the newest read may publish, and none after a live look.
 // Plain on purpose: finishing a read must not rerun the effects (a failed read would retry in a loop).
 export const newest = new Map<string, { look: string; reading: boolean }>();

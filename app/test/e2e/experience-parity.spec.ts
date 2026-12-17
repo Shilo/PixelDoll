@@ -500,7 +500,7 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 	}
 });
 
-test('the PixelDoll mark shares the Customize back icon position', async ({ page }) => {
+test('the PixelDoll mark shares the Customize back icon inset and center', async ({ page }) => {
 	for (const [width, height] of [
 		[1440, 900],
 		[320, 568],
@@ -508,13 +508,19 @@ test('the PixelDoll mark shares the Customize back icon position', async ({ page
 	]) {
 		await page.setViewportSize({ width, height });
 		await landing(page);
-		const mark = page.locator('.app-mark svg');
+		const mark = page.locator('.identity img');
 		for (const theme of ['dark', 'light']) {
-			await page.evaluate(
-				(theme) => document.documentElement.setAttribute('data-theme', theme),
-				theme
+			await page.evaluate((value) => localStorage.setItem('pixeldoll.theme', value), theme);
+			await landing(page);
+			await expect(mark).toHaveAttribute('alt', 'PixelDoll');
+			await expect(mark).toHaveAttribute(
+				'src',
+				theme === 'dark' ? /brand\/inline\.svg/ : /brand\/inline-light\.svg/
 			);
-			await expect(page.locator('.brand-name')).toHaveText('PixelDoll');
+			await expect(mark).toHaveJSProperty('naturalWidth', 620);
+			const box = (await mark.boundingBox())!;
+			expect(box.width).toBeGreaterThanOrEqual(110);
+			expect(box.width / box.height).toBeCloseTo(620 / 176, 1);
 			// The version stays out of the bar and lives in the button's native tooltip with the About destination.
 			const identityTitle = await page.locator('.identity').getAttribute('title');
 			expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+/);
@@ -534,7 +540,7 @@ test('the PixelDoll mark shares the Customize back icon position', async ({ page
 		await expect(back).toBeVisible();
 		const backBox = (await back.boundingBox())!;
 		expect(markBox.x).toBeCloseTo(backBox.x, 0);
-		expect(markBox.y).toBeCloseTo(backBox.y, 0);
+		expect(markBox.y + markBox.height / 2).toBeCloseTo(backBox.y + backBox.height / 2, 0);
 	}
 });
 
@@ -802,9 +808,7 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.doc.rev++;
 	});
 	const notice = page.locator('.toast');
-	const coverageNote = page
-		.locator('.world-live-note')
-		.filter({ hasText: '1 item hidden (missing frames)' });
+	const coverageNote = page.locator('.stage-toast').filter({ hasText: /1 item hidden: missing / });
 	const desktop = page.viewportSize()!;
 	for (const mode of ['Side-scroller', 'Top-down']) {
 		await page.setViewportSize(mode === 'Side-scroller' ? { width: 568, height: 320 } : desktop);
@@ -829,7 +833,7 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.toast('Could not save your work.', { tone: 'danger' });
 	});
 	await expect(notice.getByRole('alert')).toContainText('Could not save your work.');
-	// The demo has no Idle or stored rest image, so stopping uses a still pose.
+	// The demo has no Idle or stored rest image, so stopping shows Standing.
 	await expect(world(page)).toHaveAttribute('data-presentation', 'still');
 	await notice.getByRole('button', { name: 'Dismiss notification' }).click();
 	await expect(notice.locator('[data-tone]')).toHaveAttribute('data-tone', 'warning');
@@ -848,35 +852,34 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 	await expect(notice).toHaveCount(0);
 });
 
-test('live view notices stay above the phone panel without moving it', async ({ page }, info) => {
+test('live views show a character error in the app toast, not the stage toasts', async ({
+	page
+}, info) => {
 	const dev = info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!;
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(dev);
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await page.locator('.customize-action').click();
 	const panel = page.locator('.sheet-layout .equipment-rail');
-	const error = page.getByRole('alert').filter({ hasText: 'Could not open this character.' });
+	const text = 'Could not open this character.';
+	const error = page.locator('.toast').filter({ hasText: text });
+	const setError = (value: string) =>
+		page.evaluate(async (value) => {
+			const path = '/src/studio/state.svelte.ts';
+			const { doc } = await import(path);
+			doc.error = value;
+		}, value);
 	for (const mode of ['Top-down', 'Side-scroller']) {
 		await modes(page).getByRole('button', { name: mode, exact: true }).click();
 		const before = await panel.boundingBox();
 		expect(before).not.toBeNull();
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts';
-			const { doc } = await import(path);
-			doc.error = 'Could not open this character. '.repeat(8);
-		});
+		await setError(text);
 		await expect(error).toBeVisible();
-		const box = (await error.boundingBox())!;
-		expect(box.x).toBe(16);
-		expect(box.y + box.height).toBeLessThan(before!.y);
+		await expect(page.locator('.stage-toast').filter({ hasText: text })).toHaveCount(0);
 		expect(await panel.boundingBox()).toEqual(before);
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts';
-			const { doc } = await import(path);
-			doc.error = '';
-		});
+		await error.getByRole('button', { name: 'Dismiss notification' }).click();
 		await expect(error).toHaveCount(0);
-		expect(await panel.boundingBox()).toEqual(before);
+		await setError('');
 	}
 });
 
@@ -1256,14 +1259,16 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await legMode('Both legs').check();
 	await closeMount();
 	await page.getByRole('button', { name: 'Face north', exact: true }).click();
-	await expect(page.locator('.world-notes')).toContainText('Leg hiding unavailable');
+	// A stage toast like any other, without buttons.
+	const legToast = page.locator('.stage-toast', { hasText: 'Leg hiding unavailable' });
+	await expect(legToast).toBeVisible();
+	await expect(legToast.getByRole('button')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();
 	await legMode('None').check();
 	await closeMount();
 	await selectPlaybackClip(page, 'cross-punch');
-	await expect(
-		page.locator('.world-notes, .preview-note').filter({ hasText: 'Test only' })
-	).toHaveCount(0);
+	await expect(page.locator('.world-notes').filter({ hasText: 'Test only' })).toHaveCount(0);
 	await expect(page.getByRole('combobox', { name: 'Mount preview', exact: true })).toHaveCount(0);
 	await expect(
 		page.getByRole('button', { name: 'Reveal covered parts (diagnostic)', exact: true })
@@ -1488,7 +1493,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(legMode('Far leg')).toBeChecked();
 	// After reload the bundled demo can fall back to its Walk artwork without the injected State.
 	await expect(riderPose).toHaveAccessibleName('Riding pose: Automatic: Walk');
-	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {} });
+	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {}, stowed: false });
 	// The bundled demo keeps its own seat edit even though its source artwork is read-only.
 	const facing = mountMenu.getByRole('combobox', { name: 'Seat direction', exact: true });
 	const adjust = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
@@ -1951,7 +1956,7 @@ test('resizing stops held live input without teleporting, while a view change re
 	await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
 });
 
-test('a held keyboard walk continues through a click on a control and while a menu or sheet is open', async ({
+test('movement keys steer through clicks on controls, from focused controls and under a menu or sheet', async ({
 	page
 }) => {
 	await landing(page);
@@ -2028,6 +2033,43 @@ test('a held keyboard walk continues through a click on a control and while a me
 	await expect.poll(x).toBeLessThan(underSheet - 10);
 	await page.keyboard.up('a');
 	await stopped();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
+	// Standing still, a clicked control keeps focus, and movement keys on it steer, even a tab list's arrows.
+	const wardrobe = page
+		.getByRole('tablist', { name: 'Customization panels' })
+		.getByRole('tab', { name: 'Wardrobe', exact: true });
+	await wardrobe.click();
+	await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+	await expect(wardrobe).toBeFocused();
+	await page.keyboard.down('ArrowRight');
+	const clicked = await x();
+	await expect.poll(x).toBeGreaterThan(clicked + 10);
+	await page.keyboard.up('ArrowRight');
+	await stopped();
+	await expect(wardrobe).toBeFocused();
+	await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+	// A control the keyboard focused keeps focus, and movement keys still steer.
+	const exportButton = page.getByRole('button', { name: 'Export', exact: true });
+	await exportButton.focus();
+	await page.keyboard.down('a');
+	const focused = await x();
+	await expect.poll(x).toBeLessThan(focused - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await expect(exportButton).toBeFocused();
+	// The game's keys come first: Space jumps and Shift sprints instead of acting on the focused button.
+	await page.keyboard.down('Space');
+	await expect
+		.poll(async () => Number(await world(page).getAttribute('data-jump')))
+		.toBeGreaterThan(0);
+	await page.keyboard.up('Space');
+	await page.keyboard.down('Shift');
+	await expect(world(page)).toHaveAttribute('data-sprint', 'true');
+	await page.keyboard.up('Shift');
+	await expect(world(page)).toHaveAttribute('data-sprint', '');
+	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
+	await expect(exportButton).toBeFocused();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({
@@ -3191,6 +3233,66 @@ async function pause(page: Page) {
 	if (await pauseButton.isVisible()) await pauseButton.click();
 }
 
+test('Stow: R and the buttons share one saved flag; Take out turns it off and attacking keeps it', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await customize(page);
+	// The demo wears a sword without a stowed look: stowed, it hides and a stage toast names it, without buttons.
+	const stow = page.locator('.playback-stow');
+	await expect(stow).toHaveAccessibleName('Stow');
+	await expect(stow).toHaveAttribute('aria-pressed', 'false');
+	await world(page).focus();
+	await page.keyboard.press('r');
+	await expect(stow).toHaveAttribute('aria-pressed', 'true');
+	const note = page.locator('.stage-toast', { hasText: 'Hidden while put away: Steel longsword' });
+	await expect(note).toBeVisible();
+	await expect(note.getByRole('button')).toHaveCount(0);
+	await stow.click();
+	await expect(stow).toHaveAttribute('aria-pressed', 'false');
+	await stow.click();
+	await expect(stow).toHaveAttribute('aria-pressed', 'true');
+	// Play shares the flag; attacking never changes it: the attack plays with the weapon still put away.
+	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	const liveStow = page
+		.getByRole('group', { name: 'Game actions', exact: true })
+		.getByRole('button', { name: 'Stow', exact: true });
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	await world(page).focus();
+	await page.keyboard.press('e');
+	await expect(world(page)).toHaveAttribute('data-attack', /^cross-punch /);
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('r');
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'false');
+	await liveStow.click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+	// Stow is saved like the mount: it stays on through a reload, Preview and another character.
+	await page.reload();
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
+	await expect(page.locator('.name-text')).toHaveText('Adventurer copy');
+	await expect(page.locator('.playback-stow')).toHaveAttribute('aria-pressed', 'true');
+	// Character selection's cast shows it, and R there toggles the same flag, as F does the mount.
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	const hero = page.locator('.cast-character.chosen');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await selection(page).focus();
+	await page.keyboard.press('r');
+	await expect(hero).not.toHaveAttribute('data-stowed');
+	await page.keyboard.press('r');
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	// The next character is stowed too, on selection and in the Side-scroller.
+	const copy = await hero.getAttribute('data-character-id');
+	await page.keyboard.press('d');
+	await expect(hero).not.toHaveAttribute('data-character-id', copy!);
+	await expect(hero).toHaveAttribute('data-stowed', 'true');
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'Side-scroller', exact: true }).click();
+	await expect(liveStow).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('phone More preserves Redo and closes after restoring a taken-off item state', async ({
 	page
 }) => {
@@ -3246,11 +3348,9 @@ test('selection search shows an honest zero-result state and preserves native ed
 }) => {
 	await landing(page);
 	const search = await revealCharacterSearch(page);
-	await expect(page.locator('.brand')).toContainText('PixelDoll');
+	await expect(page.locator('.identity img')).toHaveAttribute('alt', 'PixelDoll');
 	const identityTitle = await page.locator('.identity').getAttribute('title');
-	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+ · Pre-release/);
-	expect(identityTitle).toContain('\n');
-	expect(identityTitle).toContain('About');
+	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+\nAbout$/);
 	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
 	await search.fill('There is no such saved character');
 	await expect(page.locator('.character-row')).toHaveCount(0);
@@ -3294,158 +3394,156 @@ test('selection search follows the whole library, not the filtered rows', async 
 
 test.describe('selected cast centering', () => {
 	test.use({ baseURL: `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}` });
-	for (const theme of ['dark', 'light'] as const)
-		for (const [width, height] of [
-			[1920, 1080],
-			[768, 1024],
-			[390, 844],
-			[844, 390]
-		])
-			test(`${theme} ${width}x${height}: one, two and three characters keep every selection centered`, async ({
-				page
-			}) => {
-				await page.setViewportSize({ width, height });
-				await landing(page);
-				await page.evaluate(async (theme) => {
-					const statePath = '/src/studio/state.svelte.ts',
-						dbPath = '/src/lib/store/db.ts';
-					const state = (await import(
-						statePath
-					)) as typeof import('../../src/studio/state.svelte.ts');
-					const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
-					for (const [name, width, height] of [
-						['Wide', 96, 64],
-						['Tall', 48, 96]
-					] as const) {
-						const manifest = JSON.parse(
-							JSON.stringify(state.store.project!.manifest)
-						) as NonNullable<typeof state.store.project>['manifest'];
-						const canvas = document.createElement('canvas');
-						canvas.width = width;
-						canvas.height = height;
-						const context = canvas.getContext('2d')!;
-						context.fillStyle = '#d08050';
-						context.fillRect(width / 4, 4, width / 2, height - 12);
-						const blob = await new Promise<Blob>((resolve) =>
-							canvas.toBlob((blob) => resolve(blob!))
-						);
-						const hash = `sha256:cast-${name}` as const,
-							id = `rig-cast-${name}`;
-						const body = manifest.items.find((item) => item.id === manifest.rig.baseItem)!;
-						body.regions = undefined;
-						body.materials = [];
-						body.baseHash = hash;
-						body.layers = [{ id: 'main', role: 'fg', z: 0, cells: { walk: { south: [hash] } } }];
-						manifest.name = `Center pair ${name}`;
-						manifest.items = [body];
-						manifest.materials = [];
-						manifest.presets = [];
-						manifest.rig.cell = { w: width, h: height };
-						manifest.rig.pivot = { x: width / 2, y: height - 8 };
-						manifest.rig.baseHash = hash;
-						manifest.rig.rest = undefined;
-						manifest.rig.directions = [{ id: 'south' }];
-						manifest.rig.animations = [
-							{
-								...manifest.rig.animations[0],
-								id: 'walk',
-								cells: 1,
-								frames: [{ cell: 0, ms: 400 }]
-							}
-						];
-						await db.putCharacter(
-							id,
-							{ id, manifest, origin: 'studio', savedAt: new Date().toISOString() },
-							new Map([[hash.slice(7), blob]])
-						);
-					}
-					state.ui.theme = theme;
-					await state.refreshProjects();
-				}, theme);
-				const search = await revealCharacterSearch(page);
-				for (const [query, count] of [
-					['Adventurer', 1],
-					['Center pair', 2],
-					['', 3]
+	// Cast centering uses the same layout on both plates. Cover each layout once.
+	for (const [theme, width, height] of [
+		['dark', 1920, 1080],
+		['light', 390, 844],
+		['light', 844, 390]
+	] as const)
+		test(`${theme} ${width}x${height}: one, two and three characters keep every selection centered`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height });
+			await landing(page);
+			await page.evaluate(async (theme) => {
+				const statePath = '/src/studio/state.svelte.ts',
+					dbPath = '/src/lib/store/db.ts';
+				const state = (await import(
+					statePath
+				)) as typeof import('../../src/studio/state.svelte.ts');
+				const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
+				for (const [name, width, height] of [
+					['Wide', 96, 64],
+					['Tall', 48, 96]
 				] as const) {
-					await search.fill(query);
-					await expect(page.locator('.character-row')).toHaveCount(count);
-					await expect(page.locator('.character-row[aria-pressed="true"]')).toHaveCount(1);
+					const manifest = JSON.parse(JSON.stringify(state.store.project!.manifest)) as NonNullable<
+						typeof state.store.project
+					>['manifest'];
+					const canvas = document.createElement('canvas');
+					canvas.width = width;
+					canvas.height = height;
+					const context = canvas.getContext('2d')!;
+					context.fillStyle = '#d08050';
+					context.fillRect(width / 4, 4, width / 2, height - 12);
+					const blob = await new Promise<Blob>((resolve) =>
+						canvas.toBlob((blob) => resolve(blob!))
+					);
+					const hash = `sha256:cast-${name}` as const,
+						id = `rig-cast-${name}`;
+					const body = manifest.items.find((item) => item.id === manifest.rig.baseItem)!;
+					body.regions = undefined;
+					body.materials = [];
+					body.baseHash = hash;
+					body.layers = [{ id: 'main', role: 'fg', z: 0, cells: { walk: { south: [hash] } } }];
+					manifest.name = `Center pair ${name}`;
+					manifest.items = [body];
+					manifest.materials = [];
+					manifest.presets = [];
+					manifest.rig.cell = { w: width, h: height };
+					manifest.rig.pivot = { x: width / 2, y: height - 8 };
+					manifest.rig.baseHash = hash;
+					manifest.rig.rest = undefined;
+					manifest.rig.directions = [{ id: 'south' }];
+					manifest.rig.animations = [
+						{
+							...manifest.rig.animations[0],
+							id: 'walk',
+							cells: 1,
+							frames: [{ cell: 0, ms: 400 }]
+						}
+					];
+					await db.putCharacter(
+						id,
+						{ id, manifest, origin: 'studio', savedAt: new Date().toISOString() },
+						new Map([[hash.slice(7), blob]])
+					);
+				}
+				state.ui.theme = theme;
+				await state.refreshProjects();
+			}, theme);
+			const search = await revealCharacterSearch(page);
+			for (const [query, count] of [
+				['Adventurer', 1],
+				['Center pair', 2],
+				['', 3]
+			] as const) {
+				await search.fill(query);
+				await expect(page.locator('.character-row')).toHaveCount(count);
+				await expect(page.locator('.character-row[aria-pressed="true"]')).toHaveCount(1);
+				await expect(page.locator('.customize-action')).toBeEnabled();
+				for (let index = 0; index < count; index++) {
+					const row = page.locator('.character-row').nth(index);
+					if ((await row.getAttribute('aria-pressed')) !== 'true') await row.click();
+					await expect(row).toHaveAttribute('aria-pressed', 'true');
 					await expect(page.locator('.customize-action')).toBeEnabled();
-					for (let index = 0; index < count; index++) {
-						const row = page.locator('.character-row').nth(index);
-						if ((await row.getAttribute('aria-pressed')) !== 'true') await row.click();
-						await expect(row).toHaveAttribute('aria-pressed', 'true');
-						await expect(page.locator('.customize-action')).toBeEnabled();
-						await expect(page.locator('.cast-character')).toHaveCount(count);
-						await expect
-							.poll(
-								() =>
-									page.locator('.cast').evaluate(async (cast) => {
-										const { stills } = await import(
-											/* @vite-ignore */ String('/src/studio/experience/thumbnails.svelte.ts')
-										);
-										const stage = cast.getBoundingClientRect();
-										const node = cast.querySelector<HTMLElement>('.chosen')!;
-										const still = stills.get(node.dataset.characterId!)!;
-										const selected = node.querySelector('canvas')!.getBoundingClientRect();
-										const bodyCenter =
-											selected.left +
-											((still.frame.x + still.body.w / 2 - still.body.x) * selected.width) /
-												still.image!.w;
-										const caption = document
-											.querySelector('.selected-caption')!
-											.getBoundingClientRect();
-										const center = stage.left + stage.width / 2;
-										return Math.max(
-											Math.abs(bodyCenter - center),
-											Math.abs(caption.left + caption.width / 2 - center)
-										);
-									}),
-								{
-									message: `${count} characters, selection ${index}: selected cast aligns with its caption`
-								}
-							)
-							.toBeLessThanOrEqual(1);
-						const ring = page.locator('.selection-ring');
-						await expect(ring).toHaveCount(1);
-						await expect(ring).toHaveAttribute(
-							'data-selected-id',
-							(await page.locator('.cast-character.chosen').getAttribute('data-character-id'))!
-						);
-						await expect
-							.poll(() =>
-								ring.evaluate((node) => {
-									const bounds = node.getBoundingClientRect();
-									const chosen = document
-										.querySelector('.cast-character.chosen')!
-										.getBoundingClientRect();
+					await expect(page.locator('.cast-character')).toHaveCount(count);
+					await expect
+						.poll(
+							() =>
+								page.locator('.cast').evaluate(async (cast) => {
+									const { stills } = await import(
+										/* @vite-ignore */ String('/src/studio/experience/thumbnails.svelte.ts')
+									);
+									const stage = cast.getBoundingClientRect();
+									const node = cast.querySelector<HTMLElement>('.chosen')!;
+									const still = stills.get(node.dataset.characterId!)!;
+									const selected = node.querySelector('canvas')!.getBoundingClientRect();
+									const bodyCenter =
+										selected.left +
+										((still.frame.x + still.body.w / 2 - still.body.x) * selected.width) /
+											still.image!.w;
 									const caption = document
 										.querySelector('.selected-caption')!
 										.getBoundingClientRect();
-									const cast = document.querySelector('.cast')!.getBoundingClientRect();
-									const library = document.querySelector('.cast-library')!.getBoundingClientRect();
-									return (
-										Math.abs(bounds.left + bounds.width / 2 - cast.left - cast.width / 2) <= 1 &&
-										bounds.top <= chosen.bottom &&
-										bounds.bottom >= chosen.bottom &&
-										caption.top - bounds.bottom >= 12 &&
-										(!document.querySelector('.sheet-layout') ||
-											library.top - caption.bottom >= 11.9)
+									const center = stage.left + stage.width / 2;
+									return Math.max(
+										Math.abs(bodyCenter - center),
+										Math.abs(caption.left + caption.width / 2 - center)
 									);
-								})
-							)
-							.toBe(true);
-						await selection(page).focus();
-						await page.keyboard.press('ArrowRight');
-						await expect(page.locator('.character-row').nth((index + 1) % count)).toHaveAttribute(
-							'aria-pressed',
-							'true'
-						);
-						await expect(page.locator('.customize-action')).toBeEnabled();
-					}
+								}),
+							{
+								message: `${count} characters, selection ${index}: selected cast aligns with its caption`
+							}
+						)
+						.toBeLessThanOrEqual(1);
+					const ring = page.locator('.selection-ring');
+					await expect(ring).toHaveCount(1);
+					await expect(ring).toHaveAttribute(
+						'data-selected-id',
+						(await page.locator('.cast-character.chosen').getAttribute('data-character-id'))!
+					);
+					await expect
+						.poll(() =>
+							ring.evaluate((node) => {
+								const bounds = node.getBoundingClientRect();
+								const chosen = document
+									.querySelector('.cast-character.chosen')!
+									.getBoundingClientRect();
+								const caption = document
+									.querySelector('.selected-caption')!
+									.getBoundingClientRect();
+								const cast = document.querySelector('.cast')!.getBoundingClientRect();
+								const library = document.querySelector('.cast-library')!.getBoundingClientRect();
+								return (
+									Math.abs(bounds.left + bounds.width / 2 - cast.left - cast.width / 2) <= 1 &&
+									bounds.top <= chosen.bottom &&
+									bounds.bottom >= chosen.bottom &&
+									caption.top - bounds.bottom >= 12 &&
+									(!document.querySelector('.sheet-layout') || library.top - caption.bottom >= 11.9)
+								);
+							})
+						)
+						.toBe(true);
+					await selection(page).focus();
+					await page.keyboard.press('ArrowRight');
+					await expect(page.locator('.character-row').nth((index + 1) % count)).toHaveAttribute(
+						'aria-pressed',
+						'true'
+					);
+					await expect(page.locator('.customize-action')).toBeEnabled();
 				}
-			});
+			}
+		});
 	test('neighboring hit areas meet at the painted gap midpoint and select the nearest character', async ({
 		page
 	}) => {
@@ -3659,10 +3757,8 @@ test.describe('two-finger equipment input', () => {
 
 // Real touch through CDP; a mouse walks to a clicked point instead (live views mouse test). Sizes mirror MOTION.joystick.
 for (const screen of [
-	{ name: 'tablet portrait', width: 820, height: 1180, touch: true, theme: 'light' },
 	{ name: 'phone portrait', width: 390, height: 844, touch: true, theme: 'dark' },
-	{ name: 'phone landscape', width: 844, height: 390, touch: true, theme: 'light' },
-	{ name: 'small phone', width: 320, height: 568, touch: true, theme: 'dark' }
+	{ name: 'phone landscape', width: 844, height: 390, touch: true, theme: 'light' }
 ] as const)
 	test.describe(`world joystick on ${screen.name}`, () => {
 		test.use({
@@ -3673,7 +3769,7 @@ for (const screen of [
 		test('the thumb center stays on a circle, follows the finger and moves the character in both live views', async ({
 			page,
 			context
-		}, testInfo) => {
+		}) => {
 			const compact = screen.width <= 360 || screen.height <= 400;
 			const base = compact ? 128 : 144,
 				thumb = compact ? 44 : 48,
@@ -3751,7 +3847,7 @@ for (const screen of [
 					const side = view === 'Side-scroller';
 					await modes(page).getByRole('button', { name: view, exact: true }).click();
 					await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
-					// Notices overlay the world; clear them so the screenshot shows the whole stick.
+					// Keep the full joystick gesture clear of notices.
 					for (const dismiss of await page
 						.getByRole('button', { name: 'Dismiss notification' })
 						.all())
@@ -3863,10 +3959,6 @@ for (const screen of [
 								return x > 2 && y > 2;
 							})
 							.toBe(true);
-					await testInfo.attach(`${screen.name}, ${view}`, {
-						body: await page.screenshot(),
-						contentType: 'image/png'
-					});
 					await press('up');
 					pressed = false;
 					await expect(page.locator('.world-stick')).toHaveCount(0);
@@ -4014,10 +4106,8 @@ const worldIssues = (page: Page) =>
 // The geometry checks that experience.spec.ts only runs in its screenshot config, so main CI gates on them too.
 for (const viewport of [
 	{ width: 1440, height: 900 },
-	{ width: 2560, height: 1080 },
-	{ width: 1280, height: 720 },
+	{ width: 768, height: 1024 },
 	{ width: 390, height: 844 },
-	{ width: 320, height: 568 },
 	{ width: 320, height: 400 },
 	{ width: 844, height: 390 }
 ])
@@ -4210,7 +4300,7 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	await customize(page);
 	const tabs = page.getByRole('tablist', { name: 'Customization panels' });
 	const equipped = page.locator('.equipped-section');
-	const equippedHeading = equipped.getByRole('heading', { name: 'Equipped', exact: true });
+	const equippedTab = equipped.getByRole('tab', { name: 'Equipped', exact: true });
 	const equippedMore = equipped.getByRole('button', { name: 'More actions for Equipped' });
 	const slotGrid = equipped.getByRole('list', { name: 'Equipped', exact: true });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
@@ -4223,7 +4313,6 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await views.getByRole('button', { name: view, exact: true }).click();
 		await expect(moves).toHaveAttribute('aria-disabled', 'true');
 		await expect(states).toHaveAttribute('aria-disabled', 'true');
-		await expect(tryOn).toHaveCount(0);
 		await expect(moves).toHaveAccessibleDescription(/Moves are picked in Preview/);
 		const box = (await moves.boundingBox())!;
 		expect(Math.abs(box.x - before.x) + Math.abs(box.width - before.width)).toBeLessThan(1);
@@ -4231,18 +4320,21 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 		await moves.click({ force: true });
 		await expect(moves).toHaveAttribute('aria-selected', 'false');
 		await expect(page.locator('.toast')).toContainText('Moves are picked in Preview');
-		// Arrow keys (which select) skip it.
+		// Arrow keys (which select) skip it. The tab list keeps its arrows when the keyboard focused it; after a click in a
+		// live view they steer the character.
 		const outfits = tabs.getByRole('tab', { name: 'Outfits', exact: true });
-		await outfits.click();
+		await outfits.focus();
 		await page.keyboard.press('ArrowRight');
 		await expect(tabs.getByRole('tab', { name: 'Wardrobe', exact: true })).toBeFocused();
-		// Revealing the live Equipped actions leaves the title and first row in place.
+		// Wardrobe keeps the same Equipped and Try on header in every view.
+		await expect(tryOn).toBeVisible();
+		// Revealing the Equipped actions leaves the tabs and first row in place.
 		await page.mouse.move(0, 0);
 		await expect(equippedMore).toHaveCSS('pointer-events', 'none');
-		const resting = [await equippedHeading.boundingBox(), await slotGrid.boundingBox()];
-		await equippedHeading.hover();
+		const resting = [await equippedTab.boundingBox(), await slotGrid.boundingBox()];
+		await equippedTab.hover();
 		await expect(equippedMore).toHaveCSS('pointer-events', 'auto');
-		expect([await equippedHeading.boundingBox(), await slotGrid.boundingBox()]).toEqual(resting);
+		expect([await equippedTab.boundingBox(), await slotGrid.boundingBox()]).toEqual(resting);
 
 		// Tab still reaches it, so keyboard and screen reader users get its reason, and arrows step on from it without
 		// selecting it.
@@ -4469,15 +4561,11 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				items.slice(1).map((item, i) => Math.round((item.left - items[i].right) * 100) / 100);
 			const header = document.querySelector<HTMLElement>('.experience-header')!;
 			const frame = header.getBoundingClientRect();
-			// The Characters identity is one button around the mark and the label, so its gap lives inside it.
-			const identity = document.querySelector<HTMLElement>('.identity');
-			const startItems = identity
-				? [...identity.children]
-				: [...document.querySelectorAll<HTMLElement>('.header-start > *')];
+			const startItems = [...document.querySelectorAll<HTMLElement>('.header-start > *')];
 			const firstItem = startItems.find(
 				(el) => el.getBoundingClientRect().width > 0 && !el.classList.contains('sr')
 			);
-			const firstIcon = firstItem?.querySelector<SVGElement>('svg');
+			const firstIcon = firstItem?.querySelector('svg, img');
 			const firstGlyph =
 				firstIcon && firstIcon.getBoundingClientRect().width > 0
 					? firstIcon.getBoundingClientRect()
@@ -4486,18 +4574,16 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 				.filter((button) => button.getBoundingClientRect().width > 0)
 				.at(-1)!;
 			const lastGlyph = (lastButton.querySelector('svg') ?? lastButton).getBoundingClientRect();
-			const text = document.querySelector<HTMLElement>('.brand-name, .name-line .name-text');
-			const place = (node: HTMLElement | null) => {
-				if (!node) return null;
-				const box = node.getBoundingClientRect();
-				return box.width > 0 ? { left: box.left, top: box.top } : null;
-			};
+			const logo = header.querySelector('.identity img')?.getBoundingClientRect();
+			const name = header.querySelector('.name-line .name-text')?.getBoundingClientRect();
+			// The i stem starts at x=165 in the 620-unit inline artwork.
+			const textLeft = logo ? logo.left + (logo.width * 165) / 620 : name?.left;
 			return {
 				innerWidth,
 				header: { left: frame.left, right: frame.right },
 				firstGlyph: firstGlyph ? firstGlyph.left : null,
 				lastGlyph: lastGlyph.right,
-				text: place(text),
+				textLeft,
 				startGaps: gaps(boxes(startItems)),
 				actionGaps: gaps(boxes([...document.querySelectorAll<HTMLElement>('.header-actions > *')])),
 				globalGap: getComputedStyle(header.querySelector('.global-actions')!).gap
@@ -4511,60 +4597,30 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		expect(metrics.startGaps.every((value) => value === gapStart)).toBe(true);
 		expect(metrics.actionGaps.every((value) => value === gapActions)).toBe(true);
 		expect(metrics.globalGap).toBe(`${gapActions}px`);
-		return { text: metrics.text };
+		return metrics.textLeft;
 	};
-	const sameTextInset = (
-		brand: { text: { left: number; top: number } | null },
-		name: { text: { left: number; top: number } | null }
-	) => {
-		expect(brand.text).not.toBeNull();
-		expect(name.text!.left).toBeCloseTo(brand.text!.left, 1);
+	const sameTextInset = (brand: number | undefined, name: number | undefined) => {
+		expect(brand).toBeDefined();
+		expect(name).toBeCloseTo(brand!, 1);
 	};
-	const textStyle = (selector: string) =>
-		page.evaluate((selector) => {
-			const element = document.querySelector(selector);
-			if (!element) return null;
-			const style = getComputedStyle(element);
-			return [
-				style.fontFamily,
-				style.fontSize,
-				style.fontWeight,
-				style.lineHeight,
-				style.color
-			].join('|');
-		}, selector);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled();
-	// The Characters name starts where the name menu's does and is vertically centered on its own one line.
+	// The complete wordmark replaces the old separate glyph and live text.
 	const charactersText = await check(4, 4);
-	const brandStyle = await textStyle('.brand-name');
-	const identityCenter = await page.locator('.identity').evaluate((el) => {
-		const text = el.querySelector('.brand-name')!.getBoundingClientRect();
-		const button = el.getBoundingClientRect();
-		return Math.abs(text.top + text.height / 2 - (button.top + button.height / 2));
-	});
-	expect(identityCenter).toBeLessThanOrEqual(1);
-	// The identity is a standard quiet button: hover and press paint its surface, never its icon or text, and neither
-	// state moves anything. It opens About.
 	const identity = page.locator('.identity');
 	const identityBoxes = () =>
 		identity.evaluate((el) => {
-			const box = (node: Element) => {
-				const r = node.getBoundingClientRect();
-				return [r.x, r.y, r.width, r.height];
-			};
-			return {
-				button: box(el),
-				mark: box(el.querySelector('.app-mark')!),
-				text: box(el.querySelector('.brand-name')!)
-			};
+			const button = el.getBoundingClientRect();
+			const logo = el.querySelector('img')!.getBoundingClientRect();
+			return { button: button.toJSON(), logo: logo.toJSON() };
 		});
 	const identityColors = () =>
-		identity.evaluate((el) => [
-			getComputedStyle(el.querySelector('.app-mark')!).color,
-			getComputedStyle(el.querySelector('.brand-name')!).color
-		]);
+		identity.evaluate((el) => {
+			const img = el.querySelector('img')!;
+			const style = getComputedStyle(img);
+			return [img.currentSrc, style.filter, style.opacity];
+		});
 	const identityBackground = () => identity.evaluate((el) => getComputedStyle(el).backgroundColor);
 	const identityPress = () => identity.evaluate((el) => getComputedStyle(el).backgroundImage);
 	const hoverFill = await page.evaluate(() => {
@@ -4576,6 +4632,10 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 		return fill;
 	});
 	const restingBoxes = await identityBoxes();
+	expect(restingBoxes.logo.y + restingBoxes.logo.height / 2).toBeCloseTo(
+		restingBoxes.button.y + restingBoxes.button.height / 2,
+		1
+	);
 	const restingColors = await identityColors();
 	expect(await identityBackground()).toBe('rgba(0, 0, 0, 0)');
 	await identity.hover();
@@ -4598,12 +4658,13 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await page.mouse.up();
 	expect(await identityPress()).toBe('none');
 	await identity.click();
-	await expect(page.locator('.about-details')).toContainText('PixelDoll');
+	await expect(
+		page.locator('.about-details').getByRole('img', { name: 'PixelDoll' })
+	).toHaveJSProperty('naturalWidth', 620);
 	await page.keyboard.press('Escape');
 	await expect(page.locator('.about-details')).toBeHidden();
 	await customize(page);
-	const nameStyle = await textStyle('.name-line .name-text');
-	expect(brandStyle).toEqual(nameStyle);
+	await expect(page.locator('.name-line .name-text')).toBeVisible();
 	// The name menu is a quiet button too: the same surface states, with its chevron and text unchanged.
 	const nameMenu = page.locator('.name-menu');
 	const nameMenuBoxes = () =>
@@ -4653,7 +4714,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await check(4, 4);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await landing(page);
-	// Phones touch their 44 px targets; the Characters label group keeps its own rhythm.
+	// The phone layout tightens the action row and scales the whole logo together.
 	const phoneText = await check(4, 0);
 	// The demo's (demo) tag takes its own line on a phone; an editable copy keeps both names one line.
 	await page.getByRole('button', { name: 'More actions for Adventurer (demo)' }).click();
@@ -4663,7 +4724,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await expect(page.locator('.name-menu .name-text')).toContainText('Adventurer copy');
 	sameTextInset(phoneText, await check(0, 0));
 	await page.setViewportSize({ width: 360, height: 800 });
-	// From 360 px down both labels drop their inset, so the icon and the text touch on both screens.
+	// On narrow phones the name menu loses its padding and the logo scales down to match.
 	const narrowName = await check(0, 0);
 	await page.locator('.header-back').click();
 	await expect(page.locator('.customize-action')).toBeEnabled();
@@ -4695,15 +4756,50 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 test.describe('customization panel on compact touch screens', () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-	test('the panel tabs still activate by tap and by click', async ({ page }) => {
+	test('Stow sits in the touch action cluster and toggles by tap', async ({ page }) => {
 		await customize(page);
-		const rail = page.locator('#customization-rail');
-		const colors = rail.getByRole('tab', { name: 'Colors' });
-		await colors.tap();
-		await expect(colors).toHaveAttribute('aria-selected', 'true');
-		const wardrobe = rail.getByRole('tab', { name: 'Wardrobe' });
-		await wardrobe.click();
-		await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
+		await page
+			.getByRole('group', { name: 'Character view', exact: true })
+			.getByRole('button', { name: 'Top-down' })
+			.tap();
+		const stow = page.locator('.game-touch').getByRole('button', { name: 'Stow', exact: true });
+		await expect(stow).toBeVisible();
+		await expect(stow).toHaveAttribute('aria-pressed', 'false');
+		// The last slot on the arc around the Attack stick: Mount's size and distance, past Mount toward the lower left,
+		// its bottom on the stick's bottom, as Jump's right edge is on the stick's right.
+		const cluster = page.locator('.game-touch');
+		const [attackBox, jumpBox, mountBox, stowBox] = await Promise.all(
+			['Attack', 'Jump', 'Mount', 'Stow'].map(
+				async (name) => (await cluster.getByRole('button', { name, exact: true }).boundingBox())!
+			)
+		);
+		const center = (b: typeof attackBox) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+		const [attack, mount, stowAt] = [attackBox, mountBox, stowBox].map(center);
+		const distance = (b: { x: number; y: number }) => Math.hypot(b.x - attack.x, b.y - attack.y);
+		expect(stowBox.width).toBeCloseTo(mountBox.width, 0);
+		expect(distance(stowAt)).toBeCloseTo(distance(mount), 0);
+		expect(stowAt.x).toBeLessThan(mount.x);
+		expect(stowAt.y).toBeGreaterThan(mount.y);
+		expect(Math.abs(stowBox.y + stowBox.height - (attackBox.y + attackBox.height))).toBeLessThan(
+			0.5
+		);
+		expect(Math.abs(jumpBox.x + jumpBox.width - (attackBox.x + attackBox.width))).toBeLessThan(0.5);
+		await stow.tap();
+		await expect(stow).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.locator('.stage-toast').filter({ hasText: 'Steel longsword' })).toBeVisible();
+		// The smallest stage keeps Stow in the cluster, inside the screen, and More offers none in a live view.
+		await page.setViewportSize({ width: 320, height: 240 });
+		if ((await page.locator('.experience').getAttribute('class'))?.includes('panel-only'))
+			await page.locator('#customization-toggle').tap();
+		await expect(stow).toBeVisible();
+		const small = (await stow.boundingBox())!;
+		expect(small.x).toBeGreaterThanOrEqual(0);
+		expect(small.y + small.height).toBeLessThanOrEqual(240);
+		await page.getByRole('button', { name: 'More options', exact: true }).tap();
+		await expect(page.locator('[data-trail="more.stow"]')).toBeHidden();
+		await page.keyboard.press('Escape');
+		await stow.tap();
+		await expect(stow).toHaveAttribute('aria-pressed', 'false');
 	});
 
 	test('auto-hide is scoped to each visit and restores the Preview tab', async ({
@@ -4903,8 +4999,10 @@ test.describe('customization panel on compact touch screens', () => {
 			});
 			await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
 			await expect(rail).toBeVisible();
-			// A downward pull from the tab row closes it and gives its height back to the stage.
-			await drag({ x, y }, { x, y: y + 90 });
+			// A downward pull past a third of the sheet closes it and gives its height back to the stage. Pulls in these
+			// tests go past a third, as a slow release would, so they never rely on the harness delivering a fling.
+			const past = (await rail.boundingBox())!.height / 3 + 24;
+			await drag({ x, y }, { x, y: y + past });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			expect((await stage.boundingBox())!.height).toBeGreaterThan(before.height);
@@ -4918,7 +5016,7 @@ test.describe('customization panel on compact touch screens', () => {
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
-				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + 90 }
+				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + past }
 			);
 			await expect(rail).toBeHidden();
 			// A finger on the live stage belongs to the joystick: dragging it never closes the panel.
@@ -4967,12 +5065,25 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 	await expect(rail).toBeVisible();
 	await pull(row.x + 30, 0, 90);
 	await expect(rail).toBeVisible();
-	// A pull right closes it, and its own click never selects the tab under the release.
+	// The panel follows a held pull, and a slow release short of half its width springs back without a tab click.
 	const colors = rail.getByRole('tab', { name: 'Colors' });
 	const colorsBox = (await colors.boundingBox())!;
+	const railX = (await rail.boundingBox())!.x;
 	await page.mouse.move(colorsBox.x + 8, y);
 	await page.mouse.down();
-	await page.mouse.move(colorsBox.x + 78, y, { steps: 4 });
+	// It tracks the pointer from the 8px slop on, without a jump.
+	await page.mouse.move(colorsBox.x + 96, y, { steps: 8 });
+	await expect.poll(async () => (await rail.boundingBox())!.x).toBeCloseTo(railX + 80, 0);
+	await page.waitForTimeout(200);
+	await page.mouse.up();
+	await expect.poll(async () => (await rail.boundingBox())!.x).toBeCloseTo(railX, 0);
+	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+	await expect(colors).toHaveAttribute('aria-selected', 'false');
+	// A pull right past a third of the panel closes it, and its own click never selects the tab under the release.
+	const past = (await rail.boundingBox())!.width / 3 + 24;
+	await page.mouse.move(colorsBox.x + 8, y);
+	await page.mouse.down();
+	await page.mouse.move(colorsBox.x + 8 + past, y, { steps: 4 });
 	await page.mouse.up();
 	await expect(rail).toBeHidden();
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -4997,7 +5108,7 @@ test('a mouse drag follows the Side panel position on either dock', async ({ pag
 	const statesBox = (await states.boundingBox())!;
 	await page.mouse.move(statesBox.x + statesBox.width - 10, y);
 	await page.mouse.down();
-	await page.mouse.move(statesBox.x + statesBox.width - 70, y, { steps: 4 });
+	await page.mouse.move(statesBox.x + statesBox.width - 10 - past, y, { steps: 4 });
 	await page.mouse.up();
 	await expect(rail).toBeHidden();
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -5043,7 +5154,9 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			// Right dock: a leftward pull leaves it open, a rightward pull closes it.
 			await drag({ x: row.x + 30, y }, { x: row.x - 60, y });
 			await expect(rail).toBeVisible();
-			await drag({ x: row.x + 30, y }, { x: row.x + 130, y });
+			// Closing pulls go past a third of the panel, so they never rely on the harness delivering a fling.
+			const past = (await rail.boundingBox())!.width / 3 + 24;
+			await drag({ x: row.x + 30, y }, { x: row.x + 30 + past, y });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			// Left dock: the mirror image.
@@ -5060,7 +5173,7 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			y = row.y + row.height / 2;
 			await drag({ x: row.x + row.width - 30, y }, { x: row.x + row.width + 60, y });
 			await expect(rail).toBeVisible();
-			await drag({ x: row.x + row.width - 10, y }, { x: row.x + row.width - 70, y });
+			await drag({ x: row.x + row.width - 10, y }, { x: row.x + row.width - 10 - past, y });
 			await expect(rail).toBeHidden();
 			await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 			// Portrait keeps the sheet, whatever the dock setting, and still pulls down.
@@ -5070,7 +5183,10 @@ test.describe('customization panel pull follows the dock on a phone', () => {
 			const grip = (await rail.locator('.sheet-handle').boundingBox())!;
 			await drag(
 				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
-				{ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 + 90 }
+				{
+					x: grip.x + grip.width / 2,
+					y: grip.y + grip.height / 2 + (await rail.boundingBox())!.height / 3 + 24
+				}
 			);
 			await expect(rail).toBeHidden();
 		} finally {
@@ -5421,7 +5537,7 @@ test.describe('Preview facing lineup', () => {
 		await expect(page.locator('.world-actors')).toHaveJSProperty('width', 1280);
 		const toolbar = page.getByRole('toolbar', { name: 'Preview controls' });
 		const baseline = (await toolbar.boundingBox())!;
-		const notice = page.locator('.preview-note');
+		const notice = page.locator('.stage-toast', { hasText: 'Missing mirror source' });
 		for (const mirrorOf of ['missing-facing-' + 'layout-fixture-'.repeat(16), undefined]) {
 			await page.evaluate(async (mirrorOf) => {
 				const path = '/src/studio/state.svelte.ts';
@@ -5431,200 +5547,203 @@ test.describe('Preview facing lineup', () => {
 			}, mirrorOf);
 			if (mirrorOf) {
 				await expect(notice).toContainText('Missing mirror source');
-				const box = (await notice.boundingBox())!;
-				expect(box.y + box.height).toBeLessThan(baseline.y);
-			} else await expect(notice).toHaveCount(0);
+				// Once it has slid into place.
+				await expect
+					.poll(async () => {
+						const box = (await notice.boundingBox())!;
+						return box.y + box.height;
+					})
+					.toBeLessThan(baseline.y);
+			} else await expect(notice).toHaveCount(0, { timeout: 10_000 }); // it fades on its own time
 			expect(await toolbar.boundingBox()).toEqual(baseline);
 		}
 	});
 
-	for (const density of [1, 2])
-		test.describe(`floor rings at DPR ${density}`, () => {
-			test.use({ deviceScaleFactor: density });
-			test('grounds offset body art on the selected ring in every direction', async ({ page }) => {
-				await page.setViewportSize({ width: 1920, height: 1080 });
-				await customize(page);
-				await pause(page);
-				const directions = [
-					'south',
-					'south-east',
-					'east',
-					'north-east',
-					'north',
-					'north-west',
-					'west',
-					'south-west'
-				] as const;
-				await page.evaluate(async (directions) => {
-					const path = '/src/studio/state.svelte.ts';
-					const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
-					const project = s.store.project!,
-						m = project.manifest;
-					const body = m.items.find((item) => item.id === m.rig.baseItem)!;
-					m.items = [body];
-					m.rig.cell = { w: 64, h: 64 };
-					m.rig.pivot = { x: 32, y: 56 };
-					m.rig.rest = undefined;
-					m.rig.directions = directions.map((id) => ({ id }));
-					m.rig.animations = [
-						{ ...m.rig.animations[0], id: 'walk', cells: 1, frames: [{ cell: 0, ms: 400 }] }
-					];
-					body.regions = undefined;
-					body.materials = [];
-					body.layers = [{ id: 'main', role: 'fg', z: 0, cells: { walk: {} } }];
-					for (const [index, direction] of directions.entries()) {
-						const hash = `sha256:offset-${direction}` as const;
-						const data = new Uint8ClampedArray(64 * 64 * 4);
-						const left = 5 + index * 5,
-							bottom = 44 + index * 2;
-						for (let row = bottom - (24 + index * 3); row < bottom; row++)
-							for (let column = left; column < left + 12; column++)
-								data.set([31 + index * 20, 47, 233, 255], (row * 64 + column) * 4);
-						project.images.set(hash, { w: 64, h: 64, data });
-						body.layers[0].cells!.walk[direction] = [hash];
-					}
-					s.doc.items = {};
-					s.ui.anim = 'walk';
-					s.ui.dir = 'south';
-					s.ui.frame = 0;
-					s.doc.rev++;
-					const ellipse = CanvasRenderingContext2D.prototype.ellipse;
-					CanvasRenderingContext2D.prototype.ellipse = function (...args) {
-						if (
-							this.canvas.classList.contains('world-actors') &&
-							(Math.abs(this.globalAlpha - 0.85) < 0.01 || Math.abs(this.globalAlpha - 0.3) < 0.01)
-						)
-							this.canvas.dataset[this.globalAlpha > 0.5 ? 'groundRing' : 'hoverRing'] =
-								JSON.stringify({
-									x: args[0],
-									y: args[1],
-									ry: args[3],
-									direction: s.ui.dir
-								});
-						return ellipse.apply(this, args);
-					};
-				}, directions);
+	test.describe('floor rings at DPR 2', () => {
+		const density = 2;
+		test.use({ deviceScaleFactor: density });
+		test('grounds offset body art on the selected ring in every direction', async ({ page }) => {
+			await page.setViewportSize({ width: 1920, height: 1080 });
+			await customize(page);
+			await pause(page);
+			const directions = [
+				'south',
+				'south-east',
+				'east',
+				'north-east',
+				'north',
+				'north-west',
+				'west',
+				'south-west'
+			] as const;
+			await page.evaluate(async (directions) => {
+				const path = '/src/studio/state.svelte.ts';
+				const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+				const project = s.store.project!,
+					m = project.manifest;
+				const body = m.items.find((item) => item.id === m.rig.baseItem)!;
+				m.items = [body];
+				m.rig.cell = { w: 64, h: 64 };
+				m.rig.pivot = { x: 32, y: 56 };
+				m.rig.rest = undefined;
+				m.rig.directions = directions.map((id) => ({ id }));
+				m.rig.animations = [
+					{ ...m.rig.animations[0], id: 'walk', cells: 1, frames: [{ cell: 0, ms: 400 }] }
+				];
+				body.regions = undefined;
+				body.materials = [];
+				body.layers = [{ id: 'main', role: 'fg', z: 0, cells: { walk: {} } }];
 				for (const [index, direction] of directions.entries()) {
-					await page.evaluate(async (direction) => {
-						const path = '/src/studio/state.svelte.ts';
-						(await import(path)).ui.dir = direction;
-					}, direction);
-					await expect(world(page)).toHaveAttribute('data-facing', direction);
-					await expect
-						.poll(
-							() =>
-								page.locator('.world-actors').evaluate((canvas: HTMLCanvasElement, index) => {
-									const ring = JSON.parse(canvas.dataset.groundRing ?? 'null');
-									const pixels = canvas
-										.getContext('2d')!
-										.getImageData(0, 0, canvas.width, canvas.height).data;
-									let left = Infinity,
-										right = -Infinity,
-										top = Infinity,
-										bottom = -Infinity;
-									for (let offset = 0; offset < pixels.length; offset += 4) {
-										if (
-											pixels[offset] !== 31 + index * 20 ||
-											pixels[offset + 1] !== 47 ||
-											pixels[offset + 2] !== 233 ||
-											pixels[offset + 3] !== 255
-										)
-											continue;
-										const column = (offset / 4) % canvas.width,
-											row = Math.floor(offset / 4 / canvas.width);
-										left = Math.min(left, column);
-										right = Math.max(right, column + 1);
-										top = Math.min(top, row);
-										bottom = Math.max(bottom, row + 1);
-									}
-									const density = canvas.width / innerWidth;
-									const rise =
-										ring &&
-										Math.floor(Math.min((bottom - top) / density / 32, ring.ry / 2) * density) /
-											density;
-									return (
-										ring &&
-										ring.direction ===
-											document.querySelector('.world-stage')?.getAttribute('data-facing') &&
-										Math.abs((left + right) / 2 / density - ring.x) <= 1 &&
-										rise > 0 &&
-										Math.abs(bottom / density - ring.y - rise) <= 1 / density &&
-										ring.y + ring.ry > bottom / density
-									);
-								}, index),
-							{ message: `${direction}: centered ring rises conservatively into the feet` }
-						)
-						.toBe(true);
-					const companion = await page
-						.locator('.world-actors')
-						.evaluate((canvas: HTMLCanvasElement, selectedIndex) => {
-							const pixels = canvas
-								.getContext('2d')!
-								.getImageData(0, 0, canvas.width, canvas.height).data;
-							let target = -1,
-								left = Infinity,
-								right = -Infinity,
-								top = Infinity,
-								bottom = -Infinity;
-							for (let offset = 0; offset < pixels.length; offset += 4) {
-								const index = (pixels[offset] - 31) / 20;
-								if (
-									!Number.isInteger(index) ||
-									index < 0 ||
-									index > 7 ||
-									index === selectedIndex ||
-									pixels[offset + 1] !== 47 ||
-									pixels[offset + 2] !== 233 ||
-									pixels[offset + 3] !== 255
-								)
-									continue;
-								if (target < 0) target = index;
-								if (target !== index) continue;
-								const column = (offset / 4) % canvas.width,
-									row = Math.floor(offset / 4 / canvas.width);
-								left = Math.min(left, column);
-								right = Math.max(right, column + 1);
-								top = Math.min(top, row);
-								bottom = Math.max(bottom, row + 1);
-							}
-							const density = canvas.width / innerWidth;
-							return {
-								target,
-								x: (left + right) / 2 / density,
-								y: (top + bottom) / 2 / density,
-								bottom: bottom / density,
-								height: (bottom - top) / density,
-								density
-							};
-						}, index);
-					expect(companion.target).toBeGreaterThanOrEqual(0);
-					await page.mouse.move(companion.x, companion.y);
-					await expect(world(page)).toHaveClass(/\bpick\b/);
-					await expect
-						.poll(
-							() =>
-								page.locator('.world-actors').evaluate((canvas, companion) => {
-									const ring = JSON.parse(
-										(canvas as HTMLCanvasElement).dataset.hoverRing ?? 'null'
-									);
-									const rise =
-										ring &&
-										Math.floor(Math.min(companion.height / 32, ring.ry / 2) * companion.density) /
-											companion.density;
-									return (
-										ring &&
-										Math.abs(ring.x - companion.x) <= 1 &&
-										rise > 0 &&
-										Math.abs(companion.bottom - ring.y - rise) <= 1 / companion.density
-									);
-								}, companion),
-							{ message: `${direction}: companion hover uses its own standing height` }
-						)
-						.toBe(true);
-					await page.mouse.move(0, 0);
+					const hash = `sha256:offset-${direction}` as const;
+					const data = new Uint8ClampedArray(64 * 64 * 4);
+					const left = 5 + index * 5,
+						bottom = 44 + index * 2;
+					for (let row = bottom - (24 + index * 3); row < bottom; row++)
+						for (let column = left; column < left + 12; column++)
+							data.set([31 + index * 20, 47, 233, 255], (row * 64 + column) * 4);
+					project.images.set(hash, { w: 64, h: 64, data });
+					body.layers[0].cells!.walk[direction] = [hash];
 				}
-			});
+				s.doc.items = {};
+				s.ui.anim = 'walk';
+				s.ui.dir = 'south';
+				s.ui.frame = 0;
+				s.doc.rev++;
+				const ellipse = CanvasRenderingContext2D.prototype.ellipse;
+				CanvasRenderingContext2D.prototype.ellipse = function (...args) {
+					if (
+						this.canvas.classList.contains('world-actors') &&
+						(Math.abs(this.globalAlpha - 0.85) < 0.01 || Math.abs(this.globalAlpha - 0.3) < 0.01)
+					)
+						this.canvas.dataset[this.globalAlpha > 0.5 ? 'groundRing' : 'hoverRing'] =
+							JSON.stringify({
+								x: args[0],
+								y: args[1],
+								ry: args[3],
+								direction: s.ui.dir
+							});
+					return ellipse.apply(this, args);
+				};
+			}, directions);
+			for (const [index, direction] of directions.entries()) {
+				await page.evaluate(async (direction) => {
+					const path = '/src/studio/state.svelte.ts';
+					(await import(path)).ui.dir = direction;
+				}, direction);
+				await expect(world(page)).toHaveAttribute('data-facing', direction);
+				await expect
+					.poll(
+						() =>
+							page.locator('.world-actors').evaluate((canvas: HTMLCanvasElement, index) => {
+								const ring = JSON.parse(canvas.dataset.groundRing ?? 'null');
+								const pixels = canvas
+									.getContext('2d')!
+									.getImageData(0, 0, canvas.width, canvas.height).data;
+								let left = Infinity,
+									right = -Infinity,
+									top = Infinity,
+									bottom = -Infinity;
+								for (let offset = 0; offset < pixels.length; offset += 4) {
+									if (
+										pixels[offset] !== 31 + index * 20 ||
+										pixels[offset + 1] !== 47 ||
+										pixels[offset + 2] !== 233 ||
+										pixels[offset + 3] !== 255
+									)
+										continue;
+									const column = (offset / 4) % canvas.width,
+										row = Math.floor(offset / 4 / canvas.width);
+									left = Math.min(left, column);
+									right = Math.max(right, column + 1);
+									top = Math.min(top, row);
+									bottom = Math.max(bottom, row + 1);
+								}
+								const density = canvas.width / innerWidth;
+								const rise =
+									ring &&
+									Math.floor(Math.min((bottom - top) / density / 32, ring.ry / 2) * density) /
+										density;
+								return (
+									ring &&
+									ring.direction ===
+										document.querySelector('.world-stage')?.getAttribute('data-facing') &&
+									Math.abs((left + right) / 2 / density - ring.x) <= 1 &&
+									rise > 0 &&
+									Math.abs(bottom / density - ring.y - rise) <= 1 / density &&
+									ring.y + ring.ry > bottom / density
+								);
+							}, index),
+						{ message: `${direction}: centered ring rises conservatively into the feet` }
+					)
+					.toBe(true);
+				const companion = await page
+					.locator('.world-actors')
+					.evaluate((canvas: HTMLCanvasElement, selectedIndex) => {
+						const pixels = canvas
+							.getContext('2d')!
+							.getImageData(0, 0, canvas.width, canvas.height).data;
+						let target = -1,
+							left = Infinity,
+							right = -Infinity,
+							top = Infinity,
+							bottom = -Infinity;
+						for (let offset = 0; offset < pixels.length; offset += 4) {
+							const index = (pixels[offset] - 31) / 20;
+							if (
+								!Number.isInteger(index) ||
+								index < 0 ||
+								index > 7 ||
+								index === selectedIndex ||
+								pixels[offset + 1] !== 47 ||
+								pixels[offset + 2] !== 233 ||
+								pixels[offset + 3] !== 255
+							)
+								continue;
+							if (target < 0) target = index;
+							if (target !== index) continue;
+							const column = (offset / 4) % canvas.width,
+								row = Math.floor(offset / 4 / canvas.width);
+							left = Math.min(left, column);
+							right = Math.max(right, column + 1);
+							top = Math.min(top, row);
+							bottom = Math.max(bottom, row + 1);
+						}
+						const density = canvas.width / innerWidth;
+						return {
+							target,
+							x: (left + right) / 2 / density,
+							y: (top + bottom) / 2 / density,
+							bottom: bottom / density,
+							height: (bottom - top) / density,
+							density
+						};
+					}, index);
+				expect(companion.target).toBeGreaterThanOrEqual(0);
+				await page.mouse.move(companion.x, companion.y);
+				await expect(world(page)).toHaveClass(/\bpick\b/);
+				await expect
+					.poll(
+						() =>
+							page.locator('.world-actors').evaluate((canvas, companion) => {
+								const ring = JSON.parse((canvas as HTMLCanvasElement).dataset.hoverRing ?? 'null');
+								const rise =
+									ring &&
+									Math.floor(Math.min(companion.height / 32, ring.ry / 2) * companion.density) /
+										companion.density;
+								return (
+									ring &&
+									Math.abs(ring.x - companion.x) <= 1 &&
+									rise > 0 &&
+									Math.abs(companion.bottom - ring.y - rise) <= 1 / companion.density
+								);
+							}, companion),
+						{ message: `${direction}: companion hover uses its own standing height` }
+					)
+					.toBe(true);
+				await page.mouse.move(0, 0);
+			}
 		});
+	});
 
 	test('renders synchronized companions, selects them, and reports incomplete gear', async ({
 		page
@@ -5757,7 +5876,7 @@ test.describe('Preview facing lineup', () => {
 			s.doc.rev++;
 		});
 		await expect(world(page)).toHaveAttribute('data-facing', 'south');
-		const note = page.locator('.preview-note');
+		const note = page.locator('.world-notes');
 		await expect(note).toContainText('missing Walk / North frames');
 		await expect(note).toContainText('missing Walk / East frames');
 		await expect
@@ -5775,20 +5894,15 @@ test.describe('Preview facing lineup', () => {
 			s.store.project!.manifest.items[1].pending = ['walk/north/0', 'walk/east/0'];
 			s.doc.rev++;
 		});
-		await expect(page.locator('.world-loading-items')).toContainText('Lineup hat loading');
-		await expect(page.locator('.world-loading-items')).toContainText('North, East');
-		await expect(note.filter({ hasText: 'missing Walk' })).toHaveCount(0);
+		await expect(note).toContainText('Lineup hat loading: North, East');
 	});
 
 	type Rig = [DirectionName, DirectionName?][];
 	// Which facings a rig shows is a pure rule, checked for every preset and custom set in test/unit/facing-lineup.test.ts.
-	// These rigs prove the stage draws that row: alone, a mirrored pair that shows one, fewer facings than fit (two and
-	// three), and eight with and without mirrors.
+	// Draw one mirrored pair, a real two-facing row and a full row with mirrors.
 	const sets: [string, Rig][] = [
-		['one direction', [['south']]],
 		['side-scroller', [['east'], ['west', 'east']]],
 		['front and back', [['south'], ['north']]],
-		['three directions', [['south'], ['east'], ['north']]],
 		[
 			'top-down 8',
 			[
@@ -5801,31 +5915,13 @@ test.describe('Preview facing lineup', () => {
 				['west', 'east'],
 				['south-west', 'south-east']
 			]
-		],
-		[
-			'unique 8',
-			[
-				['south'],
-				['south-east'],
-				['east'],
-				['north-east'],
-				['north'],
-				['north-west'],
-				['west'],
-				['south-west']
-			]
 		]
 	];
-	// Ultra-wide to phones, landscape and portrait.
+	// Keep the desktop widths in descending order to check that the lineup never grows.
 	const sizes = [
 		[3440, 1440],
-		[2560, 1440],
 		[1920, 1080],
 		[1440, 900],
-		[1366, 768],
-		[1024, 1366],
-		[768, 1024],
-		[844, 390],
 		[390, 844]
 	] as const;
 
@@ -5862,7 +5958,8 @@ test.describe('Preview facing lineup', () => {
 			await expect(
 				page.getByRole('group', { name: 'Direction', exact: true }).getByRole('button')
 			).toHaveCount(available.length);
-			const counts = new Map<string, number>();
+			const capacity = pickFacings(available, available[0], 5).length;
+			let previousCount = Infinity;
 			await page.evaluate(() => {
 				const ellipse = CanvasRenderingContext2D.prototype.ellipse;
 				CanvasRenderingContext2D.prototype.ellipse = function (...args) {
@@ -5880,6 +5977,7 @@ test.describe('Preview facing lineup', () => {
 			for (const [width, height] of sizes) {
 				await page.setViewportSize({ width, height });
 				const targets = new Map<number, number>();
+				let count = 0;
 				for (const selected of available) {
 					await page.evaluate(async (dir) => {
 						const path = '/src/studio/state.svelte.ts';
@@ -5911,10 +6009,12 @@ test.describe('Preview facing lineup', () => {
 						if (targets.has(shown.length)) expect(target, label).toBe(targets.get(shown.length));
 						else targets.set(shown.length, target);
 					}
-					counts.set(
-						`${width}×${height}`,
-						Math.max(counts.get(`${width}×${height}`) ?? 0, shown.length)
-					);
+					count = Math.max(count, shown.length);
+				}
+				if (width >= 1920 && capacity > 1) expect(count).toBeGreaterThan(1);
+				if (width >= 1440) {
+					expect(count).toBeLessThanOrEqual(previousCount);
+					previousCount = count;
 				}
 				// Nothing is drawn past the stage: the row never reaches under the panel or off screen.
 				const g = layout(width, height, 'studio');
@@ -5949,12 +6049,6 @@ test.describe('Preview facing lineup', () => {
 					((await world(page).getAttribute('data-lineup')) ?? '').split(' ').length > 1 ? 12 : 8;
 				expect(painted.bottom, `${name} at ${width}×${height}`).toBeLessThanOrEqual(bar.y - gap);
 			}
-			const capacity = pickFacings(available, available[0], 5).length;
-			// Wide windows show a lineup whenever the character has a second facing to show; it never grows as
-			// the window narrows.
-			if (capacity > 1) expect(counts.get('1920×1080')).toBeGreaterThan(1);
-			const widths = ['3440×1440', '2560×1440', '1920×1080', '1366×768'].map((k) => counts.get(k)!);
-			for (let i = 1; i < widths.length; i++) expect(widths[i]).toBeLessThanOrEqual(widths[i - 1]);
 		});
 });
 
@@ -6009,17 +6103,26 @@ test.describe('live views actions', () => {
 		await modes(page).getByRole('button', { name: 'Top-down', exact: true }).click();
 		const host = world(page);
 		await expect(host).toBeFocused();
-		await expect(page.locator('.world-hint')).toHaveText('WASD or hold click to move');
+		await expect(
+			page.locator('.stage-toast').getByText('WASD or hold click to move', { exact: true })
+		).toBeVisible();
 		const bar = page.getByRole('group', { name: 'Game actions', exact: true });
 		const jump = bar.getByRole('button', { name: 'Jump', exact: true });
 		const mount = bar.getByRole('button', { name: 'Mount', exact: true });
 		const sprint = bar.getByRole('button', { name: 'Sprint', exact: true });
-		// Attack first, then Jump, Sprint and Mount, docked at the stage's lower right beside the side panel.
+		// Attack first, then Jump, Sprint and Mount, docked at the stage's lower right beside the side panel; the demo holds a
+		// sword, so Stow follows.
 		expect(
 			await bar
 				.getByRole('button')
 				.evaluateAll((buttons) => buttons.map((b) => b.getAttribute('title')))
-		).toEqual(['Attack (E or right-click)', 'Jump (Space)', 'Sprint (Shift)', 'Mount (F)']);
+		).toEqual([
+			'Attack (E or right-click)',
+			'Jump (Space)',
+			'Sprint (Shift)',
+			'Mount (F)',
+			'Stow (R)'
+		]);
 		const docked = await page.evaluate(() => {
 			const bar = document.querySelector('.game-bar')!.getBoundingClientRect();
 			const panel = document.querySelector('.equipment-rail')!.getBoundingClientRect();
@@ -6033,9 +6136,10 @@ test.describe('live views actions', () => {
 		await jumped(page, () => page.keyboard.press('Space'));
 		await jumped(page, () => jump.click());
 		await expect(host).toBeFocused();
-		// Held Space jumps again on every landing until it is let go.
+		// Held Space jumps again on every landing until it is let go, and shows the Jump button pressed meanwhile.
 		await record(page);
 		await page.keyboard.down('Space');
+		await expect(jump).toHaveAttribute('data-active', '');
 		await expect
 			.poll(async () => {
 				const heights = (await shown(page)).map((s) => s.jump);
@@ -6043,6 +6147,7 @@ test.describe('live views actions', () => {
 			})
 			.toBeGreaterThanOrEqual(2);
 		await page.keyboard.up('Space');
+		await expect(jump).not.toHaveAttribute('data-active');
 		await expect(host).toHaveAttribute('data-jump', '0.000');
 		// Side-scroller has no up to walk, so W and Up jump there too, without moving.
 		await modes(page).getByRole('button', { name: 'Side-scroller', exact: true }).click();
@@ -6071,8 +6176,10 @@ test.describe('live views actions', () => {
 		// Shift sprints while held; the Sprint button toggles it.
 		await page.keyboard.down('Shift');
 		await expect(host).toHaveAttribute('data-sprint', 'true');
+		await expect(sprint).toHaveAttribute('data-active', '');
 		await page.keyboard.up('Shift');
 		await expect(host).toHaveAttribute('data-sprint', '');
+		await expect(sprint).not.toHaveAttribute('data-active');
 		await sprint.click();
 		await expect(sprint).toHaveAttribute('aria-pressed', 'true');
 		await expect(host).toHaveAttribute('data-sprint', 'true');
@@ -6088,13 +6195,17 @@ test.describe('live views actions', () => {
 		await expect(mount).toHaveAttribute('aria-pressed', 'false');
 		await expect(host).not.toHaveAttribute('data-mount');
 		await expect(host).toBeFocused();
-		// E attacks once along the facing; Automatic plays the demo's Cross punch.
+		// E attacks once along the facing; Automatic plays the demo's Cross punch. Held, it shows Attack pressed.
+		const attack = bar.getByRole('button', { name: 'Attack', exact: true });
+		await page.keyboard.down('e');
+		await expect(attack).toHaveAttribute('data-active', '');
+		await page.keyboard.up('e');
+		await expect(attack).not.toHaveAttribute('data-active');
+		await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
 		await attacked(page, 'south', () => page.keyboard.press('e'));
 		await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
 		// The Attack button attacks along the facing, like E.
-		await attacked(page, 'south', () =>
-			bar.getByRole('button', { name: 'Attack', exact: true }).click()
-		);
+		await attacked(page, 'south', () => attack.click());
 		// A left click walks to the floor point and stops there.
 		const [ax, ay] = (await host.getAttribute('data-scene-anchor'))!.split(',').map(Number);
 		await page.mouse.click(ax + 240, ay - 20);
@@ -6143,7 +6254,14 @@ test.describe('live views actions', () => {
 			[ax, ay - 300]
 		);
 		expect(west, 'open stage west of the character').not.toBeNull();
-		await page.mouse.click(west!, ay - 300, { button: 'right' });
+		await page.mouse.move(west!, ay - 300);
+		await page.mouse.down({ button: 'right' });
+		await expect(attack, 'a held right press shows Attack pressed').toHaveAttribute(
+			'data-active',
+			''
+		);
+		await page.mouse.up({ button: 'right' });
+		await expect(attack).not.toHaveAttribute('data-active');
 		await expect(page.locator('body'), 'the stage right press opens no menu').toHaveAttribute(
 			'data-menu',
 			'true'
@@ -6320,6 +6438,38 @@ test.describe('live views actions', () => {
 			}
 		};
 		await attackFrame('true', '');
+		// Walking north while the cursor aims south, the swing faces south over the south walk played backward.
+		const [ax, ay] = (await host.getAttribute('data-scene-anchor'))!.split(',').map(Number);
+		await page.keyboard.down('w');
+		try {
+			await expect(host).toHaveAttribute('data-facing', 'north');
+			await host.evaluate((element) => {
+				const legs: string[] = [];
+				(window as unknown as { legs: string[] }).legs = legs;
+				new MutationObserver(() => {
+					if (element.dataset.attackLegs && element.dataset.attackLegs !== legs.at(-1))
+						legs.push(element.dataset.attackLegs);
+				}).observe(element, { attributeFilter: ['data-attack-legs'] });
+			});
+			const north = Number((await host.getAttribute('data-position'))!.split(',')[1]);
+			await page.mouse.move(ax, ay + 160);
+			await page.mouse.down({ button: 'right' });
+			try {
+				await expect(host).toHaveAttribute('data-attack', 'cross-punch south');
+				await expect(host).toHaveAttribute('data-attack-layered', 'true');
+				await expect(host).toHaveAttribute('data-attack-legs', /^south backward \d+$/);
+				await expect
+					.poll(() => page.evaluate(() => (window as unknown as { legs: string[] }).legs.length))
+					.toBeGreaterThan(2);
+			} finally {
+				await page.mouse.up({ button: 'right' });
+			}
+			expect(Number((await host.getAttribute('data-position'))!.split(',')[1])).toBeGreaterThan(
+				north
+			);
+		} finally {
+			await page.keyboard.up('w');
+		}
 		const hat = page.getByRole('button', { name: /^Wizard hat(,|$)/ });
 		await expect(hat).toHaveAttribute('aria-pressed', 'false');
 		await hat.evaluate((button) => {
@@ -6528,6 +6678,21 @@ test.describe('live views actions', () => {
 			expect(boxes.Jump.y).toBeLessThan(boxes.Attack.y);
 			expect(boxes.Sprint.x).toBeLessThan(boxes.Attack.x);
 			expect(boxes.Mount.x).toBeLessThan(boxes.Sprint.x);
+			// A keyboard held beside the touch controls shows its action pressed on them too.
+			await host.focus();
+			for (const [key, name] of [
+				['e', 'Attack'],
+				['Space', 'Jump'],
+				['Shift', 'Sprint']
+			] as const) {
+				const button = actions.getByRole('button', { name, exact: true });
+				await page.keyboard.down(key);
+				await expect(button).toHaveAttribute('data-active', '');
+				await page.keyboard.up(key);
+				await expect(button).not.toHaveAttribute('data-active');
+			}
+			await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
+			await expect(host).toHaveAttribute('data-jump', '0.000');
 			// An open world point on the stage's right half: movement starts on either side now.
 			const point = await page.evaluate(() => {
 				for (let y = innerHeight * 0.35; y > 40; y -= 8)

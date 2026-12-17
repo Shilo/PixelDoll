@@ -47,10 +47,15 @@ export class IndexedSyncStore implements SyncStore {
 					db.close();
 					return;
 				}
+				// The browser can close IndexedDB unexpectedly. Let the next operation open a new connection.
+				const release = () => {
+					if (this.db === opening) this.db = undefined;
+				};
+				db.onclose = release;
 				// Delete local work removes this database: let it, and open again on the next use.
 				db.onversionchange = () => {
 					db.close();
-					if (this.db === opening) this.db = undefined;
+					release();
 				};
 				resolve(db);
 			};
@@ -91,6 +96,23 @@ export class IndexedSyncStore implements SyncStore {
 			get.onsuccess = () => s.delete(key);
 			return get;
 		});
+	}
+	/** Change a value in one transaction and return what is stored afterwards. Returning `current` leaves it as it is. */
+	async update<T>(
+		store: SyncStoreName,
+		key: string,
+		change: (current: T | undefined) => T | undefined
+	) {
+		let stored: T | undefined;
+		await this.run(store, 'readwrite', (s) => {
+			const get = s.get(key);
+			get.onsuccess = () => {
+				stored = change(get.result);
+				if (stored !== undefined && stored !== get.result) s.put(stored, key);
+			};
+			return get;
+		});
+		return stored;
 	}
 	async put(store: SyncStoreName, key: string, value: unknown) {
 		await this.run(store, 'readwrite', (s) => s.put(value, key));

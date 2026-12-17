@@ -1,7 +1,6 @@
-import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 import { bakedFrame, composeCell } from '../../src/lib/compose/compose.ts';
-import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { demoFixture } from './demo-fixture.ts';
 import { exportManifest } from '../../src/lib/export/generic.ts';
 import { unityJson } from '../../src/lib/export/unity.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
@@ -10,6 +9,7 @@ import {
 	frameClips,
 	frameFacts,
 	frameIssue,
+	frameUses,
 	freeOf,
 	makeRoom,
 	cutPixels,
@@ -30,11 +30,6 @@ import type { Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { stateGenerationSource, stateSourceFits } from '../../src/studio/stateGenerationSource.ts';
 
-const fixture = () =>
-	loadFixture(
-		async (path) =>
-			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
-	);
 const shift = (im: Img, p: number, dy = 0): Img => {
 	const out = makeImg(im.w + 2 * p, im.h + 2 * p);
 	for (let y = 0; y < im.h; y++)
@@ -57,7 +52,7 @@ async function character(): Promise<{
 	project: Project;
 	history: Map<Sha256, Img>;
 }> {
-	const project = await fixture(),
+	const project = await demoFixture(),
 		m = project.manifest,
 		c = m.rig.cell.w;
 	const add = async (im: Img) => {
@@ -241,6 +236,39 @@ test('Frame size pads every layer, move, direction and frame by the same centere
 	const exported = exportManifest(after, { engines: ['unity'], baked: false }).manifest;
 	expect(exported.export!.pixelsPerUnit).toBe(64);
 	expect(unityJson(exported).ppu).toBe(64);
+});
+
+test('Frame size moves the stowed look of a held item like its hand layers, and Adjust frame sees its frames', async () => {
+	const { rec, project, history } = await character();
+	const sword = rec.manifest.items.find((i) => i.slot === 'main_hand')!;
+	const hand = sword.layers[0];
+	sword.stow = {
+		target: 'back',
+		layer: { ...structuredClone(hand), id: 'stow', role: 'stow_back' },
+		provenance: []
+	};
+	const stowed = sword.stow.layer.cells!.walk!.south![0]!;
+	expect(frameUses(rec.manifest).get(stowed)).toContainEqual(
+		expect.objectContaining({ item: sword.id, clip: 'walk', layer: 'stow' })
+	);
+	const p = 24;
+	const { record, newImages } = await reframeCharacter(
+		rec,
+		project.images,
+		{ size: 64 + 2 * p, dy: 0 },
+		read(history)
+	);
+	const moved = record.manifest.items.find((i) => i.id === sword.id)!;
+	expect(moved.stow!.layer.cell).toEqual(moved.layers[0].cell);
+	expect(moved.stow!.layer.pivot).toEqual(moved.layers[0].pivot);
+	const next = moved.stow!.layer.cells!.walk!.south![0]!;
+	expect(next).toBe(moved.layers[0].cells!.walk!.south![0]);
+	const image = newImages.get(next)!;
+	expect([image.w, image.h]).toEqual([112 + 32, 112 + 32]);
+	expect(
+		Buffer.from(image.data).equals(Buffer.from(shift(project.images.get(stowed)!, p).data))
+	).toBe(true);
+	expect(moved.baseHash).toBe(record.manifest.rig.baseHash);
 });
 
 test('grow then shrink returns the same pixels, indices and hashes', async () => {

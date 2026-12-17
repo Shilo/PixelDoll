@@ -1,20 +1,19 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
 	import type { StandingItemModel } from '../lib/items/items.ts';
-	import { defaultItemVariantCount } from '../lib/items/variations.ts';
 	import { message } from '../lib/message.ts';
-	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import { live, queue } from '../lib/pixellab/queue.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
-	import { experience, panelIsOpen } from './experience/state.svelte.ts';
+	import { panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import type { NewLooksDraft } from './formDrafts.ts';
 	import { generationWorkStatus } from './generationStatus.ts';
@@ -34,11 +33,10 @@
 		itemVariationReviewPoses,
 		itemVariationBatches,
 		itemVariationEligible,
-		itemVariationCounts,
+		itemVariationChoices,
 		itemVariationFlashReason,
 		itemVariationHandUnguided,
 		itemVariationFinishQuote,
-		itemVariationQuote,
 		itemVariationPreview,
 		itemVariationSaving,
 		openItemVariationFinish,
@@ -47,13 +45,14 @@
 		randomItemVariationColors,
 		previewDirectionFit,
 		previewEmptyItemSlot,
+		pickItemVariation,
 		saveDirectionFit,
 		startItemVariations,
 		trashItemVariation,
 		trashItemVariationBatch,
+		tryOnFacing,
 		type DirectionLookFit,
-		type ItemVariationInput,
-		type Quote
+		type ItemVariationInput
 	} from './itemVariations.svelte.ts';
 	import { itemNameFrom } from './model.ts';
 	import ModelPicker from './ModelPicker.svelte';
@@ -259,30 +258,14 @@
 	let request = 0;
 	let enhancing = $state(false);
 	const preferredModel = $derived(form.model ?? form.defaultModel ?? 'automatic');
-	/** Every look count each model can make in one request, priced like its paid request. */
-	function lookChoices(choiceModel: StandingItemModel) {
-		if (!form.open) return [];
-		const reference = !!form.reference;
-		return itemVariationCounts(slot, reference, choiceModel).flatMap(
-			(count) => itemVariationQuote(slot, count, reference, choiceModel) ?? []
-		);
-	}
-	function pickLooks(choices: Quote[]) {
-		return (
-			choices.find((choice) => choice.count === form.count) ??
-			choices.find(
-				(choice) => choice.count === defaultItemVariantCount(choices, accountTier(app.balance))
-			) ??
-			// No count fits the account tier: keep the cheapest so the slider stays and the upgrade notice explains why.
-			choices[0]
-		);
-	}
+	const lookChoices = (choiceModel: StandingItemModel) =>
+		form.open ? itemVariationChoices(slot, !!form.reference, choiceModel) : [];
 	const automaticChoices = $derived(lookChoices('automatic'));
 	const flashChoices = $derived(lookChoices('pro-flash'));
 	const proChoices = $derived(lookChoices('pro'));
-	const automaticQuote = $derived(pickLooks(automaticChoices));
-	const flashQuote = $derived(pickLooks(flashChoices));
-	const proQuote = $derived(pickLooks(proChoices));
+	const automaticQuote = $derived(pickItemVariation(automaticChoices, form.count));
+	const flashQuote = $derived(pickItemVariation(flashChoices, form.count));
+	const proQuote = $derived(pickItemVariation(proChoices, form.count));
 	const flashUnavailable = $derived(
 		form.open ? itemVariationFlashReason(slot, !!form.reference) : undefined
 	);
@@ -380,17 +363,18 @@
 			}
 		]);
 	}
-	function pose(key: string) {
+	/** `shown` names the facing Try on draws, which may mirror the look's own. */
+	function pose(key: string, shown = false) {
 		const [move, direction, frame] = key.split('/') as [string, DirectionName, string];
 		return t('moveSheet.frameLabel', {
 			move: displayMove(move, store.project?.manifest.rig.animations),
-			direction: displayDirection(direction),
+			direction: displayDirection(shown ? tryOnFacing(direction) : direction),
 			number: formatNumber(Number(frame) + 1)
 		});
 	}
 	function currentOutfit(remove = false, compare = false) {
 		request++;
-		if (compare && selectedFit) ui.dir = selectedFit.direction;
+		if (compare && selectedFit) ui.dir = tryOnFacing(selectedFit.direction);
 		retainedFits = [];
 		fitDirection = '';
 		checkingFit = false;
@@ -567,7 +551,6 @@
 				if (
 					mounted &&
 					panelIsOpen() &&
-					experience.mode === 'preview' &&
 					!form.open &&
 					!ui.sheet &&
 					request === selection &&
@@ -649,7 +632,8 @@
 		try {
 			if (fit) {
 				await saveDirectionFit(fit);
-				if (activeId === batch.id && selectedId === candidate.id) ui.dir = fit.direction;
+				if (activeId === batch.id && selectedId === candidate.id)
+					ui.dir = tryOnFacing(fit.direction);
 			} else await acceptItemVariation(batch.id, candidate.id);
 			announcement = t('itemDrafts.added', { name: candidate.name });
 			await leaveSaved(batch.id, candidate.id);
@@ -744,7 +728,7 @@
 							selected && previewItemVariation(batch.id, selected.id, selectedPose, previewColors)}
 					>
 						{#each reviewPoses as key (key)}
-							<option value={key}>{pose(key)}</option>
+							<option value={key}>{pose(key, true)}</option>
 						{/each}
 					</select>
 				{/if}
@@ -760,12 +744,12 @@
 							<selectedcontent></selectedcontent>
 							<span class="fit-select-width" aria-hidden="true">
 								{#each availableFits as fit (fit.direction)}
-									<span>{displayDirection(fit.direction)}</span>
+									<span>{displayDirection(tryOnFacing(fit.direction))}</span>
 								{/each}
 							</span>
 						</button>
 						{#each availableFits as fit (fit.direction)}
-							<option value={fit.direction}>{displayDirection(fit.direction)}</option>
+							<option value={fit.direction}>{displayDirection(tryOnFacing(fit.direction))}</option>
 						{/each}
 					</select>
 				{:else if selectedFit?.unchecked}

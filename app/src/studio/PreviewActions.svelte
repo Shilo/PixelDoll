@@ -1,15 +1,17 @@
 <script lang="ts">
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
-	import { Maximize, Pencil } from './icons.ts';
+	import { Maximize, Brush, PersonStanding } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
-	import { launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
+	import { editActionLabel, launchUnifiedEditor } from './unifiedEditorLaunch.svelte.ts';
 
 	type Actions = {
 		label: string;
 		enlarge: () => void;
 		intent?: UnifiedEditorIntent;
+		/** The facing shown, which names a mirrored facing's standing source. */
+		facing?: string;
 		pause?: () => () => void;
 	};
 	let menu: HTMLElement;
@@ -60,7 +62,7 @@
 	<PopoverArrow />
 	<div class="menu-surface bu-popover-surface bu-floating">
 		{#if actions?.intent}
-			{@const { label, enlarge, intent } = actions}
+			{@const { label, enlarge, intent, facing } = actions}
 			<div
 				role="menu"
 				aria-label={label}
@@ -76,7 +78,7 @@
 					role="menuitem"
 					onclick={() => choose(enlarge)}
 				>
-					<Maximize size={16} aria-hidden="true" />{t('frameEditor.unified.enlarge')}
+					<Maximize size={16} aria-hidden="true" />{t('imageEditor.unified.enlarge')}
 				</button>
 				<button
 					class="row bu-action"
@@ -84,7 +86,10 @@
 					role="menuitem"
 					onclick={() => choose(() => launchUnifiedEditor(intent, opener))}
 				>
-					<Pencil size={16} aria-hidden="true" />{t('frameEditor.unified.edit')}
+					{#if intent.standing}<PersonStanding size={16} aria-hidden="true" />{:else}<Brush
+							size={16}
+							aria-hidden="true"
+						/>{/if}{editActionLabel(intent, facing)}
 				</button>
 			</div>
 		{/if}

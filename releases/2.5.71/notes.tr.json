@@ -1,0 +1,33 @@
+{
+	"headline": "Her poza daha fazla kontrol",
+	"intro": "Bu sürüm, karakterleri daha rahat bir şekilde oluşturmanızı sağlıyor, böylece seçtiğiniz öğeler harekete geçirdiğinizde de doğru görünmeye devam ediyor.",
+	"highlights": [
+		{
+			"title": "Elde tutulan öğeleri arkaya kaldırın",
+			"text": "Elde tutulan bir öğeyi, ekipman yuvasını koruyarak ve her animasyon için oluşturulan kın görünümüyle arkaya kaldırın. Kınına koyma, görünümler ve yeniden yüklemeler arasında korunur, R ile açılıp kapanır ve saldırılar sırasında gizli kalır."
+		},
+		{
+			"title": "Saldırılar yürüyüşünüze uyum sağlıyor",
+			"text": "Yürüyüş karelerinden yapılan saldırılar artık Oynatın sırasında ve dışa aktarımlarda yürüyen bacakların üzerine biniyor, böylece karakteriniz doğal adımını koruyor."
+		},
+		{
+			"title": "Kıyafetleri canlı görünümlerde deneyin",
+			"text": "Üstten görünüm ve Yandan kaydırmalı artık karakteriniz yürürken, binerken ve saldırırken seçili Üzerinde dene kıyafetini giyiyor ve görünüm değiştirdiğinizde de bunu koruyor."
+		},
+		{
+			"title": "Görselleri menülerden açın",
+			"text": "Öğe, karakter, animasyon ve Durum menüleri artık görsel düzenleyicide Aç seçeneğini içeriyor; bu seçenek gördüğünüz kareyi ya da ilk düzenlenebilir kareyi açar ve açamadığında nedenini net şekilde belirtir."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Pantolonlar, cübbeler ve zırhlar artık vücut üzerine çizilen elde tutulan öğeleri kesmiyor."
+		},
+		{
+			"text": "Zıplama ve hareket tuşları artık yalnızca sahneye değil, çoğu kontrole tıklandıktan sonra da çalışıyor."
+		},
+		{
+			"text": "Üzerinde dene artık karakterinizi döndürmek yerine aynalanmış yönü koruyor."
+		}
+	]
+}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import SurfaceHeader from './SurfaceHeader.svelte';
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import { ExternalLink } from './icons.ts';
 	import { onMount, tick } from 'svelte';
 	import {
@@ -21,6 +21,7 @@
 	import { claimSheetExit } from './sheetExit.ts';
 	import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 	import { app } from '../lib/app.svelte.ts';
+	import { isHostedDesktop } from '../lib/renderer.ts';
 	import {
 		openStartupUpdateWindow,
 		claimStartupUpdate,
@@ -31,11 +32,13 @@
 
 	let dialog: HTMLDialogElement;
 	let mode = $state<'update' | 'install' | null>(null);
+	let reloadOnly = $state(false);
 	let busy = $state(false),
 		error = $state<Message | string>('');
 	let updateUrl = $state(''),
 		updateLink = $state<HTMLAnchorElement>();
 	let from: HTMLElement | null = null;
+	let prepareDesktopRecovery = prepareForUpdate;
 	const ios =
 		/iPad|iPhone|iPod/.test(navigator.userAgent) ||
 		(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -56,14 +59,16 @@
 		// Like every sheet, start on the title rather than the X.
 		dialog.querySelector<HTMLElement>('.sheet-title')?.focus({ preventScroll: true });
 		if (next === 'update') {
+			reloadOnly = $pwa.reloadOnly;
 			const allowAbout = () =>
 				source === 'about' && updateNotice.aboutOpen && !settingsNavigation.fromExport;
+			if (isHostedDesktop()) prepareDesktopRecovery = () => prepareForUpdate(allowAbout);
 			const reason = updateBlocked(allowAbout);
 			if (reason) {
 				error = reason;
 				return;
 			}
-			if (!$pwa.ready) {
+			if (!$pwa.ready && !reloadOnly) {
 				error = message('pwaRuntime.stillDownloading');
 				return;
 			}
@@ -80,6 +85,7 @@
 		if (busy) return;
 		dialog.close();
 		mode = null;
+		if (isHostedDesktop()) prepareDesktopRecovery = prepareForUpdate;
 		restoreTrigger(from);
 	}
 	$effect(() => (mode ? claimSheetExit({ alert: true, close }) : undefined));
@@ -88,6 +94,10 @@
 		busy = true;
 		error = '';
 		try {
+			if (isHostedDesktop()) {
+				await applyUpdate(prepareDesktopRecovery, undefined, 'fresh-navigation');
+				return;
+			}
 			const url = await prepareUpdateInNewTab();
 			// Some browsers expire the click permission while preparing the release. Offer a direct link in that case.
 			const tab = navigator.userActivation?.isActive === false ? null : window.open(url, '_blank');
@@ -191,7 +201,7 @@
 	{#if mode}
 		<SurfaceHeader
 			title={mode === 'install'
-				? t('pwaRuntime.installationHelp')
+				? t('pwaRuntime.webAppInstallHelp')
 				: busy
 					? t('pwaRuntime.updatingPixelDoll')
 					: updateUrl
@@ -210,7 +220,7 @@
 						class="bu-action"
 						data-variant="primary"
 						disabled={$pwa.installing}
-						onclick={install}>{t('pwaRuntime.installPixelDoll')}</button
+						onclick={install}>{t('pwaRuntime.installWebApp')}</button
 					>
 				{:else if !$pwa.installed}
 					<p>
@@ -229,9 +239,11 @@
 				<p role="status">
 					{$pwa.offlineReady
 						? t('pwaRuntime.appFilesAreReadyForOfflineLaunches')
-						: t('pwaRuntime.offlineFilesAreNotReadyYetKeep')}
+						: $pwa.reloadOnly
+							? t('pwaRuntime.offlineLaunchNeedsConnection')
+							: t('pwaRuntime.offlineFilesAreNotReadyYetKeep')}
 				</p>
-				{#if $pwa.error}<p role="status">{displayPwaError($pwa.error)}</p>{/if}
+				{#if $pwa.error && !$pwa.reloadOnly}<p role="status">{displayPwaError($pwa.error)}</p>{/if}
 			{:else if updateUrl}
 				<p role="status">{t('pwaRuntime.openTheUpdatedAppInANew')}</p>
 				<a
@@ -246,14 +258,18 @@
 				>
 			{:else if error}
 				<p role="alert">{displayNestedMessage(error)}</p>
-				<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
-				<button
-					type="button"
-					class="bu-action"
-					data-variant="primary"
-					disabled={!$pwa.ready}
-					onclick={updateInNewTab}>{t('pwaRuntime.updateNow')}</button
-				>
+				{#if !reloadOnly}
+					{#if !isHostedDesktop()}
+						<p>{t('pwaRuntime.updateNowOpensTheVerifiedVersionIn')}</p>
+					{/if}
+					<button
+						type="button"
+						class="bu-action"
+						data-variant="primary"
+						disabled={!$pwa.ready}
+						onclick={updateInNewTab}>{t('pwaRuntime.updateNow')}</button
+					>
+				{/if}
 			{:else}<p role="status">
 					{$pwa.reloading
 						? t('pwaNotice.readyToUpdateReloading')

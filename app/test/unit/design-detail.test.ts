@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
-import { detailMinPx, dirGate, slotOf, type CellOut } from '../../src/lib/items/items.ts';
+import { dirGate, slotOf, type CellOut } from '../../src/lib/items/items.ts';
+import { detailMinPx } from '../../src/lib/image/details.ts';
 import { plainReason, qaReasons } from '../../src/studio/model.ts';
 import type { ItemQa } from '../../src/lib/store/manifest.ts';
 

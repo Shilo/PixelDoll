@@ -1,3 +1,4 @@
+import { carryTryOnLooks } from '../../src/lib/items/look-version.ts';
 import { outfitOnlyItem, pruneOutfitItems } from '../../src/lib/equipment/outfit-items.ts';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -19,6 +20,8 @@ import {
 	restoreParts,
 	restoreShopEntry
 } from '../../src/lib/store/trash-recovery.ts';
+import { RecoveryOccupiedError } from '../../src/lib/sync/core/engine.ts';
+import { recoveryParts, restoreRecoveryPart } from '../../src/lib/sync/recovery.ts';
 import { restoreRemoved, type DressedRecord } from '../../src/lib/store/project.ts';
 import { retainMoveMetadata, retainMoves, restoreMove } from '../../src/lib/rig/moves.ts';
 import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
@@ -406,6 +409,118 @@ test('a deleted draft keeps the ledger ids its results resolve to', async () => 
 	expect(draftCallIds(entry).sort()).toEqual(['job-0', 'job-1']);
 });
 
+test('cloud recovery restores just the selected item and State and keeps newer outfits', async () => {
+	const { manifest } = await equipmentFixture();
+	manifest.rig.animations.push({ ...manifest.rig.animations[0], id: 'hurt', kind: 'state' });
+	for (const item of manifest.items)
+		item.layers[0].cells!.hurt = structuredClone(item.layers[0].cells!.rest);
+	const before = {
+		id: 'rig-hero',
+		origin: 'studio',
+		manifest,
+		savedAt: ''
+	} satisfies StoredProject;
+	const live = structuredClone(before);
+	live.manifest = await retainMoves(manifest, new Set(['rest']));
+	live.manifest.name = 'Newer name';
+	live.manifest.items = live.manifest.items.filter(({ id }) => id !== 'hat');
+	live.manifest.materials = live.manifest.materials.filter(({ owner }) => owner !== 'hat');
+	live.manifest.presets[0].items = { body: 'base' };
+	expect(recoveryParts(before, live).map(({ id }) => id)).toEqual(['hat', 'hurt']);
+
+	const state = { kind: 'state', id: 'hurt' } as const;
+	expect(await restoreRecoveryPart(structuredClone(live), before, state)).toBeUndefined();
+	const restored = await restoreRecoveryPart(live, before, { kind: 'item', id: 'hat' });
+	expect(restored?.manifest.items.find(({ id }) => id === 'hat')?.layers[0].cells?.rest).toEqual(
+		manifest.items[1].layers[0].cells?.rest
+	);
+	expect(restored?.manifest.presets[0].items).toEqual({ body: 'base' });
+	expect(restored?.manifest.items.map(({ id }) => id)).toEqual(['base', 'hat']);
+	expect(await restoreRecoveryPart(live, before, state)).toBe(live);
+	expect(live.manifest.name).toBe('Newer name');
+	expect(live.manifest.items.find(({ id }) => id === 'hat')?.layers[0].cells?.hurt).toEqual(
+		manifest.items[1].layers[0].cells?.hurt
+	);
+	expect(recoveryParts(before, live)).toEqual([]);
+});
+
+test('cloud history art for a redrawn body is available only as a separate character', async () => {
+	const { manifest } = await equipmentFixture();
+	const before = {
+		id: 'rig-hero',
+		origin: 'studio',
+		manifest,
+		savedAt: ''
+	} satisfies StoredProject;
+	const changed = structuredClone(before);
+	changed.manifest.items[0].layers[0].cells!.rest.south![0] =
+		manifest.items[1].layers[0].cells!.rest.south![0];
+	changed.manifest.items.pop();
+	const expected = structuredClone(changed);
+	expect(await restoreRecoveryPart(changed, before, { kind: 'item', id: 'hat' })).toBeUndefined();
+	expect(changed).toEqual(expected);
+});
+
+test('cloud State recovery refuses old metadata when an owning item or body pose changed', async () => {
+	const before = await stored();
+	const { manifest } = before;
+	manifest.rig.animations.push({ ...manifest.rig.animations[0], id: 'hurt', kind: 'state' });
+	manifest.items[0].layers[0].cells!.hurt = structuredClone(
+		manifest.items[0].layers[0].cells!.rest
+	);
+	const hat = manifest.items[1];
+	hat.baseCut = { hurt: { south: [[1]] } };
+	before.rigQa = { clips: {}, warnings: ['rest/south/0 old', 'hurt/south/0 saved'] };
+	before.skeletons = { 'rest/south/0': { points: [] } as never };
+	const part = { kind: 'state', id: 'hurt' } as const;
+	const live = {
+		...structuredClone(before),
+		manifest: await retainMoves(manifest, new Set(['rest']))
+	};
+
+	delete live.rigQa;
+	const differentHat = structuredClone(live);
+	differentHat.manifest.items[1].layers[0].cells!.rest.south![0] =
+		manifest.items[0].layers[0].cells!.rest.south![0];
+	expect(await restoreRecoveryPart(differentHat, before, part)).toBeUndefined();
+	const changedPose = { ...structuredClone(live), skeletons: {} };
+	expect(await restoreRecoveryPart(changedPose, before, part)).toBeUndefined();
+
+	expect(await restoreRecoveryPart(live, before, part)).toBe(live);
+	expect(live.manifest.items[1].baseCut?.hurt).toEqual({ south: [[1]] });
+	expect(live.rigQa).toMatchObject({ warnings: ['hurt/south/0 saved'] });
+});
+
+test('a recovered copy reserves its own export alias inside the library write', async () => {
+	const record = await stored();
+	record.manifest.name = 'Hero recovered';
+	record.manifest.exportId = 'hero_recovered';
+	saved.projects.set(record.id, record);
+	const copy = { ...structuredClone(record), id: 'rig-separate' };
+	delete copy.manifest.exportId;
+	expect(
+		await pixeldollLibrary.apply(copy.id, undefined, syncedBody(copy), new Map(), {
+			recovery: 'copy',
+			expectedDeletion: null
+		})
+	).toBe(true);
+	expect(saved.projects.get(copy.id)).toMatchObject({ manifest: { exportId: 'hero_recovered_2' } });
+	expect(saved.projects.get(record.id)).toEqual(record);
+});
+
+test('cloud recovery leaves an ID occupied by non-syncable local data intact', async () => {
+	const record = await stored();
+	const local = { id: record.id, retained: true };
+	saved.projects.set(record.id, local);
+	await expect(
+		pixeldollLibrary.apply(record.id, undefined, syncedBody(record), new Map(), {
+			recovery: 'restore',
+			expectedDeletion: null
+		})
+	).rejects.toBeInstanceOf(RecoveryOccupiedError);
+	expect(saved.projects.get(record.id)).toEqual(local);
+});
+
 test('a deleted move comes back with its clip, item frames and pose records', async () => {
 	const project = await equipmentFixture();
 	const source = project.manifest;
@@ -439,6 +554,32 @@ test('a deleted move comes back with its clip, item frames and pose records', as
 	expect(record.rigQa).toMatchObject({ warnings: ['walk/south/0 smudge'] });
 	// Restoring twice changes nothing.
 	expect(await restoreMove(record, before, 'walk')).toBe('exists');
+});
+
+test('a deleted move brings back the stowed look rows it trimmed, and only into the stowed look', async () => {
+	const project = await equipmentFixture();
+	const source = project.manifest;
+	source.rig.animations.push({ ...source.rig.animations[0], id: 'walk' });
+	const gear = source.items[1];
+	const stowRows = structuredClone(gear.layers[0].cells!.rest);
+	gear.stow = {
+		target: 'back',
+		layer: {
+			...structuredClone(gear.layers[0]),
+			id: 'stow',
+			role: 'stow_back',
+			cells: { walk: stowRows }
+		},
+		provenance: []
+	};
+	const before = { manifest: structuredClone(source) };
+	const removed = await retainMoves(source, new Set(['rest']));
+	expect(removed.items[1].stow?.layer.cells?.walk).toBeUndefined();
+	const record = { manifest: structuredClone(removed) };
+	expect(await restoreMove(record, before, 'walk')).toBe('restored');
+	expect(record.manifest.items[1].stow?.layer.cells?.walk).toEqual(stowRows);
+	// The hand layer shares the stow layer's id but had no walk row: it must not receive the stowed one.
+	expect(record.manifest.items[1].layers[0].cells?.walk).toBeUndefined();
 });
 
 test('a deleted move without poses leaves the redo list and comes back on it with its artwork', async () => {
@@ -531,7 +672,7 @@ async function withHistory() {
 	return { record, shown };
 }
 
-test('a synced revival keeps its local receipts and drafts while applying the pulled character edit', async () => {
+test('a synced revival keeps the different Trash snapshot as well as local receipts and drafts', async () => {
 	const record = await stored();
 	record.setupReceipt = 'local-receipt';
 	const draft = { draft: { rigId: record.id, spec: { id: 'hat' }, calls: [{ recId: 'paid' }] } };
@@ -567,6 +708,64 @@ test('a synced revival keeps its local receipts and drafts while applying the pu
 		gens: [unrelated, { draft: { ...draft.draft, spec: { id: 'hat_2_2' } } }]
 	});
 	expect(saved.projects.get('m3-drafts')).toEqual({ id: 'm3-drafts', drafts: [devDraft] });
+	expect(saved.projects.get(trash.id)).toMatchObject({ retainedAfterRevival: true });
+	expect(saved.projects.get(trash.id)).not.toHaveProperty('drafts');
+});
+
+test.each(['restore', 'delete', 'expire'])(
+	'a retained pre-revival snapshot cannot claim a newer Trash entry on %s',
+	async (operation) => {
+		const { record } = await withHistory();
+		const parent = deletedEntry({
+			kind: 'character',
+			record,
+			name: 'Original',
+			context: '',
+			scope: {}
+		});
+		saved.projects.set(parent.id, parent);
+		const pulled = { ...record, manifest: { ...record.manifest, name: 'Revived' } };
+		expect(await pixeldollLibrary.apply(record.id, undefined, pulled, new Map())).toBe(true);
+		const child = deletedEntry({
+			kind: 'items',
+			record: pulled,
+			name: 'Hat',
+			context: 'Revived',
+			scope: { itemIds: ['hat'] }
+		});
+		saved.projects.set(child.id, child);
+		if (operation === 'restore') {
+			const copy = await restoreCharacter(parent.id, { copyName: (name) => `${name} copy` });
+			expect(copy.id).not.toBe(record.id);
+		} else if (operation === 'delete') {
+			await deleteForever(parent.id);
+		} else {
+			const retained = saved.projects.get(parent.id) as typeof parent;
+			retained.deletedAt = new Date(Date.now() - KEEP_MS - 1000).toISOString();
+			const expired = pruneKeys([...saved.projects.values()]);
+			expect(expired).toContain(parent.id);
+			for (const id of expired) saved.projects.delete(id);
+		}
+		expect(saved.projects.get(child.id)).toEqual(child);
+	}
+);
+
+test('cloud revival consumes an identical Trash snapshot after restoring its local data', async () => {
+	const record = await stored();
+	const trash = deletedEntry({
+		kind: 'character',
+		record,
+		name: record.manifest.name,
+		context: '',
+		scope: {}
+	});
+	saved.projects.set(trash.id, trash);
+	expect(
+		await pixeldollLibrary.apply(record.id, undefined, syncedBody(record), new Map(), {
+			recovery: 'restore',
+			expectedDeletion: null
+		})
+	).toBe(true);
 	expect(saved.projects.has(trash.id)).toBe(false);
 });
 
@@ -607,6 +806,27 @@ test('a deleted item restores without Undo history whose artwork is gone', async
 	)!;
 	expect(hat.frameEdits?.map((edit) => edit.id)).toEqual(['kept']);
 	expect(hat.paletteRepairs).toEqual([]);
+});
+
+test('a deleted item stays in Trash if its character key now belongs to another lineage', async () => {
+	const { record } = await withHistory();
+	const entry = deletedEntry({
+		kind: 'items',
+		record,
+		name: 'hat',
+		context: 'Fixture',
+		scope: { itemIds: ['hat'] }
+	});
+	const other = withoutHat(structuredClone(record) as DressedRecord);
+	other.restoredFrom = { id: 'rig-other', fingerprint: '', at: '', build: '' };
+	saved.projects.set(other.id, other);
+	saved.projects.set(entry.id, entry);
+
+	await expect(restoreParts(entry.id)).rejects.toMatchObject({
+		translation: { key: 'detailsSheet.notSaved' }
+	});
+	expect(saved.projects.get(other.id)).toEqual(other);
+	expect(saved.projects.has(entry.id)).toBe(true);
 });
 
 test('a deleted character missing artwork it shows is still refused', async () => {
@@ -658,6 +878,29 @@ test('a deleted outfit keeps only its choices and comes back without items delet
 	});
 	expect(out.preset).toEqual(back.manifest.presets.find((preset) => preset.id === 'look'));
 	expect(saved.projects.has(entry.id)).toBe(false);
+});
+
+test('canceling an outfit restore inside the write keeps the record and Trash unchanged', async () => {
+	const record = await stored();
+	record.manifest.presets.push({ id: 'look', name: 'Look', items: {}, variants: {} });
+	const entry = deletedEntry({
+		kind: 'outfit',
+		record,
+		name: 'Look',
+		context: record.manifest.name,
+		scope: { presetId: 'look' }
+	});
+	record.manifest.presets.pop();
+	saved.projects.set(record.id, record);
+	saved.projects.set(entry.id, entry);
+
+	await expect(
+		restoreOutfitEntry(entry.id, () => {
+			throw new Error('Canceled in write');
+		})
+	).rejects.toThrow('Canceled in write');
+	expect(saved.projects.get(record.id)).toEqual(record);
+	expect(saved.projects.get(entry.id)).toEqual(entry);
 });
 
 test('outfit-only artwork follows its last saved look into and out of Trash', async () => {
@@ -941,23 +1184,19 @@ test.each([
 	const updated = saved.projects.get(record.id) as StoredProject;
 	const paid = updated.itemVariations![batchId];
 	const updatedFinish = Object.values(paid.finishes)[0].draft;
-	if (
+	// More than the setup changed: the looks stay usable on the body they were made on.
+	const leftBehind =
 		scenario === 'category edit' ||
 		scenario === 'plain link' ||
-		(newMove && !batch.directionSource)
-	) {
-		expect(paid.plan.version).toBe(batch.plan.version);
-		expect(updatedFinish.variation?.plan).toEqual(finish.variation?.plan);
-	} else {
-		const updatedSource = { ...updated, ...paid.directionSource };
-		await assertItemVariantPlan(updatedSource, paid.plan);
-		await assertItemVariantPlan(updatedSource, updatedFinish.variation!.plan);
-		expect(paid.plan.version).not.toBe(batch.plan.version);
-	}
+		(newMove && !batch.directionSource);
+	const updatedSource = { ...updated, ...paid.directionSource };
+	await assertItemVariantPlan(updatedSource, paid.plan);
+	await assertItemVariantPlan(updatedSource, updatedFinish.variation!.plan);
+	expect(paid.plan.version).not.toBe(batch.plan.version);
 	expect(paid.receiptId).toBe(batch.receiptId);
 	expect(paid.acceptedArt).toEqual(batch.acceptedArt);
 	expect(paid.plan.requestHash).toBe(batch.plan.requestHash);
-	if (scenario === 'setup and direction edit') {
+	if (scenario === 'setup and direction edit' || leftBehind) {
 		expect(paid.directionSource?.manifest.rig).toEqual(local.manifest.rig);
 		expect(paid.directionSource?.manifest.items).toEqual([base(local)]);
 		expect(paid.directionSource?.skeletons).toEqual(local.skeletons);
@@ -969,6 +1208,55 @@ test.each([
 	expect(updatedFinish.calls).toEqual(finish.calls);
 	expect(updated.setupReceipt).toBe(local.setupReceipt);
 });
+
+test.each(['a look', 'its folder'])(
+	'%s restores usable after a move was added',
+	async (restored) => {
+		const { record, a, folder } = await shopWithTrash();
+		await restoreShopEntry(folder.id);
+		const live = saved.projects.get(record.id) as StoredProject;
+		const batch = live.itemVariations![batchId];
+		const version = await sha256(itemVariantVersionInput(live, 'head'));
+		for (const { plan } of [
+			batch,
+			...[batch, a.before.itemVariations![batchId]].flatMap(({ finishes }) =>
+				Object.values(finishes).map(({ draft }) => draft.variation!)
+			),
+			a.before.itemVariations![batchId]
+		])
+			plan.version = version;
+		let entry = a;
+		const removed = structuredClone(live);
+		if (restored === 'its folder') {
+			entry = deletedEntry({
+				kind: 'shop-folder',
+				record: live,
+				name: 'Caps',
+				context: '',
+				scope: { shopBatchId: batchId }
+			});
+			saved.projects.set(entry.id, entry);
+			delete removed.itemVariations;
+			removed.shopTrashFolders = { [batchId]: entry.id };
+		}
+		removed.manifest.rig.animations.push({
+			...removed.manifest.rig.animations[0],
+			id: 'walk',
+			cells: 2
+		});
+		if (restored === 'a look') carryTryOnLooks(live, removed);
+		saved.projects.set(record.id, removed);
+
+		await restoreShopEntry(entry.id);
+		const after = saved.projects.get(record.id) as StoredProject;
+		const looks = after.itemVariations![batchId];
+		expect(looks).not.toHaveProperty('trashedBody');
+		expect(looks.directionSource).toBeUndefined();
+		await assertItemVariantPlan(after, looks.plan);
+		for (const { draft } of Object.values(looks.finishes))
+			await assertItemVariantPlan(after, draft.variation!.plan);
+	}
+);
 
 test('a cloud link change waits for local move reviews', async () => {
 	const record = await stored();

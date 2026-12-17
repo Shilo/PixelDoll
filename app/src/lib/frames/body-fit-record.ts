@@ -41,6 +41,8 @@ export interface BodyFitting {
 	guideDenials: BodyGuideDenial[];
 	/** In publication order, between raster revisions sharing the same history. */
 	appends?: readonly BodyFittingAppend[];
+	/** The body revision that began this evidence; earlier body history is the state it started from. Absent: all of it. */
+	start?: string;
 }
 
 type BodyFrame = BodyEditPlan['impact'][number];
@@ -382,7 +384,10 @@ export function carryBodyFitting(
 		body: bodyBinding(after),
 		carried: carries,
 		guideDenials: [...guideDenials.values()],
-		...(previous?.appends && { appends: previous.appends })
+		...(previous?.appends && { appends: previous.appends }),
+		...(previous
+			? previous.start !== undefined && { start: previous.start }
+			: { start: revisionId })
 	};
 }
 

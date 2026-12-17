@@ -91,14 +91,13 @@ function setup() {
 	};
 }
 
-test('REVIEW Studio leader submits a Motion Lab record it adopted from the shared ledger', async () => {
+test('only Motion Lab submits its own work when Studio connects first', async () => {
 	const f = setup();
 	f.studio.setKey('synthetic');
 	await f.studio.connect();
 	f.lab.setKey('synthetic');
 	await f.lab.connect();
-	console.log('roles', f.studio.role, f.lab.role, 'lock names', [...new Set(f.names)]);
-	const rec = await f.lab.enqueue(
+	await f.lab.enqueue(
 		{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 7 } },
 		{ tag: 'motion-lab-2026-10-28' }
 	);
@@ -107,21 +106,19 @@ test('REVIEW Studio leader submits a Motion Lab record it adopted from the share
 		await f.lab.tick();
 		await f.studio.tick();
 	}
-	console.log('posts', JSON.stringify(f.posts), 'state', f.store.get(rec.id)?.state);
 	f.studio.disconnect();
 	f.lab.disconnect();
 	expect(f.posts.lab).toBe(1);
 	expect(f.posts.studio).toBe(0); // expected: only the Motion Lab queue (its own surface) submits lab work
 });
 
-test('REVIEW a Motion Lab leader starves Studio work: Studio never leads while the lab tab is open', async () => {
+test('Studio submits its work when Motion Lab connects first', async () => {
 	const f = setup();
 	f.lab.setKey('synthetic');
 	await f.lab.connect();
 	f.studio.setKey('synthetic');
 	await f.studio.connect();
-	console.log('roles', f.studio.role, f.lab.role);
-	const rec = await f.studio.enqueue(
+	await f.studio.enqueue(
 		{ method: 'POST', path: '/create-character-v3', body: { seed: 9 } },
 		{ tag: 'studio-rig' }
 	);
@@ -132,18 +129,11 @@ test('REVIEW a Motion Lab leader starves Studio work: Studio never leads while t
 		await f.lab.tick();
 		await f.studio.tick();
 	}
-	console.log(
-		'posts',
-		JSON.stringify(f.posts),
-		'studio role',
-		f.studio.role,
-		'state',
-		f.store.get(rec.id)?.state
-	);
 	f.studio.requestHandoff(false);
 	f.studio.disconnect();
 	f.lab.disconnect();
-	expect(f.posts.studio + f.posts.lab).toBe(1);
+	expect(f.posts.studio).toBe(1);
+	expect(f.posts.lab).toBe(0);
 });
 
 test('Studio, Motion Lab and Item Trials load only the records owned by their surface', async () => {

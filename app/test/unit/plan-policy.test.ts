@@ -1,7 +1,10 @@
 import { expect, test, vi } from 'vitest';
 import {
 	accountTier,
-	PLAN_JOB_LIMITS,
+	approxUsd,
+	CREDIT_USD_PER_CHECK,
+	CREDIT_USD_PER_GENERATION,
+	EST,
 	localizedPlanRestriction,
 	planMayExplain,
 	planRestriction,
@@ -9,6 +12,7 @@ import {
 	tierDecision,
 	workflowTier
 } from '../../src/lib/pixellab/plans.ts';
+import { editGens } from '../../src/lib/items/items.ts';
 import { planCapacity } from '../../src/lib/pixellab/capacity.ts';
 import { Queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Balance } from '../../src/lib/pixellab/routes.ts';
@@ -56,9 +60,6 @@ test.each([
 ] as const)('plan %s / %s maps to tier %s and %s jobs', (plan, status, tier, jobs) => {
 	expect(accountTier(balance(plan, status))).toBe(tier);
 	expect(planCapacity(balance(plan, status)).limit).toBe(jobs);
-});
-test('all maintained concurrency values are declared in the named policy table', () => {
-	expect(PLAN_JOB_LIMITS).toEqual({ freeTrial: 1, tier1: 8, tier2: 10, tier3Plus: 20, unknown: 3 });
 });
 test('paid feature checks do not reject allowed tools, reads, unknown plans, or credit-funded trial identity', () => {
 	const free = balance('Free trial', 'trial');
@@ -423,4 +424,43 @@ test('a failed request gets the plan hint only when the account may be below the
 	expect(
 		planMayExplain(balance('Free'), { ...grouped, endpoint: '/animate-with-skeleton-v3' })
 	).toBe(false);
+});
+
+test('approximate USD follows the charge basis and never guesses an unknown plan', () => {
+	// A 92 px item's dress call is one Edit animation (canvas through 128 px), billed $0.08 in USD credits.
+	const dress = editGens({ w: 92, h: 92 });
+	const credits: Balance = {
+		credits: { type: 'usd', usd: 5 },
+		subscription: { type: 'generations', status: 'none', plan: null, generations: 0, total: 0 }
+	};
+	const creditQuote = approxUsd(dress, credits);
+	expect(creditQuote?.basis).toBe('credits');
+	expect(creditQuote!.usd).toBeGreaterThanOrEqual(0.08);
+	// A subscription keeps its plan value: Tier 3 is $50 for 10,000 generations.
+	expect(approxUsd(dress, balance('Tier 3'))).toEqual({ usd: 0.05, basis: 'plan' });
+	expect(approxUsd(dress, balance('Enterprise', 'enterprise'))).toBeNull();
+	expect(approxUsd(dress, null)).toBeNull();
+});
+
+test('USD credits price joint checks at their own ceiling; a plan keeps 0.1 generation each', () => {
+	const credits: Balance = {
+		credits: { type: 'usd', usd: 5 },
+		subscription: { type: 'generations', status: 'none', plan: null, generations: 0, total: 0 }
+	};
+	// The highest of 146 live check receipts on a credit-paid account.
+	expect(CREDIT_USD_PER_CHECK).toBeGreaterThanOrEqual(0.005443);
+	const checkOnly = approxUsd(12 * EST, credits, 12);
+	expect(checkOnly?.basis).toBe('credits');
+	expect(checkOnly!.usd).toBeCloseTo(12 * CREDIT_USD_PER_CHECK, 10);
+	expect(checkOnly!.usd).toBeGreaterThan(12 * 0.005443);
+	// A move: 4 generations of renders and motion plus 20 checks.
+	expect(approxUsd(4 + 20 * EST, credits, 20)!.usd).toBeCloseTo(
+		4 * CREDIT_USD_PER_GENERATION + 20 * CREDIT_USD_PER_CHECK,
+		10
+	);
+	// Generation plans are unchanged: Tier 3 is $50 for 10,000 generations, checks included.
+	expect(approxUsd(4 + 20 * EST, balance('Tier 3'), 20)).toEqual(
+		approxUsd(4 + 20 * EST, balance('Tier 3'))
+	);
+	expect(approxUsd(4 + 20 * EST, balance('Tier 3'), 20)!.usd).toBeCloseTo(0.03, 10);
 });

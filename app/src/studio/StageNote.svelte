@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import Stage from './Stage.svelte';
 	import Sheet from './Sheet.svelte';
-	import { formatNumber, getLocale, t } from 'svelte-whisper';
+	import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
+	import { intl } from 'whisper-i18n';
 	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
 	import { sameMessage } from '../lib/message.ts';
 	import type { Item } from '../lib/store/manifest.ts';
@@ -50,7 +52,7 @@
 	});
 	const move = $derived(anim ? displayMove(anim.id, moveRefs) : '');
 	const names = $derived(
-		new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(
+		intl('ListFormat', { type: 'conjunction' }, getLocale()).format(
 			missing.map((item) => item.name)
 		)
 	);
@@ -197,10 +199,7 @@
 					<button
 						class="bu-action btn sm"
 						data-variant="outline"
-						onclick={() => (ui.sheet = 'move')}
-						><span class="bu-ring ring spin" aria-hidden="true"></span>{t(
-							'stageNote.making'
-						)}</button
+						onclick={() => (ui.sheet = 'move')}><Ring size={18} />{t('stageNote.making')}</button
 					>
 				{:else if isDemo()}
 					<button

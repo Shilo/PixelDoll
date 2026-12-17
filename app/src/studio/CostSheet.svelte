@@ -3,7 +3,7 @@
 	// a plan's published price. Every input starts from the saved character and can be changed to plan another; nothing is
 	// saved or sent. Prices come from costEstimate.ts, which uses the Studio's own quotes.
 	import { tick } from 'svelte';
-	import { formatNumber, t } from 'svelte-whisper';
+	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import Sheet from './Sheet.svelte';
 	import NumberStepper from './NumberStepper.svelte';
@@ -28,9 +28,9 @@
 	} from '../lib/markdown/discord.ts';
 	import ModelPicker from './ModelPicker.svelte';
 	import { characterPrices, choiceLabel, modelName, pickerOption } from './modelPickers.ts';
-	import { currentCreationSettings, currentItemDrawing } from './settingsDefaults.svelte.ts';
+	import { costDefaults, currentCreationSettings } from './settingsDefaults.svelte.ts';
 	import { closeSettingsCost, settingsNavigation } from './settingsNavigation.svelte.ts';
-	import { characterDraftWithDefaults, openingCreationSettings } from './creationSettings.ts';
+	import { characterDraftWithDefaults } from './creationSettings.ts';
 	import {
 		autoFrame,
 		BODY_STEP,
@@ -44,6 +44,7 @@
 	} from './characterConfig.ts';
 	import {
 		DEFAULT_RETRIES,
+		billingCyclesNeeded,
 		characterCost,
 		characterOf,
 		covers,
@@ -58,7 +59,7 @@
 		type Tip
 	} from './costEstimate.ts';
 	import type { DirectionName, Manifest } from '../lib/store/manifest.ts';
-	import type { WhisperKey } from 'svelte-whisper';
+	import type { WhisperKey } from 'whisper-i18n/svelte';
 
 	const PAGE = 16;
 	/** A practical ceiling for typed counts, so the steppers always step; far above any real project. */
@@ -66,12 +67,6 @@
 	const WEST: DirectionName[] = ['north-west', 'west', 'south-west'];
 	const nameOf = (projectId: string) =>
 		store.projects.find((p) => p.id === projectId)?.name ?? t('common.character');
-	const defaults = () => ({
-		moveModel: currentCreationSettings('moves').values.model,
-		itemDrawing: currentItemDrawing(),
-		itemModel: openingCreationSettings('items').model,
-		stateModel: currentCreationSettings('states').values.model
-	});
 
 	// ---------- characters ----------
 	// Opened from a character menu, or from Settings for the open character.
@@ -92,12 +87,13 @@
 				characterOf(
 					rec.id,
 					rec.id === doc.id && store.project ? store.project.manifest : rec.manifest,
-					defaults(),
+					costDefaults(),
 					!!rec.character?.id
 				)
 			);
 			rosterLoaded = true;
-			opened = roster.find((c) => c.id === id) ?? characterOf(id, await manifestOf(id), defaults());
+			opened =
+				roster.find((c) => c.id === id) ?? characterOf(id, await manifestOf(id), costDefaults());
 		} catch (e) {
 			error = e;
 		}
@@ -129,7 +125,7 @@
 				model: plan.model,
 				directions: facingOf(creation)
 			},
-			defaults()
+			costDefaults()
 		)
 	);
 	let scope = $state<'character' | 'all' | 'new'>('character');
@@ -218,6 +214,21 @@
 	const gens = (value: number) =>
 		t('generationDetails.gens', { value: formatNumber(value, { maximumFractionDigits: 2 }) });
 	const listUsd = (value: number) => usd(usdOf(value, rate));
+	const allowance = $derived(
+		t('costSheet.allowance', { count: rate.generations, n: formatNumber(rate.generations) })
+	);
+	const billingMonths = $derived(billingCyclesNeeded(toGo, rate));
+	const quota = $derived.by(() => {
+		const count = billingMonths;
+		if (count === 0) return t('costSheet.billingCycles.noWork');
+		if (tier === 0) return t('costSheet.billingCycles.paidOnly');
+		return t('costSheet.billingCycles.count', { count, n: formatNumber(count) });
+	});
+	const quotaNote = $derived(
+		tier > 0 && toGo > 0
+			? t('costSheet.billingCycles.basis', { remaining: gens(toGo), allowance })
+			: ''
+	);
 	// The headline is the end cost: money really spent plus the estimated work still to go.
 	const paid = $derived(spent ?? recordedCost([]));
 	const projected = $derived(projectedUsd(paid, toGo, rate));
@@ -247,6 +258,31 @@
 	});
 	/** Short facts shown together under a row name. */
 	const notes = (...parts: (string | false)[]) => parts.filter(Boolean).join(' · ');
+	const headlineEstimate = $derived(
+		notes(
+			range,
+			tier > 0 &&
+				billingMonths > 0 &&
+				t('costSheet.billingCycles.shortCount', {
+					count: billingMonths,
+					n: formatNumber(billingMonths)
+				})
+		)
+	);
+	const stateDetail = $derived(
+		inputs && result && inputs.states > 0
+			? notes(
+					t('costSheet.stateSetting', {
+						n: formatNumber(inputs.states),
+						route: choiceLabel(
+							'state',
+							result.states.route === 'managed' ? 'pro' : result.states.route
+						)
+					}),
+					result.states.assumed && t('costSheet.stateAssumed')
+				)
+			: formatNumber(0)
+	);
 	const moveName = (index: number) => {
 		const id = result!.move(index).id;
 		return id.startsWith('cost-move')
@@ -468,16 +504,7 @@
 							: [])
 					]
 				},
-				parts(
-					t('costSheet.states'),
-					t('costSheet.stateSetting', {
-						count: input.states,
-						n: formatNumber(input.states),
-						route: choiceLabel('state', r.states.route === 'managed' ? 'pro' : r.states.route)
-					}),
-					r.states.assumed && t('costSheet.stateAssumed'),
-					priceOf(r.states.gens)
-				),
+				parts(t('costSheet.states'), stateDetail, priceOf(r.states.gens)),
 				...(scope === 'new' ? [] : recordedLine())
 			],
 			notes: [
@@ -488,18 +515,21 @@
 	}
 	function settingLines(): ListItem[] {
 		const lines: ListItem[] = [
-			parts(
-				t('costSheet.tier'),
-				tierName(tier),
-				t('costSheet.allowance', { count: rate.generations, n: formatNumber(rate.generations) })
-			),
+			parts(t('costSheet.tier'), tierName(tier), tier > 0 && allowance),
 			parts(
 				t('costSheet.retries'),
 				formatNumber(scope === 'all' ? allRetries : (inputs?.retries ?? DEFAULT_RETRIES))
 			)
 		];
 		if (scope === 'all' || !inputs || !result) return lines;
-		for (const { key, label } of counts) lines.push(parts(t(label), formatNumber(inputs[key])));
+		for (const { key, label } of counts)
+			lines.push(
+				parts(
+					t(label),
+					formatNumber(inputs[key]),
+					key === 'states' && t('costSheet.standingIncluded')
+				)
+			);
 		if (scope === 'new')
 			lines.push(
 				parts(
@@ -542,7 +572,7 @@
 		const blocks: Block[] = [
 			{ heading: parts(t('costSheet.title'), scopeName) },
 			{ paragraph: { bold: usd(projected) } },
-			{ paragraph: range },
+			{ paragraph: headlineEstimate },
 			{ subtext: basis },
 			...(scope === 'new'
 				? []
@@ -581,6 +611,7 @@
 					]
 				: []),
 			{ heading: t('costSheet.details'), level: 3 },
+			{ list: [parts(quota, quotaNote)] },
 			...details.notes.map((note) => ({ subtext: note })),
 			{ list: details.lines }
 		];
@@ -657,7 +688,7 @@
 					</p>
 				{:else}<p class="readout" role="status" aria-atomic="true">
 						<strong class="amount num">{usd(projected)}</strong>
-						<span class="faint small num">{range}</span>
+						<span class="faint small num">{headlineEstimate}</span>
 						<span class="faint small">{basis}</span>
 						{#if scope !== 'new'}<span class="spent small num"
 								>{t('costSheet.spentToGo', {
@@ -708,14 +739,10 @@
 
 			<div class="controls">
 				<label class="control">
-					<span
-						>{t('costSheet.tier')}<span class="faint small hint"
-							>{t('costSheet.allowance', {
-								count: rate.generations,
-								n: formatNumber(rate.generations)
-							})}</span
-						></span
-					>
+					<span>
+						{t('costSheet.tier')}
+						{#if tier > 0}<span class="faint small hint">{allowance}</span>{/if}
+					</span>
 					<select
 						class="bu-input tier"
 						value={tier}
@@ -746,7 +773,12 @@
 				{#if scope !== 'all' && inputs && result}
 					{#each counts as { key, label, min } (key)}
 						<div class="control">
-							<span id="cost-{key}">{t(label)}</span>
+							<span>
+								<span id="cost-{key}">{t(label)}</span>
+								{#if key === 'states'}<span class="faint small hint"
+										>{t('costSheet.standingIncluded')}</span
+									>{/if}
+							</span>
 							<div class="count">
 								<NumberStepper
 									value={inputs[key]}
@@ -830,6 +862,14 @@
 			<details class="disclosure details">
 				<summary><ChevronRight size={14} />{t('costSheet.details')}</summary>
 				<div class="receipt">
+					{#if !priced.failure && (scope === 'all' || result)}
+						<div class="line">
+							<div class="label">
+								<strong class="num">{quota}</strong>
+								{#if quotaNote}<span class="faint small">{quotaNote}</span>{/if}
+							</div>
+						</div>
+					{/if}
 					{#if scope === 'all'}
 						{#each allResults as { c, r } (c.id)}
 							<button
@@ -1019,19 +1059,7 @@
 						</details>
 						<div class="line">
 							<span class="label"
-								>{t('costSheet.states')}<span class="faint small"
-									>{notes(
-										t('costSheet.stateSetting', {
-											count: inputs.states,
-											n: formatNumber(inputs.states),
-											route: choiceLabel(
-												'state',
-												result.states.route === 'managed' ? 'pro' : result.states.route
-											)
-										}),
-										result.states.assumed && t('costSheet.stateAssumed')
-									)}</span
-								></span
+								>{t('costSheet.states')}<span class="faint small">{stateDetail}</span></span
 							>{@render cost(result.states.gens)}
 						</div>
 						{#if scope !== 'new'}{@render recorded()}{/if}

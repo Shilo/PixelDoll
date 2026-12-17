@@ -7,6 +7,7 @@ import {
 	deleteSuggestion,
 	editSuggestion,
 	effectiveSuggestions,
+	moveSuggestion,
 	parseSuggestionStorage,
 	saveSuggestionList,
 	type PromptSuggestion
@@ -107,4 +108,13 @@ test('blank stored fields still show the defaults', () => {
 		JSON.stringify({ move: { edits: { alpha: { title: '', prompt: '  ' } } } })
 	)!.move;
 	expect(effectiveSuggestions(defaults, list)[0]).toEqual(defaults[0]);
+});
+
+test('moving a suggestion places it at the shown position and ignores positions out of range', () => {
+	const ids = (list: object) => effectiveSuggestions(defaults, list).map(({ id }) => id);
+	const moved = moveSuggestion({}, defaults, 'gamma', 0);
+	expect(ids(moved)).toEqual(['gamma', 'alpha', 'beta']);
+	expect(ids(moveSuggestion(moved, defaults, 'gamma', 1))).toEqual(['alpha', 'gamma', 'beta']);
+	expect(moveSuggestion(moved, defaults, 'gamma', 3)).toBe(moved);
+	expect(moveSuggestion(moved, defaults, 'missing', 0)).toBe(moved);
 });

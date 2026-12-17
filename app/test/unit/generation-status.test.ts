@@ -3,12 +3,20 @@ import {
 	generationLogMessage,
 	generationProblemKind,
 	generationStatus,
+	isGenerationCancellation,
 	rerollLeads
 } from '../../src/studio/generationStatus.ts';
-import { paidRetryLeads } from '../../src/studio/problemSummary.ts';
+import { notSentByChoice, paidRetryLeads } from '../../src/studio/problemSummary.ts';
 import type { Gen } from '../../src/studio/state.svelte.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
-import { loggedMessage, message, type LoggedMessage, type Message } from '../../src/lib/message.ts';
+import {
+	errorMessage,
+	LocalizedError,
+	loggedMessage,
+	message,
+	type LoggedMessage,
+	type Message
+} from '../../src/lib/message.ts';
 import { automaticRepairError } from '../../src/lib/items/items.ts';
 
 type Vars = Parameters<typeof message>[1];
@@ -149,28 +157,44 @@ test('a stopped item call is summarized by its request record, so a credit refus
 });
 
 test('a paid try again leads only where it can help', () => {
-	for (const kind of ['stopped', 'busy', 'empty', 'offline'] as const)
+	// Flipped on purpose (issue 25): in a live test a refused item passed unchanged on its next seed.
+	for (const kind of ['stopped', 'busy', 'empty', 'offline', 'declined'] as const)
 		expect(paidRetryLeads(kind)).toBe(true);
 	// Flipped on purpose (round 3): a credit or token refusal is fixed on the account first, so the paid retry follows it.
 	// Flipped on purpose (soft gates): missing joints may have a free Keep, and a joint check answers the same frames alike.
-	for (const kind of [
-		'unexpected',
-		'method',
-		'declined',
-		'uncertain',
-		'credits',
-		'key',
-		'joints'
-	] as const)
+	for (const kind of ['unexpected', 'method', 'uncertain', 'credits', 'key', 'joints'] as const)
 		expect(paidRetryLeads(kind)).toBe(false);
 });
 
-test('re-rolling stopped calls never leads when one may have charged, was declined or was refused', () => {
+test('re-rolling stopped calls never leads when one may have charged or was refused for the account', () => {
 	const two = ['0', '1'];
 	expect(rerollLeads(two, [0, 1], [record('failed'), record('failed', { id: '1' })])).toBe(true);
 	expect(rerollLeads(two, [0, 1], [record('failed'), record('lost', { id: '1' })])).toBe(false);
 	expect(
 		rerollLeads(two, [0], [record('failed', { jobs: [{ policy: true }] as JobRec['jobs'] })])
-	).toBe(false);
+	).toBe(true);
 	expect(rerollLeads(two, [0], [record('canceled', { errorKind: 'credits' })])).toBe(false);
+});
+
+test('a Cancel at the storage warning is a cancellation, thrown or stored', () => {
+	const refused = new LocalizedError(
+		'Not sent. Set up Cloud Sync or back up your library first.',
+		'storageRisk.canceled'
+	);
+	expect(isGenerationCancellation(refused)).toBe(true);
+	expect(isGenerationCancellation(errorMessage(refused))).toBe(true);
+	expect(notSentByChoice(errorMessage(refused))).toBe(true);
+	expect(isGenerationCancellation(new LocalizedError('Other', 'setup.errors.bodyChanged'))).toBe(
+		false
+	);
+	expect(notSentByChoice(new Error('Not sent'))).toBe(false);
+	// A request canceled for the user (automatically or from another tab) stays a cancellation for the audio cue, but its
+	// failure toast still shows: only the storage-warning Cancel was the user's own choice here.
+	const stopped = new LocalizedError(
+		'Review the character before continuing. No request was sent.',
+		'create.errors.requestStoppedResume',
+		{ state: message('activity.state.canceled'), error: '' }
+	);
+	expect(isGenerationCancellation(stopped)).toBe(true);
+	expect(notSentByChoice(stopped)).toBe(false);
 });

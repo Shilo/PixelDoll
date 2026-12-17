@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	// Settings > Export's "Project folder" section for the open character: where it publishes, its state, and actions.
 	// Nothing where the browser cannot write folders; in Brave with the API switched off, a short hint on turning it on.
-	import { t } from 'svelte-whisper';
+	import { t } from 'whisper-i18n/svelte';
 	import type { Engine } from '../lib/store/manifest.ts';
 	import type { PlanAction } from '../lib/project-folder/plan.ts';
 	import { BRAVE_FLAG } from '../lib/project-folder/support.ts';
@@ -397,11 +398,10 @@
 						data-variant="outline"
 						disabled={disabled || working}
 						onclick={update}
-						><RefreshCw
-							size={16}
-							aria-hidden="true"
-							class={updating ? 'spinning' : undefined}
-						/>{updating
+						>{#if updating}<Ring size={16} />{:else}<RefreshCw
+								size={16}
+								aria-hidden="true"
+							/>{/if}{updating
 							? t('projectFolder.status.publishing')
 							: t('projectFolder.publishNow')}</button
 					>
@@ -478,14 +478,6 @@
 	}
 	.summary.quiet {
 		visibility: hidden;
-	}
-	.primary-action :global(.spinning) {
-		animation: spin 1s linear infinite;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.primary-action :global(.spinning) {
-			animation: none;
-		}
 	}
 	.problem {
 		display: grid;

@@ -36,6 +36,8 @@ test('native project registers all frames, source palettes, native origins and e
 		expect(GDEVELOP_RUNTIME).toContain(source.replace(/^export /gm, ''));
 	expect(() => gdevelopFiles(m, new Map())).toThrow('missing source sheet');
 	expect(gdObjectName('a_b', 'c')).not.toBe(gdObjectName('a', 'b_c'));
+	// Stowed variant ids contain "@"; Sprite and image names stay plain identifiers.
+	expect(gdObjectName('sword@stowed', 'main', gdCharacterKey(m))).toMatch(/^PD_[0-9a-f_]+$/);
 	const readme = (manifest: Manifest) =>
 		gdevelopFiles(manifest, gdSheets()).find((f) => f.name === 'gdevelop/README.txt')!
 			.data as string;
@@ -476,7 +478,7 @@ test('GDevelop applies owner-local linked palettes, preserves alpha and sources,
 	const changed = new Function(recolored + '\nreturn createPixelDoll;')()(scene, m, names);
 	expect(pixels(changed, 'base/main')).toEqual([1, 2, 3, 128]);
 	expect(pixels(changed, 'hair~hat/main')).toEqual([1, 2, 3, 128]);
-	const decision = 'function drawList(m, items, anim, dir, cell) {';
+	const decision = 'function drawList(m, items, anim, dir, cell, stowed = false) {';
 	const mutated = GDEVELOP_RUNTIME.replace(decision, decision + '\nreturn [];');
 	expect(mutated).not.toBe(GDEVELOP_RUNTIME);
 	scene.createObject.mockClear();

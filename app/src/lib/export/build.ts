@@ -7,7 +7,7 @@ import { exportZip, type ExportOptions, type ExportResult, type NoteTerm } from 
 import { errorTranslation, message, type Message } from '../message.ts';
 import { moveDirs, storeVariants, variantOf } from '../dress/dress.ts';
 import { pruneOutfitItems } from '../equipment/outfit-items.ts';
-import { itemHashes } from '../equipment/copy.ts';
+import { itemArtHashes } from '../store/artwork.ts';
 import { standingMove } from '../equipment/refit.ts';
 import { artworkRefs } from '../store/workspace.ts';
 import { SLOTS } from '../items/slots.ts';
@@ -203,7 +203,8 @@ async function requestedExport(
 		return blocked('The body has no visible frames.', message('export.problem.noVisibleFrames'));
 	const images: Project['images'] = new Map();
 	const missing = new Set<string>();
-	async function include(hash: string) {
+	/** Whether `hash` names an intact saved image; `add` includes it in the export. */
+	async function include(hash: string, add = true) {
 		if (images.has(hash)) return true;
 		if (missing.has(hash)) return false;
 		const image = p.images.get(hash);
@@ -216,7 +217,7 @@ async function requestedExport(
 			missing.add(hash);
 			return false;
 		}
-		images.set(hash, image);
+		if (add) images.set(hash, image);
 		return true;
 	}
 	for (const view of Object.keys(manifest.rig.rest ?? {}) as (keyof NonNullable<
@@ -263,7 +264,22 @@ async function requestedExport(
 					);
 			}
 		}
-		for (const hash of itemHashes(item))
+		// A stowed look is optional art: a damaged one is left out (the item hides while stowed), never blocking the export.
+		if (item.stow) {
+			const look = Object.values(item.stow.layer.cells ?? {}).flatMap((dirs) =>
+				Object.values(dirs ?? {}).flatMap((row) => (row ?? []).filter((h) => !!h))
+			);
+			let intact = true;
+			for (const hash of look) if (!(await include(hash, false))) intact = false;
+			if (!intact) {
+				delete item.stow;
+				note(
+					`${item.name}: A damaged stowed look was left out.`,
+					message('export.warnings.stowDropped', { item: item.name })
+				);
+			}
+		}
+		for (const hash of itemArtHashes(item))
 			if (!(await include(hash)))
 				return blocked('Some saved images are damaged.', message('export.problem.damagedImages'));
 	}
@@ -514,7 +530,7 @@ function lookProject(
 		}
 		if (chosen !== undefined && !mat.linkTo) variants[mat.id] = chosen;
 	}
-	const hashes = new Set<string>(items.flatMap(itemHashes));
+	const hashes = new Set<string>(items.flatMap(itemArtHashes));
 	for (const view of Object.values(m.rig.rest ?? {})) if (view?.image) hashes.add(view.image);
 	for (const hash of pinnedArtwork(m.rig)) hashes.add(hash);
 	return {

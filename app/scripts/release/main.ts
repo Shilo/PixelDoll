@@ -14,7 +14,7 @@ import {
 	readBanner
 } from './banner.ts';
 import { buildChanges, collectCommits } from './changes.ts';
-import { claudeClient, model, translations, writeNotes } from './claude.ts';
+import { deepseekClient, model, translations, writeNotes } from './deepseek.ts';
 import { compareVersions } from '../../src/lib/releases.ts';
 import {
 	readJson,
@@ -31,7 +31,7 @@ import { planHistoryRepair, reachable, writeHistoryRepair } from './history.ts';
 import { GitHub } from './github.ts';
 import { commitReleaseFiles, fetchMain, git } from './git.ts';
 import { checkReleaseTarget, publishRelease } from './publish.ts';
-import { updateRelease } from './update.ts';
+import { editedVersions, updateRelease } from './update.ts';
 import { bannerProblem, emptyNotes, publicNotes } from './notes.ts';
 import { cutoffs, manualCutoffs, requireManualRelease } from './schedule.ts';
 
@@ -44,7 +44,7 @@ const schedulePath = join(folder, 'schedule.json');
  * Versions whose notes or banner changed in the pushed commits since `before` (a push of edited release files). A new
  * default banner changes every release that shows it.
  */
-function editedVersions(before: string | undefined) {
+function pushedEdits(before: string | undefined) {
 	if (!before || /^0+$/.test(before)) return [];
 	// Without rename detection a moved banner lists both folders, so the one that lost it switches to the default.
 	const files = git(
@@ -58,15 +58,7 @@ function editedVersions(before: string | undefined) {
 		'releases'
 	).split('\n');
 	// Only listed releases can be updated: a deleted or still staged release folder is not an edit.
-	const listed = new Set(readJson<Index>(indexPath).releases.map((entry) => entry.version));
-	const versions = files.flatMap(
-		(file) =>
-			/^releases\/(\d+\.\d+\.\d+)\/(?:notes\.[\w-]+\.json|banner\.png)$/.exec(file)?.[1] ?? []
-	);
-	if (files.includes('releases/banner.png'))
-		for (const version of listed)
-			if (!existsSync(join(folder, version, 'banner.png'))) versions.push(version);
-	return [...new Set(versions)].filter((version) => listed.has(version));
+	return editedVersions(folder, files);
 }
 
 /** A problem that did not stop the run, shown in the log and on the run page. */
@@ -136,11 +128,11 @@ async function options() {
 	}
 	values.max ??= process.env.RELEASE_MAX || undefined;
 	values.update ??= process.env.RELEASE_UPDATE?.split(/\s+/).filter(Boolean);
-	const key = process.env.ANTHROPIC_API_KEY;
+	const key = process.env.DEEPSEEK_API_KEY;
 	const dryRun = !!values['dry-run'] || process.env.RELEASES_ENABLED !== 'true';
-	if (!dryRun && !key) throw new Error('Releases are enabled but ANTHROPIC_API_KEY is missing');
+	if (!dryRun && !key) throw new Error('Releases are enabled but DEEPSEEK_API_KEY is missing');
 	if (values.notes && (!dryRun || !key))
-		throw new Error('--notes requires dry-run mode and ANTHROPIC_API_KEY');
+		throw new Error('--notes requires dry-run mode and DEEPSEEK_API_KEY');
 	const until = values.until === undefined ? new Date() : new Date(values.until);
 	if (
 		values.until !== undefined &&
@@ -227,8 +219,8 @@ async function main() {
 	}
 	console.log(dryRun ? 'Release dry run.' : 'Release publishing enabled.');
 	const translator = () => {
-		if (!key) throw new Error('Re-translating edited notes requires ANTHROPIC_API_KEY');
-		return claudeClient(key);
+		if (!key) throw new Error('Re-translating edited notes requires DEEPSEEK_API_KEY');
+		return deepseekClient(key);
 	};
 	// A rewritten git history leaves the stored commit IDs behind; repair them before anything reads a release range.
 	const repairs = planHistoryRepair(cwd, folder, readJson<Index>(indexPath), 'HEAD');
@@ -252,7 +244,7 @@ async function main() {
 	if (update.length || editsSince) {
 		if (dryRun) throw new Error('--update needs publishing enabled');
 		// Read after syncing to main, so a release listed by a run that finished meanwhile is included.
-		const targets = [...new Set([...update, ...editedVersions(editsSince)])];
+		const targets = [...new Set([...update, ...pushedEdits(editsSince)])];
 		if (!targets.length) console.log('No listed release uses the edited files.');
 		const done: string[] = [];
 		let failed = false;
@@ -282,7 +274,7 @@ async function main() {
 	const index = readJson<Index>(indexPath);
 	// The default banner must be usable before anything is paid for.
 	await checkBanner(readBanner(join(folder, 'banner.png')), 'releases/banner.png');
-	// Recent scenes, so Claude picks a different character and setting each release.
+	// Recent scenes, so DeepSeek picks a different character and setting each release.
 	const recentBanners = () =>
 		index.releases.slice(0, 6).flatMap((entry) => sourceOf(entry.version).notes.banner ?? []);
 	const previous = index.releases[0] && sourceOf(index.releases[0].version);
@@ -408,13 +400,13 @@ async function main() {
 				if (showNotes && key) {
 					const written =
 						resumed?.notes ??
-						(await writeNotes(claudeClient(key), version, date, commits, recentBanners()));
+						(await writeNotes(deepseekClient(key), version, date, commits, recentBanners()));
 					console.log(JSON.stringify(written, null, 2));
 					if (written.banner) console.log(`  Banner prompt: ${bannerPrompt(written.banner)}`);
 				}
 				continue;
 			}
-			if (!key) throw new Error('Publishing requires ANTHROPIC_API_KEY');
+			if (!key) throw new Error('Publishing requires DEEPSEEK_API_KEY');
 			if (releaseNow) await checkReleaseTarget(github, version, sha);
 			let source;
 			let notes;
@@ -423,13 +415,13 @@ async function main() {
 				source = resumed;
 				notes = readStagedAssets(folder, version).notes;
 			} else {
-				const claude = claudeClient(key);
-				const english = await writeNotes(claude, version, date, commits, recentBanners());
-				// The fixed maintenance message has no Claude-written content to translate.
+				const deepseek = deepseekClient(key);
+				const english = await writeNotes(deepseek, version, date, commits, recentBanners());
+				// The fixed maintenance message has no model-written content to translate.
 				notes =
 					english === emptyNotes
 						? { en: publicNotes(english) }
-						: await translations(claude, publicNotes(english));
+						: await translations(deepseek, publicNotes(english));
 				const banner = await drawBanner(english.banner, version);
 				source = {
 					version,

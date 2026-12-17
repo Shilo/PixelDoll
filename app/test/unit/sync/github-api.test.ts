@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GitHubApi, type GitHubRepository } from '../../../src/lib/sync/providers/github-api.ts';
+import {
+	GitHubApi,
+	GitHubUncertainWrite,
+	type GitHubRepository
+} from '../../../src/lib/sync/providers/github-api.ts';
 import { GitHubProvider } from '../../../src/lib/sync/providers/github.ts';
 import { GitHubFake, githubThrottle } from './fakes/github-fake.ts';
 
@@ -8,6 +12,7 @@ const file = (name: string, value: string) => ({ name, data: text(value) });
 const target = { owner: 'team', name: 'game', id: 7 };
 const branch = 'release/sprites';
 const branchPath = '/repos/team/game/branches/' + encodeURIComponent(branch);
+const owner = { character: 'hero', format: 'godot' };
 
 function fixture(protectedBranch = false) {
 	const fake = new GitHubFake();
@@ -44,12 +49,33 @@ function fixture(protectedBranch = false) {
 			message: 'Export hero',
 			mode,
 			expectedHead,
-			expectedRepository
+			expectedRepository,
+			owner
 		});
 	return { fake, repo, api, head, read, exportHero, sleeps };
 }
 
 describe('GitHub API', () => {
+	it('rejects an oversized export before reviewing or uploading it', async () => {
+		const { api, fake } = fixture();
+		const entries = [{ name: 'large.png', data: new Uint8Array(32 * 1024 * 1024 + 1) }];
+		await expect(api.previewSubtree(target, 'unused', 'art/hero', entries, owner)).rejects.toThrow(
+			'32 MiB'
+		);
+		await expect(
+			api.exportSubtree({
+				repo: target,
+				branch,
+				folder: 'art/hero',
+				message: 'Export hero',
+				entries,
+				mode: 'direct',
+				owner
+			})
+		).rejects.toThrow('32 MiB');
+		expect(fake.requests).toHaveLength(0);
+	});
+
 	it('paginates installation-selected repositories and branch options, including read-only repos', async () => {
 		const { fake, repo, api } = fixture();
 		fake.pageSize = 1;
@@ -227,27 +253,32 @@ describe('GitHub API', () => {
 				entries: [file('sprites/body.png', 'body'), file('manifest.json', '{}')],
 				message: 'Export hero',
 				mode: 'direct',
-				expectedRepository: await api.getRepository(replacement)
+				expectedRepository: await api.getRepository(replacement),
+				owner
 			})
 		).resolves.toMatchObject({ kind: 'committed' });
 		expect(await read('art/hero/sprites/body.png')).toBe('body');
 		expect(
 			fake.requests.filter(({ method, path }) => method === 'POST' && path.endsWith('/git/blobs'))
-		).toHaveLength(4);
+		).toHaveLength(2);
 	});
 
-	it('replaces a nested export folder, preserving siblings and skipping identical commits', async () => {
-		const { api, repo, head, read, exportHero } = fixture();
+	it('writes a nested export folder, preserving siblings and skipping identical commits', async () => {
+		const { fake, api, repo, head, read, exportHero } = fixture();
 		const base = await head();
 		const result = await exportHero();
 		expect(result.kind).toBe('committed');
 		const latest = await head();
 		expect(repo.commits.get(latest.sha)?.parents).toEqual([base.sha]);
-		expect(await read('art/hero/old.png')).toBeNull();
+		// A file no PixelDoll export recorded writing stays.
+		expect(await read('art/hero/old.png')).toBe('old');
 		expect(await read('art/hero/sprites/body.png')).toBe('body');
 		expect(await read('art/hero/manifest.json')).toBe('{}');
 		expect(await read('art/neighbors.png')).toBe('neighbor');
 		expect(await read('README.md')).toBe('keep');
+		const writes = fake.requests.filter(({ method }) => method === 'POST');
+		expect(writes.filter(({ path }) => path.endsWith('/git/blobs'))).toHaveLength(1);
+		expect(writes.filter(({ path }) => path.endsWith('/git/trees'))).toHaveLength(2);
 		const commitCount = repo.commits.size;
 		expect((await exportHero()).kind).toBe('unchanged');
 		expect(repo.commits.size).toBe(commitCount);
@@ -258,9 +289,156 @@ describe('GitHub API', () => {
 				folder: '.github/workflows',
 				entries: [file('write.yml', 'test')],
 				message: 'test',
-				mode: 'direct'
+				mode: 'direct',
+				owner
 			})
 		).rejects.toMatchObject({ code: 'failed' });
+	});
+
+	it('reads what a folder holds for a team library', async () => {
+		const { fake, repo, api, head } = fixture();
+		fake.commitFiles(repo, branch, {
+			'team/pixeldoll-sync.json': '{}',
+			'team/devices/a.json': '{}'
+		});
+		const state = async (folder: string) =>
+			api.teamFolderState(target, (await head()).treeSha, folder);
+		expect(await state('team')).toBe('join');
+		expect(await state('team/devices')).toBe('nested');
+		expect(await state('team/new')).toBe('nested');
+		expect(await state('art')).toBe('occupied');
+		expect(await state('art/hero/old.png')).toBe('occupied');
+		expect(await state('art/new/library')).toBe('create');
+		expect(await state('library')).toBe('create');
+	});
+
+	it('keeps an export out of team library folders and their parents', async () => {
+		const { fake, repo, api, head, exportHero } = fixture();
+		const outside = { code: 'failed', message: 'Choose a folder outside the team library.' };
+		const exportTo = (folder: string, reserved?: string[]) =>
+			api.exportSubtree({
+				repo: target,
+				branch,
+				folder,
+				entries: [file('body.png', 'body')],
+				message: 'Export',
+				mode: 'direct',
+				reserved,
+				owner
+			});
+		await expect(exportTo('pixeldoll-sync/hero')).rejects.toMatchObject(outside);
+		await expect(exportTo('art', ['art/hero/team'])).rejects.toMatchObject(outside);
+		await expect(exportTo('art/hero/team/x', ['art/hero/team'])).rejects.toMatchObject(outside);
+		// A library this device is not connected to, found by its marker.
+		fake.commitFiles(repo, branch, { 'shared/pixeldoll-sync.json': '{}' });
+		await expect(exportTo('shared')).rejects.toMatchObject(outside);
+		await expect(exportTo('shared/hero')).rejects.toMatchObject(outside);
+		// Replacing a parent folder would remove a library nested anywhere inside it.
+		fake.commitFiles(repo, branch, { 'games/rpg/team/pixeldoll-sync.json': '{}' });
+		await expect(exportTo('games')).rejects.toMatchObject(outside);
+		expect(await api.exportTouchesLibrary(target, await head(), 'games')).toBe(true);
+		const games = await api.getTreePath(target, (await head()).treeSha, 'games');
+		fake.truncatedTrees.add(games!.sha);
+		await expect(exportTo('games')).rejects.toMatchObject({
+			code: 'failed',
+			message: expect.stringContaining('too large to check')
+		});
+		expect((await exportHero()).kind).toBe('committed');
+	});
+
+	it('rejects an export reviewed before a library appeared above or inside its folder', async () => {
+		const { fake, repo, head, read, exportHero } = fixture();
+		const reviewed = await head();
+		fake.commitFiles(repo, branch, { 'art/pixeldoll-sync.json': '{}' });
+		expect(await exportHero('direct', reviewed)).toMatchObject({
+			kind: 'conflict',
+			path: 'art/hero'
+		});
+		fake.commitFiles(repo, branch, { 'sprites/old.png': 'old' });
+		const next = await head();
+		fake.commitFiles(repo, branch, { 'sprites/team/pixeldoll-sync.json': '{}' });
+		expect(await exportHero('direct', next, 'sprites')).toMatchObject({
+			kind: 'conflict',
+			path: 'sprites'
+		});
+		expect(await read('sprites/team/pixeldoll-sync.json')).toBe('{}');
+	});
+
+	it('protects a recoverable custom library even when its marker was removed', async () => {
+		const { fake, repo, head, read, exportHero } = fixture();
+		fake.commitFiles(repo, branch, {
+			'games/rpg/team/pixeldoll-sync.json': '{}',
+			'games/rpg/team/devices/pilot.json': '{}'
+		});
+		const missing = fake.commitFiles(repo, branch, {
+			'games/rpg/team/pixeldoll-sync.json': null
+		});
+		for (const folder of ['games/rpg/team', 'games/rpg/team/new-folder', 'games']) {
+			await expect(exportHero('direct', undefined, folder)).rejects.toMatchObject({
+				code: 'failed',
+				message: 'Choose a folder outside the team library.'
+			});
+		}
+		expect(repo.branches.get(branch)?.sha).toBe(missing);
+		expect(await read('games/rpg/team/devices/pilot.json')).toBe('{}');
+
+		const snapshot = await head();
+		fake.commitFiles(repo, branch, {
+			'new-library/pixeldoll-sync.json': '{}',
+			'new-library/devices/pilot.json': '{}'
+		});
+		fake.commitFiles(repo, branch, {
+			'new-library/pixeldoll-sync.json': null
+		});
+		expect(await exportHero('direct', snapshot, 'new-library/another-export')).toMatchObject({
+			kind: 'conflict',
+			path: 'new-library/another-export'
+		});
+	});
+
+	it('starts a team library only where the folder is still empty', async () => {
+		const { fake, repo, api, read } = fixture();
+		const marker = [{ path: 'pixeldoll-sync.json', bytes: text('{"format":1}') }];
+		const start = async (folder: string) =>
+			new GitHubProvider(api, await api.getRepository(target), { folder }).commitBatch(marker);
+		// Connect saw each folder empty; another device changed it before the first sync.
+		fake.commitFiles(repo, branch, { 'claimed/notes.txt': 'theirs' });
+		await expect(start('claimed')).rejects.toMatchObject({ code: 'failed' });
+		fake.commitFiles(repo, branch, { 'outer/pixeldoll-sync.json': '{}' });
+		await expect(start('outer/inner')).rejects.toMatchObject({ code: 'failed' });
+		fake.commitFiles(repo, branch, { 'raced/pixeldoll-sync.json': '{}' });
+		await expect(start('raced')).rejects.toMatchObject({
+			message: expect.stringContaining('changed during sync')
+		});
+		expect(await read('claimed/pixeldoll-sync.json')).toBeNull();
+		expect(await read('outer/inner/pixeldoll-sync.json')).toBeNull();
+		await start('fresh');
+		expect(await read('fresh/pixeldoll-sync.json')).toBe('{"format":1}');
+		// Library folders alone are not enough: the marker's history in this folder proves a library lost only it.
+		fake.commitFiles(repo, branch, { 'lookalike/devices/a.json': '{}' });
+		await expect(start('lookalike')).rejects.toMatchObject({ code: 'failed' });
+		fake.commitFiles(repo, branch, { 'fresh/devices/a.json': '{}' });
+		fake.commitFiles(repo, branch, { 'fresh/pixeldoll-sync.json': null });
+		await start('fresh');
+		expect(await read('fresh/devices/a.json')).toBe('{}');
+		expect(await read('fresh/pixeldoll-sync.json')).toBe('{"format":1}');
+		fake.commitFiles(repo, branch, {
+			'fresh/notes.txt': 'theirs',
+			'fresh/pixeldoll-sync.json': null
+		});
+		await expect(start('fresh')).rejects.toMatchObject({ code: 'failed' });
+	});
+
+	it('keeps a team library inside its configured folder', async () => {
+		const { api, read } = fixture();
+		const provider = new GitHubProvider(api, await api.getRepository(target), {
+			folder: 'art/team'
+		});
+		await provider.commitBatch([{ path: 'devices/a.json', bytes: text('{}') }]);
+		expect(await read('art/team/devices/a.json')).toBe('{}');
+		expect(await read('pixeldoll-sync/devices/a.json')).toBeNull();
+		expect(await provider.list('devices/')).toMatchObject([{ path: 'devices/a.json' }]);
+		expect(await read('art/neighbors.png')).toBe('neighbor');
 	});
 
 	it('rebases an export on a fresh attempt after an opaque ref rejection affecting only a sibling', async () => {
@@ -299,7 +477,7 @@ describe('GitHub API', () => {
 		);
 		expect(
 			fake.requests.filter(({ path, method }) => method === 'POST' && path.endsWith('/git/blobs'))
-		).toHaveLength(2);
+		).toHaveLength(1);
 	});
 
 	it('rejects a changed export target at selection time or during a ref race', async () => {
@@ -634,12 +812,19 @@ describe('GitHub API', () => {
 	});
 
 	it.each(['/git/refs', '/pulls'])('does not replay %s after a lost response', async (endpoint) => {
-		const { fake, repo, exportHero } = fixture(true);
+		const { fake, repo, api, exportHero } = fixture(true);
 		fake.afterResponse = ({ path, method }, response) => {
 			if (method === 'POST' && path.endsWith(endpoint) && response.ok)
 				throw new TypeError('lost response');
 		};
-		await expect(exportHero('pull-request')).rejects.toThrow(/did not confirm.*pixeldoll\/export-/);
+		const lost = await exportHero('pull-request').catch((error: unknown) => error);
+		expect(lost).toBeInstanceOf(GitHubUncertainWrite);
+		expect((lost as Error).message).toMatch(/did not confirm.*pixeldoll\/export-/);
+		// The base branch is unchanged either way: the review branch tells whether a pull request opened.
+		const from = (lost as GitHubUncertainWrite).pullRequestFrom;
+		if (endpoint === '/pulls')
+			expect(await api.pullRequestFrom(target, from!)).toMatchObject({ number: 1 });
+		else expect(from).toBeUndefined();
 		expect(
 			fake.requests.filter(({ method, path }) => method === 'POST' && path.endsWith(endpoint))
 		).toHaveLength(1);

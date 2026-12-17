@@ -10,11 +10,12 @@ import {
 } from '../../lib/compose/compose.ts';
 import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
 import { followView } from '../../lib/compose/follow.ts';
+import { stowView } from '../../lib/compose/stow.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
 import { deriveClip, parseDerivedClipId, sourceFrames } from '../../lib/rig/derivedClips.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
-import { gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
+import { facingVector, gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
 import { itemComplete, layerCell } from '../../lib/runtime/paperdoll.js';
 import { moveLabel } from '../model.ts';
 import type { Img } from '../../lib/image/png.ts';
@@ -37,6 +38,12 @@ import {
 	unit,
 	type Vector
 } from './movement.ts';
+
+const isHeld = (m: Project['manifest'], item: Item) =>
+	m.slots.find((slot) => slot.id === item.slot)?.class === 'held';
+/** Whether outfit `items` puts something in a held slot: the Stow toggle shows only then. */
+export const holdsItem = (m: Project['manifest'], items: Preset['items']) =>
+	equipped(m, items).some((item) => item.id !== m.rig.baseItem && isHeld(m, item));
 
 /** The Move a mounted rider plays, and the State the Riding template creates. */
 export const RIDE_MOVE = 'ride',
@@ -165,12 +172,13 @@ export interface PresentationOptions {
 }
 
 /** Rebuild when the project, its images, or coverage changes. No requests or storage writes occur here. Pass the authored
- *  project: Play mode shows it with joint follow filling item gaps (followView), as every export does. */
+ *  project: Play mode shows it with joint follow filling item gaps (followView) and held items' stowed looks as
+ *  `<item>@stowed` variants (stowView), as every export does. */
 export function buildPresentation(
 	authored: Project,
 	options: PresentationOptions = {}
 ): PresentationAvailability {
-	const project = followView(authored);
+	const project = stowView(followView(authored));
 	const m = project.manifest,
 		metadataIssues: string[] = [];
 	const directions = [
@@ -340,7 +348,7 @@ export function buildPresentation(
 			fittingByOutfit.set(items, select);
 		}
 		const fitted = select(key);
-		const followed = followView(fitted.project);
+		const followed = stowView(followView(fitted.project));
 		let check = fittedChecks.get(followed);
 		if (!check) {
 			// Validated once per item and cells, like `complete`, never again on every frame drawn.
@@ -744,8 +752,10 @@ export interface RenderedPresentation {
 	image: Img | null;
 	frame: Frame;
 	/** The exact project, outfit and cell used for an ordinary composition, including facing fallback. */
-	composition?: { project: Project; items: Preset['items']; cell: number };
+	composition?: { project: Project; items: Preset['items']; cell: number; stowed?: boolean };
 	hiddenItems: Item[];
+	/** Equipped held items the stowed view hides: they have no stowed look, or it cannot show in this view. */
+	stowHidden?: Item[];
 	issue: string | null;
 	notice?: PresentationNotice;
 	issueKey: string | null;
@@ -762,17 +772,48 @@ export function liveActionFallback(
 	walk: Presentation,
 	action: Presentation,
 	walkClip: string,
-	/** The action is made from the walk's own frames, so there is no separate upper body to layer. */
-	derived = false
+	/** No clip plays the action in that facing: the body holds one pose, with nothing to swing above the legs. */
+	held = false
 ) {
 	if (!enabled) return 'disabled';
-	if (derived) return 'derived';
+	if (held) return 'held';
 	if (mounted) return 'mounted';
 	if (!grounded) return 'airborne';
 	if (!walk.moving || !walk.clip || walk.clip !== walkClip || walk.kind !== 'animation')
 		return 'not-walking';
-	if (walk.direction !== action.direction) return 'direction';
+	if (walk.direction !== action.direction && !backpedals(walk.direction, action.direction))
+		return 'direction';
 	return null;
+}
+
+/** An action facing away from the travel (more than a right angle) walks backward under it instead of facing the travel. */
+export function backpedals(travel: DirectionName | null, facing: DirectionName | null) {
+	const t = facingVector(travel),
+		f = facingVector(facing);
+	return !!t && !!f && t.x * f.x + t.y * f.y < -1e-6;
+}
+
+/** The legs under a layered action: the walk itself when it faces the action, or, facing away from the travel, the walk
+ *  in the action's facing played backward (a backpedal). Null when that facing has no walk art. */
+export function actionGait(
+	a: PresentationAvailability,
+	walk: Presentation,
+	facing: DirectionName
+): { pose: Presentation; backward: boolean } | null {
+	if (walk.direction === facing) return { pose: walk, backward: false };
+	if (!walk.clip || !backpedals(walk.direction, facing)) return null;
+	const pose = resolvePreview(a, { clip: walk.clip, direction: facing });
+	return pose.kind === 'animation' && pose.direction === facing && pose.sequence
+		? { pose: { ...pose, moving: true }, backward: true }
+		: null;
+}
+
+/** The cell `walk` shows at the gait clock's phase, played forward or backward. */
+export function gaitCell(walk: Presentation, clock: PlaybackClock, backward: boolean) {
+	if (!backward || !walk.sequence) return clock.cell;
+	const phase = clock.duration > 0 ? clock.elapsedMs / clock.duration : 0;
+	const { frames, duration } = walk.sequence;
+	return sampleTimeline(frames, ((1 - phase) * duration) % duration);
 }
 
 export function renderPresentation(
@@ -781,7 +822,9 @@ export function renderPresentation(
 	presentation: Presentation,
 	cell = presentation.cell,
 	fitFrame?: (items: Preset['items'], cells: readonly number[]) => Frame,
-	lower?: { pose: Presentation; cell: number; waist: number }
+	lower?: { pose: Presentation; cell: number; waist: number },
+	/** Held items draw their stowed look, or hide without one (the runtime's shownItems rule). */
+	stowed = false
 ): RenderedPresentation {
 	const frame = bakedFrame(a.project.manifest);
 	const result: RenderedPresentation = {
@@ -808,14 +851,28 @@ export function renderPresentation(
 	const m = project.manifest;
 	const on = equipped(m, selection),
 		hidden = hiddenSlots(m, on),
-		worn = shownItems(m, on);
+		worn = shownItems(m, on, stowed);
 	const filtered = { ...selection },
 		loading = result.loadingItems,
 		mirrored = m.rig.directions.find((d) => d.id === direction)?.mirrorOf;
+	const stowHidden: Item[] = stowed
+		? on.filter(
+				(item) =>
+					item.id !== m.rig.baseItem &&
+					!hidden.has(item.slot) &&
+					isHeld(m, item) &&
+					!worn.some((look) => look.variantOf === item.id && look.stowed)
+			)
+		: [];
 	for (const item of worn) {
 		if (item.id === m.rig.baseItem) continue;
 		if (!complete(item, clip, direction, cells)) {
 			filtered[item.slot] = null;
+			if (item.stowed) {
+				const owner = m.items.find((entry) => entry.id === item.variantOf);
+				if (owner && !hidden.has(item.slot)) stowHidden.push(owner);
+				continue;
+			}
 			// a generating draft's cells are on their way, not missing
 			const pending = [
 				...new Set(
@@ -852,9 +909,11 @@ export function renderPresentation(
 				project,
 				filtered,
 				walk,
-				{ clip, direction, cell: actualCell },
+				// The cells this sequence plays: an attack made from the walk's frames plays only a few of them.
+				{ clip, direction, cell: actualCell, cells },
 				lower.waist,
-				result.frame
+				result.frame,
+				stowed
 			);
 			result.image = layered.image;
 			result.frame = layered.frame;
@@ -863,9 +922,18 @@ export function renderPresentation(
 		}
 	}
 	if (!result.image) {
-		result.image = composeCell(project, filtered, clip, direction, actualCell, result.frame);
-		result.composition = { project, items: filtered, cell: actualCell };
+		result.image = composeCell(
+			project,
+			filtered,
+			clip,
+			direction,
+			actualCell,
+			result.frame,
+			stowed
+		);
+		result.composition = { project, items: filtered, cell: actualCell, stowed };
 	}
+	if (stowHidden.length) result.stowHidden = stowHidden;
 	if (result.hiddenItems.length && !a.loading) {
 		// Missing in every view: naming the facing shown would read as if turning brought the items back.
 		const everywhere = result.hiddenItems.every((item) =>

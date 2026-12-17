@@ -20,9 +20,11 @@ import {
 	slotLadder
 } from '../lib/items/slots.ts';
 import { windowsDeviceName } from '../lib/export/paths.ts';
+import { defaultFollowJoint } from '../lib/compose/follow.ts';
+import { hidesOf, oppositeHands } from '../lib/runtime/paperdoll.js';
 import { BASE_CLOTHES, UNDERWEAR_CLOTHES } from './model.ts';
 import { LocalizedError, message, type Message } from '../lib/message.ts';
-import type { WhisperKey } from 'svelte-whisper';
+import type { WhisperKey } from 'whisper-i18n/svelte';
 
 /** The frozen character: never a Wardrobe category. */
 export const BASE_KEY = 'body';
@@ -503,6 +505,22 @@ export function drawsAbove(m: Pick<Manifest, 'slots'>, key: string): string {
 	return at > 0 ? order[at - 1].key : '';
 }
 
+/** The categories an item's layer rules can name: "When worn, hide" (every other category holding items, except the other
+ *  hand, which Two-handed owns) and the categories its category tucks that it can show whole instead. */
+export function layerRuleChoices(m: Manifest, item: Item) {
+	const others = m.slots
+		.filter((s) => s.id !== BASE_KEY && s.id !== item.slot && m.items.some((x) => x.slot === s.id))
+		.map((s) => s.id);
+	const opposite = oppositeHands(m, item.slot),
+		hides = hidesOf(m, item);
+	return {
+		hide: others.filter((slot) => !opposite.includes(slot)),
+		untuck: (m.slots.find((s) => s.id === item.slot)?.clips ?? []).filter(
+			(slot) => others.includes(slot) && !hides.includes(slot)
+		)
+	};
+}
+
 /** Restore the category's authored front depth and, for a custom left-hand category, its near-side order. */
 export function defaultFrontOrder(m: Pick<Manifest, 'rig' | 'slots'>, item: Item): ZOverride[] {
 	const slot = m.slots.find((entry) => entry.id === item.slot);
@@ -604,7 +622,8 @@ export function applySettings(m: Editable, key: string, o: SlotSettings) {
 	setHint(m, key, o.hint);
 	// Only where items are missing frames: attachment, depth and generation keep the anchor.
 	const after = m.slots.find((x) => x.id === key)!;
-	if (after.class !== 'held' && o.joint && o.joint !== after.anchor) after.joint = o.joint;
+	if (after.class !== 'held' && o.joint && o.joint !== defaultFollowJoint(after))
+		after.joint = o.joint;
 	else delete after.joint;
 }
 /** Only a custom category's drawing changes: built-ins always show their behavior's icon. */

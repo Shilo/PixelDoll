@@ -1,0 +1,33 @@
+{
+	"headline": "Equipo más inteligente, importaciones más amplias, exportaciones más sencillas",
+	"intro": "Tus personajes ahora manejan más animaciones con el equipo que ya llevan, y las nuevas herramientas te ayudan a traer trabajo de PixelLab y llevarlo a tu juego.",
+	"highlights": [
+		{
+			"title": "El equipo sigue las articulaciones en fotogramas faltantes",
+			"text": "Los objetos sin fotogramas para un movimiento, Estado u orientación ahora pueden seguir la articulación de su ranura en lugar de ocultarse. El pelo sigue a la cabeza por defecto, y los objetos en la mano se mantienen completos al balancearse."
+		},
+		{
+			"title": "Ataque y Saltar sin clips propios",
+			"text": "En el modo de juego, Ataque y Saltar ahora usan tus movimientos Correr, Caminar o Reposo, para que los personajes sin clips especiales también puedan golpear y saltar."
+		},
+		{
+			"title": "Importa personajes de PixelLab con equipo",
+			"text": "Importar desde PixelLab ahora trae el equipo de cada Estado, incluidas las capas de muñeco recortable, y coloca los objetos en tu personaje para que los movimientos y los Estados sigan intactos."
+		},
+		{
+			"title": "Prueba vestidos y objetos en la mano",
+			"text": "Los nuevos diseños ahora pueden ofrecer ranuras de Mano principal, Mano secundaria y ranuras personalizadas en la mano, para que pruebes armas y escudos en tu personaje."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Caminar con el teclado sigue funcionando mientras hay una hoja, un menú o un diálogo abierto."
+		},
+		{
+			"text": "Los ajustes del modo de juego ahora indican qué reproduce realmente Automático en cada acción."
+		},
+		{
+			"text": "Un personaje restaurado recibe un nuevo ID de exportación cuando otro personaje ya tiene el suyo."
+		}
+	]
+}

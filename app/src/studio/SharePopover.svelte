@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import SurfaceHeader from './SurfaceHeader.svelte';
 	import type { DirectionName } from '../lib/store/manifest.ts';
 	import { downloadFilename } from '../lib/export/download-filename.ts';
@@ -25,17 +26,8 @@
 		shareDimensions,
 		sharePreviewFrames
 	} from './shareMedia.ts';
-	import {
-		Clapperboard,
-		Compass,
-		Copy,
-		Download,
-		LoaderCircle,
-		Scaling,
-		Share2,
-		ChevronDown
-	} from './icons.ts';
-	import { getLocale, t } from 'svelte-whisper';
+	import { Clapperboard, Compass, Copy, Download, Scaling, Share2, ChevronDown } from './icons.ts';
+	import { getLocale, t } from 'whisper-i18n/svelte';
 
 	let popover: HTMLElement;
 	let open = $state(false);
@@ -421,11 +413,7 @@
 				disabled={!file || encoding}
 				onclick={download}
 			>
-				{#if encoding}<LoaderCircle
-						class="share-spinner"
-						size={16}
-						aria-hidden="true"
-					/>{:else}<Download size={16} aria-hidden="true" />{/if}
+				{#if encoding}<Ring size={16} />{:else}<Download size={16} aria-hidden="true" />{/if}
 				<span>{encoding ? t('common.preparing') : t('share.downloadLabel', { format: label })}</span
 				>
 				{#if dimensions}<span id="share-output-resolution" class="share-resolution"

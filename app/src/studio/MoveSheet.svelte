@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -49,7 +50,7 @@
 	import { captureSubmitCredential, live, queue } from '../lib/pixellab/queue.ts';
 	import { RequestStoppedError } from '../lib/pixellab/paid-results.ts';
 	import { standingRegistrationPlan, standingRegistrationSeed } from './moveRegistration.ts';
-	import { DEFAULT_MOVE, DIRECTIONS } from '../lib/rig/rig.ts';
+	import { DEFAULT_MOVE, DIRECTIONS, type RigAnimation } from '../lib/rig/rig.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import { lastPlaybackCell, playbackClips } from '../lib/runtime/timeline.js';
@@ -65,6 +66,7 @@
 		savedReplacementSource
 	} from './moveSource.ts';
 	import { clipNameId, sameClipName } from './clipName.ts';
+	import { stateCaptureNameIssue } from './moveActions.svelte.ts';
 	import { stateAttempts } from './stateRecovery.ts';
 	import {
 		isGeneratedState,
@@ -84,6 +86,8 @@
 		reservedMove,
 		reviewMoveRecovery,
 		reviewMoveResults,
+		moveStartChanged,
+		savedItemFramesUsable,
 		movePreflightWarnings,
 		moveStartUploads,
 		skeletonMoveReview,
@@ -103,6 +107,7 @@
 		moveMotionFrames,
 		moveTemplate,
 		partialMoveTemplateIssue,
+		redrawModelFitsSource,
 		retainedTemplateRoutes,
 		isAuthoredAction,
 		itemFitEstimate,
@@ -120,15 +125,16 @@
 		moving,
 		settingUp,
 		startMove,
+		studioRetrySpec,
 		queueMoves,
 		keepMoveBody,
 		matchMoveBodyColors,
+		continueStoppedMove,
 		retryMoveMeasurements,
 		resolveRepairReview,
 		dismissMove,
 		frameEditsBlocked,
 		duringCharacterEdit,
-		adjustCharacter,
 		makeRoomFor,
 		toast,
 		openProject,
@@ -142,7 +148,7 @@
 	import ImportFoot from './ImportFoot.svelte';
 	import { MoveImporter } from './moveImporter.svelte.ts';
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
-	import { bodyQualityNote, displayMoveJob, plainReasonMessage } from './model.ts';
+	import { bodyQualityNote, displayMoveJob, moveLabel, plainReasonMessage } from './model.ts';
 	import { displayMove } from './displayMove.ts';
 	import { affectedMoveDirections, moveCandidateMatches } from './replaceMove.ts';
 	import { displayDirection as directionLabel, displayDirectionShort } from './displayDirection.ts';
@@ -164,7 +170,7 @@
 		type Message
 	} from '../lib/message.ts';
 	import { displayNestedMessage } from './nestedMessage.ts';
-	import { formatNumber, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { requestFailure } from './problemSummary.ts';
@@ -230,9 +236,38 @@
 		promptSuggestions('move').filter(({ action }) => !action || options.includes(action))
 	);
 	const redrawTarget = untrack(() => ui.redrawMove);
+	const copyTarget = untrack(() => ui.copyMove);
+	ui.copyMove = '';
+	const savedDraft = formDrafts.move?.projectId === doc.id ? formDrafts.move : undefined;
 	const draft =
-		!redrawTarget && formDrafts.move?.projectId === doc.id ? formDrafts.move : undefined;
+		!redrawTarget && !copyTarget && (!savedDraft?.copyOf || savedDraft.reopen)
+			? savedDraft
+			: undefined;
 	if (draft && !draft.regeneration) formDrafts.move = undefined;
+	const copyOf = copyTarget || draft?.copyOf;
+	const copyBack = !!copyOf && (draft?.copyBack ?? untrack(() => ui.returnTo === 'clip'));
+	if (copyBack && copyOf && draft?.reopen) {
+		ui.clip = copyOf;
+		ui.returnTo = 'clip';
+	}
+	const copySource = $derived(m?.rig.animations.find(({ id }) => id === copyOf));
+	const initialCopy = untrack(() => copySource);
+	function suggestedCopyName(source: string) {
+		const root =
+			(clipNameId(moveLabel(source, m?.rig.animations)) || source).slice(0, 48) + '-copy';
+		const reserved = [
+			...pendingIds,
+			...Object.keys(store.moveReviews),
+			...stateAttempts(rec).map(({ id }) => id)
+		];
+		let id = root;
+		for (let suffix = 2; m && stateCaptureNameIssue(m, id, reserved); suffix++)
+			id = `${root}-${suffix}`;
+		return moveLabel(id);
+	}
+	const initialCopyName =
+		draft?.copyName ?? (copyOf ? untrack(() => suggestedCopyName(copyOf)) : '');
+	let copyName = $state(initialCopyName);
 	let sourceId = $state<string | undefined>(draft?.source?.clip);
 	let sourceCell = $state<number | undefined>(draft?.source?.cell);
 	const hasStanding = $derived.by(
@@ -346,10 +381,18 @@
 		draft?.frameChoice === undefined ? draft?.animation?.frameCount : draft.frameChoice
 	);
 	let action = $state(
-		draft?.action ?? untrack(() => suggestions.find((entry) => entry.action)?.action) ?? ''
+		draft?.action ??
+			(copyOf ? '' : (untrack(() => suggestions.find((entry) => entry.action)?.action) ?? ''))
 	);
 	let replaceSelected = $state(draft?.replace ?? false);
-	let text = $state(draft?.text ?? untrack(() => templateText(action)));
+	let text = $state(
+		draft?.text ??
+			(initialCopy
+				? savedMotionPrompt(initialCopy.sources, initialCopy.id) ||
+					initialCopy.source?.action_description ||
+					moveTemplatePrompt(initialCopy.id, initialCopy.moveLoop ?? initialCopy.loop)
+				: untrack(() => templateText(action)))
+	);
 	// Only text the user typed counts as unsaved: a chosen template or a loaded move prompt does not.
 	let textTyped = $state(false);
 	// A template opened on its customized prompt counts as picked, as if its pill had been pressed.
@@ -376,7 +419,9 @@
 			? [...suggestions, { id: action, title: displayMove(action), prompt: text.trim(), action }]
 			: suggestions
 	);
-	let loopChoice = $state<boolean | undefined>(draft?.loop);
+	let loopChoice = $state<boolean | undefined>(
+		draft?.loop ?? initialCopy?.moveLoop ?? initialCopy?.loop
+	);
 	let frameReferences = $state<MoveFrameReferences<PickedReference>>(draft?.frameReferences ?? {});
 	let referenceDirection = $state<DirectionName>();
 	let frameTabWidths = $state<Partial<Record<DirectionName, number>>>({});
@@ -386,7 +431,7 @@
 	let confirm = $state.raw<{ kind: 'start' | 'loop'; accept: () => void }>();
 	let loopChange = 0;
 	let customStartAcknowledged = false;
-	const replacing = $derived(replaceSelected && have.has(action));
+	const replacing = $derived(!copyOf && replaceSelected && have.has(action));
 	const savedMove = $derived(m?.rig.animations.find((a) => a.id === action));
 	const looping = $derived(
 		loopChoice ??
@@ -413,12 +458,31 @@
 			n++;
 		return `move-${n}`;
 	};
+	const copyId = $derived(clipNameId(copyName));
+	const copyNameIssue = $derived(
+		copyOf &&
+			m &&
+			stateCaptureNameIssue(m, copyId, [
+				...pendingIds,
+				...Object.keys(store.moveReviews),
+				...stateAttempts(rec).map(({ id }) => id)
+			])
+	);
 	const id = $derived(
-		((replaceSelected || templatePicked || text.trim() === moveTemplatePrompt(action, looping)) &&
-			action) ||
-			(text.trim() &&
-				(clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(0, 24) ||
-					freeMoveId()))
+		copyOf
+			? text.trim()
+				? copyId
+				: ''
+			: ((replaceSelected ||
+					templatePicked ||
+					text.trim() === moveTemplatePrompt(action, looping)) &&
+					action) ||
+					(text.trim() &&
+						(clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(
+							0,
+							24
+						) ||
+							freeMoveId()))
 	);
 	const availableDirs = $derived(
 		m?.rig.directions.filter((d) => !d.mirrorOf).map((d) => d.id) ?? []
@@ -443,8 +507,8 @@
 	const explicitFrame = $derived(sourceSelection && selectedSource !== DEFAULT_MOVE);
 	const startFrom = $derived(
 		m
-			? ((sourceId === undefined && replacing
-					? savedReplacementSource(m, action, targetDirs)
+			? ((sourceId === undefined && (copyOf || replacing)
+					? savedReplacementSource(m, copyOf || action, targetDirs)
 					: undefined) ??
 					(explicitFrame && sourceSelection
 						? resolveMoveSource(
@@ -490,10 +554,7 @@
 		const stateId = selectedSource;
 		if (!stateId || fitBusy) return;
 		if (!app.key || app.keyRejected) {
-			rememberMoveForm(projectId);
-			withKey(() => {
-				if (doc.id === projectId) ui.sheet = 'move';
-			});
+			connectForMove(projectId);
 			return;
 		}
 		void fitAction(async () => {
@@ -556,7 +617,7 @@
 	const fitsKept = (option: MoveAnimationModel) =>
 		keptFrames === undefined || moveFrameCounts(option, canvas).includes(keptFrames);
 	const fitsSource = (option: MoveAnimationModel) =>
-		option !== 'skeleton-v3' || !startFrom || (!describing && isAuthoredAction(action));
+		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
 	const model = $derived.by(() => {
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
 		if (!replacing) return preferences?.model ?? creationDefaults.moves.model;
@@ -813,6 +874,8 @@
 	);
 	function motionIssueFor(option: MoveAnimationModel, motion: ReturnType<typeof motionFor>) {
 		const manifest = m;
+		if (copyOf && !copySource) return t('moveSheet.changedDuringEdit');
+		if (copyNameIssue) return t(copyNameIssue);
 		if (action && replaceSelected !== have.has(action)) return t('moveSheet.changedDuringEdit');
 		if (Object.hasOwn(store.moveReviews, id) && !regeneration)
 			return t('moveSheet.checkpoint.ready', { move: nice(id) });
@@ -1052,31 +1115,7 @@
 	const redrawing = $derived(sheetRedraw || maskedRedraw);
 	// Only a failed attempt has saved frames to recover; a finished or accepted one is already saved.
 	const savedItemFrames = $derived(
-		!!moving.error &&
-			!moving.done &&
-			!!moving.spec &&
-			!!moving.spec.itemsOnly &&
-			!moving.spec.replace &&
-			(moving.spec.itemMethod === 'grid' || moving.spec.itemMethod === 'sheet'
-				? !!moving.spec.itemReview &&
-					!(
-						[
-							'itemRoute.errors.invalidItemGridSheet',
-							'itemRoute.errors.invalidItemGridLayout',
-							'itemRoute.errors.savedFramesUnavailable',
-							'itemRoute.errors.itemSheetChanged',
-							'itemRoute.errors.itemSheetNoView'
-						] as const
-					).some((key) => key === errorKey(moving.error)) &&
-					$queue.jobs.some(
-						(job) =>
-							job.activityScope === moving.spec?.activityScope &&
-							job.endpoint === (sheetRedraw ? '/edit-images-v2' : '/inpaint-v3') &&
-							job.state === 'done'
-					)
-				: !moving.spec.itemReview &&
-					(errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflict' ||
-						errorKey(moving.error) === 'itemRoute.errors.itemMoveSaveConflictAlso'))
+		!!moving.error && !moving.done && savedItemFramesUsable(moving.spec, moving.error, $queue.jobs)
 	);
 	const repriceItemRetry = (spec: MoveSpec) =>
 		spec.itemsOnly && (!spec.itemMethod || spec.itemMethod === 'grid');
@@ -1238,10 +1277,7 @@
 	const hasFrameRecovery = $derived(
 		!!(savedItemFrames && !recoveryAccess.error) || !!(recovery || colorRepair || keep)
 	);
-	const changeStart = $derived(
-		errorKey(moving.error) === 'moveSheet.referencePoseInvalid' ||
-			errorKey(moving.error) === 'moveSheet.startFrom.changed'
-	);
+	const changeStart = $derived(moveStartChanged(moving.error));
 	const visiblePaidReview = $derived(
 		paid && changeStart ? { ...paid, options: paid.options.filter((option) => !option.paid) } : paid
 	);
@@ -1362,24 +1398,10 @@
 		const go = () => {
 			if (!stillStopped()) return reopen();
 			ui.sheet = 'move';
-			void (async () => {
-				if (change) {
-					try {
-						await adjustCharacter(projectId, change, {
-							stoppedMove: true,
-							quiet: true,
-							expect: reviewed,
-							continuing: spec
-						});
-					} catch (error) {
-						// Changed since this review (another tab): the planned change and its price no longer apply.
-						showChangedRecovery(error);
-						return;
-					}
-					if (!stillStopped()) return reopen();
-				}
-				await startMove(projectId, spec);
-			})();
+			// A change since this review (another tab) means the planned frame change and its price no longer apply.
+			void continueStoppedMove(projectId, spec, stillStopped, change, reviewed).catch((error) =>
+				errorKey(error) === 'moveSheet.checkpoint.changed' ? reopen() : showChangedRecovery(error)
+			);
 		};
 		if (option.paid) withKey(go, 0, generationPurchase(jobName(spec), option.gens));
 		else go();
@@ -1408,7 +1430,7 @@
 			return;
 		}
 		const spec: MoveSpec = {
-			...approved,
+			...studioRetrySpec(approved),
 			templateRegistration: resumeRegistration ? retrySpec.templateRegistration : undefined,
 			attempt: undefined,
 			seed:
@@ -1497,6 +1519,9 @@
 	function rememberMoveForm(projectId: string) {
 		formDrafts.move = {
 			projectId,
+			copyOf,
+			copyName: copyOf ? copyName : undefined,
+			copyBack,
 			advancedOpen,
 			savedCustomFrames,
 			frameChoice,
@@ -1625,6 +1650,18 @@
 			const latest = await db.get<StoredProject>('projects', projectId);
 			if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
 				return;
+			if (copyOf && latest) {
+				if (!latest.manifest.rig.animations.some(({ id }) => id === copyOf))
+					throw new LocalizedError(
+						'The original move is unavailable.',
+						'moveSheet.changedDuringEdit'
+					);
+				const issue = stateCaptureNameIssue(latest.manifest, spec.id, [
+					...Object.keys(latest.moveReviews ?? {}),
+					...stateAttempts(latest).map(({ id }) => id)
+				]);
+				if (issue) throw new LocalizedError('The copy name is unavailable.', issue);
+			}
 			if (
 				!latest ||
 				!moveStartMatches(latest, spec, approvedDirs) ||
@@ -1698,8 +1735,13 @@
 			}
 			formDrafts.move = undefined;
 			ui.moveFormOpen = false;
-			void queueMoves(projectId, [spec]);
-			ui.sheet = 'move';
+			if (copyOf) {
+				ui.tab = 'moves';
+				ui.sheet = null;
+			} else ui.sheet = 'move';
+			void queueMoves(projectId, [spec]).catch((error: unknown) =>
+				toast(errorMessage(error), { tone: 'warning', error })
+			);
 		};
 		withKey(
 			() =>
@@ -1710,18 +1752,16 @@
 			generationPurchase(jobName(spec), totalGens)
 		);
 	}
+	function savedMotionPrompt(sources: RigAnimation['sources'], id: string) {
+		return Object.values(sources ?? {})
+			.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
+			.find((prompt) => prompt && prompt !== id);
+	}
 	function chooseAction(next: string) {
 		templatePicked = !!next;
 		const replace = have.has(next);
-		const nextText = replace
-			? m?.rig.animations.find((clip) => clip.id === next)?.sources
-			: undefined;
-		const savedPrompt =
-			nextText &&
-			Object.values(nextText)
-				.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
-				.find((prompt) => prompt && prompt !== next);
 		const clip = m?.rig.animations.find((entry) => entry.id === next);
+		const savedPrompt = replace ? savedMotionPrompt(clip?.sources, next) : undefined;
 		const prompt = savedPrompt || moveTemplatePrompt(next, clip?.moveLoop ?? clip?.loop);
 		if (action === next && replaceSelected === replace) {
 			// The same move keeps its Loop choice, so its text follows it.
@@ -1751,6 +1791,7 @@
 		ui.moveFormOpen = true;
 		if (untrack(() => have.has(redrawTarget))) chooseAction(redrawTarget);
 	}
+	if (copyOf) ui.moveFormOpen = true;
 	// The character's quality checks load after the sheet opens; pick the failed views once they arrive.
 	let redrawChecks = !!redrawTarget;
 	$effect(() => {
@@ -2223,7 +2264,9 @@
 									? 'moveSheet.checkpoint.generateAnyway'
 									: 'moveSheet.checkpoint.generate',
 						// Names the move once one is chosen or under review; a custom prompt is just "move".
-						{ move: review || replace || action ? nice(move) : t('moveSheet.submit.move') }
+						{
+							move: review || replace || action || copyOf ? nice(move) : t('moveSheet.submit.move')
+						}
 					)}
 					{#if needsConnection}<span class="cost">{t('toolbar.connectPixelLab2')}</span>
 					{:else if est}<span class="cost">
@@ -2504,7 +2547,9 @@
 						? t('moveSheet.redraw', { move: nice(progress ? (moving.spec?.id ?? action) : action) })
 						: progress && moving.spec?.itemsOnly
 							? t('moveSheet.itemsTitle', { move: nice(moving.spec.id) })
-							: t('moves.add')}
+							: copyOf && !progress
+								? t('moveSheet.copyMotion')
+								: t('moves.add')}
 	back={importPage
 		? () => page(false)
 		: skeletonReview
@@ -2519,7 +2564,7 @@
 		: ui.returnTo === 'clip'
 			? displayMove(ui.clip, store.project?.manifest.rig.animations ?? [])
 			: undefined}
-	opener={canImport && !importPage && !redrawTarget
+	opener={canImport && !importPage && !redrawTarget && !copyOf
 		? {
 				label: t('moveImport.import'),
 				icon: Import,
@@ -2532,7 +2577,11 @@
 	exitNote={progress && !moving.done && !moving.error && !repairReview
 		? 'sheet-exit-note'
 		: undefined}
-	dirty={ok && !progress && !skeletonReview && !repairReview && textTyped && !!text.trim()}
+	dirty={ok &&
+		!progress &&
+		!skeletonReview &&
+		!repairReview &&
+		((textTyped && !!text.trim()) || copyName !== initialCopyName)}
 	footer={importPage
 		? importer.ready
 			? importFoot
@@ -2762,10 +2811,9 @@
 				{#each steps as s, i (s.id)}
 					{@const done = moving.done || i < stepIx}
 					<li class:done class:now={!moving.done && i === stepIx}>
-						{#if done}<Check size={16} />{:else if i === stepIx && !moving.error}<span
-								class="bu-ring ring spin"
-								aria-hidden="true"
-							></span>{:else}<span class="dot" aria-hidden="true"></span>{/if}
+						{#if done}<Check size={16} />{:else if i === stepIx && !moving.error}<Ring
+								size={18}
+							/>{:else}<span class="dot" aria-hidden="true"></span>{/if}
 						{s.id === 'items'
 							? t(moving.spec?.itemMethod ? 'itemGeneration.redrawing' : 'itemGeneration.reusing')
 							: displayMessage(s.label)}{#if !moving.done && i === stepIx && moving.error}<span
@@ -3143,6 +3191,18 @@
 					{/if}
 				</div>
 				<div class="move-edit">
+					{#if copyOf}
+						<label class="field">
+							<span class="label">{t('common.name')}</span>
+							<input
+								class="bu-input input"
+								bind:value={copyName}
+								maxlength="64"
+								aria-invalid={!!copyNameIssue}
+							/>
+						</label>
+						<p class="faint small">{t('moveSheet.copyMotionHint', { move: nice(copyOf) })}</p>
+					{/if}
 					<div class="field">
 						<label class="label" for="move-description"
 							>{replacing

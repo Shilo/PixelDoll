@@ -1,0 +1,33 @@
+{
+	"headline": "Equipamentos mais inteligentes, importações mais amplas, exportações mais simples",
+	"intro": "Seus personagens agora usam mais animações com os equipamentos que já vestem, e novas ferramentas ajudam você a trazer trabalhos do PixelLab e levá-los ao seu jogo.",
+	"highlights": [
+		{
+			"title": "Equipamentos seguem as articulações em quadros ausentes",
+			"text": "Itens sem quadros para uma animação, Estado ou direção agora seguem a articulação do seu espaço em vez de sumir. O cabelo segue a cabeça por padrão, e itens segurados permanecem inteiros ao balançar."
+		},
+		{
+			"title": "Ataque e Salto sem animações próprias",
+			"text": "No Modo de jogo, Ataque e Salto agora usam suas animações de Corrida, Caminhada ou Repouso, para que personagens sem animações especiais ainda possam atacar e pular."
+		},
+		{
+			"title": "Importe personagens do PixelLab com equipamentos",
+			"text": "Importar do PixelLab agora traz os equipamentos de cada Estado, incluindo camadas de boneco de papel, e posiciona os itens no seu personagem para que animações e Estados continuem intactos."
+		},
+		{
+			"title": "Experimente itens em novos designs",
+			"text": "Novos designs agora podem oferecer as ranhuras Mão principal, Mão secundária e ranhuras personalizadas para segurar itens, para você experimentar armas e escudos no seu personagem."
+		}
+	],
+	"fixes": [
+		{
+			"text": "A movimentação pelo teclado continua funcionando enquanto uma folha, menu ou diálogo está aberto."
+		},
+		{
+			"text": "As configurações do Modo de jogo agora indicam o que o Automático realmente reproduz para cada ação."
+		},
+		{
+			"text": "Um personagem restaurado recebe um novo ID de exportação quando outro personagem já usa o seu."
+		}
+	]
+}

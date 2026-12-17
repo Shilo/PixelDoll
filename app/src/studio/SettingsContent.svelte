@@ -4,7 +4,7 @@
 	import { ITEM_FIT_ROUTES } from './itemFitRoutes.ts';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { formatNumber, getLocale, t, type WhisperKey } from 'svelte-whisper';
+	import { formatNumber, getLocale, t, type WhisperKey } from 'whisper-i18n/svelte';
 	import { exportFormatNames } from './exportFormatNames.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { revealSetting } from './settingsReveal.ts';
@@ -54,6 +54,7 @@
 	import PixelLabSettings from './PixelLabSettings.svelte';
 	import LibrarySettings from './LibrarySettings.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
+	import AiAppsSetup from './AiAppsSetup.svelte';
 	import {
 		closeSettings,
 		settingsLabels,
@@ -61,6 +62,11 @@
 		takeSettingsReturnFocus,
 		type SettingsSection
 	} from './settingsNavigation.svelte.ts';
+	import Plug from '@lucide/svelte/icons/plug';
+	import { isDesktop } from '../lib/renderer.ts';
+	import { supportsProjectFolders } from '../lib/project-folder/support.ts';
+	import type { DesktopRendererBuild } from '../desktop/native.ts';
+	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
 	import { message } from '../lib/message.ts';
 	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
@@ -100,8 +106,17 @@
 	function setPanelSide(side: PanelSide) {
 		if (!setPanelSettings({ side })) toast(message('studioPanel.notSaved'), { tone: 'warning' });
 	}
+	async function loadDesktopAiSettings() {
+		const [{ default: HostedAiSettings }, { invoke }] = await Promise.all([
+			import('../desktop/ui/HostedAiSettings.svelte'),
+			import('../desktop/native.ts')
+		]);
+		const build = await invoke<DesktopRendererBuild & DesktopBuild>('desktop_build');
+		return { HostedAiSettings, build };
+	}
 	const mayLinkFolders =
-		!workspaceCopy && ('showDirectoryPicker' in globalThis || 'brave' in navigator);
+		!workspaceCopy &&
+		('showDirectoryPicker' in globalThis || 'brave' in navigator || supportsProjectFolders());
 	const sections = [
 		{
 			id: 'pixellab',
@@ -125,6 +140,23 @@
 				{ id: 'pixellab-website', label: 'settings.pixelLabWebsite' }
 			]
 		},
+		...(workspaceCopy
+			? []
+			: [
+					{
+						id: 'ai-apps',
+						label: 'aiApps.title',
+						icon: Plug,
+						entries: [
+							{
+								id: 'connect-ai-apps',
+								label: isDesktop() ? 'desktop.title' : 'aiApps.getDesktop',
+								terms: isDesktop() ? [] : (['aiApps.browserTools'] satisfies WhisperKey[]),
+								names: isDesktop() ? ['MCP'] : ['MCP', 'WebMCP', 'Claude Code', 'Codex']
+							}
+						]
+					} as const
+				]),
 		{
 			id: 'general',
 			label: settingsLabels.general,
@@ -375,7 +407,12 @@
 				{
 					id: 'about',
 					label: 'settings.about',
-					terms: ['versionRow.openSource', 'versionRow.viewCommit'],
+					terms: [
+						'versionRow.openSource',
+						'versionRow.viewCommit',
+						'versionRow.privacy',
+						'versionRow.terms'
+					],
 					names: ['PixelDoll', __APP_VERSION__, __APP_COMMIT__]
 				}
 			]
@@ -384,24 +421,34 @@
 		id: SettingsSection;
 		label: WhisperKey;
 		icon: typeof Settings2;
-		entries: { id: string; label: WhisperKey; terms?: WhisperKey[]; names?: readonly string[] }[];
+		entries: readonly {
+			id: string;
+			label: WhisperKey;
+			terms?: WhisperKey[];
+			names?: readonly string[];
+		}[];
 	}[];
-	const available = sections.filter(
-		(section) =>
-			!workspaceCopy ||
-			(!isCreationSection(section.id) &&
-				!['pixellab', 'library', 'cloud', 'trash', 'developer'].includes(section.id))
+	const available = $derived(
+		sections.filter((section) => {
+			return (
+				!workspaceCopy ||
+				(!isCreationSection(section.id) &&
+					!['pixellab', 'library', 'cloud', 'trash', 'developer'].includes(section.id))
+			);
+		})
 	);
 	const groups: SettingsSection[][] = [
-		['pixellab'],
+		['pixellab', 'ai-apps'],
 		['general', 'audio', 'wardrobe', 'mount', 'live'],
 		['characters', 'moves', 'states', 'items'],
 		['export', 'library', 'cloud', 'trash'],
 		['developer', 'about']
 	];
-	const navigation = groups
-		.map((group) => available.filter(({ id }) => group.includes(id)))
-		.filter((group) => group.length);
+	const navigation = $derived(
+		groups
+			.map((group) => available.filter(({ id }) => group.includes(id)))
+			.filter((group) => group.length)
+	);
 	const loadCloudSync = () => import('./CloudSyncSettings.svelte');
 	let cloudLoadFailed = $state(false);
 	const canReset = $derived(!workspaceCopy && !settingsNavigation.fromExport);
@@ -467,7 +514,8 @@
 		return searchable.filter(({ section, entry }) => {
 			const text = normalize(
 				[
-					...[entry.label, ...('terms' in entry ? (entry.terms ?? []) : [])].map((key) => t(key)),
+					t(entry.label),
+					...('terms' in entry ? (entry.terms ?? []).map((key) => t(key)) : []),
 					...(entry.id === 'reset' ? [] : [t(section.label)]),
 					...(entry.id === 'about' && $pwa.enabled ? [t('versionRow.checkForUpdates')] : []),
 					...('names' in entry ? (entry.names ?? []) : [])
@@ -516,7 +564,8 @@
 		const row = entry && panel.querySelector<HTMLElement>(`[data-setting="${entry}"]`);
 		const target =
 			(row &&
-				(row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
+				(row.querySelector<HTMLElement>('[data-reveal-focus]') ||
+					row.querySelector<HTMLElement>('input:checked:not(:disabled)') ||
 					row.querySelector<HTMLElement>(
 						'button:not(:disabled), select:not(:disabled), input:not(:disabled)'
 					) ||
@@ -701,6 +750,18 @@
 							>{t('tips.showAgain')}</span
 						></SettingsItemButton
 					>
+				{/if}
+			{:else if active.id === 'ai-apps'}
+				{#if !isDesktop()}
+					<AiAppsSetup disabled={busy} />
+				{:else}
+					{#await loadDesktopAiSettings() then { HostedAiSettings, build }}
+						<HostedAiSettings disabled={busy} {build} />
+					{:catch}
+						<p class="bu-muted" role="status">
+							{t('desktop.accessUnknown')}
+						</p>
+					{/await}
 				{/if}
 			{:else if active.id === 'audio'}
 				<AudioSettings />
