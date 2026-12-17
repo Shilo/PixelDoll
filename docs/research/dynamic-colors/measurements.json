@@ -5486,5 +5486,200 @@
       0.6269999999999527, 0.6697999999998956, 0.57549999999992,
       0.6171999999999116
     ]
+  },
+  "studioProofCurrent": {
+    "date": "2026-12-17",
+    "baselineCommit": "bc30d1d52463b6b97826035367c5e48deff2c1c8",
+    "prototypeCommit": "5d82ce21afd7781b9b647555d45233575a16f176",
+    "node": "v24.22.1",
+    "exportMs": 815.1567,
+    "projectToAssetMs": 95.72800000000007,
+    "patchMs": 2.7382000000002336,
+    "phases": [
+      {
+        "label": "A / linked cape / baked hair and skin defaults / original vest and sword / tuck",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 14.4375
+      },
+      {
+        "label": "B",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 12.990999999999985
+      },
+      {
+        "label": "A again",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 10.791299999999865
+      },
+      {
+        "label": "default",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 10.866899999999987
+      },
+      {
+        "label": "source",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 8.408500000000004
+      },
+      {
+        "label": "no helmet, hair A",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 153,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52,
+          "hair_brown_1": 56
+        },
+        "ms": 8.670500000000175
+      },
+      {
+        "label": "no helmet, hair B",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 153,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52,
+          "hair_brown_1": 56
+        },
+        "ms": 7.920599999999922
+      },
+      {
+        "label": "no helmet, hair default",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 153,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52,
+          "hair_brown_1": 56
+        },
+        "ms": 6.789999999999964
+      },
+      {
+        "label": "no helmet, hair source",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 153,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52,
+          "hair_brown_1": 56
+        },
+        "ms": 6.858000000000175
+      },
+      {
+        "label": "stowed A",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 8.275000000000091
+      },
+      {
+        "label": "stowed B",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 6.709900000000289
+      },
+      {
+        "label": "stowed A again",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 8.809299999999894
+      },
+      {
+        "label": "change outfit while retaining skin",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 177
+        },
+        "ms": 2.5921999999995933
+      },
+      {
+        "label": "re-equip dyed gear",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 6.364400000000387
+      }
+    ],
+    "actionDir": "south",
+    "selection": {
+      "base_2": "#d44b92",
+      "vest_leather_1": "#2dbd91",
+      "cape_red_1": "#d44b92",
+      "hair_brown_1": "#2dbd91",
+      "sword_steel_1": "#2dbd91"
+    },
+    "fixture": {
+      "skin": "base_2",
+      "hair": "hair_brown_1",
+      "vest": "vest_leather_1",
+      "sword": "sword_steel_1",
+      "cape": "cape_red_1"
+    }
   }
 }
