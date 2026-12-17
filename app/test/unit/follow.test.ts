@@ -11,7 +11,7 @@ import {
 	jointPair,
 	materializeFollow
 } from '../../src/lib/compose/follow.ts';
-import { composeCell, layerCell, missingCells } from '../../src/lib/runtime/paperdoll.js';
+import { cellImg, composeCell, layerCell, missingCells } from '../../src/lib/runtime/paperdoll.js';
 import { coverageGaps } from '../../src/studio/automation/coverageGaps.ts';
 import { coverageOf } from '../../src/studio/automation/evidence.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
@@ -642,6 +642,119 @@ test('a promoted pixel the front canvas cannot hold stays behind and flags the f
 	expect(followInfo(view).get('sword')!.checks['walk/south/1']).toContain('clipped');
 });
 
+test.each([
+	['one pixel lower', { w: 64, h: 64 }, { x: 32, y: 61 }],
+	['padded', { w: 80, h: 80 }, { x: 40, y: 70 }]
+])(
+	'a back half on its own canvas (%s) comes forward whole, each pixel where it was drawn',
+	(_, cell, pivot) => {
+		// Every blade pixel has its own color. In frame 1 the blade reaches x 20 to 28: 26 to 28 lie over the body, the rest
+		// just beyond it.
+		const front = makeImg(64, 64),
+			back = makeImg(cell.w, cell.h);
+		const shade = (n: number) => [100 + n, 10 * n, 200, 255];
+		fill(front, 26, 36, 3, 1, GUARD);
+		for (let n = 0; n < 9; n++)
+			fill(back, 17 + n + pivot.x - 32, 36 + pivot.y - 60, 1, 1, shade(n));
+		const view = followView(split(front, back, { follow: 'move', backLayer: { cell, pivot } }));
+		const [ahead, behind] = view.manifest.items[1].layers.map(
+			(layer) => layerCell(view, layer, 'walk', 'south', 1).image!
+		);
+		expect(opaque(ahead)).toEqual(Array.from({ length: 12 }, (_, n) => `${20 + n},38`));
+		for (let n = 0; n < 9; n++) expect(px(ahead, 20 + n, 38)).toEqual(shade(n));
+		expect(opaque(behind)).toEqual([]);
+		expect(followInfo(view).get('sword')!.checks).toEqual({});
+	}
+);
+
+test('the rest of a promoted piece that the front canvas cannot hold stays behind and flags the frame', () => {
+	// The front canvas starts at body x 26: the blade's pixels over the body fit, those beside it (23 to 25) do not.
+	const back = makeImg(64, 64);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const view = followView(
+		split(null, back, {
+			follow: 'move',
+			frontLayer: { cell: { w: 12, h: 64 }, pivot: { x: 6, y: 60 } }
+		})
+	);
+	const [ahead, behind] = view.manifest.items[1].layers.map(
+		(layer) => layerCell(view, layer, 'walk', 'south', 1).image!
+	);
+	expect(opaque(ahead)).toEqual(['0,38', '1,38', '2,38']);
+	expect(opaque(behind)).toEqual(['23,38', '24,38', '25,38']);
+	expect(followInfo(view).get('sword')!.checks['walk/south/1']).toContain('clipped');
+});
+
+/** The split sword with west's walk drawn in one half only (`own`: 0 front, 1 back); the other half reads east's. */
+function halfMirrored(own: 0 | 1, withGuard: boolean) {
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 26, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(withGuard ? front : null, back, { follow: 'move' });
+	const drawn = makeImg(64, 64);
+	fill(drawn, 40, 20, 2, 1, GUARD);
+	p.images.set(h('w'), drawn);
+	p.manifest.items[1].layers[own].cells!.walk = { west: [h('w'), h('w')] };
+	return p;
+}
+const row38 = (x: number, n: number) => Array.from({ length: n }, (_, i) => `${x + i},38`);
+
+test.each([
+	// Own front: the blade it reads from east stays whole. Own back: the front gains no copy of a blade drawn there.
+	{ own: 0, withGuard: true, reads: row38(35, 6) },
+	{ own: 0, withGuard: false, reads: row38(35, 6) },
+	{ own: 1, withGuard: true, reads: row38(32, 3) },
+	{ own: 1, withGuard: false, reads: [] }
+] as const)(
+	'a facing that draws only one half of a move reads the other as Standing splits it (layer $own, guard $withGuard)',
+	({ own, withGuard, reads }) => {
+		const view = followView(halfMirrored(own, withGuard));
+		const { layers } = view.manifest.items[1];
+		const read = cellImg(view, layers[1 - own], 'walk', 'west', 1);
+		expect(opaque(read ?? makeImg(64, 64))).toEqual(reads);
+		// No facing mirrors south, so its blade still comes forward.
+		const south = layerCell(view, layers[0], 'walk', 'south', 1).image!;
+		expect(opaque(south)).toEqual(row38(23, withGuard ? 9 : 6));
+	}
+);
+
+test('a move with a half-drawn facing shares no image with another move at the same joint', () => {
+	const p = halfMirrored(0, true);
+	const { rig, items, slots } = p.manifest;
+	const walk = rig.animations.find((a) => a.id === 'walk')!;
+	rig.animations.push({ ...walk, id: 'run' });
+	items[0].layers[0].cells!.run = items[0].layers[0].cells!.walk;
+	// Run draws both halves over the body, so nothing is promoted there and only the Standing halves differ.
+	slots.find((s) => s.id === 'main_hand')!.zOverrides = [{ layer: 'bg', anim: 'run', z: 20 }];
+	const view = followView(p);
+	const [fg, bg] = view.manifest.items[1].layers;
+	const count = (layer: Layer, clip: string) =>
+		opaque(layerCell(view, layer, clip, 'east', 1).image!).length;
+	expect([count(fg, 'walk'), count(bg, 'walk')]).toEqual([3, 6]);
+	expect([count(fg, 'run'), count(bg, 'run')]).toEqual([9, 0]);
+});
+
+test('frames whose body layers share an image on different canvases keep their own split', () => {
+	// The body's second layer reuses the image 12 px to the right (x 38 to 49). Cell 0 draws the first layer between the
+	// item's halves, cell 1 the second, and the hand stays put: only cell 1 has body under the blade (x 40 to 45).
+	const back = makeImg(64, 64);
+	fill(back, 40, 36, 6, 1, BLADE);
+	const p = split(null, back, { follow: 'move' });
+	const { rig, items, slots } = p.manifest;
+	rig.animations.find((a) => a.id === 'walk')!.sources!.south!.keypoints = [pose(), pose()];
+	const main = items[0].layers[0];
+	items[0].layers.push({ ...main, id: 'bg', role: 'bg', z: 0, pivot: { x: 20, y: 60 } });
+	slots.find((s) => s.id === 'body')!.zOverrides = [
+		{ layer: 'fg', anim: 'walk', cell: 1, z: 0 },
+		{ layer: 'bg', anim: 'walk', cell: 1, z: 10 }
+	];
+	const view = followView(p);
+	const fg = view.manifest.items[1].layers[0];
+	const ahead = [0, 1].map((i) => opaque(layerCell(view, fg, 'walk', 'south', i).image!).length);
+	expect(ahead).toEqual([0, 6]);
+});
+
 test('a running draft keeps its pending facing loading, and unfitted or stale items never follow', () => {
 	const p = character({ follow: 'move' });
 	p.manifest.items[1].pending = ['walk/south/1'];
@@ -758,6 +871,35 @@ test('exports bake the followed frames into ordinary cells, note them, and drop 
 	);
 	// The source project keeps the setting and no derived cells.
 	expect(p.manifest.items[1].layers[0].cells!.walk).toBeUndefined();
+});
+
+test('an item whose followed half is empty still exports its drawn half and its follow note', async () => {
+	// The front is drawn for every walk frame; the back is empty in Standing, so following adds no pixels at all.
+	const p = character({ follow: 'move' });
+	const sword = p.manifest.items[1];
+	sword.layers[0].id = 'fg';
+	sword.layers[0].cells!.walk = { south: [h('s'), h('s')], east: [h('s'), h('s')] };
+	sword.coverage!.push('walk/south/0', 'walk/south/1', 'walk/east/0', 'walk/east/1');
+	sword.layers.push({
+		id: 'bg',
+		role: 'bg',
+		z: 1,
+		cells: { [DEFAULT_MOVE]: { south: [null], east: [null] } }
+	});
+	Object.assign(p.manifest, { format: CURRENT_FORMAT, name: 'Hero', app: 'test' });
+	p.manifest.presets = [
+		{ id: 'default', name: 'Default', items: { body: 'base', main_hand: 'sword' }, variants: {} }
+	];
+	const stored = await saved(p);
+	// Complete, as Play mode reads it: an item missing one half of a frame is left out of that frame.
+	const baked = await materializeFollow(stored);
+	const item = baked.manifest.items[1];
+	const read = (layer: Layer, clip: string, dir: DirectionName, i: number) =>
+		layerCell(baked, layer, clip, dir, i);
+	expect(missingCells(baked.manifest, item, 'walk', 'south', [0, 1], read)).toEqual([]);
+	const result = await exportFiles(stored, { engines: ['phaser'], baked: false });
+	expect(result.errors).toEqual([]);
+	expect(result.warnings).toContain('Sword: Follows its joint in walk (approximate frames).');
 });
 
 test('nothing follows where the body itself has no frames, even with joints there', () => {
