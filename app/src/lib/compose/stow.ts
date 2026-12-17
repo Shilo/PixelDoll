@@ -30,35 +30,34 @@ import {
 	type FollowJoint
 } from './follow.ts';
 
+interface StowHang {
+	/** Layer role of the stowed variant's layer in views and exports: its own, as a slot's zOverrides name a role, so an
+	 *  item's depth never depends on what else its slot holds. */
+	role: LayerRole;
+	/** Depth, derived into the held slots' zOverrides for `role`; never saved. */
+	overZ: number;
+	underZ: number;
+}
 export interface StowTarget {
 	/** The joint the stowed look moves with where it has no drawn frame. */
 	joint: FollowJoint;
-	/** Layer role of the stowed variant's layer in views and exports. */
-	role: LayerRole;
-	/** Depth per facing, derived into the held slots' zOverrides for `role`; never saved. `outer` is the depth of a slot
-	 *  whose stowed look is wide (a shield, ItemStow.outer): outside the other stowed items in both cases. */
-	depth: {
-		over: readonly DirectionName[];
-		overZ: number;
-		underZ: number;
-		outer: { overZ: number; underZ: number };
-	};
+	/** Facings it draws over the body in (`overZ`); elsewhere it draws under it (`underZ`). */
+	over: readonly DirectionName[];
+	/** Where a look hangs, and where a wide one (a shield, ItemStow.outer) does: outside the other stowed items either way. */
+	inner: StowHang;
+	outer: StowHang;
 }
 
 /** Where held items can be stowed. Another target (a waist or a hip) is one more row plus its art. */
 export const STOW_TARGETS: Readonly<Record<StowTargetId, StowTarget>> = {
 	back: {
 		joint: 'back',
-		role: 'stow_back',
+		over: ['north', 'north-east', 'north-west'],
 		// Seen from behind it draws over the body and a cape (fg 90), under hair (110) and the head; elsewhere under the body
 		// (10) and the cape, over a cape's back layer (4). A shield hangs outside a sword: over it from behind, under it from
 		// the front.
-		depth: {
-			over: ['north', 'north-east', 'north-west'],
-			overZ: 95,
-			underZ: 6,
-			outer: { overZ: 96, underZ: 5 }
-		}
+		inner: { role: 'stow_back', overZ: 95, underZ: 6 },
+		outer: { role: 'stow_back_outer', overZ: 96, underZ: 5 }
 	}
 };
 /** A known stow target id; an own key only, so saved data naming `constructor` or `toString` is not one. */
@@ -100,7 +99,10 @@ export const stowStale = (m: Project['manifest'], item: Item) => {
 	return !!from && stableStringify(heldStanding(m, item, from.dir)) !== stableStringify(from.cells);
 };
 /** Every stow target's layer role. */
-export const STOW_ROLES: readonly LayerRole[] = Object.values(STOW_TARGETS).map((t) => t.role);
+export const STOW_ROLES: readonly LayerRole[] = Object.values(STOW_TARGETS).flatMap((target) => [
+	target.inner.role,
+	target.outer.role
+]);
 /** The stowed variant's item id. */
 export const stowedId = (item: string) => `${item}@stowed`;
 
@@ -251,25 +253,11 @@ const stowable = (project: Project, item: Item) => {
 	);
 };
 
-/** Held slots whose stowed look hangs outside the others: any stowable item in the slot has a wide look (ItemStow.outer).
- *  Per slot, because the depth is derived into the slot's zOverrides (one item per slot shows at a time); Play, exports
- *  and the image editor all read it here so their layer order agrees. */
-export const outerStowSlots = (project: Project): ReadonlySet<string> =>
-	new Set(
-		project.manifest.items
-			.filter((item) => item.stow?.outer && stowable(project, item))
-			.map((item) => item.slot)
-	);
-/** A stowed look's depth in facing `dir` for an item in slot `slot` (outerStowSlots). */
-export function stowZ(
-	target: StowTarget,
-	outer: ReadonlySet<string>,
-	slot: string,
-	dir: DirectionName
-): number {
-	const z = outer.has(slot) ? target.depth.outer : target.depth;
-	return target.depth.over.includes(dir) ? z.overZ : z.underZ;
-}
+const hangOf = (stow: ItemStow) => STOW_TARGETS[stow.target][stow.outer ? 'outer' : 'inner'];
+/** A stowed look's depth in facing `dir`: Play, exports and the image editor all read it here, so their layer order
+ *  agrees. */
+export const stowZ = (stow: ItemStow, dir: DirectionName): number =>
+	STOW_TARGETS[stow.target].over.includes(dir) ? hangOf(stow).overZ : hangOf(stow).underZ;
 
 /**
  * The project with an `<item>@stowed` variant per held item with a stowed look, and the target's depth per facing in its
@@ -293,8 +281,8 @@ export function stowView(project: Project): Project {
 	const read = (layer: Layer, clip: string, dir: DirectionName, i: number) =>
 		layerCell(project, layer, clip, dir, i);
 	const variants: Item[] = [];
-	const roles = new Map<string, Set<StowTargetId>>();
-	const outer = outerStowSlots(project);
+	/** Per held slot, a look of each role its items use. */
+	const roles = new Map<string, Map<LayerRole, ItemStow>>();
 	for (const owner of owners) {
 		const stow = owner.stow!,
 			target = STOW_TARGETS[stow.target],
@@ -393,8 +381,8 @@ export function stowView(project: Project): Project {
 		const layer: Layer = {
 			...source,
 			id: 'main',
-			role: target.role,
-			z: target.depth.underZ,
+			role: hangOf(stow).role,
+			z: hangOf(stow).underZ,
 			cells: cellsOut
 		};
 		const owned = project.layerImages?.get(source);
@@ -413,25 +401,21 @@ export function stowView(project: Project): Project {
 			provenance: [],
 			layers: [layer]
 		});
-		let targets = roles.get(owner.slot);
-		if (!targets) roles.set(owner.slot, (targets = new Set()));
-		targets.add(stow.target);
+		let used = roles.get(owner.slot);
+		if (!used) roles.set(owner.slot, (used = new Map()));
+		used.set(hangOf(stow).role, stow);
 	}
 	// The target's depth per facing, on the held slots that have a stowed variant: derived, so custom held categories that
 	// copy saved overrides never copy these.
 	const slots = m.slots.map((slot) => {
-		const targets = roles.get(slot.id);
-		if (!targets) return slot;
+		const used = roles.get(slot.id);
+		if (!used) return slot;
 		return {
 			...slot,
 			zOverrides: [
 				...(slot.zOverrides ?? []),
-				...[...targets].flatMap((id) =>
-					rig.directions.map(({ id: dir }) => ({
-						layer: STOW_TARGETS[id].role,
-						z: stowZ(STOW_TARGETS[id], outer, slot.id, dir),
-						dir
-					}))
+				...[...used].flatMap(([layer, stow]) =>
+					rig.directions.map(({ id: dir }) => ({ layer, z: stowZ(stow, dir), dir }))
 				)
 			]
 		};

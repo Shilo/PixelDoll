@@ -311,8 +311,9 @@ export interface CellQa {
 	snappedPct?: number; // no palette snap yet
 	jointReview?: true; // posed on imported joints that look reversed or stretched (counted in jointReviewFrames)
 }
-/** Draw role of a layer: the held item's front and back halves, or a stow target's role (`stow_back`, views and exports). */
-export type LayerRole = 'fg' | 'bg' | 'stow_back';
+/** Draw role of a layer: the held item's front and back halves, or a stow target's role (views and exports): `stow_back`, or
+ *  `stow_back_outer` for a wide look (ItemStow.outer). */
+export type LayerRole = 'fg' | 'bg' | 'stow_back' | 'stow_back_outer';
 export interface Layer {
 	/** Source-ramp fragments in the original layer grid and pivot. */
 	actionSheets?: Partial<Record<'lower' | 'upper', Record<string, string>>>;

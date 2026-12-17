@@ -79,8 +79,8 @@ Placement (`STOW_BAKE` in stow-bake.ts):
 ## Depth
 
 The stowed layer is drawn under the body from the front and the sides and over it from behind (thin items: z 6 under,
-95 over). A wide master is saved with `ItemStow.outer`, and its slot draws one step outside the others (z 5 under,
-96 over), so a shield covers a sword from behind and sits behind it from the front.
+95 over). A wide master is saved with `ItemStow.outer`: its stowed variant gets the role `stow_back_outer`, one step outside the
+others (z 5 under, 96 over), so a shield covers a sword from behind and sits behind it from the front.
 
 ## Frame
 

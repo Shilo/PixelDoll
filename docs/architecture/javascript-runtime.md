@@ -108,8 +108,8 @@ Item-only thumbnails and inspector frames call `composeCell` with a project view
 that item and its layer-union frame. Other equipment is intentionally excluded, but depth overrides,
 mirroring, owner-local images and pixel composition are not reimplemented. `compareDraws(manifest)`
 owns the total layer ordering, including equal-depth ties; `drawList` and Aseprite's editable
-all-layer stack both use it. Equal depth and slot break by role (`bg`, then `fg`, then any other role such as
-`stow_back`), then item id, so the order stays total. Aseprite gets first-outfit visibility from `drawList`. Phaser and
+all-layer stack both use it. Equal depth and slot break by role (`bg`, then `fg`, then any other role:
+`stow_back` and `stow_back_outer`), then item id, so the order stays total. Aseprite gets first-outfit visibility from `drawList`. Phaser and
 GDevelop assign renderer ranks from the returned draw-list order instead of creation-order ties
 or a second depth sort. Change ordering in the canonical comparator, not in these adapters.
 

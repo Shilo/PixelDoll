@@ -526,7 +526,7 @@ export async function finishStow(
 			target: src.target,
 			layer: {
 				id: 'stow',
-				role: target.role,
+				role: target.inner.role,
 				z: src.z,
 				cells,
 				...(pad

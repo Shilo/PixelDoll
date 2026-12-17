@@ -275,7 +275,7 @@ export interface CellQa {
 	jointReview?: true; // posed on imported joints that look reversed or stretched (counted in jointReviewFrames)
 }
 
-export type LayerRole = 'fg' | 'bg' | 'stow_back';
+export type LayerRole = 'fg' | 'bg' | 'stow_back' | 'stow_back_outer';
 
 export interface Layer {
 	/** Source-ramp fragments in the original layer grid and pivot. */
