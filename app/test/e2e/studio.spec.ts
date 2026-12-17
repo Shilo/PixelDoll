@@ -6361,13 +6361,13 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await expect(slider).toHaveAttribute('aria-valuetext', '8 frames');
 	await expect(move.getByRole('checkbox', { name: new RegExp(vest.name) })).toHaveCount(0);
 	// The s2 body stands on its frame's last row: the move warns and offers free room first, keeping every choice.
-	await expect(move).toContainText('This move may step past the 64 px frame');
+	await expect(move.getByText('The character may be cut off.')).toHaveCount(1);
 	await expect(
 		move.getByRole('button', { name: /Generate .* anyway/ })
-	).toHaveAccessibleDescription(/This move may step past the 64 px frame/);
-	await move.getByRole('button', { name: 'Make room', exact: true }).click();
+	).toHaveAccessibleDescription(/The character may be cut off/);
+	await move.getByRole('button', { name: 'Make room · Free', exact: true }).click();
 	await expect(page.locator('.toast')).toContainText('Frame adjusted');
-	await expect(move).not.toContainText('This move may step past');
+	await expect(move).not.toContainText('may be cut off');
 	await expect(description).toHaveValue('jumping in place');
 	await expect(move.getByRole('button', { name: /^Generate / })).toContainText('Connect PixelLab');
 	await move.getByRole('button', { name: /^Generate / }).click();

@@ -2913,7 +2913,7 @@
 		"changeLoopWarning": "这会用自动设置替换此动作的自定义结束帧。",
 		"changeLoopAccept": "更改循环",
 		"makeRoom": "腾出空间",
-		"frameRoom": "此动作可能超出 {frame} 像素画框。起始姿势下方还剩 {below} 像素。",
+		"frameRoom": "角色可能会被裁掉。",
 		"skeleton": {
 			"title": "查看 Skeleton V3 方案",
 			"hint": "也可以选择 Skeleton V3，但仍可能无法通过质量检查。",

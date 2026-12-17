@@ -690,7 +690,7 @@ test('a move from standing views that reach the frame edge warns and offers Make
 	// The s2 body stands on the frame's last row: a walk has nowhere to step.
 	const warning = frameRoomWarning(project, spec)!;
 	expect(warning.id).toBe('frame-room-move');
-	expect(warning.translation.vars).toMatchObject({ frame: 64, below: 0 });
+	expect(warning.message).toContain('64 px frame: the character has 0 px below its feet');
 	expect(frameRoomWarning(project, { ...spec, itemsOnly: true as const })).toBeUndefined();
 	const plan = makeRoom(await frameFacts(rec, project.images, read(history)));
 	expect(plan).toMatchObject({ size: 64 });

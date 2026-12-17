@@ -2913,7 +2913,7 @@
 		"changeLoopWarning": "このモーションのカスタム終了フレームが自動設定に置き換わります。",
 		"changeLoopAccept": "ループを変更",
 		"makeRoom": "余白を作る",
-		"frameRoom": "この動きは {frame} px の枠からはみ出す場合があります。開始ポーズの下には {below} px の余裕があります。",
+		"frameRoom": "キャラクターが切れる場合があります。",
 		"skeleton": {
 			"title": "Skeleton V3 を確認",
 			"hint": "Skeleton V3 も選べます。品質チェックに通らない場合もあります。",

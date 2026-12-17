@@ -11,6 +11,7 @@
 		alerts,
 		blocker,
 		caution,
+		alertId,
 		label,
 		estimate,
 		estimateLabel = estimate,
@@ -33,6 +34,8 @@
 		blocker?: string;
 		/** A consequence the user can accept by pressing the action. */
 		caution?: string;
+		/** The notice in `alerts` about such a consequence, when it carries its own way out: part of the button's description. */
+		alertId?: string;
 		label: string;
 		/** Shown on the button and included in its accessible description. */
 		estimate?: string;
@@ -109,6 +112,7 @@
 					estimate && estimateId,
 					recapId,
 					caution && cautionId,
+					alertId,
 					noteId,
 					estimateDetailId
 				]

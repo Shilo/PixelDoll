@@ -4804,8 +4804,7 @@ export function frameRoomWarning(
 	return new PreflightWarning(
 		'frame-room-move',
 		`This move may step past the ${frame} px frame: the character has ${room.below} px below its feet. Make room for free first, or generate the move anyway.`,
-		'moveSheet.frameRoom',
-		{ frame, below: room.below }
+		'moveSheet.frameRoom'
 	);
 }
 

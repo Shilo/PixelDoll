@@ -2991,7 +2991,7 @@
 		"changeLoopWarning": "Bu, bu animasyonun özel bitiş karelerini otomatik ayarlarla değiştirir.",
 		"changeLoopAccept": "Döngüyü değiştir",
 		"makeRoom": "Yer aç",
-		"frameRoom": "Bu hareket {frame} px boyutundaki karenin dışına çıkabilir. Başlangıç pozunun altında {below} px boşluk var.",
+		"frameRoom": "Karakter kesilebilir.",
 		"skeleton": {
 			"title": "Skeleton V3 seçeneğini incele",
 			"hint": "Skeleton V3 başka bir seçenektir. Kalite kontrolleri yine başarısız olabilir.",

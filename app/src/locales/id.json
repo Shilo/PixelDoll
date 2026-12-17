@@ -2913,7 +2913,7 @@
 		"changeLoopWarning": "Ini mengganti frame akhir khusus animasi ini dengan pengaturan otomatis.",
 		"changeLoopAccept": "Ubah pengulangan",
 		"makeRoom": "Beri ruang",
-		"frameRoom": "Gerakan ini mungkin keluar dari bingkai {frame} px. Tersisa {below} px di bawah pose awal.",
+		"frameRoom": "Karakter mungkin terpotong.",
 		"skeleton": {
 			"title": "Tinjau Skeleton V3",
 			"hint": "Skeleton V3 adalah opsi lain. Pemeriksaan kualitas masih bisa gagal.",

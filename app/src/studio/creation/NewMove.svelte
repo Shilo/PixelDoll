@@ -1893,7 +1893,6 @@
 			onsource={selectSource}
 			onframe={selectFrame}
 		/>
-		{@render startWarnings()}
 		{#if offersFit}
 			<div class="fit-panel" aria-busy={fitBusy}>
 				{#if fitReview}
@@ -2413,7 +2412,9 @@
 		{note}
 		{alerts}
 		blocker={blocker?.text}
-		caution={!blocker && preflight[0] ? displayError(preflight[0]) : undefined}
+		alertId={!blocker && preflight.length
+			? preflight.map(({ id }) => `${formId}-${id}`).join(' ')
+			: undefined}
 		label={actionLabel}
 		scope={moveScope}
 		estimateDetailId={startChecksId}
@@ -2447,34 +2448,26 @@
 	{#if busy}<span>{t('moveSheet.waitsForCurrent')}</span>{/if}
 {/snippet}
 
-<!-- Warnings about the start pose, such as no room below it, sit with Start from; Generate still names them ("anyway"). -->
-{#snippet startWarnings()}
+{#snippet alerts()}
+	<!-- What the move risks, its free way out and the paid "anyway" stay together, whichever section is in view. -->
 	{#if !blocker}{#each preflight as warning (warning.id)}<p
 				class="bu-notice"
 				data-size="compact"
 				data-tone="warning"
 			>
-				<CircleAlert size={14} />{displayError(
-					warning
-				)}{#if warning.id === 'frame-room-move' && !uploadedStarts.length}<button
+				<CircleAlert size={14} /><span id="{formId}-{warning.id}" class="preflight-text"
+					>{displayError(warning)}</span
+				>{#if warning.id === 'frame-room-move' && !uploadedStarts.length}<button
 						class="bu-action btn sm"
 						data-variant="outline"
 						disabled={enlarging || !!frameEditsBlocked(projectId)}
 						data-trail="move.makeRoom"
-						onclick={() => void room()}>{t('moveSheet.makeRoom')}</button
+						onclick={() => void room()}>{t('moveSheet.makeRoom')} · {t('common.free')}</button
 					>{/if}
-			</p>
-			{#if warning.id === 'frame-room-move' && enlargeError}<p
-					class="bu-notice"
-					data-size="compact"
-					data-tone="danger"
-					role="alert"
-				>
-					{displayError(enlargeError)}<ReportButton error={enlargeError} />
-				</p>{/if}{/each}{/if}
-{/snippet}
-
-{#snippet alerts()}
+			</p>{/each}
+		{#if enlargeError}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+				{displayError(enlargeError)}<ReportButton error={enlargeError} />
+			</p>{/if}{/if}
 	{#if holder && moving.spec}<p class="bu-notice" data-size="compact" data-tone="neutral">
 			<CircleAlert size={14} /><span
 				>{moving.repairReview
@@ -2528,6 +2521,11 @@
 {/if}
 
 <style>
+	/* Its short text leaves room for the button beside it, so the notice covers less of the form on short screens. */
+	.bu-notice[data-size='compact'] > .preflight-text {
+		flex-basis: 7rem;
+		align-self: center;
+	}
 	.field :global(textarea.example-prompt) {
 		min-block-size: 0;
 		field-sizing: content;

@@ -2991,7 +2991,7 @@
 		"changeLoopWarning": "Cela remplace les images de fin personnalisées de cette animation par les réglages automatiques.",
 		"changeLoopAccept": "Modifier la boucle",
 		"makeRoom": "Faire de la place",
-		"frameRoom": "Ce mouvement risque de dépasser le cadre de {frame} px. Il reste {below} px sous la pose de départ.",
+		"frameRoom": "Le personnage risque d’être coupé.",
 		"skeleton": {
 			"title": "Examiner Skeleton V3",
 			"hint": "Skeleton V3 est une autre option. Les contrôles qualité peuvent encore échouer.",

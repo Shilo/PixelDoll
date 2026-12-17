@@ -2991,7 +2991,7 @@
 		"changeLoopWarning": "This replaces the custom end frames for this move with the automatic settings.",
 		"changeLoopAccept": "Change loop",
 		"makeRoom": "Make room",
-		"frameRoom": "This move may step past the {frame} px frame, with {below} px below the starting pose.",
+		"frameRoom": "The character may be cut off.",
 		"skeleton": {
 			"title": "Review Skeleton V3",
 			"hint": "Skeleton V3 is another option. It may still fail the quality checks.",

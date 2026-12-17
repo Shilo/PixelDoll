@@ -2991,7 +2991,7 @@
 		"changeLoopWarning": "Esto reemplaza los fotogramas finales propios de esta animación por los ajustes automáticos.",
 		"changeLoopAccept": "Cambiar la repetición",
 		"makeRoom": "Hacer espacio",
-		"frameRoom": "Este movimiento puede salirse del cuadro de {frame} px. Hay {below} px debajo de la pose inicial.",
+		"frameRoom": "El personaje podría quedar cortado.",
 		"skeleton": {
 			"title": "Revisar Skeleton V3",
 			"hint": "Skeleton V3 es otra opción. Los controles de calidad aún pueden fallar.",
