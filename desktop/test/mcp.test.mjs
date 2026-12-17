@@ -875,9 +875,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(build.rendererAbiMax, 1);
 	assert.match(build.rendererGeneration, /^\d+$/);
 	assert.equal(build.testIsolation, true, 'Isolated builds must never check for public updates.');
-	// Tauri's bridge can answer before Studio has mounted its shortcut handler.
-	await until('Studio to mount before opening Settings', () =>
-		cdp.evaluate('document.documentElement.dataset.app === "studio"')
+	// Tauri's bridge can answer before Studio has mounted, and Studio draws before saved work opens: shortcuts and the
+	// header's actions wait for it together.
+	await until('Studio to open saved work before opening Settings', () =>
+		cdp.evaluate('!!document.querySelector(".header-actions:not([inert])")')
 	);
 	await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
 		key: ',', ctrlKey: true, cancelable: true
@@ -1014,6 +1015,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 
 	await f.openApp();
 	cdp = await f.attach();
+	await until('Customize to return after closing the app there', () => cdp.evaluate(
+		`Boolean(document.querySelector('#customization-tab-outfits'))`
+	));
 	await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: true });
 	assert.equal(await cdp.invoke('desktop_enabled'), true);
 	await a.listTools(undefined, { timeout: childTimeout });

@@ -113,6 +113,7 @@
 		isAuthoredAction,
 		itemFitEstimate,
 		moveEstimate,
+		moveModelFitsBody,
 		STANDING_REGISTRATION_GENS
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
@@ -619,10 +620,17 @@
 	const fitsKept = (option: MoveAnimationModel) =>
 		keptFrames === undefined || moveFrameCounts(option, canvas).includes(keptFrames);
 	const fitsSource = (option: MoveAnimationModel) =>
+		(!m || moveModelFitsBody(option, m.rig)) &&
 		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
-	const model = $derived.by(() => {
+	const model = $derived.by((): MoveAnimationModel => {
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
-		if (!replacing) return preferences?.model ?? creationDefaults.moves.model;
+		return automaticModel();
+	});
+	function automaticModel(): MoveAnimationModel {
+		if (!replacing) {
+			const preferred = preferences?.model ?? creationDefaults.moves.model;
+			return m && !moveModelFitsBody(preferred, m.rig) ? 'v3' : preferred;
+		}
 		const preferred =
 			keptFrames ??
 			(m && moveFrames(m, { action: describing ? undefined : action, frames: baseFrames }));
@@ -636,7 +644,7 @@
 			? 'skeleton-v3'
 			: (moveModels.find((option) => fitsSource(option) && fitsPreferred(option)) ??
 					redrawFallbackModel);
-	});
+	}
 	const offersFit = $derived(
 		model === 'skeleton-v3' &&
 			isGeneratedState(sourceClip) &&

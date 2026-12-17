@@ -9,10 +9,7 @@ vi.mock('../../src/studio/stowOffer.ts', () => ({
 		gens: 6,
 		minimumTier: 1,
 		views: offer.views,
-		reach: { hidden: [], approximate: [] },
-		...(offer.views.drawn.length && offer.views.missing.length
-			? { missing: { dirs: offer.views.missing, gens: 2 } }
-			: {})
+		reach: { hidden: [], approximate: [] }
 	})
 }));
 vi.mock('../../src/lib/compose/stow.ts', () => ({ stowGaps: () => [], stowStale: () => false }));
@@ -25,18 +22,15 @@ const price = (stow: boolean, drawn: string[], missing: string[]) => {
 	return (stowFacts(project, sword(stow)) as { price: Record<string, unknown> }).price;
 };
 
-test('the price names the call that buys it: a first draw, the missing views, or a redraw', () => {
+test('the price names the call that buys it: a first draw or a redraw of the whole look', () => {
 	expect(price(false, [], ['south', 'east'])).toEqual({
 		tool: 'pose_equipment',
 		args: { itemId: 'sword', stowed: true },
 		generations: 6,
 		minimumTier: 1
 	});
-	expect(price(true, ['south'], ['east'])).toMatchObject({
-		args: { itemId: 'sword', stowed: true },
-		missingViewsOnly: { directions: ['east'], generations: 2 }
-	});
-	// Every view drawn: the same call without fix redraw buys nothing, so the price is the redraw's.
+	// A saved look: the same call without fix redraw buys nothing, so the price is the redraw's, also with views missing.
+	expect(price(true, ['south'], ['east'])).toEqual(price(true, ['south', 'east'], []));
 	expect(price(true, ['south', 'east'], [])).toEqual({
 		tool: 'pose_equipment',
 		args: { itemId: 'sword', stowed: true, fix: 'redraw' },

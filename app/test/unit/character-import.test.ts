@@ -355,7 +355,7 @@ test('unlinked saved frames keep equipped pixels and usable rig data after East 
 	hat.stow = {
 		target: 'back',
 		layer: { id: 'stow', role: 'stow_back', z: 0, cells: {} },
-		checks: { east: ['side'], south: ['small'] },
+		checks: { east: ['length'], south: ['detached'] },
 		provenance: []
 	};
 	const record = {
@@ -386,7 +386,7 @@ test('unlinked saved frames keep equipped pixels and usable rig data after East 
 		{ NOSE: { x: rig.cell.w - 8, y: 9, z: 0 } }
 	]);
 	expect(westHat.baseCut?.walk?.west?.[0]).toEqual(westMask);
-	expect(westHat.stow?.checks).toEqual({ south: ['small'] });
+	expect(westHat.stow?.checks).toEqual({ south: ['detached'] });
 	expect(westHat.baseCut?.walk?.west?.[0]).not.toBe(westMask);
 	expect(westHat.coverage?.some((key) => key.startsWith('walk/west/'))).toBe(true);
 	expectPixels(composeCell(standalone, outfit, 'walk', 'west', 0), expected);
@@ -1656,6 +1656,20 @@ test('editable engine ZIPs support an enclosing folder above the nested source',
 	expect(exported.entries.some(({ name }) => name === '.pixeldoll/project.json')).toBe(true);
 	const wrapped = exported.entries.map((e) => ({ ...e, name: `My character/${e.name}` }));
 	expect((await readCharacterZip(await zip(wrapped))).project.manifest).toEqual(project.manifest);
+});
+
+test('an editable ZIP never carries the linked mount, and one from elsewhere never links a character here', async () => {
+	const { project } = await readCharacterZip(await zip(await pixelLabFiles()));
+	project.manifest.rig.mount = { character: 'rig-private' };
+	const entries = await projectEntries(project);
+	const entry = entries.find(({ name }) => name === 'project.json')!;
+	const text = new TextDecoder().decode(entry.data);
+	expect(text).not.toContain('rig-private');
+	const data = JSON.parse(text);
+	data.manifest.rig.mount = { character: 'rig-private' };
+	entry.data = enc.encode(JSON.stringify(data));
+	expect((await readCharacterZip(await zip(entries))).project.manifest.rig.mount).toBeUndefined();
+	expect(project.manifest.rig.mount).toEqual({ character: 'rig-private' });
 });
 
 test('editable character and move ZIPs retain pinned artwork after the source State is gone', async () => {

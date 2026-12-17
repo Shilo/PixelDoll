@@ -156,12 +156,14 @@ export interface Item {
 
 export type StowTargetId = 'back';
 
-export type StowCheck = 'side' | 'detached' | 'small' | 'length' | 'palette';
+export type StowCheck = 'detached' | 'length' | 'palette' | 'frame';
 
 export interface ItemStow {
 	target: StowTargetId;
 	/** Its own layer ID `stow`, so Undo history and other records keyed by layer ID never resolve to a hand layer. */
 	layer: Layer;
+	/** A wide item (a shield): it hangs outside other stowed items, its face outward. */
+	outer?: true;
 	/** Facings whose checks flagged something, with the reasons. */
 	checks?: Partial<Record<DirectionName, StowCheck[]>>;
 	/** The held item's Standing cells (every layer) in the facing its sidecar showed when it was drawn (heldStanding):
@@ -273,7 +275,7 @@ export interface CellQa {
 	jointReview?: true; // posed on imported joints that look reversed or stretched (counted in jointReviewFrames)
 }
 
-export type LayerRole = 'fg' | 'bg' | 'stow_back';
+export type LayerRole = 'fg' | 'bg' | 'stow_back' | 'stow_back_outer';
 
 export interface Layer {
 	/** Source-ramp fragments in the original layer grid and pivot. */

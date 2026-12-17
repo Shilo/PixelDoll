@@ -6,19 +6,14 @@
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
 	import StageToasts from './StageToasts.svelte';
 	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
+	import { message } from '../../lib/message.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
 	import { followView } from '../../lib/compose/follow.ts';
 	import { stowView } from '../../lib/compose/stow.ts';
 	import type { Ground, RenderOptions } from './ground.ts';
 	import { MOTION, WORLDS, worldArt } from './config.ts';
-	import {
-		REFLECTION,
-		drawReflection,
-		reflectionCanvas,
-		reflectionStyle,
-		floorFlatness
-	} from './reflection.ts';
+	import { REFLECTION, drawReflection, reflectionCanvas, reflectionStyle } from './reflection.ts';
 	import {
 		EYE,
 		heroRoom,
@@ -28,11 +23,12 @@
 		liveNoteRoom,
 		liveNotesBeside,
 		liveRoom,
+		placeStillWorld,
 		placeWorld,
 		ringRadius
 	} from './geometry.ts';
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
-	import { floorRing, RING_GAP, RING_STROKE } from './floorRing.ts';
+	import { floorRing, lineupLift, RING_STROKE } from './floorRing.ts';
 	import { ArrowBigUp } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
@@ -68,7 +64,10 @@
 	import type { Img } from '../../lib/image/png.ts';
 	import { addMockupLayer } from '../variationMockup.svelte.ts';
 	import { splitMountedRider } from './mountLegs.ts';
-	import { activeRiderPose, legsKept } from './riderPose.ts';
+	import { activeRiderPose, legsKept, setFlying } from './riderPose.ts';
+	import { mountCanFly } from './characterMount.ts';
+	import { pairHoldsItem } from './castMount.ts';
+	import { mountMotion, resolveMount } from './mountSource.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { setStowed, showMount } from '../mountPreview.ts';
@@ -77,18 +76,19 @@
 	import { JUMP, jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
 	import { displayMove } from '../displayMove.ts';
-	import { mountPlacement } from './mountPlacement.ts';
+	import {
+		MOUNT_MISSING_REASON,
+		MOUNT_NEEDED_REASON,
+		MOUNT_UNREADABLE_REASON,
+		mountPlacement,
+		placementIn
+	} from './mountPlacement.ts';
 	import { imageCanvas } from './imageCanvas.ts';
-	// The floor ring: about a third of the body's width each way from the feet, flattened as the floor is there
-	// (rows below the horizon over the world's focal length), and kept this far above the playback bar.
-	const ringFlatness = (belowHorizon: number, worldScale: number, focal: number) =>
-		floorFlatness(belowHorizon, worldScale * focal);
 	import {
 		buildPresentation,
 		resolvePreview,
 		withDerivedClips,
 		renderPresentation,
-		holdsItem,
 		RIDE_MOVE,
 		RIDING_STATE,
 		type Presentation
@@ -153,11 +153,11 @@
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
 	const previewItems = $derived(emptySlot ? { ...view.items, [emptySlot]: null } : view.items);
-	/** The Stow toggle shows only while a held item is equipped, and not while trying on (a Preview comparison or a live
-	 *  Try on look), which always composes the hand look; the flag itself stays (experience.stowed). */
+	/** The Stow toggle shows only while the character or its mount holds an item, and not while trying on (a Preview
+	 *  comparison or a live Try on look), which always composes the hand look; the flag itself stays (experience.stowed). */
 	const stowable = $derived(
 		!!view.project &&
-			holdsItem(view.project.manifest, view.items) &&
+			pairHoldsItem(view.project, view.items) &&
 			!(fitting && 'project' in fitting) &&
 			!tryOn
 	);
@@ -335,14 +335,26 @@
 				direction: facing ? displayDirection(facing.id) : direction
 			});
 		}
-		return failure.reason === MOUNT_HEIGHT_REASON
-			? t('worldStage.notice.mountHeight')
-			: failure.reason;
+		switch (failure.reason) {
+			case MOUNT_HEIGHT_REASON:
+				return t('worldStage.notice.mountHeight');
+			case MOUNT_MISSING_REASON:
+				return t('toolbar.mountGone');
+			case MOUNT_UNREADABLE_REASON:
+				return t('toolbar.mountUnread');
+			case MOUNT_NEEDED_REASON:
+				return t('toolbar.mountNeeded');
+			default:
+				return failure.reason;
+		}
 	}
 	function mountedPresentation(direction: DirectionName | null, p: Presentation) {
 		const project = view.project;
 		if (!mountVisible || !project) return null;
-		return mountPlacement(project, direction, p, grounding);
+		return mountPlacement(project, direction, p, grounding, undefined, {
+			...mountMotion(p.moving),
+			stowed: stowShown
+		});
 	}
 	// How far any of the character's gear can reach: Preview's lineup sizes and spaces its facings by it.
 	const reach = $derived.by(() => {
@@ -488,6 +500,8 @@
 	let hasMoved = false;
 	// Preview's latest fit, so input reads the shared zoom as it is now rather than as the last frame drew it.
 	let previewFit = 0;
+	/** The live actor's height above its feet in CSS px, kept while the next character loads. */
+	let liveHeight = 0;
 	const reportedDiagnostics = new Set<string>();
 	let attackNote = $state('');
 	// The failure last sent to the app's toast in this character and view.
@@ -506,6 +520,7 @@
 	function letGo() {
 		actions.letGo();
 		jumpKeys.clear();
+		flightPresses.clear();
 		liftJumping = false;
 		mouse = { left: false, right: false };
 		mouseOwned = false;
@@ -643,7 +658,7 @@
 		if (jumpKeys.delete(e.code)) {
 			// The jump had this key: a focused button must not take its release as a click (Space).
 			e.preventDefault();
-			if (!jumpKeys.size) actions.releaseJump('key');
+			if (!jumpKeys.size) releaseJump('key');
 		}
 		previewFacing();
 	}
@@ -654,9 +669,32 @@
 	const jumpKey = (k: string) =>
 		experience.mode !== 'preview' &&
 		(k === ' ' || (experience.mode === 'side' && (k === 'w' || k === 'arrowup')));
+	/** Whether the shown mount is a character that can fly: its flight state, else null. */
+	const flier = $derived.by(() => {
+		const project = view.project;
+		if (!mountVisible || !project) return null;
+		const source = resolveMount(project);
+		return source.kind === 'character' && mountCanFly(source.mount.project)
+			? experience.flying
+			: null;
+	});
+	const flightPresses = new Set<string>();
+	function releaseJump(source: 'key' | 'button' | 'stick') {
+		flightPresses.delete(source);
+		actions.releaseJump(source);
+	}
 	/** Jumps now and on every landing while the source (a jump key, the Jump button, the Move stick's lift) is held. */
 	function jump(source: 'key' | 'button' | 'stick') {
 		if (!playing()) return;
+		// Riding a mount that can fly, Jump takes off and lands instead (once per press).
+		if (flier !== null) {
+			if (flightPresses.has(source)) return;
+			flightPresses.add(source);
+			if (!setFlying(!experience.flying))
+				toast(message('settings.mountNotSaved'), { tone: 'warning' });
+			playAudioCue('press');
+			return;
+		}
 		actions.holdJump(source);
 		if (source !== 'key') playAudioCue('press');
 	}
@@ -666,7 +704,7 @@
 		if (next.lifted !== liftJumping) {
 			liftJumping = next.lifted;
 			if (next.lifted) jump('stick');
-			else actions.releaseJump('stick');
+			else releaseJump('stick');
 		}
 		stick = next;
 	}
@@ -1084,9 +1122,9 @@
 		!!ui.sheet || !!document.querySelector('[popover]:popover-open, dialog[open]');
 	/** In a live view the game's keys come first, whatever has focus: movement keys steer even under a sheet, menu or
 	 *  dialog, and the other game keys (Space, ACTION_KEYS) play while none is open, instead of pressing the focused
-	 *  button. A field keeps every key, and a tab list, menu or other arrow group reached with the keyboard keeps
-	 *  its arrows. Controls that handle a key themselves prevent its default first, so this listens in the bubbling
-	 *  phase. */
+	 *  button. A field keeps every key, and a tab list, menu, tile collection (tileFocus) or other arrow group reached
+	 *  with the keyboard keeps its arrows, at its edges too. Controls that handle a key themselves prevent its default
+	 *  first, so this listens in the bubbling phase. */
 	function elsewhereKey(e: KeyboardEvent) {
 		const k = pressedKey(e);
 		if (
@@ -1099,7 +1137,9 @@
 			e.isComposing ||
 			(e.target === host && !ui.sheet) ||
 			typing(e.target) ||
-			(k.startsWith('arrow') && e.target instanceof Element && e.target.closest(ARROW_GROUPS))
+			(k.startsWith('arrow') &&
+				e.target instanceof Element &&
+				e.target.closest(ARROW_GROUPS + ', [data-tile-nav] button.item-tile'))
 		)
 			return;
 		gameKey(e, k);
@@ -1119,7 +1159,7 @@
 			} else if (
 				modified ||
 				(k.length === 1 && !isGameKey(k)) ||
-				['tab', 'enter', 'escape', 'contextmenu'].includes(k)
+				['tab', 'enter', 'escape', 'contextmenu', 'home', 'end'].includes(k)
 			)
 				clicked = null;
 			return;
@@ -1292,7 +1332,11 @@
 					});
 				}
 			}
-			return { mounted, source: legs ? mountCanvas(legs.image) : source, legs };
+			return {
+				mounted: mounted?.view ? placementIn(mounted, result.frame) : mounted,
+				source: legs ? mountCanvas(legs.image) : source,
+				legs
+			};
 		};
 		let paintedFitting: typeof fitting;
 		let paintedProject: Project | undefined;
@@ -1418,16 +1462,16 @@
 					below: liveReach.below * shared.scale
 				});
 			const magnification = !fit ? 1 : shared.scale / fit;
-			// The world image, sky and side floor share one horizon: the eye line of the characters as drawn
-			// (geometry.ts placeWorld), so a lineup's smaller scale pulls the whole world back with it.
-			const heroNow = fitFrame ? Math.round(fitFrame.y * fit) : experience.heroHeight;
-			const projectionHeight =
-				fitFrame && sliding && !inspecting ? fitFrame.y * sliding.fit : heroNow;
+			// Preview's world holds still whatever it shows. The live views put the horizon on the actor's eye line, for the
+			// world image, sky and side floor alike.
+			if (fitFrame) liveHeight = Math.round(fitFrame.y * fit);
 			const art = worldArt(ui.theme);
-			let backdrop = placeWorld(place, art, anchor, projectionHeight),
-				lift = 0;
-			// A lineup's floor ring reaches below the feet; raise the characters (and the world with them) so the ring
-			// keeps a comfortable gap above the playback bar.
+			const backdrop =
+				live && liveHeight
+					? placeWorld(place, art, anchor, anchor.y - EYE * liveHeight)
+					: placeStillWorld(place, art);
+			// A lineup's floor ring reaches below the feet; raise the characters so the ring keeps a comfortable gap above
+			// the playback bar.
 			const ringWeight =
 				sliding && panelRows?.open.facings.length === 1 && panelRows.closed.facings.length > 1
 					? 1 - (panelProgress ?? 1)
@@ -1436,18 +1480,16 @@
 						: 0;
 			if (fitFrame && ringWeight > 0) {
 				const ringFit = sliding && !inspecting ? sliding.fit : fit;
-				const below =
-					ringRadius(fitFrame.w, ringFit) *
-					ringFlatness(EYE * projectionHeight, backdrop.scale, art.focal);
-				const clearance =
-					below + RING_STROKE / 2 + 1 / dpr + RING_GAP - (place.playbackTop - place.feet.y);
-				lift = Math.ceil(Math.max(0, clearance) * ringWeight);
-				if (lift) {
-					anchor.y -= lift;
-					backdrop = placeWorld(place, art, anchor, projectionHeight);
-				}
+				anchor.y -= Math.ceil(
+					lineupLift(
+						place,
+						fitFrame.w,
+						ringFit,
+						{ eye: backdrop.eye, scale: backdrop.scale, focal: art.focal },
+						dpr
+					) * ringWeight
+				);
 			}
-			if (lift !== experience.lift) experience.lift = lift;
 			const clearance = {
 				l: place.stage.l + 8,
 				r: place.stage.r - 8,
@@ -1489,7 +1531,7 @@
 				centerX: inspecting ? (clearance.l + clearance.r) / 2 : undefined,
 				backdrop,
 				plate: art,
-				viewport: { l: 0, t: 0, r: width, b: backdrop.coverBottom },
+				viewport: { l: 0, t: 0, r: width, b: place.h },
 				center: live
 					? groundedFocus
 					: {
@@ -1828,14 +1870,7 @@
 					live && p.clip
 						? [...new Set((result?.hiddenItems ?? []).map((item) => item.variantOf ?? item.id))]
 						: [];
-				const stowedAway = [...new Set((result?.stowHidden ?? []).map((item) => item.name))];
-				const nextStowNote = stowedAway.length
-					? t('worldStage.notice.hiddenWhileStowed', {
-							count: stowedAway.length,
-							names: formatList(stowedAway)
-						})
-					: '';
-				if (nextStowNote !== stowNote) stowNote = nextStowNote;
+
 				const hidden = nextLiveHidden(liveHidden, {
 					live,
 					moving: !!loco,
@@ -1875,6 +1910,21 @@
 				const mounted = mountedPresentation(mountDirection, p);
 				mountIssue =
 					mounted && !mounted.view ? displayMountIssue(mounted.failure, mounted.direction) : '';
+				// One Stow choice covers the pair, so one notice names what it hides on either.
+				const stowedAway = [
+					...new Set(
+						[...(result?.stowHidden ?? []), ...(mounted?.view?.stowHidden ?? [])].map(
+							(item) => item.name
+						)
+					)
+				];
+				const nextStowNote = stowedAway.length
+					? t('worldStage.notice.hiddenWhileStowed', {
+							count: stowedAway.length,
+							names: formatList(stowedAway)
+						})
+					: '';
+				if (nextStowNote !== stowNote) stowNote = nextStowNote;
 				if (mounted?.view && (live || !ui.sheet) && !document.hidden)
 					mountElapsed += step ? step.mountDelta : ui.playing ? dt : 0;
 				delete host.dataset.mountLegs;
@@ -1920,9 +1970,7 @@
 								? zoomPoint(anchor, options.zoom.anchor, options.zoom.value, options.zoom.offset)
 								: anchor;
 					const fit = fitFrame ?? frame,
-						scale = live ? shared.scale : (framingRow?.scale ?? actorScale(fit, room, dpr)),
-						hero = heroNow;
-					if (hero !== experience.heroHeight) experience.heroHeight = hero;
+						scale = live ? shared.scale : (framingRow?.scale ?? actorScale(fit, room, dpr));
 					const snap = (n: number) => Math.round(n * dpr) / dpr;
 					const facings = visibleFacings,
 						at = (d: DirectionName) =>
@@ -2227,7 +2275,7 @@
 		shifts.clear();
 		jumpKeys.clear();
 		actions.release('key');
-		actions.releaseJump('key');
+		releaseJump('key');
 	}}
 	onpointerdown={down}
 	oncontextmenu={openActorMenu}
@@ -2242,7 +2290,10 @@
 	<canvas class="world-sky" bind:this={sky} aria-hidden="true"></canvas>
 	<canvas class="world-ground" bind:this={floor} aria-hidden="true"></canvas>
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
-	{#if doc.loading}<StageLoading />{/if}
+	{#if doc.loading}<StageLoading
+			area={{ ...place.stage, b: place.playbackTop }}
+			recover={false}
+		/>{/if}
 </div>
 <!-- One bottom-anchored stack of toasts (StageToasts). Live views keep it clear of the live controls; Preview keeps it above
      the playback bar, whose top is --playback-top. -->
@@ -2284,7 +2335,8 @@
 			onattackrelease={() => actions.release('button')}
 			onstick={attackStick}
 			onjump={() => jump('button')}
-			onjumprelease={() => actions.releaseJump('button')}
+			onjumprelease={() => releaseJump('button')}
+			{flier}
 			onsprint={() => {
 				sprintOn = !sprintOn;
 				playAudioCue('press');

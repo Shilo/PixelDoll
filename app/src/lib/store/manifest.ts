@@ -184,13 +184,16 @@ export interface Item {
 /** Where a held item is stowed. Only the back for now; each target is a row of `STOW_TARGETS` (compose/stow.ts). */
 export type StowTargetId = 'back';
 /** Flag-only checks on one facing of a stowed look ("Needs a look"); they never hide or block anything. */
-export type StowCheck = 'side' | 'detached' | 'small' | 'length' | 'palette';
+export type StowCheck = 'detached' | 'length' | 'palette' | 'frame';
 /** A held item's stowed look: one layer with cells only in each drawn facing's Standing clip (cell 0, more cells or clips
- *  only where drawn per move), on a padded canvas like held art. Views move it with the target's joint everywhere else. */
+ *  only where drawn per move), the whole item placed on the back, on a canvas padded evenly around the rig cell when the
+ *  item needs it. Views move it with the target's joint everywhere else. */
 export interface ItemStow {
 	target: StowTargetId;
 	/** Its own layer ID `stow`, so Undo history and other records keyed by layer ID never resolve to a hand layer. */
 	layer: Layer;
+	/** A wide item (a shield): it hangs outside other stowed items, its face outward. */
+	outer?: true;
 	/** Facings whose checks flagged something, with the reasons. */
 	checks?: Partial<Record<DirectionName, StowCheck[]>>;
 	/** The held item's Standing cells (every layer) in the facing its sidecar showed when it was drawn (heldStanding):
@@ -308,8 +311,9 @@ export interface CellQa {
 	snappedPct?: number; // no palette snap yet
 	jointReview?: true; // posed on imported joints that look reversed or stretched (counted in jointReviewFrames)
 }
-/** Draw role of a layer: the held item's front and back halves, or a stow target's role (`stow_back`, views and exports). */
-export type LayerRole = 'fg' | 'bg' | 'stow_back';
+/** Draw role of a layer: the held item's front and back halves, or a stow target's role (views and exports): `stow_back`, or
+ *  `stow_back_outer` for a wide look (ItemStow.outer). */
+export type LayerRole = 'fg' | 'bg' | 'stow_back' | 'stow_back_outer';
 export interface Layer {
 	/** Source-ramp fragments in the original layer grid and pivot. */
 	actionSheets?: Partial<Record<'lower' | 'upper', Record<string, string>>>;

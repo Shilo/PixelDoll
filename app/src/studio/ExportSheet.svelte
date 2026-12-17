@@ -26,6 +26,7 @@
 	import { projectBodyFittingForExport } from '../lib/export/body-fitting.ts';
 	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
+	import { exportMountPair } from './mountExportPair.ts';
 	import { ROWS as RPG_ROWS, walkMoves } from '../lib/export/rpg-maker.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
@@ -702,7 +703,8 @@
 					readFrameArtwork: rec && readStoredImage,
 					rpgWalk: w,
 					actionLayering,
-					roles
+					roles,
+					mount: await exportMountPair(doc.id, snapshot, look.items)
 				})),
 				rigIssues
 			};

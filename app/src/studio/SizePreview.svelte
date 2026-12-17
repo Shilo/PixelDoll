@@ -6,10 +6,12 @@
 	let {
 		body,
 		frame,
+		fourLegged = false,
 		side
 	}: {
 		body: number;
 		frame: number;
+		fourLegged?: boolean;
 		side?: { direction: 'east' | 'west'; angle: number; label: string };
 	} = $props();
 	const bodySize = $derived(body ? formatNumber(body) : '—');
@@ -33,6 +35,23 @@
 				Math.max(1, Math.round(w * u)),
 				Math.max(1, Math.round(h * u))
 			);
+		if (fourLegged) {
+			// Always in profile, where an animal reads at any size: turned west with the side facing, else east.
+			ctx.save();
+			if (side?.direction === 'west') {
+				ctx.translate(cell, 0);
+				ctx.scale(-1, 1);
+			}
+			rect(11, 1, 1, 3);
+			rect(11, 3, 4, 4);
+			rect(14, 5, 2, 2);
+			rect(9, 5, 4, 5);
+			rect(2, 7, 11, 4);
+			rect(0, 6, 3, 2);
+			for (const leg of [2, 4.5, 9, 11.5]) rect(leg, 10, 1.5, 6);
+			ctx.restore();
+			return;
+		}
 		if (side) {
 			const angle = (side.angle * Math.PI) / 180,
 				across = Math.sin(angle),

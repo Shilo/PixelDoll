@@ -384,6 +384,19 @@ test.skipIf(!process.env.GODOT_BIN)(
 				pivot: { x: 32, y: 50 }
 			}))
 		});
+		// A wide item in the same slot, whose stowed look has the outer role.
+		const wide = { ...structuredClone(weaponLook), id: 'weapon_wide', exportId: 'weapon_wide' };
+		m.items.push(wide, {
+			...structuredClone(wide),
+			id: 'weapon_wide@stowed',
+			variantOf: wide.id,
+			stowed: true,
+			layers: structuredClone(wide.layers).map((layer) => ({
+				...layer,
+				role: 'stow_back_outer' as const,
+				pivot: { x: 32, y: 48 }
+			}))
+		});
 		for (const item of m.items)
 			for (const layer of item.layers)
 				layer.actionSheets = {
@@ -579,6 +592,10 @@ func run() -> void:
 	check(doll.is_stowed() and weapon_back.visible and not weapon_hand.visible and weapon_back.offset == Vector2(-32, -50), "Stowing draws the stowed look in place of the hand art")
 	check(doll._shown("hair") == hair_shown and doll.get_node("hair_fg").visible, "Stowing leaves non-held slots unchanged")
 	check(doll.body.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.4) and doll.body.is_playing() and weapon_back.frame == 1, "Stowing redraws without restarting playback")
+	var weapon_outer: AnimatedSprite2D = doll.get_node("weapon_extra_stow_back_outer")
+	check(not weapon_outer.visible and doll.equip("weapon_extra", "weapon_wide") and weapon_outer.visible and not weapon_back.visible and not weapon_hand.visible and weapon_outer.offset == Vector2(-32, -48), "A wide item in the same slot draws its own outer look while stowed")
+	check(weapon_outer.frame == 1 and is_equal_approx(doll.body.frame_progress, 0.4), "Swapping stowed items keeps playback")
+	check(doll.equip("weapon_extra", "weapon_extra") and weapon_back.visible and not weapon_outer.visible, "Swapping back hides the outer look")
 	check(doll.equip("shield_extra", "shield_extra") and not shield.visible, "A stowed two-hander still hides the off hand")
 	doll.equip("weapon_extra", "")
 	check(doll.is_stowed() and not shield.visible and not weapon_back.visible, "A held item without a stowed look hides while stowed")

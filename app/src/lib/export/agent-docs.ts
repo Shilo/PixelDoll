@@ -3,6 +3,7 @@
 // another's data. Each engine's own README.txt keeps the full guide.
 import type { Engine, Manifest } from '../store/manifest.ts';
 import type { OutFile } from './generic.ts';
+import { MOUNT_PAIR_FILE } from './mount-pair.ts';
 
 const AGENTS = `# PixelDoll paper-doll export
 
@@ -102,7 +103,7 @@ the way Play mode does. Prefer them over hard-coded clip ids whenever the game h
 - When the action has nothing to play, the JavaScript-family runtimes throw before changing anything; Godot returns {}
   and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first. Play mode then
   holds the current pose: through the flight for a jump, for an attack's length (280 to 360 ms) for an attack.
-- Not exported: Play mode's run speed, jump timing and mounts.
+- Not exported: Play mode's run speed, jump timing, hidden legs and the test saddle. A character that rides another exports mount.json.
 - An export made without Play mode data has no export.roles: play clips by id with play().
 
 ## Do not
@@ -431,6 +432,13 @@ export function packageReadme(
 			);
 		if (files.some(({ name }) => /\.(lower|upper)\.png$/.test(name)))
 			contents.push('.lower.png and .upper.png are precut action fragments for the runtime.');
+		if (files.some(({ name }) => name === MOUNT_PAIR_FILE))
+			contents.push(
+				`${MOUNT_PAIR_FILE} seats this character on the character it rides. Export that one separately and whole: a ZIP of one move can lack the clips named here. mount.exportId, when present, is the exportId in its manifest; the name can repeat.`,
+				`Per facing and mode it names both clips. Draw the mount with its pivot at the ground point plus mount.offset, and this character with its pivot at the ground point plus the rider offset of the mount clip's current frame. mount.json frames follow the clip's frames list in order (its position in the list, not its cell number). Draw the mount over this character when mountInFront is true, else behind it.`,
+				`Play each clip on its own timing, unless rider.cell or mount.cell is present: then hold that cell of the clip and do not advance it. A mount that holds a cell has one frames entry. Holding is normal for a character without a riding or idle clip, and the cell can belong to a longer clip such as the walk.`,
+				`The rider offsets already include rig.mountSeatOffsets and the riding contact: do not add those or riderSeat again.`
+			);
 		if (has('outfits/'))
 			contents.push(
 				'outfits/ holds flattened outfit grids. Their size and pivot are export.bakedCell and export.bakedPivot, and their rows match layers/.'

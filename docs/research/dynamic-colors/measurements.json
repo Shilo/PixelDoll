@@ -1,0 +1,5685 @@
+{
+  "baselineCommit": "c793c09a5",
+  "browser": [
+    {
+      "device": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "cores": 24,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "timerQuery": false,
+        "deviceMemory": 32,
+        "canvas": [768, 512]
+      },
+      "sheet": [512, 192],
+      "sourceBytes": 11894784,
+      "permanentBytes": 3538949,
+      "expected": {
+        "cpuGpuExact": {
+          "pixels": 0,
+          "maxChannelError": 0
+        },
+        "cpuGpuGray": {
+          "pixels": 0,
+          "maxChannelError": 0
+        },
+        "exactVsGray": {
+          "pixels": 109,
+          "maxChannelError": 131
+        },
+        "ramps": [
+          {
+            "hex": "#2dbd91",
+            "sourceShades": 7,
+            "exactShades": 7,
+            "grayShades": 7,
+            "exactHighlight": "#4eefbb",
+            "grayHighlight": "#196c53"
+          },
+          {
+            "hex": "#d44b92",
+            "sourceShades": 7,
+            "exactShades": 7,
+            "grayShades": 7,
+            "exactHighlight": "#fa86bc",
+            "grayHighlight": "#792a53"
+          },
+          {
+            "hex": "#050709",
+            "sourceShades": 7,
+            "exactShades": 6,
+            "grayShades": 6,
+            "exactHighlight": "#23272a",
+            "grayHighlight": "#020405"
+          },
+          {
+            "hex": "#ffffff",
+            "sourceShades": 7,
+            "exactShades": 4,
+            "grayShades": 7,
+            "exactHighlight": "#ffffff",
+            "grayHighlight": "#929292"
+          },
+          {
+            "hex": "#2a48b0",
+            "sourceShades": 7,
+            "exactShades": 7,
+            "grayShades": 7,
+            "exactHighlight": "#4971ed",
+            "grayHighlight": "#182964"
+          },
+          {
+            "hex": "#d5a61f",
+            "sourceShades": 7,
+            "exactShades": 7,
+            "grayShades": 7,
+            "exactHighlight": "#fdd679",
+            "grayHighlight": "#795f11"
+          }
+        ]
+      },
+      "retention": [
+        {
+          "mode": "cpu-exact",
+          "scale": 1,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 3145728,
+              "cacheEntries": 8,
+              "peakCache": 8,
+              "misses": 8,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 32,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 32,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 128,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 128,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 512,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 512,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            }
+          ],
+          "peak": 3932160,
+          "uploadedBytes": 201326592,
+          "afterRelease": 0
+        },
+        {
+          "mode": "cpu-exact",
+          "scale": 4,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 8,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 32,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 32,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 128,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 128,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 512,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 512,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            }
+          ],
+          "peak": 18874368,
+          "uploadedBytes": 3221225472,
+          "afterRelease": 0
+        },
+        {
+          "mode": "gpu-exact",
+          "scale": 1,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 493312,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 32,
+              "gpu": 493312,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 128,
+              "gpu": 493312,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 512,
+              "gpu": 493312,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            }
+          ],
+          "peak": 493312,
+          "uploadedBytes": 505856,
+          "afterRelease": 0
+        },
+        {
+          "mode": "gpu-exact",
+          "scale": 4,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 7866112,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 32,
+              "gpu": 7866112,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 128,
+              "gpu": 7866112,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 512,
+              "gpu": 7866112,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            }
+          ],
+          "peak": 7866112,
+          "uploadedBytes": 7878656,
+          "afterRelease": 0
+        },
+        {
+          "mode": "cpu-gray",
+          "scale": 1,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 3145728,
+              "cacheEntries": 8,
+              "peakCache": 8,
+              "misses": 8,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 32,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 32,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 128,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 128,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 512,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 512,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            }
+          ],
+          "peak": 3932160,
+          "uploadedBytes": 201326592,
+          "afterRelease": 0
+        },
+        {
+          "mode": "cpu-gray",
+          "scale": 4,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 8,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 32,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 32,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 128,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 128,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 512,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 512,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            }
+          ],
+          "peak": 18874368,
+          "uploadedBytes": 3221225472,
+          "afterRelease": 0
+        },
+        {
+          "mode": "gpu-gray",
+          "scale": 1,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 589824,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 32,
+              "gpu": 589824,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 128,
+              "gpu": 589824,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 512,
+              "gpu": 589824,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            }
+          ],
+          "peak": 589824,
+          "uploadedBytes": 589824,
+          "afterRelease": 0
+        },
+        {
+          "mode": "gpu-gray",
+          "scale": 4,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 9437184,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 32,
+              "gpu": 9437184,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 128,
+              "gpu": 9437184,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 512,
+              "gpu": 9437184,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            }
+          ],
+          "peak": 9437184,
+          "uploadedBytes": 9437184,
+          "afterRelease": 0
+        }
+      ],
+      "trials": [
+        {
+          "mode": "preset",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.7,
+            "max": 0.7
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 0,
+          "gpuRetained": 0,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 0,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 0,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.2,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 393216,
+          "gpuRetained": 393216,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 393216,
+          "cacheEntries": 1,
+          "peakCache": 1,
+          "misses": 1,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "dye",
+          "scale": 1,
+          "inputs": 1,
+          "paints": 1,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.7,
+            "max": 0.7
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 1,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.7,
+            "max": 16.7
+          },
+          "update": {
+            "n": 1,
+            "p50": 0.6,
+            "p95": 0.6,
+            "p99": 0.6,
+            "max": 0.6
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 786432,
+          "gpuRetained": 786432,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 786432,
+          "cacheEntries": 2,
+          "peakCache": 2,
+          "misses": 2,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "picker",
+          "scale": 1,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.6,
+            "p95": 0.8,
+            "p99": 2.2,
+            "max": 2.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.3,
+            "p95": 24.4,
+            "p99": 26.2,
+            "max": 26.2
+          },
+          "update": {
+            "n": 85,
+            "p50": 0.5,
+            "p95": 0.7,
+            "p99": 1.9,
+            "max": 1.9
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 3932160,
+          "gpuRetained": 3538944,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 33816576,
+          "cacheEntries": 9,
+          "peakCache": 9,
+          "misses": 86,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "outfits",
+          "scale": 1,
+          "inputs": 22,
+          "paints": 22,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.6,
+            "p99": 0.7,
+            "max": 0.7
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 22,
+            "p50": 16.6,
+            "p95": 17.7,
+            "p99": 17.8,
+            "max": 17.8
+          },
+          "update": {
+            "n": 22,
+            "p50": 0.5,
+            "p95": 0.5,
+            "p99": 0.5,
+            "max": 0.5
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 3932160,
+          "gpuRetained": 3538944,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 9043968,
+          "cacheEntries": 9,
+          "peakCache": 9,
+          "misses": 23,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "crowd",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 2.3,
+            "p95": 2.7,
+            "p99": 2.8,
+            "max": 2.8
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 576,
+            "p95": 576,
+            "p99": 576,
+            "max": 576
+          },
+          "gpuPeak": 25165824,
+          "gpuRetained": 25165824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 25165824,
+          "cacheEntries": 64,
+          "peakCache": 64,
+          "misses": 64,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "picker",
+          "scale": 4,
+          "inputs": 149,
+          "paints": 84,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 4.9,
+            "p95": 5.3,
+            "p99": 7.3,
+            "max": 7.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 84,
+            "p50": 20.2,
+            "p95": 23.6,
+            "p99": 23.9,
+            "max": 23.9
+          },
+          "update": {
+            "n": 84,
+            "p50": 4.7,
+            "p95": 5.2,
+            "p99": 7.2,
+            "max": 7.2
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 18874368,
+          "gpuRetained": 12582912,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 534773760,
+          "cacheEntries": 2,
+          "peakCache": 2,
+          "misses": 85,
+          "sourceCpuBytes": 6291456,
+          "indexCpuBytes": 3145728,
+          "transientImageBytes": 6291456,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.2,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 491548,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "dye",
+          "scale": 1,
+          "inputs": 1,
+          "paints": 1,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 1,
+            "p50": 16.8,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "update": {
+            "n": 1,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.1,
+            "max": 0.1
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 491576,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "picker",
+          "scale": 1,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.6,
+            "p95": 24.5,
+            "p99": 26.1,
+            "max": 26.1
+          },
+          "update": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 493928,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "outfits",
+          "scale": 1,
+          "inputs": 22,
+          "paints": 22,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 22,
+            "p50": 16.6,
+            "p95": 17.3,
+            "p99": 17.5,
+            "max": 17.5
+          },
+          "update": {
+            "n": 22,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.1,
+            "max": 0.1
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 492164,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "crowd",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 2.2,
+            "p95": 2.5,
+            "p99": 2.7,
+            "max": 2.7
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 576,
+            "p95": 576,
+            "p99": 576,
+            "max": 576
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 493312,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "picker",
+          "scale": 4,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.2,
+            "p95": 0.3,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.1,
+            "p95": 24.3,
+            "p99": 25.5,
+            "max": 25.5
+          },
+          "update": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 7866112,
+          "gpuRetained": 7866112,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 7866728,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 6291456,
+          "indexCpuBytes": 3145728,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 393216,
+          "gpuRetained": 393216,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 393216,
+          "cacheEntries": 1,
+          "peakCache": 1,
+          "misses": 1,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "dye",
+          "scale": 1,
+          "inputs": 1,
+          "paints": 1,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.5,
+            "max": 0.5
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 1,
+            "p50": 17.1,
+            "p95": 17.1,
+            "p99": 17.1,
+            "max": 17.1
+          },
+          "update": {
+            "n": 1,
+            "p50": 0.5,
+            "p95": 0.5,
+            "p99": 0.5,
+            "max": 0.5
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 786432,
+          "gpuRetained": 786432,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 786432,
+          "cacheEntries": 2,
+          "peakCache": 2,
+          "misses": 2,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "picker",
+          "scale": 1,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.6,
+            "p95": 0.7,
+            "p99": 0.7,
+            "max": 0.7
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.1,
+            "p95": 24.4,
+            "p99": 25.6,
+            "max": 25.6
+          },
+          "update": {
+            "n": 85,
+            "p50": 0.4,
+            "p95": 0.5,
+            "p99": 0.6,
+            "max": 0.6
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 3932160,
+          "gpuRetained": 3538944,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 33816576,
+          "cacheEntries": 9,
+          "peakCache": 9,
+          "misses": 86,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "outfits",
+          "scale": 1,
+          "inputs": 22,
+          "paints": 22,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.6,
+            "p99": 0.6,
+            "max": 0.6
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 22,
+            "p50": 16.9,
+            "p95": 17.6,
+            "p99": 18.5,
+            "max": 18.5
+          },
+          "update": {
+            "n": 22,
+            "p50": 0.4,
+            "p95": 0.5,
+            "p99": 0.6,
+            "max": 0.6
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 3932160,
+          "gpuRetained": 3538944,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 9043968,
+          "cacheEntries": 9,
+          "peakCache": 9,
+          "misses": 23,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "crowd",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 2.1,
+            "p95": 2.4,
+            "p99": 2.5,
+            "max": 2.5
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 576,
+            "p95": 576,
+            "p99": 576,
+            "max": 576
+          },
+          "gpuPeak": 25165824,
+          "gpuRetained": 25165824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 25165824,
+          "cacheEntries": 64,
+          "peakCache": 64,
+          "misses": 64,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "picker",
+          "scale": 4,
+          "inputs": 157,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 4.7,
+            "p95": 5,
+            "p99": 5.2,
+            "max": 5.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.1,
+            "p95": 23.6,
+            "p99": 24.4,
+            "max": 24.4
+          },
+          "update": {
+            "n": 85,
+            "p50": 4.5,
+            "p95": 4.8,
+            "p99": 5.2,
+            "max": 5.2
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 18874368,
+          "gpuRetained": 12582912,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 541065216,
+          "cacheEntries": 2,
+          "peakCache": 2,
+          "misses": 86,
+          "sourceCpuBytes": 6291456,
+          "indexCpuBytes": 3145728,
+          "transientImageBytes": 6291456,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "dye",
+          "scale": 1,
+          "inputs": 1,
+          "paints": 1,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 1,
+            "p50": 18,
+            "p95": 18,
+            "p99": 18,
+            "max": 18
+          },
+          "update": {
+            "n": 1,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0,
+            "max": 0
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "picker",
+          "scale": 1,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.1,
+            "p95": 24.2,
+            "p99": 24.8,
+            "max": 24.8
+          },
+          "update": {
+            "n": 85,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0.1,
+            "max": 0.1
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "outfits",
+          "scale": 1,
+          "inputs": 22,
+          "paints": 22,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 22,
+            "p50": 17,
+            "p95": 18,
+            "p99": 18.1,
+            "max": 18.1
+          },
+          "update": {
+            "n": 22,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0.1,
+            "max": 0.1
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "crowd",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 33.4,
+            "p99": 33.4,
+            "max": 33.4
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 2.1,
+            "p95": 2.3,
+            "p99": 2.5,
+            "max": 2.5
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 576,
+            "p95": 576,
+            "p99": 576,
+            "max": 576
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "picker",
+          "scale": 4,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.1,
+            "p95": 23.8,
+            "p99": 24.7,
+            "max": 24.7
+          },
+          "update": {
+            "n": 85,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0.1,
+            "max": 0.1
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 9437184,
+          "gpuRetained": 9437184,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 9437184,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 6291456,
+          "indexCpuBytes": 3145728,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        }
+      ]
+    },
+    {
+      "device": {
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+        "cores": 24,
+        "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+        "timerQuery": false,
+        "deviceMemory": 32,
+        "canvas": [768, 512]
+      },
+      "sheet": [512, 192],
+      "sourceBytes": 11894784,
+      "permanentBytes": 3538949,
+      "expected": {
+        "cpuGpuExact": {
+          "pixels": 0,
+          "maxChannelError": 0
+        },
+        "cpuGpuGray": {
+          "pixels": 0,
+          "maxChannelError": 0
+        },
+        "exactVsGray": {
+          "pixels": 109,
+          "maxChannelError": 131
+        },
+        "ramps": [
+          {
+            "hex": "#2dbd91",
+            "sourceShades": 7,
+            "exactShades": 7,
+            "grayShades": 7,
+            "exactHighlight": "#4eefbb",
+            "grayHighlight": "#196c53"
+          },
+          {
+            "hex": "#d44b92",
+            "sourceShades": 7,
+            "exactShades": 7,
+            "grayShades": 7,
+            "exactHighlight": "#fa86bc",
+            "grayHighlight": "#792a53"
+          },
+          {
+            "hex": "#050709",
+            "sourceShades": 7,
+            "exactShades": 6,
+            "grayShades": 6,
+            "exactHighlight": "#23272a",
+            "grayHighlight": "#020405"
+          },
+          {
+            "hex": "#ffffff",
+            "sourceShades": 7,
+            "exactShades": 4,
+            "grayShades": 7,
+            "exactHighlight": "#ffffff",
+            "grayHighlight": "#929292"
+          },
+          {
+            "hex": "#2a48b0",
+            "sourceShades": 7,
+            "exactShades": 7,
+            "grayShades": 7,
+            "exactHighlight": "#4971ed",
+            "grayHighlight": "#182964"
+          },
+          {
+            "hex": "#d5a61f",
+            "sourceShades": 7,
+            "exactShades": 7,
+            "grayShades": 7,
+            "exactHighlight": "#fdd679",
+            "grayHighlight": "#795f11"
+          }
+        ],
+        "maskedAlpha": "Exact lookup and two independently tinted masks match CPU including straight alpha and unclaimed pixels"
+      },
+      "retention": [
+        {
+          "mode": "cpu-exact",
+          "scale": 1,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 3145728,
+              "cacheEntries": 8,
+              "peakCache": 8,
+              "misses": 8,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 32,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 32,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 128,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 128,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 512,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 512,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            }
+          ],
+          "peak": 3932160,
+          "uploadedBytes": 201326592,
+          "afterRelease": 0
+        },
+        {
+          "mode": "cpu-exact",
+          "scale": 4,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 8,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 32,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 32,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 128,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 128,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 512,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 512,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            }
+          ],
+          "peak": 18874368,
+          "uploadedBytes": 3221225472,
+          "afterRelease": 0
+        },
+        {
+          "mode": "gpu-exact",
+          "scale": 1,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 493312,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 32,
+              "gpu": 493312,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 128,
+              "gpu": 493312,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 512,
+              "gpu": 493312,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            }
+          ],
+          "peak": 493312,
+          "uploadedBytes": 505856,
+          "afterRelease": 0
+        },
+        {
+          "mode": "gpu-exact",
+          "scale": 4,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 7866112,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 32,
+              "gpu": 7866112,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 128,
+              "gpu": 7866112,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 512,
+              "gpu": 7866112,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            }
+          ],
+          "peak": 7866112,
+          "uploadedBytes": 7878656,
+          "afterRelease": 0
+        },
+        {
+          "mode": "cpu-gray",
+          "scale": 1,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 3145728,
+              "cacheEntries": 8,
+              "peakCache": 8,
+              "misses": 8,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 32,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 32,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 128,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 128,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            },
+            {
+              "colors": 512,
+              "gpu": 3538944,
+              "cacheEntries": 9,
+              "peakCache": 9,
+              "misses": 512,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 393216
+            }
+          ],
+          "peak": 3932160,
+          "uploadedBytes": 201326592,
+          "afterRelease": 0
+        },
+        {
+          "mode": "cpu-gray",
+          "scale": 4,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 8,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 32,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 32,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 128,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 128,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            },
+            {
+              "colors": 512,
+              "gpu": 12582912,
+              "cacheEntries": 2,
+              "peakCache": 2,
+              "misses": 512,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 6291456
+            }
+          ],
+          "peak": 18874368,
+          "uploadedBytes": 3221225472,
+          "afterRelease": 0
+        },
+        {
+          "mode": "gpu-gray",
+          "scale": 1,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 589824,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 32,
+              "gpu": 589824,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 128,
+              "gpu": 589824,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 512,
+              "gpu": 589824,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 0,
+              "indexCpuBytes": 196608,
+              "transientImageBytes": 0
+            }
+          ],
+          "peak": 589824,
+          "uploadedBytes": 589824,
+          "afterRelease": 0
+        },
+        {
+          "mode": "gpu-gray",
+          "scale": 4,
+          "checkpoints": [
+            {
+              "colors": 8,
+              "gpu": 9437184,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 32,
+              "gpu": 9437184,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 128,
+              "gpu": 9437184,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            },
+            {
+              "colors": 512,
+              "gpu": 9437184,
+              "cacheEntries": 0,
+              "peakCache": 0,
+              "misses": 0,
+              "sourceCpuBytes": 6291456,
+              "indexCpuBytes": 3145728,
+              "transientImageBytes": 0
+            }
+          ],
+          "peak": 9437184,
+          "uploadedBytes": 9437184,
+          "afterRelease": 0
+        }
+      ],
+      "trials": [
+        {
+          "mode": "preset",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.3,
+            "p99": 0.5,
+            "max": 0.5
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 0,
+          "gpuRetained": 0,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 0,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 0,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "preset",
+          "workload": "crowd",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 1.2,
+            "p95": 1.9,
+            "p99": 2.2,
+            "max": 2.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 576,
+            "p95": 576,
+            "p99": 576,
+            "max": 576
+          },
+          "gpuPeak": 0,
+          "gpuRetained": 0,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 0,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 0,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 393216,
+          "gpuRetained": 393216,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 393216,
+          "cacheEntries": 1,
+          "peakCache": 1,
+          "misses": 1,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "dye",
+          "scale": 1,
+          "inputs": 1,
+          "paints": 1,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.9,
+            "max": 0.9
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 1,
+            "p50": 17,
+            "p95": 17,
+            "p99": 17,
+            "max": 17
+          },
+          "update": {
+            "n": 1,
+            "p50": 0.8,
+            "p95": 0.8,
+            "p99": 0.8,
+            "max": 0.8
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 786432,
+          "gpuRetained": 786432,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 786432,
+          "cacheEntries": 2,
+          "peakCache": 2,
+          "misses": 2,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "picker",
+          "scale": 1,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.3,
+            "p95": 0.5,
+            "p99": 0.8,
+            "max": 0.8
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.1,
+            "p95": 24,
+            "p99": 25.2,
+            "max": 25.2
+          },
+          "update": {
+            "n": 85,
+            "p50": 0.2,
+            "p95": 0.4,
+            "p99": 0.6,
+            "max": 0.6
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 3932160,
+          "gpuRetained": 3538944,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 33816576,
+          "cacheEntries": 9,
+          "peakCache": 9,
+          "misses": 86,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "outfits",
+          "scale": 1,
+          "inputs": 22,
+          "paints": 22,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.4,
+            "p99": 1.1,
+            "max": 1.1
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 22,
+            "p50": 16.5,
+            "p95": 17.5,
+            "p99": 17.7,
+            "max": 17.7
+          },
+          "update": {
+            "n": 22,
+            "p50": 0.3,
+            "p95": 0.7,
+            "p99": 0.9,
+            "max": 0.9
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 3932160,
+          "gpuRetained": 3538944,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 9043968,
+          "cacheEntries": 9,
+          "peakCache": 9,
+          "misses": 23,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "crowd",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 1.2,
+            "p95": 1.3,
+            "p99": 1.4,
+            "max": 1.4
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 576,
+            "p95": 576,
+            "p99": 576,
+            "max": 576
+          },
+          "gpuPeak": 25165824,
+          "gpuRetained": 25165824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 25165824,
+          "cacheEntries": 64,
+          "peakCache": 64,
+          "misses": 64,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-exact",
+          "workload": "picker",
+          "scale": 4,
+          "inputs": 177,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 2.4,
+            "p95": 4.6,
+            "p99": 7.6,
+            "max": 7.6
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20,
+            "p95": 23.7,
+            "p99": 24.2,
+            "max": 24.2
+          },
+          "update": {
+            "n": 85,
+            "p50": 2.4,
+            "p95": 4.4,
+            "p99": 7.3,
+            "max": 7.3
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 18874368,
+          "gpuRetained": 12582912,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 541065216,
+          "cacheEntries": 2,
+          "peakCache": 2,
+          "misses": 86,
+          "sourceCpuBytes": 6291456,
+          "indexCpuBytes": 3145728,
+          "transientImageBytes": 6291456,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 491548,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "dye",
+          "scale": 1,
+          "inputs": 1,
+          "paints": 1,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.4,
+            "max": 0.4
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 1,
+            "p50": 17.1,
+            "p95": 17.1,
+            "p99": 17.1,
+            "max": 17.1
+          },
+          "update": {
+            "n": 1,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.1,
+            "max": 0.1
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 491576,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "picker",
+          "scale": 1,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.2,
+            "p95": 24.1,
+            "p99": 25.2,
+            "max": 25.2
+          },
+          "update": {
+            "n": 85,
+            "p50": 0,
+            "p95": 0.1,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 493928,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "outfits",
+          "scale": 1,
+          "inputs": 22,
+          "paints": 22,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 22,
+            "p50": 16.7,
+            "p95": 17.5,
+            "p99": 17.8,
+            "max": 17.8
+          },
+          "update": {
+            "n": 22,
+            "p50": 0,
+            "p95": 0.1,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 492164,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "crowd",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 1.1,
+            "p95": 1.2,
+            "p99": 1.3,
+            "max": 1.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 576,
+            "p95": 576,
+            "p99": 576,
+            "max": 576
+          },
+          "gpuPeak": 493312,
+          "gpuRetained": 493312,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 493312,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-exact",
+          "workload": "picker",
+          "scale": 4,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.5,
+            "p95": 24.2,
+            "p99": 25.8,
+            "max": 25.8
+          },
+          "update": {
+            "n": 85,
+            "p50": 0,
+            "p95": 0.1,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 7866112,
+          "gpuRetained": 7866112,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 7866728,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 6291456,
+          "indexCpuBytes": 3145728,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 393216,
+          "gpuRetained": 393216,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 393216,
+          "cacheEntries": 1,
+          "peakCache": 1,
+          "misses": 1,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "dye",
+          "scale": 1,
+          "inputs": 1,
+          "paints": 1,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.3,
+            "max": 0.3
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 1,
+            "p50": 16.3,
+            "p95": 16.3,
+            "p99": 16.3,
+            "max": 16.3
+          },
+          "update": {
+            "n": 1,
+            "p50": 0.2,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 786432,
+          "gpuRetained": 786432,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 786432,
+          "cacheEntries": 2,
+          "peakCache": 2,
+          "misses": 2,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "picker",
+          "scale": 1,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.3,
+            "p95": 0.6,
+            "p99": 1.1,
+            "max": 1.1
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 19.9,
+            "p95": 24,
+            "p99": 25.5,
+            "max": 25.5
+          },
+          "update": {
+            "n": 85,
+            "p50": 0.3,
+            "p95": 0.5,
+            "p99": 0.8,
+            "max": 0.8
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 3932160,
+          "gpuRetained": 3538944,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 33816576,
+          "cacheEntries": 9,
+          "peakCache": 9,
+          "misses": 86,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "outfits",
+          "scale": 1,
+          "inputs": 22,
+          "paints": 22,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.5,
+            "p99": 1,
+            "max": 1
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 22,
+            "p50": 16.8,
+            "p95": 17.3,
+            "p99": 17.3,
+            "max": 17.3
+          },
+          "update": {
+            "n": 22,
+            "p50": 0.2,
+            "p95": 0.5,
+            "p99": 0.8,
+            "max": 0.8
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 3932160,
+          "gpuRetained": 3538944,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 9043968,
+          "cacheEntries": 9,
+          "peakCache": 9,
+          "misses": 23,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "crowd",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 1.1,
+            "p95": 1.2,
+            "p99": 2.1,
+            "max": 2.1
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 576,
+            "p95": 576,
+            "p99": 576,
+            "max": 576
+          },
+          "gpuPeak": 25165824,
+          "gpuRetained": 25165824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 25165824,
+          "cacheEntries": 64,
+          "peakCache": 64,
+          "misses": 64,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 393216,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "cpu-gray",
+          "workload": "picker",
+          "scale": 4,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 2.4,
+            "p95": 3.4,
+            "p99": 4.2,
+            "max": 4.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.2,
+            "p95": 24.5,
+            "p99": 24.6,
+            "max": 24.6
+          },
+          "update": {
+            "n": 85,
+            "p50": 2.3,
+            "p95": 3.3,
+            "p99": 4.1,
+            "max": 4.1
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 18874368,
+          "gpuRetained": 12582912,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 541065216,
+          "cacheEntries": 2,
+          "peakCache": 2,
+          "misses": 86,
+          "sourceCpuBytes": 6291456,
+          "indexCpuBytes": 3145728,
+          "transientImageBytes": 6291456,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "steady",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "dye",
+          "scale": 1,
+          "inputs": 1,
+          "paints": 1,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 1,
+            "p50": 16.9,
+            "p95": 16.9,
+            "p99": 16.9,
+            "max": 16.9
+          },
+          "update": {
+            "n": 1,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0,
+            "max": 0
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "picker",
+          "scale": 1,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.6,
+            "p95": 24.2,
+            "p99": 25.5,
+            "max": 25.5
+          },
+          "update": {
+            "n": 85,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0.1,
+            "max": 0.1
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "outfits",
+          "scale": 1,
+          "inputs": 22,
+          "paints": 22,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.1,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 22,
+            "p50": 16.7,
+            "p95": 18,
+            "p99": 18.1,
+            "max": 18.1
+          },
+          "update": {
+            "n": 22,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0,
+            "max": 0
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "crowd",
+          "scale": 1,
+          "inputs": 0,
+          "paints": 0,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.8,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 1.1,
+            "p95": 1.4,
+            "p99": 2,
+            "max": 2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "update": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 576,
+            "p95": 576,
+            "p99": 576,
+            "max": 576
+          },
+          "gpuPeak": 589824,
+          "gpuRetained": 589824,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 589824,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 0,
+          "indexCpuBytes": 196608,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        },
+        {
+          "mode": "gpu-gray",
+          "workload": "picker",
+          "scale": 4,
+          "inputs": 181,
+          "paints": 85,
+          "frame": {
+            "n": 85,
+            "p50": 16.7,
+            "p95": 16.7,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "cpu": {
+            "n": 85,
+            "p50": 0.1,
+            "p95": 0.2,
+            "p99": 0.2,
+            "max": 0.2
+          },
+          "gpu": {
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null,
+            "max": null
+          },
+          "latencyProxy": {
+            "n": 85,
+            "p50": 20.1,
+            "p95": 24.6,
+            "p99": 25.7,
+            "max": 25.7
+          },
+          "update": {
+            "n": 85,
+            "p50": 0,
+            "p95": 0,
+            "p99": 0.1,
+            "max": 0.1
+          },
+          "drawCalls": {
+            "n": 85,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9,
+            "max": 9
+          },
+          "gpuPeak": 9437184,
+          "gpuRetained": 9437184,
+          "gpuAfterRelease": 0,
+          "uploadedBytes": 9437184,
+          "cacheEntries": 0,
+          "peakCache": 0,
+          "misses": 0,
+          "sourceCpuBytes": 6291456,
+          "indexCpuBytes": 3145728,
+          "transientImageBytes": 0,
+          "jsHeap": {
+            "peak": 39600000,
+            "last": 39600000
+          }
+        }
+      ]
+    }
+  ],
+  "native": [
+    {
+      "adapter": "NVIDIA GeForce RTX 3070 Ti",
+      "api": "3.3.0 NVIDIA 610.88",
+      "godot": "4.7.2-stable (official)",
+      "trials": [
+        {
+          "baseline": {
+            "godot_static": 35700595,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 35715275,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 90,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": null,
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "frame_ms": {
+            "max": 17.978,
+            "n": 90,
+            "p50": 16.655,
+            "p95": 17.051,
+            "p99": 17.978
+          },
+          "peak": {
+            "godot_static": 36040991,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 36040459,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": null,
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "workload": "steady"
+        },
+        {
+          "baseline": {
+            "godot_static": 35716479,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 35722223,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 90,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": 61.561,
+            "n": 1,
+            "p50": 61.561,
+            "p95": 61.561,
+            "p99": 61.561
+          },
+          "frame_ms": {
+            "max": 77.674,
+            "n": 90,
+            "p50": 16.643,
+            "p95": 17.104,
+            "p99": 77.674
+          },
+          "peak": {
+            "godot_static": 36047279,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 36046747,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": 61.005,
+            "n": 1,
+            "p50": 61.005,
+            "p95": 61.005,
+            "p99": 61.005
+          },
+          "workload": "dye"
+        },
+        {
+          "baseline": {
+            "godot_static": 35723347,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 35733299,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 90,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": 66.508,
+            "n": 90,
+            "p50": 60.15,
+            "p95": 62.052,
+            "p99": 66.508
+          },
+          "frame_ms": {
+            "max": 77.375,
+            "n": 90,
+            "p50": 60.208,
+            "p95": 62.844,
+            "p99": 77.375
+          },
+          "peak": {
+            "godot_static": 36058355,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 36057823,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": 65.484,
+            "n": 90,
+            "p50": 59.605,
+            "p95": 61.513,
+            "p99": 65.484
+          },
+          "workload": "picker"
+        },
+        {
+          "baseline": {
+            "godot_static": 35734447,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 35736863,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 90,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": 71.298,
+            "n": 23,
+            "p50": 15.253,
+            "p95": 70.368,
+            "p99": 71.298
+          },
+          "frame_ms": {
+            "max": 87.218,
+            "n": 90,
+            "p50": 16.567,
+            "p95": 77.807,
+            "p99": 87.218
+          },
+          "peak": {
+            "godot_static": 36061919,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 36052195,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": 70.823,
+            "n": 23,
+            "p50": 12.947,
+            "p95": 69.67,
+            "p99": 70.823
+          },
+          "workload": "outfits"
+        },
+        {
+          "baseline": {
+            "godot_static": 35738035,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 37047935,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 64,
+          "draw_calls": {
+            "max": 387,
+            "n": 90,
+            "p50": 387,
+            "p95": 387,
+            "p99": 387
+          },
+          "draw_proxy_ms": {
+            "max": null,
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "frame_ms": {
+            "max": 24.531,
+            "n": 90,
+            "p50": 16.655,
+            "p95": 23.235,
+            "p99": 24.531
+          },
+          "peak": {
+            "godot_static": 57887783,
+            "resources": 1121,
+            "texture": 421682799,
+            "video": 428093431
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 57887251,
+            "resources": 1121,
+            "texture": 421682799,
+            "video": 428093431
+          },
+          "set_ms": {
+            "max": 75.183,
+            "n": 64,
+            "p50": 59.339,
+            "p95": 61.761,
+            "p99": 75.183
+          },
+          "workload": "crowd"
+        },
+        {
+          "baseline": {
+            "godot_static": 37049059,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 37121059,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 512,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": 77.596,
+            "n": 512,
+            "p50": 59.826,
+            "p95": 64.365,
+            "p99": 70.882
+          },
+          "frame_ms": {
+            "max": 77.659,
+            "n": 512,
+            "p50": 59.897,
+            "p95": 64.631,
+            "p99": 71.285
+          },
+          "peak": {
+            "godot_static": 37445067,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [
+            {
+              "colors": 8,
+              "memory": {
+                "godot_static": 37373995,
+                "resources": 1121,
+                "texture": 25325607,
+                "video": 31736239
+              }
+            },
+            {
+              "colors": 32,
+              "memory": {
+                "godot_static": 37378435,
+                "resources": 1121,
+                "texture": 25325607,
+                "video": 31736239
+              }
+            },
+            {
+              "colors": 128,
+              "memory": {
+                "godot_static": 37389131,
+                "resources": 1121,
+                "texture": 25325607,
+                "video": 31736239
+              }
+            },
+            {
+              "colors": 512,
+              "memory": {
+                "godot_static": 37445067,
+                "resources": 1121,
+                "texture": 25325607,
+                "video": 31736239
+              }
+            }
+          ],
+          "retained": {
+            "godot_static": 37445583,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": 76.828,
+            "n": 512,
+            "p50": 59.29,
+            "p95": 63.467,
+            "p99": 70.273
+          },
+          "workload": "plateau"
+        }
+      ],
+      "validation": "A B A and phase passed"
+    },
+    {
+      "adapter": "NVIDIA GeForce RTX 3070 Ti",
+      "api": "3.3.0 NVIDIA 610.88",
+      "godot": "4.7.2-stable (official)",
+      "trials": [
+        {
+          "baseline": {
+            "godot_static": 36092475,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 36107155,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 90,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": null,
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "frame_ms": {
+            "max": 20.438,
+            "n": 90,
+            "p50": 16.668,
+            "p95": 17.263,
+            "p99": 20.438
+          },
+          "peak": {
+            "godot_static": 36432871,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 36432339,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": null,
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "workload": "steady"
+        },
+        {
+          "baseline": {
+            "godot_static": 36108359,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 36114103,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 90,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": 64.053,
+            "n": 1,
+            "p50": 64.053,
+            "p95": 64.053,
+            "p99": 64.053
+          },
+          "frame_ms": {
+            "max": 80.219,
+            "n": 90,
+            "p50": 16.668,
+            "p95": 17.475,
+            "p99": 80.219
+          },
+          "peak": {
+            "godot_static": 36439159,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 36438627,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": 63.504,
+            "n": 1,
+            "p50": 63.504,
+            "p95": 63.504,
+            "p99": 63.504
+          },
+          "workload": "dye"
+        },
+        {
+          "baseline": {
+            "godot_static": 36115227,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 36125179,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 90,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": 61.017,
+            "n": 90,
+            "p50": 59.536,
+            "p95": 60.216,
+            "p99": 61.017
+          },
+          "frame_ms": {
+            "max": 77.05,
+            "n": 90,
+            "p50": 59.628,
+            "p95": 60.305,
+            "p99": 77.05
+          },
+          "peak": {
+            "godot_static": 36450235,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 36449703,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": 60.499,
+            "n": 90,
+            "p50": 59.03,
+            "p95": 59.716,
+            "p99": 60.499
+          },
+          "workload": "picker"
+        },
+        {
+          "baseline": {
+            "godot_static": 36126327,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 36128743,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 90,
+            "p50": 1,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": 83.075,
+            "n": 23,
+            "p50": 16.381,
+            "p95": 70.666,
+            "p99": 83.075
+          },
+          "frame_ms": {
+            "max": 99.319,
+            "n": 90,
+            "p50": 16.613,
+            "p95": 81.771,
+            "p99": 99.319
+          },
+          "peak": {
+            "godot_static": 36453799,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 36444075,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": 82.643,
+            "n": 23,
+            "p50": 15.982,
+            "p95": 70.235,
+            "p99": 82.643
+          },
+          "workload": "outfits"
+        },
+        {
+          "baseline": {
+            "godot_static": 36129915,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 37439815,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 64,
+          "draw_calls": {
+            "max": 387,
+            "n": 90,
+            "p50": 387,
+            "p95": 387,
+            "p99": 387
+          },
+          "draw_proxy_ms": {
+            "max": null,
+            "n": 0,
+            "p50": null,
+            "p95": null,
+            "p99": null
+          },
+          "frame_ms": {
+            "max": 36.652,
+            "n": 90,
+            "p50": 16.695,
+            "p95": 27.345,
+            "p99": 36.652
+          },
+          "peak": {
+            "godot_static": 58279663,
+            "resources": 1121,
+            "texture": 421682799,
+            "video": 428093431
+          },
+          "plateau": [],
+          "retained": {
+            "godot_static": 58279131,
+            "resources": 1121,
+            "texture": 421682799,
+            "video": 428093431
+          },
+          "set_ms": {
+            "max": 60.408,
+            "n": 64,
+            "p50": 59.33,
+            "p95": 60.187,
+            "p99": 60.408
+          },
+          "workload": "crowd"
+        },
+        {
+          "baseline": {
+            "godot_static": 37440939,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "cleanup": {
+            "godot_static": 37512939,
+            "resources": 1121,
+            "texture": 19034223,
+            "video": 25444855
+          },
+          "count": 1,
+          "draw_calls": {
+            "max": 9,
+            "n": 512,
+            "p50": 9,
+            "p95": 9,
+            "p99": 9
+          },
+          "draw_proxy_ms": {
+            "max": 74.121,
+            "n": 512,
+            "p50": 59.649,
+            "p95": 60.839,
+            "p99": 64.639
+          },
+          "frame_ms": {
+            "max": 77.505,
+            "n": 512,
+            "p50": 59.726,
+            "p95": 60.978,
+            "p99": 66.058
+          },
+          "peak": {
+            "godot_static": 37836947,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "plateau": [
+            {
+              "colors": 8,
+              "memory": {
+                "godot_static": 37765875,
+                "resources": 1121,
+                "texture": 25325607,
+                "video": 31736239
+              }
+            },
+            {
+              "colors": 32,
+              "memory": {
+                "godot_static": 37770315,
+                "resources": 1121,
+                "texture": 25325607,
+                "video": 31736239
+              }
+            },
+            {
+              "colors": 128,
+              "memory": {
+                "godot_static": 37781011,
+                "resources": 1121,
+                "texture": 25325607,
+                "video": 31736239
+              }
+            },
+            {
+              "colors": 512,
+              "memory": {
+                "godot_static": 37836947,
+                "resources": 1121,
+                "texture": 25325607,
+                "video": 31736239
+              }
+            }
+          ],
+          "retained": {
+            "godot_static": 37837463,
+            "resources": 1121,
+            "texture": 25325607,
+            "video": 31736239
+          },
+          "set_ms": {
+            "max": 73.194,
+            "n": 512,
+            "p50": 59.111,
+            "p95": 60.209,
+            "p99": 63.969
+          },
+          "workload": "plateau"
+        }
+      ],
+      "validation": "A B A and phase passed"
+    }
+  ],
+  "nativeRepeatWorkingSetBytes": {
+    "samples": 106,
+    "first": 182337536,
+    "peak": 217296896,
+    "last": 196489216
+  },
+  "studioProof": {
+    "exportMs": 956.7591,
+    "projectToAssetMs": 119.42509999999993,
+    "patchMs": 1.1037000000001171,
+    "phases": [
+      {
+        "label": "A / linked cape / baked hair and skin defaults / original vest and sword / tuck",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 14.577400000000125
+      },
+      {
+        "label": "B",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 11.568699999999808
+      },
+      {
+        "label": "A again",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 9.827099999999973
+      },
+      {
+        "label": "default",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 9.42639999999983
+      },
+      {
+        "label": "source",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 7.324499999999716
+      },
+      {
+        "label": "stowed A",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 12.290400000000318
+      },
+      {
+        "label": "stowed B",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 9.515200000000277
+      },
+      {
+        "label": "stowed A again",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 8.088000000000193
+      },
+      {
+        "label": "change outfit while retaining skin",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 4.9211999999997715
+      },
+      {
+        "label": "re-equip dyed gear",
+        "cell": 2,
+        "studioMatch": true,
+        "ms": 8.312799999999697
+      }
+    ],
+    "actionDir": "south",
+    "selection": {
+      "base_2": "#d44b92",
+      "vest_leather_1": "#2dbd91",
+      "cape_red_1": "#d44b92",
+      "hair_brown_1": "#2dbd91",
+      "sword_steel_1": "#2dbd91"
+    },
+    "fixture": {
+      "skin": "base_2",
+      "hair": "hair_brown_1",
+      "vest": "vest_leather_1",
+      "sword": "sword_steel_1",
+      "cape": "cape_red_1"
+    }
+  },
+  "nativeControl": {
+    "date": "2026-12-17",
+    "commit": "bc30d1d52",
+    "adapter": "NVIDIA GeForce RTX 3070 Ti",
+    "api": "3.3.0 NVIDIA 621.47",
+    "godot": "4.7.2-stable (official)",
+    "trials": [
+      {
+        "baseline": {
+          "godot_static": 36092842,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 36107522,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 90,
+          "p50": 9,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "frame_ms": {
+          "max": 17.065,
+          "n": 90,
+          "p50": 16.664,
+          "p95": 16.941,
+          "p99": 17.065
+        },
+        "peak": {
+          "godot_static": 36433238,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 36432706,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "workload": "steady"
+      },
+      {
+        "baseline": {
+          "godot_static": 36108726,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37417722,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 64,
+        "draw_calls": {
+          "max": 387,
+          "n": 90,
+          "p50": 387,
+          "p95": 387,
+          "p99": 387
+        },
+        "draw_proxy_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "frame_ms": {
+          "max": 38.266,
+          "n": 90,
+          "p50": 17.149,
+          "p95": 32.895,
+          "p99": 38.266
+        },
+        "peak": {
+          "godot_static": 58299810,
+          "resources": 1121,
+          "texture": 421682799,
+          "video": 428093431
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 58299278,
+          "resources": 1121,
+          "texture": 421682799,
+          "video": 428093431
+        },
+        "set_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "workload": "preset-crowd"
+      },
+      {
+        "baseline": {
+          "godot_static": 37418846,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37424590,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 90,
+          "p50": 9,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": 65.668,
+          "n": 1,
+          "p50": 65.668,
+          "p95": 65.668,
+          "p99": 65.668
+        },
+        "frame_ms": {
+          "max": 81.998,
+          "n": 90,
+          "p50": 16.651,
+          "p95": 17.623,
+          "p99": 81.998
+        },
+        "peak": {
+          "godot_static": 37749646,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 37749114,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": 65.245,
+          "n": 1,
+          "p50": 65.245,
+          "p95": 65.245,
+          "p99": 65.245
+        },
+        "workload": "dye"
+      },
+      {
+        "baseline": {
+          "godot_static": 37425738,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37435690,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 90,
+          "p50": 9,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": 66.134,
+          "n": 90,
+          "p50": 59.443,
+          "p95": 61.282,
+          "p99": 66.134
+        },
+        "frame_ms": {
+          "max": 81.73,
+          "n": 90,
+          "p50": 59.509,
+          "p95": 61.329,
+          "p99": 81.73
+        },
+        "peak": {
+          "godot_static": 37760746,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 37760214,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": 65.825,
+          "n": 90,
+          "p50": 58.941,
+          "p95": 60.771,
+          "p99": 65.825
+        },
+        "workload": "picker"
+      },
+      {
+        "baseline": {
+          "godot_static": 37436862,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37439278,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 90,
+          "p50": 1,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": 74.996,
+          "n": 23,
+          "p50": 22.256,
+          "p95": 73.765,
+          "p99": 74.996
+        },
+        "frame_ms": {
+          "max": 90.673,
+          "n": 90,
+          "p50": 13.929,
+          "p95": 84.107,
+          "p99": 90.673
+        },
+        "peak": {
+          "godot_static": 37764334,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 37754610,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": 74.662,
+          "n": 23,
+          "p50": 21.982,
+          "p95": 73.316,
+          "p99": 74.662
+        },
+        "workload": "outfits"
+      },
+      {
+        "baseline": {
+          "godot_static": 37440402,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37446890,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 64,
+        "draw_calls": {
+          "max": 387,
+          "n": 90,
+          "p50": 387,
+          "p95": 387,
+          "p99": 387
+        },
+        "draw_proxy_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "frame_ms": {
+          "max": 36.275,
+          "n": 90,
+          "p50": 17.166,
+          "p95": 32.42,
+          "p99": 36.275
+        },
+        "peak": {
+          "godot_static": 58286882,
+          "resources": 1121,
+          "texture": 421682799,
+          "video": 428093431
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 58286350,
+          "resources": 1121,
+          "texture": 421682799,
+          "video": 428093431
+        },
+        "set_ms": {
+          "max": 62.715,
+          "n": 64,
+          "p50": 60.393,
+          "p95": 61.591,
+          "p99": 62.715
+        },
+        "workload": "crowd"
+      },
+      {
+        "baseline": {
+          "godot_static": 37448086,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37520086,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 512,
+          "p50": 9,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": 69,
+          "n": 512,
+          "p50": 59.202,
+          "p95": 60.587,
+          "p99": 62.04
+        },
+        "frame_ms": {
+          "max": 76.03,
+          "n": 512,
+          "p50": 59.26,
+          "p95": 60.655,
+          "p99": 62.228
+        },
+        "peak": {
+          "godot_static": 37844094,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [
+          {
+            "colors": 8,
+            "memory": {
+              "godot_static": 37773022,
+              "resources": 1121,
+              "texture": 25325607,
+              "video": 31736239
+            }
+          },
+          {
+            "colors": 32,
+            "memory": {
+              "godot_static": 37777462,
+              "resources": 1121,
+              "texture": 25325607,
+              "video": 31736239
+            }
+          },
+          {
+            "colors": 128,
+            "memory": {
+              "godot_static": 37788158,
+              "resources": 1121,
+              "texture": 25325607,
+              "video": 31736239
+            }
+          },
+          {
+            "colors": 512,
+            "memory": {
+              "godot_static": 37844094,
+              "resources": 1121,
+              "texture": 25325607,
+              "video": 31736239
+            }
+          }
+        ],
+        "retained": {
+          "godot_static": 37844610,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": 68.49,
+          "n": 512,
+          "p50": 58.736,
+          "p95": 59.984,
+          "p99": 61.599
+        },
+        "workload": "plateau"
+      }
+    ],
+    "validation": "A B A and phase passed"
+  },
+  "studioRepeat": {
+    "date": "2026-12-17",
+    "commit": "bc30d1d52",
+    "projectToAssetMs": [
+      55.856899999999996, 57.27209999999991, 56.90380000000005,
+      56.67630000000008, 53.093799999999874, 52.9674, 56.45730000000003,
+      57.77229999999986, 53.53240000000005, 56.07269999999994
+    ],
+    "patchMs": [
+      0.7080999999998312, 0.6427000000001044, 0.6656000000000404,
+      1.1745999999998276, 0.6125999999999294, 0.536200000000008,
+      0.6269999999999527, 0.6697999999998956, 0.57549999999992,
+      0.6171999999999116
+    ]
+  },
+  "studioProofCurrent": {
+    "date": "2026-12-17",
+    "baselineCommit": "bc30d1d52463b6b97826035367c5e48deff2c1c8",
+    "prototypeCommit": "5d82ce21afd7781b9b647555d45233575a16f176",
+    "node": "v24.22.1",
+    "exportMs": 815.1567,
+    "projectToAssetMs": 95.72800000000007,
+    "patchMs": 2.7382000000002336,
+    "phases": [
+      {
+        "label": "A / linked cape / baked hair and skin defaults / original vest and sword / tuck",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 14.4375
+      },
+      {
+        "label": "B",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 12.990999999999985
+      },
+      {
+        "label": "A again",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 10.791299999999865
+      },
+      {
+        "label": "default",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 10.866899999999987
+      },
+      {
+        "label": "source",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 8.408500000000004
+      },
+      {
+        "label": "no helmet, hair A",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 153,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52,
+          "hair_brown_1": 56
+        },
+        "ms": 8.670500000000175
+      },
+      {
+        "label": "no helmet, hair B",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 153,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52,
+          "hair_brown_1": 56
+        },
+        "ms": 7.920599999999922
+      },
+      {
+        "label": "no helmet, hair default",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 153,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52,
+          "hair_brown_1": 56
+        },
+        "ms": 6.789999999999964
+      },
+      {
+        "label": "no helmet, hair source",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 153,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52,
+          "hair_brown_1": 56
+        },
+        "ms": 6.858000000000175
+      },
+      {
+        "label": "stowed A",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 8.275000000000091
+      },
+      {
+        "label": "stowed B",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 6.709900000000289
+      },
+      {
+        "label": "stowed A again",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 8.809299999999894
+      },
+      {
+        "label": "change outfit while retaining skin",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 177
+        },
+        "ms": 2.5921999999995933
+      },
+      {
+        "label": "re-equip dyed gear",
+        "cell": 2,
+        "studioMatch": true,
+        "expectedPixels": {
+          "base_2": 142,
+          "cape_red_1": 227,
+          "vest_leather_1": 102,
+          "sword_steel_1": 52
+        },
+        "ms": 6.364400000000387
+      }
+    ],
+    "actionDir": "south",
+    "selection": {
+      "base_2": "#d44b92",
+      "vest_leather_1": "#2dbd91",
+      "cape_red_1": "#d44b92",
+      "hair_brown_1": "#2dbd91",
+      "sword_steel_1": "#2dbd91"
+    },
+    "fixture": {
+      "skin": "base_2",
+      "hair": "hair_brown_1",
+      "vest": "vest_leather_1",
+      "sword": "sword_steel_1",
+      "cape": "cape_red_1"
+    }
+  }
+}

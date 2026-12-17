@@ -2,7 +2,9 @@ import { DIRECTIONS, type DirectionName, type RigDirection, type Rig } from '../
 import { mirrorPartner } from '../lib/rig/mirror.ts';
 import { sideFacingAvailable, type SideFacingAngle } from '../lib/rig/sideFacing.ts';
 export { PAIRS } from '../lib/rig/mirror.ts';
-import { BASE_BODY, UNDERWEAR_BODY, isBaseBody } from './model.ts';
+import { BASE_BODY, UNDERWEAR_BODY, basePrompt, isBaseBody } from './model.ts';
+import type { CreateSpec } from './create.ts';
+import { stableStringify } from '../lib/image/hash.ts';
 import { LocalizedError, PreflightWarning, message, type Message } from '../lib/message.ts';
 import {
 	referenceSizeError,
@@ -102,8 +104,29 @@ export const PRESETS = [
 
 export type DirectionPreset = (typeof PRESETS)[number];
 
+export const BODY_TYPES = ['humanoid', 'four-legged'] as const;
+export type BodyType = (typeof BODY_TYPES)[number];
+/** PixelLab's creation template per body type: it picks the 3D skeleton fitted to the drawn views, so it must match the
+ *  body. Lion is PixelLab's general quadruped (also bear, cat, dog and horse); imported lion characters already dress. */
+export const BODY_TEMPLATES = {
+	humanoid: 'mannequin',
+	'four-legged': 'lion'
+} as const satisfies Record<BodyType, string>;
+export const bodyTemplate = (type?: BodyType) => BODY_TEMPLATES[type ?? 'humanoid'];
+/** Traits that only describe a humanoid, so a four-legged body leaves them out. */
+export const HUMANOID_TRAITS: readonly Trait[] = ['kind', 'skin'];
+/** The body type as a CreateSpec field; humanoid is left out, so a default creation keeps its request identity. */
+export const bodyTypeOf = (d: Pick<CharacterDraft, 'bodyType'>): { bodyType?: 'four-legged' } =>
+	d.bodyType === 'four-legged' ? { bodyType: d.bodyType } : {};
+
 export interface CharacterDraft {
 	reference?: PickedReference;
+	/** The draft came back without the reference image it had, so the form asks for it again. */
+	referenceMissing?: boolean;
+	/** Absent: humanoid. */
+	bodyType?: BodyType;
+	/** What Four-legged left out of the prompt, so trying it and going back loses nothing, also after a reload. */
+	humanoidChoices?: HumanoidChoices;
 	name: string;
 	details: string;
 	kind: string;
@@ -242,6 +265,47 @@ export function draftTyped(
 	return text(draft) !== text(opening);
 }
 
+/** Anything in the form differs from how it opened, so a reload must bring it back. The tab it shows is no change. */
+export function draftChanged(draft: CharacterDraft, opening: CharacterDraft): boolean {
+	const content = ({ tab: _tab, enhanceOnConnect: _, reference, ...rest }: CharacterDraft) =>
+		stableStringify({ ...rest, reference: !!reference });
+	return content(draft) !== content(opening);
+}
+
+/** The form a saved creation came from, as far as its request tells. The seed stays empty: the same one would only
+ *  bring back the same drawing. */
+export function draftFromSpec(spec: CreateSpec): CharacterDraft {
+	const d = newCharacterDraft();
+	const auto = autoFrame(spec.size),
+		frame = spec.frame ?? auto;
+	if (!spec.unnamed) d.name = spec.name;
+	if (spec.bodyType) d.bodyType = spec.bodyType;
+	readPrompt(
+		d,
+		spec.exactPrompt || spec.bodyType ? spec.description : basePrompt(spec.description)
+	);
+	return Object.assign(d, {
+		body: spec.size,
+		bodyPreset: BODY_SIZES.some((size) => size === spec.size) ? spec.size : null,
+		frame,
+		auto: frame === auto,
+		view: spec.view ?? d.view,
+		selected: spec.directions.map(({ id }) => id),
+		mirrors: Object.fromEntries(
+			spec.directions.flatMap(({ id, mirrorOf }) => (mirrorOf ? [[id, mirrorOf]] : []))
+		),
+		sideFacingAngle: spec.sideFacingAngle,
+		model: spec.model,
+		outline: spec.outline,
+		detail: spec.detail,
+		reference: spec.reference && {
+			...spec.reference,
+			name: 'reference.png',
+			previewBox: `0 0 ${spec.reference.width} ${spec.reference.height}`
+		}
+	});
+}
+
 export function newCharacterDraft(): CharacterDraft {
 	return {
 		name: '',
@@ -302,11 +366,42 @@ export function isNudeBase(d: Pick<CharacterDraft, 'prompt'>): boolean {
 	return bodies.length === 1 && bodies[0].trim() === BASE_BODY;
 }
 export function writeNudeBase(d: CharacterDraft, nude: boolean): void {
-	const lines = d.prompt.split('\n');
+	const lines = d.prompt ? d.prompt.split('\n') : [];
 	const first = lines.findIndex(isBaseBody);
 	const next = lines.filter((line) => !isBaseBody(line));
 	next.splice(first < 0 ? next.length : first, 0, nude ? BASE_BODY : UNDERWEAR_BODY);
 	readPrompt(d, next.join('\n'));
+}
+/** The humanoid choices a four-legged body leaves out. */
+export type HumanoidChoices = { nude: boolean; traits: Partial<Record<Trait, string>> };
+/** A four-legged body drops the humanoid base body line and traits and returns them. Humanoid takes them back as `left`
+ *  (else the default base body line), except where the prompt has said something else since. */
+export function writeBodyType(
+	d: CharacterDraft,
+	type: BodyType,
+	left?: HumanoidChoices
+): HumanoidChoices | undefined {
+	if (type === 'humanoid') {
+		delete d.bodyType;
+		if (!d.prompt.split('\n').some(isBaseBody)) writeNudeBase(d, left?.nude ?? false);
+		for (const key of HUMANOID_TRAITS)
+			if (d[key] === UNSET) writeTrait(d, key, left?.traits[key] ?? UNSET);
+		return;
+	}
+	const dropped = {
+		nude: isNudeBase(d),
+		traits: Object.fromEntries(HUMANOID_TRAITS.map((key) => [key, d[key]]))
+	};
+	d.bodyType = type;
+	for (const key of HUMANOID_TRAITS) writeTrait(d, key, UNSET);
+	readPrompt(
+		d,
+		d.prompt
+			.split('\n')
+			.filter((line) => !isBaseBody(line))
+			.join('\n')
+	);
+	return dropped;
 }
 export function writeTrait(d: CharacterDraft, key: Trait, value: string): void {
 	const lines = d.prompt.split('\n'),

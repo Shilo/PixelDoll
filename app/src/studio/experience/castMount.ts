@@ -9,7 +9,8 @@ import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts
 import { characterFacts } from '../model.ts';
 import { characterBodySize, previewBounds, standingFrame } from './bounds.ts';
 import { splitMountedRider } from './mountLegs.ts';
-import { mountPlacement } from './mountPlacement.ts';
+import { mountPlacement, placementIn } from './mountPlacement.ts';
+import { mountLoads, mountMotion, resolveMount, type MountResolution } from './mountSource.ts';
 import { mountedLayers, placeRider, type MountView } from './mounts.ts';
 import {
 	advancePlayback,
@@ -29,15 +30,27 @@ import {
 	type CastVariant
 } from './thumbnails.svelte.ts';
 
-/** The settings a character's cast still is drawn with beyond the plain still: the mount's while it shows, and Stow; ''
- *  while neither is on. */
+/** The settings a character's cast still is drawn with beyond the plain still: the mount's while it shows (with linked
+ *  mounts' loads), and Stow; '' while neither is on. */
 export function castKey(id: string) {
 	const mount = experience.testMount && [
 		experience.mountLegs,
+		experience.flying,
 		experience.ridingPoses[id] ?? '',
-		experience.liveRoles[id]?.idle ?? ''
+		experience.liveRoles[id]?.idle ?? '',
+		mountLoads()
 	];
 	return mount || experience.stowed ? JSON.stringify([mount, experience.stowed]) : '';
+}
+
+/** Whether Stow has anything to put away: a held item on the character or, while it is mounted, on the mount. */
+export function pairHoldsItem(project: Project, items: Preset['items']) {
+	if (holdsItem(project.manifest, items)) return true;
+	if (!experience.testMount) return false;
+	const source = resolveMount(project);
+	return (
+		source.kind === 'character' && holdsItem(source.mount.project.manifest, source.mount.items)
+	);
 }
 
 const mountedRenders = new WeakMap<
@@ -55,10 +68,24 @@ export function mountedRider(
 	{
 		bodyFitting,
 		facing,
-		stowed = false
-	}: { bodyFitting?: BodyFitting; facing?: DirectionName; stowed?: boolean } = {}
+		stowed = false,
+		mount
+	}: {
+		bodyFitting?: BodyFitting;
+		facing?: DirectionName;
+		stowed?: boolean;
+		/** The linked mount already loaded for this drawing. */
+		mount?: MountResolution;
+	} = {}
 ):
-	| { image: Img; ground: { x: number; y: number }; clip: string; direction: DirectionName }
+	| {
+			image: Img;
+			ground: { x: number; y: number };
+			clip: string;
+			direction: DirectionName;
+			/** Items of the mount, not the rider, that `stowed` hides. */
+			mountStowHidden: string[];
+	  }
 	| string
 	| null {
 	const assets = buildPresentation(project, { bodyFitting });
@@ -70,7 +97,15 @@ export function mountedRider(
 		items,
 		clips: currentLiveClips(id, project.manifest.rig.animations)
 	});
-	const place = mountPlacement(project, p.intendedDirection, p, previewBounds(project));
+	const place = mountPlacement(
+		project,
+		p.intendedDirection,
+		p,
+		previewBounds(project),
+		undefined,
+		{ ...mountMotion(p.moving), stowed },
+		mount
+	);
 	if (place && !place.view) return place.failure.reason;
 	if (!place?.view || !p.clip || !p.direction) return null;
 	const cell = advancePlayback(p, undefined, 0).cell;
@@ -79,7 +114,8 @@ export function mountedRider(
 	return {
 		...rideImage(project, place, result, result.image, p.clip, p.direction, 0),
 		clip: p.clip,
-		direction: p.direction
+		direction: p.direction,
+		mountStowHidden: (place.view.stowHidden ?? []).map(({ id }) => id)
 	};
 }
 
@@ -87,13 +123,14 @@ export function mountedRider(
  *  `ground` is the standing ground in the image. */
 export function rideImage(
 	project: Project,
-	place: { view: MountView; ground: { x: number; y: number }; contact: { x: number; y: number } },
+	placed: Extract<NonNullable<ReturnType<typeof mountPlacement>>, { view: MountView }>,
 	result: RenderedPresentation,
 	image: Img,
 	clip: string,
 	direction: DirectionName,
 	pose: number
 ) {
+	const place = placementIn(placed, result.frame);
 	const legs = legsKept(project.manifest, clip) ? 'none' : experience.mountLegs;
 	const rider = splitMountedRider(
 		project,
@@ -165,7 +202,12 @@ export function castVariant(
 ): Omit<NonNullable<CastVariant['cast']>, 'key'> {
 	const stowed = experience.stowed && holdsItem(project.manifest, items);
 	const mounted = experience.testMount && mountedStill(id, project, items, revision, bodyFitting);
-	if (mounted) return { still: mounted, mounted: true, stowed };
+	if (mounted)
+		return {
+			still: mounted,
+			mounted: true,
+			stowed: experience.stowed && pairHoldsItem(project, items)
+		};
 	return stowed
 		? { still: characterStill(project, items, revision, bodyFitting, true), stowed }
 		: { still: null };

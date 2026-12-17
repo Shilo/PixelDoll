@@ -226,14 +226,14 @@ async function seedIndependentCharacter(page: Page, name: string) {
 		const dbPath = '/src/lib/store/db.ts';
 		const standingPath = '/src/lib/store/standing-archive.ts';
 		const db = await import(dbPath);
-		const { rebindCharacterStandingRevisions } = await import(standingPath);
+		const { rebindCopiedCharacter } = await import(standingPath);
 		const record = (await db.all('projects')).find(
 			(value: { manifest?: { name?: string } }) => value?.manifest?.name === name
 		);
 		if (!record) throw new Error('Missing independent character fixture');
 		const original = record.id;
 		record.id = `rig-${crypto.randomUUID()}`;
-		rebindCharacterStandingRevisions(record, record.id);
+		rebindCopiedCharacter(record, original, record.id);
 		await db.put('projects', record.id, record);
 		await db.del('projects', original);
 	}, name);
@@ -649,6 +649,52 @@ test('a phone sign-in that returns to another storage context offers a safe retr
 		expect(saved).not.toMatch(/fake-refresh|@example/);
 		await expect(settings.getByText('Saved to the cloud', { exact: false })).toBeVisible();
 		expect(exchanges).toBe(0);
+
+		// Returning to a restored Customize leaves the code in no history entry behind it.
+		await page.evaluate(() => {
+			localStorage.setItem(
+				'pixeldoll.studio.destination',
+				JSON.stringify({ project: 'fixture:s2' })
+			);
+		});
+		const returned = await context.newPage();
+		await returned.goto('/?code=fake-code&state=used-in-customize');
+		const returnedSettings = returned.getByRole('dialog', { name: 'Settings', exact: true });
+		await returnedSettings.getByRole('button', { name: 'Close', exact: true }).click();
+		expect(returned.url()).not.toContain('code=');
+		await returned.locator('.header-back').click();
+		await expect(returned.getByRole('heading', { name: 'Characters', exact: true })).toBeVisible();
+		await expect.poll(() => returned.evaluate(() => history.state?.projectId)).toBe('');
+		expect(returned.url()).not.toContain('code=');
+	} finally {
+		await context.close();
+	}
+});
+
+test('a sign-in interrupted by a reload asks to start again', async ({ browser }) => {
+	const context = await device(browser, new DropboxFake());
+	try {
+		const page = await context.newPage();
+		// The reload comes before Cloud Sync has loaded, so nothing used the code.
+		const client = /\/src\/lib\/sync\/client\.ts/;
+		await page.route(client, (route) => route.abort());
+		const blocked = page.waitForEvent('requestfailed', (request) => client.test(request.url()));
+		await page.goto('/?code=fake-code&state=slow-start');
+		await blocked;
+		expect(page.url()).not.toContain('code=');
+		expect(
+			await page.evaluate(() => JSON.stringify([history.state, { ...sessionStorage }]))
+		).not.toMatch(/fake-code|slow-start/);
+		await page.unroute(client);
+		await page.reload();
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(settings.getByRole('alert')).toHaveText(
+			'Sign-in was interrupted. If the account you chose isn’t connected, start again.'
+		);
+		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
+		await page.reload();
+		await expect(page.locator('.customize-action').or(page.locator('.world-stage'))).toBeVisible();
+		await expect(settings).toHaveCount(0);
 	} finally {
 		await context.close();
 	}

@@ -5,6 +5,7 @@ import { characterDraftWithDefaults, openingCreationSettings } from '../creation
 import { invoke, isDesktop } from '../../desktop/native.ts';
 import { writeDetails } from '../characterConfig.ts';
 import { formDrafts } from '../formDrafts.ts';
+import { readCreatorDraft } from '../creatorDraft.ts';
 import { createPresentation, creates, ui } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
@@ -66,7 +67,7 @@ export const prepareCharacterReference: ToolHandler = async (args, signal): Prom
 		throw new AgentError('Close the open window before preparing a character reference.', 'busy');
 	if (createPresentation.id || creates.some(({ running }) => running))
 		throw new AgentError('Finish the current character creation first.', 'busy');
-	if (formDrafts.character)
+	if (formDrafts.character || readCreatorDraft())
 		throw new AgentError(
 			'A New character draft is already waiting. Open it to keep or discard it before preparing a reference.',
 			'busy'

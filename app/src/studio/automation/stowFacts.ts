@@ -11,32 +11,28 @@ import { STOW_CALL, STOW_TOOL } from './stowWords.ts';
 
 /** Why Studio cannot draw a stowed look (the generator's stops), told to an agent. */
 const STOPS = {
-	missing: () => 'This item no longer exists. Read inspect_character section items.',
-	notHeld: () => 'Only an item in a hand slot (a held item) can get a stowed look.',
-	unfitted: () =>
+	missing: 'This item no longer exists. Read inspect_character section items.',
+	notHeld: 'Only an item in a hand slot (a held item) can get a stowed look.',
+	unfitted:
 		'This item is worn as drawn for another character, so it cannot get a stowed look here.',
-	stale: () =>
+	stale:
 		'This item was made for an earlier body of this character. Refit it first; inspect_item shows its fit.',
-	noArt: () => 'This item needs Standing art before it can get a stowed look.',
-	frameHeight: (m) =>
-		`Stowed looks need a frame height of at most 256 px, and this character's is ${m.rig.cell.h} px.`,
-	tooWide: () => 'This character is too wide for a stowed look.'
-} as const satisfies Record<StowStop, (m: Manifest) => string>;
+	noArt: 'This item needs Standing art before it can get a stowed look.'
+} as const satisfies Record<StowStop, string>;
 
 /** The stop stowOffer reported, in English for the agent; a damaged item keeps a plain sentence. */
-export function stowStop(m: Manifest, error: Message | string) {
+export function stowStop(error: Message | string) {
 	const reason = typeof error === 'string' ? '' : (error.key.split('.').at(-1) ?? '');
 	return Object.hasOwn(STOPS, reason)
-		? STOPS[reason as StowStop](m)
+		? STOPS[reason as StowStop]
 		: 'This item cannot get a stowed look as it is saved. Check it in Studio.';
 }
 
 const CHECKS = {
-	side: 'on the wrong shoulder',
 	detached: 'loose parts away from the item',
-	small: 'very small',
 	length: 'its length differs from the held art',
-	palette: 'its colors differ from the held art'
+	palette: 'its colors differ from the held art',
+	frame: 'cut off at the edge of the frame'
 } as const satisfies Record<StowCheck, string>;
 
 /** Where a look hides or is only placed by the body outline, as the price shows it before paying. */
@@ -75,13 +71,13 @@ export function stowFacts(
 		...(live.unsaved
 			? {
 					unsaved: true,
-					unsavedNote: `A drawn look was not saved. ${STOW_CALL}, this itemId and maxGenerations 0 saves it at no charge while PixelDoll stays open.`
+					unsavedNote: `A drawn look was not saved. ${STOW_CALL}, this itemId and maxGenerations 0 saves it at no charge, also after a reload. If the item changed since, that call changes nothing and returns the choices.`
 				}
 			: {})
 	};
-	if ('error' in offer) return { saved: !!look, ...session, cannotDraw: stowStop(m, offer.error) };
-	// A look with every view drawn is only ever drawn again: its price is the redraw's, and the call says so.
-	const complete = !!look && offer.views.drawn.length > 0 && !offer.views.missing.length;
+	if ('error' in offer) return { saved: !!look, ...session, cannotDraw: stowStop(offer.error) };
+	// A drawn look is only ever drawn again whole: its price is the redraw's, and the call says so.
+	const redraw = !!look && offer.views.drawn.length > 0;
 	return {
 		saved: !!look,
 		drawn: offer.views.drawn,
@@ -99,12 +95,9 @@ export function stowFacts(
 		...session,
 		price: {
 			tool: STOW_TOOL,
-			args: { itemId: item.id, stowed: true, ...(complete ? { fix: 'redraw' } : {}) },
-			...(complete ? { redraw: true } : {}),
+			args: { itemId: item.id, stowed: true, ...(redraw ? { fix: 'redraw' } : {}) },
+			...(redraw ? { redraw: true } : {}),
 			generations: offer.gens,
-			...(offer.missing
-				? { missingViewsOnly: { directions: offer.missing.dirs, generations: offer.missing.gens } }
-				: {}),
 			minimumTier: offer.minimumTier
 		}
 	};
