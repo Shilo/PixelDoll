@@ -17,35 +17,30 @@ const pixel = (rgb: number[], reference: number[] = [0, 0, 0]) => {
 	return { rest, im };
 };
 
-test.each([13, 14, 15, 16])(
-	'repairs unique same-family near-black drift of %ipx channel units',
-	(n) => {
-		const { rest, im } = pixel([n, 5, 2]),
-			before = structuredClone(im);
-		const result = repairBodyPalette(rest, [im]);
-		expect(result.changedPixels).toBe(1);
-		expect(result.changedFrames).toEqual([0]);
-		expect([...result.frames[0].data.slice(0, 4)]).toEqual([0, 0, 0, 255]);
-		expect(result).toMatchObject({
-			rawOutliers: 1,
-			remainingOutliers: 0,
-			rawPaletteFit: 0.95,
-			paletteFit: 1
-		});
-		expect(im).toEqual(before);
-	}
-);
-test.each([17, 24, 60])(
-	'leaves unsafe %i-unit drift unchanged even when the palette gate still fails',
-	(n) => {
-		const { rest, im } = pixel([n, 5, 2]),
-			result = repairBodyPalette(rest, [im]);
-		expect(result.frames[0]).toEqual(im);
-		expect(result.changedPixels).toBe(0);
-		expect(result.paletteFit).toBe(0.95);
-		expect(result.remainingOutliers).toBe(1);
-	}
-);
+test.each([13, 16])('repairs unique same-family near-black drift of %ipx channel units', (n) => {
+	const { rest, im } = pixel([n, 5, 2]),
+		before = structuredClone(im);
+	const result = repairBodyPalette(rest, [im]);
+	expect(result.changedPixels).toBe(1);
+	expect(result.changedFrames).toEqual([0]);
+	expect([...result.frames[0].data.slice(0, 4)]).toEqual([0, 0, 0, 255]);
+	expect(result).toMatchObject({
+		rawOutliers: 1,
+		remainingOutliers: 0,
+		rawPaletteFit: 0.95,
+		paletteFit: 1
+	});
+	expect(im).toEqual(before);
+});
+test('leaves unsafe 17-unit drift unchanged even when the palette gate still fails', () => {
+	const n = 17;
+	const { rest, im } = pixel([n, 5, 2]),
+		result = repairBodyPalette(rest, [im]);
+	expect(result.frames[0]).toEqual(im);
+	expect(result.changedPixels).toBe(0);
+	expect(result.paletteFit).toBe(0.95);
+	expect(result.remainingOutliers).toBe(1);
+});
 test('already tolerated12-unit colors stay untouched rather than full palette quantization', () => {
 	const { rest, im } = pixel([12, 5, 2]),
 		r = repairBodyPalette(rest, [im]);

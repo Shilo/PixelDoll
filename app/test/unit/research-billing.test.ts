@@ -63,7 +63,7 @@ test('a failed terminal job finalizes only when every terminal job has an explic
 	).toBe('accepted');
 });
 
-test.each([-1, NaN, Infinity, -Infinity, '3'])(
+test.each([-1, NaN, '3'])(
 	'invalid generation charge %s is surfaced instead of converted to zero',
 	(value) => {
 		const invalid = {

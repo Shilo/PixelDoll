@@ -45,26 +45,32 @@ npm ci
 npm run build      # -> app/dist (base './', works under any sub-path)
 npm run preview    # serves app/dist on http://localhost:4173
 npm run check      # strict Svelte, build-config and test type checks
-npm test           # Vitest: existing module assertions + runner failure checks
+npm test -- carousel.test.ts     # affected Vitest file, add other files on the same line
+npm run test:all                # all unit files
 ```
 
-`npm run selftest` is an alias for `npm test`.
+On a workstation, `npm test` needs a file filter. A title by itself still collects the entire suite. Use `npm run test:all` (also `npm run selftest`) for an intentional full run. Local runs share a worker budget across checkouts. GitHub Actions still runs the complete suite.
 
-**Browser regression tests** use `@playwright/test` **1.65.0** with managed Chromium. They build the app, start their own local servers, exercise Studio workflows against the production build and run browser-only PNG/IndexedDB self-tests against the dev harness. Tests use the bundled demo, isolated storage and blocked PixelLab API requests: no key or credits are needed.
+For the local verification rules and spec map, see [Testing](../AGENTS.md#testing). For the tradeoffs, examples and CI timing data, see [test performance](testing/test-performance.md).
+
+**Browser regression tests** use `@playwright/test` **1.65.0** with managed Chromium. They start their own local servers, skip the production build for known dev-only selections, exercise Studio workflows against the production build and run browser-only PNG/IndexedDB self-tests against the dev harness. Tests use the bundled demo, isolated storage and blocked PixelLab API requests: no key or credits are needed.
 
 ```sh
 npx playwright install chromium   # first time only; a bare Linux machine may also need --with-deps
-npm run e2e -- --all              # or name the spec files to run
+npm run e2e -- studio.spec.ts -g "toast activation"  # one affected flow
+npm run e2e -- --all              # full browser run
 ```
 
 Set `PLAYWRIGHT_CHANNEL=msedge` for an optional installed-Edge run. That is a separate check; a Chromium pass does not establish cross-browser compatibility. On a workstation `npm run e2e` runs one at a time per machine: a second run, from any checkout, waits for the first. `E2E_PREVIEW_PORT` and `E2E_DEV_PORT` change its local ports when the defaults are taken. `BASE` can point it at an already-running normal local server; keyless regressions do not need the agent server.
+
+For large selections the wrapper may stop before queuing. Narrow the command with `-g` or append `--all` to confirm the same selection. Passing `--all` alone runs the full suite.
 
 For screenshots, run `node app/scripts/shoot-mvp.mjs` from the repo root. Its output stays local in `docs/testing/img/`.
 See [toolchain validation](testing/toolchain-standardization-2026-10-22.md).
 
 ## CI and deploy to GitHub Pages
 
-[.github/workflows/pages.yml](../.github/workflows/pages.yml) runs on every push and pull request that changes `app/` or the workflow: `npm ci`, `npm run check`,
+[.github/workflows/pages.yml](../.github/workflows/pages.yml) runs on each push to main and each pull request that changes `app/`, `services/` or the workflow: `npm ci`, `npm run check`,
 `npm test` and `npm run e2e` in `app/`; the browser command includes a build and a **dist guard** that fails the run if `app/dist` contains `__dev`,
 `pixellab-key`, `PIXELLAB_API_KEY_AGENT_DEV`, agent-mode code, any `.env*` file or any source map. On a push to `main` it also deploys
 `app/dist` to GitHub Pages. A manual run performs the checks and can also deploy from `main` with the `deploy` input. The workflow

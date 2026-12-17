@@ -1,7 +1,6 @@
-import { readFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 import { bakedFrame, composeCell } from '../../src/lib/compose/compose.ts';
-import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { demoFixture } from './demo-fixture.ts';
 import { exportManifest } from '../../src/lib/export/generic.ts';
 import { unityJson } from '../../src/lib/export/unity.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
@@ -31,11 +30,6 @@ import type { Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { stateGenerationSource, stateSourceFits } from '../../src/studio/stateGenerationSource.ts';
 
-const fixture = () =>
-	loadFixture(
-		async (path) =>
-			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
-	);
 const shift = (im: Img, p: number, dy = 0): Img => {
 	const out = makeImg(im.w + 2 * p, im.h + 2 * p);
 	for (let y = 0; y < im.h; y++)
@@ -58,7 +52,7 @@ async function character(): Promise<{
 	project: Project;
 	history: Map<Sha256, Img>;
 }> {
-	const project = await fixture(),
+	const project = await demoFixture(),
 		m = project.manifest,
 		c = m.rig.cell.w;
 	const add = async (im: Img) => {

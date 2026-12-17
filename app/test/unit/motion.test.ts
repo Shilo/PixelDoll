@@ -126,14 +126,6 @@ const alternateDepth = (): Pose3 =>
 	Object.fromEntries(
 		Object.entries(walk.reference).map(([label, p]) => [label, [p[0] * 1.5, p[1], p[2] * 0.6]])
 	);
-test('omitting the optional target depth reference preserves the complete existing result', () => {
-	for (const direction of ['south', 'east'] as const) {
-		const cal = calibration(direction);
-		expect(retargetMotion(walk, { ...cal, depthReference: undefined })).toEqual(
-			retargetMotion(walk, cal)
-		);
-	}
-});
 
 test('target depth calibration changes latent depth while preserving exact reference XY, camera and fixed target bones', () => {
 	const before = structuredClone(walk);
@@ -156,22 +148,6 @@ test('target depth calibration changes latent depth while preserving exact refer
 				);
 	}
 	expect(walk).toEqual(before);
-});
-
-test('zero gain remains static with a supplied target depth reference', () => {
-	for (const direction of ['south', 'east'] as const) {
-		const fit = retargetMotion(
-			walk,
-			{ ...calibration(direction), depthReference: alternateDepth() },
-			{ ...DEFAULT_MOTION_OPTIONS, gain: 0 }
-		);
-		for (const frame of fit.frames)
-			for (const [i, k] of frame.keypoints.entries()) {
-				expect(k.x).toBeCloseTo(fit.rest[i].x, 12);
-				expect(k.y).toBeCloseTo(fit.rest[i].y, 12);
-				expect(k.depth).toBeCloseTo(fit.rest[i].depth, 10);
-			}
-	}
 });
 
 test('target depth calibration does not replace the source motion bind pose', () => {

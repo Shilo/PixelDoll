@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { e2ePorts } from './e2e-ports.ts';
+import { e2ePorts, localBrowserWorkers } from './e2e-ports.ts';
 import { offlineLaunch, refuseAgentServer } from './test/no-live-api.ts';
 
 const { preview: previewPort, dev: devPort } = e2ePorts();
@@ -23,7 +23,7 @@ export default defineConfig({
 	fullyParallel: true,
 	// CI: one worker per runner (Playwright's CI advice); parallelism comes from the shard matrix in pages.yml.
 	// Local: each animating Studio page uses about three CPU threads, so 20% of threads (4 on 24) is the measured sweet spot.
-	workers: process.env.CI ? 1 : '20%',
+	workers: process.env.CI ? 1 : localBrowserWorkers,
 	// Unloaded CI keeps the strict default; local parallel CPU load slows IndexedDB and image work, so wait longer there.
 	expect: { timeout: process.env.CI ? 5_000 : 15_000 },
 	forbidOnly: !!process.env.CI,

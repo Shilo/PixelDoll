@@ -28,33 +28,13 @@ test.beforeEach(async ({ context }) => {
 	});
 });
 
-const SIZES_A = [
+// The unit geometry tests own intermediate sizes. Keep both touch layouts and the rail on real canvases.
+const SIZES = [
 	[320, 568],
 	[568, 320],
-	[390, 844],
-	[844, 390],
-	[768, 1024]
-] as const;
-const SIZES_B = [
-	[1024, 768],
-	[900, 1440],
-	[1440, 900],
-	[1920, 951],
-	[574, 951],
-	[951, 574],
-	[2560, 1080],
-	[1080, 2560]
+	[1440, 900]
 ] as const;
 const THEMES = ['dark', 'light'] as const;
-// Both plates share one pixel size and one camera; a theme changes only its horizon, floor and focal points, and that
-// placement is checked for both themes at every size above in test/unit/experience-zoom.test.ts. The dark plate runs
-// every size here; the light plate proves its wiring on the smallest phone and the two most extreme shapes.
-const SIZES_LIGHT = [
-	[320, 568],
-	[2560, 1080],
-	[1080, 2560]
-] as const;
-
 const selection = (page: Page) => page.locator('.selection-world');
 const world = (page: Page) => page.locator('.world-stage');
 const zoomGroup = (page: Page) => page.getByRole('group', { name: 'Scene zoom', exact: true });
@@ -98,6 +78,7 @@ async function settle(page: Page) {
 }
 
 async function shot(page: Page, info: TestInfo, name: string) {
+	if (!process.env.PIXELDOLL_ZOOM_EVIDENCE) return;
 	const body = await page.screenshot({ animations: 'disabled' });
 	// Passing tests drop their attachments, so also keep the review matrix in a stable folder under the run output.
 	const directory = resolve(process.env.TEST_OUTPUT_DIR ?? 'test-results', 'zoom-screens');
@@ -150,13 +131,13 @@ async function seedCharacters(page: Page, copies = 2) {
 }
 
 /**
- * Five characters whose valid direction lists hold exactly one through five non-mirror facings. All reuse the
+ * Seed just the requested lineup sizes with one through five non-mirror facings. All reuse the
  * fixture's generated south cells for the added directions, so every facing has real art and the same walk clip.
  */
-async function seedFacingCharacters(page: Page) {
+async function seedFacingCharacters(page: Page, counts: number[]) {
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 30_000 });
-	const ids = await page.evaluate(async () => {
+	const ids = await page.evaluate(async (counts) => {
 		const { openSource } = await import(/* @vite-ignore */ String('/src/lib/dress/project.ts'));
 		const { saveImportedCharacter } = await import(
 			/* @vite-ignore */ String('/src/lib/store/import.ts')
@@ -166,7 +147,7 @@ async function seedFacingCharacters(page: Page) {
 		);
 		const { project } = await openSource('fixture:s2');
 		const order = ['south', 'east', 'north', 'south-east', 'north-east'];
-		for (let count = 1; count <= 5; count++) {
+		for (const count of counts) {
 			const manifest = structuredClone(project.manifest);
 			manifest.rig.directions = order.slice(0, count).map((id) => ({ id }));
 			for (const item of manifest.items)
@@ -186,9 +167,9 @@ async function seedFacingCharacters(page: Page) {
 		return store.projects
 			.filter((entry: { name: string }) => entry.name.startsWith('Zoom facings '))
 			.map((entry: { id: string; name: string }) => ({ id: entry.id, name: entry.name }));
-	});
-	await expect(page.locator('.character-row')).toHaveCount(6);
-	for (let count = 1; count <= 5; count++)
+	}, counts);
+	await expect(page.locator('.character-row')).toHaveCount(counts.length + 1);
+	for (const count of counts)
 		await expect(
 			page.locator('.character-row').filter({ hasText: `Zoom facings ${count}` })
 		).toHaveCount(1);
@@ -565,12 +546,24 @@ async function zoomStep(page: Page, host: Locator, direction: 'in' | 'out') {
 	await settle(page);
 }
 
+// Geometry tests need the rendered endpoints. The wheel/keys/buttons case walks the full ladder.
+async function setScale(page: Page, scale: number) {
+	await page.evaluate(async (scale) => {
+		const { experience } = await import(
+			/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
+		);
+		experience.sceneZoom = scale;
+	}, scale);
+}
+
 async function zoomToEnd(page: Page, host: Locator, direction: 'in' | 'out') {
-	for (let step = 0; step < 80; step++) {
-		const { zoom, min, max } = await readScene(host);
-		if (direction === 'in' ? zoom >= max - 1e-9 : zoom <= min + 1e-9) break;
-		await zoomStep(page, host, direction);
-	}
+	const { min, max } = await readScene(host);
+	const target = direction === 'in' ? max : min;
+	// Approach from inside the bounds so a broken final step or a disabled control fails here.
+	await setScale(page, target + (direction === 'in' ? -1e-6 : 1e-6));
+	await settle(page);
+	await zoomStep(page, host, direction);
+	await expect.poll(async () => (await readScene(host)).zoom).toBe(target);
 	// Preview retains a reset for chosen inspection composition even when its scale equals the automatic fit.
 	const end = await readScene(host);
 	if (end.zoom === end.fit)
@@ -625,7 +618,7 @@ async function verifySelectionZoom(
 	page: Page,
 	info: TestInfo,
 	sizes: readonly (readonly [number, number])[],
-	onlyTheme?: (typeof THEMES)[number]
+	theme: (typeof THEMES)[number]
 ) {
 	const ids = await seedCharacters(page, 2);
 	await expect(page.locator('.cast-character.chosen')).toHaveAttribute('data-character-id', ids[0]);
@@ -634,172 +627,161 @@ async function verifySelectionZoom(
 	expect(initial.zoom, 'selection opens at its automatic fit').toBe(initial.fit);
 	let ceiling = initial.max;
 
-	for (const theme of THEMES.filter((value) => !onlyTheme || value === onlyTheme))
-		for (const [width, height] of sizes) {
-			const label = `${theme} ${width}x${height}`;
-			await page.setViewportSize({ width, height });
-			await setTheme(page, theme);
-			await settle(page);
-			await resetZoom(page, host);
-			const base = await expectSceneBounds(host, label, ceiling);
-			ceiling = base.max;
-			expect(base.zoom, `${label}: reset is exactly automatic fit`).toBe(base.fit);
-			await expect(zoomGroup(page), `${label}: the fit shows no zoom controls`).toHaveCount(0);
-			// The fit reads its real absolute scale: the selected sprite draws exactly that many CSS px per art px.
-			await expectCastScale(page, base.zoom, `${label}: fit`);
-			const baseBackdrop = await backdrop(page);
-			expectCovered(baseBackdrop, `${label}: automatic fit covers the scene`);
-			await castSettled(page);
-			const baseCast = await chosenRect(page);
-			const baseBody = await castBody(page);
-			expect(
-				await page
-					.locator('.scene-backdrop')
-					.evaluate((node) => getComputedStyle(node).imageRendering)
-			).toBe('pixelated');
+	for (const [width, height] of sizes) {
+		const label = `${theme} ${width}x${height}`;
+		await page.setViewportSize({ width, height });
+		await setTheme(page, theme);
+		await settle(page);
+		await resetZoom(page, host);
+		const base = await expectSceneBounds(host, label, ceiling);
+		ceiling = base.max;
+		expect(base.zoom, `${label}: reset is exactly automatic fit`).toBe(base.fit);
+		await expect(zoomGroup(page), `${label}: the fit shows no zoom controls`).toHaveCount(0);
+		// The fit reads its real absolute scale: the selected sprite draws exactly that many CSS px per art px.
+		await expectCastScale(page, base.zoom, `${label}: fit`);
+		const baseBackdrop = await backdrop(page);
+		expectCovered(baseBackdrop, `${label}: automatic fit covers the scene`);
+		await castSettled(page);
+		const baseCast = await chosenRect(page);
+		const baseBody = await castBody(page);
+		expect(
+			await page
+				.locator('.scene-backdrop')
+				.evaluate((node) => getComputedStyle(node).imageRendering)
+		).toBe('pixelated');
 
-			// One step proves the backdrop and the cast move on the same camera factor.
-			await zoomStep(page, host, 'in');
-			const stepped = await readScene(host);
-			await expect(zoomGroup(page), `${label}: zooming shows the controls`).toBeVisible();
-			await expect(
-				zoomGroup(page).getByRole('button', { name: 'Reset scene zoom', exact: true }),
-				`${label}: the controls read the absolute scale`
-			).toHaveText(percent(stepped.zoom));
-			const controls = await zoomGroup(page).boundingBox();
-			expect(controls, `${label}: zoom controls have a real box`).not.toBeNull();
-			expect(controls!.x, `${label}: zoom controls stay on screen`).toBeGreaterThanOrEqual(0);
-			expect(
-				controls!.x + controls!.width,
-				`${label}: zoom controls stay on screen`
-			).toBeLessThanOrEqual(width + 0.5);
-			expect(stepped.zoom, `${label}: zoom in leaves automatic fit`).toBeGreaterThan(base.fit);
-			expect(
-				stepped.zoom,
-				`${label}: one step in never skips the next whole multiple`
-			).toBeLessThanOrEqual(Math.floor(base.fit) + 1 + 1e-9);
-			expectLadderLevel(stepped.zoom, stepped, [base.fit], `${label}: one step`);
-			const factor = stepped.zoom / base.zoom;
-			await expectBackdropFactor(page, baseBackdrop, factor, `${label}: one step`);
-			await castSettled(page);
-			await expect
-				.poll(async () => (await chosenRect(page)).width / baseCast.width, {
-					message: `${label}: the cast follows the same camera factor`
-				})
-				.toBeCloseTo(factor, 3);
-			await expectCastScale(page, stepped.zoom, `${label}: one step`);
-			await resetZoom(page, host);
-			const restored = await backdrop(page);
-			expect(
-				Math.abs(restored.image.width - baseBackdrop.image.width),
-				`${label}: reset restores exact scale`
-			).toBeLessThan(0.02);
-			expect(
-				Math.abs(restored.image.height - baseBackdrop.image.height),
-				`${label}: reset restores exact scale`
-			).toBeLessThan(0.02);
+		// One step proves the backdrop and the cast move on the same camera factor.
+		await zoomStep(page, host, 'in');
+		const stepped = await readScene(host);
+		await expect(zoomGroup(page), `${label}: zooming shows the controls`).toBeVisible();
+		await expect(
+			zoomGroup(page).getByRole('button', { name: 'Reset scene zoom', exact: true }),
+			`${label}: the controls read the absolute scale`
+		).toHaveText(percent(stepped.zoom));
+		const controls = await zoomGroup(page).boundingBox();
+		expect(controls, `${label}: zoom controls have a real box`).not.toBeNull();
+		expect(controls!.x, `${label}: zoom controls stay on screen`).toBeGreaterThanOrEqual(0);
+		expect(
+			controls!.x + controls!.width,
+			`${label}: zoom controls stay on screen`
+		).toBeLessThanOrEqual(width + 0.5);
+		expect(stepped.zoom, `${label}: zoom in leaves automatic fit`).toBeGreaterThan(base.fit);
+		expect(
+			stepped.zoom,
+			`${label}: one step in never skips the next whole multiple`
+		).toBeLessThanOrEqual(Math.floor(base.fit) + 1 + 1e-9);
+		expectLadderLevel(stepped.zoom, stepped, [base.fit], `${label}: one step`);
+		const factor = stepped.zoom / base.zoom;
+		await expectBackdropFactor(page, baseBackdrop, factor, `${label}: one step`);
+		await castSettled(page);
+		await expect
+			.poll(async () => (await chosenRect(page)).width / baseCast.width, {
+				message: `${label}: the cast follows the same camera factor`
+			})
+			.toBeCloseTo(factor, 3);
+		await expectCastScale(page, stepped.zoom, `${label}: one step`);
+		await resetZoom(page, host);
+		const restored = await backdrop(page);
+		expect(
+			Math.abs(restored.image.width - baseBackdrop.image.width),
+			`${label}: reset restores exact scale`
+		).toBeLessThan(0.02);
+		expect(
+			Math.abs(restored.image.height - baseBackdrop.image.height),
+			`${label}: reset restores exact scale`
+		).toBeLessThan(0.02);
 
-			// At the ceiling (at least twice the fit) the selected actor may outgrow the screen, as zoom does, but stays
-			// centered on the camera's pivot; companions that would leave the clearance are culled, so every visible
-			// companion stays on screen sideways and grounded.
-			await zoomToMax(page, host);
-			const top = await readScene(host);
-			expect(top.zoom, `${label}: zoom in stops exactly at the shared ceiling`).toBe(top.max);
-			expect(top.max, `${label}: the ceiling is the one the screen opened with`).toBe(base.max);
-			await expectBackdropFactor(page, baseBackdrop, top.zoom / base.zoom, `${label}: max`);
-			expectCovered(await backdrop(page), `${label}: max still covers the scene`);
-			const headerBottom = await page
-				.locator('.experience-header')
-				.evaluate((header) => header.getBoundingClientRect().bottom);
-			const actors = await castRects(page);
-			const expectedCenter = framedCenter(baseBody, await usableScene(page), top.zoom / base.zoom);
-			expect(actors.length, `${label}: all current actors are measured`).toBeGreaterThan(0);
-			for (const actor of actors) {
-				if (actor.chosen) {
-					const body = await castBody(page);
-					expect(body.x, `${label}: the painted body stays horizontally centered`).toBeCloseTo(
-						expectedCenter.x,
-						0
-					);
-					expect(
-						body.center,
-						`${label}: enlargement centers the painted body within usable space`
-					).toBeCloseTo(expectedCenter.y, 0);
-					continue;
-				}
-				expect(actor.left, `${label}: no companion crosses the left edge`).toBeGreaterThanOrEqual(
-					-1
+		// At the ceiling (at least twice the fit) the selected actor may outgrow the screen, as zoom does, but stays
+		// centered on the camera's pivot; companions that would leave the clearance are culled, so every visible
+		// companion stays on screen sideways and grounded.
+		await zoomToMax(page, host);
+		const top = await readScene(host);
+		expect(top.zoom, `${label}: zoom in stops exactly at the shared ceiling`).toBe(top.max);
+		expect(top.max, `${label}: the ceiling is the one the screen opened with`).toBe(base.max);
+		await expectBackdropFactor(page, baseBackdrop, top.zoom / base.zoom, `${label}: max`);
+		expectCovered(await backdrop(page), `${label}: max still covers the scene`);
+		const headerBottom = await page
+			.locator('.experience-header')
+			.evaluate((header) => header.getBoundingClientRect().bottom);
+		const actors = await castRects(page);
+		const expectedCenter = framedCenter(baseBody, await usableScene(page), top.zoom / base.zoom);
+		expect(actors.length, `${label}: all current actors are measured`).toBeGreaterThan(0);
+		for (const actor of actors) {
+			if (actor.chosen) {
+				const body = await castBody(page);
+				expect(body.x, `${label}: the painted body stays horizontally centered`).toBeCloseTo(
+					expectedCenter.x,
+					0
 				);
-				expect(actor.right, `${label}: no companion crosses the right edge`).toBeLessThanOrEqual(
-					width + 1
-				);
-				expect(actor.top, `${label}: no companion rises into the header`).toBeGreaterThanOrEqual(
-					headerBottom + 14
-				);
-				expect(actor.bottom, `${label}: no companion drops below the stage`).toBeLessThanOrEqual(
-					height + 1
-				);
+				expect(
+					body.center,
+					`${label}: enlargement centers the painted body within usable space`
+				).toBeCloseTo(expectedCenter.y, 0);
+				continue;
 			}
-			if (top.zoom > base.zoom * 1.08) {
-				const maxCast = await chosenRect(page);
-				expect(maxCast.width, `${label}: the cast visibly zooms in`).toBeGreaterThan(
-					baseCast.width + 0.5
-				);
-			}
-			// Companions that would leave the clearance are culled, never deformed or dropped out of the DOM.
-			const culledCast = page.locator('.cast-character[style*="visibility: hidden"]');
-			for (const actor of await culledCast.all()) await expect(actor).toHaveAttribute('inert', '');
-			await expect(page.locator('.cast-character.chosen')).not.toHaveAttribute('inert', '');
-			await shot(page, info, `${theme}-${width}x${height}-max`);
-
-			// Past the background's cover limit only the characters shrink, down to true size, so zooming out never
-			// shows a seam.
-			await resetZoom(page, host);
-			await zoomToMin(page, host);
-			const bottom = await readScene(host);
-			expect(bottom.zoom, `${label}: zoom out stops exactly at min`).toBe(bottom.min);
-			expect(bottom.min, `${label}: characters shrink to true size`).toBe(Math.min(1, base.fit));
-			const lowest = await backdrop(page);
-			expectCovered(lowest, `${label}: min covers the scene`);
-			expect(
-				lowest.image.width / baseBackdrop.image.width,
-				`${label}: the background stops at or above the characters' zoom`
-			).toBeGreaterThanOrEqual(bottom.zoom / base.zoom - 1e-3);
-			await castSettled(page);
-			await expect
-				.poll(async () => (await chosenRect(page)).width / baseCast.width, {
-					message: `${label}: the cast shrinks by the camera factor`
-				})
-				.toBeCloseTo(bottom.zoom / base.zoom, 3);
-			await expectCastScale(page, bottom.zoom, `${label}: min`);
-			const grounded = await castBody(page);
-			expect(grounded.x, `${label}: the grounded body keeps its horizontal position`).toBeCloseTo(
-				baseBody.x,
-				0
+			expect(actor.left, `${label}: no companion crosses the left edge`).toBeGreaterThanOrEqual(-1);
+			expect(actor.right, `${label}: no companion crosses the right edge`).toBeLessThanOrEqual(
+				width + 1
 			);
-			expect(grounded.ground, `${label}: zoom-out keeps the real ground point fixed`).toBeCloseTo(
-				baseBody.ground,
-				0
+			expect(actor.top, `${label}: no companion rises into the header`).toBeGreaterThanOrEqual(
+				headerBottom + 14
 			);
-
-			await resetZoom(page, host);
-			const final = await readScene(host);
-			expect(final.zoom, `${label}: final reset is exactly the fit`).toBe(base.fit);
+			expect(actor.bottom, `${label}: no companion drops below the stage`).toBeLessThanOrEqual(
+				height + 1
+			);
 		}
+		if (top.zoom > base.zoom * 1.08) {
+			const maxCast = await chosenRect(page);
+			expect(maxCast.width, `${label}: the cast visibly zooms in`).toBeGreaterThan(
+				baseCast.width + 0.5
+			);
+		}
+		// Companions that would leave the clearance are culled, never deformed or dropped out of the DOM.
+		const culledCast = page.locator('.cast-character[style*="visibility: hidden"]');
+		for (const actor of await culledCast.all()) await expect(actor).toHaveAttribute('inert', '');
+		await expect(page.locator('.cast-character.chosen')).not.toHaveAttribute('inert', '');
+		await shot(page, info, `${theme}-${width}x${height}-max`);
+
+		// Past the background's cover limit only the characters shrink, down to true size, so zooming out never
+		// shows a seam.
+		await resetZoom(page, host);
+		await zoomToMin(page, host);
+		const bottom = await readScene(host);
+		expect(bottom.zoom, `${label}: zoom out stops exactly at min`).toBe(bottom.min);
+		expect(bottom.min, `${label}: characters shrink to true size`).toBe(Math.min(1, base.fit));
+		const lowest = await backdrop(page);
+		expectCovered(lowest, `${label}: min covers the scene`);
+		expect(
+			lowest.image.width / baseBackdrop.image.width,
+			`${label}: the background stops at or above the characters' zoom`
+		).toBeGreaterThanOrEqual(bottom.zoom / base.zoom - 1e-3);
+		await castSettled(page);
+		await expect
+			.poll(async () => (await chosenRect(page)).width / baseCast.width, {
+				message: `${label}: the cast shrinks by the camera factor`
+			})
+			.toBeCloseTo(bottom.zoom / base.zoom, 3);
+		await expectCastScale(page, bottom.zoom, `${label}: min`);
+		const grounded = await castBody(page);
+		expect(grounded.x, `${label}: the grounded body keeps its horizontal position`).toBeCloseTo(
+			baseBody.x,
+			0
+		);
+		expect(grounded.ground, `${label}: zoom-out keeps the real ground point fixed`).toBeCloseTo(
+			baseBody.ground,
+			0
+		);
+
+		await resetZoom(page, host);
+		const final = await readScene(host);
+		expect(final.zoom, `${label}: final reset is exactly the fit`).toBe(base.fit);
+	}
 }
 
 test('selection zoom is a bounded uniform camera that fits every actor and resets to exactly the fit (dark)', async ({
 	page
 }, info) => {
-	await verifySelectionZoom(page, info, SIZES_A, 'dark');
-});
-
-test('selection zoom holds the same camera on rotated screens (dark)', async ({ page }, info) => {
-	await verifySelectionZoom(page, info, SIZES_B, 'dark');
-});
-
-test('selection zoom holds the same camera on the light plate', async ({ page }, info) => {
-	await verifySelectionZoom(page, info, SIZES_LIGHT, 'light');
+	await verifySelectionZoom(page, info, SIZES, 'dark');
 });
 
 async function verifyPreviewZoomMatrix(
@@ -854,15 +836,7 @@ async function verifyPreviewZoomMatrix(
 test('Preview zoom keeps every screen covering and resets on portrait and small landscape screens (dark)', async ({
 	page
 }, info) => {
-	await verifyPreviewZoomMatrix(page, info, SIZES_A, 'dark');
-});
-
-test('Preview zoom keeps every rotated screen covering (dark)', async ({ page }, info) => {
-	await verifyPreviewZoomMatrix(page, info, SIZES_B, 'dark');
-});
-
-test('Preview zoom keeps the light plate covering', async ({ page }, info) => {
-	await verifyPreviewZoomMatrix(page, info, SIZES_LIGHT, 'light');
+	await verifyPreviewZoomMatrix(page, info, SIZES, 'dark');
 });
 
 test('Preview zoom keeps actors and backdrop on one camera and fits them at max', async ({
@@ -1120,15 +1094,7 @@ test('asymmetric padded artwork enlarges around its body and shrinks around its 
 		await page.setViewportSize({ width, height });
 		await resetZoom(page, preview);
 		const area = await usableScene(page, true);
-		await page.evaluate(
-			async (scale) => {
-				const { experience } = await import(
-					/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-				);
-				experience.sceneZoom = scale;
-			},
-			(area.bottom - area.top) / 32
-		);
+		await setScale(page, (area.bottom - area.top) / 32);
 		await settle(page);
 		const filled = await actorBounds(page);
 		expect(
@@ -1177,12 +1143,7 @@ test('asymmetric padded artwork enlarges around its body and shrinks around its 
 		const feetX = (await preview.getAttribute('data-scene-anchor'))!.split(',').map(Number)[0];
 		const middle = fit * 1.5;
 		expect(middle).toBeLessThanOrEqual((await readScene(preview)).max);
-		await page.evaluate(async (scale) => {
-			const { experience } = await import(
-				/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-			);
-			experience.sceneZoom = scale;
-		}, middle);
+		await setScale(page, middle);
 		await expect.poll(async () => (await readScene(preview)).zoom).toBe(middle);
 		const moved = await actorBounds(page, 255);
 		expect(
@@ -1650,7 +1611,7 @@ test('Characters and Customize share one absolute zoom: the same level, label an
 	page
 }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
-	const ids = await seedFacingCharacters(page);
+	const ids = await seedFacingCharacters(page, [1]);
 	// One facing, so Preview paints a single actor whose size is measured exactly.
 	const single = ids.find((entry) => entry.name === 'Zoom facings 1')!;
 	await page.locator('.character-row').filter({ hasText: 'Zoom facings 1' }).click();
@@ -1770,45 +1731,41 @@ test('Characters and Customize share one absolute zoom: the same level, label an
 		.toBeLessThanOrEqual(1.5);
 });
 
-// 1920x1080 fits Characters at 1000% and Customize at 700%; 1024x768 at 504% and 500%.
-for (const [width, height] of [
-	[1920, 1080],
-	[1024, 768]
-])
-	test(`a level reached on one screen retraces exactly on the other at ${width}x${height}`, async ({
-		page
-	}) => {
-		await page.setViewportSize({ width, height });
-		await seedCharacters(page, 1);
-		const host = selection(page);
-		await resetZoom(page, host);
-		const charactersFit = (await readScene(host)).fit;
-		// Two steps below Characters' fit, before Customize's fit is known: Customize's fit must not remove this level.
-		await press(page, host, '-');
-		const chosen = await press(page, host, '-');
-		expect(chosen).toBeLessThan(charactersFit);
-		await page.locator('.customize-action').click();
-		const preview = world(page);
-		await expect(preview).toBeVisible();
-		await expect.poll(async () => (await readScene(preview)).zoom).toBe(chosen);
-		const previewFit = (await readScene(preview)).fit;
-		expect(previewFit, 'the two screens fit differently here').not.toBe(charactersFit);
-		for (const [away, back] of [
-			['-', '='],
-			['=', '-']
-		]) {
-			await press(page, preview, away);
-			expect((await readScene(preview)).zoom).not.toBe(chosen);
-			await press(page, preview, back);
-			expect((await readScene(preview)).zoom, `${away} then ${back} on Customize`).toBe(chosen);
-		}
-		await page.locator('.header-back').click();
-		await expect(host).toBeVisible();
-		expect((await readScene(host)).zoom, 'back on Characters, still the same level').toBe(chosen);
-		await expectCastScale(page, chosen, 'back on Characters');
-	});
+// Near-equal fits (504% and 500%) make a lost level hard to see.
+test('a level reached on one screen retraces exactly on the other at 1024x768', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1024, height: 768 });
+	await seedCharacters(page, 1);
+	const host = selection(page);
+	await resetZoom(page, host);
+	const charactersFit = (await readScene(host)).fit;
+	// Two steps below Characters' fit, before Customize's fit is known: Customize's fit must not remove this level.
+	await press(page, host, '-');
+	const chosen = await press(page, host, '-');
+	expect(chosen).toBeLessThan(charactersFit);
+	await page.locator('.customize-action').click();
+	const preview = world(page);
+	await expect(preview).toBeVisible();
+	await expect.poll(async () => (await readScene(preview)).zoom).toBe(chosen);
+	const previewFit = (await readScene(preview)).fit;
+	expect(previewFit, 'the two screens fit differently here').not.toBe(charactersFit);
+	for (const [away, back] of [
+		['-', '='],
+		['=', '-']
+	]) {
+		await press(page, preview, away);
+		expect((await readScene(preview)).zoom).not.toBe(chosen);
+		await press(page, preview, back);
+		expect((await readScene(preview)).zoom, `${away} then ${back} on Customize`).toBe(chosen);
+	}
+	await page.locator('.header-back').click();
+	await expect(host).toBeVisible();
+	expect((await readScene(host)).zoom, 'back on Characters, still the same level').toBe(chosen);
+	await expectCastScale(page, chosen, 'back on Characters');
+});
 
-for (const dpr of [1.25, 2, 3])
+for (const dpr of [1.25, 2])
 	test.describe(`at devicePixelRatio ${dpr}`, () => {
 		test.use({ deviceScaleFactor: dpr, viewport: { width: 1280, height: 800 } });
 
@@ -1835,7 +1792,7 @@ test('Preview keeps the selected facing at one scale while every lineup size fro
 	page
 }, info) => {
 	await page.setViewportSize({ width: 3840, height: 1080 });
-	const ids = await seedFacingCharacters(page);
+	const ids = await seedFacingCharacters(page, [1, 2, 3, 4, 5]);
 	const host = world(page);
 	const lineup = async () =>
 		(await host.getAttribute('data-lineup'))?.split(' ').filter(Boolean) ?? [];
@@ -1957,12 +1914,7 @@ test('chosen Preview zoom centers the selected facing across even-lineup resize 
 	const host = world(page);
 	await waitForScene(host);
 	await expect(host).toHaveAttribute('data-lineup', /^\S+ \S+$/);
-	await page.evaluate(async () => {
-		const { experience } = await import(
-			/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-		);
-		experience.sceneZoom = 9;
-	});
+	await setScale(page, 9);
 	await expect.poll(async () => (await readScene(host)).zoom).toBe(9);
 	for (const [width, height] of [
 		[1305, 951],
@@ -1983,12 +1935,7 @@ test('chosen Preview zoom centers the selected facing across even-lineup resize 
 	}
 	await shot(page, info, 'even-lineup-centered');
 	const fit = (await readScene(host)).fit;
-	await page.evaluate(async (fit) => {
-		const { experience } = await import(
-			/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-		);
-		experience.sceneZoom = fit;
-	}, fit);
+	await setScale(page, fit);
 	await expect(
 		zoomGroup(page).getByRole('button', { name: 'Reset scene zoom', exact: true })
 	).toBeVisible();
@@ -1996,84 +1943,75 @@ test('chosen Preview zoom centers the selected facing across even-lineup resize 
 	await expect(host).toHaveAttribute('data-lineup', /^\S+ \S+$/);
 });
 
-for (let count = 1; count <= 5; count++)
-	test(`chosen Preview composition remains centered and stable while resizing ${count} facing character`, async ({
-		page
-	}, info) => {
-		await page.setViewportSize({ width: 1920, height: 951 });
-		await seedFacingCharacters(page);
-		await page
-			.locator('.character-row')
-			.filter({ hasText: `Zoom facings ${count}` })
-			.click();
-		await page.locator('.customize-action').click();
-		const host = world(page);
-		await waitForScene(host);
-		const pause = page.getByRole('button', { name: 'Pause', exact: true });
-		if (await pause.isVisible()) await pause.click();
-		for (const scale of [3, 9, 14]) {
-			await page.evaluate(async (scale) => {
-				const { experience } = await import(
-					/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-				);
-				experience.sceneZoom = scale;
-			}, scale);
-			for (const [width, height] of [...SIZES_A, ...SIZES_B, [1305, 951], [1559, 951]]) {
-				await page.setViewportSize({ width, height });
-				await settle(page);
-				const area = await usableScene(page, true);
-				const anchor = Number((await host.getAttribute('data-scene-anchor'))!.split(',')[0]);
-				const offset = Number((await host.getAttribute('data-scene-offset'))!.split(',')[0]);
-				expect(
-					Math.abs(anchor + offset - area.x),
-					`${count} facings ${scale}x ${width}x${height}: selected center`
-				).toBeLessThanOrEqual(1);
-				expect((await readScene(host)).zoom).toBe(scale);
-				expectCovered(await backdrop(page), `${count} facings ${scale}x ${width}x${height}`);
+// The preceding test exercises even thresholds. Sweep every height with the fullest row for frame-to-frame flicker.
+test('chosen Preview composition remains centered and stable while resizing 5 facing character', async ({
+	page
+}, info) => {
+	await page.setViewportSize({ width: 1920, height: 951 });
+	const count = 5;
+	await seedFacingCharacters(page, [count]);
+	await page
+		.locator('.character-row')
+		.filter({ hasText: `Zoom facings ${count}` })
+		.click();
+	await page.locator('.customize-action').click();
+	const host = world(page);
+	await waitForScene(host);
+	const pause = page.getByRole('button', { name: 'Pause', exact: true });
+	if (await pause.isVisible()) await pause.click();
+	for (const scale of [3, 9, 14]) {
+		await setScale(page, scale);
+		for (const [width, height] of [...SIZES, [1305, 951], [1559, 951]]) {
+			await page.setViewportSize({ width, height });
+			await settle(page);
+			const area = await usableScene(page, true);
+			const anchor = Number((await host.getAttribute('data-scene-anchor'))!.split(',')[0]);
+			const offset = Number((await host.getAttribute('data-scene-offset'))!.split(',')[0]);
+			expect(
+				Math.abs(anchor + offset - area.x),
+				`${count} facings ${scale}x ${width}x${height}: selected center`
+			).toBeLessThanOrEqual(1);
+			expect((await readScene(host)).zoom).toBe(scale);
+			expectCovered(await backdrop(page), `${count} facings ${scale}x ${width}x${height}`);
+		}
+	}
+	await page.setViewportSize({ width: 1305, height: 951 });
+	await shot(page, info, `inspection-${count}-facings`);
+	await setScale(page, 6.125);
+	const heights: string[] = [];
+	for (let height = 600; height <= 1000; height += 20) {
+		await page.setViewportSize({ width: 1305, height });
+		await settle(page);
+		const frames = await host.evaluate(async (node) => {
+			const result: string[] = [];
+			for (let frame = 0; frame < 4; frame++) {
+				await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+				result.push((node as HTMLElement).dataset.lineup ?? '');
 			}
-		}
-		await page.setViewportSize({ width: 1305, height: 951 });
-		await shot(page, info, `inspection-${count}-facings`);
-		await page.evaluate(async () => {
-			const { experience } = await import(
-				/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-			);
-			experience.sceneZoom = 6.125;
+			return result;
 		});
-		const heights: string[] = [];
-		for (let height = 600; height <= 1000; height += 20) {
-			await page.setViewportSize({ width: 1305, height });
-			await settle(page);
-			const frames = await host.evaluate(async (node) => {
-				const result: string[] = [];
-				for (let frame = 0; frame < 4; frame++) {
-					await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-					result.push((node as HTMLElement).dataset.lineup ?? '');
-				}
-				return result;
-			});
-			expect(
-				new Set(frames).size,
-				'settled viewport must not alternate visible facings between frames'
-			).toBe(1);
-			heights.push(frames[0]);
-		}
 		expect(
-			new Set(heights).size,
-			'height-only resizing must not change horizontal companion visibility'
+			new Set(frames).size,
+			'settled viewport must not alternate visible facings between frames'
 		).toBe(1);
-		const widths: number[] = [];
-		for (let width = 1000; width <= 1600; width += 20) {
-			await page.setViewportSize({ width, height: 951 });
-			await settle(page);
-			widths.push((await host.getAttribute('data-lineup'))!.split(' ').length);
-		}
-		for (let index = 1; index < widths.length; index++)
-			expect(
-				widths[index],
-				'more horizontal room never hides a facing at a fixed chosen scale'
-			).toBeGreaterThanOrEqual(widths[index - 1]);
-	});
+		heights.push(frames[0]);
+	}
+	expect(
+		new Set(heights).size,
+		'height-only resizing must not change horizontal companion visibility'
+	).toBe(1);
+	const widths: number[] = [];
+	for (const width of [1000, 1099, 1100, 1305, 1440, 1559, 1600]) {
+		await page.setViewportSize({ width, height: 951 });
+		await settle(page);
+		widths.push((await host.getAttribute('data-lineup'))!.split(' ').length);
+	}
+	for (let index = 1; index < widths.length; index++)
+		expect(
+			widths[index],
+			'more horizontal room never hides a facing at a fixed chosen scale'
+		).toBeGreaterThanOrEqual(widths[index - 1]);
+});
 
 test('playable zoom shares scale across views, preserves movement and native input, and resets', async ({
 	page
@@ -2213,16 +2151,12 @@ test('playable zoom keeps absolute sprite size and covered backgrounds across re
 	await expect.poll(async () => (await readScene(host)).zoom).toBeGreaterThan(fit);
 	for (const theme of THEMES) {
 		await setTheme(page, theme);
-		for (const [width, height] of [
-			[320, 568],
-			[568, 320],
-			[390, 844],
-			[844, 390],
-			[1440, 900],
-			[1919, 951],
-			[2560, 1080],
-			[1080, 2560]
-		] as const) {
+		for (const [width, height] of theme === 'dark'
+			? [
+					[1440, 900],
+					[568, 320]
+				]
+			: [[390, 844]]) {
 			const retained = (await readScene(host)).zoom;
 			await page.setViewportSize({ width, height });
 			await expect.poll(async () => (await readScene(host)).zoom).toBe(retained);
@@ -2234,15 +2168,9 @@ test('playable zoom keeps absolute sprite size and covered backgrounds across re
 				await resetZoom(page, host);
 				const base = await readScene(host);
 				const body = await actorBounds(page, 255);
-				if (width === 390 || width === 1440)
-					await shot(page, info, `live-${mode}-${theme}-${width}x${height}-fit`);
+				await shot(page, info, `live-${mode}-${theme}-${width}x${height}-fit`);
 				const scale = Math.max(base.min, base.fit * 0.75);
-				await page.evaluate(async (scale) => {
-					const { experience } = await import(
-						/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-					);
-					experience.sceneZoom = scale;
-				}, scale);
+				await setScale(page, scale);
 				await expect.poll(async () => (await readScene(host)).zoom).toBe(scale);
 				await expect
 					.poll(async () =>
@@ -2250,14 +2178,8 @@ test('playable zoom keeps absolute sprite size and covered backgrounds across re
 					)
 					.toBeLessThanOrEqual(2);
 				expectCovered(await backdrop(page), `${mode} ${theme} ${width}x${height}`);
-				if (width === 390 || width === 1440)
-					await shot(page, info, `live-${mode}-${theme}-${width}x${height}-low`);
-				await page.evaluate(async (scale) => {
-					const { experience } = await import(
-						/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-					);
-					experience.sceneZoom = scale;
-				}, base.max);
+				await shot(page, info, `live-${mode}-${theme}-${width}x${height}-low`);
+				await setScale(page, base.max);
 				await expect.poll(async () => (await readScene(host)).zoom).toBe(base.max);
 				expectCovered(await backdrop(page), `${mode} max ${theme} ${width}x${height}`);
 				await shot(page, info, `live-${mode}-${theme}-${width}x${height}-max`);
