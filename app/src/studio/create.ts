@@ -6060,8 +6060,9 @@ async function addBodyClip(
 		if (
 			revision !== queue.credentialRevision ||
 			dirs.some((dir) => !available?.includes(dir)) ||
-			(spec.animation?.skeletonPreset &&
-				spec.animation.skeletonPreset.body !== access.skeletonBody) ||
+			// An action named without its body, such as Walk, uses a mannequin clip.
+			(!nativeMoveTemplate(spec) &&
+				(spec.animation?.skeletonPreset?.body ?? 'mannequin') !== access.skeletonBody) ||
 			(pricesOnRegisteredCanvas(spec) &&
 				(!canvas ||
 					!access.templateCell ||

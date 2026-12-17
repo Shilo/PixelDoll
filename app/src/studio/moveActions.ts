@@ -99,7 +99,7 @@ export function moveActions(body: string | undefined): MoveAction[] {
 		options.push({
 			id,
 			name: id,
-			clipName: name.replace(/-\d+-frames$/, ''),
+			clipName: (name === 'standing' ? id : name).replace(/-\d+-frames$/, ''),
 			group,
 			frames,
 			loop: !!loop,
@@ -126,6 +126,37 @@ export function moveActions(body: string | undefined): MoveAction[] {
 		}
 	}
 	return options;
+}
+
+/** What a custom move sends to repeat a ready-made action: its description, plus any wording the user added. */
+export const describedAction = (entry: MoveAction, wording = '') =>
+	wording.trim() ? `${entry.prompt}\n${wording.trim()}` : entry.prompt;
+
+// PixelLab's numbered and other-length takes of one action, listed apart from the main ones.
+const variation = (id: string) =>
+	id === 'walking' ||
+	(/-\d+(?:-frames)?$/.test(id) &&
+		!id.startsWith('fight-stance-idle') &&
+		!id.startsWith('jumping-'));
+
+/** Actions in picker order: the moves already saved and the variations stay out of the everyday groups. */
+export function groupMoveActions(
+	actions: readonly MoveAction[],
+	saved: ReadonlySet<string>
+): { group: MoveActionGroup | 'variations' | 'redraw'; entries: MoveAction[] }[] {
+	const groupOf = (action: MoveAction) =>
+		saved.has(action.id) ? 'redraw' : variation(action.id) ? 'variations' : action.group;
+	const order = (a: MoveAction, b: MoveAction) =>
+		(a.clipName ?? a.name).localeCompare(b.clipName ?? b.name, 'en', { numeric: true }) ||
+		(a.frames ?? 0) - (b.frames ?? 0);
+	return (
+		['movement', 'rests', 'combat', 'reactions', 'everyday', 'variations', 'redraw'] as const
+	).flatMap((group) => {
+		const entries = actions.filter((action) => groupOf(action) === group);
+		const common = entries.filter(({ native, authored }) => native || authored);
+		const rest = entries.filter(({ native, authored }) => !native && !authored).sort(order);
+		return entries.length ? [{ group, entries: [...common, ...rest] }] : [];
+	});
 }
 
 export function actionModels(action: MoveAction): MoveAnimationModel[] {

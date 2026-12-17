@@ -80,6 +80,7 @@ import {
 	defaultMoveFrameCount,
 	moveFrameCounts,
 	characterActionTemplate,
+	gaitTemplate,
 	type MoveFrameReferences,
 	moveTemplatePrompt,
 	templateLoops,
@@ -122,6 +123,7 @@ import {
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import {
 	actionModels,
+	describedAction,
 	moveActions,
 	savedMoveAction,
 	savedTemplateClip
@@ -877,27 +879,34 @@ export async function movePlan(
 			? await managedMoveAccess(app.key, rec.character, project, signal)
 			: undefined;
 	const actions = moveActions(presetAccess?.bodyTemplate ?? manifest.rig.template ?? 'mannequin');
-	const preset = presetId
+	const selectedPreset = presetId
 		? actions.find(({ id }) => id === presetId)
 		: hasSavedPreset && !prompt && !args.startFrom && !args.frameZip
 			? savedMoveAction(actions, savedClip)
 			: undefined;
-	const wording =
+	const savedWording =
 		text(args.presetWording) ||
-		(!presetId && preset?.skeleton ? (savedClip?.source?.action_description ?? '') : '');
-	if (presetId && !preset)
+		(!presetId && selectedPreset?.skeleton ? (savedClip?.source?.action_description ?? '') : '');
+	if (presetId && !selectedPreset)
 		throw new AgentError('Choose a preset from inspect_character with section actionPresets.');
-	if (hasSavedPreset && !preset && !prompt)
+	if (hasSavedPreset && !selectedPreset && !prompt)
 		throw new AgentError(
 			args.startFrom || args.frameZip
 				? 'Supply a custom prompt to redraw a saved action with custom starting or ending artwork.'
 				: 'This saved action is unavailable. Choose a compatible preset or supply a custom prompt.'
 		);
-	if (preset && (action || prompt || args.startFrom || args.frameZip || args.frames !== undefined))
+	if (
+		selectedPreset &&
+		(action || prompt || args.startFrom || args.frameZip || args.frames !== undefined)
+	)
 		throw new AgentError(
 			'A preset defines its own motion and frames. Omit action, prompt, startFrom, frameZip and frames.'
 		);
-	if ((!preset && wording) || (action && redraw) || (!preset && !action && !redraw && !prompt))
+	if (
+		(!selectedPreset && savedWording) ||
+		(action && redraw) ||
+		(!selectedPreset && !action && !redraw && !prompt)
+	)
 		throw new AgentError('Provide a preset, an action, a prompt, or a move to redraw.');
 	const name = text(args.name);
 	if (name && redraw)
@@ -907,7 +916,7 @@ export async function movePlan(
 		redraw ||
 		(name
 			? clipNameId(name).slice(0, 24)
-			: (preset ? preset.id : action) ||
+			: (selectedPreset ? selectedPreset.id : action) ||
 				clipNameId(prompt.split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(0, 24));
 	if (!id) throw new AgentError('Choose a move name with letters or numbers.');
 	const prior = manifest.rig.animations.find((move) => move.id === id);
@@ -934,6 +943,23 @@ export async function movePlan(
 	const dirs = requested.length
 		? drawn.filter((direction) => requested.includes(direction))
 		: drawn;
+	// As in Studio, a saved action PixelLab cannot run on this character is redrawn from its description.
+	const describedPreset =
+		!presetId &&
+		selectedPreset &&
+		!selectedPreset.authored &&
+		(!rec.character?.id ||
+			(presetAccess?.source === 'managed' &&
+				!presetAccess.templateError &&
+				!dirs.every((direction) =>
+					(presetAccess.actionTemplateDirections ?? presetAccess.templateDirections).includes(
+						direction
+					)
+				)))
+			? selectedPreset
+			: undefined;
+	const preset = describedPreset ? undefined : selectedPreset;
+	const wording = describedPreset ? '' : savedWording;
 	// Items to fit once the move is kept: Studio reviews a move body-only first, then fits the chosen items in one purchase.
 	const itemIds = ((args.itemIds as string[] | undefined) ?? []).map(text);
 	for (const itemId of itemIds) {
@@ -988,6 +1014,9 @@ export async function movePlan(
 	const description = preset
 		? preset.prompt
 		: prompt ||
+			(describedPreset &&
+				!gaitTemplate(redraw) &&
+				describedAction(describedPreset, savedWording)) ||
 			(!prior?.source?.template_animation_id && prior?.source?.action_description) ||
 			suggested ||
 			canonical;
@@ -1122,6 +1151,9 @@ export async function movePlan(
 		if (
 			moveTemplate(spec) &&
 			((spec.replace && retainedTemplateRoutes(manifest, id, dirs).includes(null)) ||
+				(optionAccess &&
+					(optionAccess.skeletonBody ?? 'mannequin') !==
+						(spec.animation?.skeletonPreset?.body ?? 'mannequin')) ||
 				(optionAccess &&
 					dirs.some((direction) => !optionAccess.templateDirections.includes(direction))))
 		)

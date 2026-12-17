@@ -466,7 +466,9 @@ export function movePlan(
 		if (bodyMoveIssue(m, spec) || partialMoveFrameIssue(m, spec, generatedDirections.length))
 			return [];
 		if (!rec.character?.id && (registration || spec.templateRegistration))
-			calls.push(standingRegistrationCall(registration?.looks, registration?.directions));
+			calls.push(
+				standingRegistrationCall(registration?.looks, registration?.directions, m.rig.template)
+			);
 		const authored = fixedPoses(spec);
 		for (const direction of generatedDirections) {
 			const customStart = spec.animation?.references?.[direction]?.start;
@@ -751,7 +753,11 @@ export function movePlan(
 	}
 	return [...calls, ...lifecycle()];
 }
-function standingRegistrationCall(looks?: string, directions?: number): PeekCall {
+function standingRegistrationCall(
+	looks?: string,
+	directions?: number,
+	body = 'mannequin'
+): PeekCall {
 	return shown(
 		{
 			method: 'POST',
@@ -761,7 +767,7 @@ function standingRegistrationCall(looks?: string, directions?: number): PeekCall
 			body: {
 				description: looks?.trim(),
 				n_directions: directions,
-				template_id: 'mannequin',
+				template_id: body,
 				no_background: true
 			},
 			note: `Known fields only. Existing standing reference images and camera view are added on submission. ${selectedSeed} Existing artwork is preserved.`

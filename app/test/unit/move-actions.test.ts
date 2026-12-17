@@ -7,6 +7,7 @@ import {
 	stateCaptureNameIssue,
 	stateId
 } from '../../src/studio/moveActions.svelte.ts';
+import { groupMoveActions, moveActions } from '../../src/studio/moveActions.ts';
 import { moveLabel } from '../../src/studio/model.ts';
 import { errorText, LocalizedError } from '../../src/lib/message.ts';
 import {
@@ -199,4 +200,22 @@ test('move deletion rechecks blockers and refuses concurrent record edits withou
 	expect(record.manifest.name).toBe('Newer name');
 	expect(record.manifest.rig.animations).toHaveLength(2);
 	expect(openProject).not.toHaveBeenCalled();
+});
+
+test('the picker lists every action once, with variations and saved moves apart', () => {
+	for (const body of ['mannequin', 'cat', 'horse']) {
+		const actions = moveActions(body);
+		const groups = groupMoveActions(actions, new Set(['walk']));
+		const listed = groups.flatMap(({ entries }) => entries.map(({ id }) => id));
+		expect(listed.toSorted()).toEqual(actions.map(({ id }) => id).toSorted());
+		expect(groups.at(-1)).toMatchObject({ group: 'redraw', entries: [{ id: 'walk' }] });
+	}
+	const groups = groupMoveActions(moveActions('mannequin'), new Set());
+	const ids = (name: string) =>
+		groups.find(({ group }) => group === name)!.entries.map(({ id }) => id);
+	expect(ids('movement').slice(0, 3)).toEqual(['walk', 'run', 'sprint']);
+	expect(ids('rests')).toContain('fight-stance-idle-8-frames');
+	const variations = ids('variations');
+	expect(variations).toContain('high-kick-7-frames');
+	expect(variations.indexOf('walking-2')).toBeLessThan(variations.indexOf('walking-10'));
 });

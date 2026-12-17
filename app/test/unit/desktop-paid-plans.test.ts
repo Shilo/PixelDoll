@@ -744,6 +744,54 @@ test('a preset redraw keeps its source clip and uses saved wording only as an ov
 	});
 });
 
+test('a saved action PixelLab cannot run on this character is redrawn from its description', async () => {
+	const walk = fixture.record!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	walk.sources = {};
+	walk.source = {
+		endpoint: '/characters/animations',
+		mode: 'skeleton-v3',
+		template_animation_id: 'walking-8-frames'
+	};
+	const result = await movePlan(
+		{ characterId, redraw: 'walk', model: 'v3', acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in result)) throw new Error('Expected a described redraw quote.');
+	await result.plan.start(launch('move'));
+	const spec = fixture.startMove.mock.calls[0][1];
+	expect(spec).toMatchObject({ id: 'walk', replace: true, motionSource: 'standalone' });
+	expect(spec.animation).not.toHaveProperty('skeletonPreset');
+	expect(spec.animation).not.toHaveProperty('templateAction');
+});
+
+test('an action named without a preset never sends a mannequin clip to an animal', async () => {
+	fixture.app.key = 'offline-test-key';
+	fixture.record!.character = { id: 'linked-test', looks: '' };
+	const access = vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'managed',
+		bodyTemplate: 'cat',
+		skeletonBody: 'cat',
+		templateDirections: ['south'],
+		actionTemplateDirections: ['south']
+	});
+	const args = { characterId, action: 'run', model: 'skeleton-v3', acceptWarnings: true };
+	const cat = await movePlan(args, signal);
+	if (!('plan' in cat)) throw new Error('Expected a described move quote.');
+	await cat.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1].action).toBeUndefined();
+
+	access.mockResolvedValue({
+		source: 'managed',
+		bodyTemplate: 'mannequin',
+		skeletonBody: 'mannequin',
+		templateDirections: ['south']
+	});
+	const humanoid = await movePlan(args, signal);
+	if (!('plan' in humanoid)) throw new Error('Expected a template move quote.');
+	await humanoid.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[1][1].action).toBe('run');
+});
+
 test('a preset for an unlinked character registers it under the same activity', async () => {
 	fixture.app.key = 'offline-test-key';
 	vi.spyOn(moveRegistration, 'standingRegistrationPlan').mockReturnValue({

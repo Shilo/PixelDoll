@@ -243,6 +243,19 @@ test('a partial redraw keeps the exact template used by its retained independent
 	expect(
 		partialMoveTemplateIssue(manifest, { ...spec, motionSource: 'standalone' }, ['south', 'east'])
 	).toBeUndefined();
+	// The clip records one wording, so new wording needs every view redrawn.
+	clip.source = { endpoint: '/characters/animations', action_description: 'Eyes down' };
+	const worded = (templatePrompt: string) => ({
+		...spec,
+		animation: {
+			model: 'skeleton-v3' as const,
+			skeletonPreset: { body: 'mannequin', clip: 'walking-8-frames' },
+			templatePrompt
+		}
+	});
+	expect(partialMoveTemplateIssue(manifest, worded('Eyes down'), ['south'])).toBeUndefined();
+	expect(partialMoveTemplateIssue(manifest, worded('Eyes up'), ['south'])).toBeDefined();
+	expect(partialMoveTemplateIssue(manifest, worded('Eyes up'), ['south', 'east'])).toBeUndefined();
 	clip.sources.east = {
 		...clip.sources.east!,
 		route: 'v3',

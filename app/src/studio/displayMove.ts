@@ -15,5 +15,5 @@ export function displayMove(id: string, moves: readonly MoveRef[] = []): string 
 	)
 		return `${label} (${id})`;
 	const name = moveName(id, moves);
-	return typeof name === 'string' ? name : t(name.key);
+	return typeof name === 'string' ? name : t(name.key, name.vars);
 }

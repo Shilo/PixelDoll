@@ -192,7 +192,15 @@ export function partialMoveTemplateIssue(
 			? `managed-template:${template.template}`
 			: template.template
 		: (nativeTemplateMotion(spec) ?? null);
-	if (retainedTemplateRoutes(manifest, spec.id, directions).some((route) => route !== intended))
+	const kept = retainedTemplateRoutes(manifest, spec.id, directions);
+	const savedWording = manifest.rig.animations.find(({ id }) => id === spec.id)?.source
+		?.action_description;
+	// One clip holds one wording, so views drawn with other wording cannot join the kept ones.
+	const wordingChanged =
+		!!spec.animation?.skeletonPreset &&
+		kept.length > 0 &&
+		(spec.animation.templatePrompt ?? '') !== (savedWording ?? '');
+	if (wordingChanged || kept.some((route) => route !== intended))
 		return new LocalizedError(
 			'The kept directions use a different motion. Select all directions to redraw this move.',
 			'moveSheet.templateRedrawAll'

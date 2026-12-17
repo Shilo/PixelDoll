@@ -13,10 +13,11 @@
 		mannequinClipsToReview,
 		moveActions,
 		savedMoveAction,
+		describedAction,
+		groupMoveActions,
 		skeletonPresetMode,
 		type MoveAction
 	} from './moveActions.ts';
-	import type { MoveActionGroup } from '../lib/pixellab/motionCatalog.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import Sheet from './Sheet.svelte';
 	import DirectionCompass from './DirectionCompass.svelte';
@@ -421,7 +422,6 @@
 			accessFor(rec?.character?.id)?.access?.bodyTemplate ?? m?.rig.template ?? 'mannequin'
 		)
 	);
-	const choiceGroups: MoveActionGroup[] = ['movement', 'rests', 'combat', 'reactions', 'everyday'];
 	const actionOptions = $derived(
 		catalog.filter(({ id }) => !stateIds.has(id) && !reservedMove(id))
 	);
@@ -443,15 +443,14 @@
 			return reference;
 	});
 	// Ids allow only a-z, 0-9, - and _ (rig.ts): a description in another script gets the first free "move-N".
+	const moveIdTaken = (id: string) =>
+		have.has(id) ||
+		stateIds.has(id) ||
+		pendingIds.includes(id) ||
+		Object.hasOwn(store.moveReviews, id);
 	const freeMoveId = () => {
 		let n = 1;
-		while (
-			have.has(`move-${n}`) ||
-			stateIds.has(`move-${n}`) ||
-			pendingIds.includes(`move-${n}`) ||
-			Object.hasOwn(store.moveReviews, `move-${n}`)
-		)
-			n++;
+		while (moveIdTaken(`move-${n}`)) n++;
 		return `move-${n}`;
 	};
 	const copyId = $derived(clipNameId(copyName));
@@ -480,9 +479,11 @@
 			0,
 			24
 		);
-		return !name || (!have.has(name) && catalog.some((entry) => entry.id === name))
-			? freeMoveId()
-			: name;
+		if (!name) return freeMoveId();
+		// A ready-made action's own name stays free for that action.
+		if (have.has(name) || !catalog.some((entry) => entry.id === name)) return name;
+		const custom = `${name.slice(0, 17)}-custom`;
+		return moveIdTaken(custom) ? freeMoveId() : custom;
 	});
 	const availableDirs = $derived(
 		m?.rig.directions.filter((d) => !d.mirrorOf).map((d) => d.id) ?? []
@@ -899,7 +900,10 @@
 		};
 		if (explicitPreset) return spec;
 		// Only when the template would take over the redrawn views; any other route already matches the kept ones.
-		return moveTemplate(spec) && (keepsDescribedRoute || (access && !templateFits(access)))
+		// These actions name mannequin clips, which another registered body cannot run.
+		return moveTemplate(spec) &&
+			(keepsDescribedRoute ||
+				(access && (access.skeletonBody !== 'mannequin' || !templateFits(access))))
 			? { ...spec, action: undefined }
 			: spec;
 	};
@@ -1814,9 +1818,6 @@
 		return Object.values(sources ?? {})
 			.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
 			.find((prompt) => prompt && prompt !== id);
-	}
-	function describedAction(entry: MoveAction, wording = '') {
-		return wording.trim() ? `${entry.prompt}\n${wording.trim()}` : entry.prompt;
 	}
 	function copiedPrompt(clip: RigAnimation) {
 		const saved = savedMoveAction(catalog, clip);
@@ -3285,25 +3286,22 @@
 									{/each}
 								</optgroup>
 							{/if}
-							{#each choiceGroups as group (group)}
-								{@const entries = actionOptions.filter((entry) => entry.group === group)}
-								{#if entries.length}
-									<optgroup label={t(`moveSheet.actionGroups.${group}`)}>
-										{#each entries as entry (entry.id)}
-											{@const name =
-												entry.skeleton?.clip === 'walking'
-													? `${nice(entry.clipName ?? entry.name)} (${t('appearance.original')})`
-													: nice(entry.clipName ?? entry.name)}
-											<option value={entry.id}>
-												{have.has(entry.id)
-													? t('moveSheet.existingAction', { name })
-													: name}{entry.frames
-													? ` · ${t('moveSheet.framesValue', { count: entry.frames })}`
-													: ''}
-											</option>
-										{/each}
-									</optgroup>
-								{/if}
+							{#each groupMoveActions(actionOptions, have) as { group, entries } (group)}
+								<optgroup label={t(`moveSheet.actionGroups.${group}`)}>
+									{#each entries as entry (entry.id)}
+										{@const name =
+											entry.skeleton?.clip === 'walking'
+												? `${nice(entry.clipName ?? entry.name)} (${t('appearance.original')})`
+												: nice(entry.clipName ?? entry.name)}
+										<option value={entry.id}>
+											{have.has(entry.id)
+												? t('moveSheet.existingAction', { name })
+												: name}{entry.frames
+												? ` · ${t('moveSheet.framesValue', { count: entry.frames })}`
+												: ''}
+										</option>
+									{/each}
+								</optgroup>
 							{/each}
 						</select>
 					</div>
@@ -3311,9 +3309,13 @@
 				{#if preset && !skeletonRetry}
 					<div class="action-summary">
 						{#if actionTemplate && !actionTemplate.loop}
-							<p class="faint small">{t('moveSheet.actionTemplateAttackEffects')}</p>
+							<p class="bu-notice" data-size="compact" data-tone="warning">
+								<CircleAlert size={14} />{t('moveSheet.actionTemplateAttackEffects')}
+							</p>
 						{:else if selectedSkeleton?.body === 'mannequin' && mannequinClipsToReview.has(selectedSkeleton.clip)}
-							<p class="faint small">{t('moveSheet.actionReviewFrames')}</p>
+							<p class="bu-notice" data-size="compact" data-tone="warning">
+								<CircleAlert size={14} />{t('moveSheet.actionReviewFrames')}
+							</p>
 						{/if}
 						{#if describesPreset}
 							<p class="faint small">{t('moveSheet.actionDescribed')}</p>
@@ -3629,7 +3631,11 @@
 	.action-summary {
 		display: grid;
 		gap: 4px;
-		justify-items: start;
+	}
+	.action-summary .bu-action {
+		justify-self: start;
+		min-block-size: 44px;
+		margin-inline-start: -12px;
 	}
 
 	.move-main,
@@ -3663,7 +3669,8 @@
 	}
 	.advanced-toggle {
 		justify-self: start;
-		min-block-size: 36px;
+		min-block-size: 44px;
+		margin-inline-start: -12px;
 		gap: 6px;
 	}
 	.advanced-toggle[aria-expanded='true'] :global(svg) {
