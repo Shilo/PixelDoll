@@ -547,6 +547,9 @@ regression in Edge, including emulated phone and tablet layouts; no physical-dev
   most recently in "standing-first items quote only standing…"; the same test passes when run alone (2026-11-11). Board
   card "Stop end-to-end startup timeouts under full parallel load".
 
+- While a tab from before character mounts is still open, saving a demo's outfit there drops the mount chosen for that
+  demo, which returns to its bundled link. Choose the mount again; saved characters keep theirs.
+
 - Character mounts (D36) have no part labels: facing the viewer the whole mount draws over the rider, so a tall head or
   neck can hide a small one, and in other facings the whole mount is behind it, so a near wing that should cover part of
   the rider in a side view does not. Engines receive placement data only (mount.json); leg hiding and pair playback

@@ -45,22 +45,29 @@ unaffected. A character may ride itself or a character that rides it: a mount is
 so links never nest. The bundled Adventurer links the bundled Griffin.
 
 - **Loading.** `mountLink.svelte.ts` reads the linked character as its own Studio shows it (current outfit and colors)
-  and reloads it when its saved look changes. A deleted or unreadable link hides the mount with a notice; the rider's
-  own art is never blocked. A four-legged rider does not fit the test saddle, so without a link it rides nothing and the
-  notice asks for a character.
+  and reloads it when its saved look changes. A deleted or unreadable link hides the mount: the notice for a deleted one
+  asks for another mount, and for an unreadable one to reload, since the failure may pass. The rider's own art is never
+  blocked. A four-legged rider does not fit the test saddle, so without a link it rides nothing and the notice asks for a
+  character.
 - **The link.** It saves only over the link this tab shows, so a choice another tab made meanwhile is shown instead of
   overwritten, and tabs showing the character follow it without touching their unsaved outfit. Restoring a Library
   backup points riders at the characters restored with them, and a character riding itself keeps riding itself under a
-  new ID. A mount the backup could not restore is unlinked when its ID holds another character here. A character ZIP
+  new ID. Saved characters are never edited, so when a mount comes back as a copy, its unchanged rider comes back as a
+  copy on it too, and so do that rider's own riders; restoring the same file again adds nothing. A mount the backup could
+  not restore adds no rider copy, and is unlinked when its ID holds another character here. A character ZIP
   that travels carries no link to a saved character, which would name nobody, or the wrong one, in another library; a
   link to a bundled demo stays.
 - **Stow.** One Stow choice covers the pair: the mount's held items are put away with the rider's, and while mounted the
-  control shows when either holds something. The seat is measured with them in hand, so Stow never moves the rider, and
-  `mount.json` holds for both.
+  control shows when either holds something. The notice names held items of either that have no stowed look to show; AI
+  apps read the mount's as `mountStowHidden`, by its own item IDs. The seat is measured with them in hand, so Stow never
+  moves the rider, and `mount.json` holds for both.
 - **Clips.** The mount walks while the pair moves and idles otherwise, from its Idle and Walk Play choices among clips
   that do not name flight. Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
-  air clips, unless they also name an attack or jump; one naming hovering or idling holds still in the air. A mount with air clips offers **Flying** in Mount
-  settings, and Jump (Space or the on-screen button) becomes **Fly**/**Land** while riding it in the live views.
+  air clips, unless they also name an attack or jump (attack, slash, punch, strike, stab, swing, kick, shoot, cast,
+  thrust, jump, leap or hop); one naming hovering or idling holds still in the air. Other wording is read as it stands:
+  "Wing slam" counts as flight until the move is renamed, for example to "Wing attack". A mount with air clips offers
+  **Flying** in Mount settings, and Jump (Space or the on-screen button) becomes **Fly**/**Land** while riding it in the
+  live views.
 - **Seat.** The seat is the middle of the top edge a worn Saddle-like item (saddle, seat, howdah or pillion in its name,
   prompt or category) adds to each frame, so a dressed saddle moves the rider with it. Without one it is the
   top of the back at the mount's pivot column, measured once per facing above the mount's lowest drawn row: while
@@ -86,4 +93,7 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
   `mount.json` it already has then, as publishing never deletes a file.
 
 Creating a four-legged character uses PixelLab's quadruped template; see the Character form's Body choice. It dresses
-through the anchor item route, and the test saddle is not offered to it.
+through the anchor item route, and the test saddle is not offered to it. An unfinished one is saved with its character ID
+beside the spec (`createDraftSpec` in `state.svelte.ts`), so a tab from before this body cannot finish it as a humanoid.
+Such a tab does not see it at all, and its Clear finished can remove the results already paid for. The create then waits
+for the person instead of resuming, and Try again reads what is left and prices the rest.
