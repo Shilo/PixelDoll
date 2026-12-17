@@ -210,9 +210,13 @@ function buildView(
 	if (p.kind === 'unavailable' || !p.direction || !p.clip)
 		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
 	const timelineOf = (of: typeof p) => of.sequence?.frames ?? [{ cell: of.cell, ms: 1000 }];
+	// The body alone: a held spear or a raised hat must not move the seat.
+	const { rig, items } = assets.project.manifest;
+	const base = items.find(({ id }) => id === rig.baseItem);
+	const bodyOnly = base ? { [base.slot]: base.id } : mount.items;
 	const backOf = (of: typeof p) => {
 		const backs = timelineOf(of).flatMap(({ cell }) => {
-			const { image, frame } = renderPresentation(assets, mount.items, of, cell);
+			const { image, frame } = renderPresentation(assets, bodyOnly, of, cell);
 			return (image && backSeat(image, frame.x)) ?? [];
 		});
 		return backs.length
@@ -225,7 +229,9 @@ function buildView(
 	if (!back)
 		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
 	// Seen from the front or behind, the head hides the back. The side view shows how high it really is.
-	const side = backOf(pose('east', !!air && moving));
+	const isSide = (direction?: DirectionName | null) => direction === 'east' || direction === 'west';
+	const profile = pose('east', !!air && moving);
+	const side = !isSide(p.direction) && isSide(profile.direction) ? backOf(profile) : null;
 	const height = Math.min(back.height, Math.round((side?.height ?? Infinity) * AXIAL_BACK));
 	const saddle = saddleItem(mount.project, mount.items);
 	const bare = saddle ? { ...mount.items, [saddle.slot]: null } : null;
@@ -237,10 +243,16 @@ function buildView(
 		const drawn = renderPresentation(assets, mount.items, p, cell);
 		const image = drawn.image ?? makeImg(drawn.frame.w, drawn.frame.h);
 		const without = bare && renderPresentation(assets, bare, p, cell).image;
-		const seat: Point = (without && saddleSeat(addedPixels(image, without))) ?? {
+		const body = renderPresentation(assets, bodyOnly, p, cell).image;
+		const onBack = {
 			x: back.x,
-			y: (lowestRow(image) ?? drawn.frame.y) - height
+			y: ((body && lowestRow(body)) ?? drawn.frame.y) - height
 		};
+		const saddled = without && saddleSeat(addedPixels(image, without));
+		// From the front only a chest strap may show, which must not sink the rider behind the mount.
+		const seat: Point = saddled
+			? { x: saddled.x, y: inFront ? Math.min(saddled.y, onBack.y) : saddled.y }
+			: onBack;
 		const none = makeImg(image.w, image.h);
 		frames.push({
 			back: inFront ? none : image,

@@ -434,7 +434,7 @@ export function packageReadme(
 			contents.push('.lower.png and .upper.png are precut action fragments for the runtime.');
 		if (files.some(({ name }) => name === MOUNT_PAIR_FILE))
 			contents.push(
-				`${MOUNT_PAIR_FILE} seats this character on the character it rides, which exports separately. Per facing and mode it names both clips; draw the mount with its pivot at the ground point plus mount.offset, and this character with its pivot at the ground point plus rider from the mount clip's current frame. Draw the mount over this character when mountInFront is true, else behind it.`
+				`${MOUNT_PAIR_FILE} seats this character on the character it rides, which exports separately. Per facing and mode it names both clips; draw the mount with its pivot at the ground point plus mount.offset, and this character with its pivot at the ground point plus the rider offset of the mount clip's current frame. mount.json frames follow the clip's frames list in order (its position in the list, not its cell number). Draw the mount over this character when mountInFront is true, else behind it.`
 			);
 		if (has('outfits/'))
 			contents.push(

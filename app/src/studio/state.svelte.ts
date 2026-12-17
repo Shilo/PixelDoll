@@ -1287,8 +1287,12 @@ export function savedRevision(id: string) {
 /** Keep one listed character in step with its saved record after a save reloaded it: its name, facts, saved time and
  *  thumbnail look, without reading the whole list again. */
 function syncProjectRef(p: StoredProject) {
-	if (!store.projects.some((entry) => entry.id === p.id)) return;
+	const listed = store.projects.find((entry) => entry.id === p.id);
+	if (!listed) return;
 	const ref = savedProjectRef(p);
+	// Another tab's riders of this character would otherwise keep its old artwork.
+	if (ref.look !== listed.look)
+		identityChannel?.postMessage({ contentSaved: true, projectId: p.id });
 	store.projects = store.projects.map((entry) => (entry.id === p.id ? ref : entry));
 }
 /** A save finished for a character this tab may not be showing: read its record and keep its listed summary in step, since
@@ -1611,6 +1615,7 @@ export const lastProject = () => lsGet(K.last) ?? DEMO;
 const viewing = (id: string) => doc.id === id && (!opening || opening === id);
 
 export async function refreshCharacterDirections(id: string): Promise<boolean> {
+	announceContentSave(id);
 	const reload = viewing(id);
 	if (reload) await openProject(id, { quiet: true });
 	if (viewing(id) && Object.keys(store.exportRecord?.itemVariations ?? {}).length) {
@@ -2044,7 +2049,6 @@ export async function prepareArtworkStep(
 					current.savedAt = new Date().toISOString();
 					return current;
 				});
-			announceContentSave(projectId);
 			await refreshCharacterDirections(projectId);
 		}
 	};
