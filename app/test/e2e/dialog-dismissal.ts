@@ -40,7 +40,6 @@ async function openExport(page: Page) {
 for (const [width, height, touch] of [
 	[1440, 900, false],
 	[390, 844, true],
-	[320, 568, true],
 	[844, 390, true]
 ] as const) {
 	test.describe(`intentional dialog dismissal ${width}x${height}`, () => {

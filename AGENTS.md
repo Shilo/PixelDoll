@@ -68,32 +68,32 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 - Pixiful always tracks main: keep `#main` in package.json and package-lock.json, never a commit, tag or version; npm run pixiful:install installs current main.
 - When app tools need missing or stale dependencies, run npm ci without asking. Do not interrupt an active install, server, or test using that checkout’s dependencies.
 - Format only files you changed (npx prettier --write <files>); npm run check fails on unformatted files.
-- Unit tests: npm test [-- <file filter>] [-t "<name>"]
-- End-to-end tests: npm run e2e -- <spec names> [-g "<title>"] [--last-failed, which reads this checkout's last run, whoever started it]; it builds and starts its own servers. On a workstation it needs spec names (--all is the full suite) and runs one at a time per machine: when it prints "Waiting", keep waiting.
+- Unit tests: npm test -- <file.test.ts> [more files] [-t "<name>"]. Local npm test needs files. Use npm run test:all for the full suite.
+- End-to-end tests: npm run e2e -- <spec names> [-g "<title>"] [--last-failed, which reads this checkout's last run, whoever started it]; it builds and starts its own servers. Large selections can stop before queuing. Narrow with -g, or append --all to confirm a necessary selection. Alone, --all runs everything. When it prints "Waiting", keep waiting.
 - Start it in the background or with your longest command timeout and wait for it to exit: a killed run loses its place. Never start a second run or call Playwright directly (--list is fine).
 - Leave E2E_PREVIEW_PORT, E2E_DEV_PORT and TEST_OUTPUT_DIR unset, and add no logs or output folders to app/ (they slow npm run check for everyone).
-- After pushing to main, wait for its CI run in the background (gh run list --branch main --limit 1, then gh run watch <id> --exit-status; about 3 minutes) and fix a failure at once: while main is red, nothing deploys. If main is already red, push only its fix.
+- After pushing to main, wait for its CI run in the background (gh run list --branch main --limit 1, then gh run watch <id> --exit-status) and fix a failure at once: while main is red, nothing deploys. If main is already red, push only its fix.
 
 ## Testing
 
-- CI runs check, all unit tests and the full end-to-end suite on every push that changes app/ or its workflow, and gates the Pages deploy. The workstation is shared with the owner and other sessions, so local runs prove your change only.
-- Run the full set of checks once, when the change is complete: npm run check and npm test (skip both for docs-only changes), plus only the end-to-end specs that cover what you changed (none for docs-only or unit-test-only changes). Before that, run only the one test that reproduces the bug or covers the code you are changing.
-- Rerun a passed check only after changing code it covers; repeat a test for stability only when the task is about flakiness.
-- A failure your change cannot explain: rerun that test once on its own; if it passes, report a suspected flake and move on.
-- Run the full end-to-end suite locally (npm run e2e -- --all) only for cross-cutting changes (studio state, storage, the job queue, components every screen uses such as Sheet and Toast, test/e2e/immersive-helpers.ts, test/fixtures/, Experience.svelte, layout.css, geometry.ts or theme.css in src/studio/experience/, Playwright config) or when asked.
+- CI gates Pages on check, all units and all browser tests for app/, services/ and the Pages workflow. Run npm run check once at the end. For docs only, run just the tests that read the changed files, if any.
+- Start with the failure to prevent. Search test/unit for the import path and filename to catch file reads too. Iterate on the closest case. At the end run affected unit files together, including changed tests and callers. Use npm run test:all for unit runner changes, unbounded impact, explicit requirements or on request.
+- Use the browser only for affected UI flows or browser APIs. Batch relevant titles in one queued run per change. Keep working on independent tasks while queued. Narrow large specs with -g. Check uncertain filters with npx playwright test --list <spec> -g "<title>". Confirm the intended tests actually ran.
+- For shared code (state, queue, storage, Sheet, Toast, layout, fixtures), cover affected consumers and risky boundaries such as paid consent, reload or a second tab. A filename alone does not trigger --all. Use npm run e2e -- --all for suite-wide runner changes, unbounded browser impact or on request.
+- Count passing runs toward completion. Rerun only after relevant edits or to investigate flakiness. Rerun an unexplained failure once in isolation and report a suspected flake if it passes.
 - If another agent started you, run no checks, tests, builds or servers unless your brief names the exact command; "verify" or "make sure it works" names none. Coordinators: name the exact commands in a brief or say "run nothing", then verify the combined result once.
-- New tests: add one only for changed behavior that no existing test would catch. A bug fix gets one regression test and a behavior change updates the tests that cover it; refactors, copy and styling get none unless they fix a regression.
-- Test at the cheapest level that proves it: unit tests for logic (value combinations belong there, not in end-to-end), browser self-tests for browser APIs, end-to-end only for UI wiring and user flows (one case per control). Extend an existing end-to-end test before adding one.
-- Spec names in app/test/e2e/ match their areas, except:
+- Extend the nearest test. Add one only for a distinct failure that would otherwise escape. Prove a bug with a failing regression first. Refactors, copy and styling need no new cases unless fixing a regression.
+- Use units for logic and boundaries, browser self-tests for browser APIs and a representative end-to-end flow for wiring. Add variants only for a different failure path. When cutting coverage name the surviving check and preserve distinct safety checks.
+- Find cases in app/test/e2e/ by area. These mappings identify the specs to search:
   - studio covers dressing, outfits, drafts, Activity, review, repair and recolor; it is the largest spec, so narrow it with -g
-  - Export runs export-picker and crash-recovery; runtime and engine exports also run their unit tests (docs/architecture/javascript-runtime.md)
+  - Export uses export-picker, plus crash-recovery for preference durability. Runtime and engine exports also follow their required checks (docs/architecture/javascript-runtime.md)
   - Preview lineup, floor rings, joystick and wheel run experience-parity; zoom and pinch run scene-zoom
-  - Activity, tabs and account capacity run concurrency and studio -g "first tab|busy tab|Activity"; PixelLab request wiring runs api-peek
-  - the wrapper itself (scripts/e2e.mjs) runs any one small spec, such as auth
+  - Activity, tabs and capacity use concurrency and studio (first tab, busy tab, Activity). PixelLab request wiring uses api-peek
+  - for queue or scope changes (scripts/e2e.mjs), check refusal and one small accepted selection
   - tests in helper files run through their spec: studio -g "dialog dismissal", studio -g "thumbnail|draft item artwork", characters -g "rig setup"
-  - credential changes (remembered token, Forget, canceled Connect) run auth and studio -g "remembered key|Connect"
-  - early theme (app/public/appearance.js) runs experience-parity
-  - modules registered in src/lib/selftests.ts run in selftests
+  - credential changes cover auth plus the remembered key and Connect cases in studio
+  - early theme (app/public/appearance.js) uses experience-parity -g "saved light appearance"
+  - modules registered in src/lib/selftests.ts use selftests -g "browser PNG and IndexedDB"
 - Before adding an end-to-end, slow or timing-sensitive test, or changing test configs or CI shards, read docs/testing/test-performance.md.
 - experience.spec.ts (screenshot captures) runs only when asked, with playwright.experience.config.ts against an already served build; it bypasses the queue, so first check that no end-to-end run is active.
 

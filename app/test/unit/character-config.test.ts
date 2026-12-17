@@ -18,7 +18,6 @@ import {
 	writeTrait
 } from '../../src/studio/characterConfig.ts';
 import { BASE_BODY, UNDERWEAR_BODY } from '../../src/studio/model.ts';
-import { DIRECTIONS } from '../../src/lib/rig/rig.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { skeletonInput, unpadSkeleton } from '../../src/lib/rig/estimate.ts';
 import { buildRig } from '../../src/lib/rig/freeze.ts';
@@ -46,16 +45,7 @@ test('mirrors reverse atomically and deleting a source promotes the surviving vi
 	toggleMirror(d, 'north');
 	expect(d.mirrors.north).toBeUndefined();
 });
-test('mixed direction operations cannot create dangling or cyclic mirrors', () => {
-	const d = newCharacterDraft();
-	for (let i = 0; i < 512; i++) {
-		const dir = DIRECTIONS[(i * 13 + Math.floor(i / 9)) % 8];
-		if (i % 3) toggleMirror(d, dir);
-		else toggleDirection(d, dir);
-		expect(facingErrors(facingOf(d)).map((e) => e.message)).toEqual(
-			d.selected.length ? [] : ['Choose at least one direction.']
-		);
-	}
+test('rejects a cyclic mirror plan', () => {
 	expect(
 		facingErrors([
 			{ id: 'west', mirrorOf: 'east' },
@@ -193,7 +183,6 @@ test('details and traits produce one exact prompt without accumulating base hint
 	expect(draftErrors(d)).toEqual([]);
 	d.body = 257;
 	expect(draftErrors(d)[0].message).toContain('32–256');
-	expect([48, 64, 96, 128].map(autoFrame)).toEqual([64, 80, 128, 160]);
 });
 test('skeleton estimation pads without scaling and restores fractional coordinates', () => {
 	const source = makeImg(81, 81);

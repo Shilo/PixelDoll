@@ -20,8 +20,9 @@
 		"check": "node scripts/check-cache.mjs && svelte-check --tsconfig ./tsconfig.app.json --incremental && tsc -p tsconfig.node.json && tsc -p tsconfig.test.json && npm run check:locales && prettier --check --cache .",
 		"check:locales": "whisper-i18n check",
 		"format": "prettier --write .",
-		"selftest": "npm test",
+		"selftest": "npm run test:all",
 		"test": "vitest run",
+		"test:all": "vitest run",
 		"e2e": "node scripts/e2e.mjs",
 		"bench": "node scripts/bench.ts"
 	},

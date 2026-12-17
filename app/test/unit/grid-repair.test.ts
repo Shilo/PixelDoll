@@ -1,3 +1,4 @@
+import { expectBytes } from './pixels.ts';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
 	applyRepairReview,
@@ -316,12 +317,15 @@ test('96px request uses frozen padded frames, measured wrist masks, protected re
 	expect(mask.data[(46 * 384 + 41) * 4]).toBe(255);
 	expect(mask.data[(90 * 384 + 90) * 4]).toBe(0);
 	for (let y = 192; y < 288; y++)
-		for (let x = 0; x < 384; x++) expect(mask.data[(y * 384 + x) * 4]).toBe(0);
+		for (let x = 0; x < 384; x++)
+			if (mask.data[(y * 384 + x) * 4] !== 0) expect.fail(`Mask in unused row at ${x},${y}`);
 	const expected = inputCell(padImg(f.body, 16), 'green');
 	for (let y = 0; y < 96; y++)
-		expect([...im.data.subarray(y * 384 * 4, (y * 384 + 96) * 4)]).toEqual([
-			...expected.data.subarray(y * 96 * 4, (y + 1) * 96 * 4)
-		]);
+		expectBytes(
+			im.data.subarray(y * 384 * 4, (y * 384 + 96) * 4),
+			expected.data.subarray(y * 96 * 4, (y + 1) * 96 * 4),
+			`row ${y}`
+		);
 	expect(f.enqueue).not.toHaveBeenCalled();
 });
 test('a long blade widens the held repair disc beyond the former fixed 34 px, so its tip stays editable', async () => {
@@ -769,7 +773,8 @@ test('compact repair submits, masks and decodes the same three-column layout', a
 	expect(request.description).toContain('3x3 grid of 80x80 px frames');
 	const mask = await decodePngBytes(base64ToBytes(request.mask_image.image.base64));
 	for (let y = 160; y < 240; y++)
-		for (let x = 160; x < 240; x++) expect(mask.data[(y * 240 + x) * 4]).toBe(0);
+		for (let x = 160; x < 240; x++)
+			if (mask.data[(y * 240 + x) * 4] !== 0) expect.fail(`Mask in unused cell at ${x},${y}`);
 	expect(result.saved).toBe(true);
 	expect(result.cells.map((cell) => cell.key)).toEqual(
 		Array.from({ length: 8 }, (_, i) => `slash/west/${i}`)
@@ -795,9 +800,9 @@ test('a production grid repair clips connected provider spill to its submitted m
 		for (let y = 0; y < 96; y++)
 			for (let x = 0; x < 96; x++)
 				if (mask.data[((oy + y) * mask.w + ox + x) * 4] === 0) {
-					expect(c.mask[y * 96 + x]).toBe(0);
-					expect(c.layer.data[(y * 96 + x) * 4 + 3]).toBe(0);
-					expect(c.cut?.[y * 96 + x] ?? 0).toBe(0);
+					const p = y * 96 + x;
+					if (c.mask[p] !== 0 || c.layer.data[p * 4 + 3] !== 0 || (c.cut?.[p] ?? 0) !== 0)
+						expect.fail(`Mask, paint or cut outside permission in cell ${i} at ${x},${y}`);
 				}
 	}
 	expect(f.enqueue).toHaveBeenCalledOnce();

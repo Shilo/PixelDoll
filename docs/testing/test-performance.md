@@ -1,8 +1,51 @@
 # Test performance: keeping unit and end-to-end tests fast
 
-Last measured 2026-10-25; workstation load and suite size remeasured 2026-11-12 (next section). Read this before changing `app/vitest.config.ts`, `app/playwright.config.ts`, `.github/workflows/pages.yml`, or before adding slow or timing-sensitive tests.
+Follow [AGENTS.md, Testing](../../AGENTS.md#testing) for local scope. Read this before changing test configuration, CI shards or adding a browser, slow or timing-sensitive test. The dated measurements below describe their own revisions.
 
-## Workstation load, 2026-11-12
+## Choosing the smallest useful check
+
+Start with a concrete failure a user or a caller could observe. Search for the nearest assertion, including shared helpers, generated cases and tests that read files. Change the existing example if it can demonstrate the failure. If a bug already fails there, use that regression. Add a case only for a missing outcome. Keep tests independent so each can still run alone.
+
+| Change | Local evidence from `app/` |
+|---|---|
+| One calculation | Run the relevant file, for example `npm test -- carousel.test.ts`. Add affected callers to the same command. A title filter alone still loads unrelated files. |
+| UI event or real browser feature | List uncertain matches with `npx playwright test --list studio.spec.ts -g "toast activation"`, then pass the same filters to `npm run e2e --`. A list starts no servers. A file filter matches a path pattern, so `pwa.spec.ts` avoids also selecting `pwa-startup.spec.ts`. |
+| Shared component, storage or queue | Trace the changed contract. For example, a changed save boundary needs an affected write, reload and relevant conflict or failure path. A change to a single message in that file does not. Widen if the blast radius cannot be determined. |
+| Test-only change | Run the changed cases and the consumers of any changed helper. Preserve a small, independent assertion that exposes the original defect. |
+| No runtime change | Keep static checks for code, types and localization. For styling exercise the affected layouts as required by the design rules. Skip unrelated units and browser flows. |
+
+Local `npm test` rejects an empty selection or a title without a file filter. Use `npm run test:all` for a deliberate full run. The Pages workflow still runs all units.
+
+Batch files in one invocation per runner. Playwright applies one `-g` across **all** named specs. To include all of one spec plus part of another use, for example, `npm run e2e -- auth.spec.ts studio.spec.ts -g "auth.spec.ts|remembered key|Connect"`. Check the listing when using alternation. Vitest's [related command](https://vitest.dev/guide/cli#vitest-related) follows statically discoverable imports. Dynamic imports, generated outputs, textual file reads and native consumers need explicit selection. Keep the full release gates and [engine parity checks](../architecture/javascript-runtime.md).
+
+Before reducing coverage, identify the surviving check and which inputs it loses. Verify the assertion would catch the defect. Similar setup or a clean run history alone is weak evidence, especially for payment, credentials, data loss and recovery. Keep cheap exhaustive checks when a missed combination is costly. A [study of real failed builds](https://mir.cs.illinois.edu/gyori/pubs/issta18.pdf) found that reduced suites could miss faults, so local selection and the full CI gate serve different purposes.
+
+Count work inside a case too. Use the smallest fixture that crosses the boundary, wait on state, compare large arrays in bulk and capture screenshots only for an assertion, a failure or a requested review. Keep unrelated journeys independent.
+
+This follows [Playwright's isolation and behavior guidance](https://playwright.dev/docs/best-practices), [Google's testing guidance on integration boundaries](https://testing.googleblog.com/2015/04/just-say-no-to-more-end-to-end-tests.html) and [The Practical Test Pyramid on avoiding duplication](https://martinfowler.com/articles/practical-test-pyramid.html#AvoidTestDuplication).
+
+## Keeping the shared workstation responsive
+
+- The browser wrapper asks Playwright to list the selection before queuing, including title filters and last-failed runs. An empty selection stops before the build. More than 300 seconds of estimated serial CI work (roughly one balanced shard) needs a narrower selection or an explicit `--all` appended to that selection. This is a planning threshold, independent of the test timeouts. No run is silently shortened. Custom configs, UI/debug sessions, test lists and GitHub Actions keep their own selection rules.
+- A busy run still holds the one machine-wide port through the build and browser work. Older waiters retry more frequently, up to ten times per second. This improves their chances beside older checkouts without leaving tickets when a process exits. It does not guarantee arrival order. The wait message separates time waiting from the holder’s active time when both wrappers are current.
+- The unit worker cap applies per invocation. Avoid concurrent broad runs. Keep unrelated checks and duplicate verification out of delegated tasks.
+
+## Suite review, 2026-12-16
+
+At `168ae0fd5`, Vitest listed 5,848 runnable cases in 403 files on Windows. Playwright listed 558 cases including helper registrations. The previous timing file recognized 310. The browser tests in [run 49946025152](https://github.com/Shilo/PixelDoll/actions/runs/49946025152), [49944282000](https://github.com/Shilo/PixelDoll/actions/runs/49944282000) and [49943921682](https://github.com/Shilo/PixelDoll/actions/runs/49943921682) averaged 4,733 seconds of serial work. For each run, we calculated weights using only the other two, then scored that plan against the held-out run. The busiest shard took 366–388 seconds of test time under the old plan and would have taken 303–320 seconds in the replay. These estimates isolate balancing, exclude setup and queues, and use all 558 original tests. Refresh again from green runs after the shortened cases ship.
+
+The revised inventory has 5,829 runnable units and 546 default browser cases. The 12 removed browser cases represented about 92 seconds of serial CI work. There is more to save by choosing the right scope. For example, `studio.spec.ts` includes 150 tests with about 1,250 seconds of recorded work including helpers. The same file with `-g "toast activation"` selects two cases with about eight seconds. These figures exclude queue, build and server startup.
+
+| Work challenged | Decision and remaining coverage |
+|---|---|
+| Camera and layout | Keep the real zoom ladder, tight landscape layout and input tests. Start near each bound and take the final step through the controls. Exercise the fullest odd/even rows on resize and keep 1–5 at fit/reset. Unit camera, lineup and layout cases cover the math. Review PNGs use `PIXELDOLL_ZOOM_EVIDENCE=1` only on request. |
+| Repeated layouts | Sample each panel, orientation and theme. Keep the creator's 599/600 boundary, tall flex layout and narrow fallback fonts, mouse and touch dialog drags, both toast gestures, contrast and landscape fit. Skip their full cross-product. |
+| Creator and rig setup | Keep the control tests, one request per camera, custom size boundaries, explicit frame and both full offline round trips. The 863-plan and 12,082-transition units cover combinations. Nine browser measurements fill three slots and refill three times with the oldest held. The 411-frame unit guards scale. Both tiers still prove quoted costs, request counts and registration order. |
+| Unit sweeps | Test raster placement at parity, padding and cap boundaries. Keep all size validations. Sample carousel margin transitions. Remove the unused device scale axis in CSS projection while retaining raster density checks. Compare every mirrored pixel using an independent byte buffer. Run runtime collision and recovery checks in process. Keep the CLI regeneration and consumer probes in `runtime.test.ts`. |
+| High-consequence paths | Retain all 300 sync seeds, per-provider contracts, separate native platforms, paid request and receipt guards, authentication, recovery and engine parity. Similar titles across those boundaries can hide different failure modes. |
+| Local runner | A one-off listing took about 264 s with forks and 90 s with threads under variable load. These are collection times. Keep separate processes because Node's [Web Locks and BroadcastChannel](https://nodejs.org/docs/latest-v24.x/api/worker_threads.html) can connect workers inside one process. Scope by explicit files first. |
+
+## Historical workstation load, 2026-11-12
 
 Agents were running far more than a change needed, several sessions at once, and the owner's workstation froze. What was measured, and what now prevents it:
 
@@ -14,11 +57,11 @@ Agents were running far more than a change needed, several sessions at once, and
 | Test processes competed with the desktop | Unit and e2e runs lower their own priority (below normal); the build, servers and browser processes inherit it. On a loaded machine a 4-test spec took 7.8 to 8.9 s lowered against 7.0 to 7.2 s at normal priority |
 | 482 leftover `test-results-*` folders and logs in `app/` (8.1 GB, 87,727 files), one per agent run with its own `TEST_OUTPUT_DIR`: `prettier --check .` took 114 s walking them (13 s without), and every recursive search crawled | Runs are queued, so the default ports and `test-results/` never collide: leave `E2E_PREVIEW_PORT`, `E2E_DEV_PORT` and `TEST_OUTPUT_DIR` unset and write no output into `app/` |
 | `npm run check` repeated all its work on every run: about 60 s on a clean tree (svelte-check 25 s, test types 20 s, Prettier 13 s, node types 2 s) | svelte-check `--incremental`, `incremental` TypeScript projects and `prettier --cache` reuse results for unchanged files: about 10 s on a repeat run (3.4 s, 3 s, 1.8 s, 1.9 s). Each was checked to still fail on a new error. CI has no cache and runs everything |
-| The unit suite grew to 186 files and 2,379 tests, about 100 s of CPU: 13 s at 12 workers, 23 s at 8, 30 s at 6, 43 s at 4 | `maxWorkers: '50%'` stays (the burst is shortest); the run yields to the desktop through its priority |
+| The unit suite grew to 186 files and 2,379 tests, about 100 s of CPU: 13 s at 12 workers, 23 s at 8, 30 s at 6, 43 s at 4 | At the time half the available workers gave the shortest burst. See the current cap below. |
 
 The queue, the scope check and the lowered priority apply everywhere except GitHub Actions, so a local `CI=1` run (CI timeouts, one worker, one retry) is queued too, and there is no switch to skip the queue. Limits: `playwright.experience.config.ts` runs against an already served build and bypasses the queue, and a run that is killed outright frees the queue even if its browsers take a moment to die. If only the wrapper is killed, its two Vite servers keep listening for good; the next run stops them on Windows and names the command elsewhere (measured 2026-11-13: both servers were still up four minutes after the kill). `npm run check` drops its caches whenever the lockfile, the installed packages, the Node version or a Svelte, Prettier or TypeScript config changes (`app/scripts/check-cache.mjs`), because svelte-check and Prettier do not notice those changes themselves.
 
-## Where we started and where we are
+## Historical benchmark, 2026-10-25
 
 | | 2026-10-24 (before) | 2026-10-25 (after) |
 |---|---|---|
@@ -35,13 +78,13 @@ Commits: `1b6230a7`, `16b787ef`, `84f718e3`, `1c59e22e`, `3a246fff`, `8b098785`,
 
 - **Unit tests (Vitest)** run test files in parallel. Each file already runs in its own process (the default `forks` pool with `isolate`), so module state never leaks between files. `--no-isolate` fails dozens of tests (28–53 measured): never turn isolation off.
   - CI uses Vitest's default worker count: CPUs − 1, which is 3 on a 4-vCPU runner.
-  - Locally `maxWorkers: '50%'`. It measured faster than the default on 24 threads (3.8 s against 5–6 s), because each extra process only adds startup cost, and it leaves the machine usable.
+  - Locally use half the available parallelism, capped at eight workers to stay within the shared workstation budget.
   - `testTimeout` is 10 s on CI and 20 s locally. With an 8-worker e2e run beside it, the heaviest export tests exceeded 5 s (1–10 failures per run); 20 s passed every run.
   - On CI the whole unit step took 35–60 s across runs of similar code (2026-11-06 to 11-10), a 1.7× spread, and the heaviest sweeps (`move-classification`, `bench`, `character-option-matrix` sizes) took 2.4–2.9 s. A 5 s limit left those within one slow runner of a false timeout, so CI uses 10 s (2026-11-10). A timeout is a hang detector, not a speed budget: watch durations with the table under "Warning signs".
 - **End-to-end tests (Playwright)** use `fullyParallel`. Every test owns a fresh browser context (storage, locks, BroadcastChannel), so any test can run beside any other, and shards split per test rather than per file.
-  - **CI: one worker per runner, sixteen shard jobs** beside the `build` job. This follows Playwright's CI advice: get parallelism from sharding, not from piling workers onto one machine.
+  - **CI: one worker per runner, sixteen shard jobs** alongside `build` and `unit`. This follows Playwright's CI advice: get parallelism from sharding, not from piling workers onto one machine.
   - Each Studio page used about three CPU threads when these limits were set (2026-10-25). Since 2026-11-12 the stage repaints only when its frame changes, so an idle page uses far less (item 10 below); the worker limits have not been re-measured. Two workers on a 4-vCPU runner made tests about 42% slower and produced a load flake (benchmark below).
-  - A push uses 17 jobs. GitHub Free allows 20 concurrent jobs per account, so a second push (or another workflow) while one runs queues some jobs: it finishes later, but it still runs.
+  - After Pixiful resolves, build, unit and sixteen browser jobs can run in parallel. That uses 18 of the [20 standard runner slots on GitHub Free](https://docs.github.com/en/actions/reference/limits). Concurrent workflows may queue.
   - **Local: `workers: '20%'`**, which gives 4 on 24 threads and 1 on 8 or fewer. 6 and 12 workers were slower and caused timeouts.
   - Don't raise it for a single run either: each animating Studio page used about three threads when measured, so 6 or more workers saturated a 24-thread machine. On 2026-10-25 one shared-equipment test failed 12 of 12 times at 12 workers and passed 8 of 8 at 6, with no race involved. Other sessions on the same machine add to that load.
   - The explicitly requested Windows eight-worker Share/keyboard stress has a separate `playwright.stress.config.ts`: `npm run e2e -- --config=playwright.stress.config.ts`. It repeats the three existing cases ten times with zero retries and inherits the ordinary browser, screenshots, DOM traces, assertions and deadlines. The queue keeps other wrapper runs out; also stop unit runs and checks first: another four-worker suite was observed contaminating a cohort. This does not raise ordinary local/CI concurrency. See [Windows cold-start qualification](windows-cold-start-2026-11-04.md) for results, environment and fresh-server procedure.
@@ -53,11 +96,10 @@ Commits: `1b6230a7`, `16b787ef`, `84f718e3`, `1c59e22e`, `3a246fff`, `8b098785`,
   - **The browser installs without `--with-deps`.** The runner's preinstalled Google Chrome already brings every library the headless shell needs; `--with-deps` only added fonts and security upgrades from an Ubuntu mirror that stalled 4 of 32 shard installs for 3–10 min on 2026-10-25. Validated on a throwaway branch ([run 40211945075](https://github.com/Shilo/PixelDoll/actions/runs/40211945075)): all 16 shards passed with no flakes, the install fell from a median of 19 s to 4–6 s, and `fc-match` gave the same font file for every name the app's stacks use (sans-serif, serif, monospace, system-ui, Segoe UI, Georgia, Times New Roman) with and without the packages.
   - The intentional persistent-profile crash test uses full Chromium (`channel: 'chromium'`) for its native browser/profile implementation. CI installs both Chromium and the headless shell; `--only-shell` would leave that test without its required executable. Ordinary tests continue to use the shell. The earlier 4–6 second install measurement covered only the shell.
   - Playwright 1.64.1's Chromium host-dependency check does nothing on Linux (it looks in `chrome-linux`; the folders are `chrome-linux64` and `chrome-headless-shell-linux64`). A library missing from a future runner image shows up as a browser launch crash instead, which still fails every test and blocks the deploy.
-- **CI layout:** `build` (check, unit, build, Pages artifact) runs in parallel with the e2e shards. `deploy` needs all of them.
+- **CI layout:** `build` (check, build, smoke tests, Pages artifact), `unit` and the e2e shards run in parallel. Deployment requires all three plus the oldest installer check when configured.
   - A newer push to a non-main ref cancels its older run.
   - On main, a run that has started always finishes. A queued one can be replaced by a newer push, which is then tested and deployed itself.
   - Manual runs have their own concurrency group, so they can't replace a pending deployable push.
-- **Agents** run `npm run check`, `npm test` and only the specs mapped in AGENTS.md "Testing", once, when a change is complete. CI runs everything before deploying.
 
 ## How sharding actually splits the work
 
@@ -68,7 +110,7 @@ Since 2026-11-10 each e2e job runs `node scripts/e2e-shard.mjs <n>/16 <file>` an
 - **Plan:** every job lists all tests and assigns them, heaviest first, to the shard with the least recorded time so far, using `app/test/e2e/durations.json` (averaged CI durations). A test without a recorded duration, new or renamed, weighs as a median test. Every job computes the same plan from the same commit. On the recorded durations each shard holds about 95 s (2026-11-12).
 - **Guards:** the step fails before any test runs if the shards do not cover every test exactly once, if a title is empty, padded or contains `›` or a newline, if two tests share a title path, if `durations.json` holds a non-number, or if Playwright's own `--list` with that file does not select exactly the planned tests.
 - **Helper files:** a test list loads only the files it names. `dialog-dismissal.ts`, `studio-thumbnails.ts` and `setup-concurrency.ts` register tests from inside other specs, so a list naming only their tests selected nothing (verified). The script adds a `(load file)` line for every spec file; that title matches no test, and the selection guard would catch it if one ever did.
-- **Refreshing durations:** the plan stays valid without it, but balance drifts as tests change: by 2026-11-12 the suite had grown from 248 to 329 tests, the 85 new ones weighed as a 3 s median although several run 15 to 37 s, and shards ran 76 to 138 s against a planned 80 s (a refresh put every shard at about 95 s). After a large test change, refresh from recent green runs: `gh run view <id> --log > ci-<id>.log` for two or three runs, then `node scripts/e2e-shard.mjs update ci-*.log` from `app/` (in Git Bash; it refuses to write when fewer than half the tests have a duration), and commit the JSON.
+- **Refreshing durations:** the plan stays valid without it, but balance drifts as tests change: by 2026-11-12 the suite had grown from 248 to 329 tests, the 85 new ones weighed as a 3 s median although several run 15 to 37 s, and shards ran 76 to 138 s against a planned 80 s (a refresh put every shard at about 95 s). Shard 1 warns when over 10% of cases have no weight. When warned or after a large test change, refresh from recent green runs: `gh run view <id> --log > ci-<id>.log` for two or three runs, then `node scripts/e2e-shard.mjs update ci-*.log` from `app/` (in Git Bash; it refuses to write when fewer than half the tests have a duration), and commit the JSON.
 - Earlier attempts inside `--shard` gave little: registering heavy tests apart (2026-10-25) took the slowest shard from 99–112 s to 72–87 s for a while, splitting long tests did nothing (the parts stay adjacent), and `PWTEST_SHARD_WEIGHTS` is an undocumented internal variable.
 
 ### Benchmark, 2026-10-25
@@ -83,9 +125,11 @@ Each layout ran on real CI twice (a push plus a full rerun) on a throwaway branc
 
 Runs: [40187369452](https://github.com/Shilo/PixelDoll/actions/runs/40187369452), [40187808473](https://github.com/Shilo/PixelDoll/actions/runs/40187808473), [40188179676](https://github.com/Shilo/PixelDoll/actions/runs/40188179676).
 
-## Warning signs: when to stop and look
+## Warning signs
 
-| Signal | Budget | How to see it |
+Review changes against recent green runs. Check the slowest cases, timeouts, retries and the busiest shard. The October 2026 targets below explain the original investigation. Use the current workflow timings for comparison. A missed target warrants investigation, never an automatic deletion.
+
+| Signal | Historical target | How to see it |
 |---|---|---|
 | CI push to deployed | over 5 min | `gh run list`, then `gh run view <id> --json createdAt,updatedAt` |
 | Any e2e shard job | over 3 min including setup (about 35–45 s of each job) | `gh run view <id> --json jobs` |
@@ -105,13 +149,13 @@ Slowest tests on 2026-10-25 ([run 40185183099](https://github.com/Shilo/PixelDol
 | `character-creator.spec.ts` Side-scroller 2 | 21.5 s | creation pipeline |
 | `characters.spec.ts` device import roundtrip | 20.8 s | save, reopen and delete |
 
-Locally every unit file runs under 2.4 s. In CI the slowest are `character-option-matrix` and `character-import`, at about 3.5 s.
+In the October benchmark every local unit file ran under 2.4 s. In CI the slowest were `character-option-matrix` and `character-import`, at about 3.5 s.
 
 ## What made tests slow or flaky before (don't reintroduce)
 
 1. **Serial runners.** Playwright had `workers: 1` and Vitest `fileParallelism: false`, left over from older scripts, with no shared state that needed them.
 2. **`toEqual` on pixel buffers.** Vitest walks typed arrays element by element: one loop over 341 images took 6.2 s; a byte compare takes 5 ms. It came back in `shared-refit.test.ts` (one test 7 to 10 s on CI, 0.35 s under the limit) until 2026-11-12. Use `expectPixels(actual, expected, label)` or `expectBytes` from `app/test/unit/pixels.ts`. They check size, array type and every byte, and accept `null` for empty cells.
-3. **Exhaustive matrices in e2e.** Every combination of a pure function belongs in a unit test (`test/unit/character-option-matrix.test.ts` covers all 863 facing plans and 12,082 transitions). An e2e test proves the UI is wired: one case per control or template.
+3. **Exhaustive matrices in e2e.** Check combinations of a pure function in a unit test (`test/unit/character-option-matrix.test.ts` covers all 863 facing plans and 12,082 transitions). An e2e test proves the UI is wired: one representative interaction per distinct path.
 4. **Duplicate end-to-end variants.** A full creation, export and reimport run per preset, where two variants already covered the distinct paths.
 5. **Sequential browser round trips.** The Inspector check made about 12 Playwright calls per animation sample. Read related geometry in one `locator.evaluate`. Remember that `getBoundingClientRect` gives a hidden element a zero box, where `boundingBox()` gave `null`, so assert a real size.
 6. **Counting ticks or sleeping instead of waiting for state.**
@@ -151,17 +195,12 @@ Locally every unit file runs under 2.4 s. In CI the slowest are `character-optio
 - **Keep tests lean.** Shard time is the sum of its tests and no shard can finish before its heaviest test, so cut real work and round trips. After adding a test over about 20 s, refresh `app/test/e2e/durations.json` once it has passed in CI (see How sharding actually splits the work).
 - **Register a new spec in `app/playwright.config.ts` `testMatch`**, or it never runs (it is silently skipped). Then, if its name does not reveal its area, add it to AGENTS.md "Testing".
 - **Stay offline.** Route `https://*.pixellab.ai/**` to fixtures or `abort()`, and keep the existing "no paid request" assertions.
-- **When the task is about timing or flakiness,** repeat the tests you changed before merging: `npm run e2e -- <spec> -g "<title>" --repeat-each=10`, and once in CI mode: `CI=1 npm run e2e -- <spec> --workers=1`. The run holds the machine's one e2e slot, so keep it to the tests you changed.
+- **For intermittent failures,** start with the failed case and its trace. Use existing CI retries and timings first. Reserve local repeats and stress runs for explicit requests.
 - **Prove a timing or guard test can fail.** Temporarily break the app code it guards, confirm the test fails, then restore the file exactly.
 - **Runs are queued, and a run with its own port still builds separately.** Ordinary runs wait for each other (Workstation load, above) and share `dist/` and `test-results/` in turn. With `E2E_PREVIEW_PORT` set, `npm run e2e` (app/scripts/e2e.mjs) sets `E2E_DIST_DIR=dist-e2e-<port>`, builds into `app/dist-e2e-<port>/`, previews that folder and deletes it when the run ends. Only that wrapper sets `E2E_DIST_DIR` (app/dist-dir.ts rejects other names), so no CI variable can redirect the Pages build away from `dist/`. A shared `dist/` rebuilt by another agent's run replaced hashed chunks under a running preview server, so a lazy import 404'd and its "Part of PixelDoll could not load" toast covered dialogs: the intermittent failure of "setup and move drafts survive canceled connection" (2026-11-11).
 
 ## Open options, measured or modeled but not done
 
-- **End-to-end tests that repeat unit coverage** (audit of 2026-11-12; seconds are CI test time):
-  - Done: the Preview facing lineup ran 11 rigs through 9 sizes (71 s); five rigs remain and the dropped custom sets joined the unit invariants in `facing-lineup.test.ts` (saves about 37 s).
-  - Done: `scene-zoom.spec.ts` ran every camera check on both plates at ten sizes (eight tests, 190 s). Both plates share one pixel size and one camera, and their placement is a unit matrix for both themes at every one of those sizes (`experience-zoom.test.ts`), so the dark plate keeps all ten sizes and the light plate runs three: the smallest phone and the two most extreme shapes (two tests, 40 s in CI against 98 s for the four they replace).
-  - Left alone, because each saves under 10 s and would cost real coverage or clearer failures: `creator-request-matrix.spec.ts` (52 s; its remaining loops post a few values per control), the ten "creator fits" viewport tests (2 s each), `dialog-dismissal.ts` at 320x568 (7 s) and "refuses a stale rig review" (2 s).
-- **Running part of `studio.spec.ts`.** It holds 60 tests (271 s). Playwright tags (`{ tag: '@repair' }`, selected with `--grep @repair`) would give each area a 20 to 60 s subset without renaming tests or moving them; check first that tags do not change the titles `scripts/e2e-shard.mjs update` parses.
 - **Proving a commit in CI before it reaches `main`.** A test that failed on every CI run reached `main` on 2026-11-13 and held deploys for 17 minutes. A gate (a temporary branch, wait for its run, then fast-forward `main`, with a pre-push hook refusing anything else) was built and removed the same day: it cost about 3 minutes on every push and a second full run, for a single-owner project where the live site keeps working and the fix is one push away. Sessions instead watch their own run after pushing (AGENTS.md "Commands").
 - **Setup per shard is about 20–25 s.** Browser caching saves about 3–6 s and Playwright advises against it.
 - **The 15 s local expect timeout** hides UI steps that take up to 15 s on a loaded workstation. CI's 5 s still catches them.
@@ -176,8 +215,8 @@ Locally every unit file runs under 2.4 s. In CI the slowest are `character-optio
 From `app/`:
 
 ```bash
-npx vitest run --reporter=verbose                  # per-test unit durations
-npm run e2e -- --all                               # full suite, local workers (waits for any other run)
+npm test -- <file.test.ts> --reporter=verbose     # per-test unit durations
+npm run e2e -- --all                               # full suite only when required by AGENTS.md
 npm run e2e -- <spec>                              # targeted
 node scripts/e2e-shard.mjs 3/16 $TEMP/shard.txt && CI=1 npm run e2e -- --test-list $TEMP/shard.txt   # one CI shard (1 worker, 5 s expect, 1 retry)
 gh run view <run-id> --json createdAt,updatedAt,jobs

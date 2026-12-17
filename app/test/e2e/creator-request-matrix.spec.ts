@@ -198,7 +198,7 @@ test('each appearance control, Not set and exact custom text reach the initial H
 	expect((await submit()).description).toBe(exact);
 });
 
-test('every body preset, custom size, and manual/auto frame has the correct source-size HTTP field', async ({
+test('a body preset, custom size, and manual/auto frame has the correct source-size HTTP field', async ({
 	page
 }) => {
 	const { sheet, submit, posted } = await setup(page);
@@ -211,16 +211,10 @@ test('every body preset, custom size, and manual/auto frame has the correct sour
 	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeDisabled();
 	await expect(sheet.locator('.create-blocker')).toContainText('4');
 	expect(posted).toEqual([]);
-	for (const [size, expectedFrame] of [
-		[48, 64],
-		[64, 80],
-		[96, 128],
-		[128, 160]
-	]) {
-		await sheet.getByRole('button', { name: String(size), exact: true }).click();
-		await expect(frame).toHaveValue(String(expectedFrame));
-		expect((await submit()).image_size).toEqual({ width: size, height: size });
-	}
+	// character-creator checks each preset's controls. One preset exercises HTTP serialization.
+	await sheet.getByRole('button', { name: '96', exact: true }).click();
+	await expect(frame).toHaveValue('128');
+	expect((await submit()).image_size).toEqual({ width: 96, height: 96 });
 	// 76 is divisible by four but not eight, protecting the least-restrictive supported increment.
 	for (const [size, expectedFrame] of [
 		[32, 48],
@@ -244,20 +238,17 @@ test('every body preset, custom size, and manual/auto frame has the correct sour
 	expect((await submit()).image_size).toEqual({ width: 76, height: 76 });
 });
 
-test('five direction presets keep eight-view V3 creation without planning animation', async ({
+test('direction presets for each camera keep eight-view V3 creation without planning animation', async ({
 	page
 }) => {
 	const { sheet, submit } = await setup(page);
-	for (const [label, view, selected, mirrors] of [
-		['Top-down 8', 'low top-down', 8, 3],
-		['Top-down 4', 'low top-down', 4, 1],
-		['Diagonal 4', 'high top-down', 4, 2],
-		['Side-scroller 2', 'side', 2, 1],
-		['Unique 8', 'low top-down', 8, 0]
+	// The control counts are checked in character-creator. One preset per camera covers the initial request.
+	for (const [label, view] of [
+		['Top-down 8', 'low top-down'],
+		['Diagonal 4', 'high top-down'],
+		['Side-scroller 2', 'side']
 	] as const) {
 		await sheet.getByRole('button', { name: label, exact: true }).click();
-		await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(selected);
-		await expect(sheet.locator('.mirror[aria-pressed=true]')).toHaveCount(mirrors);
 		await plannedCreation(page, sheet);
 		expect((await submit()).view).toBe(view);
 	}

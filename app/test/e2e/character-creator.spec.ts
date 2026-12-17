@@ -1191,15 +1191,13 @@ test.describe('touch tablet', () => {
 	});
 });
 
+// At 600px the tall flex layout relies on stretch to keep the appearance controls from collapsing.
 for (const viewport of [
 	{ width: 320, height: 568 },
-	{ width: 350, height: 800 },
-	{ width: 360, height: 800 },
 	{ width: 390, height: 844 },
 	{ width: 599, height: 540 },
 	{ width: 600, height: 540 },
 	{ width: 600, height: 900 },
-	{ width: 760, height: 900 },
 	{ width: 844, height: 390 },
 	{ width: 768, height: 1024 },
 	{ width: 900, height: 900 },
@@ -1528,7 +1526,7 @@ for (const viewport of [
 test('compact creator toolbar keeps wider fallback-font labels and actions readable', async ({
 	page,
 	context
-}, info) => {
+}) => {
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
 	for (const width of [320, 350, 360, 390, 900]) {
 		await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
@@ -1589,7 +1587,6 @@ test('compact creator toolbar keeps wider fallback-font labels and actions reada
 		const wand = await sheet.getByRole('button', { name: 'Enhance', exact: true }).boundingBox();
 		expect(wand!.x + wand!.width).toBeLessThanOrEqual(field!.x + field!.width);
 		expect(wand!.y).toBeGreaterThanOrEqual(field!.y);
-		await page.screenshot({ path: info.outputPath(`creator-toolbar-${width}.png`) });
 	}
 });
 

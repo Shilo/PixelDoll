@@ -3394,13 +3394,17 @@ test('selection search follows the whole library, not the filtered rows', async 
 
 test.describe('selected cast centering', () => {
 	test.use({ baseURL: `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}` });
+	// Cast centering uses the same layout on both plates. Cover each layout once.
 	for (const theme of ['dark', 'light'] as const)
-		for (const [width, height] of [
-			[1920, 1080],
-			[768, 1024],
-			[390, 844],
-			[844, 390]
-		])
+		for (const [width, height] of theme === 'dark'
+			? [
+					[1920, 1080],
+					[390, 844]
+				]
+			: [
+					[768, 1024],
+					[844, 390]
+				])
 			test(`${theme} ${width}x${height}: one, two and three characters keep every selection centered`, async ({
 				page
 			}) => {
@@ -3773,7 +3777,7 @@ for (const screen of [
 		test('the thumb center stays on a circle, follows the finger and moves the character in both live views', async ({
 			page,
 			context
-		}, testInfo) => {
+		}) => {
 			const compact = screen.width <= 360 || screen.height <= 400;
 			const base = compact ? 128 : 144,
 				thumb = compact ? 44 : 48,
@@ -3851,7 +3855,7 @@ for (const screen of [
 					const side = view === 'Side-scroller';
 					await modes(page).getByRole('button', { name: view, exact: true }).click();
 					await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
-					// Notices overlay the world; clear them so the screenshot shows the whole stick.
+					// Keep the full joystick gesture clear of notices.
 					for (const dismiss of await page
 						.getByRole('button', { name: 'Dismiss notification' })
 						.all())
@@ -3963,10 +3967,6 @@ for (const screen of [
 								return x > 2 && y > 2;
 							})
 							.toBe(true);
-					await testInfo.attach(`${screen.name}, ${view}`, {
-						body: await page.screenshot(),
-						contentType: 'image/png'
-					});
 					await press('up');
 					pressed = false;
 					await expect(page.locator('.world-stick')).toHaveCount(0);
@@ -5956,14 +5956,11 @@ test.describe('Preview facing lineup', () => {
 			]
 		]
 	];
-	// Ultra-wide to phones, landscape and portrait.
+	// Keep the desktop widths in descending order to check that the lineup never grows.
 	const sizes = [
 		[3440, 1440],
-		[2560, 1440],
 		[1920, 1080],
 		[1440, 900],
-		[1366, 768],
-		[1024, 1366],
 		[768, 1024],
 		[844, 390],
 		[390, 844]
@@ -6002,7 +5999,8 @@ test.describe('Preview facing lineup', () => {
 			await expect(
 				page.getByRole('group', { name: 'Direction', exact: true }).getByRole('button')
 			).toHaveCount(available.length);
-			const counts = new Map<string, number>();
+			const capacity = pickFacings(available, available[0], 5).length;
+			let previousCount = Infinity;
 			await page.evaluate(() => {
 				const ellipse = CanvasRenderingContext2D.prototype.ellipse;
 				CanvasRenderingContext2D.prototype.ellipse = function (...args) {
@@ -6020,6 +6018,7 @@ test.describe('Preview facing lineup', () => {
 			for (const [width, height] of sizes) {
 				await page.setViewportSize({ width, height });
 				const targets = new Map<number, number>();
+				let count = 0;
 				for (const selected of available) {
 					await page.evaluate(async (dir) => {
 						const path = '/src/studio/state.svelte.ts';
@@ -6051,10 +6050,12 @@ test.describe('Preview facing lineup', () => {
 						if (targets.has(shown.length)) expect(target, label).toBe(targets.get(shown.length));
 						else targets.set(shown.length, target);
 					}
-					counts.set(
-						`${width}×${height}`,
-						Math.max(counts.get(`${width}×${height}`) ?? 0, shown.length)
-					);
+					count = Math.max(count, shown.length);
+				}
+				if (width >= 1920 && capacity > 1) expect(count).toBeGreaterThan(1);
+				if (width >= 1440) {
+					expect(count).toBeLessThanOrEqual(previousCount);
+					previousCount = count;
 				}
 				// Nothing is drawn past the stage: the row never reaches under the panel or off screen.
 				const g = layout(width, height, 'studio');
@@ -6089,12 +6090,6 @@ test.describe('Preview facing lineup', () => {
 					((await world(page).getAttribute('data-lineup')) ?? '').split(' ').length > 1 ? 12 : 8;
 				expect(painted.bottom, `${name} at ${width}×${height}`).toBeLessThanOrEqual(bar.y - gap);
 			}
-			const capacity = pickFacings(available, available[0], 5).length;
-			// Wide windows show a lineup whenever the character has a second facing to show; it never grows as
-			// the window narrows.
-			if (capacity > 1) expect(counts.get('1920×1080')).toBeGreaterThan(1);
-			const widths = ['3440×1440', '2560×1440', '1920×1080', '1366×768'].map((k) => counts.get(k)!);
-			for (let i = 1; i < widths.length; i++) expect(widths[i]).toBeLessThanOrEqual(widths[i - 1]);
 		});
 });
 

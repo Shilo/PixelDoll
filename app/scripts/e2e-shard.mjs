@@ -7,7 +7,7 @@
 //   node scripts/e2e-shard.mjs <current>/<total> <list-file>   write one shard's test list (CI)
 //   node scripts/e2e-shard.mjs update <ci-log>...              rewrite test/e2e/durations.json from `gh run view <id> --log`
 //                                                              files, averaging each test over the logs that passed it
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -18,17 +18,25 @@ const SEP = ' › ';
 const key = (project, file, titles) => [`[${project}]`, file, ...titles].join(SEP);
 
 function listTests(extra = []) {
-	const json = execFileSync(
+	const result = spawnSync(
 		process.execPath,
 		[
 			fileURLToPath(new URL('../node_modules/playwright/cli.js', import.meta.url)),
 			'test',
 			'--list',
-			'--reporter=json',
-			...extra
+			...extra,
+			'--reporter=json'
 		],
 		{ cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', maxBuffer: 1 << 28 }
 	);
+	if (result.error) throw result.error;
+	const report = JSON.parse(result.stdout || '{}');
+	if (result.status !== 0)
+		throw Error(
+			report.errors?.map((e) => e.message).join('\n') ||
+				result.stderr ||
+				'Playwright could not list tests.'
+		);
 	const tests = [];
 	const walk = (suite, specFile, titles) => {
 		for (const spec of suite.specs ?? [])
@@ -41,8 +49,29 @@ function listTests(extra = []) {
 				});
 		for (const child of suite.suites ?? []) walk(child, specFile, [...titles, child.title]);
 	};
-	for (const file of JSON.parse(json).suites) walk(file, file.file, []);
+	for (const file of report.suites) walk(file, file.file, []);
 	return tests;
+}
+
+function weights(keys) {
+	const known = JSON.parse(readFileSync(DURATIONS, 'utf8'));
+	for (const [k, v] of Object.entries(known))
+		if (typeof v !== 'number' || !(v >= 0))
+			throw Error(`durations.json: ${k} is not a duration in seconds`);
+	const recorded = keys
+		.filter((k) => k in known)
+		.map((k) => known[k])
+		.sort((a, b) => a - b);
+	const fallback = recorded.length ? recorded[Math.floor(recorded.length / 2)] : 1; // a new or renamed test weighs a median test
+	const weight = (k) => known[k] ?? fallback;
+	return { weight, fallback, missing: keys.length - recorded.length };
+}
+
+// Ask Playwright itself so path patterns, helper registrations and grep match the real command.
+export function estimate(args) {
+	const keys = listTests(args).map((t) => t.key);
+	const { weight } = weights(keys);
+	return { count: keys.length, seconds: Math.round(keys.reduce((sum, k) => sum + weight(k), 0)) };
 }
 
 function plan(total) {
@@ -56,16 +85,7 @@ function plan(total) {
 			throw Error(
 				`A title is empty, padded or contains "›" or a newline, so a test list cannot name it: ${t.key}`
 			);
-	const known = JSON.parse(readFileSync(DURATIONS, 'utf8'));
-	for (const [k, v] of Object.entries(known))
-		if (typeof v !== 'number' || !(v >= 0))
-			throw Error(`durations.json: ${k} is not a duration in seconds`);
-	const recorded = keys
-		.filter((k) => k in known)
-		.map((k) => known[k])
-		.sort((a, b) => a - b);
-	const fallback = recorded.length ? recorded[Math.floor(recorded.length / 2)] : 1; // a new or renamed test weighs a median test
-	const weight = (k) => known[k] ?? fallback;
+	const { weight, fallback, missing } = weights(keys);
 	const shards = Array.from({ length: total }, () => ({ seconds: 0, keys: [] }));
 	for (const k of [...keys].sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : a > b ? 1 : 0))) {
 		const lightest = shards.reduce((best, s) => (s.seconds < best.seconds ? s : best));
@@ -77,14 +97,18 @@ function plan(total) {
 		throw Error('The shard plan does not cover every test exactly once.');
 	// A test list loads only the files it names, and some tests are written in helpers that a spec imports, so name every spec.
 	const specs = [...new Set(tests.map((t) => key(t.project, t.specFile, ['(load file)'])))];
-	return { shards, specs, fallback };
+	return { shards, specs, fallback, missing, count: keys.length };
 }
 
 function writeShard(arg, out) {
 	const [current, total] = arg.split('/').map(Number);
 	if (!Number.isInteger(current) || !Number.isInteger(total) || current < 1 || current > total)
 		throw Error(`Expected <current>/<total>, got ${arg}`);
-	const { shards, specs } = plan(total);
+	const { shards, specs, missing, count } = plan(total);
+	if (current === 1 && missing > count / 10)
+		console.warn(
+			`::warning file=app/test/e2e/durations.json::${missing} of ${count} tests use the median weight. Refresh timings from green runs (docs/testing/test-performance.md).`
+		);
 	const mine = shards[current - 1];
 	if (!mine.keys.length) throw Error(`Shard ${current}/${total} has no tests; use fewer shards.`);
 	writeFileSync(out, [...specs, ...mine.keys].join('\n') + '\n');
@@ -144,8 +168,12 @@ function update(logs) {
 	);
 }
 
-const [command, arg, ...rest] = process.argv.slice(2);
-if (command === 'update' && arg) update([arg, ...rest]);
-else if (command && arg) writeShard(command, arg);
-else
-	throw Error('Usage: node scripts/e2e-shard.mjs <current>/<total> <list-file> | update <ci-log>');
+if (import.meta.main) {
+	const [command, arg, ...rest] = process.argv.slice(2);
+	if (command === 'update' && arg) update([arg, ...rest]);
+	else if (command && arg) writeShard(command, arg);
+	else
+		throw Error(
+			'Usage: node scripts/e2e-shard.mjs <current>/<total> <list-file> | update <ci-log>'
+		);
+}

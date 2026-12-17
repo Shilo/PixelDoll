@@ -139,4 +139,4 @@ with "Update PixelDoll on this device" instead of merging across formats.
 
 - Unit: `npm test -- sync` (engine scenarios and a 300-seed fuzz, provider contract against fakes, auth) and
   `npm test -- sync-token` (the Worker).
-- End-to-end: `npm run e2e -- e2e/cloud-sync` (two browser contexts as devices against fetch-intercepted fake providers).
+- End-to-end: `npm run e2e -- e2e/cloud-sync --all` (two browser contexts as devices against fetch-intercepted fake providers).

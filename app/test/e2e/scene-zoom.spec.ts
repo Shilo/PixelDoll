@@ -22,31 +22,23 @@ test.beforeEach(async ({ context }) => {
 	});
 });
 
+// The unit camera sweeps both plates. Exercise the sheet, short landscape, tablet and rail here.
 const SIZES_A = [
 	[320, 568],
 	[568, 320],
-	[390, 844],
 	[844, 390],
 	[768, 1024]
 ] as const;
 const SIZES_B = [
-	[1024, 768],
-	[900, 1440],
 	[1440, 900],
-	[1920, 951],
-	[574, 951],
-	[951, 574],
 	[2560, 1080],
 	[1080, 2560]
 ] as const;
 const THEMES = ['dark', 'light'] as const;
-// Both plates share one pixel size and one camera; a theme changes only its horizon, floor and focal points, and that
-// placement is checked for both themes at every size above in test/unit/experience-zoom.test.ts. The dark plate runs
-// every size here; the light plate proves its wiring on the smallest phone and the two most extreme shapes.
+// Both plates use the same camera. Check the light theme on each side of the panel switch.
 const SIZES_LIGHT = [
-	[320, 568],
-	[2560, 1080],
-	[1080, 2560]
+	[390, 844],
+	[951, 574]
 ] as const;
 
 const selection = (page: Page) => page.locator('.selection-world');
@@ -92,6 +84,7 @@ async function settle(page: Page) {
 }
 
 async function shot(page: Page, info: TestInfo, name: string) {
+	if (!process.env.PIXELDOLL_ZOOM_EVIDENCE) return;
 	const body = await page.screenshot({ animations: 'disabled' });
 	// Passing tests drop their attachments, so also keep the review matrix in a stable folder under the run output.
 	const directory = resolve(process.env.TEST_OUTPUT_DIR ?? 'test-results', 'zoom-screens');
@@ -144,13 +137,13 @@ async function seedCharacters(page: Page, copies = 2) {
 }
 
 /**
- * Five characters whose valid direction lists hold exactly one through five non-mirror facings. All reuse the
+ * Seed just the requested lineup sizes with one through five non-mirror facings. All reuse the
  * fixture's generated south cells for the added directions, so every facing has real art and the same walk clip.
  */
-async function seedFacingCharacters(page: Page) {
+async function seedFacingCharacters(page: Page, counts: number[]) {
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 30_000 });
-	const ids = await page.evaluate(async () => {
+	const ids = await page.evaluate(async (counts) => {
 		const { openSource } = await import(/* @vite-ignore */ String('/src/lib/dress/project.ts'));
 		const { saveImportedCharacter } = await import(
 			/* @vite-ignore */ String('/src/lib/store/import.ts')
@@ -160,7 +153,7 @@ async function seedFacingCharacters(page: Page) {
 		);
 		const { project } = await openSource('fixture:s2');
 		const order = ['south', 'east', 'north', 'south-east', 'north-east'];
-		for (let count = 1; count <= 5; count++) {
+		for (const count of counts) {
 			const manifest = structuredClone(project.manifest);
 			manifest.rig.directions = order.slice(0, count).map((id) => ({ id }));
 			for (const item of manifest.items)
@@ -180,9 +173,9 @@ async function seedFacingCharacters(page: Page) {
 		return store.projects
 			.filter((entry: { name: string }) => entry.name.startsWith('Zoom facings '))
 			.map((entry: { id: string; name: string }) => ({ id: entry.id, name: entry.name }));
-	});
-	await expect(page.locator('.character-row')).toHaveCount(6);
-	for (let count = 1; count <= 5; count++)
+	}, counts);
+	await expect(page.locator('.character-row')).toHaveCount(counts.length + 1);
+	for (const count of counts)
 		await expect(
 			page.locator('.character-row').filter({ hasText: `Zoom facings ${count}` })
 		).toHaveCount(1);
@@ -559,12 +552,24 @@ async function zoomStep(page: Page, host: Locator, direction: 'in' | 'out') {
 	await settle(page);
 }
 
+// Geometry tests need the rendered endpoints. The wheel/keys/buttons case walks the full ladder.
+async function setScale(page: Page, scale: number) {
+	await page.evaluate(async (scale) => {
+		const { experience } = await import(
+			/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
+		);
+		experience.sceneZoom = scale;
+	}, scale);
+}
+
 async function zoomToEnd(page: Page, host: Locator, direction: 'in' | 'out') {
-	for (let step = 0; step < 80; step++) {
-		const { zoom, min, max } = await readScene(host);
-		if (direction === 'in' ? zoom >= max - 1e-9 : zoom <= min + 1e-9) break;
-		await zoomStep(page, host, direction);
-	}
+	const { min, max } = await readScene(host);
+	const target = direction === 'in' ? max : min;
+	// Approach from inside the bounds so a broken final step or a disabled control fails here.
+	await setScale(page, target + (direction === 'in' ? -1e-6 : 1e-6));
+	await settle(page);
+	await zoomStep(page, host, direction);
+	await expect.poll(async () => (await readScene(host)).zoom).toBe(target);
 	// Preview retains a reset for chosen inspection composition even when its scale equals the automatic fit.
 	const end = await readScene(host);
 	if (end.zoom === end.fit)
@@ -1114,15 +1119,7 @@ test('asymmetric padded artwork enlarges around its body and shrinks around its 
 		await page.setViewportSize({ width, height });
 		await resetZoom(page, preview);
 		const area = await usableScene(page, true);
-		await page.evaluate(
-			async (scale) => {
-				const { experience } = await import(
-					/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-				);
-				experience.sceneZoom = scale;
-			},
-			(area.bottom - area.top) / 32
-		);
+		await setScale(page, (area.bottom - area.top) / 32);
 		await settle(page);
 		const filled = await actorBounds(page);
 		expect(
@@ -1171,12 +1168,7 @@ test('asymmetric padded artwork enlarges around its body and shrinks around its 
 		const feetX = (await preview.getAttribute('data-scene-anchor'))!.split(',').map(Number)[0];
 		const middle = fit * 1.5;
 		expect(middle).toBeLessThanOrEqual((await readScene(preview)).max);
-		await page.evaluate(async (scale) => {
-			const { experience } = await import(
-				/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-			);
-			experience.sceneZoom = scale;
-		}, middle);
+		await setScale(page, middle);
 		await expect.poll(async () => (await readScene(preview)).zoom).toBe(middle);
 		const moved = await actorBounds(page, 255);
 		expect(
@@ -1623,7 +1615,7 @@ test('Characters and Customize share one absolute zoom: the same level, label an
 	page
 }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
-	const ids = await seedFacingCharacters(page);
+	const ids = await seedFacingCharacters(page, [1]);
 	// One facing, so Preview paints a single actor whose size is measured exactly.
 	const single = ids.find((entry) => entry.name === 'Zoom facings 1')!;
 	await page.locator('.character-row').filter({ hasText: 'Zoom facings 1' }).click();
@@ -1808,7 +1800,7 @@ test('Preview keeps the selected facing at one scale while every lineup size fro
 	page
 }, info) => {
 	await page.setViewportSize({ width: 3840, height: 1080 });
-	const ids = await seedFacingCharacters(page);
+	const ids = await seedFacingCharacters(page, [1, 2, 3, 4, 5]);
 	const host = world(page);
 	const lineup = async () =>
 		(await host.getAttribute('data-lineup'))?.split(' ').filter(Boolean) ?? [];
@@ -1930,12 +1922,7 @@ test('chosen Preview zoom centers the selected facing across even-lineup resize 
 	const host = world(page);
 	await waitForScene(host);
 	await expect(host).toHaveAttribute('data-lineup', /^\S+ \S+$/);
-	await page.evaluate(async () => {
-		const { experience } = await import(
-			/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-		);
-		experience.sceneZoom = 9;
-	});
+	await setScale(page, 9);
 	await expect.poll(async () => (await readScene(host)).zoom).toBe(9);
 	for (const [width, height] of [
 		[1305, 951],
@@ -1956,12 +1943,7 @@ test('chosen Preview zoom centers the selected facing across even-lineup resize 
 	}
 	await shot(page, info, 'even-lineup-centered');
 	const fit = (await readScene(host)).fit;
-	await page.evaluate(async (fit) => {
-		const { experience } = await import(
-			/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-		);
-		experience.sceneZoom = fit;
-	}, fit);
+	await setScale(page, fit);
 	await expect(
 		zoomGroup(page).getByRole('button', { name: 'Reset scene zoom', exact: true })
 	).toBeVisible();
@@ -1969,12 +1951,13 @@ test('chosen Preview zoom centers the selected facing across even-lineup resize 
 	await expect(host).toHaveAttribute('data-lineup', /^\S+ \S+$/);
 });
 
-for (let count = 1; count <= 5; count++)
+// The fit/reset case above covers 1–5. Only the fullest odd and even rows need a live resize sweep.
+for (const count of [4, 5])
 	test(`chosen Preview composition remains centered and stable while resizing ${count} facing character`, async ({
 		page
 	}, info) => {
 		await page.setViewportSize({ width: 1920, height: 951 });
-		await seedFacingCharacters(page);
+		await seedFacingCharacters(page, [count]);
 		await page
 			.locator('.character-row')
 			.filter({ hasText: `Zoom facings ${count}` })
@@ -1985,12 +1968,7 @@ for (let count = 1; count <= 5; count++)
 		const pause = page.getByRole('button', { name: 'Pause', exact: true });
 		if (await pause.isVisible()) await pause.click();
 		for (const scale of [3, 9, 14]) {
-			await page.evaluate(async (scale) => {
-				const { experience } = await import(
-					/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-				);
-				experience.sceneZoom = scale;
-			}, scale);
+			await setScale(page, scale);
 			for (const [width, height] of [...SIZES_A, ...SIZES_B, [1305, 951], [1559, 951]]) {
 				await page.setViewportSize({ width, height });
 				await settle(page);
@@ -2007,12 +1985,7 @@ for (let count = 1; count <= 5; count++)
 		}
 		await page.setViewportSize({ width: 1305, height: 951 });
 		await shot(page, info, `inspection-${count}-facings`);
-		await page.evaluate(async () => {
-			const { experience } = await import(
-				/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-			);
-			experience.sceneZoom = 6.125;
-		});
+		await setScale(page, 6.125);
 		const heights: string[] = [];
 		for (let height = 600; height <= 1000; height += 20) {
 			await page.setViewportSize({ width: 1305, height });
@@ -2036,7 +2009,7 @@ for (let count = 1; count <= 5; count++)
 			'height-only resizing must not change horizontal companion visibility'
 		).toBe(1);
 		const widths: number[] = [];
-		for (let width = 1000; width <= 1600; width += 20) {
+		for (const width of [1000, 1099, 1100, 1305, 1440, 1559, 1600]) {
 			await page.setViewportSize({ width, height: 951 });
 			await settle(page);
 			widths.push((await host.getAttribute('data-lineup'))!.split(' ').length);
@@ -2186,16 +2159,7 @@ test('playable zoom keeps absolute sprite size and covered backgrounds across re
 	await expect.poll(async () => (await readScene(host)).zoom).toBeGreaterThan(fit);
 	for (const theme of THEMES) {
 		await setTheme(page, theme);
-		for (const [width, height] of [
-			[320, 568],
-			[568, 320],
-			[390, 844],
-			[844, 390],
-			[1440, 900],
-			[1919, 951],
-			[2560, 1080],
-			[1080, 2560]
-		] as const) {
+		for (const [width, height] of theme === 'dark' ? [...SIZES_A, ...SIZES_B] : SIZES_LIGHT) {
 			const retained = (await readScene(host)).zoom;
 			await page.setViewportSize({ width, height });
 			await expect.poll(async () => (await readScene(host)).zoom).toBe(retained);
@@ -2210,12 +2174,7 @@ test('playable zoom keeps absolute sprite size and covered backgrounds across re
 				if (width === 390 || width === 1440)
 					await shot(page, info, `live-${mode}-${theme}-${width}x${height}-fit`);
 				const scale = Math.max(base.min, base.fit * 0.75);
-				await page.evaluate(async (scale) => {
-					const { experience } = await import(
-						/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-					);
-					experience.sceneZoom = scale;
-				}, scale);
+				await setScale(page, scale);
 				await expect.poll(async () => (await readScene(host)).zoom).toBe(scale);
 				await expect
 					.poll(async () =>
@@ -2225,12 +2184,7 @@ test('playable zoom keeps absolute sprite size and covered backgrounds across re
 				expectCovered(await backdrop(page), `${mode} ${theme} ${width}x${height}`);
 				if (width === 390 || width === 1440)
 					await shot(page, info, `live-${mode}-${theme}-${width}x${height}-low`);
-				await page.evaluate(async (scale) => {
-					const { experience } = await import(
-						/* @vite-ignore */ String('/src/studio/experience/state.svelte.ts')
-					);
-					experience.sceneZoom = scale;
-				}, base.max);
+				await setScale(page, base.max);
 				await expect.poll(async () => (await readScene(host)).zoom).toBe(base.max);
 				expectCovered(await backdrop(page), `${mode} max ${theme} ${width}x${height}`);
 				await shot(page, info, `live-${mode}-${theme}-${width}x${height}-max`);

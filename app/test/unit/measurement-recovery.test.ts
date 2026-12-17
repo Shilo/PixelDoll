@@ -1,3 +1,4 @@
+import { expectMirrored } from './pixels.ts';
 import { accountBalance } from './account-fixture.ts';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
@@ -531,14 +532,7 @@ test.each(['new', 'partial', 'mirrored', 'kept'] as const)(
 					})
 				);
 				const [east, west] = images;
-				for (let row = 0; row < east.h; row++)
-					for (let column = 0; column < east.w; column++) {
-						const source = (row * east.w + column) * 4;
-						const reflected = (row * west.w + west.w - 1 - column) * 4;
-						expect(west.data.slice(reflected, reflected + 4)).toEqual(
-							east.data.slice(source, source + 4)
-						);
-					}
+				expectMirrored(west, east, `idle/west/${cell}`);
 				for (const [label, point] of Object.entries(saved.skeletons![`idle/east/${cell}`]))
 					expect(saved.skeletons![`idle/west/${cell}`][label]).toEqual({
 						...point,
@@ -610,22 +604,15 @@ test('a rig change at the publication transaction preserves the current record w
 	expect(f.posts()).toBe(posts);
 });
 
-test('review is API-free and finds only exact cached raw-frame checks with honest estimates', async () => {
-	const f = await fixture(),
-		plan = await measurementRecoveryPlan('rig-recover', f.spec);
-	expect(plan).toMatchObject({ recordIds: f.lostIds.sort(), checks: 8, gens: 0.8, usd: 0.044 });
-	expect(plan.rawHashes).toHaveLength(2);
-	expect(f.enqueue).not.toHaveBeenCalled();
-	expect(f.posts()).toBe(0);
-});
-
-test('recovery reads only selected standing and cached raw images, never the full equipment project', async () => {
+test('review estimates exact cache hits without API calls or loading the full equipment project', async () => {
 	const f = await fixture();
 	vi.mocked(projects.loadProject).mockRejectedValue(
 		new Error('Unrelated equipment must not be decoded')
 	);
 	const plan = await measurementRecoveryPlan('rig-recover', f.spec);
-	expect(plan.recordIds).toEqual(f.lostIds.sort());
+	expect(plan).toMatchObject({ recordIds: f.lostIds.sort(), checks: 8, gens: 0.8, usd: 0.044 });
+	expect(plan.rawHashes).toHaveLength(2);
+	expect(f.posts()).toBe(0);
 	expect(projects.loadProject).not.toHaveBeenCalled();
 	expect(db.getBlob).toHaveBeenCalledTimes(9);
 	expect(f.enqueue).not.toHaveBeenCalled();

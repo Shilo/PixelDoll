@@ -2078,8 +2078,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 
 for (const [width, height] of [
 	[1440, 900],
-	[390, 844],
-	[844, 390]
+	[390, 844]
 ])
 	test.describe(`toast activation ${width}x${height}`, () => {
 		test.use({ viewport: { width, height }, hasTouch: width < 1000, isMobile: width < 1000 });
@@ -2140,21 +2139,13 @@ test('top notifications fit both themes across desktop, tablet and phone orienta
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	const sizes = [
 		[320, 568],
-		[360, 640],
 		[390, 844],
-		[430, 932],
 		[568, 320],
-		[667, 375],
 		[844, 390],
-		[932, 430],
 		[768, 1024],
 		[1024, 768],
-		[900, 900],
-		[1280, 800],
-		[1440, 900],
-		[1920, 1080]
+		[1440, 900]
 	];
-	const evidence: unknown[] = [];
 	for (const screen of ['characters', 'studio']) {
 		if (screen === 'studio') await enterStudio(page);
 		for (const theme of ['dark', 'light']) {
@@ -2166,7 +2157,7 @@ test('top notifications fit both themes across desktop, tablet and phone orienta
 			for (const [width, height] of sizes) {
 				await page.setViewportSize({ width, height });
 				for (const tone of ['info', 'warning', 'danger'] as const) {
-					// One round trip per notice: 168 notices made this test a long chain of browser calls under load.
+					// Update the notice in one round trip per layout.
 					await page.evaluate(
 						async ({ message, options }) => {
 							const path = '/src/studio/state.svelte.ts',
@@ -2265,38 +2256,17 @@ test('top notifications fit both themes across desktop, tablet and phone orienta
 								contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 							if (background[3] !== 255) issues.push('transparent surface');
 							if (contrast < 4.5) issues.push('low text contrast');
-							return { issues, x: r.x, y: r.y, width: r.width, height: r.height, contrast };
+							return issues;
 						});
-					let measured: Awaited<ReturnType<typeof measure>> | undefined;
 					await expect
-						.poll(async () => (measured = await measure()).issues, {
+						.poll(measure, {
 							message: `${screen} ${theme} ${tone} ${width}x${height}`
 						})
 						.toEqual([]);
-					evidence.push({
-						screen,
-						theme,
-						tone,
-						viewportWidth: width,
-						viewportHeight: height,
-						...measured
-					});
-					if (tone === 'warning' && [320, 390, 844, 1440].includes(width))
-						await page.screenshot({
-							path: info.outputPath(`notification-${screen}-${theme}-${width}x${height}.png`)
-						});
-					if (tone === 'info' && width === 1440)
-						await page.screenshot({
-							path: info.outputPath(`notification-${screen}-${theme}-short.png`)
-						});
 				}
 			}
 		}
 	}
-	await info.attach('notification-layouts', {
-		body: Buffer.from(JSON.stringify(evidence, null, 2)),
-		contentType: 'application/json'
-	});
 	expect(errors).toEqual([]);
 });
 

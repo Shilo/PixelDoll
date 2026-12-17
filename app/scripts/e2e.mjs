@@ -13,6 +13,7 @@ import net from 'node:net';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { e2ePorts } from '../e2e-ports.ts';
+import { estimate } from './e2e-shard.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -47,7 +48,7 @@ if (workstation && !scoped) {
 			'npm run e2e needs spec names here: the full suite takes minutes of heavy CPU, and CI runs it on every push.',
 			'  npm run e2e -- <spec names> [-g "<title>"]   the specs that cover your change (AGENTS.md "Testing")',
 			'  npm run e2e -- <spec names> --last-failed    of those specs, only what failed in the last run',
-			'  npm run e2e -- --all                         the full suite: cross-cutting changes, or when asked'
+			'  npm run e2e -- --all                         full suite for runner changes, unbounded impact or on request'
 		].join('\n')
 	);
 	process.exit(2);
@@ -78,10 +79,14 @@ if (all >= 0) args.splice(all, 1);
 // The queue is a loopback TCP port: the system frees it the moment its holder exits, however that happens, so a killed
 // run never leaves a stale lock behind. The holder answers a connection with what it is running.
 const QUEUE_PORT = 5397;
-const running = JSON.stringify({ pixeldollE2e: { checkout: app, args, since: Date.now() } });
 const claim = () =>
 	new Promise((resolve, reject) => {
-		const server = net.createServer((socket) => socket.on('error', () => {}).end(running)); // a waiter may vanish
+		const since = Date.now();
+		const server = net.createServer((socket) =>
+			socket
+				.on('error', () => {})
+				.end(JSON.stringify({ pixeldollE2e: { checkout: app, args, since } }))
+		); // a waiter may vanish
 		server.once('error', (error) => (error.code === 'EADDRINUSE' ? resolve(null) : reject(error)));
 		server.listen(QUEUE_PORT, '127.0.0.1', () => resolve(server));
 	});
@@ -105,21 +110,30 @@ const holder = () =>
 		socket.once('error', () => {}); // 'close' follows and settles
 	});
 async function turn() {
-	for (let seconds = 0, strangers = 0; ; seconds++) {
+	const started = Date.now();
+	let report = 0,
+		strangers = 0;
+	for (;;) {
 		const server = await claim();
 		if (server) return server;
-		if (seconds % 30 === 0) {
+		const elapsed = Date.now() - started;
+		if (elapsed >= report) {
+			report = elapsed + 30_000;
 			const other = await holder();
 			// One silent check can be a holder that was just leaving; a second, 30 s later, is not a PixelDoll run.
-			if (!other && ++strangers > 1)
+			if (other) strangers = 0;
+			else if (++strangers > 1)
 				throw new Error(`Port ${QUEUE_PORT} (the e2e queue) is held by another program.`);
 			if (other)
 				console.log(
-					`Waiting for the e2e run in ${other.checkout} (started ${Math.round((Date.now() - other.since) / 60000)} min ago): ` +
+					`Waiting ${Math.floor(elapsed / 1000)} s for the e2e run in ${other.checkout} (started ${Math.round((Date.now() - other.since) / 60000)} min ago): ` +
 						'one runs at a time on this machine. Keep waiting; do not start another run.'
 				);
 		}
-		await new Promise((resolve) => setTimeout(resolve, 1000));
+		// Give older waiters more chances at the next opening, including beside older checkouts.
+		// The port is still the only lock, so an interrupted waiter leaves nothing behind.
+		const delay = Math.max(100, 1000 / (1 + elapsed / 60_000));
+		await new Promise((resolve) => setTimeout(resolve, delay));
 	}
 }
 
@@ -191,6 +205,25 @@ const run = (cmd, cmdArgs) =>
 if (workstation) {
 	const below = os.constants.priority.PRIORITY_BELOW_NORMAL;
 	if (os.getPriority() < below) os.setPriority(below); // never raise a run that was started lower
+	// Check the actual selection before claiming the shared slot, even for a grep or missing last-run file.
+	const custom = args.some((arg) =>
+		/^(?:--ui(?:-host|-port)?|--debug|--config|-c|--test-list)(?:=|$)/.test(arg)
+	);
+	if (all < 0 && !custom) {
+		let scope;
+		try {
+			scope = estimate(args);
+		} catch (error) {
+			fail(error.message);
+		}
+		const { count, seconds } = scope;
+		if (!count) fail('No matching tests. Check the selection with npx playwright test --list.');
+		console.log(`Selected ${count} tests (about ${seconds} s of serial CI work).`);
+		if (seconds > 300)
+			fail(
+				'Narrow with -g "<title>" or append --all to confirm the entire selection. Nothing was queued.'
+			);
+	}
 	await turn();
 	await stopLeftServers();
 }
