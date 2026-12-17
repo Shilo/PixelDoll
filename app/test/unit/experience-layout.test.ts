@@ -119,13 +119,17 @@ describe('scene geometry', () => {
 			}
 		});
 
-	test('a wrapped playback bar on a phone keeps the feet on the floor below the still horizon', () => {
+	test('a wrapped playback bar keeps the feet on the floor below the still horizon', () => {
 		for (const [w, h] of [
 			[320, 568],
 			[360, 640],
 			[375, 553],
 			[375, 667],
-			[390, 844]
+			[390, 844],
+			// Short landscape, with the panel beside the stage.
+			[642, 320],
+			[667, 320],
+			[768, 320]
 		])
 			for (const bar of [54, 100, 146]) {
 				const g = layout(w, h, 'studio', bar);
@@ -301,11 +305,10 @@ describe('scene geometry', () => {
 			const g = layout(w, h, 'studio');
 			return !placeStillWorld(g, worldArt('dark')).centered;
 		});
-		// Short landscape rails (844×390, 568×320, 1000×250): the character stands far left of the window center beside the
+		// Short landscape rails (844×390, 1000×250): the character stands far left of the window center beside the
 		// rail; centering would need >1.3x.
 		expect(shifted).toEqual([
 			[844, 390],
-			[568, 320],
 			[1000, 250]
 		]);
 	});

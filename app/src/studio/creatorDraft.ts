@@ -60,6 +60,8 @@ export const waitingCreatorDraft = () => stored()?.value ?? null;
 /** Saves `draft` over the waiting one and returns the way back, which leaves a draft saved since alone. Nothing when it
  *  could not be saved: whatever it was made from must stay. */
 export function replaceCreatorDraft(draft: CharacterDraft): (() => void) | undefined {
+	// A copy keeps nothing past this page, its attempts included, so the open form is as safe as they are.
+	if (workspaceCopy) return () => {};
 	const waiting = waitingCreatorDraft(),
 		before = own;
 	own = null;

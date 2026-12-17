@@ -179,20 +179,18 @@ export function layout(
 		stage.t + 16,
 		studio ? playbackTop - (tight ? 10 : 14) : sheet ? listTop - 86 : h - edge - 100
 	);
+	// Customize's playback bar bottom with its panel open, and the gap between the bar and the feet above it.
+	const barBottom = openSheetTop < h ? openSheetTop - 10 : tight ? h - 8 : h - edge,
+		barGap = tight ? 10 : 14;
 	// The higher of the two screens' feet, so both stand below the one horizon they share.
 	const worldFloor = Math.max(
 		headerBottom + 16,
-		Math.min(
-			sheet ? listTop - 86 : h - edge - 100,
-			(openSheetTop < h ? openSheetTop - 10 : tight ? h - 8 : h - edge) -
-				PLAYBACK_HEIGHT -
-				(tight ? 10 : 14)
-		)
+		Math.min(sheet ? listTop - 86 : h - edge - 100, barBottom - PLAYBACK_HEIGHT - barGap)
 	);
-	// A wrapped bar lifts a phone's feet after the character loads, so its horizon already leaves room for them.
+	// A wrapped bar lifts the feet after the character loads, so a short stage's horizon already leaves room for them.
 	const horizon = Math.min(
 		headerBottom + HORIZON * (worldFloor - headerBottom),
-		sheet ? Math.max(stage.t + 16, openSheetTop - 10 - WRAPPED_PLAYBACK - 14) - 24 : Infinity
+		Math.max(stage.t + 16, barBottom - WRAPPED_PLAYBACK - barGap) - 24
 	);
 	const feetX = Math.round((stage.l + stage.r) / 2);
 	const column = sheet || short ? { l: 0, r: w } : { l: stage.l, r: stage.r };

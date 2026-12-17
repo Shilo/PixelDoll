@@ -63,10 +63,13 @@ test('a sign-in lost to a reload asks to start again once, and keeps no code', a
 	expect(reloaded.takeInterruptedSignIn()).toBe(true);
 	expect((await page(location.href)).takeInterruptedSignIn()).toBe(false);
 
-	// One that was taken is not lost.
-	expect((await page(returned)).takeSignInCallback()?.searchParams.get('code')).toBe(
-		'one-use-code'
-	);
+	// Reloaded while it was being completed: lost until it finishes.
+	const completing = await page(returned);
+	expect(completing.takeSignInCallback()?.searchParams.get('code')).toBe('one-use-code');
+	expect((await page(location.href)).takeInterruptedSignIn()).toBe(true);
+	const finished = await page(returned);
+	finished.takeSignInCallback();
+	finished.signInFinished();
 	expect((await page(location.href)).takeInterruptedSignIn()).toBe(false);
 });
 

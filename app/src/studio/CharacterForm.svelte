@@ -116,7 +116,12 @@
 	/** Opens the reference picker, for New character's footer. */
 	export function addReference() {
 		referenceArea.scrollIntoView({ block: 'center' });
+		focusReference();
 		referenceArea.querySelector('button')?.click();
+	}
+	/** Keeps the keyboard's place when the footer's image buttons go. */
+	export function focusReference(options?: FocusOptions) {
+		referenceArea.querySelector('button')?.focus(options);
 	}
 	let message = $state<Message | string>('');
 	let detailsField = $state<PromptField>();

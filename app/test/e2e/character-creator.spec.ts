@@ -370,6 +370,89 @@ test.describe('creation safety', () => {
 		).toEqual(['second']);
 	});
 
+	for (const outcome of ['finishes', 'fails'] as const)
+		test(`closing while Edit setup's deletion ${outcome} keeps a newer draft from another tab`, async ({
+			page
+		}) => {
+			const sheet = await open(page);
+			const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
+			await name.fill('Unsent hero');
+			await page.evaluate(async (outcome) => {
+				const statePath = '/src/studio/state.svelte.ts';
+				const state = (await import(
+					statePath
+				)) as typeof import('../../src/studio/state.svelte.ts');
+				// Holds the deletion until the test lets it settle.
+				const remove = IDBObjectStore.prototype.delete;
+				IDBObjectStore.prototype.delete = function (key) {
+					const request = remove.call(this, key);
+					if (key === 'studio-create:stopped') {
+						const settle = (type: string, on: boolean) =>
+							Object.defineProperty(this.transaction, type, {
+								set: (done: () => void) => {
+									if (!on) return;
+									document.documentElement.dataset.deleting = 'yes';
+									addEventListener('settle-deletion', () => done(), { once: true });
+								}
+							});
+						settle('oncomplete', outcome === 'finishes');
+						settle('onabort', outcome === 'fails');
+					}
+					return request;
+				};
+				state.creates.push({
+					id: 'stopped',
+					spec: {
+						description: 'A calm wolf',
+						exactPrompt: true,
+						bodyType: 'four-legged',
+						name: 'Wolf',
+						seed: 1,
+						size: 72,
+						frame: 96,
+						directions: [{ id: 'south' }]
+					},
+					running: false,
+					projectId: '',
+					progress: null,
+					error: 'Stopped',
+					views: []
+				});
+				state.reviewFailedCreate('stopped');
+			}, outcome);
+			const saved = () =>
+				page.evaluate(
+					() => JSON.parse(localStorage.getItem('pixeldoll.studio.creatorDraft') ?? 'null')?.name
+				);
+			await sheet.getByRole('button', { name: /^Edit setup/ }).click();
+			await page
+				.getByRole('alertdialog', { name: 'Replace your unsent character?' })
+				.getByRole('button', { name: 'Replace', exact: true })
+				.click();
+			await expect(page.locator('html')).toHaveAttribute('data-deleting', 'yes');
+			expect(await saved()).toBe('Wolf');
+			await page.keyboard.press('Escape');
+			await expect(sheet).toHaveCount(0);
+			await page.evaluate(() => {
+				const key = 'pixeldoll.studio.creatorDraft';
+				const draft = JSON.parse(localStorage.getItem(key)!);
+				localStorage.setItem(key, JSON.stringify({ ...draft, name: 'Newer hero' }));
+				dispatchEvent(new Event('settle-deletion'));
+			});
+			const attempts = () =>
+				page.evaluate(async () => {
+					const statePath = '/src/studio/state.svelte.ts';
+					const state = (await import(
+						statePath
+					)) as typeof import('../../src/studio/state.svelte.ts');
+					return state.creates.map(({ running }) => running);
+				});
+			await expect.poll(attempts).toEqual(outcome === 'finishes' ? [] : [false]);
+			await open(page, false);
+			await expect(name).toHaveValue('Newer hero');
+			expect(await saved()).toBe('Newer hero');
+		});
+
 	test('a missing reference image stops Create on a phone until it is added or given up', async ({
 		page
 	}) => {
@@ -394,10 +477,14 @@ test.describe('creation safety', () => {
 		await expect(add).toBeInViewport({ ratio: 1 });
 		await expect(without).toBeInViewport({ ratio: 1 });
 		const chooser = page.waitForEvent('filechooser');
-		await add.click();
+		await add.press('Enter');
 		await (await chooser).setFiles(image);
 		await expect(create).toBeEnabled();
 		await expect(without).toHaveCount(0);
+		// The buttons are gone, so the keyboard continues from the image itself.
+		await expect(
+			sheet.getByRole('button', { name: 'Choose a different reference image', exact: true })
+		).toBeFocused();
 		await sheet.getByRole('button', { name: 'Remove reference', exact: true }).click();
 		// Taken out on purpose, so it is not missing.
 		await expect(without).toHaveCount(0);
@@ -407,8 +494,10 @@ test.describe('creation safety', () => {
 		await expect(sheet.getByText('hero.png', { exact: true })).toBeVisible();
 		await page.reload();
 		await expect(create).toBeDisabled();
-		await without.click();
+		await without.press('Enter');
 		await expect(create).toBeEnabled();
+		// Never Create itself: a held Enter would press it.
+		await expect(sheet.locator('.reference .drop')).toBeFocused();
 		await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
 			'A calm hero'
 		);

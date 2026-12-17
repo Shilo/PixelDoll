@@ -1812,7 +1812,7 @@
 	border: 0;
 	/* Solid behind the note and button so form text never reads through them (the cost note must stay legible);
 	   only a short strip above fades the content out. */
-	background: color-mix(in srgb, var(--bu-canvas) 94%, transparent);
+	background: var(--bu-canvas);
 	pointer-events: none;
 }
 .studio-app dialog.sheet.character-sheet .sheet-foot::before {
@@ -1821,11 +1821,7 @@
 	inset-inline: 0;
 	bottom: 100%;
 	height: 24px;
-	background: linear-gradient(
-		to bottom,
-		transparent,
-		color-mix(in srgb, var(--bu-canvas) 94%, transparent)
-	);
+	background: linear-gradient(to bottom, transparent, var(--bu-canvas));
 }
 .studio-app dialog.sheet.character-sheet .sheet-foot > * {
 	pointer-events: auto;

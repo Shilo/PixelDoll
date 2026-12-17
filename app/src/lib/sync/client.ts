@@ -31,7 +31,13 @@ import { libraryCharacterExportIds, projectWrites, readCharacters } from '../sto
 import { addedCharacterExportId } from '../store/identity.ts';
 import type { StoredProject } from '../store/project.ts';
 import { rebindCopiedCharacter } from '../store/standing-archive.ts';
-import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks, takeSignInCallback } from './connection.ts';
+import {
+	CLOUD_SYNC_USED,
+	CONNECTED_HINT,
+	signInFinished,
+	studioHooks,
+	takeSignInCallback
+} from './connection.ts';
 import { folderOf, parseTeamFolder, TEAM_FOLDER, type TeamConnection } from './team-folder.ts';
 
 export const SYNC_LOCKS_REQUIRED =
@@ -532,13 +538,14 @@ function signInEnded(outcome: SignInOutcome) {
 async function finishSignIn() {
 	const url = takeSignInCallback();
 	if (!url) return;
-	// A sign-in Desktop started came back to the system browser, which lacks its verifier: hand it to the app instead.
-	const handoff = isDesktop() ? undefined : desktopHandoff(url);
-	if (handoff) {
-		studioHooks.returnToDesktop(handoff);
-		return;
+	try {
+		// A sign-in Desktop started came back to the system browser, which lacks its verifier: hand it to the app instead.
+		const handoff = isDesktop() ? undefined : desktopHandoff(url);
+		if (handoff) studioHooks.returnToDesktop(handoff);
+		else await completeCallback(url);
+	} finally {
+		signInFinished();
 	}
-	await completeCallback(url);
 }
 
 /** Desktop: completes the sign-in the shell received through pixeldoll://oauth, then connects this app. */

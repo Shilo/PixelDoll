@@ -99,6 +99,22 @@ test('a draft put in place of a waiting one can give way to it again, but not to
 	expect(here.waitingCreatorDraft()).toContain('Newer');
 });
 
+test('in a temporary copy a replaced draft succeeds without touching the saved one', async () => {
+	(await tab()).saveCreatorDraft({ ...newCharacterDraft(), name: 'In the library' });
+	const library = stored.get(key);
+	vi.stubGlobal('location', new URL('https://pixeldoll.app/?workspace-copy'));
+	try {
+		const copy = await tab();
+		const restore = copy.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' });
+		expect(restore).toBeTypeOf('function');
+		expect([...stored]).toEqual([[key, library]]);
+		restore!();
+		expect([...stored]).toEqual([[key, library]]);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
 test.each([
 	'',
 	'null',

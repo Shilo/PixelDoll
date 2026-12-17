@@ -99,6 +99,8 @@
 	let setup: CharacterDraft | undefined;
 	// Discarding an attempt shows the form for a moment before the sheet closes.
 	let discardingAttempt = false;
+	/** This screen is gone, though Edit setup may still be deleting its attempt. */
+	let closed = false;
 	// The draft is saved as it is typed, since closing the window leaves no time. startCreate clears it once the attempt
 	// itself is saved, so the form never invites buying the same character twice.
 	$effect(() => {
@@ -117,6 +119,7 @@
 	// both and the draft waits for the next New character, as it does after canceling Connect. So does a draft behind an
 	// attempt, but never the text that attempt was made from. Closing the form itself discards it.
 	$effect(() => () => {
+		closed = true;
 		if (form) {
 			formDrafts.character = leavingCreatorForSheet() ? $state.snapshot(d) : undefined;
 			if (!formDrafts.character) clearCreatorDraft();
@@ -149,12 +152,19 @@
 			createPresentation.id = '';
 			return;
 		}
+		// The draft it replaced goes at once: closing during the deletion must not bring it back over what is saved by then.
+		const replaced = { parked: formDrafts.character, sent };
+		formDrafts.character = undefined;
+		sent = true;
 		// Discarding also clears the draft an attempt was made from, which may equal the one just saved.
 		run.draft = undefined;
 		if (await discardCreate(run.id)) return;
 		run.draft = made;
 		setup = undefined;
 		restore();
+		if (closed) return;
+		formDrafts.character = replaced.parked;
+		sent = replaced.sent;
 	}
 	let characterActions = $state<CharacterActions>();
 	let characterForm = $state<CharacterForm>();
@@ -632,8 +642,11 @@
 					data-variant="quiet"
 					disabled={enhancing || referenceLoading}
 					data-trail="create.continueWithoutReference"
-					onclick={() => (d.referenceMissing = undefined)}
-					>{t('create.form.reference.continueWithout')}</button
+					onclick={(event) => {
+						d.referenceMissing = undefined;
+						// Not Create, which a held Enter would press. A tap (detail is 0 for keys) leaves the form where it is.
+						characterForm?.focusReference({ preventScroll: event.detail > 0 });
+					}}>{t('create.form.reference.continueWithout')}</button
 				>{/if}
 			<!-- The tooltip sits outside the button: a disabled button swallows hovers in Chromium. -->
 			<span class="api-action" title={t('create.sheet.costTitle')}

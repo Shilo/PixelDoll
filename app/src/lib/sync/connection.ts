@@ -48,7 +48,7 @@ export const returnedFromSignIn = signInCallback();
 // The address gives up the one-use code at once, so no history entry keeps it and leaving the screen cannot lose it.
 let callback = returnedFromSignIn ? new URL(location.href) : undefined;
 if (callback) history.replaceState(history.state, '', stripCallback(callback).href);
-/** Set while a returned sign-in waits to be completed, never with its code: a reload loses the code, and the next
+/** Set until a returned sign-in finishes, never with its code: a reload loses the code, and the next
  *  startup then says to start again. Desktop's shell keeps its own sign-ins. */
 const RETURNING = 'pixeldoll.signInReturning';
 function noteReturning(waiting: boolean) {
@@ -77,9 +77,10 @@ export function takeInterruptedSignIn() {
 export function takeSignInCallback() {
 	const url = callback;
 	callback = undefined;
-	if (url) noteReturning(false);
 	return url;
 }
+/** The taken sign-in connected, failed with its reason shown or went to Desktop: a reload no longer loses it. */
+export const signInFinished = () => noteReturning(false);
 
 /** Desktop: the shell keeps a sign-in that came back through pixeldoll://oauth until Studio takes it, at startup (the
  *  link launched the app) or when the shell announces it. */
