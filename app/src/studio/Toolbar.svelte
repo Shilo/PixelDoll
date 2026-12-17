@@ -222,7 +222,11 @@
 		views?.style.removeProperty('--view-shift');
 		const crowded = () =>
 			header.scrollWidth > header.clientWidth + 1 ||
-			(!!name && name.clientWidth < Math.min(name.scrollWidth, MIN_NAME));
+			(!!name &&
+				name.clientWidth <
+					(name.classList.contains('name-waiting')
+						? MIN_NAME
+						: Math.min(name.scrollWidth, MIN_NAME)));
 		const moved: string[] = [];
 		delete root.dataset.overflow;
 		if (experience.screen === 'studio')
@@ -321,7 +325,7 @@
 				disabled={!m}
 				onclick={() => void refreshProjects()}
 				><span class="name-line"
-					><span class="name-text"
+					><span class="name-text" class:name-waiting={!m}
 						>{#if m}<CharacterName id={doc.id} {name} />{/if}</span
 					>
 					<ChevronDown size={16} aria-hidden="true" /></span

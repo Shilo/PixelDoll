@@ -179,6 +179,10 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
+/* Keeps a name's least room (Toolbar.svelte MIN_NAME), so the bar's actions stay put when it arrives. */
+.name-line .name-waiting {
+	width: 96px;
+}
 .name-line svg {
 	flex: none;
 	color: var(--bu-muted);
@@ -383,7 +387,18 @@
 	justify-content: center;
 	translate: 0 -50%;
 }
-.world-loading-label {
+/* Where the character will stand. */
+.world-loading.on-stage {
+	left: var(--stage-left);
+	right: var(--stage-right);
+	top: var(--hero-middle);
+}
+.world-loading.slow {
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+}
+.world-loading:not(.slow) > .world-loading-label {
 	position: absolute;
 	clip-path: inset(50%);
 	white-space: nowrap;

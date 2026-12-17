@@ -186,6 +186,8 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await page.reload();
 		await paused();
 		await expect(creator.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+		// More takes the header's end once ready, so no X stands there first.
+		await expect(creator.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await resume();
 		await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
@@ -209,11 +211,17 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await page.reload();
 		await paused();
 		await page.locator('.header-back').click();
+		await expect(heading('Characters')).toBeVisible();
+		// It counts at once: a refresh before saved work opens does not return to Customize.
+		await expect.poll(() => page.evaluate(() => history.state?.projectId)).toBe('');
+		await page.reload();
+		await paused();
+		await expect(heading('Characters')).toBeVisible();
 		await resume();
 		await expect(customize).toBeEnabled();
 		await expect(heading('Characters')).toBeVisible();
 
-		// A character that no longer exists gives way to Characters.
+		// A character that no longer exists gives way to Characters, for later launches too. A long wait offers Reload.
 		await page.evaluate(() => {
 			history.replaceState(null, '');
 			localStorage.setItem(
@@ -223,9 +231,15 @@ test('startup renders Characters, Customize and New character during a stalled l
 		});
 		await page.reload();
 		await paused();
+		await expect(page.getByRole('button', { name: 'Reload', exact: true })).toBeVisible({
+			timeout: 15_000
+		});
 		await resume();
 		await expect(heading('Characters')).toBeVisible();
 		await expect(customize).toBeEnabled();
+		expect(
+			await page.evaluate(() => localStorage.getItem('pixeldoll.studio.destination'))
+		).not.toContain('rig-removed');
 	} finally {
 		await server.close();
 	}
@@ -261,7 +275,7 @@ test('a startup module that fails to load reports it and offers Reload, and no J
 			const plain = await context.newPage();
 			await plain.goto(server.url);
 			// Well before the 10 seconds an ordinary start waits.
-			await expect(plain.getByText('PixelDoll needs JavaScript.')).toBeVisible({ timeout: 3_000 });
+			await expect(plain.locator('noscript p')).toBeVisible({ timeout: 3_000 });
 			await expect(plain.getByRole('link', { name: 'Privacy policy' })).toBeVisible();
 			await expect(plain.getByText('Still opening PixelDoll.')).toBeHidden();
 		} finally {

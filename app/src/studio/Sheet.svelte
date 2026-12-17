@@ -183,7 +183,7 @@
 		backTo={backName}
 		{locked}
 		onclose={requestClose}
-		end={screen && showScreenActions ? globalActions : undefined}
+		end={screen ? (showScreenActions ? globalActions : noActions) : undefined}
 	>
 		{#snippet tools()}
 			{#if showDeveloper}{@render developer?.()}{/if}
@@ -198,6 +198,8 @@
 	{#if screen && showScreenActions}<MoreMenu context="creator" />{/if}
 </dialog>
 
+<!-- No X meanwhile: More would take its place under the pointer. -->
+{#snippet noActions()}{/snippet}
 {#snippet globalActions()}<GlobalActions />{/snippet}
 
 {#if discarding}

@@ -80,7 +80,8 @@
 	import { panelSwipe } from './panelSwipe.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
-	import { heroScale, placeWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
+	import { planLineup } from './lineup.ts';
+	import { heroRoom, heroScale, placeWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
 	import {
 		ArrowLeft,
 		Backpack,
@@ -311,18 +312,33 @@
 	const castScale = $derived(heroScale(g, 50, 48));
 	const castSize = $derived(64 * castScale);
 	const castSpan = $derived(
-		Math.max(
-			...list.map(({ id }) => {
-				const art = groundedThumb(castSize, castStill(id), ui.dpr);
-				return (2 * Math.max(-art.l, art.r)) / castSize;
-			}),
-			0.01
-		)
+		// Until a character is known, the stage stands where the typical one will.
+		!list.length
+			? 48 / 64
+			: Math.max(
+					...list.map(({ id }) => {
+						const art = groundedThumb(castSize, castStill(id), ui.dpr);
+						return (2 * Math.max(-art.l, art.r)) / castSize;
+					}),
+					0.01
+				)
+	);
+	// Preview's scale for a typical character, so the world holds still when the first one appears.
+	const typicalPreviewScale = $derived(
+		planLineup({
+			available: ['south', 'east', 'north', 'west'],
+			selected: 'south',
+			body: { x: 24, y: 50, w: 48, h: 50 },
+			reach: { x: 24, y: 50, w: 48, h: 50 },
+			room: heroRoom(g),
+			width: g.stage.r - g.stage.l,
+			dpr: ui.dpr
+		}).scale
 	);
 	const heroHeight = $derived(
 		experience.screen === 'characters'
 			? 50 * castScale * castPose(0, g.stage.r - g.stage.l, castSize, castSpan).scale
-			: experience.heroHeight || 50 * castScale
+			: experience.heroHeight || 50 * typicalPreviewScale
 	);
 	// The world rises with Preview's lifted feet (WorldStage), so its horizon stays on the characters' eye line.
 	const baseWorld = $derived(
@@ -472,6 +488,7 @@
 			['--stage-bottom', stageLayout.h - stageLayout.stage.b],
 			['--feet-x', stageLayout.feet.x],
 			['--feet-y', stageLayout.feet.y],
+			['--hero-middle', stageLayout.feet.y - heroHeight / 2],
 			['--playback-top', stageLayout.playbackTop],
 			['--playback-height', g.playbackHeight],
 			['--list-top', selectionListTop],
@@ -1038,7 +1055,11 @@
 			)}
 		</div>{/if}
 	{#if restoringCharacter}
-		<StageLoading />
+		<StageLoading onStage />
+		{#if g.sheet && panelShown}
+			<!-- The panel's surface, so a phone's stage does not end in an empty block. -->
+			<div class="equipment-rail" aria-hidden="true"><span class="sheet-handle"></span></div>
+		{/if}
 	{:else if experience.screen === 'characters'}
 		<!-- Keyboard focus on this game region scopes selection shortcuts. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -1086,7 +1107,7 @@
 				select={pick}
 				oncharacteractions={showCharacterActions}
 			/>
-			{#if opening}<StageLoading />{/if}
+			{#if opening}<StageLoading onStage />{/if}
 			<div
 				class="selected-caption"
 				{@attach watchCaption}

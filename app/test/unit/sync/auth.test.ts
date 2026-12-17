@@ -9,7 +9,6 @@ import {
 	githubTokenSource,
 	invalidateSignIn,
 	signInUrl,
-	stripCallback,
 	tokenSource,
 	type AuthStore,
 	type Credentials,
@@ -17,6 +16,7 @@ import {
 	type OAuthProvider
 } from '../../../src/lib/sync/auth/auth.ts';
 import { challenge } from '../../../src/lib/sync/auth/pkce.ts';
+import { stripCallback } from '../../../src/lib/sync/connection.ts';
 import { authorized, type Transport } from '../../../src/lib/sync/providers/http.ts';
 import { SyncError } from '../../../src/lib/sync/providers/types.ts';
 

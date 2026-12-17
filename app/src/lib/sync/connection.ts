@@ -24,6 +24,24 @@ function signInCallback() {
 	return searchParams.has('state') && (searchParams.has('code') || searchParams.has('error'));
 }
 
+const CALLBACK_PARAMS = [
+	'code',
+	'state',
+	'scope',
+	'authuser',
+	'prompt',
+	'hd',
+	'error',
+	'error_description'
+];
+
+/** The callback URL without the sign-in parameters, for history.replaceState. */
+export function stripCallback(url: URL): URL {
+	const clean = new URL(url);
+	for (const name of CALLBACK_PARAMS) clean.searchParams.delete(name);
+	return clean;
+}
+
 /** A provider just sent the browser back from its sign-in page. Read at startup, before the sign-in clears the URL. */
 export const returnedFromSignIn = signInCallback();
 

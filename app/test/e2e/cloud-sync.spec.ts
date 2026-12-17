@@ -702,6 +702,23 @@ test('a phone sign-in that returns to another storage context offers a safe retr
 		expect(saved).not.toMatch(/fake-refresh|@example/);
 		await expect(settings.getByText('Saved to the cloud', { exact: false })).toBeVisible();
 		expect(exchanges).toBe(0);
+
+		// Returning to a restored Customize leaves the code in no history entry behind it.
+		await page.evaluate(() => {
+			localStorage.setItem(
+				'pixeldoll.studio.destination',
+				JSON.stringify({ project: 'fixture:s2' })
+			);
+		});
+		const returned = await context.newPage();
+		await returned.goto('/?code=fake-code&state=used-in-customize');
+		const returnedSettings = returned.getByRole('dialog', { name: 'Settings', exact: true });
+		await returnedSettings.getByRole('button', { name: 'Close', exact: true }).click();
+		expect(returned.url()).not.toContain('code=');
+		await returned.locator('.header-back').click();
+		await expect(returned.getByRole('heading', { name: 'Characters', exact: true })).toBeVisible();
+		await expect.poll(() => returned.evaluate(() => history.state?.projectId)).toBe('');
+		expect(returned.url()).not.toContain('code=');
 	} finally {
 		await context.close();
 	}

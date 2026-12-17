@@ -270,6 +270,8 @@
 		"downloadZip": "下载 ZIP",
 		"free": "免费",
 		"loading": "加载中…",
+		"stillLoading": "仍在加载。请再等一会儿，或重新加载页面。",
+		"reload": "重新加载",
 		"move": "动作",
 		"name": "名称",
 		"new": "新建",

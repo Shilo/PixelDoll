@@ -58,6 +58,10 @@
 		<!-- Without JavaScript nothing will replace this page, so it describes PixelDoll at once. -->
 		<noscript>
 			<style>
+				/* The theme script cannot run either, and the logo shown is the dark theme's. */
+				:root {
+					color-scheme: dark;
+				}
 				#startup-message {
 					visibility: visible;
 					animation: none;

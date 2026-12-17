@@ -277,6 +277,8 @@
 		"downloadZip": "ZIP indirin",
 		"free": "Ücretsiz",
 		"loading": "Yükleniyor…",
+		"stillLoading": "Hâlâ yükleniyor. Biraz daha bekleyin veya sayfayı yenileyin.",
+		"reload": "Yenile",
 		"move": "Animasyon",
 		"name": "Ad",
 		"new": "Yeni",

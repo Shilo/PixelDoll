@@ -277,6 +277,8 @@
 		"downloadZip": "Télécharger le ZIP",
 		"free": "Gratuit",
 		"loading": "Chargement…",
+		"stillLoading": "Chargement toujours en cours. Patientez encore un peu ou rechargez la page.",
+		"reload": "Recharger",
 		"move": "Animation",
 		"name": "Nom",
 		"new": "Nouveau",

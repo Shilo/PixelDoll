@@ -10,7 +10,6 @@ import {
 	invalidateSignIn,
 	PENDING_LIFE_MS,
 	signInUrl,
-	stripCallback,
 	tokenSource
 } from './auth/auth.ts';
 import type { AuthStore, Credentials, OAuthProvider } from './auth/auth.ts';
@@ -32,7 +31,7 @@ import { libraryCharacterExportIds, projectWrites, readCharacters } from '../sto
 import { addedCharacterExportId } from '../store/identity.ts';
 import type { StoredProject } from '../store/project.ts';
 import { rebindCharacterStandingRevisions } from '../store/standing-archive.ts';
-import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks } from './connection.ts';
+import { CLOUD_SYNC_USED, CONNECTED_HINT, stripCallback, studioHooks } from './connection.ts';
 import { folderOf, parseTeamFolder, TEAM_FOLDER, type TeamConnection } from './team-folder.ts';
 
 export const SYNC_LOCKS_REQUIRED =

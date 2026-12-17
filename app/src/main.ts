@@ -52,6 +52,7 @@ if (window.top === window) {
 			const reload = document.createElement('button');
 			reload.type = 'button';
 			reload.textContent = 'Reload';
+			reload.style.cssText = 'font: inherit; min-height: 44px; padding: 0 1rem';
 			reload.addEventListener('click', () => location.reload());
 			status.after(reload);
 		}

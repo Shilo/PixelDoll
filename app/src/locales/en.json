@@ -277,6 +277,8 @@
 		"downloadZip": "Download ZIP",
 		"free": "Free",
 		"loading": "Loading…",
+		"stillLoading": "Still loading. Wait a little longer or reload.",
+		"reload": "Reload",
 		"move": "Move",
 		"name": "Name",
 		"new": "New",

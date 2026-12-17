@@ -230,6 +230,8 @@
     "common.downloadZip": "cd839ccf",
     "common.free": "f411a1fb",
     "common.loading": "ba3bbbe1",
+    "common.stillLoading": "ff1344e1",
+    "common.reload": "bdc090ec",
     "common.move": "6ecc3df6",
     "common.name": "dcd1d522",
     "common.new": "18fdd549",

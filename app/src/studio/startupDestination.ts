@@ -32,6 +32,11 @@ export function rememberDestination(destination: Destination) {
 	}
 }
 
+/** Replaces a screen that can no longer be shown, unless another tab has moved on since: its newer choice stays. */
+export function replaceDestination(shown: string, destination: Destination) {
+	if (JSON.stringify(readDestination()) === shown) rememberDestination(destination);
+}
+
 export function clearDestination() {
 	try {
 		localStorage.removeItem(key);
