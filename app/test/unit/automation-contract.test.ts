@@ -60,7 +60,7 @@ test('a frame is the saved cell render_frames shows, found at its first playback
 
 test('Studio refusals reach agents with the right code and agent wording, others stay failed', () => {
 	const drafts = new LocalizedError(
-		'Keep or dismiss this character’s item drafts before adjusting the frame.',
+		'Keep or discard this character’s newly made items before adjusting the frame.',
 		'adjustFrame.errors.resolveDrafts'
 	);
 	expect(errorData(drafts)).toEqual({

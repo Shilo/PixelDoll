@@ -1169,6 +1169,11 @@
 									'Keep at least one visible body pixel.',
 									'imageEditor.body.empty'
 								);
+							if (result.status === 'active-work')
+								throw new LocalizedError(
+									'This character has work running or waiting for review. Finish or discard it, then save again.',
+									'fixFrames.errors.resolveDrafts'
+								);
 							if (result.status === 'conflict' && result.cause instanceof LocalizedError)
 								throw result.cause;
 							// Shown as a changed frame, so keep the check that refused it for the debug log.

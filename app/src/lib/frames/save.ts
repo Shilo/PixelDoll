@@ -34,6 +34,7 @@ import {
 	type StoredProject
 } from '../store/project.ts';
 import { unzip } from '../store/zip.ts';
+import { carryTryOnLooks } from '../items/look-version.ts';
 import { extraPartsCell, extraPartsMoves, extraPartsSheets } from '../items/extra-parts.ts';
 import { EXTRA_PARTS_EDIT, standingHistory, type FrameHistory } from './history.ts';
 import {
@@ -278,6 +279,7 @@ async function saveTarget(
 		);
 	if (item.id === rec.manifest.rig.baseItem) {
 		const next = await bodyRecord(rec, item, reverted);
+		carryTryOnLooks(rec, next);
 		// Standing views the save changes must be stored, like the frames it points back to.
 		const standing = Object.entries(next.manifest.rig.rest ?? {}).flatMap(([dir, view]) =>
 			view && view.image !== rec.manifest.rig.rest?.[dir as DirectionName]?.image

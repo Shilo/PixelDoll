@@ -84,22 +84,31 @@ export function retargetShopBatches(
 	}
 }
 
-export function shopDirectionSource(from: Pick<StoredProject, 'manifest' | 'skeletons'>) {
+export function shopDirectionSource(
+	from: Pick<StoredProject, 'manifest' | 'skeletons' | 'bodyFitting'>
+) {
 	return structuredClone({
 		manifest: {
 			...from.manifest,
 			items: from.manifest.items.filter(({ id }) => id === from.manifest.rig.baseItem),
 			presets: []
 		},
-		skeletons: from.skeletons
+		skeletons: from.skeletons,
+		...(from.bodyFitting?.guideDenials.length && { bodyFitting: from.bodyFitting })
 	});
 }
 
 /** Keep the pose a paid preview was built against when changing its character's directions. */
 export function retainShopDirectionSource(
 	batches: StoredProject['itemVariations'],
-	from: Pick<StoredProject, 'manifest' | 'skeletons'>
+	from: Pick<StoredProject, 'manifest' | 'skeletons' | 'bodyFitting'>
 ): void {
 	for (const batch of Object.values(batches ?? {}))
 		batch.directionSource ??= shopDirectionSource(from);
 }
+
+/** Whether saving `after` left looks on the body of `before`: they may no longer line up, and cannot be finished. */
+export const leftLooksBehind = (before: StoredProject, after: StoredProject) =>
+	Object.entries(after.itemVariations ?? {}).some(
+		([id, { directionSource }]) => directionSource && !before.itemVariations?.[id]?.directionSource
+	);

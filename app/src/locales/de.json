@@ -494,7 +494,7 @@
 		"earlierArtwork": "Frühere Richtungen herunterladen",
 		"skipFit": "Anpassung überspringen",
 		"fitDirection": "{from} in {to} ansehen",
-		"keepsLooks": "Anprobierte Looks bleiben in ihrer ursprünglichen Pose gespeichert.",
+		"keepsLooks": "Anprobierte Looks bleiben in ihrer ursprünglichen Pose gespeichert, können aber nicht fertiggestellt werden.",
 		"previewLabel": "Vorschau der Basisfigur",
 		"previewRemoved": "{direction} wird entfernt",
 		"confirmUnlink": "Wenn du die Spiegelung für {directions} ausschaltest, bleiben die aktuellen Bilder als eigenständige Ansicht erhalten.",
@@ -513,7 +513,7 @@
 		"removing": "Wird entfernt…",
 		"savedOnly": "Nur gespeicherte Figuren lassen sich bearbeiten.",
 		"waitForGeneration": "Warte, bis die laufende Generierung abgeschlossen ist.",
-		"resolveDrafts": "Behalte oder verwirf die Gegenstandsentwürfe dieser Figur, bevor du die Blickrichtungen änderst.",
+		"resolveDrafts": "Behalte oder verwirf die neu erstellten Gegenstände dieser Figur, bevor du die Blickrichtungen änderst.",
 		"chooseWhichDirectionsToKeepForName": "Wähle, welche Blickrichtungen für {name} erhalten bleiben sollen",
 		"mirrorEditHint": "Mit dem Pfeil behältst oder entfernst du eine Ansicht. Die Spiegelschaltfläche spiegelt die gegenüberliegende Ansicht oder behält die aktuellen Frames als eigenständige Ansicht.",
 		"saved": "Blickrichtungen gespeichert",
@@ -3266,6 +3266,7 @@
 	"itemDrafts": {
 		"fitPreview": "Passformvorschau",
 		"uncheckedFit": "Dieses Aussehen passt möglicherweise nicht zur aktuellen Pose.",
+		"leftBehind": "Einige Gegenstände in der Anprobe wurden für den Körper vor dieser Änderung erstellt. Du kannst sie weiterhin einzeln behalten, aber sie passen vielleicht nicht genau und lassen sich nicht mehr fertigstellen.",
 		"count": {
 			"one": "{n} Look",
 			"other": "{n} Looks"
@@ -3507,7 +3508,7 @@
 		"keepStanding": "Behalte die Standansichten, die zum Erstellen und Erweitern von Gegenständen dienen.",
 		"keepOne": "Behalte mindestens eine Animation für diese Figur.",
 		"demo": "Die Animationen der Demo können nicht in den Papierkorb",
-		"resolveDrafts": "Schließe die Gegenstandsentwürfe dieser Figur ab oder verwirf sie, bevor du eine Animation in den Papierkorb verschiebst.",
+		"resolveDrafts": "Behalte oder verwirf die neu erstellten Gegenstände dieser Figur, bevor du eine Animation in den Papierkorb verschiebst.",
 		"required": "Diese Standanimation wird benötigt, um vorhandene Gegenstände um neue Animationen zu erweitern.",
 		"selectedCharacterChanged": "Die ausgewählte Figur hat sich geändert.",
 		"concurrentEdit": "Die Figur hat sich geändert, bevor die Animation in den Papierkorb konnte. Versuche es erneut."
@@ -3793,7 +3794,7 @@
 			"originalsUnusable": "Die Original-Frames in dieser Kopie der Figur können nicht verwendet werden, daher wurde nichts geändert.",
 			"nothingToRevert": "Diese Frames wurden seitdem erneut geändert, daher gibt es hier nichts rückgängig zu machen.",
 			"badPng": "Diese Datei konnte nicht als PNG gelesen werden. Speichere sie erneut als PNG und importiere sie.",
-			"resolveDrafts": "Behalte oder verwirf die Gegenstandsentwürfe dieser Figur, bevor du Grundkörper-Frames ersetzt.",
+			"resolveDrafts": "Für diese Figur läuft noch etwas oder wartet auf deine Prüfung. Schließe es ab oder verwirf es und speichere dann erneut.",
 			"importFailed": "Diese Frames konnten nicht gelesen werden. Versuche es erneut.",
 			"saveFailed": "Diese Frames konnten nicht gespeichert werden. Es wurde nichts geändert. Versuche es erneut."
 		}
@@ -3913,7 +3914,7 @@
 			"clipSides": "Das schneidet an den Seiten {px} px von der Figur oder ihren Gegenständen ab.",
 			"unchanged": "Ändere zuerst die Frame-Größe oder die Position.",
 			"limit": "Selbst ein {size}-px-Frame bietet dieser Figur keinen Platz für Animationen.",
-			"resolveDrafts": "Behalte oder verwirf die Gegenstandsentwürfe dieser Figur, bevor du den Frame anpasst.",
+			"resolveDrafts": "Behalte oder verwirf die neu erstellten Gegenstände dieser Figur, bevor du den Frame anpasst.",
 			"changed": "Diese Figur hat sich geändert. Öffne Frame anpassen erneut, um die neueste Version zu prüfen.",
 			"points": "Dadurch liegen die Füße oder Gelenke der Figur außerhalb des Frames.",
 			"cropUndo": "Dieses Abschneiden lässt sich gerade nicht rückgängig machen, daher wurde nichts abgeschnitten.",
@@ -4222,7 +4223,7 @@
 		"importing": "Wird importiert…",
 		"imported": "{names} importiert.",
 		"errors": {
-			"resolveDrafts": "Behalte oder verwirf die Gegenstandsentwürfe dieser Figur, bevor du Animationen importierst.",
+			"resolveDrafts": "Behalte oder verwirf die neu erstellten Gegenstände dieser Figur, bevor du Animationen importierst.",
 			"changed": "Diese Figur hat sich geändert. Wähle das ZIP erneut, um die aktuelle Version zu prüfen."
 		}
 	},

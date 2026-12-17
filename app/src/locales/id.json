@@ -486,7 +486,7 @@
 		"earlierArtwork": "Unduh arah sebelumnya",
 		"skipFit": "Lewati penyesuaian",
 		"fitDirection": "Pratinjau {from} pada {to}",
-		"keepsLooks": "Tampilan coba tetap tersimpan dalam pose aslinya.",
+		"keepsLooks": "Tampilan coba tetap tersimpan dalam pose aslinya, tetapi tidak bisa diselesaikan.",
 		"previewLabel": "Pratinjau karakter dasar",
 		"previewRemoved": "Arah {direction} akan dihapus",
 		"confirmUnlink": "Menonaktifkan pencerminan untuk {directions} mempertahankan bingkai saat ini sebagai tampilan mandiri.",
@@ -503,7 +503,7 @@
 		"removing": "Menghapus…",
 		"savedOnly": "Hanya karakter tersimpan yang dapat diedit.",
 		"waitForGeneration": "Tunggu hingga proses generasi saat ini selesai.",
-		"resolveDrafts": "Simpan atau buang draf item karakter ini sebelum mengubah arah.",
+		"resolveDrafts": "Simpan atau buang item karakter ini yang baru dibuat sebelum mengubah arah.",
 		"chooseWhichDirectionsToKeepForName": "Pilih arah yang akan dipertahankan untuk {name}",
 		"mirrorEditHint": "Gunakan panah untuk mempertahankan atau menghapus tampilan. Tombol cermin membalik tampilan dari arah berlawanan atau mempertahankan frame saat ini sebagai tampilan tersendiri.",
 		"saved": "Arah disimpan",
@@ -3178,6 +3178,7 @@
 	"itemDrafts": {
 		"fitPreview": "Pratinjau penyesuaian",
 		"uncheckedFit": "Tampilan ini mungkin tidak pas dengan pose saat ini.",
+		"leftBehind": "Beberapa item di Coba pakai dibuat untuk tubuh sebelum perubahan ini. Anda masih dapat menyimpannya satu per satu, tetapi mungkin tidak pas dan tidak dapat diselesaikan lagi.",
 		"count": {
 			"other": "{n} desain"
 		},
@@ -3418,7 +3419,7 @@
 		"keepStanding": "Pertahankan tampilan berdiri yang digunakan untuk membuat item dan menambahkannya ke animasi lain.",
 		"keepOne": "Pertahankan setidaknya satu animasi pada karakter ini.",
 		"demo": "Gerakan demo tidak bisa dipindahkan ke tempat sampah",
-		"resolveDrafts": "Selesaikan atau buang draf item karakter ini sebelum memindahkan gerakan ke tempat sampah.",
+		"resolveDrafts": "Simpan atau buang item karakter ini yang baru dibuat sebelum memindahkan animasi ke tempat sampah.",
 		"required": "Animasi berdiri ini diperlukan untuk menambahkan item yang sudah ada ke animasi baru.",
 		"selectedCharacterChanged": "Karakter pilihan berubah.",
 		"concurrentEdit": "Karakter berubah sebelum gerakan bisa dipindahkan ke tempat sampah. Coba lagi."
@@ -3694,7 +3695,7 @@
 			"originalsUnusable": "Frame asli di salinan karakter ini tidak dapat digunakan, jadi tidak ada yang diubah.",
 			"nothingToRevert": "Frame ini sudah diubah lagi sejak itu, jadi tidak ada yang bisa diurungkan di sini.",
 			"badPng": "File ini tidak dapat dibaca sebagai PNG. Simpan lagi sebagai PNG, lalu impor.",
-			"resolveDrafts": "Simpan atau buang draf item karakter ini sebelum mengganti frame tubuh dasar.",
+			"resolveDrafts": "Karakter ini memiliki pekerjaan yang sedang berjalan atau menunggu ditinjau. Selesaikan atau buang, lalu simpan lagi.",
 			"importFailed": "Tidak dapat membaca frame ini. Coba lagi.",
 			"saveFailed": "Tidak dapat menyimpan frame ini. Tidak ada yang diubah. Coba lagi."
 		}
@@ -3811,7 +3812,7 @@
 			"clipSides": "Ini memotong {px} px dari sisi karakter atau itemnya.",
 			"unchanged": "Ubah dulu ukuran atau posisi frame.",
 			"limit": "Bahkan frame {size} px tidak bisa memberi ruang animasi untuk karakter ini.",
-			"resolveDrafts": "Simpan atau tutup draf item karakter ini sebelum menyesuaikan frame.",
+			"resolveDrafts": "Simpan atau buang item karakter ini yang baru dibuat sebelum menyesuaikan frame.",
 			"changed": "Karakter ini berubah. Buka lagi Sesuaikan frame untuk meninjau versi terbaru.",
 			"points": "Ini membuat kaki atau sendi karakter keluar dari frame.",
 			"cropUndo": "Pemotongan ini tidak dapat dibatalkan sekarang, jadi tidak ada yang dipotong.",
@@ -4105,7 +4106,7 @@
 		"importing": "Mengimpor…",
 		"imported": "{names} diimpor.",
 		"errors": {
-			"resolveDrafts": "Simpan atau buang draf item karakter ini sebelum mengimpor gerakan.",
+			"resolveDrafts": "Simpan atau buang item karakter ini yang baru dibuat sebelum mengimpor animasi.",
 			"changed": "Karakter ini berubah. Pilih ZIP lagi untuk meninjau versi terbaru."
 		}
 	},
