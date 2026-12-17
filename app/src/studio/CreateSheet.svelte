@@ -66,31 +66,46 @@
 	const opening = createPresentation.id
 		? newCharacterDraft()
 		: characterDraftWithDefaults(openingCreationSettings('characters'));
+	const creating = $derived(creates.find((run) => run.id === createPresentation.id));
+	/** An attempt opened first: an unsent draft waits behind it, untouched, until the form shows. */
+	let behindAttempt = creates.some((run) => run.id === createPresentation.id);
 	let d = $state(
-		formDrafts.character ??
-			(createPresentation.id ? undefined : readCreatorDraft()) ??
+		(behindAttempt ? undefined : (formDrafts.character ?? readCreatorDraft())) ??
 			structuredClone(opening)
 	);
-	formDrafts.character = undefined;
 	// Typed text that leaving would lose, compared with the form as it opens, so a draft restored from a sheet opened
 	// over this screen still counts; the choices around it keep their saved defaults.
 	const typed = $derived(draftTyped(d, opening));
-	// A sheet opened over this screen (More, Connect, Activity) steps back to it with the draft intact; its X leaves
-	// both and the draft waits for the next New character, as it does after canceling Connect.
-	$effect(() => () => {
-		if (leavingCreatorForSheet() && !formDrafts.character)
-			formDrafts.character = $state.snapshot(d);
-		// Discarded or created. A draft kept for later stays saved too.
-		if (!formDrafts.character) clearCreatorDraft();
-	});
-	const creating = $derived(creates.find((run) => run.id === createPresentation.id));
-	// Saved as it is typed, since closing the window leaves no time. An attempt is saved itself before its first paid
-	// step, and only then does its draft go, so the form never invites buying the same character twice.
+	// Plain copies for the cleanup below, which would read state from before the change that removed this screen.
+	/** The form shows, not an attempt. */
+	let form = false;
+	/** The text belongs to the attempt that shows, not to an unsent draft. */
+	let sent = false;
+	// Discarding an attempt shows the form for a moment before the sheet closes.
+	let discardingAttempt = false;
+	// The draft is saved as it is typed, since closing the window leaves no time. startCreate clears it once the attempt
+	// itself is saved, so the form never invites buying the same character twice.
 	$effect(() => {
-		if (creating) {
-			if (creating.progress || creating.error || creating.projectId) clearCreatorDraft();
-		} else if (typed) saveCreatorDraft($state.snapshot(d));
+		form = !creating && !discardingAttempt;
+		if (!form) return;
+		sent = false;
+		if (behindAttempt) {
+			behindAttempt = false;
+			d = formDrafts.character ?? readCreatorDraft() ?? d;
+		}
+		formDrafts.character = undefined;
+		if (typed) saveCreatorDraft($state.snapshot(d));
 		else clearCreatorDraft();
+	});
+	// A sheet opened over this screen (More, Connect, Activity) steps back to it with the draft intact; its X leaves
+	// both and the draft waits for the next New character, as it does after canceling Connect. So does a draft behind an
+	// attempt. Closing the form itself discards it.
+	$effect(() => () => {
+		if (form) {
+			formDrafts.character = leavingCreatorForSheet() ? $state.snapshot(d) : undefined;
+			if (!formDrafts.character) clearCreatorDraft();
+		} else if (typed && (!sent || leavingCreatorForSheet()))
+			formDrafts.character ??= $state.snapshot(d);
 	});
 	let characterActions = $state<CharacterActions>();
 	let enhancing = $state(false);
@@ -258,7 +273,6 @@
 	function go() {
 		if (createPresentation.id || errors.length || enhancing || referenceLoading || tierBlocked)
 			return;
-		formDrafts.character = $state.snapshot(d);
 		const spec = {
 			...$state.snapshot(formSpec),
 			seed: d.seed ? Number(d.seed) : freshSeed(),
@@ -267,6 +281,7 @@
 		withKey(
 			() => {
 				formDrafts.character = undefined;
+				sent = true;
 				void startCreate(spec, true);
 			},
 			createMinimumTier(spec),
@@ -480,6 +495,7 @@
 					disabled={creating.running}
 					data-trail="create.discard"
 					onclick={async () => {
+						discardingAttempt = true;
 						if (
 							creating &&
 							(await discardCreate(creating.id)) &&
@@ -487,6 +503,7 @@
 							!createPresentation.id
 						)
 							ui.sheet = null;
+						discardingAttempt = false;
 					}}>{t('common.discard')}</button
 				>
 				<div class="recovery-options">
@@ -540,6 +557,8 @@
 		{:else}
 			{#if blocker}<span class="foot-note create-blocker" id={blockerId} aria-live="polite"
 					>{blocker}</span
+				>{:else if d.referenceMissing && !d.reference}<span class="foot-note"
+					>{t('create.form.reference.chooseAgain')}</span
 				>{/if}
 			<!-- The tooltip sits outside the button: a disabled button swallows hovers in Chromium. -->
 			<span class="api-action" title={t('create.sheet.costTitle')}

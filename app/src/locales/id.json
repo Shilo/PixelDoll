@@ -2850,6 +2850,7 @@
 				"characterSprite": "Sprite karakter",
 				"concept": "Gunakan sketsa atau desain karakter.",
 				"chooseAgain": "Pilih lagi gambar referensi Anda. Hanya teks dan pilihan yang disimpan.",
+				"continueWithout": "Lanjutkan tanpa gambar",
 				"style": "Gunakan ilustrasi sebagai acuan gaya.",
 				"tooLarge": "Pilih referensi berukuran maksimal {max} × {max} px.",
 				"increaseBody": "Perbesar ukuran tubuh agar referensi ini muat, atau pilih gambar yang lebih kecil.",

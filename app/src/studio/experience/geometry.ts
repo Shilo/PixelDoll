@@ -45,9 +45,10 @@ export interface Layout {
 	listTop: number;
 	/** The character's feet. */
 	feet: { x: number; y: number };
-	/** The still world of Characters and Preview: its horizon and the floor line its scale comes from. Both follow
-	 * the window only, so loading or switching a character, or opening a panel, never moves them. */
-	world: { eye: number; floor: number };
+	/** The still world of Characters and Preview: its horizon, the floor line its scale comes from and how far from the
+	 * vanishing line it reaches. All follow the window only, so loading or switching a character, or opening a panel,
+	 * never moves the horizon or rescales the world. */
+	world: { eye: number; floor: number; reach: number };
 	/** Share of the free height the character may fill. */
 	fill: number;
 	/** The column toasts center over: the stage beside a tall rail, else (a sheet, short landscape) the whole width,
@@ -176,8 +177,7 @@ export function layout(
 		stage.t + 16,
 		studio ? playbackTop - (tight ? 10 : 14) : sheet ? listTop - 86 : h - edge - 100
 	);
-	// The higher of the two screens' feet, so both stand below the one horizon they share. It uses the playback bar's
-	// usual height: the bar is measured, and shown, only after a character loads.
+	// The higher of the two screens' feet, so both stand below the one horizon they share.
 	const worldFloor = Math.max(
 		headerBottom + 16,
 		Math.min(
@@ -187,6 +187,7 @@ export function layout(
 				(tight ? 10 : 14)
 		)
 	);
+	const feetX = Math.round((stage.l + stage.r) / 2);
 	const column = sheet || short ? { l: 0, r: w } : { l: stage.l, r: stage.r };
 	return {
 		screen,
@@ -210,14 +211,17 @@ export function layout(
 		compactPlayback,
 		cycleFacing,
 		listTop,
-		feet: { x: Math.round((stage.l + stage.r) / 2), y: feetY },
-		world: studio
-			? {
-					// A playback bar that wraps into several rows in a short window can lift the feet past it.
-					eye: Math.min(headerBottom + HORIZON * (worldFloor - headerBottom), feetY - 16),
-					floor: worldFloor
-				}
-			: layout(w, h, 'studio').world,
+		feet: { x: feetX, y: feetY },
+		// Both screens and every panel state share the world of Customize with its panel open. The playback bar counts at
+		// its usual height: it is measured, and shown, only after a character loads.
+		world:
+			studio && panelOpen && panelSide === 'right' && playbackHeight === PLAYBACK_HEIGHT
+				? {
+						eye: headerBottom + HORIZON * (worldFloor - headerBottom),
+						floor: worldFloor,
+						reach: Math.max(feetX, w - feetX)
+					}
+				: layout(w, h, 'studio').world,
 		fill: tight ? 0.9 : studio ? 0.75 : 0.6,
 		column,
 		// Spanning the width beside a short rail, a toast on Customize starts under the panel tabs so it never covers
@@ -367,7 +371,8 @@ export function placeWorld(
 	g: Layout,
 	art: WorldArt,
 	feet: { x: number; y: number },
-	eye: number
+	eye: number,
+	reach = Math.max(feet.x, g.w - feet.x)
 ): Placement {
 	const above = art.horizon * art.height,
 		below = (1 - art.horizon) * art.height;
@@ -380,7 +385,7 @@ export function placeWorld(
 	);
 	// Grow up to 1.3x to bring the vanishing line onto the character; past that, stay at 1.3x and clamp to the far
 	// edge. The scale is continuous in the window size, so resizing never makes the world jump.
-	const centeredScale = (2 * Math.max(feet.x, g.w - feet.x)) / art.width;
+	const centeredScale = (2 * reach) / art.width;
 	const scale = Math.min(Math.max(base, centeredScale), base * 1.3);
 	const centered = centeredScale <= scale * (1 + 1e-9);
 	return {
@@ -394,4 +399,4 @@ export function placeWorld(
 
 /** The still world behind Characters and Preview (Layout.world). */
 export const placeStillWorld = (g: Layout, art: WorldArt): Placement =>
-	placeWorld(g, art, { x: g.feet.x, y: g.world.floor }, g.world.eye);
+	placeWorld(g, art, { x: g.feet.x, y: g.world.floor }, g.world.eye, g.world.reach);

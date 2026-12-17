@@ -41,7 +41,7 @@ import { retainSlotDirections } from '../lib/items/slots.ts';
 import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/relocate.ts';
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
 import { clearDestination } from './startupDestination.ts';
-import { deleteCreatorDraft } from './creatorDraft.ts';
+import { clearCreatorDraft, deleteCreatorDraft } from './creatorDraft.ts';
 import { experience, setPanelOpen } from './experience/state.svelte.ts';
 import {
 	deriveMaterials,
@@ -7776,6 +7776,8 @@ export async function startCreate(
 			status: 'running',
 			requestText: REQUEST_TEXT
 		});
+		// Sent from New character's form, whose draft now lives in the saved attempt.
+		if (present && !attemptId) clearCreatorDraft();
 		const flow = await createFlow();
 		if (!current()) return;
 		const id = await flow.createCharacter(

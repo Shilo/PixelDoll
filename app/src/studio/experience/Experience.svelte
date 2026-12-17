@@ -1022,7 +1022,7 @@
 		</div>{/if}
 	{#if restoringCharacter}
 		{@const sheetShown = g.sheet && panelShown && experience.screen === 'studio'}
-		<StageLoading area={{ l: 0, r: g.w, t: g.headerBottom, b: sheetShown ? g.sheetTop : g.h }} />
+		<StageLoading area={{ l: 0, r: g.w, t: g.stage.t, b: sheetShown ? g.sheetTop : g.h }} />
 		{#if sheetShown}
 			<!-- The panel's surface, so a phone's stage does not end in an empty block. -->
 			<div class="equipment-rail" aria-hidden="true"><span class="sheet-handle"></span></div>

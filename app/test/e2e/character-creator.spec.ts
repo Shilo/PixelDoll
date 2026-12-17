@@ -292,6 +292,61 @@ test.describe('creation safety', () => {
 		expect(requests).toBe(0);
 	});
 
+	test('an attempt opened over an unsent draft never discards it', async ({ page, context }) => {
+		await context.route('https://*.pixellab.ai/**', (route) => route.abort());
+		const sheet = await open(page);
+		const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
+		const showAttempt = () =>
+			page.evaluate(async () => {
+				const statePath = '/src/studio/state.svelte.ts';
+				const state = (await import(
+					statePath
+				)) as typeof import('../../src/studio/state.svelte.ts');
+				if (!state.creates.length)
+					state.creates.push({
+						id: 'stopped',
+						spec: {
+							description: 'Other',
+							name: 'Other',
+							seed: 1,
+							size: 64,
+							frame: 80,
+							directions: [{ id: 'south' }]
+						},
+						running: false,
+						projectId: '',
+						progress: null,
+						error: 'Stopped',
+						views: []
+					} as never);
+				state.reviewFailedCreate('stopped');
+			});
+		const reopen = () =>
+			page.evaluate(async () => {
+				const statePath = '/src/studio/state.svelte.ts';
+				const state = (await import(
+					statePath
+				)) as typeof import('../../src/studio/state.svelte.ts');
+				state.ui.sheet = 'create';
+			});
+		await name.fill('Unsent hero');
+		// Over the open form, then over nothing, as its notice and Activity do.
+		for (let opened = 0; opened < 2; opened++) {
+			await showAttempt();
+			await expect(sheet.getByRole('button', { name: 'Edit setup', exact: true })).toBeVisible();
+			await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+			await expect(sheet).toHaveCount(0);
+		}
+		await reopen();
+		await expect(name).toHaveValue('Unsent hero');
+		// Discarding the form itself does clear it.
+		await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+		await page.getByRole('button', { name: 'Discard', exact: true }).click();
+		await expect(sheet).toHaveCount(0);
+		await reopen();
+		await expect(name).toHaveValue('');
+	});
+
 	test('same seeded output creates separate projects and a resumed workflow preserves its identity', async ({
 		page,
 		context

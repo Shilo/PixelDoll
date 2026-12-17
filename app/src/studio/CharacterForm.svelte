@@ -388,13 +388,21 @@
 			/>
 		</div>
 		<div data-create-reference>
-			{#if d.referenceMissing && !d.reference}<p
+			{#if d.referenceMissing && !d.reference}<div
 					class="bu-notice"
 					data-size="compact"
 					data-tone="warning"
 				>
-					{t('create.form.reference.chooseAgain')}
-				</p>{/if}
+					<p>{t('create.form.reference.chooseAgain')}</p>
+					<button
+						class="bu-action"
+						type="button"
+						data-variant="quiet"
+						data-trail="create.continueWithoutReference"
+						onclick={() => (d.referenceMissing = undefined)}
+						>{t('create.form.reference.continueWithout')}</button
+					>
+				</div>{/if}
 			<ReferenceField
 				bind:value={d.reference}
 				bind:loading={referenceLoading}

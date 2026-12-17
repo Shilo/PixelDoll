@@ -110,8 +110,8 @@ describe('scene geometry', () => {
 				expect(after.feet.y).toBe(before.feet.y - (height - before.playbackHeight));
 				expect(after.stage).toEqual(before.stage);
 				expect(heroRoom(after).above).toBeLessThanOrEqual(heroRoom(before).above);
-				// The bar is measured only once a character shows, so it moves the world only to keep the feet on the floor.
-				expect(after.world.eye).toBe(Math.min(before.world.eye, after.feet.y - 16));
+				// The bar is measured only once a character shows, which must not move the world.
+				expect(after.world).toEqual(before.world);
 			}
 		});
 
@@ -155,6 +155,12 @@ describe('scene geometry', () => {
 						placeStillWorld(layout(w, h, screen === 'studio' ? 'characters' : 'studio'), art).eye
 					);
 					expect(p.y + p.scale * art.horizon * art.height).toBeCloseTo(p.eye, 6);
+					// A panel never rescales it either.
+					for (const side of ['left', 'right'] as const)
+						expect(placeStillWorld(layout(w, h, 'studio', 0, false, side), art)).toMatchObject({
+							scale: p.scale,
+							eye: p.eye
+						});
 					// No gap: it covers the viewport.
 					expect(p.x).toBeLessThanOrEqual(0);
 					expect(p.y).toBeLessThanOrEqual(0.001);

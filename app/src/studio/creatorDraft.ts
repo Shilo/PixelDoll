@@ -40,7 +40,7 @@ export function readCreatorDraft(): CharacterDraft | undefined {
 	}
 }
 
-/** After Discard or Create. */
+/** After Discard, or once Create has saved the attempt. */
 export function clearCreatorDraft() {
 	try {
 		if (own !== null && localStorage.getItem(key) === own) localStorage.removeItem(key);

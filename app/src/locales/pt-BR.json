@@ -2935,6 +2935,7 @@
 				"characterSprite": "Sprite do personagem",
 				"concept": "Use um esboço ou um desenho do personagem.",
 				"chooseAgain": "Escolha sua imagem de referência novamente. Apenas o texto e as opções foram salvos.",
+				"continueWithout": "Continuar sem imagem",
 				"style": "Use uma arte como referência de estilo.",
 				"tooLarge": "Escolha uma referência de até {max} × {max} px.",
 				"increaseBody": "Aumente o tamanho do corpo para acomodar esta referência ou escolha uma imagem menor.",

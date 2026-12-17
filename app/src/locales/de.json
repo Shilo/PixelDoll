@@ -2927,6 +2927,7 @@
 				"characterSprite": "Figuren-Sprite",
 				"concept": "Nutze eine Skizze oder einen Charakterentwurf.",
 				"chooseAgain": "Wähle dein Referenzbild erneut. Nur der Text und die Auswahl wurden gespeichert.",
+				"continueWithout": "Ohne Bild fortfahren",
 				"style": "Nutze eine Illustration als Stilvorlage.",
 				"tooLarge": "Wähle ein Referenzbild mit höchstens {max} × {max} px.",
 				"increaseBody": "Vergrößere den Körper, damit das Referenzbild hineinpasst, oder wähle ein kleineres Bild.",
