@@ -396,6 +396,11 @@
 		"notAnOfficialApp": "No es una app oficial."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"one": "Se quitaron partes de más de {count} objeto.",
+			"other": "Se quitaron partes de más de {count} objetos."
+		},
+		"noExtraParts": "Ningún objeto puesto tiene partes de más que quitar.",
 		"costEstimate": "Estimación de costo…",
 		"adjustFrame": "Ajustar marco…",
 		"directions": "Direcciones…",
@@ -574,6 +579,17 @@
 			"one": "Usa el diseño guardado para {directions}. No hace falta generar.",
 			"other": "Usa los diseños guardados para {directions}. No hace falta generar."
 		},
+		"extraParts": "Partes de más",
+		"removeExtraParts": "Quitar partes de más",
+		"removeExtraPartsDetail": {
+			"one": "Quita botas, pantalones o armas dibujados fuera del diseño guardado en {count} fotograma.",
+			"other": "Quita botas, pantalones o armas dibujados fuera del diseño guardado en {count} fotogramas."
+		},
+		"extraPartsRemoved": {
+			"one": "Se quitaron partes de más de {count} fotograma de {name}.",
+			"other": "Se quitaron partes de más de {count} fotogramas de {name}."
+		},
+		"noExtraParts": "{name} no tiene partes de más que quitar.",
 		"hiddenByAnotherItem": "Oculto por otro objeto",
 		"hiddenByItem": "Oculto por {name}",
 		"layerHiddenHint": "Muestra este objeto para cambiar el orden de sus capas.",
@@ -581,7 +597,9 @@
 		"acceptedAppearanceWarnings": "Advertencias de diseño aceptadas",
 		"titleShowThisFrame": "Mostrar en el escenario",
 		"acceptAsIs": "Aceptar tal cual",
-		"pendingWorkBusy": "Un movimiento o una configuración bloquea estas acciones. Termínalo o descártalo primero.",
+		"waitsForMove": "Estas acciones esperan a que termine el movimiento {move}, porque cambia este objeto o el personaje. Síguelo en Actividad.",
+		"waitsForSetup": "Estas acciones esperan a que termine la configuración del personaje, porque cambia todos los objetos. Síguela en Actividad.",
+		"waitsForStoppedMove": "El movimiento detenido {move} todavía incluye este objeto. Termínalo o descártalo primero en Actividad.",
 		"acceptsTheCurrentArtworkWithoutSpendingCredits": "Conserva este diseño. Sus advertencias siguen en la lista.",
 		"keepWithoutMovesDetail": "Descarta sus fotogramas parciales en {moves}, donde queda oculto hasta que los generes.",
 		"youAcceptedThisArtworkWithItsRecorded": "Aceptaste este diseño. Sus notas siguen en la lista.",
@@ -1951,6 +1969,7 @@
 			"fill": "El objeto está hueco en algunos fotogramas y solo queda su contorno; revisa su forma",
 			"lowerClothing": "Falta parte de la ropa inferior en comparación con el diseño de pie",
 			"footwear": "El calzado difiere del diseño de pie; revisa los pies",
+			"extraParts": "En algunos fotogramas se quitaron o conservaron partes que el diseño de pie no tiene; revisa el objeto",
 			"bodyPixels": "El modelo cambió algunos píxeles del cuerpo",
 			"missing": "El objeto falta en algunos fotogramas",
 			"size": "El objeto cambia de tamaño entre fotogramas",
@@ -3620,6 +3639,7 @@
 			"open": "Abrir en el editor de imágenes…",
 			"demoLocked": "Haz una copia editable para cambiar el dibujo de la demo",
 			"standingLocked": "De pie es la pose de referencia y no se puede cambiar aquí. Para dar un nuevo aspecto a los movimientos nuevos, usa Hacer copia con nuevo aspecto",
+			"standingItemNote": "Los fotogramas que este objeto ya tiene en otros movimientos conservan su propio dibujo: para cambiar su aspecto también ahí, usa Hacer copia con nuevo aspecto",
 			"alignItem": "Ajustar la alineación",
 			"editJoints": "Editar articulaciones",
 			"importAndEdit": "Importar y editar",
@@ -3643,6 +3663,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Corrige la posición medida de las articulaciones en este fotograma.",
 			"draftConflict": "El borrador guardado en el editor ha cambiado.",
+			"fittingUnchecked": "No se pudo comprobar el registro de ajuste del equipo de este personaje, así que no se guardó nada. Tu borrador sigue disponible.",
 			"draftLimit": "Esta edición es demasiado grande para recuperarla automáticamente.",
 			"projectLimit": "Este personaje es demasiado grande para el editor de imágenes.",
 			"unavailable": "Este dibujo no está disponible para editarlo.",
@@ -4162,6 +4183,7 @@
 			"other": "Añadir después tus {n} objetos equipados: unas {gens} generaciones."
 		},
 		"noStandingDesign": "No hay un diseño en reposo guardado para este movimiento.",
+		"noDesign": "Este objeto no tiene un diseño en reposo guardado, así que no se puede ajustar a los movimientos.",
 		"borrowed": "Dibujado para el cuerpo de {from}. Haz una copia para este personaje para añadirlo a movimientos.",
 		"reviewsInTurn": "Los objetos redibujados en todas las direcciones a la vez van al final, de uno en uno: cada uno espera tu revisión antes de que empiece el siguiente.",
 		"fromCharacter": "{name} (de {from})",
@@ -4719,14 +4741,14 @@
 			"forgetTab": "Desconectar PixelLab en esta pestaña. Una clave recordada en este dispositivo se conserva. Motivo indicado: {reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "Conservar la versión de este dispositivo de «{what}». Cloud Sync reemplaza la otra versión en tus otros dispositivos.",
+			"keepThis": "Conservar la versión de este dispositivo de «{what}». La sincronización en la nube reemplaza la otra versión en tus otros dispositivos.",
 			"keepOther": "Conservar la versión del otro dispositivo de «{what}». Se reemplaza la versión de este dispositivo.",
 			"keepDeletion": "Mantener la eliminación de «{what}». Se quita de todos tus dispositivos.",
-			"keepBoth": "Conservar ambas versiones de «{what}», la otra como copia. Cloud Sync lo envía a tus otros dispositivos.",
+			"keepBoth": "Conservar ambas versiones de «{what}», la otra como copia. La sincronización en la nube lo envía a tus otros dispositivos.",
 			"restore": "Restaurar “{character}” a su versión del {date} para todos los que usan la biblioteca de equipo. La versión actual se queda en su historial.",
-			"connect": "Conectar Cloud Sync con {provider}. Tu navegador abre su página de inicio de sesión.",
-			"connectReload": "Conectar Cloud Sync con {provider}. Esta pestaña va a su página de inicio de sesión y se recarga cuando vuelvas.",
-			"disconnect": "Detener Cloud Sync en este dispositivo para {destination}. La copia en la nube y tus otros dispositivos se mantienen; para volver a conectar tendrás que iniciar sesión.",
+			"connect": "Conectar la sincronización en la nube con {provider}. Tu navegador abre su página de inicio de sesión.",
+			"connectReload": "Conectar la sincronización en la nube con {provider}. Esta pestaña va a su página de inicio de sesión y se recarga cuando vuelvas.",
+			"disconnect": "Detener la sincronización en la nube en este dispositivo para {destination}. La copia en la nube y tus otros dispositivos se mantienen; para volver a conectar tendrás que iniciar sesión.",
 			"rebuild": "Reconstruir la copia en la nube que falta en {destination} con los personajes de este dispositivo. Puede que algunas versiones anteriores no estén disponibles.",
 			"deleteCloud": "Eliminar toda la copia en la nube de {destination}, con sus versiones anteriores y personajes eliminados, y desconectar. Tu trabajo en este dispositivo se mantiene.",
 			"joinLibrary": "Conectar este dispositivo a la biblioteca de equipo en {destination}. Sus personajes se sincronizan con este dispositivo.",
@@ -4985,7 +5007,7 @@
 		"reminder": {
 			"body": "Guarda copias en línea y usa tus personajes en otros dispositivos.",
 			"claudeBrowser": "El navegador integrado de Claude puede borrar tus personajes cuando Claude se reinicia. Activa la sincronización en la nube, guarda una copia de tu biblioteca o abre PixelDoll en tu navegador habitual.",
-			"claudeBrowserDesktop": "El navegador integrado de Claude puede borrar tus personajes cuando Claude se reinicia. PixelDoll Desktop los guarda en tu computadora: haz una copia de seguridad de tu biblioteca aquí y restáurala allí. También puedes activar Cloud Sync.",
+			"claudeBrowserDesktop": "El navegador integrado de Claude puede borrar tus personajes cuando Claude se reinicia. PixelDoll Desktop los guarda en tu computadora: haz una copia de seguridad de tu biblioteca aquí y restáurala allí. También puedes activar la sincronización en la nube.",
 			"claudeBrowserNewWork": "Tus nuevos resultados aún no están en una copia de seguridad. El navegador integrado de Claude puede borrarlos cuando Claude se reinicia. Guarda una copia de tu biblioteca o activa la sincronización en la nube.",
 			"claudeBrowserKeep": "Tienes resultados nuevos en Actividad que aún no has conservado. Hasta que lo hagas, no están en ninguna copia de seguridad ni en la sincronización en la nube, y el navegador integrado de Claude puede borrarlos cuando Claude se reinicia. Conserva los que quieras y luego guarda una copia de tu biblioteca.",
 			"claudeBrowserLooks": "La sincronización en la nube no incluye los looks de Probar. El navegador integrado de Claude puede borrarlos cuando Claude se reinicia. Guarda una copia de tu biblioteca para conservarlos.",
@@ -5000,6 +5022,10 @@
 		"rebuildHint": "Sube los personajes de este dispositivo. Es posible que algunas versiones anteriores no estén disponibles.",
 		"title": "Sincronización en la nube",
 		"intro": "Haz una copia de seguridad de tus personajes y sincronízalos entre tus dispositivos. La copia se guarda en tu propia cuenta en la nube.",
+		"keyNotRemembered": "Iniciar sesión recarga esta pestaña y tu clave de PixelLab no está recordada, así que tendrías que volver a conectar PixelLab. Recuérdala antes en este dispositivo para seguir conectado.",
+		"rememberKey": "Recordar clave de PixelLab",
+		"keyRemembered": "Clave de PixelLab recordada en este dispositivo.",
+		"rememberKeyFailed": "Este navegador no pudo recordar la clave. Vuelve a conectar PixelLab después de iniciar sesión.",
 		"connectGoogle": "Conectar Google Drive",
 		"connectDropbox": "Conectar Dropbox",
 		"notConfigured": "Esta versión de PixelDoll aún no tiene configurado el inicio de sesión en la nube.",
@@ -5007,7 +5033,7 @@
 		"noDriveAccess": "PixelDoll necesita permiso para guardar sus archivos en tu Google Drive. Vuelve a conectar y deja ese permiso marcado.",
 		"dropboxSignInFailed": "No se pudo completar el inicio de sesión en Dropbox. Inténtalo más tarde.",
 		"signInContextMissing": "No se pudo completar el inicio de sesión aquí. Vuelve a iniciarlo en la pestaña o en la app de la pantalla de inicio que quieras conectar.",
-		"locksRequired": "Cloud Sync necesita un navegador compatible con Web Locks. Tu trabajo se queda en este dispositivo.",
+		"locksRequired": "La sincronización en la nube necesita un navegador compatible con Web Locks. Tu trabajo se queda en este dispositivo.",
 		"attention": "La sincronización en la nube necesita tu atención",
 		"status": {
 			"local": "Guardado en este dispositivo",
@@ -5074,7 +5100,7 @@
 			"none": "No se encontraron personajes nuevos.",
 			"invalid": "Estos archivos no son una carpeta de PixelDoll descargada."
 		},
-		"returnToDesktop": "Iniciaste sesión. Vuelve a PixelDoll Desktop para terminar de conectar Cloud Sync.",
+		"returnToDesktop": "Iniciaste sesión. Vuelve a PixelDoll Desktop para terminar de conectar la sincronización en la nube.",
 		"openDesktop": "Abrir PixelDoll"
 	},
 	"storageRisk": {

@@ -3706,29 +3706,42 @@ test('saved garment issues wait for explicit acceptance, preserve their notes an
 		return { id: item.id, projectId: s.doc.id, item };
 	});
 	// A move stopped on another character never holds this free accept; a stopped move whose review involves the item does.
-	const stoppedMove = (projectId: string, items: string[]) =>
+	// A running items-only fit of another item never does either (Dead Zone report 3c).
+	const stoppedMove = (projectId: string, items: string[], running = false) =>
 		page.evaluate(
-			async ({ projectId, items }) => {
+			async ({ projectId, items, running }) => {
 				const statePath = '/src/studio/state.svelte.ts',
 					s = await import(statePath);
 				Object.assign(s.moving, {
 					spec:
 						items.length || projectId
-							? { id: 'cast', action: 'cast', frames: 8, items, seed: 1 }
+							? {
+									id: 'cast',
+									action: 'cast',
+									frames: 8,
+									items,
+									seed: 1,
+									...(running ? { itemsOnly: true } : {})
+								}
 							: null,
 					projectId,
-					error: projectId ? 'Cast stopped' : '',
+					error: projectId && !running ? 'Cast stopped' : '',
 					done: false
 				});
 			},
-			{ projectId, items }
+			{ projectId, items, running }
 		);
 	await openItemSection(pane, 'Quality');
 	const accept = pane.getByRole('button', { name: 'Accept as is', exact: true });
 	await stoppedMove('another-character', [before.id]);
 	await expect(accept).toBeEnabled();
+	await stoppedMove(before.projectId, ['another-item'], true);
+	await expect(accept).toBeEnabled();
 	await stoppedMove(before.projectId, [before.id]);
 	await expect(accept).toBeDisabled();
+	await expect(
+		pane.getByRole('status').filter({ hasText: 'The stopped Cast move still includes this item.' })
+	).toBeVisible();
 	await stoppedMove('', []);
 	await accept.click();
 	await expect(pane.locator('.window-status')).toHaveText('Accepted');

@@ -396,6 +396,11 @@
 		"notAnOfficialApp": "Not an official app."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"one": "Removed extra parts from {count} item.",
+			"other": "Removed extra parts from {count} items."
+		},
+		"noExtraParts": "No worn items have extra parts to remove.",
 		"costEstimate": "Cost estimate…",
 		"adjustFrame": "Adjust frame…",
 		"directions": "Directions…",
@@ -574,6 +579,17 @@
 			"one": "Uses the saved design for {directions}. No generation needed.",
 			"other": "Uses the saved designs for {directions}. No generation needed."
 		},
+		"extraParts": "Extra parts",
+		"removeExtraParts": "Remove extra parts",
+		"removeExtraPartsDetail": {
+			"one": "Removes boots, pants or weapons drawn past the standing design in {count} frame.",
+			"other": "Removes boots, pants or weapons drawn past the standing design in {count} frames."
+		},
+		"extraPartsRemoved": {
+			"one": "Removed extra parts from {count} frame of {name}.",
+			"other": "Removed extra parts from {count} frames of {name}."
+		},
+		"noExtraParts": "{name} has no extra parts to remove.",
 		"hiddenByAnotherItem": "Hidden by another item",
 		"hiddenByItem": "Hidden by {name}",
 		"layerHiddenHint": "Show this item to change its layer order.",
@@ -581,7 +597,9 @@
 		"acceptedAppearanceWarnings": "Accepted design warnings",
 		"titleShowThisFrame": "Show on the stage",
 		"acceptAsIs": "Accept as is",
-		"pendingWorkBusy": "A move or setup is blocking these actions. Finish or dismiss it first.",
+		"waitsForMove": "These actions wait until the {move} move finishes, because it changes this item or the character. Follow it in Activity.",
+		"waitsForSetup": "These actions wait until character setup finishes, because it changes every item. Follow it in Activity.",
+		"waitsForStoppedMove": "The stopped {move} move still includes this item. Finish or dismiss it in Activity first.",
 		"acceptsTheCurrentArtworkWithoutSpendingCredits": "Keeps this artwork. Its warnings stay listed.",
 		"keepWithoutMovesDetail": "Drops its partial frames in {moves}, where it stays hidden until you generate them.",
 		"youAcceptedThisArtworkWithItsRecorded": "You accepted this artwork. Its notes stay listed.",
@@ -1951,6 +1969,7 @@
 			"fill": "The item is hollow in some frames, with only its outline left; inspect its shape",
 			"lowerClothing": "Some lower clothing is missing compared with the standing design",
 			"footwear": "Footwear differs from the standing design; inspect the feet",
+			"extraParts": "Parts the standing design lacks were removed or kept in some frames; inspect the item",
 			"bodyPixels": "Some body pixels were changed by the model",
 			"missing": "The item is missing in some frames",
 			"size": "The item changes size between frames",
@@ -3620,6 +3639,7 @@
 			"open": "Open in image editor…",
 			"demoLocked": "Make an editable copy to change the demo’s artwork",
 			"standingLocked": "Standing is the reference pose and can’t be changed here. To give new moves a new look, use Make copy with new look",
+			"standingItemNote": "Frames this item already has on other moves keep their own art: to change its look there too, use Make copy with new look",
 			"alignItem": "Adjust alignment",
 			"editJoints": "Edit joints",
 			"importAndEdit": "Import and edit",
@@ -3643,6 +3663,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Correct measured joints on this frame.",
 			"draftConflict": "The saved editor draft has changed.",
+			"fittingUnchecked": "This character’s equipment fitting record could not be checked, so nothing was saved. Your draft is still available.",
 			"draftLimit": "This edit is too large to recover automatically.",
 			"projectLimit": "This character is too large for the image editor.",
 			"unavailable": "This artwork isn’t available to edit.",
@@ -4162,6 +4183,7 @@
 			"other": "Adding your {n} worn items afterward: about {gens} gens."
 		},
 		"noStandingDesign": "There’s no saved standing design for this move.",
+		"noDesign": "This item has no saved standing design, so it can’t be fitted to moves.",
 		"borrowed": "Drawn for {from}’s body. Make a copy for this character to add it to moves.",
 		"reviewsInTurn": "Items redrawn with all directions at once run last, one at a time: each waits for your review before the next starts.",
 		"fromCharacter": "{name} (from {from})",
@@ -5000,6 +5022,10 @@
 		"rebuildHint": "Upload the characters on this device. Some earlier versions may be unavailable.",
 		"title": "Cloud Sync",
 		"intro": "Back up your characters and keep them in sync across your devices. Your backup lives in your own cloud account.",
+		"keyNotRemembered": "Signing in reloads this tab, and your PixelLab key isn’t remembered, so you’d have to connect PixelLab again. Remember it on this device first to stay connected.",
+		"rememberKey": "Remember PixelLab key",
+		"keyRemembered": "PixelLab key remembered on this device.",
+		"rememberKeyFailed": "This browser could not remember the key. Connect PixelLab again after signing in.",
 		"connectGoogle": "Connect Google Drive",
 		"connectDropbox": "Connect Dropbox",
 		"notConfigured": "This version of PixelDoll has no cloud sign-in set up yet.",

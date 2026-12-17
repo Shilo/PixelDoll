@@ -19,6 +19,7 @@
 	import { encodePngBytes } from '../lib/image/pngraw.ts';
 	import { errorMessage, LocalizedError } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+	import { standingMove } from '../lib/equipment/refit.ts';
 	import { MOTION_EDGES } from '../lib/rig/motion.ts';
 	import { loadProject, type DressedRecord } from '../lib/store/project.ts';
 	import {
@@ -120,6 +121,9 @@
 	let jointInteraction = $state.raw<ViewportInteraction>();
 	let moveScope = $state<'current' | 'all' | 'range'>('current');
 	let missingCel = $state(false);
+	/** The selected worn item's design clip (its Standing) in this facing; unset for the body and the stowed look, which
+	 *  moves onto every clip. */
+	let itemStanding = $state<string>();
 	const occurrence = $derived(editorState?.activeOccurrence ?? 0);
 	const moves = $derived(
 		contexts.filter(
@@ -328,7 +332,14 @@
 			)
 				toolOptions = moveOptions(context);
 		}
-		const message = error || feedback || (missingCel && t('imageEditor.unified.unavailable'));
+		// An item's Standing frame is its exported art and can be cleaned, but frames it has on other moves keep their own art.
+		const standingNote =
+			!!itemStanding &&
+			context?.clip === itemStanding &&
+			!context.standing &&
+			t('imageEditor.unified.standingItemNote');
+		const message =
+			error || feedback || (missingCel && t('imageEditor.unified.unavailable')) || standingNote;
 		return {
 			timelineControls: controls,
 			renameLayers: false,
@@ -755,6 +766,14 @@
 					selected = next;
 				}
 				missingCel = next?.hasCel === false;
+				const item =
+					next?.itemId && next.itemId !== bodyId
+						? baseline.manifest.items.find((i) => i.id === next.itemId)
+						: undefined;
+				itemStanding =
+					item && context && next?.layerId !== item.stow?.layer.id
+						? (item.standing ?? standingMove(baseline.manifest, context.facing))
+						: undefined;
 				const showJoints = jointTarget(current.target)?.editable === true;
 				if (!showJoints && current.hostTool) {
 					controller.setInteraction(null);
@@ -1152,6 +1171,9 @@
 								);
 							if (result.status === 'conflict' && result.cause instanceof LocalizedError)
 								throw result.cause;
+							// Shown as a changed frame, so keep the check that refused it for the debug log.
+							if (result.status === 'conflict' && result.cause !== undefined)
+								console.error('image editor save', result.cause);
 							if (result.status === 'applied') {
 								const { after } = result.change;
 								accepted = {

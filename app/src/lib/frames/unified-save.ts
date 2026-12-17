@@ -1,6 +1,7 @@
 import { hidesOf, layerFrame } from '../compose/compose.ts';
 import { withoutDamagedStow } from '../compose/stow.ts';
 import { sha256, stableStringify } from '../image/hash.ts';
+import { LocalizedError } from '../message.ts';
 import type { Img } from '../image/png.ts';
 import { recheckStow } from '../items/stow-generate.ts';
 import {
@@ -305,7 +306,10 @@ async function verifyReplay(next: StoredProject, images: Project['images']) {
 				for (const hash of [before, after])
 					if (hash && !images.has(hash)) images.set(hash, await readStoredImage(hash));
 	if (!(await validateBodyFitting(next.bodyFitting, { manifest: next.manifest, images })))
-		throw new Error('These edits cannot preserve the character’s existing fitting evidence.');
+		throw new LocalizedError(
+			'This character’s equipment fitting record could not be checked, so nothing was saved. Your draft is still available.',
+			'imageEditor.unified.fittingUnchecked'
+		);
 }
 
 async function stageBody(

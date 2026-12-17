@@ -37,20 +37,37 @@ What PixelDoll does now (check each one):
   visit until a healthy Cloud Sync connection keeps a copy; it comes back after PixelLab work finishes while results
   still wait to be kept in Activity (backups and Cloud Sync carry neither), or while Try on looks or the library are
   newer than the last backup. The first new PixelLab request of each visit waits in a dialog: Set up Cloud Sync, Back up
-  library, Cancel (focused) and Continue anyway. Once `https://pixeldoll.app/releases/desktop.json` lists a Desktop
+  library, Cancel (focused) and Continue anyway. It stays on top of any sheet the request opens after it, such as the
+  progress of "Generate 1 move" (`34f34c8a8`). Once `https://pixeldoll.app/releases/desktop.json` lists a Desktop
   release for this computer, the toast and dialog also offer "Get PixelDoll Desktop". Today that file is a 404, so the
   Desktop offer must not appear.
-- **Install and AI apps:** More options > Install asks "Install web app" or "Get PixelDoll Desktop" where the browser
-  can install the web app. Settings > AI apps says "PixelDoll Desktop isn't available to download yet." with no Open
-  button and no download error. A parallel session may have replaced this install flow; check `git log` and test
-  whatever `main` has, against its commit message.
+- **Install and AI apps** (`f326702d4`): on a desktop browser, More options has "Get PixelDoll Desktop…", which opens
+  Settings > AI apps, and "Install web app", shown only when the browser offers an install prompt; Help has "Web app
+  installation help…". Neither row appears on a phone or inside PixelDoll Desktop. With no Desktop release, Settings > AI
+  apps says "PixelDoll Desktop isn't available to download yet." with no Open button and no download error; once
+  `desktop.json` lists a release it shows Download and Open.
 - **Editing a look:** opening Standing in the image editor explains that Standing can't change there and names "Make
   copy with new look".
 - **Updates in a pane that blocks service workers:** the update notice says "Reload PixelDoll to update." and updating
   reloads into the new version, after the usual checks that protect unsaved work. No "Offline setup failed" text.
-- **Issues 4 to 6:** a parallel session is fixing them. For every commit on `main` after `692eb67ca` that touches the
-  image editor, Keep, "Reuse the design" or the quality checks, read its message and test what it claims, using the
-  user's steps above. If none has landed, say so and skip that part.
+- **Image editor save** (`186e34bb2`, issue 4): open any item in the image editor, draw one pixel and Save: a check mark
+  and an "Undo Frame edit" entry appear, not "These frames changed after you opened the editor". Draw and Save again in
+  the same session: it saves again. It matters most on a character whose held item has a stowed look.
+- **Keep** (`a7b62e843`, issue 5): an "(edited)" copy made with "Make copy with new look", and any item opened in Activity
+  or Wardrobe, keeps at once with "Keep without …" or "Accept as is" right after it opens, with no "This item or its
+  checks changed" message. After keeping, the storage warning no longer lists it as unkept. Keep also works while a fit
+  of other items runs (`21261b8b4`); when real work on this item blocks it, the notice names that move or setup.
+- **Worn items on weapon moves** (`62c673793`, issue 6): clothing posed onto a pistol or shooting move no longer has a
+  gun drawn into it. Held items still follow the move.
+- **Cloud Sync** (`84bf99804`): after one sync, a character stops uploading again on every sync, and a first download
+  into an empty library lists characters as they arrive instead of after the whole download.
+- **Other extras from issue 6** (`f6c16dede`): boots under a pants hem, pants under a jacket and a pistol past a sleeve
+  are trimmed from worn items posed with "Reuse the design"; a trim that removes a lot, or keeps such parts, shows a
+  review note instead of passing silently. A shoe that drops in an action move is now flagged.
+- **Stray light pixels and false alarms** (`64929f7eb`, `c2f1b5f00`): no lone white pixels at hems, waists and chins
+  of worn items or on Try on looks, and no "Some body pixels were changed by the model" on posed frames that look right.
+- For every later commit on `main` that touches "Reuse the design" or the quality checks, read its message and test what
+  it claims.
 
 What you may and may not do:
 
@@ -73,12 +90,13 @@ Do this, and record evidence (values, screenshots of the page only):
    `await navigator.storage.estimate()`, `'modelContext' in navigator`, `typeof window.pixeldoll`, and whether
    `navigator.serviceWorker.register('/sw.js')` succeeds.
 2. First open: the toast, its text and buttons; Settings > Library ("Last backup on this device"); Settings > Cloud
-   Sync; Settings > AI apps; More options (install entries).
+   Sync; Settings > AI apps; More options and Help (install entries).
 3. Play the user's AI assistant: I ask you "make me a zz-test knight and give it a sword and a helmet". Do it the way you
    normally would in this pane, by reading and clicking. Note every warning you meet, what you did about it, and
    whether you would have told a real user about it. Then:
-   - open the item in the image editor, change a few pixels on a frame you can edit, and Save;
-   - Keep any result that waits in Activity, once right after opening it and once after waiting;
+   - open the item in the image editor, change a few pixels on a frame you can edit, and Save; then do it again;
+   - Keep any result that waits in Activity, once right after opening it, once after waiting, and once while another
+     item's move runs;
    - open Standing in the image editor and read what it says;
    - if I agree to the cost, add one cheap move and look at the posed items frame by frame for extras (a weapon inside
      clothing, boots inside pants, stray light pixels at hems) and at what the quality check says.
@@ -99,7 +117,8 @@ Do this, and record evidence (values, screenshots of the page only):
    again. Check that every kept character, item, move, color and outfit comes back, that the unkept result is gone as
    the warning said, and that nothing in the cloud was overwritten by the empty library.
 8. Try to break the safeguards: close the toast and reload; Enter, Escape and the backdrop on the dialog; two paid
-   actions in quick succession; another PixelDoll tab; phone width and every button reachable; light and dark themes;
+   actions in quick succession; after a reload, make "Generate 1 move" on an item the first paid action, so its progress
+   sheet opens while the dialog waits, and check every dialog button is still reachable; another PixelDoll tab; phone width and every button reachable; light and dark themes;
    Portuguese in Settings > Appearance (read every new message there); "Back up library" from the toast, the dialog and
    Settings (the pane may show a save dialog; tell me so I can answer it).
 9. If an "Update to v…" notice appears at any point, it must be plain and actionable; use it and check the version in

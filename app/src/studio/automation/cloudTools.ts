@@ -11,6 +11,7 @@ import { sha256 } from '../../lib/image/hash.ts';
 import { syncConfigured } from '../../lib/sync/config.ts';
 import { signInConfigured, type SignInProvider } from '../../lib/sync/auth/auth.ts';
 import { isDesktop } from '../../lib/renderer.ts';
+import { app } from '../../lib/app.svelte.ts';
 import type { CloudState } from '../../lib/sync/client.ts';
 import type { ConflictNote } from '../../lib/sync/core/engine.ts';
 import { conflictChoices } from '../../lib/sync/core/merge.ts';
@@ -348,14 +349,14 @@ const connect_cloud_sync: ToolHandler = async (
 	checkAbort(signal);
 	if (reloads) {
 		reloadRefusal();
+		const keyLost = !!app.key && !app.remembered;
 		clearCloudSignInRecovery();
 		await sync.connect(provider);
 		return {
 			data: {
 				provider,
 				outcome: 'leaving',
-				warning:
-					'This tab is going to the sign-in page and reloads when the user returns. Calls in flight here end.',
+				warning: `This tab is going to the sign-in page and reloads when the user returns. Calls in flight here end.${keyLost ? ' The PixelLab key was not remembered, so the user must connect PixelLab again after the reload.' : ''}`,
 				next: [
 					{
 						tool: 'get_sync_status',

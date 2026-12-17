@@ -31,6 +31,10 @@ const appearanceFindings = {
 		'The item is hollow in some frames, with only its outline left; inspect its shape',
 		'studioModel.qa.fill'
 	],
+	G18: [
+		'Parts the standing design lacks were removed or kept in some frames; inspect the item',
+		'studioModel.qa.extraParts'
+	],
 	D1: ['The design has gray smudges', 'studioModel.qa.smudges'],
 	darkPatch: [
 		'A dark patch is not seen in the other views; check that it is part of the design',
@@ -63,7 +67,8 @@ export function clipAppearanceFindings(
 			[summary.facingReviewFrames, 'G14'],
 			[summary.detailReviewFrames, 'G15'],
 			[summary.motionReviewClips, 'G16'],
-			[summary.fillReviewClips, 'G17']
+			[summary.fillReviewClips, 'G17'],
+			[summary.extraPartsReviewFrames, 'G18']
 		] as const
 	).flatMap(([present, code]) => (present ? [code] : []));
 }

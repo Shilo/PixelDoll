@@ -1,4 +1,4 @@
-import { editedHistory } from '../frames/history.ts';
+import { userEdited } from '../frames/history.ts';
 import { appearanceFinding, clipAppearanceFindings } from '../items/appearance-findings.ts';
 import { message } from '../message.ts';
 import { opaqueBox } from '../rig/normalize.ts';
@@ -77,7 +77,7 @@ export function acceptedAppearanceNotes(
 		const expectedHand =
 			!item.drawnFor && slot?.class === 'held' ? (slot.anchor === 'hand_l' ? 'l' : 'r') : undefined;
 		const edited = new Set(
-			editedHistory(p.manifest, item).map(({ anim, latest }) =>
+			userEdited(p.manifest, item).map(({ anim, latest }) =>
 				cellKey({ anim, direction: latest.dir, cell: latest.cell })
 			)
 		);

@@ -50,6 +50,7 @@
 	import { store } from './state.svelte.ts';
 	import { ExternalLink, LogOut, RefreshCw, TriangleAlert, Unplug, Upload } from './icons.ts';
 	import SettingsItemButton from './SettingsItemButton.svelte';
+	import KeyReloadNote from './KeyReloadNote.svelte';
 	// Direct imports keep these brand marks in this lazy chunk; via icons.ts they land in the main bundle.
 	import GoogleDrive from './GoogleDriveIcon.svelte';
 	import Dropbox from './DropboxIcon.svelte';
@@ -362,9 +363,11 @@
 	{#if problem}<p class="notice bad small action-problem" role="alert" bind:this={problemNotice}>
 			<TriangleAlert size={14} aria-hidden="true" />{problem}
 		</p>{/if}
+	{#snippet keyNote()}<KeyReloadNote disabled={busy || connectingTeam} />{/snippet}
 	{#if !provider}
 		<section class="cloud-task">
 			<p class="bu-muted settings-description">{t('cloudSync.intro')}</p>
+			{@render keyNote()}
 			{#if googleAvailable}
 				<SettingsItemButton disabled={busy || connectingTeam} onclick={() => connectTo('google')}>
 					<GoogleDrive size={18} />
@@ -452,6 +455,7 @@
 					</SettingsItemButton>
 				{/if}
 			{:else if $cloudSync.status === 'reconnect'}
+				{@render keyNote()}
 				<SettingsItemButton disabled={busy} onclick={() => connectTo(provider)}>
 					<RefreshCw size={18} aria-hidden="true" />{t('cloudSync.reconnect')}
 				</SettingsItemButton>
@@ -591,6 +595,7 @@
 			libraryActive={!!provider}
 			bind:connecting={connectingTeam}
 			onsignin={() => void run(connectGitHub)}
+			beforeSignIn={provider ? keyNote : undefined}
 		/>
 	{/if}
 	<hr class="bu-separator" />

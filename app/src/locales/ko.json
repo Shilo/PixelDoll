@@ -389,6 +389,10 @@
 		"notAnOfficialApp": "공식 앱이 아니에요."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"other": "아이템 {count}개에서 불필요한 부분을 지웠어요."
+		},
+		"noExtraParts": "지울 불필요한 부분이 있는 착용 아이템이 없어요.",
 		"costEstimate": "비용 예상…",
 		"adjustFrame": "프레임 조정…",
 		"directions": "방향…",
@@ -563,6 +567,15 @@
 		"restoreStandingHint": {
 			"other": "{directions} 방향에 저장된 디자인을 사용해요. 생성할 필요가 없어요."
 		},
+		"extraParts": "불필요한 부분",
+		"removeExtraParts": "불필요한 부분 지우기",
+		"removeExtraPartsDetail": {
+			"other": "프레임 {count}개에서 저장된 디자인 밖에 그려진 부츠, 바지, 무기를 지워요."
+		},
+		"extraPartsRemoved": {
+			"other": "{name}: 프레임 {count}개에서 불필요한 부분을 지웠어요."
+		},
+		"noExtraParts": "지울 불필요한 부분이 없어요: {name}",
 		"hiddenByAnotherItem": "다른 아이템에 가려짐",
 		"hiddenByItem": "{name}에 가려짐",
 		"layerHiddenHint": "레이어 순서를 바꾸려면 이 아이템을 표시하세요.",
@@ -570,7 +583,9 @@
 		"acceptedAppearanceWarnings": "수락한 디자인 경고",
 		"titleShowThisFrame": "무대에 표시",
 		"acceptAsIs": "그대로 수락",
-		"pendingWorkBusy": "동작이나 설정이 이 작업을 막고 있어요. 먼저 완료하거나 버리세요.",
+		"waitsForMove": "{move} 동작이 이 아이템이나 캐릭터를 바꾸므로 끝날 때까지 이 작업은 기다려요. 활동에서 진행 상황을 확인하세요.",
+		"waitsForSetup": "캐릭터 설정이 모든 아이템을 바꾸므로 끝날 때까지 이 작업은 기다려요. 활동에서 진행 상황을 확인하세요.",
+		"waitsForStoppedMove": "중지된 {move} 동작에 아직 이 아이템이 포함되어 있어요. 먼저 활동에서 완료하거나 버리세요.",
 		"acceptsTheCurrentArtworkWithoutSpendingCredits": "이 아트워크를 유지해요. 경고는 목록에 남아요.",
 		"keepWithoutMovesDetail": "{moves}의 일부 프레임을 버려요. 생성하기 전까지 숨겨진 상태로 남아요.",
 		"youAcceptedThisArtworkWithItsRecorded": "이 아트워크를 수락했어요. 메모는 목록에 남아요.",
@@ -1896,6 +1911,7 @@
 			"fill": "일부 프레임에서 아이템 속이 비어 윤곽선만 남았어요. 모양을 확인하세요",
 			"lowerClothing": "서 있는 디자인에 비해 하의 일부가 빠져 있어요",
 			"footwear": "신발이 서 있는 디자인과 달라요. 발을 확인하세요",
+			"extraParts": "일부 프레임에서 서 있는 디자인에 없는 부분을 지우거나 남겼어요. 아이템을 확인하세요",
 			"bodyPixels": "모델이 일부 몸 픽셀을 바꿨어요",
 			"missing": "일부 프레임에서 아이템이 빠져 있어요",
 			"size": "프레임마다 아이템 크기가 달라져요",
@@ -3534,6 +3550,7 @@
 			"open": "이미지 편집기에서 열기…",
 			"demoLocked": "데모 이미지를 바꾸려면 편집 가능한 사본을 만드세요",
 			"standingLocked": "서 있기는 기준 포즈라 여기서 바꿀 수 없어요. 새 동작에 새 모습을 쓰려면 새 모습으로 복사본 만들기를 사용하세요",
+			"standingItemNote": "이 아이템이 다른 동작에 이미 가진 프레임은 각자의 그림을 유지해요. 그곳의 모습도 바꾸려면 새 모습으로 복사본 만들기를 사용하세요",
 			"alignItem": "정렬 조정",
 			"editJoints": "관절 편집",
 			"importAndEdit": "가져와서 편집",
@@ -3556,6 +3573,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "이 프레임에서 측정한 관절 위치를 보정하세요.",
 			"draftConflict": "저장된 편집 초안이 변경됐어요.",
+			"fittingUnchecked": "이 캐릭터의 장비 맞춤 기록을 확인할 수 없어 아무것도 저장되지 않았습니다. 초안은 남아 있습니다.",
 			"draftLimit": "편집 내용이 너무 커서 자동으로 복구할 수 없어요.",
 			"projectLimit": "이 캐릭터는 이미지 편집기에서 열기에는 너무 커요.",
 			"unavailable": "이 이미지는 편집할 수 없어요.",
@@ -4050,6 +4068,7 @@
 			"other": "착용 중인 아이템 {n}개를 나중에 추가: 약 {gens}회 생성."
 		},
 		"noStandingDesign": "이 동작에 사용할 서 있는 자세의 디자인이 저장되어 있지 않습니다.",
+		"noDesign": "이 아이템에는 서 있는 자세의 디자인이 저장되어 있지 않아서 동작에 맞출 수 없어요.",
 		"borrowed": "{from}의 몸에 맞게 그려졌어요. 동작에 추가하려면 이 캐릭터용 사본을 만드세요.",
 		"reviewsInTurn": "모든 방향을 한 번에 다시 그리는 아이템은 마지막에 하나씩 진행돼요. 각 아이템은 검토를 마쳐야 다음 아이템이 시작돼요.",
 		"fromCharacter": "{name} ({from}에서)",
@@ -4602,14 +4621,14 @@
 			"forgetTab": "이 탭에서 PixelLab 연결을 끊어요. 이 기기에 기억된 키는 그대로 저장돼요. 사유: {reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "‘{what}’에 대해 이 기기의 버전을 유지해요. Cloud Sync가 다른 기기의 버전을 바꿔요.",
+			"keepThis": "‘{what}’에 대해 이 기기의 버전을 유지해요. 클라우드 동기화가 다른 기기의 버전을 바꿔요.",
 			"keepOther": "‘{what}’에 대해 다른 기기의 버전을 유지해요. 이 기기의 버전은 바뀌어요.",
 			"keepDeletion": "‘{what}’ 삭제를 유지해요. 모든 기기에서 제거돼요.",
-			"keepBoth": "‘{what}’ 두 버전을 모두 유지하고, 다른 하나는 사본으로 둬요. Cloud Sync가 다른 기기로 보내요.",
+			"keepBoth": "‘{what}’ 두 버전을 모두 유지하고, 다른 하나는 사본으로 둬요. 클라우드 동기화가 다른 기기로 보내요.",
 			"restore": "팀 라이브러리를 쓰는 모든 사람에게 “{character}”을(를) {date} 버전으로 복원해요. 현재 버전은 기록에 남아요.",
-			"connect": "Cloud Sync를 {provider}에 연결합니다. 브라우저에서 로그인 페이지가 열립니다.",
-			"connectReload": "Cloud Sync를 {provider}에 연결합니다. 이 탭이 로그인 페이지로 이동하며, 돌아오면 새로고침됩니다.",
-			"disconnect": "이 기기에서 {destination}의 Cloud Sync를 중지합니다. 클라우드 사본과 다른 기기는 그대로 유지되며, 다시 연결하려면 로그인해야 합니다.",
+			"connect": "클라우드 동기화를 {provider}에 연결해요. 브라우저에서 로그인 페이지가 열려요.",
+			"connectReload": "클라우드 동기화를 {provider}에 연결해요. 이 탭이 로그인 페이지로 이동하며, 돌아오면 새로고침돼요.",
+			"disconnect": "이 기기에서 {destination}의 클라우드 동기화를 중지해요. 클라우드 사본과 다른 기기는 그대로 유지되며, 다시 연결하려면 로그인해야 해요.",
 			"rebuild": "이 기기의 캐릭터로 {destination}의 사라진 클라우드 사본을 다시 만듭니다. 일부 이전 버전은 사용할 수 없을 수 있습니다.",
 			"deleteCloud": "{destination}의 클라우드 사본 전체를 이전 버전과 삭제된 캐릭터까지 삭제하고 연결을 해제합니다. 이 기기의 작업은 유지됩니다.",
 			"joinLibrary": "이 기기를 {destination}의 팀 라이브러리에 연결합니다. 라이브러리의 캐릭터가 이 기기와 동기화됩니다.",
@@ -4858,7 +4877,7 @@
 		"reminder": {
 			"body": "온라인에 백업하고 다른 기기에서도 캐릭터를 사용하세요.",
 			"claudeBrowser": "Claude 내장 브라우저는 Claude를 다시 시작하면 캐릭터를 지울 수 있어요. 클라우드 동기화를 켜거나, 라이브러리를 백업하거나, 평소 쓰는 브라우저에서 PixelDoll을 여세요.",
-			"claudeBrowserDesktop": "Claude의 내장 브라우저는 Claude를 다시 시작할 때 캐릭터를 지울 수 있어요. PixelDoll Desktop은 캐릭터를 컴퓨터에 보관해요. 여기서 라이브러리를 백업한 뒤 Desktop에서 복원하세요. Cloud Sync를 켤 수도 있어요.",
+			"claudeBrowserDesktop": "Claude의 내장 브라우저는 Claude를 다시 시작할 때 캐릭터를 지울 수 있어요. PixelDoll Desktop은 캐릭터를 컴퓨터에 보관해요. 여기서 라이브러리를 백업한 뒤 Desktop에서 복원하세요. 클라우드 동기화를 켤 수도 있어요.",
 			"claudeBrowserNewWork": "새 결과가 아직 백업되지 않았어요. Claude 내장 브라우저는 Claude를 다시 시작하면 이를 지울 수 있어요. 라이브러리를 백업하거나 클라우드 동기화를 켜세요.",
 			"claudeBrowserKeep": "활동에 아직 보관하지 않은 새 결과가 있어요. 보관하기 전까지는 백업이나 클라우드 동기화에 포함되지 않으며, Claude 내장 브라우저는 Claude를 다시 시작하면 이를 지울 수 있어요. 원하는 결과를 보관한 다음 라이브러리를 백업하세요.",
 			"claudeBrowserLooks": "클라우드 동기화에는 입어 보기 룩이 포함되지 않아요. Claude 내장 브라우저는 Claude를 다시 시작하면 이를 지울 수 있어요. 보관하려면 라이브러리를 백업하세요.",
@@ -4873,6 +4892,10 @@
 		"rebuildHint": "이 기기의 캐릭터를 업로드해요. 일부 이전 버전은 사용하지 못할 수 있어요.",
 		"title": "클라우드 동기화",
 		"intro": "캐릭터를 백업하고 모든 기기에서 동기화하세요. 백업은 내 클라우드 계정에 저장돼요.",
+		"keyNotRemembered": "로그인하면 이 탭이 새로고침돼요. PixelLab 키가 기억되어 있지 않아서 PixelLab을 다시 연결해야 해요. 연결을 유지하려면 먼저 이 기기에 기억하세요.",
+		"rememberKey": "PixelLab 키 기억하기",
+		"keyRemembered": "이 기기에 PixelLab 키를 기억했어요.",
+		"rememberKeyFailed": "이 브라우저가 키를 기억하지 못했어요. 로그인한 뒤 PixelLab을 다시 연결하세요.",
 		"connectGoogle": "Google Drive 연결",
 		"connectDropbox": "Dropbox 연결",
 		"notConfigured": "이 버전의 PixelDoll에는 아직 클라우드 로그인이 설정되어 있지 않아요.",
@@ -4880,7 +4903,7 @@
 		"noDriveAccess": "PixelDoll이 Google Drive에 파일을 보관하려면 권한이 필요해요. 다시 연결하고 그 권한을 선택된 상태로 두세요.",
 		"dropboxSignInFailed": "Dropbox 로그인을 완료하지 못했어요. 나중에 다시 시도하세요.",
 		"signInContextMissing": "여기에서 로그인을 완료할 수 없었어요. 연결할 브라우저 탭이나 홈 화면 앱에서 다시 시작하세요.",
-		"locksRequired": "Cloud Sync를 사용하려면 Web Locks를 지원하는 브라우저가 필요합니다. 작업은 이 기기에 남습니다.",
+		"locksRequired": "클라우드 동기화를 사용하려면 Web Locks를 지원하는 브라우저가 필요해요. 작업은 이 기기에 남아요.",
 		"attention": "클라우드 동기화에 확인이 필요해요",
 		"status": {
 			"local": "이 기기에 저장됨",
@@ -4946,7 +4969,7 @@
 			"none": "새 캐릭터를 찾지 못했어요.",
 			"invalid": "이 파일은 다운로드한 PixelDoll 폴더가 아니에요."
 		},
-		"returnToDesktop": "로그인했습니다. PixelDoll Desktop으로 돌아가 Cloud Sync 연결을 마치세요.",
+		"returnToDesktop": "로그인했어요. PixelDoll Desktop으로 돌아가 클라우드 동기화 연결을 마치세요.",
 		"openDesktop": "PixelDoll 열기"
 	},
 	"storageRisk": {

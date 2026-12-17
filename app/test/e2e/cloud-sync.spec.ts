@@ -831,6 +831,13 @@ test('Google Drive syncs a character and recovers it from Trash on a clean devic
 	await versions.selectOption((await saved.getAttribute('value'))!);
 	await recovery.getByRole('button', { name: 'Restore Adventurer copy', exact: true }).click();
 	await expect(recovery.getByText('Version restored.', { exact: true })).toBeVisible();
+	// The device started with an empty library (as after a browser erased it): its list shows what arrived, without a reload.
+	await cleanSettings.getByRole('button', { name: 'Close', exact: true }).click();
+	await showCharacters(clean);
+	await expect(characterActions(clean, 'Existing Drive device character')).toBeVisible({
+		timeout: 30_000
+	});
+	await expect(characterActions(clean, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
 	await openStudio(second, '/');
 	await showCharacters(second);
 	await expect(characterActions(second, 'Adventurer copy')).toBeVisible({ timeout: 30_000 });
@@ -1002,6 +1009,10 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 				}
 			});
 		});
+		// The live release list decides whether the warning offers PixelDoll Desktop; this part covers the browser-only text.
+		await page.route('https://pixeldoll.app/releases/desktop.json', (route) =>
+			route.fulfill({ status: 404, headers: { 'Access-Control-Allow-Origin': '*' } })
+		);
 		await page.addInitScript(() => {
 			localStorage.setItem('pixellabApiKey', 'test-only-storage-risk-key');
 			const agent = `${navigator.userAgent} Claude/19.28495.1`;
@@ -1039,7 +1050,16 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		const admitted = enqueue();
 		// Cancel holds focus, so Enter never sends by accident.
 		await expect(risk.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+		// The held request's progress sheet opens after the warning, and must not cover it.
+		await page.evaluate(() => {
+			const sheet = document.body.appendChild(document.createElement('dialog'));
+			sheet.id = 'later-sheet';
+			sheet.style.inset = '0';
+			sheet.style.width = sheet.style.height = '100vw';
+			sheet.showModal();
+		});
 		await risk.getByRole('button', { name: 'Continue anyway', exact: true }).click();
+		await page.evaluate(() => document.getElementById('later-sheet')?.remove());
 		expect(await admitted).toBe('admitted');
 		expect(await enqueue()).toBe('admitted');
 		await expect(risk).toHaveCount(0);
@@ -1071,6 +1091,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 		await expect(notice).toBeVisible({ timeout: 15_000 });
 
 		// Once PixelDoll Desktop is released for this computer, the warning offers it: it keeps the library on disk.
+		await page.unroute('https://pixeldoll.app/releases/desktop.json');
 		const release = 'https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.2.0/';
 		const entry = (file: string) => ({
 			version: '1.2.0',

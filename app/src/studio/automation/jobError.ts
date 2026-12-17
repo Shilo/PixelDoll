@@ -2,6 +2,7 @@ import { errorText, type Message } from '../../lib/message.ts';
 import { PaidStepError } from '../../lib/pixellab/paid-results.ts';
 import { POLICY_TEXT } from '../../lib/pixellab/client.ts';
 import { englishMessage } from '../../lib/report/english.ts';
+import { notSentByChoice } from '../problemSummary.ts';
 
 const isMessage = (value: unknown): value is Message =>
 	!!value && typeof value === 'object' && typeof (value as Message).key === 'string';
@@ -45,6 +46,8 @@ export function jobError(error: unknown, step?: string): string | null {
 }
 
 function reasonOf(error: unknown, text: string): string {
+	if (notSentByChoice(error))
+		return 'declined: The user chose not to send it at the storage warning, so nothing was sent or charged. Do not try again unless the user asks.';
 	if (text.includes('The agent approval ended or the PixelLab connection changed.'))
 		return 'approval: The budget ended or the PixelLab connection changed. No further requests were sent.';
 	if (

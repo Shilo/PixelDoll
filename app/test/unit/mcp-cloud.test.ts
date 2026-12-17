@@ -60,6 +60,7 @@ const s = vi.hoisted(() => ({
 	release: vi.fn(async () => {})
 }));
 
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: { key: '', remembered: false } }));
 vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key }));
 vi.mock('../../src/lib/i18n.ts', () => ({
 	displayDate: (at: number) => new Date(at).toISOString().slice(0, 10),

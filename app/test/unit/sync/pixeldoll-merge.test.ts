@@ -198,6 +198,26 @@ test('a damaged stowed look is repaired on the device once, then sync settles', 
 	expect((b.library.records.get(id) as StoredProject).manifest.items[0]).not.toHaveProperty('stow');
 });
 
+test('a damaged stowed look on a busy character uploads its repair once while the device refuses it', async () => {
+	const { a, id, remote } = await devices();
+	const record = structuredClone(a.library.records.get(id)) as StoredProject;
+	(record.manifest.items[0] as { stow?: unknown }).stow = null;
+	a.library.records.set(id, record);
+	// The character is open with unsaved edits, so the device refuses to write the repair back.
+	a.library.busy = true;
+	await a.engine.sync();
+	const puts = remote.stats.puts;
+	await a.engine.sync();
+	await a.engine.sync();
+	expect(remote.stats.puts).toBe(puts);
+	a.library.busy = false;
+	expect(await a.engine.sync()).toBe('synced');
+	expect((a.library.records.get(id) as StoredProject).manifest.items[0]).not.toHaveProperty('stow');
+	const settled = remote.stats.puts;
+	expect(await a.engine.sync()).toBe('synced');
+	expect(remote.stats.puts).toBe(settled);
+});
+
 test('a pulled damaged stowed look stays repaired when a busy character retries from the cache', async () => {
 	const { b, id, remote } = await devices();
 	// An older PixelDoll that kept a damaged stowed look, with a layer naming art the cloud never had.

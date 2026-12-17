@@ -61,6 +61,7 @@
 		onpick: (item: string, choice: ItemDrawing) => void;
 		list?: HTMLDivElement;
 	} = $props();
+	const rowId = $props.id();
 	const images = $derived(
 		new Map(
 			rows.map(({ item }) => {
@@ -124,11 +125,23 @@
 							onclick={() => openCopyForSelf(item)}>{t('itemMenu.remake')}</button
 						>{/if}
 				{:else}
-					<small class="muted"
+					<!-- An item that kept no design at all (an edited copy whose views could not be keyed) can only be drawn
+					     again; other items here have a design that does not fit this body or route. -->
+					{@const undesigned =
+						!note && !offer?.error && !Object.values(item.dressed ?? {}).some(Boolean)}
+					<small class="muted" id="{rowId}-{item.id}"
 						>{note ||
 							(offer?.error && displayMessage(offer.error)) ||
-							t('itemGeneration.noStandingDesign')}</small
+							t(undesigned ? 'itemGeneration.noDesign' : 'itemGeneration.noStandingDesign')}</small
 					>
+					{#if undesigned && !isDemo() && item.prompt}<button
+							type="button"
+							class="bu-action btn sm copy-for-self"
+							data-variant="outline"
+							aria-describedby="{rowId}-{item.id}"
+							{disabled}
+							onclick={() => openCopyForSelf(item)}>{t('itemMenu.createVariant')}</button
+						>{/if}
 				{/if}
 			</div>
 		</div>

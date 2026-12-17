@@ -6388,7 +6388,7 @@
 	{
 		"name": "restore_frames",
 		"title": "Restore original frames",
-		"description": "Restore the original frames of the body or an item before any hand edits. Recorded in Studio Undo.",
+		"description": "Restore the original frames of the body or an item before any hand edits, or with extraParts remove the body parts (boots, pants, guns) items drew past their standing design in saved moves. Recorded in Studio Undo.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -6400,9 +6400,13 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Omit for the body.",
+					"description": "Omit for the body, or with extraParts for every item.",
 					"minLength": 1,
 					"maxLength": 200
+				},
+				"extraParts": {
+					"type": "boolean",
+					"description": "Free cleanup of items made before extraction trimmed parts past the design, plus stray white px. Skips hand-edited frames."
 				}
 			},
 			"additionalProperties": false
