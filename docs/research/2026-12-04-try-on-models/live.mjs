@@ -113,21 +113,14 @@ const HEAD_FIT =
 
 /** The app's wrist dot on the fixture's front hand (east walk frame 0, measured at cell px 35, 48). */
 const markFront = (plain, pad, slot, body) =>
-  markHand(
-    plain,
-    [{ label: "RIGHT ARM", x: 35 / body.w, y: 48 / body.h }],
-    slot,
-    body,
-    pad,
-  );
+  markHand(plain, [{ label: "RIGHT ARM", x: 35 / body.w, y: 48 / body.h }], slot, body, pad);
 
 function sheet({ body, designs, cols, slot }) {
   const key = pickKey(designs.join(" "));
   const s = slotOf(slot);
   const pad = s.class === "held" ? padOf(s, "skel", body) : 0;
   const plain = padImg(inputCell(body, key), pad);
-  const marked =
-    s.class === "held" ? markFront(plain, pad, s, body) : undefined;
+  const marked = s.class === "held" ? markFront(plain, pad, s, body) : undefined;
   const cell = marked ?? plain;
   const mask = marked
     ? heldLookMask(plain, marked)
@@ -165,129 +158,22 @@ const VARIETY = [
 const generic = (item, n) => VARIETY.slice(0, n).map((v) => `${item}, ${v}`);
 
 const CASES = {
-  "inpaint-v3-generic-hat-3x3": {
-    endpoint: "/inpaint-v3",
-    body: "adventurer",
-    slot: "head",
-    designs: generic("a leather hat", 9),
-    cols: 3,
-    estimate: 10,
-  },
-  "ea-generic-sword-4-strong": {
-    endpoint: "/edit-animation-v2",
-    body: "adventurer",
-    slot: "main_hand",
-    designs: generic("a sword", 4),
-    cols: 1,
-    estimate: 10,
-    strong: true,
-  },
-  "ea-generic-hat-6": {
-    endpoint: "/edit-animation-v2",
-    body: "adventurer",
-    slot: "head",
-    designs: generic("a leather hat", 6),
-    cols: 1,
-    estimate: 10,
-  },
-  "flash-generic-hat-3x3": {
-    endpoint: "/edit-image-pro-flash",
-    body: "adventurer",
-    slot: "head",
-    designs: generic("a leather hat", 9),
-    cols: 3,
-    estimate: 6,
-  },
-  "flash-generic-sword-2x2": {
-    endpoint: "/edit-image-pro-flash",
-    body: "adventurer",
-    slot: "main_hand",
-    designs: generic("a sword", 4),
-    cols: 2,
-    estimate: 6,
-  },
-  "ea-generic-sword-4": {
-    endpoint: "/edit-animation-v2",
-    body: "adventurer",
-    slot: "main_hand",
-    designs: generic("a sword", 4),
-    cols: 1,
-    estimate: 10,
-  },
+  "inpaint-v3-generic-hat-3x3": { endpoint: "/inpaint-v3", body: "adventurer", slot: "head", designs: generic("a leather hat", 9), cols: 3, estimate: 10 },
+  "ea-generic-sword-4-strong": { endpoint: "/edit-animation-v2", body: "adventurer", slot: "main_hand", designs: generic("a sword", 4), cols: 1, estimate: 10, strong: true },
+  "ea-generic-hat-6": { endpoint: "/edit-animation-v2", body: "adventurer", slot: "head", designs: generic("a leather hat", 6), cols: 1, estimate: 10 },
+  "flash-generic-hat-3x3": { endpoint: "/edit-image-pro-flash", body: "adventurer", slot: "head", designs: generic("a leather hat", 9), cols: 3, estimate: 6 },
+  "flash-generic-sword-2x2": { endpoint: "/edit-image-pro-flash", body: "adventurer", slot: "main_hand", designs: generic("a sword", 4), cols: 2, estimate: 6 },
+  "ea-generic-sword-4": { endpoint: "/edit-animation-v2", body: "adventurer", slot: "main_hand", designs: generic("a sword", 4), cols: 1, estimate: 10 },
   // Second round: controls and capacity on the 80 px rider, held routes, capacity, a repeat seed.
-  "inpaint-v3-hat-3x3-80": {
-    endpoint: "/inpaint-v3",
-    body: "rider",
-    slot: "head",
-    designs: HATS.slice(0, 9),
-    cols: 3,
-    estimate: 10,
-  },
-  "flash-edit-hat-3x3-80": {
-    endpoint: "/edit-image-pro-flash",
-    body: "rider",
-    slot: "head",
-    designs: HATS.slice(0, 9),
-    cols: 3,
-    estimate: 9,
-  },
-  "edit-animation-hat-9-80": {
-    endpoint: "/edit-animation-v2",
-    body: "rider",
-    slot: "head",
-    designs: HATS.slice(0, 9),
-    cols: 1,
-    estimate: 10,
-  },
-  "flash-edit-hat-4x4": {
-    endpoint: "/edit-image-pro-flash",
-    body: "adventurer",
-    slot: "head",
-    designs: HATS.slice(0, 16),
-    cols: 4,
-    estimate: 9,
-  },
-  "flash-edit-hat-2x2-80": {
-    endpoint: "/edit-image-pro-flash",
-    body: "rider",
-    slot: "head",
-    designs: HATS.slice(0, 4),
-    cols: 2,
-    estimate: 6,
-  },
-  "flash-edit-sword-2x1": {
-    endpoint: "/edit-image-pro-flash",
-    body: "adventurer",
-    slot: "main_hand",
-    designs: SWORDS,
-    cols: 2,
-    estimate: 6,
-  },
-  "inpaint-v3-sword-2x1": {
-    endpoint: "/inpaint-v3",
-    body: "adventurer",
-    slot: "main_hand",
-    designs: SWORDS,
-    cols: 2,
-    estimate: 10,
-  },
-  "edit-animation-sword-2": {
-    endpoint: "/edit-animation-v2",
-    body: "adventurer",
-    slot: "main_hand",
-    designs: SWORDS,
-    cols: 1,
-    estimate: 10,
-  },
-  "flash-edit-hat-2x2-seed2": {
-    endpoint: "/edit-image-pro-flash",
-    body: "adventurer",
-    slot: "head",
-    designs: HATS.slice(4, 8),
-    cols: 2,
-    estimate: 6,
-    seed: 120402,
-  },
+  "inpaint-v3-hat-3x3-80": { endpoint: "/inpaint-v3", body: "rider", slot: "head", designs: HATS.slice(0, 9), cols: 3, estimate: 10 },
+  "flash-edit-hat-3x3-80": { endpoint: "/edit-image-pro-flash", body: "rider", slot: "head", designs: HATS.slice(0, 9), cols: 3, estimate: 9 },
+  "edit-animation-hat-9-80": { endpoint: "/edit-animation-v2", body: "rider", slot: "head", designs: HATS.slice(0, 9), cols: 1, estimate: 10 },
+  "flash-edit-hat-4x4": { endpoint: "/edit-image-pro-flash", body: "adventurer", slot: "head", designs: HATS.slice(0, 16), cols: 4, estimate: 9 },
+  "flash-edit-hat-2x2-80": { endpoint: "/edit-image-pro-flash", body: "rider", slot: "head", designs: HATS.slice(0, 4), cols: 2, estimate: 6 },
+  "flash-edit-sword-2x1": { endpoint: "/edit-image-pro-flash", body: "adventurer", slot: "main_hand", designs: SWORDS, cols: 2, estimate: 6 },
+  "inpaint-v3-sword-2x1": { endpoint: "/inpaint-v3", body: "adventurer", slot: "main_hand", designs: SWORDS, cols: 2, estimate: 10 },
+  "edit-animation-sword-2": { endpoint: "/edit-animation-v2", body: "adventurer", slot: "main_hand", designs: SWORDS, cols: 1, estimate: 10 },
+  "flash-edit-hat-2x2-seed2": { endpoint: "/edit-image-pro-flash", body: "adventurer", slot: "head", designs: HATS.slice(4, 8), cols: 2, estimate: 6, seed: 120402 },
   // Control: the shipping multi-look route.
   "inpaint-v3-hat-2x2": {
     endpoint: "/inpaint-v3",
@@ -320,12 +206,7 @@ async function prepare(id) {
   const body = bodies[c.body];
   const s = sheet({ ...c, body });
   const color = KEY_NAME[s.key];
-  const kind =
-    s.slot.class === "held"
-      ? heldPhrase("one sword", s.slot)
-      : id.includes("generic")
-        ? "a leather hat"
-        : "a hat";
+  const kind = s.slot.class === "held" ? heldPhrase("one sword", s.slot) : id.includes("generic") ? "a leather hat" : "a hat";
   const fit = s.slot.class === "held" ? "" : HEAD_FIT;
   const seed = c.seed ?? 120401;
   const { w, h } = s.grid.image;
@@ -335,12 +216,7 @@ async function prepare(id) {
     request = {
       description:
         `Edit each numbered frame separately. Each frame shows the same ${color} pixel art mannequin. ` +
-        c.designs
-          .map(
-            (d, i) =>
-              `Frame ${i + 1}: add only ${s.slot.class === "held" ? heldPhrase(d, s.slot) : d}.`,
-          )
-          .join(" ") +
+        c.designs.map((d, i) => `Frame ${i + 1}: add only ${s.slot.class === "held" ? heldPhrase(d, s.slot) : d}.`).join(" ") +
         (c.strong
           ? " These are separate design options, not an animation: make every frame clearly different in shape, proportions, colors within the request and details."
           : " Every frame gets a different design.") +
@@ -355,16 +231,8 @@ async function prepare(id) {
     };
   } else {
     const description = gridPrompt(kind, c.designs, c.cols, s.rows, color, fit);
-    const image = {
-      type: "base64",
-      base64: await b64(s.grid.image),
-      format: "png",
-    };
-    const mask = {
-      type: "base64",
-      base64: await b64(s.grid.mask),
-      format: "png",
-    };
+    const image = { type: "base64", base64: await b64(s.grid.image), format: "png" };
+    const mask = { type: "base64", base64: await b64(s.grid.mask), format: "png" };
     if (c.endpoint === "/inpaint-v3")
       request = {
         description,
@@ -394,15 +262,7 @@ if (action === "dry") {
     const p = await prepare(id);
     await writePng(`${id}-input.png`, p.s.grid.image);
     await writePng(`${id}-mask.png`, p.s.grid.mask);
-    console.log(
-      id,
-      p.c.endpoint,
-      `${p.size.w}x${p.size.h}`,
-      "est",
-      p.c.estimate,
-      "prompt",
-      (p.request.description ?? "").length,
-    );
+    console.log(id, p.c.endpoint, `${p.size.w}x${p.size.h}`, "est", p.c.estimate, "prompt", (p.request.description ?? "").length);
   }
   console.log(output);
   process.exit(0);
@@ -421,17 +281,13 @@ async function score(id, rec) {
   const { c, s } = p;
   const files = rec.outputs ?? [];
   const decoded = await Promise.all(
-    files.map(async (f) =>
-      decodePngBytes(fs.readFileSync(path.join(output, f))),
-    ),
+    files.map(async (f) => decodePngBytes(fs.readFileSync(path.join(output, f)))),
   );
   const cells =
     c.endpoint === "/edit-animation-v2"
       ? decoded
       : decoded[0] && decoded[0].w === p.size.w && decoded[0].h === p.size.h
-        ? c.designs.map((_, i) =>
-            cutGridCell(decoded[0], i, s.cell.w, s.cell.h, c.cols),
-          )
+        ? c.designs.map((_, i) => cutGridCell(decoded[0], i, s.cell.w, s.cell.h, c.cols))
         : [];
   const result = {
     id,
@@ -447,9 +303,7 @@ async function score(id, rec) {
     for (let i = 0; i < out.w * out.h; i++)
       if (
         !s.grid.mask.data[i * 4] &&
-        out.data
-          .subarray(i * 4, i * 4 + 4)
-          .some((v, k) => v !== s.grid.image.data[i * 4 + k])
+        out.data.subarray(i * 4, i * 4 + 4).some((v, k) => v !== s.grid.image.data[i * 4 + k])
       )
         changed++;
     result.unmaskedChanged = changed;
@@ -497,10 +351,7 @@ if (action === "audit") {
     if (!CASES[id]) rows.push({ id, status: rec.status, removed: true });
     else if (rec.status === "completed") rows.push(await score(id, rec));
     else rows.push({ id, status: rec.status, error: rec.error });
-  fs.writeFileSync(
-    path.join(output, "results.json"),
-    JSON.stringify(rows, null, 2),
-  );
+  fs.writeFileSync(path.join(output, "results.json"), JSON.stringify(rows, null, 2));
   console.log(JSON.stringify(rows, null, 1));
   process.exit(0);
 }
@@ -516,42 +367,25 @@ const env = fs.readFileSync(
   "utf8",
 );
 const token = resolveAgentKey(env, process.env);
-assert(
-  token && !agentApiBase(env),
-  "The campaign needs the public PixelLab agent account",
-);
+assert(token && !agentApiBase(env), "The campaign needs the public PixelLab agent account");
 const api = async (endpoint, body) => {
   const response = await fetch("https://api.pixellab.ai/v2" + endpoint, {
-    headers: {
-      Authorization: "Bearer " + token,
-      "Content-Type": "application/json",
-    },
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(60000),
     redirect: "error",
   });
-  return {
-    http: response.status,
-    data: await response.json().catch(() => null),
-  };
+  return { http: response.status, data: await response.json().catch(() => null) };
 };
 const balance = async () => {
   const r = await api("/balance");
-  return {
-    generations: r.data?.subscription?.generations,
-    usd: r.data?.credits?.usd,
-  };
+  return { generations: r.data?.subscription?.generations, usd: r.data?.credits?.usd };
 };
 
 let rec = ledger.calls[id];
 if (!rec) {
   const p = await prepare(id);
-  rec = ledger.calls[id] = {
-    endpoint: p.c.endpoint,
-    estimate: p.c.estimate,
-    before: await balance(),
-    started: Date.now(),
-  };
+  rec = ledger.calls[id] = { endpoint: p.c.endpoint, estimate: p.c.estimate, before: await balance(), started: Date.now() };
   persist();
   const r = await api(p.c.endpoint, p.request);
   rec.http = r.http;
@@ -565,10 +399,7 @@ if (!rec) {
   }
   persist();
 }
-assert(
-  rec.job,
-  "This case was submitted without a job ID; it is never resent.",
-);
+assert(rec.job, "This case was submitted without a job ID; it is never resent.");
 if (rec.status !== "completed") {
   for (let poll = 0; poll < 200; poll++) {
     const r = await api("/background-jobs/" + encodeURIComponent(rec.job));
@@ -584,24 +415,16 @@ if (rec.status !== "completed") {
     rec.status = j.status;
     rec.usage = j.usage ?? j.last_response?.usage ?? null;
     rec.seconds = Math.round((Date.now() - rec.started) / 1000);
-    if (j.status !== "completed")
-      rec.error = JSON.stringify(j.last_response ?? j).slice(0, 2000);
+    if (j.status !== "completed") rec.error = JSON.stringify(j.last_response ?? j).slice(0, 2000);
     const images = j.status === "completed" ? jobImages(j.last_response) : [];
     rec.outputs = [];
     for (const [i, iref] of images.entries()) {
       let im;
       if (iref.rgba)
-        im = {
-          w: iref.rgba.w,
-          h: iref.rgba.h,
-          data: new Uint8ClampedArray(Buffer.from(iref.rgba.b64, "base64")),
-        };
-      else if (iref.b64)
-        im = await decodePngBytes(Buffer.from(iref.b64, "base64"));
+        im = { w: iref.rgba.w, h: iref.rgba.h, data: new Uint8ClampedArray(Buffer.from(iref.rgba.b64, "base64")) };
+      else if (iref.b64) im = await decodePngBytes(Buffer.from(iref.b64, "base64"));
       else {
-        const res = await fetch(iref.url, {
-          signal: AbortSignal.timeout(60000),
-        });
+        const res = await fetch(iref.url, { signal: AbortSignal.timeout(60000) });
         im = await decodePngBytes(new Uint8Array(await res.arrayBuffer()));
       }
       const name = `${id}-raw-${i}.png`;
@@ -613,13 +436,4 @@ if (rec.status !== "completed") {
   rec.after = await balance();
   persist();
 }
-console.log(
-  JSON.stringify(
-    {
-      ...rec,
-      score: rec.status === "completed" ? await score(id, rec) : undefined,
-    },
-    null,
-    1,
-  ),
-);
+console.log(JSON.stringify({ ...rec, score: rec.status === "completed" ? await score(id, rec) : undefined }, null, 1));
