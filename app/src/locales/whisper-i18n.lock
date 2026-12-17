@@ -4106,6 +4106,7 @@
     "cloudSync.noDriveAccess": "b969f531",
     "cloudSync.dropboxSignInFailed": "9e36e4fb",
     "cloudSync.signInContextMissing": "9ffc83c9",
+    "cloudSync.signInInterrupted": "2fa87615",
     "cloudSync.locksRequired": "2bf15004",
     "cloudSync.attention": "525504e5",
     "cloudSync.status.local": "ade5400f",

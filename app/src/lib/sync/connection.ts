@@ -84,7 +84,7 @@ async function followInterruptedSignIn() {
 	const connected = note === FIRST && connectedHint();
 	// Only now: another reload meanwhile must look again.
 	signInFinished();
-	if (!connected) studioHooks.signInContextMissing();
+	if (!connected) studioHooks.signInUnfinished('interrupted');
 }
 /** The returned sign-in, once: client.ts completes it. */
 export function takeSignInCallback() {
@@ -157,6 +157,9 @@ export function deleteSyncData(): Promise<void> {
 	});
 }
 
+/** A returned sign-in that never started in this browser, or one a reload interrupted, which may have connected. */
+export type SignInUnfinished = 'elsewhere' | 'interrupted';
+
 /** Set by the Studio: whether a character may be written now (it is not open with edits still waiting to be saved), what
  *  to refresh after sync wrote characters, and whether Cloud Sync needs the user (a quiet cue on the Settings opener). */
 export const studioHooks = {
@@ -165,7 +168,7 @@ export const studioHooks = {
 	restoredLocalDeletions: (_names: string[]) => {},
 	attention: (_needed: boolean) => {},
 	connected: (_value: boolean) => {},
-	signInContextMissing: () => {},
+	signInUnfinished: (_reason: SignInUnfinished) => {},
 	dropboxSignInFailed: () => {},
 	/** A sign-in Desktop started came back to this browser: offer the pixeldoll:// address that returns it to the app. */
 	returnToDesktop: (_link: string) => {}

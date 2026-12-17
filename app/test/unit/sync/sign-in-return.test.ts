@@ -46,7 +46,7 @@ afterEach(() => {
 	vi.resetModules();
 });
 
-/** Loads the app at `href` as a page of the same tab, and counts its "start again" prompts. */
+/** Loads the app at `href` as a page of the same tab, and records why it says a sign-in did not finish. */
 async function page(href: string) {
 	const address = { href, search: '' };
 	vi.stubGlobal('location', address);
@@ -57,7 +57,7 @@ async function page(href: string) {
 	vi.resetModules();
 	const { startCloudSync, studioHooks } = await import('../../../src/lib/sync/connection.ts');
 	const asked = vi.fn();
-	studioHooks.signInContextMissing = asked;
+	studioHooks.signInUnfinished = asked;
 	startCloudSync();
 	return { address, asked };
 }
@@ -89,11 +89,12 @@ test('a GitHub or failed sign-in does not count as a Cloud Sync connection', asy
 });
 
 test.each([
-	['a first sign-in that was lost asks to start again', false, undefined, 1],
-	['a first sign-in that was saved connects without asking', false, account, 0],
+	// A GitHub sign-in for Export looks the same: it is no Cloud Sync connection.
+	['a first sign-in that was lost is reported as interrupted', false, undefined, true],
+	['a first sign-in that was saved connects without a word', false, account, false],
 	// The saved account may be the earlier one.
-	['a lost change of account asks to start again', true, account, 1]
-])('%s', async (_, connected, saved, prompts) => {
+	['an interrupted change of account is reported as interrupted', true, account, true]
+])('%s', async (_, connected, saved, reported) => {
 	if (connected) local.set(CONNECTED, '1');
 	// The page closes during the exchange.
 	auth.complete.mockReturnValue(never);
@@ -113,7 +114,7 @@ test.each([
 	auth.read.mockResolvedValue(saved);
 	const reloaded = await page(HOME);
 	await settled();
-	expect(reloaded.asked).toHaveBeenCalledTimes(prompts);
+	expect(reloaded.asked.mock.calls).toEqual(reported ? [['interrupted']] : []);
 	expect(local.has(CONNECTED)).toBe(!!saved);
 
 	const again = await page(HOME);

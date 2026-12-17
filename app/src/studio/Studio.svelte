@@ -195,9 +195,9 @@
 				reviewFailedCreate,
 				loadGens
 			};
-		const previousSignInContextMissing = studioHooks.signInContextMissing;
-		studioHooks.signInContextMissing = () => {
-			showCloudSignInRecovery();
+		const previousSignInUnfinished = studioHooks.signInUnfinished;
+		studioHooks.signInUnfinished = (reason) => {
+			showCloudSignInRecovery(reason);
 			openSettings('cloud', 'cloud-sync');
 		};
 		const previousReturnToDesktop = studioHooks.returnToDesktop;
@@ -312,7 +312,7 @@
 			mounted = false;
 			stopWatchingSize();
 			disconnect();
-			studioHooks.signInContextMissing = previousSignInContextMissing;
+			studioHooks.signInUnfinished = previousSignInUnfinished;
 			studioHooks.dropboxSignInFailed = previousDropboxSignInFailed;
 			studioHooks.returnToDesktop = previousReturnToDesktop;
 			delete document.documentElement.dataset.app;

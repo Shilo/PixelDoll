@@ -688,7 +688,9 @@ test('a sign-in interrupted by a reload asks to start again', async ({ browser }
 		await page.unroute(client);
 		await page.reload();
 		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-		await expect(settings.getByRole('alert')).toContainText('Sign-in couldn’t finish here.');
+		await expect(settings.getByRole('alert')).toHaveText(
+			'Sign-in was interrupted. If the account you chose isn’t connected, start again.'
+		);
 		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
 		await page.reload();
 		await expect(page.locator('.customize-action').or(page.locator('.world-stage'))).toBeVisible();

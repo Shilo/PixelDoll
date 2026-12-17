@@ -587,7 +587,7 @@ async function completeCallback(url: URL): Promise<boolean> {
 			return false;
 		}
 		if (errorKey(error) === 'cloudSync.signInContextMissing') {
-			studioHooks.signInContextMissing();
+			studioHooks.signInUnfinished('elsewhere');
 			return false;
 		}
 		publish(

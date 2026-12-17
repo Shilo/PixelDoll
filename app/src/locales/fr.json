@@ -5034,6 +5034,7 @@
 		"noDriveAccess": "PixelDoll a besoin d’une autorisation pour ranger ses fichiers dans votre Google Drive. Reconnectez-vous et laissez cette autorisation cochée.",
 		"dropboxSignInFailed": "La connexion à Dropbox n’a pas abouti. Réessaie plus tard.",
 		"signInContextMissing": "La connexion n’a pas pu se terminer ici. Recommence dans l’onglet du navigateur ou l’app de l’écran d’accueil que tu veux connecter.",
+		"signInInterrupted": "La connexion a été interrompue. Si le compte que vous avez choisi n’est pas connecté, recommencez.",
 		"locksRequired": "La synchronisation cloud nécessite un navigateur compatible avec Web Locks. Votre travail reste sur cet appareil.",
 		"attention": "La synchronisation cloud demande votre attention",
 		"status": {
