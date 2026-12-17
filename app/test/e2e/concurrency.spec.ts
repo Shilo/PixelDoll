@@ -687,6 +687,20 @@ test('Stow in two tabs: a stale tab never buys a look again, and one drawn for a
 		return { role: queue.role, ...(await (await import(statePath)).cleanUp(0, true)) };
 	});
 	expect(cleaned).toMatchObject({ role: 'leader', jobs: 1 });
+	// The look and the end of its waiting drawing are stored together: when the second cannot be, neither is, so a look
+	// removed later can never come back from a drawing left waiting.
+	await other.evaluate(() => {
+		const { put } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.put = function (value: unknown, key) {
+			if (key !== 'studio-stow') return put.call(this, value, key);
+			IDBObjectStore.prototype.put = put;
+			throw new Error('Injected save failure');
+		};
+	});
+	await use.click();
+	await expect(other.getByText('Injected save failure')).toBeVisible();
+	await expect(use).toBeEnabled();
+	await expect(there.locator('.facing-strip canvas')).toHaveCount(0);
 	// The saved character cannot be read again right after the save: that is said, and the drawing still counts as saved.
 	await other.evaluate(() => {
 		const { get, put } = IDBObjectStore.prototype;

@@ -57,8 +57,7 @@ function unkeep(run: StowRun) {
 	if (kept[key]?.ticket.scope === run.ticket.scope)
 		kept = Object.fromEntries(Object.entries(kept).filter(([entry]) => entry !== key));
 }
-/** The run is saved or came to nothing. One left in storage by a failure here is finished by the next start, which finds its
- *  look saved. */
+/** The run came to nothing. One left in storage by a failure here is settled again, free, by the next start. */
 async function forget(run: StowRun) {
 	unkeep(run);
 	await dropStowRun(run).catch((error: unknown) => console.error('stow', error));
@@ -228,9 +227,10 @@ async function saveDrawn(
 		message(item.stow ? 'itemPane.stow.historyRedraw' : 'itemPane.stow.historyAdd', {
 			name: item.name
 		}),
-		shown
+		shown,
+		run
 	);
-	await forget(run);
+	unkeep(run);
 	return true;
 }
 

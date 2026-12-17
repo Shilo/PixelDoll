@@ -38,8 +38,16 @@ export const keepStowRun = (run: StowRun) =>
 		if (stowRunOf(runs, run.projectId, run.itemId)) throw stowUnfinished();
 		return { id: STOW_RUNS_KEY, runs: { ...runs, [run.ticket.scope]: run } };
 	});
-export const dropStowRun = ({ ticket }: StowRun) =>
-	db.update<StowRuns>('projects', STOW_RUNS_KEY, (saved) => {
+/** The end of `run`, and of no other: a save of its look stores both in one transaction (saveItem), so neither is ever
+ *  stored alone. */
+export const endStowRun = ({ ticket }: StowRun) => ({
+	key: STOW_RUNS_KEY,
+	update: (saved: unknown): StowRuns => {
 		const { [ticket.scope]: _done, ...runs } = stowRunsIn(saved);
 		return { id: STOW_RUNS_KEY, runs };
-	});
+	}
+});
+export const dropStowRun = (run: StowRun) => {
+	const { key, update } = endStowRun(run);
+	return db.update('projects', key, update);
+};

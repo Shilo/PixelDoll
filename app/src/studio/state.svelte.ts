@@ -194,7 +194,13 @@ import {
 } from './generationStatus.ts';
 import { copyPreferences, workspaceCopy, workspaceKeys as K } from '../lib/store/workspace-mode.ts';
 import { deleteLocalWork } from '../lib/store/local-work.ts';
-import { STOW_RUNS_KEY, stowRunsIn } from '../lib/store/stow-runs.ts';
+import {
+	dropStowRun,
+	endStowRun,
+	STOW_RUNS_KEY,
+	stowRunsIn,
+	type StowRun
+} from '../lib/store/stow-runs.ts';
 import { deleteSyncData, studioHooks } from '../lib/sync/connection.ts';
 import {
 	holdCharacterView,
@@ -4214,14 +4220,16 @@ export const refreshCharacter = (projectId: string) => refreshSaved(projectId, o
 /** Save a held item's stowed look (`stow`, a function of the saved one, or none to remove it) with its new cell images
  *  as one undoable item edit. The rest of the item is taken as saved now, so a rename made while it was generating
  *  stays. `shown` is the item as whoever asked saw it (stowVersion): held art or a look changed since is never replaced
- *  (errors.artChanged), and the open character then shows the change. A look saved already saves nothing again. */
+ *  (errors.artChanged), and the open character then shows the change. `run` is the paid drawing it saves: the same write
+ *  ends it, so a failed one keeps both the drawing and the look before. A look saved already saves nothing again. */
 export async function saveStowedLook(
 	projectId: string,
 	itemId: string,
 	stow: ItemStow | undefined | ((saved: ItemStow | undefined) => ItemStow),
 	images: Map<Sha256, Img>,
 	label: Message,
-	shown: string
+	shown: string,
+	run?: StowRun
 ) {
 	const request = openRequest;
 	const alreadySaved = new Error('This stowed look is saved already.');
@@ -4269,15 +4277,17 @@ export async function saveStowedLook(
 					);
 			},
 			undefined,
-			blobs
+			blobs,
+			run && endStowRun(run)
 		);
 	};
 	try {
 		await withItemStep(projectId, itemId, label, write);
 	} catch (error) {
 		await refreshSaved(projectId, request).catch((cause) => console.error('stow', cause));
-		if (error === alreadySaved) return;
-		throw error;
+		if (error !== alreadySaved) throw error;
+		if (run) await dropStowRun(run);
+		return;
 	}
 	// The save alone decides success: a view that cannot be read again is said, never taken for a look not saved.
 	await refreshSaved(projectId, request).catch((error: unknown) =>

@@ -40,7 +40,11 @@ vi.mock('../../src/studio/state.svelte.ts', () => {
 		store: { project: null },
 		generationPurchase: vi.fn(() => ({})),
 		refreshCharacter: vi.fn(async () => undefined),
-		saveStowedLook: vi.fn(async () => undefined),
+		// As Studio's: the write that saves a drawing ends its stored run.
+		saveStowedLook: vi.fn(async (...args: unknown[]) => {
+			const run = args[6] as StowRun | undefined;
+			if (run) await (await import('../../src/lib/store/stow-runs.ts')).dropStowRun(run);
+		}),
 		toast: vi.fn(),
 		// As Studio's withKey: runs at once when connected, else keeps one action for after connecting (a later click
 		// replaces it).
@@ -264,7 +268,7 @@ test('a drawn look that fails to save is kept, blocks another purchase, and is s
 	// The free save builds the look from the ledger, for the art it was ordered for, and sends nothing.
 	vi.mocked(finishSentStow).mockResolvedValueOnce(drew(drawnLook('south', 'east')));
 	expect(await saveUnsavedStowedLook(run)).toBe(true);
-	expect(vi.mocked(saveStowedLook).mock.lastCall!.at(-1)).toBe(run.drawnFrom);
+	expect(vi.mocked(saveStowedLook).mock.lastCall![5]).toBe(run.drawnFrom);
 	expect(storedRuns()).toEqual([]);
 	expect(stowKept('hero', 'mace')).toBeUndefined();
 	expect(await saveUnsavedStowedLook(run)).toBe(false);
@@ -281,7 +285,7 @@ test('a kept look whose item changed is saved over what was shown, or discarded 
 	const first = await conflict('first');
 	vi.mocked(finishSentStow).mockResolvedValueOnce(drew(drawnLook('south')));
 	expect(await saveUnsavedStowedLook(first, 'as shown now')).toBe(true);
-	expect(vi.mocked(saveStowedLook).mock.lastCall!.at(-1)).toBe('as shown now');
+	expect(vi.mocked(saveStowedLook).mock.lastCall![5]).toBe('as shown now');
 	// A stale choice about the first drawing never touches the second.
 	const second = await conflict('second');
 	expect(await discardStowedLook(first)).toBe(false);
