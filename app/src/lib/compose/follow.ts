@@ -552,6 +552,12 @@ function fronted(fg: Img | null, bg: Img) {
 	if (!byFront.has(fg)) byFront.set(fg, frontHeldPieces(fg, bg));
 	return byFront.get(fg)!;
 }
+/** Whether a facing that mirrors `dir` has its own row in only one half of a held item in a clip. It reads the other half
+ *  from `dir`, so a pixel moved between the halves there would be lost or doubled in it. */
+const halfMirrored = (rig: Rig, front: Layer, back: Layer, clip: string, dir: DirectionName) =>
+	rig.directions.some(
+		(d) => d.mirrorOf === dir && !front.cells?.[clip]?.[d.id] !== !back.cells?.[clip]?.[d.id]
+	);
 function heldFront(project: Project): Project {
 	const m = project.manifest;
 	let images: FollowImages | undefined;
@@ -581,12 +587,6 @@ function heldFront(project: Project): Project {
 						.map((f) => `${edit.anim}/${f.dir}/${f.cell}`)
 				)
 		);
-		// A mirrored facing with its own row in only one half reads the other half from its source, so moving pixels between
-		// the source's halves would drop them there (followView leaves such facings alone too).
-		const halfMirrored = (clip: string, dir: DirectionName) =>
-			m.rig.directions.some(
-				(d) => d.mirrorOf === dir && !front.cells?.[clip]?.[d.id] !== !back.cells?.[clip]?.[d.id]
-			);
 		// Only art that is loaded: a missing image keeps its stored hash, so the cell stays invalid as before.
 		const loaded = (layer: Layer, hash: string) =>
 			!!project.layerImages?.get(layer)?.has(hash) || project.images.has(hash);
@@ -598,7 +598,7 @@ function heldFront(project: Project): Project {
 				(Sha256 | null)[]
 			][]) {
 				const bgRow = back.cells?.[clip]?.[dir];
-				if (!fgRow || !bgRow || halfMirrored(clip, dir)) continue;
+				if (!fgRow || !bgRow || halfMirrored(m.rig, front, back, clip, dir)) continue;
 				const next = [fgRow.slice(), bgRow.slice()];
 				fgRow.forEach((f, i) => {
 					const b = bgRow[i];
@@ -675,8 +675,8 @@ export function followView(authored: Project): Project {
 	 * fits the Standing body: a blade or shield swung over a leg kept the pixels that were beside the body in Standing
 	 * behind it, so the leg cut through it. Front pixels stay in front, so gear drawn between the two layers (armor, the
 	 * other hand's item) keeps its order with them. A back pixel under a front pixel stays behind: every output pixel stays
-	 * an exact copy of a source pixel (exact palettes and recolor). `stuck` counts promoted pixels the front canvas cannot
-	 * hold.
+	 * an exact copy of a source pixel (exact palettes and recolor). `clipped`: the front canvas cannot hold every pixel
+	 * that belongs in front.
 	 */
 	const promoteOver = (
 		fg: Img | null,
@@ -689,7 +689,7 @@ export function followView(authored: Project): Project {
 		const [ff, fb] = frames;
 		const front = fg ? { ...fg, data: new Uint8ClampedArray(fg.data) } : makeImg(ff.w, ff.h),
 			back = makeImg(bg.w, bg.h);
-		let stuck = 0;
+		let clipped = false;
 		for (let y = 0; y < bg.h; y++)
 			for (let x = 0; x < bg.w; x++) {
 				const s = (y * bg.w + x) * 4;
@@ -703,13 +703,17 @@ export function followView(authored: Project): Project {
 					d = (Y * ff.w + X) * 4;
 				if (covers && fits && !front.data[d + 3]) front.data.set(bg.data.subarray(s, s + 4), d);
 				else {
-					if (covers && !fits) stuck++;
+					if (covers && !fits) clipped = true;
 					back.data.set(bg.data.subarray(s, s + 4), s);
 				}
 			}
 		// Back pixels of a piece now partly in front join it, as splitFgBg keeps held pieces whole.
-		const whole = frontHeldPieces(front, back);
-		return { fg: whole?.fg ?? front, bg: whole?.bg ?? back, stuck };
+		const whole = frontHeldPieces(front, back, ff.x - fb.x, ff.y - fb.y);
+		return {
+			fg: whole?.fg ?? front,
+			bg: whole?.bg ?? back,
+			clipped: clipped || !!whole?.clipped
+		};
 	};
 	const drawOrder = compareDraws(m);
 	/** The body layers drawn between an item's back and front layers in a cell (layer depths can vary by cell). */
@@ -735,7 +739,7 @@ export function followView(authored: Project): Project {
 	/** Promotions by the moved back image's key and the target body's cells: frames sharing both share one result. */
 	const promoted = new Map<string, ReturnType<typeof promoteOver>>();
 	const swappedHands = handsAsDrawn(m) === false;
-	const items = m.items.map((item) => {
+	const items = m.items.map((item, at) => {
 		const mode = followMode(m, item);
 		const slot = m.slots.find((s) => s.id === item.slot);
 		const joint = followJoint(slot);
@@ -792,27 +796,41 @@ export function followView(authored: Project): Project {
 				);
 				if (!placed) continue;
 				const plans = missing.map((i, n) => ({ i, pair: placed.pairs[n] }));
-				const sources = item.layers.map((layer) => cellImg(project, layer, standing, dir, 0));
+				const joined = item.layers.map((layer) => cellImg(project, layer, standing, dir, 0));
+				let stored: typeof joined | undefined;
+				const mirroredHalf =
+					bgOf >= 0 && halfMirrored(rig, item.layers[fgOf], item.layers[bgOf], clip.id, dir);
 				for (const { i, pair } of plans) {
 					const { source, target } = pair!;
 					const turn = mode === 'turn' ? followAngle(source.bone, target.bone) : { angle: 0 };
 					const dx = Math.round(target.at.x - source.at.x),
 						dy = Math.round(target.at.y - source.at.y);
 					const key: CellKey = `${clip.id}/${dir}/${i}`;
+					// A layer with its own reviewed art here keeps it: only the layers missing this frame follow.
+					const kept = item.layers.map((layer) => {
+						const own = read(layer, clip.id, dir, i);
+						return (
+							own.valid &&
+							(!coverage ||
+								coverage.has(key) ||
+								(!!own.source && coverage.has(`${clip.id}/${own.source}/${i}`)))
+						);
+					});
+					// Where this frame or a mirrored facing reads only one followed half, both halves keep their stored Standing
+					// split: a pixel joined to the other half would be lost or doubled.
+					const asStored = mirroredHalf || (bgOf >= 0 && kept[fgOf] !== kept[bgOf]);
+					const sources = asStored
+						? (stored ??= authored.manifest.items[at].layers.map((layer) =>
+								cellImg(authored, layer, standing, dir, 0)
+							))
+						: joined;
 					const recipes: (() => { image: Img; clipped: number } | null)[] = [];
 					const made: (
 						{ make: () => { image: Img; clipped: number }; hash: string } | undefined
 					)[] = [];
 					const cellRows: (Sha256 | null)[][] = [];
 					item.layers.forEach((layer, n) => {
-						// A layer with its own reviewed art here keeps it: only the layers missing this frame follow.
-						const own = read(layer, clip.id, dir, i);
-						if (
-							own.valid &&
-							(!coverage ||
-								coverage.has(key) ||
-								(!!own.source && coverage.has(`${clip.id}/${own.source}/${i}`)))
-						) {
+						if (kept[n]) {
 							recipes[n] = () => null;
 							return;
 						}
@@ -825,7 +843,9 @@ export function followView(authored: Project): Project {
 							];
 							made[n] = {
 								make: () => cachedPixels(src, pivot, dx, dy, turn.angle),
-								hash: `${FOLLOW_KEY}${item.id}/${layer.id}/${standing}/${dir}:${pivot}:${dx},${dy}:${turn.angle}`
+								hash: `${FOLLOW_KEY}${item.id}/${layer.id}/${standing}/${dir}:${pivot}:${dx},${dy}:${turn.angle}${
+									asStored && (n === fgOf || n === bgOf) ? ':stored' : ''
+								}`
 							};
 						}
 						let byClip = rows[n].get(clip.id);
@@ -843,17 +863,16 @@ export function followView(authored: Project): Project {
 					// Promotion moves pixels between layers, not across the frame, so body contact is scored before it.
 					const moved = made.slice();
 					const between =
-						bg && cellRows[fgOf]
+						bg && cellRows[fgOf] && !asStored
 							? bodyBetween(item, item.layers[bgOf], item.layers[fgOf], [clip.id, dir, i])
 							: [];
 					// Both layers follow here and the body draws between them; an empty Standing front (art all beside the body)
 					// still takes promoted pixels. Only the body layers drawn between them hide back pixels.
 					if (bg && between.length) {
 						const bodyCells = between.map((n) => body!.layers[n].cells?.[clip.id]?.[dir]?.[i]);
-						const onto = bodyCells.every(Boolean)
-							? bodyCells.join('+')
-							: `${clip.id}/${i}#${between}`;
-						const memo = `${bg.hash}@${onto}`;
+						// The layer indexes too: layers sharing an image can have different canvases.
+						const onto = bodyCells.every(Boolean) ? bodyCells.join('+') : `${clip.id}/${i}`;
+						const memo = `${bg.hash}@${onto}#${between}`;
 						const result = () => {
 							let hit = promoted.get(memo);
 							if (!hit)
@@ -872,7 +891,7 @@ export function followView(authored: Project): Project {
 						made[fgOf] = {
 							make: () => ({
 								image: result().fg,
-								clipped: (fg?.make().clipped ?? 0) + result().stuck
+								clipped: (fg?.make().clipped ?? 0) + Number(result().clipped)
 							}),
 							hash: `${memo}>${item.layers[fgOf].id}`
 						};
@@ -987,7 +1006,8 @@ export async function materializeFollow(project: Project): Promise<Project> {
 		rename.set(hash, real);
 		if (!images.has(real)) images.set(real, image);
 	}
-	if (!rename.size) return project;
+	// No pixels to store, but the view may still cover more cells than the project: an empty half that follows.
+	if (!rename.size) return view;
 	const info = followInfo(view);
 	let layerImages = view.layerImages;
 	const items = view.manifest.items.map((item) =>

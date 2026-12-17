@@ -102,11 +102,17 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    back pixels that now lie over those body layers in the target frame into the front layer where the front has no
    pixel, so a blade or shield swung over a leg or arm is not cut by it. Front pixels stay in front, and every pixel
    stays an exact copy of a source pixel. This also applies when the Standing front is empty (art all beside the
-   body). A promoted pixel the front canvas cannot hold stays behind and flags the cell `clipped`. Body contact
+   body). The rest of a back piece that overlaps or touches a front pixel then comes forward with it (8 neighbors, compared
+   in body space, so the two canvases may differ). A pixel that belongs in front but does not fit the front canvas stays
+   behind and flags the cell `clipped`. Where a mirrored facing has its own row in only one half of that clip, both halves
+   of its source facing follow as stored, with nothing brought forward: the mirrored facing reads the other half, which
+   would lose or double the moved pixels, so there the body can still cut the item. A frame that keeps its own art (or
+   reviewed empty cell) in one half follows the other half as stored too, for the same reason. Body contact
    (`body`) is scored before promotion, which moves pixels between layers but not across the frame. Accepted limits:
    a held item is always drawn over the body where it crosses it (an item in the far hand too); a frame whose front
-   layer has its own art keeps its split as drawn (the view first reads every stored held cell with whole pieces in front,
-   `frontHeldPieces` in `app/src/lib/compose/split.ts`, and followed cells keep pieces whole after promotion); a mirrored facing reads its source's split even where custom
+   layer has its own art keeps its split as drawn (the view first reads stored held cells with whole pieces in front,
+   `frontHeldPieces` in `app/src/lib/compose/split.ts`, except where the halves' canvases differ, a mirrored facing reads
+   only one half, or a Fix frames edit set the back half; followed cells keep pieces whole after promotion); a mirrored facing reads its source's split even where custom
    depths order the body differently there (as its drawn frames do); and the view does not know the worn outfit, so
    promotion reads the uncut body and a pixel over a body pixel a cover cuts or tucks (such as an ear tip under a
    helmet) also comes in front of that cover.
@@ -116,8 +122,9 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
 
 Images: the view's image map computes followed pixels on first read, keyed by a deterministic string
 (`follow:<item>/<layer>/<standing>/<facing>:<pivot>:<dx>,<dy>:<angle>`). A held item's promoted back layer appends
-`@<hashes of the target body cells drawn between its layers>` (or `@<clip>/<cell>#<body layer indexes>` without
-them) and its front adds `><front layer id>`, so frames with the same transform and body share one result. Owner-local recolor maps (`layerImages`) move to the new layer objects.
+`@<hashes of the target body cells drawn between its layers>#<their layer indexes>` (`@<clip>/<cell>#<indexes>` without
+hashes) and its front adds `><front layer id>`, so frames with the same transform and body share one result. The indexes
+matter because body layers sharing an image can have different canvases. Halves that follow as stored end in `:stored`. Owner-local recolor maps (`layerImages`) move to the new layer objects.
 `materializeFollow(project): Promise<Project>` (export) re-keys them with the real `cellHash` so every exported file and
 validator sees ordinary sha256 hashes; a followed image with no pixels is stored as `null` (authored transparency).
 
@@ -166,7 +173,8 @@ Existing States keep the explicit priced "Fit joints".
   clipped flag; mirror facings (east drawn, west mirrored); anchors vs keypoints source; missing joint leaves the gap and the
   whole clip hidden; drawn cells and authored null untouched; pending cells skipped; coverage and baseCut in the view;
   determinism; held items brought in front where they swing over the body (empty Standing front, padded layers, front
-  kept in front, unholdable pixels flagged, empty exported halves stored as `null`); defaults per slot; variants inherit the owner's mode; `off` changes nothing; split layers keep their own
+  kept in front, halves on different canvases, unholdable pixels flagged, facings that draw one half, empty exported
+  halves stored as `null`); defaults per slot; variants inherit the owner's mode; `off` changes nothing; split layers keep their own
   art; swapped hand labels; exports bake a followed view too. `dress-persistence.test.ts`: saved and merged follow rules.
 - Offline quality check on stored frames: `node --experimental-transform-types scripts/follow-bench.ts` hides each bench
   case's real walk and slash frames, follows from Standing and scores them against the real frames (results below).
