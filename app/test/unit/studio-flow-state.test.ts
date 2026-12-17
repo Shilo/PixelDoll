@@ -3577,6 +3577,58 @@ describe('move queue', () => {
 		expect(runningFlow(saved)).toBe(true);
 	});
 
+	test('builds without four-legged bodies cannot see a four-legged create, and one whose results they cleared never buys again by itself', async () => {
+		const records = storage();
+		mocks.all.mockImplementation(async () => [...records.values()].map((r) => structuredClone(r)));
+		mocks.create.mockReturnValue(new Promise(() => {}));
+		const { generationWork } = await vi.importActual<typeof import('../../src/lib/store/db.ts')>(
+			'../../src/lib/store/db.ts'
+		);
+		const first = await import('../../src/studio/state.svelte.ts');
+		const four = { ...specA, bodyType: 'four-legged' as const };
+		void first.startCreate(four);
+		await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+		const key = 'studio-create:rig-a';
+		const saved = structuredClone(records.get(key));
+		// Those builds list a create by the character ID inside its spec, and would retry it as a humanoid.
+		expect(saved.spec).not.toHaveProperty('projectId');
+		expect(saved).toMatchObject({ projectId: 'rig-a', status: 'running' });
+		expect(generationWork([saved], [], (r) => r.projectId === 'rig-a')).toBe(true);
+		const scope = saved.spec.activityScope;
+
+		const reopen = async (jobs: object[]) => {
+			vi.resetModules();
+			mocks.create.mockClear();
+			ledger.jobs = jobs as typeof ledger.jobs;
+			const s = await import('../../src/studio/state.svelte.ts');
+			await s.resumeCreate();
+			return s;
+		};
+		const base = { id: 'base', state: 'done', tag: 'studio-base', activityScope: scope };
+		await reopen([base]);
+		await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+		expect(mocks.create.mock.calls[0][0]).toMatchObject({
+			projectId: 'rig-a',
+			bodyType: 'four-legged'
+		});
+
+		// Its base drawing is gone: another create's is no sign of it.
+		const stopped = await reopen([{ ...base, activityScope: 'create:other' }]);
+		expect(mocks.create).not.toHaveBeenCalled();
+		expect(stopped.creates).toMatchObject([
+			{ id: 'rig-a', running: false, spec: { projectId: 'rig-a' } }
+		]);
+		expect(stopped.creates[0].error).toMatchObject({
+			translation: message('generation.outcome.stopped')
+		});
+		expect(records.get(key)).toMatchObject({ status: 'failed', projectId: 'rig-a' });
+		expect(records.get(key).spec).not.toHaveProperty('projectId');
+		stopped.doc.loading = false;
+		stopped.startupResumed();
+		await expect(stopped.prepareForUpdate()).resolves.toBeUndefined();
+		ledger.jobs = [];
+	});
+
 	test('a waiting Create starts independently after takeover restores the closed tab create', async () => {
 		const records = storage();
 		mocks.create.mockReturnValue(new Promise(() => {}));

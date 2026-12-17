@@ -2893,13 +2893,16 @@ async function verifyHaltedFlows() {
 	if (!before.length) return;
 	const verified = await Promise.all(
 		before.map(async ({ key, value, fallback }) => {
-			const record = await db.get<
+			const saved = await db.get<
 				FlowDraft<unknown> & {
 					projectId?: string;
 					queued?: QueuedMove[];
 					repairReview?: RepairReview;
 				}
 			>('projects', key);
+			const record = key.startsWith(db.CREATE_DRAFT_PREFIX)
+				? saved && readCreateDraft(saved as CreateDraft)
+				: saved;
 			return (
 				record?.spec &&
 				halted(record) &&
@@ -7889,14 +7892,35 @@ interface CreateAttempt {
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
-async function readCreateDrafts() {
-	return (await db.all<FlowDraft<CreateSpec> & { id: string }>('projects')).filter(
-		(record) =>
-			!!record?.spec?.projectId &&
-			record.id?.startsWith(db.CREATE_DRAFT_PREFIX) &&
-			!incompatibleKind(record) // saved before direction plans: kept as stored, never resumed
-	);
+type CreateDraft = FlowDraft<CreateSpec> & { id: string; projectId?: string };
+/** What a create saves of its spec. Builds without four-legged bodies find a create by `spec.projectId` and would offer to
+ *  continue one as a paid humanoid, so a four-legged create keeps its character ID beside the spec, where only builds that
+ *  know the body look. */
+function createDraftSpec(spec: CreateSpec): Pick<CreateDraft, 'spec' | 'projectId'> {
+	if (!spec.bodyType) return { spec };
+	const { projectId, ...rest } = spec;
+	return { projectId, spec: rest };
 }
+const readCreateDraft = <T extends Pick<CreateDraft, 'spec' | 'projectId'>>(record: T): T =>
+	record.spec?.bodyType && record.projectId
+		? { ...record, spec: { ...record.spec, projectId: record.projectId } }
+		: record;
+async function readCreateDrafts() {
+	return (await db.all<CreateDraft>('projects'))
+		.filter(
+			(record) => record?.id?.startsWith(db.CREATE_DRAFT_PREFIX) && !incompatibleKind(record) // saved before direction plans: kept as stored, never resumed
+		)
+		.map(readCreateDraft)
+		.filter((record) => !!record.spec?.projectId);
+}
+/** A tab from before four-legged bodies does not see this create, so its Clear finished can remove results already paid
+ *  for. Resuming by itself would then buy them again: without its base drawing on record it waits for the person, whose
+ *  review reads what is left and prices the rest. */
+const createResultsCleared = ({ spec }: CreateDraft) =>
+	!!spec.bodyType &&
+	!queue
+		.snapshot()
+		.jobs.some((job) => job.tag === 'studio-base' && job.activityScope === spec.activityScope);
 function removeCreate(run: CreateAttempt) {
 	const index = creates.indexOf(run);
 	if (index >= 0) creates.splice(index, 1);
@@ -7956,7 +7980,7 @@ export async function startCreate(
 	try {
 		await db.put('projects', key, {
 			id: key,
-			spec,
+			...createDraftSpec(spec),
 			status: 'running',
 			requestText: requestTextOf(spec)
 		});
@@ -8000,7 +8024,7 @@ export async function startCreate(
 			run.error = e instanceof LocalizedError ? e : errorText(e);
 			const error = await persistFlowFailure(
 				key,
-				{ spec, progress: $state.snapshot(run.progress) },
+				{ ...createDraftSpec(spec), progress: $state.snapshot(run.progress) },
 				e
 			);
 			if (current()) {
@@ -8050,7 +8074,14 @@ export async function resumeCreate() {
 				const published =
 					projectId && (await db.get<StoredProject>('projects', projectId))?.creationSpec;
 				if (!canDriveCreate()) return;
-				if (!published && deferKeylessFlow('create')) createResumed = false;
+				if (!published && createResultsCleared(record))
+					// Saved as stopped first, so an update or another reload finds it waiting too.
+					addCreate(id, record.spec).error = await persistFlowFailure(
+						record.id,
+						createDraftSpec(record.spec),
+						restoredFlowError(record, STOPPED)
+					);
+				else if (!published && deferKeylessFlow('create')) createResumed = false;
 				else
 					void startCreate(
 						record.spec,
