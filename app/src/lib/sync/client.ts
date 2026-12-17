@@ -571,6 +571,8 @@ async function completeCallback(url: URL): Promise<boolean> {
 			if ((await credentials())?.provider === 'github') channel?.postMessage({ connected: true });
 			return false;
 		}
+		// Noted before anything else, so a reload before the connection is read still finds it.
+		hint(true);
 		channel?.postMessage({ connected: true });
 		return true;
 	} catch (error) {
