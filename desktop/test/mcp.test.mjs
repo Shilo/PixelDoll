@@ -875,9 +875,10 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert.equal(build.rendererAbiMax, 1);
 	assert.match(build.rendererGeneration, /^\d+$/);
 	assert.equal(build.testIsolation, true, 'Isolated builds must never check for public updates.');
-	// Tauri's bridge can answer before Studio has mounted its shortcut handler.
-	await until('Studio to mount before opening Settings', () =>
-		cdp.evaluate('document.documentElement.dataset.app === "studio"')
+	// Tauri's bridge can answer before Studio has mounted, and Studio draws before saved work opens: shortcuts and the
+	// header's actions wait for it together.
+	await until('Studio to open saved work before opening Settings', () =>
+		cdp.evaluate('!!document.querySelector(".header-actions:not([inert])")')
 	);
 	await cdp.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', {
 		key: ',', ctrlKey: true, cancelable: true
