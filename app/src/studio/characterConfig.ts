@@ -104,6 +104,8 @@ export type DirectionPreset = (typeof PRESETS)[number];
 
 export interface CharacterDraft {
 	reference?: PickedReference;
+	/** The draft came back without the reference image it had, so the form asks for it again. */
+	referenceMissing?: boolean;
 	name: string;
 	details: string;
 	kind: string;

@@ -4097,6 +4097,12 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await page.keyboard.press('Escape');
 });
 
+const worldPlacement = (page: Page) =>
+	page.locator('.scene-backdrop').evaluate((el) => {
+		const { backgroundSize, backgroundPosition } = getComputedStyle(el);
+		return { backgroundSize, backgroundPosition };
+	});
+
 /** Issues with the world image: element short of the screen, a gap or a stretched image. */
 const worldIssues = (page: Page) =>
 	page.locator('.scene-backdrop').evaluate((el) => {
@@ -4127,6 +4133,7 @@ for (const viewport of [
 	}) => {
 		await page.setViewportSize(viewport);
 		await landing(page);
+		const characters = await worldPlacement(page);
 		// Characters: the world image covers the whole screen, uniformly scaled.
 		expect(await worldIssues(page)).toEqual([]);
 		expect(
@@ -4137,12 +4144,9 @@ for (const viewport of [
 		await expect(page.getByRole('tablist', { name: 'Customization panels' })).toBeVisible();
 		await pause(page);
 		const g = layout(viewport.width, viewport.height, 'studio');
-		// Customize: covered down to just under the sheet (or the whole screen beside a rail), never stretched.
+		// Customize: the same still world, behind a sheet too.
 		expect(await worldIssues(page)).toEqual([]);
-		expect((await page.locator('.scene-backdrop').boundingBox())!.height).toBeCloseTo(
-			g.sheet ? g.sheetTop + 24 : viewport.height,
-			0
-		);
+		expect(await worldPlacement(page)).toEqual(characters);
 		const rail = (await page.locator('.equipment-rail').boundingBox())!;
 		if (g.sheet) expect(rail.height).toBeCloseTo(g.sheetHeight, 0);
 		// Beside the stage, the panel and its slot rail run to the window's bottom edge (the lists pad their own margin).

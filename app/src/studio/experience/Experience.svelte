@@ -46,7 +46,7 @@
 	import { watchSizes } from '../watchSizes.ts';
 	import { stills, groundedThumb, thumbScale } from './thumbnails.svelte.ts';
 	import { castPose } from './carousel.ts';
-	import { floorRing, lineupLift, RING_GAP } from './floorRing.ts';
+	import { floorRing, RING_GAP } from './floorRing.ts';
 	import {
 		ui,
 		doc,
@@ -80,8 +80,7 @@
 	import { panelSwipe } from './panelSwipe.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
-	import { planLineup } from './lineup.ts';
-	import { heroRoom, heroScale, placeWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
+	import { heroScale, placeStillWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
 	import {
 		ArrowLeft,
 		Backpack,
@@ -312,62 +311,15 @@
 	const castScale = $derived(heroScale(g, 50, 48));
 	const castSize = $derived(64 * castScale);
 	const castSpan = $derived(
-		// Until a character is known, the stage stands where the typical one will.
-		!list.length
-			? 48 / 64
-			: Math.max(
-					...list.map(({ id }) => {
-						const art = groundedThumb(castSize, castStill(id), ui.dpr);
-						return (2 * Math.max(-art.l, art.r)) / castSize;
-					}),
-					0.01
-				)
-	);
-	// Preview's scale for a typical character, so the world holds still when the first one appears.
-	const typical = $derived.by(() => {
-		const body = { x: 20, y: 50, w: 40, h: 50 };
-		const { scale } = planLineup({
-			available: ['south', 'east', 'north', 'west'],
-			selected: 'south',
-			body,
-			reach: { ...body, x: 27, w: 54 },
-			room: heroRoom(g),
-			width: g.stage.r - g.stage.l,
-			dpr: ui.dpr
-		});
-		const height = body.h * scale,
-			art = worldArt(ui.theme),
-			world = placeWorld(g, art, g.feet, height);
-		return {
-			height,
-			lift: Math.ceil(
-				lineupLift(g, body.w, scale, height, { scale: world.scale, focal: art.focal }, ui.dpr)
-			)
-		};
-	});
-	const heroHeight = $derived(
-		experience.screen === 'characters'
-			? 50 * castScale * castPose(0, g.stage.r - g.stage.l, castSize, castSpan).scale
-			: experience.heroHeight || typical.height
-	);
-	// The world rises with Preview's lifted feet (WorldStage), so its horizon stays on the characters' eye line.
-	const baseWorld = $derived(
-		placeWorld(
-			stageLayout,
-			worldArt(ui.theme),
-			{
-				x: stageLayout.feet.x,
-				y:
-					stageLayout.feet.y -
-					(experience.screen !== 'studio'
-						? 0
-						: experience.heroHeight
-							? experience.lift
-							: typical.lift)
-			},
-			heroHeight
+		Math.max(
+			...list.map(({ id }) => {
+				const art = groundedThumb(castSize, castStill(id), ui.dpr);
+				return (2 * Math.max(-art.l, art.r)) / castSize;
+			}),
+			0.01
 		)
 	);
+	const baseWorld = $derived(placeStillWorld(stageLayout, worldArt(ui.theme)));
 	const selectionArt = $derived.by(() => {
 		const width = g.stage.r - g.stage.l;
 		const hero = groundedThumb(castSize, selectedStill, ui.dpr);
@@ -451,7 +403,7 @@
 			framing: { ...selectionClearance, b: Math.min(selectionClearance.b, g.feet.y) },
 			backdrop: baseWorld,
 			plate: worldArt(ui.theme),
-			viewport: { l: 0, t: 0, r: g.w, b: baseWorld.coverBottom }
+			viewport: { l: 0, t: 0, r: g.w, b: g.h }
 		})
 	);
 	const culledOffsets = $derived(
@@ -504,15 +456,13 @@
 			['--stage-bottom', stageLayout.h - stageLayout.stage.b],
 			['--feet-x', stageLayout.feet.x],
 			['--feet-y', stageLayout.feet.y],
-			['--hero-middle', stageLayout.feet.y - heroHeight / 2],
 			['--playback-top', stageLayout.playbackTop],
 			['--playback-height', g.playbackHeight],
 			['--list-top', selectionListTop],
 			['--world-w', world.scale * worldArt(ui.theme).width],
 			['--world-h', world.scale * worldArt(ui.theme).height],
 			['--world-x', world.x],
-			['--world-y', world.y],
-			['--world-cover', world.coverBottom]
+			['--world-y', world.y]
 		]
 			.map(
 				([k, v]) =>
@@ -1071,8 +1021,9 @@
 			)}
 		</div>{/if}
 	{#if restoringCharacter}
-		<StageLoading onStage />
-		{#if g.sheet && panelShown && experience.screen === 'studio'}
+		{@const sheetShown = g.sheet && panelShown && experience.screen === 'studio'}
+		<StageLoading area={{ l: 0, r: g.w, t: g.headerBottom, b: sheetShown ? g.sheetTop : g.h }} />
+		{#if sheetShown}
 			<!-- The panel's surface, so a phone's stage does not end in an empty block. -->
 			<div class="equipment-rail" aria-hidden="true"><span class="sheet-handle"></span></div>
 		{/if}
@@ -1123,7 +1074,16 @@
 				select={pick}
 				oncharacteractions={showCharacterActions}
 			/>
-			{#if opening}<StageLoading onStage />{/if}
+			{#if opening}<StageLoading
+					area={list.length || pending.length
+						? {
+								l: g.stage.l,
+								r: g.stage.r,
+								t: g.headerBottom,
+								b: g.sheet ? selectionListTop : g.h
+							}
+						: { l: 0, r: g.w, t: g.headerBottom, b: g.h }}
+				/>{/if}
 			<div
 				class="selected-caption"
 				{@attach watchCaption}

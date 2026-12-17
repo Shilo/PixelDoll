@@ -388,6 +388,13 @@
 			/>
 		</div>
 		<div data-create-reference>
+			{#if d.referenceMissing && !d.reference}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+				>
+					{t('create.form.reference.chooseAgain')}
+				</p>{/if}
 			<ReferenceField
 				bind:value={d.reference}
 				bind:loading={referenceLoading}

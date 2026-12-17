@@ -18,10 +18,7 @@
 	inset: 0;
 	pointer-events: none;
 }
-/* Uniformly scaled with its floor point under the feet; only as tall as the visible stage. */
 .scene-backdrop {
-	bottom: auto;
-	height: var(--world-cover);
 	background-image: var(--world-image);
 	background-repeat: no-repeat;
 	background-size: var(--world-w) var(--world-h);
@@ -382,23 +379,33 @@
 }
 .world-loading {
 	position: absolute;
-	inset: 50% 0 auto;
+	inset: 0;
+	z-index: 3;
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	/* A quick load never flashes it. */
+	animation: world-loading-in 0.15s 0.15s backwards;
+}
+@keyframes world-loading-in {
+	from {
+		opacity: 0;
+	}
+}
+.world-loading-surface {
+	position: relative;
 	display: flex;
-	justify-content: center;
-	translate: 0 -50%;
-}
-/* Where the character will stand. */
-.world-loading.on-stage {
-	left: var(--stage-left);
-	right: var(--stage-right);
-	top: var(--hero-middle);
-}
-.world-loading.slow {
 	flex-direction: column;
 	align-items: center;
 	gap: 12px;
+	max-width: calc(100% - 32px);
+	padding: 10px;
+	pointer-events: auto;
 }
-.world-loading:not(.slow) > .world-loading-label {
+.world-loading.slow > .world-loading-surface {
+	padding: 16px 20px;
+}
+.world-loading:not(.slow) .world-loading-label {
 	position: absolute;
 	clip-path: inset(50%);
 	white-space: nowrap;

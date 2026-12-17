@@ -5,7 +5,7 @@ import {
 	heroRoom,
 	heroScale,
 	layout,
-	placeWorld,
+	placeStillWorld,
 	ringRadius,
 	ringRise
 } from '../../src/studio/experience/geometry.ts';
@@ -28,7 +28,7 @@ import {
 } from '../../src/studio/experience/zoom.ts';
 
 const anchor = { x: 400, y: 400 };
-const backdrop = { x: -200, y: -200, scale: 1, eye: 200, coverBottom: 600, centered: true };
+const backdrop = { x: -200, y: -200, scale: 1, eye: 200, centered: true };
 const options = {
 	anchor,
 	backdrop,
@@ -286,7 +286,7 @@ describe('finite scene camera', () => {
 			...options,
 			value: 1.5,
 			anchor: geometry.feet,
-			backdrop: placeWorld(geometry, plate, geometry.feet, body.y * row.scale),
+			backdrop: placeStillWorld(geometry, plate),
 			plate,
 			viewport: { l: 0, t: 0, r: geometry.w, b: geometry.h }
 		});
@@ -297,15 +297,13 @@ describe('finite scene camera', () => {
 		);
 	});
 
-	test('mobile world eye line uses the capped cast size, not its uncapped layout scale', () => {
+	test('a phone caps the cast size below its layout scale', () => {
 		const geometry = layout(390, 844, 'characters');
 		const scale = heroScale(geometry, 50, 48);
 		const pose = castPose(0, geometry.stage.r, 64 * scale);
 		const hero = 50 * scale * pose.scale;
 		expect(pose.scale).toBeLessThan(1);
 		expect(hero).toBeCloseTo((50 * geometry.stage.r) / (3.22 * 64));
-		const base = placeWorld(geometry, worldArt('dark'), geometry.feet, hero);
-		expect(base.eye).toBeCloseTo(geometry.feet.y - hero * 0.86);
 	});
 
 	test('preserves the default placement exactly and resets to one', () => {
@@ -391,7 +389,7 @@ describe('finite scene camera', () => {
 				test(`${theme} ${screen} ${width}x${height} never reveals a plate edge`, () => {
 					const geometry = layout(width, height, screen);
 					const plate = worldArt(theme);
-					const base = placeWorld(geometry, plate, geometry.feet, 50 * heroScale(geometry, 50, 48));
+					const base = placeStillWorld(geometry, plate);
 					for (const value of [0.05, 1, 1.01, 2, 4, 16]) {
 						for (const shift of [-0.1, 0, 0.1]) {
 							const height = 50 * heroScale(geometry, 50, 48);
@@ -412,14 +410,14 @@ describe('finite scene camera', () => {
 								},
 								backdrop: base,
 								plate,
-								viewport: { l: 0, t: 0, r: width, b: base.coverBottom }
+								viewport: { l: 0, t: 0, r: width, b: geometry.h }
 							});
 							const result = camera.backdrop;
 							expect(result.x).toBeLessThanOrEqual(1e-9);
 							expect(result.y).toBeLessThanOrEqual(1e-9);
 							expect(result.x + result.scale * plate.width).toBeGreaterThanOrEqual(width - 1e-9);
 							expect(result.y + result.scale * plate.height).toBeGreaterThanOrEqual(
-								base.coverBottom - 1e-9
+								geometry.h - 1e-9
 							);
 						}
 					}

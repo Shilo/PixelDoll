@@ -1,0 +1,82 @@
+import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+import { DIRECTIONS } from '../lib/rig/rig.ts';
+import { MODEL_IDS, newCharacterDraft, type CharacterDraft } from './characterConfig.ts';
+
+// The text and choices typed into New character, so closing or reloading PixelDoll keeps them. It stays on this device
+// and out of backups, sync and problem reports. The reference image is too large for this storage: only its absence is kept.
+const key = 'pixeldoll.studio.creatorDraft';
+/** What this tab last saved or restored. Another tab's newer draft is never cleared by this one. */
+let own: string | null = null;
+
+export function saveCreatorDraft(draft: CharacterDraft) {
+	if (workspaceCopy) return;
+	// A pending Enhance is a paid step and must never resume by itself.
+	const { reference, enhanceOnConnect: _, ...kept } = draft;
+	const value = JSON.stringify({
+		...kept,
+		...(reference && { referenceMissing: true })
+	});
+	try {
+		localStorage.setItem(key, value);
+		own = value;
+	} catch {
+		// Site storage is optional: the open form still has everything.
+	}
+}
+
+/** The saved draft, or nothing when it is missing or does not fit this version. */
+export function readCreatorDraft(): CharacterDraft | undefined {
+	if (workspaceCopy) return undefined;
+	try {
+		const value = localStorage.getItem(key);
+		const draft = JSON.parse(value ?? 'null');
+		if (!valid(draft)) return undefined;
+		own = value;
+		delete draft.reference;
+		delete draft.enhanceOnConnect;
+		return draft;
+	} catch {
+		return undefined;
+	}
+}
+
+/** After Discard or Create. */
+export function clearCreatorDraft() {
+	try {
+		if (own !== null && localStorage.getItem(key) === own) localStorage.removeItem(key);
+	} catch {
+		// Nothing was saved without site storage.
+	}
+	own = null;
+}
+
+/** Delete local work removes it whichever tab saved it. */
+export function deleteCreatorDraft() {
+	own = null;
+	try {
+		localStorage.removeItem(key);
+	} catch {
+		// Nothing was saved without site storage.
+	}
+}
+
+function valid(value: unknown): value is CharacterDraft {
+	if (!value || typeof value !== 'object') return false;
+	const draft = value as CharacterDraft;
+	const { body: _body, bodyPreset: _preset, frame: _frame, ...rest } = newCharacterDraft();
+	const size = (n: unknown) => n === undefined || n === null || typeof n === 'number';
+	const direction = (name: unknown) => DIRECTIONS.some((known) => known === name);
+	return (
+		Object.entries(rest).every(
+			([name, fresh]) => typeof draft[name as keyof CharacterDraft] === typeof fresh
+		) &&
+		size(draft.body) &&
+		size(draft.bodyPreset) &&
+		size(draft.frame) &&
+		(draft.model === undefined || MODEL_IDS.includes(draft.model)) &&
+		Array.isArray(draft.selected) &&
+		draft.selected.every(direction) &&
+		!!draft.mirrors &&
+		Object.entries(draft.mirrors).flat().every(direction)
+	);
+}

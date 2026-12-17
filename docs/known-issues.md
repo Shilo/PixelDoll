@@ -524,7 +524,9 @@ can lose unexported work.
 - Windows shorter than about 250 px (for example 320×240) hide the equipment panel until the window grows, so only the
   stage and playback remain.
 - Side-panel landscape sizes (844×390, 667×375, 568×320) shift the world image off-center when centering it on the
-  character would need more than 1.3× upscaling; the horizon still stays at eye level.
+  character would need more than 1.3× upscaling.
+- After PixelDoll reopens on Customize or New character, the browser's own Back may leave the site before the first click
+  or key press, because browsers skip history entries added without one. The in-app Back button always works.
 
 ## Testing scope
 

@@ -1015,6 +1015,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 
 	await f.openApp();
 	cdp = await f.attach();
+	await until('Customize to return after closing the app there', () => cdp.evaluate(
+		`Boolean(document.querySelector('#customization-tab-outfits'))`
+	));
 	await cdp.invoke('desktop_register_client', { clientId: 'claude-code', add: true });
 	assert.equal(await cdp.invoke('desktop_enabled'), true);
 	await a.listTools(undefined, { timeout: childTimeout });

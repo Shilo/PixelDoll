@@ -1,4 +1,4 @@
-import { EYE, ringRadius, ringRise, type Layout } from './geometry.ts';
+import { ringRadius, ringRise, type Layout } from './geometry.ts';
 import { floorFlatness } from './reflection.ts';
 
 export const RING_GAP = 12;
@@ -25,12 +25,12 @@ export function lineupLift(
 	place: Pick<Layout, 'playbackTop' | 'feet'>,
 	bodyWidth: number,
 	scale: number,
-	height: number,
-	world: { scale: number; focal: number },
+	world: { eye: number; scale: number; focal: number },
 	dpr: number
 ): number {
 	const below =
-		ringRadius(bodyWidth, scale) * floorFlatness(EYE * height, world.scale * world.focal);
+		ringRadius(bodyWidth, scale) *
+		floorFlatness(place.feet.y - world.eye, world.scale * world.focal);
 	return Math.max(
 		0,
 		below + RING_STROKE / 2 + 1 / dpr + RING_GAP - (place.playbackTop - place.feet.y)

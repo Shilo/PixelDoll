@@ -2926,6 +2926,7 @@
 				"frontFacing": "Usa un sprite visto de frente.",
 				"characterSprite": "Sprite del personaje",
 				"concept": "Usa un boceto o un diseño de personaje.",
+				"chooseAgain": "Vuelve a elegir tu imagen de referencia. Solo se guardaron el texto y las opciones.",
 				"style": "Usa una ilustración como referencia de estilo.",
 				"tooLarge": "Elige una referencia de hasta {max} × {max} px.",
 				"increaseBody": "Aumenta el tamaño del cuerpo para que quepa esta referencia o elige una imagen más pequeña.",

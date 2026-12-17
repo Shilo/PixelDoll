@@ -2926,6 +2926,7 @@
 				"frontFacing": "Öne bakan bir sprite kullanın.",
 				"characterSprite": "Karakter sprite’ı",
 				"concept": "Bir eskiz veya karakter tasarımı kullanın.",
+				"chooseAgain": "Referans görselinizi yeniden seçin. Yalnızca metin ve seçimler kaydedildi.",
 				"style": "Stil örneği olarak bir görsel kullanın.",
 				"tooLarge": "En fazla {max} × {max} piksel boyutunda bir referans seçin.",
 				"increaseBody": "Bu referansın sığması için gövde boyutunu artırın veya daha küçük bir görsel seçin.",

@@ -41,6 +41,7 @@ import { retainSlotDirections } from '../lib/items/slots.ts';
 import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/relocate.ts';
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
 import { clearDestination } from './startupDestination.ts';
+import { deleteCreatorDraft } from './creatorDraft.ts';
 import { experience, setPanelOpen } from './experience/state.svelte.ts';
 import {
 	deriveMaterials,
@@ -2934,6 +2935,7 @@ export async function deleteLocalWorkAndReload(): Promise<void> {
 	pendingSave = null;
 	savedEdits = edits;
 	clearDestination();
+	deleteCreatorDraft();
 	try {
 		for (const key of Object.keys(localStorage))
 			if (key.startsWith(UNSAVED_DRESS_PREFIX)) localStorage.removeItem(key);

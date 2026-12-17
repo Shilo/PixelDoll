@@ -2926,6 +2926,7 @@
 				"frontFacing": "Use a front-facing sprite.",
 				"characterSprite": "Character sprite",
 				"concept": "Use a sketch or character design.",
+				"chooseAgain": "Choose your reference image again. Only the text and choices were saved.",
 				"style": "Use artwork as a style guide.",
 				"tooLarge": "Choose a reference no larger than {max} × {max} px.",
 				"increaseBody": "Increase Body size to fit this reference, or choose smaller artwork.",

@@ -41,11 +41,7 @@ export const experience = $state({
 	/** Latest screen and presentation fits in CSS px per art px (0 until seen); all join the shared zoom ladder. */
 	zoomFits: { characters: 0, studio: 0, preview: 0, topdown: 0, side: 0 },
 	/** The active Studio camera, published by WorldStage for the world backdrop. */
-	sceneCamera: null as SceneCamera | null,
-	/** Painted height of the hero above its feet in CSS px; the world scales its horizon to the hero's eye line. */
-	heroHeight: 0,
-	/** How far Preview raises the feet above the layout's feet line so its floor ring clears the playback bar. */
-	lift: 0
+	sceneCamera: null as SceneCamera | null
 });
 /** One screen's view of the shared zoom, given its current fit; the other screen's fit joins the ladder. */
 export function sharedZoom(screen: 'characters' | 'studio', fit: number) {

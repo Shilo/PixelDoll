@@ -11,6 +11,7 @@
 	import { characterEnhanceInput } from './enhanceCharacter.ts';
 	import { createPlan } from './apiPlans.ts';
 	import { formDrafts } from './formDrafts.ts';
+	import { clearCreatorDraft, readCreatorDraft, saveCreatorDraft } from './creatorDraft.ts';
 	import { characterDraftWithDefaults, openingCreationSettings } from './creationSettings.ts';
 	import Sprite from './Sprite.svelte';
 	import { composeCell } from '../lib/compose/compose.ts';
@@ -65,7 +66,11 @@
 	const opening = createPresentation.id
 		? newCharacterDraft()
 		: characterDraftWithDefaults(openingCreationSettings('characters'));
-	let d = $state(formDrafts.character ?? structuredClone(opening));
+	let d = $state(
+		formDrafts.character ??
+			(createPresentation.id ? undefined : readCreatorDraft()) ??
+			structuredClone(opening)
+	);
 	formDrafts.character = undefined;
 	// Typed text that leaving would lose, compared with the form as it opens, so a draft restored from a sheet opened
 	// over this screen still counts; the choices around it keep their saved defaults.
@@ -75,8 +80,18 @@
 	$effect(() => () => {
 		if (leavingCreatorForSheet() && !formDrafts.character)
 			formDrafts.character = $state.snapshot(d);
+		// Discarded or created. A draft kept for later stays saved too.
+		if (!formDrafts.character) clearCreatorDraft();
 	});
 	const creating = $derived(creates.find((run) => run.id === createPresentation.id));
+	// Saved as it is typed, since closing the window leaves no time. An attempt is saved itself before its first paid
+	// step, and only then does its draft go, so the form never invites buying the same character twice.
+	$effect(() => {
+		if (creating) {
+			if (creating.progress || creating.error || creating.projectId) clearCreatorDraft();
+		} else if (typed) saveCreatorDraft($state.snapshot(d));
+		else clearCreatorDraft();
+	});
 	let characterActions = $state<CharacterActions>();
 	let enhancing = $state(false);
 	let referenceLoading = $state(false);

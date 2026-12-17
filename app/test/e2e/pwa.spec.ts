@@ -181,7 +181,8 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await page.getByRole('button', { name: 'Add character', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const creator = page.getByRole('dialog', { name: 'New character', exact: true });
-		await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+		const characterName = creator.getByRole('textbox', { name: 'Name', exact: true });
+		await characterName.fill('Unfinished hero');
 
 		await page.reload();
 		await paused();
@@ -190,7 +191,12 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await expect(creator.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await resume();
-		await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+		// Text typed before the page went away comes back, until the person clears or discards it.
+		await expect(characterName).toHaveValue('Unfinished hero');
+		await characterName.clear();
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem('pixeldoll.studio.creatorDraft')))
+			.toBeNull();
 		await expect(creator).toHaveClass(/\bbottom\b/);
 		await expect(creator.getByRole('status').filter({ hasText: /^Loading…$/ })).toHaveCount(0);
 		await creator.getByRole('button', { name: 'Back', exact: true }).click();

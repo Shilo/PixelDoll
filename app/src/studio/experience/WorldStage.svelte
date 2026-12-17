@@ -28,6 +28,7 @@
 		liveNoteRoom,
 		liveNotesBeside,
 		liveRoom,
+		placeStillWorld,
 		placeWorld,
 		ringRadius
 	} from './geometry.ts';
@@ -484,6 +485,8 @@
 	let hasMoved = false;
 	// Preview's latest fit, so input reads the shared zoom as it is now rather than as the last frame drew it.
 	let previewFit = 0;
+	/** The live actor's height above its feet in CSS px, kept while the next character loads. */
+	let liveHeight = 0;
 	const reportedDiagnostics = new Set<string>();
 	let attackNote = $state('');
 	// The failure last sent to the app's toast in this character and view.
@@ -1414,16 +1417,16 @@
 					below: liveReach.below * shared.scale
 				});
 			const magnification = !fit ? 1 : shared.scale / fit;
-			// The world image, sky and side floor share one horizon: the eye line of the characters as drawn
-			// (geometry.ts placeWorld), so a lineup's smaller scale pulls the whole world back with it.
-			const heroNow = fitFrame ? Math.round(fitFrame.y * fit) : experience.heroHeight;
-			const projectionHeight =
-				fitFrame && sliding && !inspecting ? fitFrame.y * sliding.fit : heroNow;
+			// Preview's world holds still whatever it shows. The live views put the horizon on the actor's eye line, for the
+			// world image, sky and side floor alike.
+			if (fitFrame) liveHeight = Math.round(fitFrame.y * fit);
 			const art = worldArt(ui.theme);
-			let backdrop = placeWorld(place, art, anchor, projectionHeight),
-				lift = 0;
-			// A lineup's floor ring reaches below the feet; raise the characters (and the world with them) so the ring
-			// keeps a comfortable gap above the playback bar.
+			const backdrop =
+				live && liveHeight
+					? placeWorld(place, art, anchor, anchor.y - EYE * liveHeight)
+					: placeStillWorld(place, art);
+			// A lineup's floor ring reaches below the feet; raise the characters so the ring keeps a comfortable gap above
+			// the playback bar.
 			const ringWeight =
 				sliding && panelRows?.open.facings.length === 1 && panelRows.closed.facings.length > 1
 					? 1 - (panelProgress ?? 1)
@@ -1432,22 +1435,16 @@
 						: 0;
 			if (fitFrame && ringWeight > 0) {
 				const ringFit = sliding && !inspecting ? sliding.fit : fit;
-				lift = Math.ceil(
+				anchor.y -= Math.ceil(
 					lineupLift(
 						place,
 						fitFrame.w,
 						ringFit,
-						projectionHeight,
-						{ scale: backdrop.scale, focal: art.focal },
+						{ eye: backdrop.eye, scale: backdrop.scale, focal: art.focal },
 						dpr
 					) * ringWeight
 				);
-				if (lift) {
-					anchor.y -= lift;
-					backdrop = placeWorld(place, art, anchor, projectionHeight);
-				}
 			}
-			if (lift !== experience.lift) experience.lift = lift;
 			const clearance = {
 				l: place.stage.l + 8,
 				r: place.stage.r - 8,
@@ -1489,7 +1486,7 @@
 				centerX: inspecting ? (clearance.l + clearance.r) / 2 : undefined,
 				backdrop,
 				plate: art,
-				viewport: { l: 0, t: 0, r: width, b: backdrop.coverBottom },
+				viewport: { l: 0, t: 0, r: width, b: place.h },
 				center: live
 					? groundedFocus
 					: {
@@ -1920,9 +1917,7 @@
 								? zoomPoint(anchor, options.zoom.anchor, options.zoom.value, options.zoom.offset)
 								: anchor;
 					const fit = fitFrame ?? frame,
-						scale = live ? shared.scale : (framingRow?.scale ?? actorScale(fit, room, dpr)),
-						hero = heroNow;
-					if (hero !== experience.heroHeight) experience.heroHeight = hero;
+						scale = live ? shared.scale : (framingRow?.scale ?? actorScale(fit, room, dpr));
 					const snap = (n: number) => Math.round(n * dpr) / dpr;
 					const facings = visibleFacings,
 						at = (d: DirectionName) =>
@@ -2242,7 +2237,10 @@
 	<canvas class="world-sky" bind:this={sky} aria-hidden="true"></canvas>
 	<canvas class="world-ground" bind:this={floor} aria-hidden="true"></canvas>
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
-	{#if doc.loading}<StageLoading recover={false} />{/if}
+	{#if doc.loading}<StageLoading
+			area={{ ...place.stage, b: place.playbackTop }}
+			recover={false}
+		/>{/if}
 </div>
 <!-- One bottom-anchored stack of toasts (StageToasts). Live views keep it clear of the live controls; Preview keeps it above
      the playback bar, whose top is --playback-top. -->
