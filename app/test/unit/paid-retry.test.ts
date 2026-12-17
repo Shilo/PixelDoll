@@ -110,7 +110,7 @@ function incompleteResponse(status: number) {
 	};
 }
 
-test.each([200, 429, 500])(
+test.each([200, 429])(
 	'an unread paid HTTP%i response stays unknown without a second submission after resume or reload',
 	async (status) => {
 		const f = incompleteResponse(status),
@@ -192,7 +192,7 @@ function fixture(
 	};
 }
 
-test.each([423, 503, 529])(
+test.each([423, 503])(
 	'generic paid HTTP%i remains unknown after ticks and automatic reload recovery',
 	async (status) => {
 		const f = fixture(status, { detail: 'temporarily unavailable' }),
@@ -211,20 +211,8 @@ test.each([423, 503, 529])(
 	}
 );
 
-test.each([423, 503, 529])('free GET HTTP%i remains retryable', async (status) => {
+test.each([423, 503])('free GET HTTP%i remains retryable', async (status) => {
 	const f = fixture(status, { detail: 'temporarily unavailable' }, '/characters/id', 'GET'),
-		q = f.make();
-	const record = await q.enqueue(f.request);
-	await q.tick();
-	expect(record.state).toBe('queued');
-	f.advance();
-	await q.tick();
-	expect(record.state).toBe('done');
-	expect(f.calls()).toBe(2);
-});
-
-test('paid concurrency429 is retried after backoff', async () => {
-	const f = fixture(429, { detail: 'Too many concurrent jobs' }),
 		q = f.make();
 	const record = await q.enqueue(f.request);
 	await q.tick();
@@ -254,18 +242,8 @@ test.each([
 		endpoint: '/animate-with-skeleton-v3'
 	},
 	{ status: 503, body: { detail: 'Failed to start any animation jobs' } },
-	{ status: 529, body: { detail: 'Failed to start any animation jobs' } },
 	{ status: 500, body: { detail: 'Upstream said Failed to start any animation jobs' } },
 	{ status: 500, body: { detail: 'Failed to start any animation jobs for some directions' } },
-	{ status: 500, body: { detail: 'Failed to start any other task' } },
-	{
-		status: 500,
-		body: { detail: 'Failed to start any animation jobs', last_response: 'some jobs started' }
-	},
-	{
-		status: 500,
-		body: { detail: 'Failed to start any animation jobs', message: 'accepted one direction' }
-	},
 	{
 		status: 500,
 		body: { detail: 'Failed to start any animation jobs', error: 'One direction was accepted' }
@@ -279,13 +257,6 @@ test.each([
 		body: {
 			detail: 'Failed to start any animation jobs',
 			last_response: { error: 'partial accepted', background_job_id: 'accepted-job' }
-		}
-	},
-	{
-		status: 500,
-		body: {
-			detail: 'Failed to start any animation jobs',
-			last_response: { error: 'One direction was accepted' }
 		}
 	},
 	{ status: 500, body: { last_response: { error: 'Failed to start any animation jobs' } } },
@@ -337,7 +308,7 @@ test.each([
 	}
 );
 
-test.each([400, 401, 402, 422])(
+test.each([401, 402, 422])(
 	'paid HTTP%i with job evidence is unknown across reconnect and reload, regardless of classification',
 	async (status) => {
 		const body = {

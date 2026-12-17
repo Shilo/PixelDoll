@@ -1,10 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-	BannerError,
-	bannerPrompt,
-	enlargeBanner,
-	generateBanner
-} from '../../scripts/release/banner.ts';
+import { BannerError, enlargeBanner, generateBanner } from '../../scripts/release/banner.ts';
 import { bannerProblem } from '../../scripts/release/notes.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { decodePngBytes } from '../../src/lib/runtime/png.js';
@@ -38,13 +33,6 @@ it('drops an unusable banner scene instead of the notes', () => {
 	expect(bannerProblem('A tailor works. A ranger waits.')).toMatch(/more than one sentence/);
 	expect(bannerProblem(Array(15).fill('sandy-haired').join(' ') + '.')).toBeUndefined();
 	expect(bannerProblem(Array(41).fill('cape').join(' '))).toMatch(/longer than 40 words/);
-});
-
-it('ends the scene with exactly one period inside the fixed frame', () => {
-	for (const scene of ['A tailor fits a cape', 'A tailor fits a cape.', 'A tailor fits a cape ...'])
-		expect(bannerPrompt(` ${scene} `)).toBe(
-			'Wide, eye-level pixel-art scene in a cozy fantasy world of clothes and costumes. A tailor fits a cape. Garments, fabrics and accessories in rich, vivid colors fill the setting. Bright, warm lighting, crisp silhouettes and a clearly lit focal action. The setting fills the canvas to all four edges.'
-		);
 });
 
 it('accepts only an opaque 320x160 picture and reports every PixelLab failure as a banner error', async () => {

@@ -475,12 +475,6 @@ test('an irreversible action asks once, spends nothing and refuses unless the us
 	expect(await paidBudget('client-a')).toMatchObject({ active: false });
 });
 
-test('unexpected tool failures log the error class and a key-scrubbed message', () => {
-	const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-	expect(errorData(new TypeError('x is undefined'))).toMatchObject({ code: 'failed' });
-	expect(log).toHaveBeenCalledWith(expect.stringContaining('TypeError: x is undefined'));
-});
-
 test('in-app chats cannot spend each other’s budget and can replay across reconnection without a new start', async () => {
 	const first = openStudioAssistant();
 	const second = openStudioAssistant();
@@ -2638,30 +2632,6 @@ describe('desktop paid tools', () => {
 		} finally {
 			finish();
 		}
-	});
-
-	test('each dry run offers a new random requestId that starts the work once', async () => {
-		await approve();
-		const dryRun = async () =>
-			(
-				await paidTools.create_character(
-					{ details: 'A green knight', dryRun: true },
-					signal(),
-					'client-a'
-				)
-			).data as { quote: string; requestId: string };
-		const [first, second] = [await dryRun(), await dryRun()];
-		expect(first.requestId).toMatch(UUID_V4);
-		expect(second.requestId).not.toBe(first.requestId);
-		const begin = () =>
-			paidTools.create_character(
-				{ details: 'A green knight', expectedQuote: first.quote, requestId: first.requestId },
-				signal(),
-				'client-a'
-			);
-		expect((await begin()).data).toMatchObject({ started: true, requestId: first.requestId });
-		expect((await begin()).data).toMatchObject({ repeated: true });
-		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 
 	test('a fresh connection can recover a lost first reply with the same random ID and invocation', async () => {

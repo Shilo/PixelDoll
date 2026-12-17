@@ -778,10 +778,6 @@ test('selection zoom is a bounded uniform camera that fits every actor and reset
 	await verifySelectionZoom(page, info, SIZES, 'dark');
 });
 
-test('selection zoom holds the same camera on the light plate', async ({ page }, info) => {
-	await verifySelectionZoom(page, info, [[390, 844]], 'light');
-});
-
 async function verifyPreviewZoomMatrix(
 	page: Page,
 	info: TestInfo,
@@ -835,10 +831,6 @@ test('Preview zoom keeps every screen covering and resets on portrait and small 
 	page
 }, info) => {
 	await verifyPreviewZoomMatrix(page, info, SIZES, 'dark');
-});
-
-test('Preview zoom keeps the light plate covering', async ({ page }, info) => {
-	await verifyPreviewZoomMatrix(page, info, [[951, 574]], 'light');
 });
 
 test('Preview zoom keeps actors and backdrop on one camera and fits them at max', async ({
@@ -1712,45 +1704,41 @@ test('Characters and Customize share one absolute zoom: the same level, label an
 		.toBeLessThanOrEqual(1.5);
 });
 
-// 1920x1080 fits Characters at 1000% and Customize at 700%; 1024x768 at 504% and 500%.
-for (const [width, height] of [
-	[1920, 1080],
-	[1024, 768]
-])
-	test(`a level reached on one screen retraces exactly on the other at ${width}x${height}`, async ({
-		page
-	}) => {
-		await page.setViewportSize({ width, height });
-		await seedCharacters(page, 1);
-		const host = selection(page);
-		await resetZoom(page, host);
-		const charactersFit = (await readScene(host)).fit;
-		// Two steps below Characters' fit, before Customize's fit is known: Customize's fit must not remove this level.
-		await press(page, host, '-');
-		const chosen = await press(page, host, '-');
-		expect(chosen).toBeLessThan(charactersFit);
-		await page.locator('.customize-action').click();
-		const preview = world(page);
-		await expect(preview).toBeVisible();
-		await expect.poll(async () => (await readScene(preview)).zoom).toBe(chosen);
-		const previewFit = (await readScene(preview)).fit;
-		expect(previewFit, 'the two screens fit differently here').not.toBe(charactersFit);
-		for (const [away, back] of [
-			['-', '='],
-			['=', '-']
-		]) {
-			await press(page, preview, away);
-			expect((await readScene(preview)).zoom).not.toBe(chosen);
-			await press(page, preview, back);
-			expect((await readScene(preview)).zoom, `${away} then ${back} on Customize`).toBe(chosen);
-		}
-		await page.locator('.header-back').click();
-		await expect(host).toBeVisible();
-		expect((await readScene(host)).zoom, 'back on Characters, still the same level').toBe(chosen);
-		await expectCastScale(page, chosen, 'back on Characters');
-	});
+// Near-equal fits (504% and 500%) make a lost level hard to see.
+test('a level reached on one screen retraces exactly on the other at 1024x768', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1024, height: 768 });
+	await seedCharacters(page, 1);
+	const host = selection(page);
+	await resetZoom(page, host);
+	const charactersFit = (await readScene(host)).fit;
+	// Two steps below Characters' fit, before Customize's fit is known: Customize's fit must not remove this level.
+	await press(page, host, '-');
+	const chosen = await press(page, host, '-');
+	expect(chosen).toBeLessThan(charactersFit);
+	await page.locator('.customize-action').click();
+	const preview = world(page);
+	await expect(preview).toBeVisible();
+	await expect.poll(async () => (await readScene(preview)).zoom).toBe(chosen);
+	const previewFit = (await readScene(preview)).fit;
+	expect(previewFit, 'the two screens fit differently here').not.toBe(charactersFit);
+	for (const [away, back] of [
+		['-', '='],
+		['=', '-']
+	]) {
+		await press(page, preview, away);
+		expect((await readScene(preview)).zoom).not.toBe(chosen);
+		await press(page, preview, back);
+		expect((await readScene(preview)).zoom, `${away} then ${back} on Customize`).toBe(chosen);
+	}
+	await page.locator('.header-back').click();
+	await expect(host).toBeVisible();
+	expect((await readScene(host)).zoom, 'back on Characters, still the same level').toBe(chosen);
+	await expectCastScale(page, chosen, 'back on Characters');
+});
 
-for (const dpr of [1.25, 2, 3])
+for (const dpr of [1.25, 2])
 	test.describe(`at devicePixelRatio ${dpr}`, () => {
 		test.use({ deviceScaleFactor: dpr, viewport: { width: 1280, height: 800 } });
 

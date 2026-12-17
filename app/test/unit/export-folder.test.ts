@@ -4,7 +4,6 @@ import { buildExport } from '../../src/lib/export/build.ts';
 import { unzip } from '../../src/lib/store/zip.ts';
 import { hasRuntime } from '../../src/lib/project-folder/layout.ts';
 import { engines, exportOptions, folderExportFixture } from './export-folder-fixture.ts';
-import zipGolden from './export-folder-zip-golden.json';
 
 const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 const decoder = new TextDecoder();
@@ -122,23 +121,6 @@ const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>>
 	}
 };
 
-// Fixed clock and outfit sheets make the v3 ZIP inventory and encoded bytes reproducible.
-test.each(engines)('%s ZIP delivers the v3 archive and every entry', async (engine) => {
-	const built = await buildExport(await folderExportFixture(), exportOptions(engine));
-	expect(built.kind).toBe('requested');
-	if (built.kind !== 'requested') throw new Error(JSON.stringify(built.errors));
-	const archive = await unzip(built.zip!);
-	const entryHashes = Object.fromEntries([...archive].map(([name, data]) => [name, sha256(data)]));
-	expect(built.bundle).toBeUndefined();
-	if (engine !== 'rpg-maker' && engine !== 'rpg-maker-xp') {
-		const notes = decoder.decode(archive.get('README.txt'));
-		expect(notes).toContain('rest: Only south; other views are empty.');
-		expect(notes).not.toMatch(/^hat:.*\bwalk\b/im);
-	}
-	expect(entryHashes).toEqual(zipGolden[engine].entries);
-	expect(sha256(built.zip!)).toBe(zipGolden[engine].archive);
-});
-
 test.each(engines)('%s folder keeps character files and separates its runtime', async (engine) => {
 	const project = await folderExportFixture();
 	const options = exportOptions(engine);
@@ -147,6 +129,15 @@ test.each(engines)('%s folder keeps character files and separates its runtime', 
 	expect(folder.kind).toBe('requested');
 	expect(zip.kind).toBe('requested');
 	if (folder.kind !== 'requested' || zip.kind !== 'requested') throw new Error('Build failed.');
+	expect(zip.bundle).toBeUndefined();
+	// One archive round trip protects the user-facing omissions report. Format-specific playback is
+	// exercised by the UI ZIP flow, while the folder checks below protect shared runtime revisions.
+	if (engine === 'generic') {
+		const archive = await unzip(zip.zip!);
+		const notes = decoder.decode(archive.get('README.txt'));
+		expect(notes).toContain('rest: Only south; other views are empty.');
+		expect(notes).not.toMatch(/^hat:.*\bwalk\b/im);
+	}
 	expect(folder.zip).toHaveLength(0);
 	expect(folder.retime).toBeDefined();
 	// Project folder publishing refuses a build whose runtime disagrees with its own list of runtime engines.

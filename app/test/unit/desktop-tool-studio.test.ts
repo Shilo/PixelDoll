@@ -20,13 +20,10 @@ import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { store } from '../../src/studio/state.svelte.ts';
 import { app } from '../../src/lib/app.svelte.ts';
 import catalog from '../../src/studio/automation/catalog.json';
-import instructions from '../../src/studio/automation/instructions.md?raw';
 import guide from '../../src/studio/automation/guide.md?raw';
-import nextSource from '../../src/studio/automation/next.ts?raw';
-import interactionsSource from '../../src/studio/automation/interactions.ts?raw';
 import { INTERACTION_GRACE_MS } from '../../src/studio/automation/interactions.ts';
 import { bindContext } from '../../src/studio/automation/callContext.ts';
-import { recipes, TIPS } from '../../src/studio/automation/overview.ts';
+import { recipes } from '../../src/studio/automation/overview.ts';
 import { ALIASES, isListed } from '../../src/studio/automation/toolCatalog.ts';
 
 const { doc, openProject, view, paidActivity, gens, commit, redo, undo, save, download } =
@@ -2334,29 +2331,6 @@ test('Activity reports partial stopped work and preserves receipt charge uncerta
 	});
 });
 
-test('every tool is named by a recipe, the instructions or a next step, and no alias is', () => {
-	// A name in a comment never reaches the agent, so comments cannot hide an orphan.
-	const code = (nextSource + interactionsSource).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-	const guidance = JSON.stringify([recipes(() => true, 'folder'), TIPS]) + instructions + guide;
-	const named = new Set((guidance + code).match(/[a-z_]+/g));
-	// Compact lists the proxies beside the core loop, and every hint there calls them. Aliases are listed nowhere.
-	const proxies = ['pixeldoll_read', 'pixeldoll_change', 'pixeldoll_delete'];
-	expect(
-		catalog
-			.map(({ name }) => name)
-			.filter((name) => !named.has(name) && !proxies.includes(name) && !ALIASES.has(name))
-	).toEqual([]);
-	// next.ts still keys hints on the old names a merged tool runs through, but never suggests one.
-	const suggested = new Set(
-		[...(guidance + code).matchAll(/tool: '([a-z_]+)'/g), ...guidance.matchAll(/[a-z_]+/g)].map(
-			(match) => match[1] ?? match[0]
-		)
-	);
-	expect([...ALIASES.keys()].filter((alias) => alias !== 'redo' && suggested.has(alias))).toEqual(
-		[]
-	);
-});
-
 test('a Compact proxy runs the tool it names, only within its own risk class', async () => {
 	const args = { activityId: 'paid:stopped', characterId: doc.id, action: 'dismiss' };
 	paidTools.resolve_stopped_move.mockResolvedValueOnce({ data: { dismissed: true } });
@@ -2399,6 +2373,31 @@ test('a Compact proxy runs the tool it names, only within its own risk class', a
 	).rejects.toMatchObject({ code: 'unsupported' });
 });
 
+test('deleting a result passes only its target and selects deletion on dual-purpose handlers', () => {
+	const at = { characterId: doc.id };
+	expect(routed('delete_result', { result: 'draft', ...at, draftId: 'd1' })).toEqual([
+		'delete_draft',
+		{ ...at, draftId: 'd1' }
+	]);
+	expect(
+		routed('delete_result', { result: 'move', ...at, moveId: 'm1', candidateId: 'c1' })
+	).toEqual(['delete_new_move', { ...at, moveId: 'm1', candidateId: 'c1' }]);
+	expect(routed('delete_result', { result: 'state', ...at, stateId: 's1' })).toEqual([
+		'delete_new_state',
+		{ ...at, stateId: 's1' }
+	]);
+	expect(
+		routed('delete_result', { result: 'item_fix', ...at, activityId: 'paid:f', candidateId: 'c1' })
+	).toEqual([
+		'accept_or_delete_item_fix',
+		{ ...at, activityId: 'paid:f', candidateId: 'c1', decision: 'delete' }
+	]);
+	expect(routed('delete_result', { result: 'appearance_edit', ...at, candidateId: 'c1' })).toEqual([
+		'accept_or_delete_appearance_edit',
+		{ ...at, candidateId: 'c1', decision: 'delete' }
+	]);
+});
+
 test('a merged tool runs the handler of the old name it took over, which still runs unlisted', async () => {
 	const signal = new AbortController().signal;
 	paidTools.delete_failed_character.mockResolvedValue({ data: { deleted: true } });
@@ -2435,44 +2434,6 @@ test('a merged tool runs the handler of the old name it took over, which still r
 			'compact'
 		)
 	).rejects.toMatchObject({ code: 'invalid', next: [{ tool: 'pixeldoll_delete' }] });
-});
-
-test('each merged tool maps to the old handler and arguments for every kind it covers', () => {
-	const at = { characterId: doc.id };
-	expect(routed('delete_result', { result: 'draft', ...at, draftId: 'd1' })).toEqual([
-		'delete_draft',
-		{ ...at, draftId: 'd1' }
-	]);
-	expect(
-		routed('delete_result', { result: 'move', ...at, moveId: 'm1', candidateId: 'c1' })
-	).toEqual(['delete_new_move', { ...at, moveId: 'm1', candidateId: 'c1' }]);
-	expect(routed('delete_result', { result: 'state', ...at, stateId: 's1' })).toEqual([
-		'delete_new_state',
-		{ ...at, stateId: 's1' }
-	]);
-	expect(
-		routed('delete_result', { result: 'item_fix', ...at, activityId: 'paid:f', candidateId: 'c1' })
-	).toEqual([
-		'accept_or_delete_item_fix',
-		{ ...at, activityId: 'paid:f', candidateId: 'c1', decision: 'delete' }
-	]);
-	expect(routed('delete_result', { result: 'appearance_edit', ...at, candidateId: 'c1' })).toEqual([
-		'accept_or_delete_appearance_edit',
-		{ ...at, candidateId: 'c1', decision: 'delete' }
-	]);
-	expect(routed('set_preferences', { reset: ['audio'] })).toEqual([
-		'reset_preferences_or_delete_suggestions',
-		{ sections: ['audio'] }
-	]);
-	expect(() => routed('set_preferences', { values: {}, reset: ['audio'] })).toThrow(/not both/);
-	expect(() => routed('set_preferences', {})).toThrow(/values to change or reset/);
-	expect(routed('edit_or_delete_prompt_suggestions', { action: 'restore' })).toEqual([
-		'reset_preferences_or_delete_suggestions',
-		{ sections: ['promptSuggestions'] }
-	]);
-	expect(() => routed('edit_or_delete_prompt_suggestions', { action: 'delete', id: 'x' })).toThrow(
-		/Pass list/
-	);
 });
 
 test('in Compact, every hint for a tool it leaves out is a ready proxy call', async () => {

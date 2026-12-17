@@ -6,6 +6,8 @@ Follow [AGENTS.md, Testing](../../AGENTS.md#testing) for local scope. Read this 
 
 Start with a concrete failure a user or a caller could observe. Search for the nearest assertion, including shared helpers, generated cases and tests that read files. Change the existing example if it can demonstrate the failure. If a bug already fails there, use that regression. Add a case only for a missing outcome. Keep tests independent so each can still run alone.
 
+Before adding a row, say how the app could be wrong while the nearest case still passes. A different label, device or fixture alone is insufficient. For a repeated classification, cover the decisions directly and pass one representative through the UI. Keep a second example if a different parser, layout breakpoint, persisted state, account, or request phase can fail independently. A test that merely copies the implementation or checks only a mock’s own behavior has no independent answer to check. See [Google on change detectors](https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html), [behavior-focused unit tests](https://abseil.io/resources/swe-book/html/ch12.html) and [avoiding duplication across layers](https://martinfowler.com/articles/practical-test-pyramid.html#AvoidTestDuplication).
+
 | Change | Local evidence from `app/` |
 |---|---|
 | One calculation | Run the relevant file, for example `npm test -- carousel.test.ts`. Add affected callers to the same command. A title filter alone still loads unrelated files. |
@@ -18,7 +20,7 @@ Local `npm test` rejects an empty selection or a title without a file filter. Us
 
 Batch files in one invocation per runner. Playwright applies one `-g` across **all** named specs. To include all of one spec plus part of another use, for example, `npm run e2e -- auth.spec.ts studio.spec.ts -g "auth.spec.ts|remembered key|Connect"`. Check the listing when using alternation. Vitest's [related command](https://vitest.dev/guide/cli#vitest-related) follows statically discoverable imports. Dynamic imports, generated outputs, textual file reads and native consumers need explicit selection. Keep the full release gates and [engine parity checks](../architecture/javascript-runtime.md).
 
-Before reducing coverage, identify the surviving check and which inputs it loses. Verify the assertion would catch the defect. Similar setup or a clean run history alone is weak evidence, especially for payment, credentials, data loss and recovery. Keep cheap exhaustive checks when a missed combination is costly. A [study of real failed builds](https://mir.cs.illinois.edu/gyori/pubs/issta18.pdf) found that reduced suites could miss faults, so local selection and the full CI gate serve different purposes.
+Before reducing coverage, identify the surviving check and which inputs it loses, or explain why the behavior is obsolete. Report removals separately from renames, regrouped rows and skips. Verify the assertion would catch the defect. Similar setup or a clean run history alone is weak evidence, especially for payment, credentials, data loss and recovery. Keep cheap exhaustive checks when a missed combination is costly. A [study of real failed builds](https://mir.cs.illinois.edu/gyori/pubs/issta18.pdf) found that reduced suites could miss faults, so local selection and the full CI gate serve different purposes.
 
 Count work inside a case too. Use the smallest fixture that crosses the boundary, wait on state, compare large arrays in bulk and capture screenshots only for an assertion, a failure or a requested review. Keep unrelated journeys independent.
 
@@ -39,15 +41,21 @@ At `168ae0fd5`, Vitest listed 5,848 runnable cases in 403 files on Windows. Play
 
 After the first pass at `02ef9191a` there were 5,829 runnable units and 546 default browser cases. The 12 removed browser cases represented about 92 seconds of serial CI work. There is more to save by choosing the right scope. For example, `studio.spec.ts` includes 150 tests with about 1,250 seconds of recorded work including helpers. The same file with `-g "toast activation"` selects two cases with about eight seconds. These figures exclude queue, build and server startup.
 
-The second review kept all 403 files, with 5,684 runnable unit cases including four expected failures, plus 12 conditional skips. The final local run took 90.6 seconds with eight workers, including all 300 sync seeds. The 532 browser titles reflect 16 removals and two additions since the first pass. The removed titles had 145.5 seconds of recorded serial work before the cuts. No post-change CI time is available yet. The camera loops still exercise every viewport on both plates and screens. Grouping those loops simplifies reporting and saves negligible time.
+The second review kept all 403 files, with 5,684 runnable unit cases including four expected failures, plus 12 conditional skips. The final local run took 90.6 seconds with eight workers, including all 300 sync seeds. The 532 browser titles reflect 16 removals and two additions since the first pass. The removed titles had 145.5 seconds of recorded serial work before the cuts. No post-change CI time is available yet. At that revision, the camera loops still exercised every viewport on both plates and screens. Grouping those loops simplifies reporting and saves negligible time.
+
+The deletion review started at `27af9c15b` and removed a net 355 runnable unit cases and 43 default browser cases. It left 5,329 runnable unit cases and 489 browser cases. Four conditional skips disappeared with the simulated provider row. All real adapters still run. The full unit run before final review edits took 49.2 seconds, including 25.8 seconds for the same 300-seed sync check that previously took 85.2 seconds. Machine load varied, so these runs cannot isolate the speedup. The eight files edited after review passed in a focused rerun.
+
+Two new browser titles replaced eight older creator titles. Another 37 titles were retired. The 43 former titles with CI timings accounted for 339.8 seconds of serial work before the cuts. Two had no timings. Refresh the weights from green CI logs to measure the cost of the replacements and estimate net savings. The plan covers all 489 cases with 486 recorded weights and three median estimates.
 
 In a five-process unit budget check, the first four processes took four, two, one and one slots. The fifth waited until the two-slot process stopped, then claimed both slots. This checks resource ownership only. It does not measure desktop responsiveness or limit concurrent builds and type checks.
 
 | Work challenged | Decision and remaining coverage |
 |---|---|
 | Camera and layout | Keep the camera and horizon combinations in labeled unit loops. Keep the real zoom ladder, tight landscape layout and input tests. Start near each bound and take the final step through the controls. Sweep the full five-facing row for resize flicker, exercise the even threshold separately and keep 1–5 at fit/reset. Unit camera, lineup and layout cases cover the math. Review PNGs use `PIXELDOLL_ZOOM_EVIDENCE=1` only on request. |
-| Repeated layouts | Sample each panel, orientation and theme. Keep the creator's 599/600 boundary, tall flex layout and narrow fallback fonts, mouse, bottom-sheet and drawer dialog drags, both toast gestures, contrast and landscape fit. Skip their full cross-product. |
-| Creator and rig setup | Keep the control tests, one request per camera, custom size boundaries, explicit frames and two offline round trips. The eight-direction 256px atlas needs one move. The 81px reverse mirror covers a second move, reconnect and Share. The 863-plan and 12,082-transition units cover combinations. Nine browser measurements fill three slots and refill three times with the oldest held. The 411-frame unit guards scale. Both tiers still prove quoted costs, request counts and registration order. |
+| Repeated layouts | Sample each panel, orientation and theme. Keep the creator's compact layouts, tall flex boundary at 600px and narrow fallback fonts, mouse, bottom-sheet and drawer dialog drags, both toast gestures, contrast and landscape fit. Skip their full cross-product. |
+| Creator and rig setup | Keep the control tests and one HTTP journey for default, edited and exact prompts, including custom sizing, seed zero and a one-facing plan. Check all eight independent views at the largest frame through a standing export. The 81px reverse mirror covers two moves, Share, export, reimport and reconnect. The 863-plan and 12,082-transition units cover combinations. Nine browser measurements fill three slots and refill three times with the oldest held. The 411-frame unit guards scale. Both tiers still prove quoted costs, request counts and registration order. |
+| Duplicate integration work | Test refusal details in the shared classifier and ambiguous submissions through the queue. Test dispatch locking and reservations in fixed-inpaint, then check each research profile’s identity, fetched assets and receipts. Do not manufacture new trusted packets by approving edits in a mock. |
+| Export and sync | Check actual archive contents and privacy, plus published runtime digests. Incidental ZIP bytes and prose can change. Exercise each service adapter against its service fake and use the simulated provider for engine faults and convergence. |
 | Unit sweeps | Test raster placement at parity, padding and cap boundaries. Keep all size validations. Sample carousel margin transitions. Remove the unused device scale axis in CSS projection while retaining raster density checks. Compare every mirrored pixel using an independent byte buffer. Decode the demo or build synthetic images once per file and clone mutable pixels per case. Run runtime collision and recovery checks in process. Keep the CLI regeneration and consumer probes in `runtime.test.ts`. |
 | High-consequence paths | Use 30 sync seeds locally and all 300 in CI and test:all. Retain per-provider contracts, separate native platforms, paid request and receipt guards, authentication, recovery and engine parity. Similar titles across those boundaries can hide different failure modes. |
 | Local runner | A one-off listing took about 264 s with forks and 90 s with threads under variable load. These are collection times. Reuse only within the reviewed group. Keep separate processes because Node's [Web Locks and BroadcastChannel](https://nodejs.org/docs/latest-v24.x/api/worker_threads.html) can connect workers inside one process. Scope by explicit files first. |
@@ -149,7 +157,7 @@ Slowest tests on 2026-10-25 ([run 40185183099](https://github.com/Shilo/PixelDol
 
 | e2e test | Time | Where the time goes |
 |---|---|---|
-| `character-creator.spec.ts` Unique 8, 256px | 38.9 s | 17 s is the app's own offline creation pipeline at 256 px |
+| `character-creator.spec.ts` Unique 8, 256px | 38.9 s | 17 s came from the old offline creation pipeline at 256 px |
 | `studio.spec.ts` Inspector animation | 29.3 s | about 6 s less since its frame checks read geometry in one call per sample |
 | `studio.spec.ts` free item color matching | 27.8 s | spread over real app work (fixture setup, reload, export) |
 | `studio.spec.ts` studio demo | 23.6 s | spread over real flows; split into eight independent tests on 2026-11-12 (item 11 below) |
@@ -246,7 +254,7 @@ for (const l of text.split('\n')) { if (!l) continue; const e = JSON.parse(l)
 for (const [line, ms] of [...byLine].sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(String(line).padStart(5), (ms / 1000).toFixed(2) + 's')
 ```
 
-One line dominating while waiting on app output (the 256 px creator waits about 17 s at its "Start dressing up" assertion) means the cost is app work: cutting it costs coverage. Time spread across many small actions (`boundingBox`, `getAttribute` in loops) means round trips that one `evaluate` can replace.
+One line dominating while waiting on app output (the old 256 px creator waited about 17 s at its "Start dressing up" assertion) means the cost is app work: cutting it costs coverage. Time spread across many small actions (`boundingBox`, `getAttribute` in loops) means round trips that one `evaluate` can replace.
 
 ### Which shard is slow
 
@@ -254,6 +262,6 @@ One line dominating while waiting on app output (the 256 px creator waits about 
 
 ### Benchmarking a shard layout
 
-Push the workflow change to a throwaway branch: branch runs test but never deploy. A newer push to that branch cancels the running one, so wait for each run to finish. Rerun each layout once with `gh run rerun <run-id>` and compare both attempts: one flaky retry costs over a minute. Measure from the first job's start to the last e2e job's end with `gh api repos/Shilo/PixelDoll/actions/runs/<id>/attempts/<n>/jobs`. Delete the branch afterwards with `git push origin --delete <branch>`.
+Use a pull request or manual dispatch on a throwaway branch. A branch push alone does not run Pages. A newer push to that branch cancels the running one, so wait for each run to finish. Rerun each layout once with `gh run rerun <run-id>` and compare both attempts: one flaky retry costs over a minute. Measure from the first job's start to the last e2e job's end with `gh api repos/Shilo/PixelDoll/actions/runs/<id>/attempts/<n>/jobs`. Delete the branch afterwards with `git push origin --delete <branch>`.
 
 Compare against a baseline from the same machine at the same time. The owner's workstation varies by ±30% depending on other load (one round of parallel runs here once took 4× longer for no reproducible reason), and the required runtime is Node 24.22.1 (`.nvmrc`).

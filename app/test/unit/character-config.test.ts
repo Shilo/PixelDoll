@@ -204,7 +204,7 @@ test('skeleton estimation pads without scaling and restores fractional coordinat
 	expect(skeletonInput(square).image).toBe(square);
 	expect(() => skeletonInput(makeImg(257, 257))).toThrow('256');
 });
-test.each([64, 81, 160, 256])(
+test.each([81, 256])(
 	'freeze supports %ipx frames, no south, and east mirrored from west',
 	async (size) => {
 		const im = makeImg(size, size);

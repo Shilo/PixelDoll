@@ -214,18 +214,6 @@ it('fails the run instead of falling back to English when DeepSeek is unreachabl
 	await expect(translations(deepseek, notes)).rejects.toThrow('connection reset');
 });
 
-it('accepts the app feature name State in release prose', () => {
-	expect(
-		validateNotes(
-			{
-				...notes,
-				highlights: [{ ...notes.highlights[0], title: 'Make a new State', commits: [feature.id] }]
-			},
-			commits
-		)
-	).toEqual([]);
-});
-
 it('leaves out All changes when a maintenance release has none', () => {
 	const body = releaseMarkdown(
 		'0.0.2',

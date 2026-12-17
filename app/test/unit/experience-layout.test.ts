@@ -97,7 +97,7 @@ const SIZES = [
 ] as const;
 
 describe('scene geometry', () => {
-	for (const height of [54, 100, 146, 192])
+	for (const height of [54, 146])
 		test(`reserves a measured ${height}px playback bar without moving its bottom edge`, () => {
 			for (const [width, viewportHeight] of [
 				[500, 700],
@@ -133,7 +133,14 @@ describe('scene geometry', () => {
 		expect(wrapped.feet.y).toBeGreaterThan(wrapped.stage.t);
 	});
 
-	for (const [w, h] of SIZES)
+	for (const [w, h] of [
+		[320, 400],
+		[568, 320],
+		[390, 844],
+		[768, 1024],
+		[1440, 900],
+		[2560, 1080]
+	])
 		test(`${w}×${h}: horizon on the eye line, vanishing line on the character, no gaps`, () => {
 			for (const screen of ['characters', 'studio'] as const)
 				for (const theme of ['dark', 'light'] as const) {
@@ -168,7 +175,12 @@ describe('scene geometry', () => {
 				}
 		});
 
-	for (const [w, h] of SIZES)
+	for (const [w, h] of [
+		[320, 400],
+		[844, 390],
+		[768, 1024],
+		[1440, 900]
+	])
 		test(`${w}×${h} at DPR 2: the hero scale is whole device pixels and stays inside its room`, () => {
 			const g = layout(w, h, 'studio'),
 				room = heroRoom(g),

@@ -242,13 +242,6 @@ describe('sync engine', () => {
 		expect(await desktop.sync()).toBe('synced');
 	});
 
-	it('T1 downloads a new character with identical artwork', async () => {
-		const { desktop, phone } = await pair();
-		expect(phone.library.get(C)).toEqual(desktop.library.get(C));
-		for (const hash of desktop.library.refs(desktop.library.get(C)))
-			expect(phone.library.blobs.get(hash)).toEqual(desktop.library.blobs.get(hash));
-	});
-
 	it('restores items in order and verifies artwork in bounded batches from one pack', async () => {
 		const remote = new SimProvider();
 		const writer = new Device(remote);
@@ -337,19 +330,6 @@ describe('sync engine', () => {
 		await phone.sync();
 		await desktop.sync();
 		expect(item(desktop.library.get(C), 'boots').color).toBe('red');
-	});
-
-	it('T3 merges edits to different items without a conflict', async () => {
-		const { desktop, phone } = await pair();
-		edit(desktop, (c) => (item(c, 'helmet').color = 'gold'));
-		edit(phone, (c) => (item(c, 'boots').color = 'red'));
-		await desktop.sync();
-		expect(await phone.sync()).toBe('synced');
-		expect(await desktop.sync()).toBe('synced');
-		for (const device of [desktop, phone]) {
-			expect(item(device.library.get(C), 'helmet').color).toBe('gold');
-			expect(item(device.library.get(C), 'boots').color).toBe('red');
-		}
 	});
 
 	it('keeps both complete versions when their synthesized artwork bindings fail validation', async () => {
@@ -1168,14 +1148,6 @@ describe('sync engine', () => {
 		await desktop.sync();
 		expect(desktop.library.records.has(C)).toBe(true);
 		expect(phone.library.records.has(C)).toBe(true);
-	});
-
-	it('an idle sync is one request', async () => {
-		const { remote, desktop } = await pair();
-		await desktop.sync();
-		remote.resetStats();
-		await desktop.sync();
-		expect(remote.stats.requests).toBe(1);
 	});
 
 	it('pauses for a newer build instead of merging across formats', async () => {

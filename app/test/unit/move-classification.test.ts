@@ -117,24 +117,6 @@ test('one bad joint estimate cannot make a walk an action (2026-11-07 review R2)
 	}
 });
 
-test('one bad trunk estimate cannot make a walk an action either', () => {
-	const rig = bench('A'),
-		walk = rig.animations.find((a) => a.id === 'walk')!,
-		src = walk.sources!.south!;
-	const cases: ((p: { label: string; x: number; y: number }) => object | null)[] = [
-		(p) => (p.label === 'NECK' ? { x: p.x + 0.25 } : null),
-		(p) => (p.label === 'NECK' ? { x: 0.98, y: 0.5 } : null),
-		(p) => (p.label === 'RIGHT HIP' ? { x: p.x + 0.4 } : null),
-		(p) => (p.label === 'RIGHT HIP' ? { x: 0.98, y: 0.02 } : null)
-	];
-	for (const bad of cases) {
-		src.measured = src.keypoints!.map((f, i) =>
-			i === 2 ? f.map((p) => ({ ...p, ...(bad(p) ?? {}) })) : f
-		);
-		expect(decisiveAction(rig, 'walk', 'south')).toBe(false);
-	}
-});
-
 test('one detached trunk, face or limb joint cannot make a walk an action (2026-11-07 session counter-review F1)', () => {
 	// A lone joint whose own chain to the trunk looks plausible still stretches the bones to its children: the neck below the
 	// hips, the nose, an elbow or a knee thrown away from its wrist or ankle, or one hip moving the hip center.

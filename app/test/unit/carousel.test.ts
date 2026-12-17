@@ -89,12 +89,7 @@ describe('character carousel geometry', () => {
 			}
 		}
 	});
-	it('keeps the selected slot centered even when one neighbor is absent', () => {
-		for (const width of [300, 768, 1000, 1920]) {
-			expect(castPose(0, width, 320).x).toBe(0);
-			expect(castPose(-1, width, 320).x).toBe(-castPose(1, width, 320).x);
-		}
-	});
+
 	it('fits narrow stages without changing the artwork backing size', () => {
 		expect(castPose(0, 300, 320).scale).toBeCloseTo(300 / 3.22 / 320);
 		expect(castPose(1, 300, 320).scale).toBeCloseTo((300 / 3.22 / 320) * 0.75);

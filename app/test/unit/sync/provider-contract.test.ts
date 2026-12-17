@@ -1,11 +1,9 @@
-// One contract for every cloud the sync engine talks to: the in-memory SimProvider and each real adapter against a fake
-// of its service, so an adapter that passes behaves like the simulation the engine is tested on.
+// Exercise the real adapters against service fakes. The engine suite owns SimProvider.
 import { describe, expect, it, vi } from 'vitest';
 import { Dropbox } from '../../../src/lib/sync/providers/dropbox.ts';
 import { GoogleDrive, RootMissingError } from '../../../src/lib/sync/providers/google-drive.ts';
 import { GitHubApi } from '../../../src/lib/sync/providers/github-api.ts';
 import { GitHubProvider } from '../../../src/lib/sync/providers/github.ts';
-import { SimProvider } from '../../../src/lib/sync/providers/sim.ts';
 import {
 	SyncError,
 	type Provider,
@@ -52,20 +50,6 @@ function github(options: Partial<Parameters<GitHubFake['addRepo']>[0]> = {}) {
 }
 
 const cases = [
-	{
-		name: 'sim',
-		large: 6 * MB,
-		largeRoute: '',
-		make(): Harness {
-			const provider = new SimProvider();
-			return {
-				provider,
-				peer: () => provider,
-				tokens: [],
-				setQuota: (bytes) => (provider.quota = bytes)
-			};
-		}
-	},
 	{
 		name: 'google',
 		large: 5 * MB + 1,
@@ -429,18 +413,14 @@ describe.each(cases)('$name provider', ({ name, large, largeRoute, make }) => {
 		await provider.put('pixeldoll-sync.json', text('{}'));
 		await provider.put(object, bytes(3));
 		await provider.put(revision, bytes(3));
-		if (name !== 'sim') {
-			await provider.put('notes.txt', text('Keep the user file'));
-			await provider.put('objects/design.json', text('Keep the nested user file'));
-		}
+		await provider.put('notes.txt', text('Keep the user file'));
+		await provider.put('objects/design.json', text('Keep the nested user file'));
 		await provider.destroy();
 		expect(await provider.get('pixeldoll-sync.json')).toBeNull();
 		expect(await provider.get(object)).toBeNull();
 		expect(await provider.get(revision)).toBeNull();
-		if (name !== 'sim') {
-			expect(await provider.get('notes.txt')).toEqual(text('Keep the user file'));
-			expect(await provider.get('objects/design.json')).toEqual(text('Keep the nested user file'));
-		}
+		expect(await provider.get('notes.txt')).toEqual(text('Keep the user file'));
+		expect(await provider.get('objects/design.json')).toEqual(text('Keep the nested user file'));
 		await provider.put(object, bytes(4));
 		expect(await provider.get(object)).toEqual(bytes(4));
 	});

@@ -82,8 +82,9 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 - For shared code (state, queue, storage, Sheet, Toast, layout, fixtures), cover affected consumers and risky boundaries such as paid consent, reload or a second tab. A filename alone does not trigger --all. Use npm run e2e -- --all for suite-wide runner changes, unbounded browser impact or on request.
 - Count passing runs toward completion. Rerun only after relevant edits or to investigate flakiness. Rerun an unexplained failure once in isolation and report a suspected flake if it passes.
 - If another agent started you, run no checks, tests, builds or servers unless your brief names the exact command; "verify" or "make sure it works" names none. Coordinators: name the exact commands in a brief or say "run nothing", then verify the combined result once.
-- Extend the nearest test. Add one only for a distinct failure that would otherwise escape. Prove a bug with a failing regression first. Refactors, copy and styling need no new cases unless fixing a regression.
-- Use units for logic and boundaries, browser self-tests for browser APIs and a representative end-to-end flow for wiring. Keep matrices in units. Add a browser variant only for a distinct browser failure. Reuse expensive setup only when each case still owns its inputs. When cutting coverage name the surviving check and preserve distinct safety checks.
+- Name the user-visible or caller-visible failure first. Extend the nearest test and prove a bug by reproducing it there. Add a case only if a distinct failure would escape. Skip new tests for routine refactors, copy and styling.
+- Test each rule once at the cheapest reliable level. Sample one input per outcome and the boundaries where it changes. Reserve matrices for interacting options or high-risk gaps in payment, credentials or saved data. Avoid copied constants, source-text checks and snapshots of incidental output.
+- Use a browser for a real browser API or a representative user flow. Each extra run needs a distinct browser failure. Reuse setup only with independent inputs. When reducing tests, name the surviving check and preserve separate safety guarantees.
 - Find cases in app/test/e2e/ by area. These mappings identify the specs to search:
   - studio covers dressing, outfits, drafts, Activity, review, repair and recolor; it is the largest spec, so narrow it with -g
   - Export uses export-picker, plus crash-recovery for preference durability. Runtime and engine exports also follow their required checks (docs/architecture/javascript-runtime.md)
@@ -94,7 +95,7 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
   - credential changes cover auth plus the remembered key and Connect cases in studio
   - early theme (app/public/appearance.js) uses experience-parity -g "saved light appearance"
   - modules registered in src/lib/selftests.ts use selftests -g "browser PNG and IndexedDB"
-- Before adding an end-to-end, slow or timing-sensitive test, or changing test configs or CI shards, read docs/testing/test-performance.md.
+- Before removing tests, adding an end-to-end, slow or timing-sensitive test, or changing test configs or CI shards, read docs/testing/test-performance.md.
 - experience.spec.ts (screenshot captures) runs only when asked, with playwright.experience.config.ts against an already served build; it bypasses the queue, so first check that no end-to-end run is active.
 
 ## Rules

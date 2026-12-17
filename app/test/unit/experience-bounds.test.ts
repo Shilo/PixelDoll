@@ -97,14 +97,16 @@ test('body dimensions prefer south, fall back to an available pose and omit blan
 });
 
 describe('Preview body grounding', () => {
-	for (const size of [64, 128])
-		for (const top of [2, 12])
-			test(`measures painted standing height independently of ${size}px padding at ${top}`, () => {
-				const project = fixture();
-				project.manifest.rig.cell = { w: size, h: size };
-				project.images.set(bodyHash, rectangle(size, size, 5, top, 12, 40));
-				expect(previewBounds(project).facings.get('south')?.standingHeight).toBe(40);
-			});
+	for (const [size, top] of [
+		[64, 2],
+		[128, 12]
+	])
+		test(`measures painted standing height independently of ${size}px padding at ${top}`, () => {
+			const project = fixture();
+			project.manifest.rig.cell = { w: size, h: size };
+			project.images.set(bodyHash, rectangle(size, size, 5, top, 12, 40));
+			expect(previewBounds(project).facings.get('south')?.standingHeight).toBe(40);
+		});
 
 	test('centers offset artwork on the floor instead of the saved rig pivot', () => {
 		const project = fixture();

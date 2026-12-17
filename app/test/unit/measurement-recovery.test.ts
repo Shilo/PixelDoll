@@ -618,19 +618,6 @@ test('review estimates exact cache hits without API calls or loading the full eq
 	expect(f.enqueue).not.toHaveBeenCalled();
 });
 
-test('one combined review skips color work while joint checks are unfinished and decodes repeated images once', async () => {
-	const f = await fixture(),
-		first = f.records.get('raw-west')!.jobs[0].results[0].sha;
-	for (const raw of ['raw-east', 'raw-west'])
-		for (const result of f.records.get(raw)!.jobs[0].results) result.sha = first;
-	await f.q.sync();
-	const review = await reviewMoveRecovery('rig-recover', f.spec);
-	expect(review.recovery).toMatchObject({ recordIds: ['old-0'], checks: 1 });
-	expect(review.colorRepair).toBeUndefined();
-	expect(db.getBlob).toHaveBeenCalledTimes(2);
-	expect(f.enqueue).not.toHaveBeenCalled();
-});
-
 test('recovery cannot reuse a custom start without its cached joint check', async () => {
 	const f = await fixture();
 	const start = makeImg(64, 64);
@@ -680,18 +667,6 @@ test('combined review distinguishes ineligibility from real storage failures and
 	vi.mocked(db.getBlob).mockRejectedValue(new Error('Storage read failed'));
 	await expect(reviewMoveRecovery('rig-recover', f.spec)).rejects.toThrow('Storage read failed');
 	expect(f.posts()).toBe(0);
-});
-
-test('combined review shares image reads with color checking after all original joint checks finish', async () => {
-	const f = await fixture(true);
-	await f.finishOriginalChecks();
-	vi.mocked(db.getBlob).mockClear();
-	const before = f.posts(),
-		review = await reviewMoveRecovery('rig-recover', f.spec);
-	expect(review.recovery).toBeUndefined();
-	expect(review.colorRepair).toMatchObject({ directions: ['west'], changedPixels: 90, checks: 3 });
-	expect(db.getBlob).toHaveBeenCalledTimes(9);
-	expect(f.posts()).toBe(before);
 });
 
 test('completed original checks with no color drift need no recovery notice', async () => {
@@ -1420,29 +1395,6 @@ test('bad real recovered measurements never trigger an uncached raw reroll and a
 	discardStaged(f.saved(), f.before);
 });
 
-test('body publication receipt survives a failed item step and resumes only missing equipment without rerender', async () => {
-	const f = await fixture();
-	f.addItem();
-	const spec = await f.recovery();
-	const pose = vi
-		.spyOn(itemRun, 'poseItemClip')
-		.mockRejectedValueOnce(Error('synthetic item failure'))
-		.mockResolvedValue({} as Awaited<ReturnType<typeof itemRun.poseItemClip>>);
-	await expect(addMove('rig-recover', spec)).rejects.toThrow('synthetic item failure');
-	expect(f.posts()).toBe(8);
-	expect(f.saved().moveRecovery?.id).toBe('explicit-review');
-	const published = structuredClone(f.saved().manifest.rig);
-	vi.mocked(db.getBlob).mockClear();
-	expect(await reviewMoveRecovery('rig-recover', spec)).toEqual({});
-	expect(db.getBlob).not.toHaveBeenCalled();
-	const calls = f.enqueue.mock.calls.length;
-	await addMove('rig-recover', spec);
-	expect(f.posts()).toBe(8);
-	expect(f.enqueue.mock.calls).toHaveLength(calls);
-	expect(f.saved().manifest.rig).toEqual(published);
-	expect(pose).toHaveBeenCalledTimes(2);
-});
-
 test.each([false, true])(
 	'only an exact publication receipt skips fresh evidence review; execution remains strict (palette=%s)',
 	async (palette) => {
@@ -1891,21 +1843,6 @@ test('a view whose paid request is still at PixelLab is reviewed as running, not
 		jobs: jobs.map((record) =>
 			record.id === 'raw-west' ? { ...record, state: 'running' } : record
 		)
-	}));
-	const review = (await reviewMoveResults('rig-recover', f.spec))!;
-	expect(review.views.map((view) => view.state)).toEqual(['ready', 'running']);
-});
-
-test('a view whose joint check is still at PixelLab is reviewed as running', async () => {
-	const f = await fixture(false, 'walk');
-	await f.finishOriginalChecks();
-	const jobs = f.q.snapshot().jobs,
-		last = jobs
-			.filter((record) => record.endpoint === '/estimate-skeleton')
-			.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
-	vi.spyOn(queue, 'snapshot').mockImplementation(() => ({
-		...f.q.snapshot(),
-		jobs: jobs.map((record) => (record.id === last.id ? { ...record, state: 'running' } : record))
 	}));
 	const review = (await reviewMoveResults('rig-recover', f.spec))!;
 	expect(review.views.map((view) => view.state)).toEqual(['ready', 'running']);

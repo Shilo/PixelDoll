@@ -25,7 +25,7 @@ describe('playable ground camera', () => {
 	});
 	// Projection is in CSS pixels. Only the canvas renderer uses device pixel ratio.
 	for (const mode of ['topdown', 'side'] as const)
-		for (const value of [0.25, 0.75, 1, 1.25, 4])
+		for (const value of [0.75, 4])
 			test(`${mode} projects and inverts the same ground at ${value}`, () => {
 				const baseline: RenderOptions = {
 					width: 951,

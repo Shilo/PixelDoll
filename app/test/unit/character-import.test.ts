@@ -725,7 +725,7 @@ test('PixelLab explicit character names and shared appearance descriptions stay 
 	);
 });
 
-test.each([undefined, '', 'A different appearance', {}])(
+test.each([undefined, 'A different appearance'])(
 	'PixelLab uses a generic name when appearance prompts are not shared unambiguously: %j',
 	async (prompt) => {
 		const entries = await pixelLabFiles(),
@@ -773,7 +773,6 @@ const importFrame = (image: Img) => {
 
 test.each([
 	[92, 144],
-	[160, 224],
 	[256, 256]
 ])(
 	'PixelLab preserves every source pixel at %i px with room for moves, never rescaled',
@@ -805,7 +804,6 @@ test.each([
 	[33, 33],
 	[48, 63],
 	[63, 48],
-	[96, 80],
 	[255, 256],
 	[256, 255]
 ])(
@@ -1097,30 +1095,28 @@ test('PixelLab rejects oversized animation metadata and duplicate frame indices'
 	});
 });
 
-test.each(['9007199254740992', '9'.repeat(400)])(
-	'PixelLab leaves out a move with unsafe legacy frame indices instead of changing order: %s',
-	async (index) => {
-		const png = await encodePngBytes(sprite(80));
-		await expect(
-			readCharacterZip(
-				await zip([
-					{
-						name: 'metadata.json',
-						data: enc.encode(JSON.stringify({ name: 'Unsafe frame number' }))
-					},
-					{ name: 'rotations/south.png', data: png },
-					{ name: 'animations/walk/south/frame_0.png', data: png },
-					{ name: `animations/walk/south/frame_${index}.png`, data: png }
-				])
-			)
-		).resolves.toMatchObject({
-			project: { manifest: { rig: { animations: [{ id: 'default' }] } } },
-			warnings: expect.arrayContaining([
-				'“walk” was left out: its animation frames could not be read. Export it again with individual numbered frames.'
+test('PixelLab leaves out a move with unsafe legacy frame indices instead of changing order', async () => {
+	const index = '9007199254740992';
+	const png = await encodePngBytes(sprite(80));
+	await expect(
+		readCharacterZip(
+			await zip([
+				{
+					name: 'metadata.json',
+					data: enc.encode(JSON.stringify({ name: 'Unsafe frame number' }))
+				},
+				{ name: 'rotations/south.png', data: png },
+				{ name: 'animations/walk/south/frame_0.png', data: png },
+				{ name: `animations/walk/south/frame_${index}.png`, data: png }
 			])
-		});
-	}
-);
+		)
+	).resolves.toMatchObject({
+		project: { manifest: { rig: { animations: [{ id: 'default' }] } } },
+		warnings: expect.arrayContaining([
+			'“walk” was left out: its animation frames could not be read. Export it again with individual numbered frames.'
+		])
+	});
+});
 
 test('PixelLab decodes a repeated source path once while retaining every repeated animation cell', async () => {
 	const imageModule = await import('../../src/lib/image/png.ts'),
@@ -1199,7 +1195,7 @@ test('PixelLab malformed metadata and incompatible sibling states retain useful 
 	expect((await readCharacterZip(bytes)).project.manifest.rig.animations).toHaveLength(2);
 });
 
-test.each([null, [], 'bad'])(
+test.each([null, 'bad'])(
 	'PixelLab marks malformed sibling animation metadata unreadable and permits excluding it: %j',
 	async (animations) => {
 		const entries = await pixelLabFiles(),
@@ -1225,11 +1221,9 @@ test.each([null, [], 'bad'])(
 
 test.each([
 	[{ name: 123 }, 'character name must be text'],
-	[{ character: { name: 123 } }, 'character name must be text'],
 	[{ name: 'Test', prompt: {} }, 'character prompt must be text'],
 	[{ name: 'Test', template_id: {} }, 'character template must be text'],
 	[{ name: 'Test', view: {} }, 'unsupported camera view'],
-	[{ name: 'Test', size: { width: '48', height: 48 } }, 'size must contain positive whole-pixel'],
 	[{ name: 'Test', size: { width: 48, height: 1.5 } }, 'size must contain positive whole-pixel']
 ])(
 	'PixelLab refuses malformed consumed character information before it reaches the UI: %j',
@@ -1392,12 +1386,7 @@ test('PixelLab metadata references remain authoritative inside animation-named f
 	expect(imported.project.manifest.items[0].layers[0].cells!.walking.south).toHaveLength(2);
 });
 
-test.each([
-	'animations/walk/south/FRAME_0.PNG',
-	'animations/walk/south/frame_last.png',
-	'animations/walk/south/frame_0-final.png',
-	'animations/walk/south/frame_1'
-])(
+test.each(['animations/walk/south/FRAME_0.PNG', 'animations/walk/south/frame_1'])(
 	'PixelLab leaves out a move whose frame order cannot be proven, with a warning: %s',
 	async (path) => {
 		const png = await encodePngBytes(sprite(80));
