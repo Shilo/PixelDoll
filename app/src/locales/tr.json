@@ -3641,7 +3641,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Bu karede ölçülen eklem konumlarını düzeltin.",
 			"draftConflict": "Düzenleyicide kaydedilen taslak değişti.",
-			"fittingUnchecked": "Bu karakterin ekipman uyum kaydı kontrol edilemedi, bu yüzden hiçbir şey kaydedilmedi. Taslağın hâlâ kullanılabilir.",
+			"fittingUnchecked": "Bu karakterin ekipman uyum kaydı kontrol edilemedi, bu yüzden hiçbir şey kaydedilmedi. Taslağınız hâlâ kullanılabilir.",
 			"draftLimit": "Bu düzenleme otomatik olarak geri yüklenemeyecek kadar büyük.",
 			"projectLimit": "Bu karakter görsel düzenleyici için çok büyük.",
 			"unavailable": "Bu çizim düzenlenemiyor.",
@@ -3712,7 +3712,7 @@
 			"leftEar": "Sol kulak"
 		},
 		"draftSaved": "Taslak kaydedildi.",
-		"conflict": "Düzenleyiciyi açtıktan sonra bu kareler değişti. Taslağın hâlâ kullanılabilir.",
+		"conflict": "Düzenleyiciyi açtıktan sonra bu kareler değişti. Taslağınız hâlâ kullanılabilir.",
 		"open": "{dir} yönünde {n}. kareyi düzenle",
 		"loading": "Kare açılıyor…",
 		"unavailable": "Bu ekipman karesi düzenlenemiyor.",

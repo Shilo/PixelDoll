@@ -163,10 +163,10 @@ it('renders the same data as the app, escaping literal commit subjects and bound
 		'https://example.com/banner.png',
 		'https://example.com/compare'
 	);
-	// The release title carries the headline, so the body opens with the date and the banner.
+	// The release title carries the headline, so the body opens with the date, the desktop app and the banner.
 	expect(
 		body.startsWith(
-			'November 27, 2026 · v0.0.1 · [Open PixelDoll](https://pixeldoll.app/)\n\n![](https://example.com/banner.png)'
+			'November 27, 2026 · v0.0.1 · [Open PixelDoll](https://pixeldoll.app/)\n\n**Desktop app** for Windows, Mac and Linux: download it under Assets on the [latest release](https://github.com/Shilo/PixelDoll/releases/latest) · [Install guide](https://github.com/Shilo/PixelDoll/blob/main/docs/user-guide.md#install-pixeldoll-desktop)\n\n![](https://example.com/banner.png)'
 		)
 	).toBe(true);
 	expect(body).toContain('## Save a sprite\n\nSave your work as a PNG file.');
