@@ -6669,7 +6669,7 @@ async function runGenOnce(
 		if (g.phase === 'review') playAudioCue('item');
 		else if (!isGenerationCancellation(g.error)) playAudioCue('failure');
 	}
-	if (g.phase === 'failed' && !isGenerationCancellation(g.error))
+	if (g.phase === 'failed' && !notSentByChoice(g.error))
 		toast(message('state.nameCouldNotFinishNoPaidRetry', { name: g.input.name }), {
 			tone: 'danger',
 			report: false,
@@ -7811,7 +7811,7 @@ export async function startCreate(
 			}
 			if (
 				current() &&
-				!isGenerationCancellation(e) &&
+				!notSentByChoice(e) &&
 				(ui.sheet !== 'create' || createPresentation.id !== run.id)
 			)
 				toast(message('state.createFailedOpen', { name: spec.name }), {
@@ -8575,7 +8575,7 @@ export async function startMove(
 				else await syncStoredProject(projectId);
 			}
 			// queued moves now run unattended: a failure that holds them says so wherever the user is
-			if (current() && !isGenerationCancellation(e) && ui.sheet !== 'move')
+			if (current() && !notSentByChoice(e) && ui.sheet !== 'move')
 				toast(message('state.moveFailedOpen', { moveName }), {
 					tone: 'danger',
 					report: false,
@@ -9086,7 +9086,7 @@ export async function startSetup(spec: SetupSpec, announce = true, retryOf?: Set
 				if (announce && !(e instanceof LoadError) && !isGenerationCancellation(e))
 					playAudioCue('failure');
 			}
-			if (current() && !isGenerationCancellation(e) && ui.sheet !== 'setup')
+			if (current() && !notSentByChoice(e) && ui.sheet !== 'setup')
 				toast(message('state.setupFailedOpen'), {
 					tone: 'danger',
 					report: false,

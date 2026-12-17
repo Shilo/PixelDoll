@@ -32,7 +32,8 @@
 		const area = (event.currentTarget as HTMLElement).closest('section, dialog');
 		problem = '';
 		try {
-			rememberKey();
+			// Another tab forgot the key meanwhile: its Forget takes the key away, so there is nothing to confirm.
+			if (!rememberKey()) return;
 			done = t('cloudSync.keyRemembered');
 			await tick();
 			const next = [...(area?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])].find(

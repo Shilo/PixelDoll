@@ -5,6 +5,7 @@ import * as db from '../lib/store/db.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import { isGenerationCancellation } from './generationStatus.ts';
+import { notSentByChoice } from './problemSummary.ts';
 import { moveLabel } from './model.ts';
 import { doc, openProject, store, toast, ui } from './state.svelte.ts';
 import {
@@ -63,7 +64,7 @@ function track(projectId: string, token: string, id: string, finished: Promise<u
 		(cause) => {
 			stateRuns[token] = { error: errorMessage(cause) };
 			if (!isGenerationCancellation(cause)) playAudioCue('failure');
-			if (!reviewing(token) && !isGenerationCancellation(cause))
+			if (!reviewing(token) && !notSentByChoice(cause))
 				toast(message('stateGeneration.failedOpen', { name }), {
 					tone: 'danger',
 					report: false,
