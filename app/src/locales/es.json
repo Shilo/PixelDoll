@@ -492,7 +492,7 @@
 		"earlierArtwork": "Descargar direcciones anteriores",
 		"skipFit": "Omitir ajuste",
 		"fitDirection": "Previsualizar {from} en {to}",
-		"keepsLooks": "Los looks de prueba se conservan en su pose original.",
+		"keepsLooks": "Los looks de prueba se conservan en su pose original, pero no se pueden terminar.",
 		"previewLabel": "Vista previa del personaje base",
 		"previewRemoved": "Se quitará {direction}",
 		"confirmUnlink": "Al desactivar el reflejo para {directions}, los fotogramas actuales se conservan como una vista independiente.",

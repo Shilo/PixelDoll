@@ -484,7 +484,7 @@
 		"earlierArtwork": "下载之前的方向",
 		"skipFit": "跳过贴合调整",
 		"fitDirection": "在{to}方向预览{from}造型",
-		"keepsLooks": "试穿造型会保留在原始姿势中。",
+		"keepsLooks": "试穿造型会保留在原始姿势中，但无法完成。",
 		"previewLabel": "基础角色预览",
 		"previewRemoved": "将移除{direction}方向",
 		"confirmUnlink": "关闭{directions}的镜像后，当前帧会保留为独立视角。",

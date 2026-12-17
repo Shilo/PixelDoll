@@ -124,7 +124,7 @@ import type {
 import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
 import { insertSlotInLadder } from '../lib/items/slots.ts';
-import { carryTryOnLooks } from '../lib/items/variations.ts';
+import { carryTryOnLooks } from '../lib/items/look-version.ts';
 import { leftLooksBehind, retainShopDirectionSource } from '../lib/store/shop-batches.ts';
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
@@ -2653,9 +2653,10 @@ export async function importMoves(
 	);
 	const blobs = await pngBlobs(images);
 	const next = { ...rec, ...record, savedAt: new Date().toISOString() };
-	await carryTryOnLooks(rec, next);
+	carryTryOnLooks(rec, next);
 	blocked();
 	await duringCharacterEdit(() => db.saveIdleCharacter(rec, next, blobs, 'import moves into'));
+	if (leftLooksBehind(rec, next)) toast(message('itemDrafts.leftBehind'), { tone: 'warning' });
 	notifyLibraryChanged(id);
 	await refreshCharacterDirections(id);
 	return added;
@@ -4677,13 +4678,18 @@ export async function restoreFrames(projectId: string, itemId: string, { rethrow
 		assertSetupIdle(projectId);
 		const blocked = characterEditBlocked('fix frames of', projectId);
 		if (blocked) throw blocked;
-		const { result: count, step } = await duringCharacterEdit(() =>
+		const {
+			result: count,
+			step,
+			leftLooks
+		} = await duringCharacterEdit(() =>
 			withItemStep(projectId, itemId, message('history.restoreOriginals'), async (beforeWrite) =>
 				(await framesModule()).restoreFrames(projectId, itemId, beforeWrite)
 			)
 		);
 		await refreshSaved(projectId, request);
 		if (step) toast(message('fixFrames.restored', { count }), { tone: 'success' });
+		if (leftLooks) toast(message('itemDrafts.leftBehind'), { tone: 'warning' });
 		return count;
 	} catch (error) {
 		if (rethrow) throw error;

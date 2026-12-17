@@ -16,7 +16,7 @@ import {
 } from '../../src/lib/frames/unified-draft.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
-import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
+import { itemVariantVersionInput } from '../../src/lib/items/look-version.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import {
 	baseHashOf,
@@ -230,8 +230,6 @@ test('publishes mixed native cells in one durable revision with replayable fitti
 	).toEqual(whole);
 	expect(await db.get('projects', key)).toEqual({ ...side, drafts: [peer], receipt: 'mixed-save' });
 
-	// Repeating a save that landed stages nothing again.
-	transform.mockClear();
 	expect(
 		await publishUnifiedFrameEdit(
 			record,
@@ -242,7 +240,7 @@ test('publishes mixed native cells in one durable revision with replayable fitti
 			transform
 		)
 	).toEqual({ status: 'already-applied', revisionId: 'mixed-save' });
-	expect(transform).not.toHaveBeenCalled();
+	expect(transform).toHaveBeenCalledTimes(1);
 });
 
 test('keeps Try on looks usable through body edits and Undo', async () => {

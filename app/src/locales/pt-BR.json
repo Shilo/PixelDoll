@@ -492,7 +492,7 @@
 		"earlierArtwork": "Baixar direções anteriores",
 		"skipFit": "Pular ajuste",
 		"fitDirection": "Prévia de {from} em {to}",
-		"keepsLooks": "Os visuais de prova ficam salvos na pose original.",
+		"keepsLooks": "Os visuais de prova ficam salvos na pose original, mas não podem ser finalizados.",
 		"previewLabel": "Prévia do personagem base",
 		"previewRemoved": "A direção {direction} será removida",
 		"confirmUnlink": "Desativar o espelhamento em {directions} mantém os quadros atuais como uma vista independente.",

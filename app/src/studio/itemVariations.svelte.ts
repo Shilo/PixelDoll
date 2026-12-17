@@ -29,6 +29,7 @@ import {
 	type ItemVariantInput,
 	type ItemVariantPlan
 } from '../lib/items/variations.ts';
+import { opaqueBox } from '../lib/rig/normalize.ts';
 import { shifted } from '../lib/rig/reframe.ts';
 import {
 	acceptItem,
@@ -94,7 +95,9 @@ import {
 export type ItemVariationInput = ItemVariantInput;
 type Finish = { draft: Draft };
 export type StoredVariationBatch = {
-	directionSource?: Pick<StoredProject, 'manifest' | 'skeletons'>;
+	directionSource?: Pick<StoredProject, 'manifest' | 'skeletons' | 'bodyFitting'>;
+	/** Only in a Trash entry: the body these looks were on, so a restore can carry them over later edits. */
+	trashedBody?: Pick<StoredProject, 'manifest' | 'skeletons' | 'bodyFitting' | 'character'>;
 	id: string;
 	input: Omit<ItemVariationInput, 'reference'>;
 	plan: ItemVariantPlan;
@@ -507,7 +510,8 @@ export async function directionFits(
 		item.layers.map(async (layer) => {
 			const original = cellImg(source, layer, clip, direction, cell);
 			const artwork = original && (p || dy) ? shifted(original, p, dy).img : original;
-			const hash = artwork ? await cellHash(artwork) : null;
+			// Art the new frame leaves no pixel of would keep an invisible item.
+			const hash = artwork && opaqueBox(artwork) ? await cellHash(artwork) : null;
 			if (artwork && hash) images.set(hash, artwork);
 			const cells = Array<NonNullable<typeof hash> | null>(target.cells).fill(null);
 			cells[pose.cell] = hash;
@@ -775,7 +779,9 @@ async function readBatch(
 ): Promise<BatchView> {
 	const originalPose = batch.directionSource ? true : undefined;
 	const live = ctx.rec;
-	if (batch.directionSource) ctx = await loadProjectRecord({ ...live, ...batch.directionSource });
+	// The live body's denied guides describe its new art, not the pose these looks were made on.
+	if (batch.directionSource)
+		ctx = await loadProjectRecord({ ...live, bodyFitting: undefined, ...batch.directionSource });
 	const job = batch.savedSource ?? jobs.get(batch.receiptId);
 	const status =
 		!job || !running(job) ? (job?.state === 'done' ? 'ready' : 'stopped') : 'generating';
@@ -1126,6 +1132,8 @@ export async function finishItemVariation(
 							value.finishes[candidateId] = {
 								draft: {
 									...planned,
+									// A body edit saved after the last request finished may have refreshed its version.
+									variation: previous.draft.variation,
 									calls: planned.calls.map((call, index) => ({
 										...call,
 										recId: previous.draft.calls[index]?.recId ?? call.recId

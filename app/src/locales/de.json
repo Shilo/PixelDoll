@@ -492,7 +492,7 @@
 		"earlierArtwork": "Frühere Richtungen herunterladen",
 		"skipFit": "Anpassung überspringen",
 		"fitDirection": "{from} in {to} ansehen",
-		"keepsLooks": "Anprobierte Looks bleiben in ihrer ursprünglichen Pose gespeichert.",
+		"keepsLooks": "Anprobierte Looks bleiben in ihrer ursprünglichen Pose gespeichert, können aber nicht fertiggestellt werden.",
 		"previewLabel": "Vorschau der Basisfigur",
 		"previewRemoved": "{direction} wird entfernt",
 		"confirmUnlink": "Wenn du die Spiegelung für {directions} ausschaltest, bleiben die aktuellen Bilder als eigenständige Ansicht erhalten.",

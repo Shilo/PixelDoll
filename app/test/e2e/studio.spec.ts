@@ -12081,7 +12081,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await openItemSection(details, 'Frame & directions');
 	await details.getByRole('button', { name: /^Adjust frame/ }).click();
 	const frame = page.getByRole('dialog', { name: 'Adjust frame', exact: true });
-	await expect(frame).toContainText('Try on looks stay saved on their original pose.');
+	await expect(frame).toContainText(
+		'Try on looks stay saved on their original pose, but can’t be finished.'
+	);
 	await frame.getByRole('button', { name: 'Larger frame', exact: true }).click();
 	await frame.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(frame).toBeHidden();

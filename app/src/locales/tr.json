@@ -492,7 +492,7 @@
 		"earlierArtwork": "Önceki yönleri indir",
 		"skipFit": "Uyarlamayı atla",
 		"fitDirection": "{from} görünümünü {to} yönünde önizle",
-		"keepsLooks": "Deneme görünümleri özgün pozlarında kayıtlı kalır.",
+		"keepsLooks": "Deneme görünümleri özgün pozlarında kayıtlı kalır ancak tamamlanamaz.",
 		"previewLabel": "Temel karakter önizlemesi",
 		"previewRemoved": "{direction} yönü kaldırılacak",
 		"confirmUnlink": "{directions} için yansıtmayı kapatmak mevcut kareleri bağımsız bir görünüm olarak korur.",

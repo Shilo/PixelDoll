@@ -16,6 +16,7 @@ import {
 	withDefaultItemExportIds
 } from './identity.ts';
 import { characterDeletion } from './character-deletion.ts';
+import { carryTryOnLooks } from '../items/look-version.ts';
 import { connectedHint } from '../sync/connection.ts';
 
 export { CREATE_DRAFT_PREFIX };
@@ -507,6 +508,17 @@ interface RequiredCharacterBlobs {
 	missing: (key: string) => Error;
 }
 
+/** `edit` on a character, which also carries its unkept Try on looks: any write can add, replace or remove a move. */
+function carryingLooks<T>(edit: (record: T | undefined) => T): (record: T | undefined) => T {
+	return (record) => {
+		const looks = (record as StoredProject | undefined)?.itemVariations;
+		const before = looks && Object.keys(looks).length ? structuredClone(record) : undefined;
+		const next = edit(record);
+		if (before) carryTryOnLooks(before as unknown as StoredProject, next as StoredProject);
+		return next;
+	};
+}
+
 /** Publish a completed rig without a gap between new image blobs and their project references. Check any required stored
  *  blobs and update the checkpoint's side record in the same transaction. */
 export async function updateCharacter<T>(
@@ -519,7 +531,9 @@ export async function updateCharacter<T>(
 	if (checkpoint?.key === id) throw new Error('A checkpoint must update a separate record.');
 	if (copy) {
 		for (const key of stored?.keys ?? []) if (!copy.blobs.has(key)) throw stored!.missing(key);
-		const saved = structuredClone(fn(structuredClone(copy.projects.get(id)) as T | undefined));
+		const saved = structuredClone(
+			carryingLooks(fn)(structuredClone(copy.projects.get(id)) as T | undefined)
+		);
 		const side =
 			checkpoint &&
 			structuredClone(checkpoint.update(structuredClone(copy.projects.get(checkpoint.key))));
@@ -542,7 +556,7 @@ export async function updateCharacter<T>(
 			if (--pending) return;
 			try {
 				if (missing) throw stored!.missing(missing);
-				const record = fn(read.result);
+				const record = carryingLooks(fn)(read.result);
 				const nextSide = checkpoint?.update(side?.result);
 				for (const [hash, blob] of blobs) t.objectStore('blobs').put(blob, hash);
 				projects.put(record, id);
@@ -916,6 +930,10 @@ export async function update<T>(
 	consume: readonly string[] = [],
 	preservePrefix?: string
 ): Promise<T> {
+	const edit = (previous: T | undefined, related: RelatedRecord) => {
+		const run = (record: T | undefined) => fn(record, related);
+		return (s === 'projects' ? carryingLooks(run) : run)(previous);
+	};
 	const archiveOf = (previous: T | undefined, relatedRecords: readonly unknown[]) => {
 		const archive = preserve?.(previous, relatedRecords);
 		if (archive?.key === key) throw new DOMException('Key already exists.', 'ConstraintError');
@@ -931,7 +949,7 @@ export async function update<T>(
 			: [];
 		const archived = archiveOf(previous, matching);
 		const saved = archived && structuredClone(archived.record);
-		const result = fn(previous, <R>(related: string) =>
+		const result = edit(previous, <R>(related: string) =>
 			relatedKeys.includes(related)
 				? (structuredClone(records.get(related)) as R | undefined)
 				: undefined
@@ -962,7 +980,7 @@ export async function update<T>(
 			try {
 				const archived = archiveOf(g.result as T | undefined, matching?.result ?? []);
 				if (archived) o.add(archived.record, archived.key);
-				out = fn(
+				out = edit(
 					g.result as T | undefined,
 					<R>(relatedKey: string) => related.get(relatedKey)?.result as R | undefined
 				);

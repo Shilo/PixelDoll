@@ -484,7 +484,7 @@
 		"earlierArtwork": "Unduh arah sebelumnya",
 		"skipFit": "Lewati penyesuaian",
 		"fitDirection": "Pratinjau {from} pada {to}",
-		"keepsLooks": "Tampilan coba tetap tersimpan dalam pose aslinya.",
+		"keepsLooks": "Tampilan coba tetap tersimpan dalam pose aslinya, tetapi tidak bisa diselesaikan.",
 		"previewLabel": "Pratinjau karakter dasar",
 		"previewRemoved": "Arah {direction} akan dihapus",
 		"confirmUnlink": "Menonaktifkan pencerminan untuk {directions} mempertahankan bingkai saat ini sebagai tampilan mandiri.",

@@ -492,7 +492,7 @@
 		"earlierArtwork": "Télécharger les directions précédentes",
 		"skipFit": "Passer l’ajustement",
 		"fitDirection": "Aperçu de {from} sur {to}",
-		"keepsLooks": "Les looks à essayer restent enregistrés dans leur pose d’origine.",
+		"keepsLooks": "Les looks à essayer restent enregistrés dans leur pose d’origine, mais ne peuvent pas être finalisés.",
 		"previewLabel": "Aperçu du personnage de base",
 		"previewRemoved": "La direction {direction} sera supprimée",
 		"confirmUnlink": "Désactiver la symétrie pour {directions} conserve les images actuelles comme vue indépendante.",
