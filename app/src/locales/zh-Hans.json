@@ -485,7 +485,7 @@
 		"earlierArtwork": "下载之前的方向",
 		"skipFit": "跳过贴合调整",
 		"fitDirection": "在{to}方向预览{from}造型",
-		"keepsLooks": "试穿造型会保留在原始姿势中。",
+		"keepsLooks": "试穿造型会保留在原始姿势中，但无法完成。",
 		"previewLabel": "基础角色预览",
 		"previewRemoved": "将移除{direction}方向",
 		"confirmUnlink": "关闭{directions}的镜像后，当前帧会保留为独立视角。",
@@ -502,7 +502,7 @@
 		"removing": "正在移除…",
 		"savedOnly": "只能编辑已保存的角色。",
 		"waitForGeneration": "请等待当前生成任务完成。",
-		"resolveDrafts": "更改朝向之前，请先保留或放弃此角色的装备草稿。",
+		"resolveDrafts": "更改朝向之前，请先保留或丢弃此角色新制作的装备。",
 		"chooseWhichDirectionsToKeepForName": "选择要为{name}保留的朝向",
 		"mirrorEditHint": "使用箭头保留或移除视图。使用镜像按钮翻转相对视图，或将当前帧保留为独立视图。",
 		"saved": "已保存朝向",
@@ -3191,6 +3191,7 @@
 	"itemDrafts": {
 		"fitPreview": "贴合预览",
 		"uncheckedFit": "此外观可能与当前姿势不贴合。",
+		"leftBehind": "部分试穿装备是为此次编辑前的身体制作的。你仍可逐件保留，但可能无法对齐，也无法再完成。",
 		"count": {
 			"other": "{n} 个款式"
 		},
@@ -3431,7 +3432,7 @@
 		"keepStanding": "请保留用于创建和扩展装备的站立视图。",
 		"keepOne": "请在此角色上保留至少一个动作。",
 		"demo": "演示的动作无法移到回收站",
-		"resolveDrafts": "将动作移到回收站前，请完成或丢弃此角色的物品草稿。",
+		"resolveDrafts": "将动作移到回收站前，请先保留或丢弃此角色新制作的装备。",
 		"required": "需要此站立动作才能将现有装备扩展到新动作。",
 		"selectedCharacterChanged": "所选角色已更改。",
 		"concurrentEdit": "动作移到回收站前角色已更改。请重试。"
@@ -3707,7 +3708,7 @@
 			"originalsUnusable": "此角色副本中的原始帧无法使用，因此未做任何更改。",
 			"nothingToRevert": "这些帧之后又被更改过，因此这里没有可撤销的内容。",
 			"badPng": "无法将此文件读取为 PNG。请重新保存为 PNG 后再导入。",
-			"resolveDrafts": "替换基础身体帧之前，请保留或丢弃此角色的装备草稿。",
+			"resolveDrafts": "此角色有正在进行或等待检查的任务。请完成或丢弃，然后重新保存。",
 			"importFailed": "无法读取这些帧。请重试。",
 			"saveFailed": "无法保存这些帧。未做任何更改。请重试。"
 		}
@@ -3824,7 +3825,7 @@
 			"clipSides": "这会裁掉角色或其装备两侧的 {px} px。",
 			"unchanged": "请先更改帧尺寸或位置。",
 			"limit": "即使是 {size} px 的帧，也无法为此角色留出动作空间。",
-			"resolveDrafts": "调整帧前，请保留或放弃此角色的装备草稿。",
+			"resolveDrafts": "调整帧之前，请先保留或丢弃此角色新制作的装备。",
 			"changed": "此角色已更改。请重新打开“调整帧”查看最新版本。",
 			"points": "这会让角色的脚或关节移出帧外。",
 			"cropUndo": "目前无法撤销这次裁剪，因此没有裁掉任何内容。",
@@ -4118,7 +4119,7 @@
 		"importing": "正在导入…",
 		"imported": "已导入 {names}。",
 		"errors": {
-			"resolveDrafts": "导入动作前，请保留或放弃此角色的物品草稿。",
+			"resolveDrafts": "导入动作之前，请先保留或丢弃此角色新制作的装备。",
 			"changed": "此角色已更改。请重新选择 ZIP 以查看最新版本。"
 		}
 	},

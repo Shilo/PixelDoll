@@ -1,3 +1,4 @@
+import { expectBytes } from './pixels.ts';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { report, runBench } from '../../scripts/bench.ts';
@@ -35,7 +36,7 @@ test('equipment contact sheets hide recorded body cuts without changing other pi
 			expected.set(layer.data.subarray(i, i + 4), i);
 			checked++;
 		}
-		expect(recompose(cell).data).toEqual(expected);
+		expectBytes(recompose(cell).data, expected, cell.key);
 	}
 	expect(checked).toBeGreaterThan(0);
 });

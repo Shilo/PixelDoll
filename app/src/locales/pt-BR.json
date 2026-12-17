@@ -493,7 +493,7 @@
 		"earlierArtwork": "Baixar direções anteriores",
 		"skipFit": "Pular ajuste",
 		"fitDirection": "Prévia de {from} em {to}",
-		"keepsLooks": "Os visuais de prova ficam salvos na pose original.",
+		"keepsLooks": "Os visuais de prova ficam salvos na pose original, mas não podem ser finalizados.",
 		"previewLabel": "Prévia do personagem base",
 		"previewRemoved": "A direção {direction} será removida",
 		"confirmUnlink": "Desativar o espelhamento em {directions} mantém os quadros atuais como uma vista independente.",
@@ -512,7 +512,7 @@
 		"removing": "Removendo…",
 		"savedOnly": "Você só pode editar personagens salvos.",
 		"waitForGeneration": "Aguarde até que as gerações em andamento terminem.",
-		"resolveDrafts": "Mantenha ou descarte os rascunhos de itens deste personagem antes de alterar as direções.",
+		"resolveDrafts": "Guarde ou descarte os itens recém-criados deste personagem antes de alterar as direções.",
 		"chooseWhichDirectionsToKeepForName": "Escolha as direções que você quer manter para {name}",
 		"mirrorEditHint": "Use as setas para manter ou remover vistas. Use o botão de espelhar para inverter a vista oposta ou manter os quadros atuais como uma vista independente.",
 		"saved": "Direções salvas",
@@ -3287,6 +3287,7 @@
 	"itemDrafts": {
 		"fitPreview": "Prévia do ajuste",
 		"uncheckedFit": "Este visual pode não se encaixar na pose atual.",
+		"leftBehind": "Alguns itens em Experimentar foram feitos para o corpo anterior a esta edição. Você ainda pode guardá-los um por um, mas eles podem não se encaixar bem e não podem mais ser finalizados.",
 		"count": {
 			"one": "{n} design",
 			"other": "{n} designs"
@@ -3528,7 +3529,7 @@
 		"keepStanding": "Mantenha as vistas da pose em pé usadas para criar itens e estendê-los a outras animações.",
 		"keepOne": "Mantenha pelo menos uma animação neste personagem.",
 		"demo": "Os movimentos da demo não podem ir para a lixeira",
-		"resolveDrafts": "Conclua ou descarte os rascunhos de itens deste personagem antes de mover um movimento para a lixeira.",
+		"resolveDrafts": "Guarde ou descarte os itens recém-criados deste personagem antes de mover uma animação para a lixeira.",
 		"required": "Esta animação da pose em pé é necessária para reaproveitar os itens existentes em novas animações.",
 		"selectedCharacterChanged": "O personagem selecionado mudou.",
 		"concurrentEdit": "O personagem mudou antes que o movimento pudesse ir para a lixeira. Tente de novo."
@@ -3814,7 +3815,7 @@
 			"originalsUnusable": "Os quadros originais desta cópia do personagem não podem ser usados, então nada foi alterado.",
 			"nothingToRevert": "Estes quadros foram alterados de novo depois disso, então não há nada para desfazer aqui.",
 			"badPng": "Não foi possível ler este arquivo como PNG. Salve-o de novo como PNG e importe-o.",
-			"resolveDrafts": "Mantenha ou descarte os rascunhos de itens deste personagem antes de substituir quadros do corpo base.",
+			"resolveDrafts": "Este personagem tem trabalho em andamento ou aguardando revisão. Conclua ou descarte esse trabalho e salve de novo.",
 			"importFailed": "Não foi possível ler estes quadros. Tente de novo.",
 			"saveFailed": "Não foi possível salvar estes quadros. Nada foi alterado. Tente de novo."
 		}
@@ -3934,7 +3935,7 @@
 			"clipSides": "Isso corta {px} px das laterais do personagem ou dos itens.",
 			"unchanged": "Mude o tamanho ou a posição do quadro primeiro.",
 			"limit": "Nem um quadro de {size} px consegue dar espaço para as animações deste personagem.",
-			"resolveDrafts": "Mantenha ou descarte os rascunhos de itens deste personagem antes de ajustar o quadro.",
+			"resolveDrafts": "Guarde ou descarte os itens recém-criados deste personagem antes de ajustar o quadro.",
 			"changed": "Este personagem mudou. Abra Ajustar quadro de novo para revisar a versão mais recente.",
 			"points": "Isso deixa os pés ou as articulações do personagem fora do quadro.",
 			"cropUndo": "Este corte não pode ser desfeito agora, então nada foi cortado.",
@@ -4243,7 +4244,7 @@
 		"importing": "Importando…",
 		"imported": "{names} importado.",
 		"errors": {
-			"resolveDrafts": "Mantenha ou descarte os rascunhos de itens deste personagem antes de importar movimentos.",
+			"resolveDrafts": "Guarde ou descarte os itens recém-criados deste personagem antes de importar animações.",
 			"changed": "Este personagem mudou. Escolha o ZIP de novo para revisar a versão mais recente."
 		}
 	},

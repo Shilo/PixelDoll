@@ -493,7 +493,7 @@
 		"earlierArtwork": "Önceki yönleri indir",
 		"skipFit": "Uyarlamayı atla",
 		"fitDirection": "{from} görünümünü {to} yönünde önizle",
-		"keepsLooks": "Deneme görünümleri özgün pozlarında kayıtlı kalır.",
+		"keepsLooks": "Deneme görünümleri özgün pozlarında kayıtlı kalır ancak tamamlanamaz.",
 		"previewLabel": "Temel karakter önizlemesi",
 		"previewRemoved": "{direction} yönü kaldırılacak",
 		"confirmUnlink": "{directions} için yansıtmayı kapatmak mevcut kareleri bağımsız bir görünüm olarak korur.",
@@ -512,7 +512,7 @@
 		"removing": "Kaldırılıyor…",
 		"savedOnly": "Yalnızca kayıtlı karakterler düzenlenebilir.",
 		"waitForGeneration": "Devam eden üretimin bitmesini bekleyin.",
-		"resolveDrafts": "Yönleri değiştirmeden önce bu karakterin eşya taslaklarını kaydedin veya atın.",
+		"resolveDrafts": "Yönleri değiştirmeden önce bu karakterin yeni oluşturulan eşyalarını saklayın veya atın.",
 		"chooseWhichDirectionsToKeepForName": "{name} için hangi yönlerin kalacağını seçin",
 		"mirrorEditHint": "Görünümleri tutmak veya kaldırmak için okları kullanın. Karşı görünümü çevirmek veya mevcut kareleri bağımsız bir görünüm olarak tutmak için aynalama düğmesini kullanın.",
 		"saved": "Yönler kaydedildi",
@@ -3279,6 +3279,7 @@
 	"itemDrafts": {
 		"fitPreview": "Uyum önizlemesi",
 		"uncheckedFit": "Bu görünüm mevcut duruşa uymayabilir.",
+		"leftBehind": "Denediğiniz bazı eşyalar, bu düzenlemeden önceki gövde için yapıldı. Bunları yine tek tek saklayabilirsiniz, ancak tam oturmayabilirler ve artık tamamlanamazlar.",
 		"count": {
 			"one": "{n} tasarım",
 			"other": "{n} tasarım"
@@ -3520,7 +3521,7 @@
 		"keepStanding": "Eşya üretmek ve eşyaları yeni animasyonlara uyarlamak için kullanılan ayakta duruş görünümlerini koruyun.",
 		"keepOne": "Bu karakterde en az bir animasyon tutun.",
 		"demo": "Demonun hareketleri çöp kutusuna taşınamaz",
-		"resolveDrafts": "Bir hareketi çöp kutusuna taşımadan önce bu karakterin eşya taslaklarını bitirin veya atın.",
+		"resolveDrafts": "Bir animasyonu çöp kutusuna taşımadan önce bu karakterin yeni oluşturulan eşyalarını saklayın veya atın.",
 		"required": "Mevcut eşyaları yeni animasyonlara uyarlamak için bu ayakta duruş animasyonu gerekir.",
 		"selectedCharacterChanged": "Seçili karakter değişti.",
 		"concurrentEdit": "Hareket çöp kutusuna taşınamadan karakter değişti. Yeniden deneyin."
@@ -3806,7 +3807,7 @@
 			"originalsUnusable": "Karakterin bu kopyasındaki orijinal kareler kullanılamıyor, bu yüzden hiçbir şey değiştirilmedi.",
 			"nothingToRevert": "Bu kareler o zamandan beri yeniden değiştirildi, bu yüzden burada geri alınacak bir şey yok.",
 			"badPng": "Bu dosya PNG olarak okunamadı. PNG olarak yeniden kaydedip içe aktarın.",
-			"resolveDrafts": "Temel gövde karelerini değiştirmeden önce bu karakterin eşya taslaklarını saklayın veya atın.",
+			"resolveDrafts": "Bu karakterde süren veya incelenmeyi bekleyen bir işlem var. Tamamlayın veya atın, ardından yeniden kaydedin.",
 			"importFailed": "Bu kareler okunamadı. Yeniden deneyin.",
 			"saveFailed": "Bu kareler kaydedilemedi. Hiçbir şey değişmedi. Yeniden deneyin."
 		}
@@ -3926,7 +3927,7 @@
 			"clipSides": "Bu, karakterin veya eşyalarının yanlarından {px} px keser.",
 			"unchanged": "Önce kare boyutunu veya konumu değiştirin.",
 			"limit": "{size} px’lik bir kare bile bu karaktere animasyonlar için yer açamaz.",
-			"resolveDrafts": "Kareyi ayarlamadan önce bu karakterin eşya taslaklarını saklayın veya kapatın.",
+			"resolveDrafts": "Kareyi ayarlamadan önce bu karakterin yeni oluşturulan eşyalarını saklayın veya atın.",
 			"changed": "Bu karakter değişti. En son sürümü incelemek için Kareyi ayarla’yı yeniden açın.",
 			"points": "Bu, karakterin ayaklarını veya eklemlerini karenin dışına taşır.",
 			"cropUndo": "Bu kesme şu anda geri alınamıyor, bu yüzden hiçbir şey kesilmedi.",
@@ -4235,7 +4236,7 @@
 		"importing": "İçe aktarılıyor…",
 		"imported": "{names} içe aktarıldı.",
 		"errors": {
-			"resolveDrafts": "Hareketleri içe aktarmadan önce bu karakterin eşya taslaklarını tutun veya kapatın.",
+			"resolveDrafts": "Animasyonları içe aktarmadan önce bu karakterin yeni oluşturulan eşyalarını saklayın veya atın.",
 			"changed": "Bu karakter değişti. En son sürümü incelemek için ZIP dosyasını yeniden seçin."
 		}
 	},

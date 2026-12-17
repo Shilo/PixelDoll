@@ -448,11 +448,6 @@ export const frameTools: Record<string, ToolHandler> = {
 		await flushSave();
 		await splitBeforeEdit(id);
 		const { rec, project } = await loadProject(id, signal);
-		if (Object.keys(rec.itemVariations ?? {}).length)
-			throw new AgentError(
-				'Keep or discard this character’s Try On looks before adjusting the frame.',
-				'not_ready'
-			);
 		const facts = await frameFacts(rec, project.images, readStoredImage);
 		checkAbort(signal);
 		const current = facts.size;

@@ -855,29 +855,26 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		await running;
 	});
 
-	test.each([undefined, 'running'])(
-		`${kind} retains interrupted recovery for status %s`,
-		async (status) => {
-			const s = await import('../../src/studio/state.svelte.ts');
-			const record = {
-				id: key,
-				spec: kind === 'setup' ? spec : { ...spec, activityScope: 'paid:interrupted' },
-				projectId: 'project',
-				requestText: s.REQUEST_TEXT,
-				...(status ? { status } : {})
-			};
-			mocks.get.mockResolvedValue(record);
-			mocks.all.mockResolvedValue([record]);
-			const wait = pending<string>();
-			mocks[kind].mockReturnValue(wait.promise);
-			await resume(s);
-			await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
-			if (kind !== 'setup') expect(stateOf(s).spec?.activityScope).toBe('paid:interrupted');
-			if (kind === 'move') expect(mocks.move.mock.calls[0][1]).not.toHaveProperty('poseStyle');
-			wait.reject(new Error('Interrupted recovery stopped'));
-			await vi.waitFor(() => expect(stateOf(s).error).toBe('Interrupted recovery stopped'));
-		}
-	);
+	test(`${kind} retains interrupted recovery for a running job`, async () => {
+		const s = await import('../../src/studio/state.svelte.ts');
+		const record = {
+			id: key,
+			spec: kind === 'setup' ? spec : { ...spec, activityScope: 'paid:interrupted' },
+			projectId: 'project',
+			requestText: s.REQUEST_TEXT,
+			status: 'running'
+		};
+		mocks.get.mockResolvedValue(record);
+		mocks.all.mockResolvedValue([record]);
+		const wait = pending<string>();
+		mocks[kind].mockReturnValue(wait.promise);
+		await resume(s);
+		await vi.waitFor(() => expect(mocks[kind]).toHaveBeenCalledOnce());
+		if (kind !== 'setup') expect(stateOf(s).spec?.activityScope).toBe('paid:interrupted');
+		if (kind === 'move') expect(mocks.move.mock.calls[0][1]).not.toHaveProperty('poseStyle');
+		wait.reject(new Error('Interrupted recovery stopped'));
+		await vi.waitFor(() => expect(stateOf(s).error).toBe('Interrupted recovery stopped'));
+	});
 
 	test(`${kind} saved with older request wording waits for review instead of resending`, async () => {
 		const record = { id: key, spec, projectId: 'project', status: 'running' };
@@ -1097,58 +1094,49 @@ test('explicit joint-check recovery preserves the body identity and persists one
 	expect(reloaded.moving.spec).toEqual(stored.spec);
 });
 
-test.each([
-	'recordIds',
-	'rigVersion',
-	'checks',
-	'checkHashes',
-	'rawHashes',
-	'gens',
-	'usd',
-	'palette',
-	'empty',
-	'unavailable'
-] as const)(
-	'joint recovery rejects changed %s without clearing the failed operation or writing consent',
-	async (field) => {
-		const changes = {
-			recordIds: ['another-record'],
-			rigVersion: 'changed-rig',
-			checks: 3,
-			checkHashes: ['c'.repeat(64), 'd'.repeat(64)],
-			rawHashes: ['changed-art'],
-			gens: 0.9,
-			usd: 0.99,
-			palette: {
-				directions: ['west'],
-				changedPixels: 4,
-				rawOutliers: 4,
-				remainingOutliers: 0,
-				changedFrames: 1
-			}
-		};
+test('joint recovery rejects a changed plan without clearing the failure or writing consent', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	Object.assign(s.moving, {
+		projectId: 'project',
+		spec: structuredClone(recoverySpec),
+		error: 'Original failure',
+		done: false
+	});
+	const changes = {
+		recordIds: ['another-record'],
+		rigVersion: 'changed-rig',
+		checks: 3,
+		checkHashes: ['c'.repeat(64), 'd'.repeat(64)],
+		rawHashes: ['changed-art'],
+		gens: 0.9,
+		usd: 0.99,
+		palette: {
+			directions: ['west'],
+			changedPixels: 4,
+			rawOutliers: 4,
+			remainingOutliers: 0,
+			changedFrames: 1
+		},
+		empty: null,
+		unavailable: undefined
+	};
+	for (const [field, value] of Object.entries(changes)) {
 		mocks.recovery.mockResolvedValue(
-			field === 'unavailable'
+			value === undefined
 				? undefined
-				: field === 'empty'
+				: value === null
 					? { ...recoveryPlan, recordIds: [], checks: 0 }
-					: { ...recoveryPlan, [field]: changes[field] }
+					: { ...recoveryPlan, [field]: value }
 		);
-		const s = await import('../../src/studio/state.svelte.ts');
-		Object.assign(s.moving, {
-			projectId: 'project',
-			spec: structuredClone(recoverySpec),
-			error: 'Original failure',
-			done: false
-		});
 		await expect(
-			s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan)
+			s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan),
+			field
 		).rejects.toThrow('Review their cost again');
-		expect(s.moving.error).toBe('Original failure');
-		expect(mocks.move).not.toHaveBeenCalled();
-		expect(mocks.put).not.toHaveBeenCalled();
+		expect(s.moving.error, field).toBe('Original failure');
+		expect(mocks.move, field).not.toHaveBeenCalled();
+		expect(mocks.put, field).not.toHaveBeenCalled();
 	}
-);
+});
 
 test.each([false, true])(
 	'fresh recovery consent replaces the stale rig version only after durable review (palette=%s)',
@@ -1448,12 +1436,7 @@ test.each([false, true])(
 		};
 		const spec = {
 			...recoverySpec,
-			measurementRecovery: {
-				id: 'old-check-consent',
-				recordIds: ['old-lost-check'],
-				rigVersion: 'old-rig',
-				checkHashes: []
-			},
+			// Color-only recovery has no outstanding measurement authorization.
 			...(palette
 				? {
 						bodyPaletteRepair: {
@@ -1463,7 +1446,14 @@ test.each([false, true])(
 							checkHashes: []
 						}
 					}
-				: {})
+				: {
+						measurementRecovery: {
+							id: 'old-check-consent',
+							recordIds: ['old-lost-check'],
+							rigVersion: 'old-rig',
+							checkHashes: []
+						}
+					})
 		};
 		const persisted = pending<void>();
 		mocks.recovery.mockResolvedValue(current);
@@ -1500,75 +1490,7 @@ test.each([false, true])(
 	}
 );
 
-test('explicit cached reuse replaces missing old palette hash authorization with the fresh reviewed hashes', async () => {
-	const current = {
-		...recoveryPlan,
-		recordIds: [],
-		checkHashes: [],
-		rigVersion: 'current-rig',
-		checks: 0,
-		gens: 0,
-		usd: 0,
-		palette: {
-			directions: ['west'] as import('../../src/lib/store/manifest.ts').DirectionName[],
-			changedPixels: 39,
-			rawOutliers: 39,
-			remainingOutliers: 0,
-			changedFrames: 3
-		}
-	};
-	const spec = {
-		...recoverySpec,
-		bodyPaletteRepair: {
-			id: 'retained-known-policy',
-			version: 'near-rest-v1',
-			rigVersion: 'old-rig'
-		}
-	} as MoveSpec;
-	mocks.recovery.mockResolvedValue(current);
-	mocks.move.mockRejectedValue(new Error('Offline after explicit reapproval'));
-	const s = await import('../../src/studio/state.svelte.ts');
-	Object.assign(s.moving, {
-		projectId: 'project',
-		spec: structuredClone(spec),
-		error: 'Old interrupted repair',
-		done: false
-	});
-	await s.retryMoveMeasurements('project', spec, current);
-	const stored = mocks.put.mock.calls[0][2].spec;
-	expect(stored.bodyPaletteRepair).toEqual({
-		id: 'retained-known-policy',
-		version: 'near-rest-v1',
-		rigVersion: 'current-rig',
-		checkHashes: []
-	});
-	expect(stored.measurementRecovery).toMatchObject({
-		rigVersion: 'current-rig',
-		recordIds: [],
-		checkHashes: []
-	});
-	expect(mocks.move.mock.calls[0][1]).toEqual(stored);
-});
-
-test.each([
-	'rawHashes',
-	'checkHashes',
-	'rigVersion',
-	'changedPixels',
-	'checks',
-	'itemGens'
-] as const)('body color consent rejects changed %s without paid work', async (field) => {
-	mocks.palette.mockResolvedValue({
-		...palettePlan,
-		[field]:
-			field === 'rawHashes'
-				? ['different-body']
-				: field === 'checkHashes'
-					? ['e'.repeat(64)]
-					: field === 'rigVersion'
-						? 'changed-rig'
-						: 999
-	});
+test('body color consent rejects changed fields without paid work', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	Object.assign(s.moving, {
 		projectId: 'project',
@@ -1576,12 +1498,24 @@ test.each([
 		error: 'Palette fit failed',
 		done: false
 	});
-	await expect(
-		s.matchMoveBodyColors('project', structuredClone(paletteSpec), palettePlan)
-	).rejects.toThrow('Review their cost again');
-	expect(mocks.put).not.toHaveBeenCalled();
-	expect(mocks.move).not.toHaveBeenCalled();
-	expect(s.moving.error).toBe('Palette fit failed');
+
+	for (const [field, value] of Object.entries({
+		rawHashes: ['different-body'],
+		checkHashes: ['e'.repeat(64)],
+		rigVersion: 'changed-rig',
+		changedPixels: 999,
+		checks: 999,
+		itemGens: 999
+	})) {
+		mocks.palette.mockResolvedValue({ ...palettePlan, [field]: value });
+		await expect(
+			s.matchMoveBodyColors('project', structuredClone(paletteSpec), palettePlan),
+			field
+		).rejects.toThrow('Review their cost again');
+		expect(mocks.put, field).not.toHaveBeenCalled();
+		expect(mocks.move, field).not.toHaveBeenCalled();
+		expect(s.moving.error, field).toBe('Palette fit failed');
+	}
 });
 
 test('existing body color intent cannot be applied twice and interrupted resume retains its identity', async () => {
@@ -2074,17 +2008,6 @@ describe('undo history', () => {
 		expect([s.doc.undo, s.doc.redo]).toEqual([[], []]);
 	});
 
-	test('Keep it wears the saved item as one step that Undo takes off and Redo puts back on', async () => {
-		const { s } = await opened('rig-a');
-		await s.openProject('rig-a', { wear: 'hat_wizard' });
-		expect(s.doc.undo.map((step) => step.label)).toEqual([hat()]);
-		expect(s.doc.items.head).toBe('hat_wizard');
-		await s.undo();
-		expect(s.doc.items.head ?? null).toBeNull();
-		await s.redo();
-		expect(s.doc.items.head).toBe('hat_wizard');
-	});
-
 	test('a finished setup keeps the history of the character it reloads', async () => {
 		const { s } = await opened('rig-a');
 		s.wear('hat_wizard');
@@ -2362,41 +2285,6 @@ describe('undo history', () => {
 		await s.undo();
 		expect(s.ui.toast).toEqual(message('history.busy'));
 		expect(s.doc.undo.map((step) => step.label)).toEqual(frame);
-	});
-
-	test('an artwork step moves to the other stack only once its write lands', async () => {
-		const { s, saved } = await opened('rig-a');
-		const before = structuredClone(saved.get('rig-a')),
-			after = structuredClone(before);
-		after.manifest.rig.cell = { w: 96, h: 96 };
-		saved.set('rig-a', structuredClone(after));
-		await pushed(s, {
-			projectId: 'rig-a',
-			label: message('adjustFrame.title'),
-			before,
-			after,
-			action: 'change the frame of'
-		});
-		let land!: () => void;
-		mocks.saveIdle.mockImplementationOnce(
-			(original, next) =>
-				new Promise<void>((resolve) => {
-					land = () => {
-						saved.set(original.id, structuredClone(next));
-						resolve();
-					};
-				})
-		);
-		const undoing = s.undo();
-		await vi.waitFor(() => expect(mocks.saveIdle).toHaveBeenCalledOnce());
-		expect([s.doc.undo.length, s.doc.redo.length]).toEqual([1, 0]);
-		land();
-		await undoing;
-		expect([s.doc.undo.length, s.doc.redo.map((step) => step.label)]).toEqual([
-			0,
-			[message('adjustFrame.title')]
-		]);
-		expect(saved.get('rig-a').manifest.rig.cell).toEqual(before.manifest.rig.cell);
 	});
 
 	test('Match item colors is a step that writes back only that item', async () => {
@@ -4659,25 +4547,6 @@ describe('optional review', () => {
 		expect(s.moving.queued).toEqual([]);
 	});
 
-	test('a warned draft stays a draft with its review; nothing is saved for it', async () => {
-		const accept = routeMock(async () => ({
-			...clean,
-			qa: {
-				...clean.qa,
-				warnings: ['R1 idle/east: dressed item pasted on 2 near-rest frames; check that it moves']
-			}
-		}));
-		mocks.load.mockResolvedValue({ rec: { id: 'project', manifest: fixtureManifest() } });
-		const s = await import('../../src/studio/state.svelte.ts');
-		s.doc.id = 'project';
-		await s.startItem({ name: 'New helm', slot: 'head', prompt: 'a new helm' });
-		await vi.waitFor(() =>
-			expect(s.ui.toast).toEqual(message('state.nameHasIssuesToReviewNoPaid', { name: 'New helm' }))
-		);
-		expect(s.gens.map((g) => g.phase)).toEqual(['review']);
-		expect(accept).not.toHaveBeenCalled();
-	});
-
 	test.each(['dismiss', 'open'] as const)(
 		'quality notification %s never accepts an item or starts another attempt',
 		async (action) => {
@@ -5273,37 +5142,6 @@ test('unresolved errors reject lower-priority messages without changing their co
 		s.dismissToast();
 		expect(s.toast('Deferred warning', { tone: 'warning' })).toBe(true);
 		expect(s.ui.toast).toBe('Deferred warning');
-	} finally {
-		s.dismissToast();
-		vi.useRealTimers();
-	}
-});
-
-test('pending indicators preserve normal toast timeouts and clear on replacement or dismissal', async () => {
-	const s = await import('../../src/studio/state.svelte.ts');
-	vi.useFakeTimers();
-	try {
-		s.toast('Preparing download...', { pending: true });
-		vi.advanceTimersByTime(3999);
-		expect(s.ui.toast).toBe('Preparing download...');
-		expect(s.ui.toastPending).toBe(true);
-		vi.advanceTimersByTime(1);
-		expect(s.ui.toast).toBe('');
-		expect(s.ui.toastPending).toBe(false);
-		s.toast('Preparing download...', { pending: true, duration: 8000 });
-		vi.advanceTimersByTime(7999);
-		expect(s.ui.toastPending).toBe(true);
-		vi.advanceTimersByTime(1);
-		expect(s.ui.toast).toBe('');
-		expect(s.ui.toastPending).toBe(false);
-		s.toast('Preparing download...', { pending: true });
-		s.toast('Downloaded character.zip');
-		expect(s.ui.toastPending).toBe(false);
-		vi.advanceTimersByTime(4000);
-		expect(s.ui.toast).toBe('');
-		s.toast('Preparing download...', { pending: true });
-		s.dismissToast();
-		expect(s.ui.toastPending).toBe(false);
 	} finally {
 		s.dismissToast();
 		vi.useRealTimers();

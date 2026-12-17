@@ -13,8 +13,8 @@ export function expectPixels(
 }
 
 export function expectBytes(
-	actual: Uint8ClampedArray,
-	expected: Uint8ClampedArray,
+	actual: Uint8ClampedArray | Uint8Array,
+	expected: Uint8ClampedArray | Uint8Array,
 	label = 'bytes'
 ) {
 	expect(actual.constructor, `${label} array type`).toBe(expected.constructor);
@@ -25,4 +25,15 @@ export function expectBytes(
 	expect.fail(
 		`${label} differ at byte ${at < 0 ? Math.min(a.length, b.length) : at} (lengths ${a.length} and ${b.length})`
 	);
+}
+
+/** Build the expected mirror independently of the production flip. */
+export function expectMirrored(actual: Img, image: Img, label: string) {
+	const pixels = new Uint8ClampedArray(image.data.length);
+	for (let y = 0; y < image.h; y++)
+		for (let x = 0; x < image.w; x++) {
+			const source = (y * image.w + x) * 4;
+			pixels.set(image.data.subarray(source, source + 4), (y * image.w + image.w - 1 - x) * 4);
+		}
+	expectPixels(actual, { w: image.w, h: image.h, data: pixels }, label);
 }

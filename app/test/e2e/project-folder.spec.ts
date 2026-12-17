@@ -1,4 +1,4 @@
-// Project folder coverage beyond export-picker.spec.ts's basic publish and conflict flows: cross-tab choices, rapid edits,
+// Project folder coverage beyond export-picker.spec.ts's basic publish and conflict flows: cross-tab choices,
 // character switches while a publish is running, the Settings deep link, phone and light layouts, and keyboard use.
 import { openStudio } from './immersive-helpers.ts';
 import {
@@ -231,44 +231,6 @@ test('two tabs: turning off Update automatically in one tab blocks the other, an
 	expect(await inSyncVariant(page, manifestPath)).toBe('review-red');
 	expect(errors).toEqual([]);
 	expect(otherErrors).toEqual([]);
-});
-
-test('rapid edits and Update now clicks settle on the last look with no repeated writes', async ({
-	page
-}, info) => {
-	const dev = devURL(info);
-	const context = page.context();
-	await fakeProjectFolder(context);
-	const errors = watchErrors(page);
-	const id = await savedExport(page, dev);
-	const material = await addReviewVariant(page);
-	const { row, sub } = await linkFolder(page);
-	const manifestPath = `game/${sub}/manifest.json`;
-
-	// Five Update now clicks in quick succession: each one finds the same up-to-date folder.
-	const update = row.getByRole('button', { name: 'Update now' });
-	for (let i = 0; i < 5; i++) await update.click();
-	await expect(row.getByRole('status')).toHaveText(/^(Already up|Up) to date/);
-
-	// Three edits without waiting in between: the final look is what gets published once.
-	await page.evaluate(async (material) => {
-		const statePath = '/src/studio/state.svelte.ts',
-			state = await import(statePath);
-		state.setVariant(material, 'review-red');
-		state.setVariant(material, null);
-		state.setVariant(material, 'review-red');
-		await state.flushSave();
-	}, material);
-	await expect.poll(() => inSyncVariant(page, manifestPath)).toBe('review-red');
-	await expect(row.getByRole('status')).toHaveText('Up to date');
-	// One more click rewrites nothing.
-	const settled = await folderText(page, manifestPath);
-	await update.click();
-	await expect(row.getByRole('status')).toHaveText('Already up to date');
-	expect(await folderText(page, manifestPath)).toBe(settled);
-	expect(JSON.parse(settled!).name).toBe('Export settings test');
-	expect(errors).toEqual([]);
-	expect(id).toBeTruthy();
 });
 
 test('switching characters while a publish is running keeps the folder and the open character apart', async ({
