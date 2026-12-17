@@ -434,7 +434,10 @@ export function packageReadme(
 			contents.push('.lower.png and .upper.png are precut action fragments for the runtime.');
 		if (files.some(({ name }) => name === MOUNT_PAIR_FILE))
 			contents.push(
-				`${MOUNT_PAIR_FILE} seats this character on the character it rides, which exports separately. Per facing and mode it names both clips; draw the mount with its pivot at the ground point plus mount.offset, and this character with its pivot at the ground point plus the rider offset of the mount clip's current frame. mount.json frames follow the clip's frames list in order (its position in the list, not its cell number). Draw the mount over this character when mountInFront is true, else behind it.`
+				`${MOUNT_PAIR_FILE} seats this character on the character it rides. Export that one separately and whole: a ZIP of one move can lack the clips named here. mount.exportId, when present, is the exportId in its manifest; the name can repeat.`,
+				`Per facing and mode it names both clips. Draw the mount with its pivot at the ground point plus mount.offset, and this character with its pivot at the ground point plus the rider offset of the mount clip's current frame. mount.json frames follow the clip's frames list in order (its position in the list, not its cell number). Draw the mount over this character when mountInFront is true, else behind it.`,
+				`Play each clip on its own timing, unless rider.cell or mount.cell is present: then hold that cell of the clip and do not advance it. A mount that holds a cell has one frames entry. Holding is normal for a character without a riding or idle clip, and the cell can belong to a longer clip such as the walk.`,
+				`The rider offsets already include rig.mountSeatOffsets and the riding contact: do not add those or riderSeat again.`
 			);
 		if (has('outfits/'))
 			contents.push(

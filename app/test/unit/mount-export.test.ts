@@ -31,6 +31,61 @@ async function standing() {
 	return project;
 }
 
+test('mount.json says when the rider or the mount holds one cell of a longer clip instead of playing it', async () => {
+	const walker = async () => {
+		const project = await standing();
+		const { rig, items } = project.manifest;
+		for (const { layers } of items)
+			for (const layer of layers) {
+				const [drawn] = layer.cells![DEFAULT_MOVE]!.south!;
+				layer.cells!.walk = { south: [drawn, drawn, drawn] };
+			}
+		rig.animations = [
+			{
+				id: 'walk',
+				cells: 3,
+				loop: true,
+				frames: [0, 1, 2].map((cell) => ({ cell, ms: 100 }))
+			}
+		];
+		return project;
+	};
+	const rider = await walker(),
+		horse = await walker();
+	horse.manifest.name = 'Horse';
+	horse.manifest.exportId = 'war_horse';
+	const items = { body: rider.manifest.rig.baseItem };
+	rider.manifest.rig.mount = { character: 'rig-horse' };
+	const source: MountResolution = {
+		kind: 'character',
+		mount: { id: 'rig-horse', name: 'Horse (demo)', project: horse, items }
+	};
+	setMountResolver(
+		() => source,
+		() => 0
+	);
+	const pair = () => mountPair('rig-rider', rider, items, source)!;
+	// Neither has an idle: Studio shows both standing on the walk's first frame.
+	const { idle, walk } = pair().facings.south!;
+	expect(idle!.rider).toEqual({ clip: 'walk', direction: 'south', cell: 0 });
+	expect(idle!.mount).toMatchObject({ clip: 'walk', cell: 0 });
+	expect(idle!.frames).toHaveLength(1);
+	expect(walk!.rider.cell).toBe(0);
+	expect(walk!.mount).not.toHaveProperty('cell');
+	expect(walk!.frames).toHaveLength(3);
+	// As its own export names it, never Studio's listing.
+	expect(pair().mount).toEqual({ name: 'Horse', exportId: 'war_horse' });
+
+	// A riding move plays, so nothing is held.
+	rider.manifest.rig.animations[0].id = 'ride';
+	for (const { layers } of rider.manifest.items)
+		for (const layer of layers) {
+			layer.cells!.ride = layer.cells!.walk;
+			delete layer.cells!.walk;
+		}
+	expect(pair().facings.south!.walk!.rider).toEqual({ clip: 'ride', direction: 'south' });
+});
+
 test('mount.json places the rider’s own pivot, not the facing’s grounding point', async () => {
 	const rider = await standing(),
 		horse = await standing();
