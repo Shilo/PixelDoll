@@ -137,6 +137,6 @@ with "Update PixelDoll on this device" instead of merging across formats.
 
 ## Tests
 
-- Unit: `npm test -- sync` (engine scenarios and a 300-seed fuzz, provider contract against fakes, auth) and
-  `npm test -- sync-token` (the Worker).
-- End-to-end: `npm run e2e -- e2e/cloud-sync` (two browser contexts as devices against fetch-intercepted fake providers).
+- Unit: `npm test -- sync` (engine scenarios, 30 seeds, provider contracts against fakes, auth) and
+  `npm test -- sync-token` (the Worker). For all 300 convergence seeds use `npm run test:all -- sync/engine.test.ts`.
+- End-to-end: `npm run e2e -- e2e/cloud-sync --all` (two browser contexts as devices against fetch-intercepted fake providers).

@@ -131,8 +131,7 @@ until a check has been measured on real items.
 
 ## 6. Test and commit
 
-- Run the new test first, then the checks AGENTS.md "Testing" requires: `npm run check`, `npm test`, and only the e2e
-  specs that cover the change. Format only files you changed.
+- Run the regression first, then follow AGENTS.md "Testing" for scope and final checks. Format only files you changed.
 - Rerun the audit on the user's backup when the fix changes how it reads, to show the outcome changed.
 - Commit with Conventional Commits, one commit per independent fix (`fix(backup): ...`). If you are on `main`, create a
   branch first. Do not push or merge unless the owner asked in this session.

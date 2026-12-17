@@ -1,3 +1,4 @@
+import { expectMirrored } from './pixels.ts';
 import { describe, expect, test } from 'vitest';
 import {
 	ESTIMATED_HIP,
@@ -14,7 +15,7 @@ import type { DirectionName, Project } from '../../src/lib/store/manifest.ts';
 import { mountPlacement } from '../../src/studio/experience/mountPlacement.ts';
 import type { Presentation } from '../../src/studio/experience/presentation.ts';
 import { DIRECTIONS } from '../../src/lib/rig/rig.ts';
-import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { makeImg } from '../../src/lib/image/png.ts';
 import { bakedFrame, composeCell } from '../../src/lib/compose/compose.ts';
 import { exportManifest } from '../../src/lib/export/generic.ts';
 import { projectExportIdentity } from '../../src/lib/export/identity.ts';
@@ -99,15 +100,6 @@ describe('mount preview fixture', () => {
 	});
 
 	test('mirrors every pixel and pixel-edge anchor for westward facings', () => {
-		const mirroredPixels = (image: Img) => {
-			const pixels = new Uint8ClampedArray(image.data.length);
-			for (let y = 0; y < image.h; y++)
-				for (let x = 0; x < image.w; x++) {
-					const source = (y * image.w + x) * 4;
-					pixels.set(image.data.subarray(source, source + 4), (y * image.w + image.w - 1 - x) * 4);
-				}
-			return pixels;
-		};
 		for (const [east, west] of [
 			['east', 'west'],
 			['south-east', 'south-west'],
@@ -119,9 +111,7 @@ describe('mount preview fixture', () => {
 				for (const [index, frame] of source.frames.entries()) {
 					const target = mirrored.frames[index];
 					for (const layer of ['back', 'front'] as const) {
-						expect(target[layer].w).toBe(frame[layer].w);
-						expect(target[layer].h).toBe(frame[layer].h);
-						expect(target[layer].data).toEqual(mirroredPixels(frame[layer]));
+						expectMirrored(target[layer], frame[layer], `${west} ${index} ${layer}`);
 					}
 					expect(target.ground).toEqual({ x: frame.back.w - frame.ground.x, y: frame.ground.y });
 					expect(target.seat).toEqual({ x: frame.back.w - frame.seat.x, y: frame.seat.y });

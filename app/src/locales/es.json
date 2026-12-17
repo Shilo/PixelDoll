@@ -492,7 +492,7 @@
 		"earlierArtwork": "Descargar direcciones anteriores",
 		"skipFit": "Omitir ajuste",
 		"fitDirection": "Previsualizar {from} en {to}",
-		"keepsLooks": "Los looks de prueba se conservan en su pose original.",
+		"keepsLooks": "Los looks de prueba se conservan en su pose original, pero no se pueden terminar.",
 		"previewLabel": "Vista previa del personaje base",
 		"previewRemoved": "Se quitará {direction}",
 		"confirmUnlink": "Al desactivar el reflejo para {directions}, los fotogramas actuales se conservan como una vista independiente.",
@@ -511,7 +511,7 @@
 		"removing": "Quitando…",
 		"savedOnly": "Solo se pueden editar personajes guardados.",
 		"waitForGeneration": "Espera a que termine la generación en curso.",
-		"resolveDrafts": "Conserva o descarta los borradores de objetos de este personaje antes de cambiar las direcciones.",
+		"resolveDrafts": "Conserva o descarta los objetos recién creados de este personaje antes de cambiar las direcciones.",
 		"chooseWhichDirectionsToKeepForName": "Elige qué direcciones conservar para {name}",
 		"mirrorEditHint": "Usa las flechas para conservar o quitar vistas. Usa el botón de reflejo para invertir la vista opuesta o conservar los fotogramas actuales como vista independiente.",
 		"saved": "Direcciones guardadas",
@@ -3275,6 +3275,7 @@
 	"itemDrafts": {
 		"fitPreview": "Vista previa del ajuste",
 		"uncheckedFit": "Es posible que este aspecto no encaje con la pose actual.",
+		"leftBehind": "Algunos objetos de Probar se hicieron para el cuerpo anterior a este cambio. Aún puedes conservarlos uno por uno, pero puede que no encajen bien y ya no se pueden terminar.",
 		"count": {
 			"one": "{n} diseño",
 			"other": "{n} diseños"
@@ -3600,7 +3601,7 @@
 		"keepStanding": "Conserva las vistas de la pose de pie que se usan para crear objetos y añadirles fotogramas.",
 		"keepOne": "Conserva al menos una animación en este personaje.",
 		"demo": "Los movimientos de la demo no se pueden mover a la papelera",
-		"resolveDrafts": "Termina o descarta los borradores de objetos de este personaje antes de mover un movimiento a la papelera.",
+		"resolveDrafts": "Conserva o descarta los objetos recién creados de este personaje antes de mover una animación a la papelera.",
 		"required": "La animación de la pose de pie es necesaria para añadir fotogramas de los objetos existentes a nuevas animaciones.",
 		"selectedCharacterChanged": "El personaje seleccionado cambió.",
 		"concurrentEdit": "El personaje cambió antes de que el movimiento pudiera ir a la papelera. Inténtalo de nuevo."
@@ -3886,7 +3887,7 @@
 			"originalsUnusable": "Los fotogramas originales de esta copia del personaje no se pueden usar, así que no se cambió nada.",
 			"nothingToRevert": "Estos fotogramas se cambiaron de nuevo después, así que aquí no hay nada que deshacer.",
 			"badPng": "Este archivo no se pudo leer como PNG. Guárdalo de nuevo como PNG e impórtalo.",
-			"resolveDrafts": "Conserva o descarta los borradores de objetos de este personaje antes de reemplazar fotogramas del cuerpo base.",
+			"resolveDrafts": "Este personaje tiene trabajo en curso o pendiente de revisión. Termínalo o descártalo y vuelve a guardar.",
 			"importFailed": "No se pudieron leer estos fotogramas. Inténtalo de nuevo.",
 			"saveFailed": "No se pudieron guardar estos fotogramas. No se cambió nada. Inténtalo de nuevo."
 		}
@@ -4006,7 +4007,7 @@
 			"clipSides": "Esto corta {px} px de los lados del personaje o sus objetos.",
 			"unchanged": "Cambia primero el tamaño o la posición del marco.",
 			"limit": "Ni siquiera un marco de {size} px puede dar espacio a este personaje para las animaciones.",
-			"resolveDrafts": "Conserva o descarta los borradores de objetos de este personaje antes de ajustar el marco.",
+			"resolveDrafts": "Conserva o descarta los objetos recién creados de este personaje antes de ajustar el marco.",
 			"changed": "Este personaje cambió. Vuelve a abrir Ajustar marco para revisar la versión más reciente.",
 			"points": "Esto deja los pies o las articulaciones del personaje fuera del marco.",
 			"cropUndo": "Este corte no se puede deshacer ahora, así que no se cortó nada.",
@@ -4315,7 +4316,7 @@
 		"importing": "Importando…",
 		"imported": "Importado: {names}.",
 		"errors": {
-			"resolveDrafts": "Conserva o descarta los borradores de objetos de este personaje antes de importar movimientos.",
+			"resolveDrafts": "Conserva o descarta los objetos recién creados de este personaje antes de importar animaciones.",
 			"changed": "Este personaje cambió. Elige el ZIP de nuevo para revisar la versión más reciente."
 		}
 	},

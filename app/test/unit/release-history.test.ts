@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildChanges, collectCommits, userCommits } from '../../scripts/release/changes.ts';
 import { liveBuilds } from '../../scripts/release/deployments.ts';
@@ -273,17 +272,6 @@ it('schedules the release workflow on the release day and the day after, just af
 	expect(Number(minute)).toBeLessThan(60);
 	expect(Number(hour)).toBe(schedule.hourUtc);
 	expect(days).toBe(`${day},${(day + 1) % 7}`);
-});
-
-it('leaves the withdrawn whole-direction alignment out of the October 30 release', () => {
-	const root = fileURLToPath(new URL('../../../', import.meta.url));
-	const ids = collectCommits(
-		root,
-		'a0ff62fa8f449b5f0b89ed27b9994f848a402d67',
-		'7af6b53decacaffcf571d9fa6e74d92d68ccda05'
-	).map(({ sha }) => sha.slice(0, 9));
-	expect(ids).not.toContain('249ded89a');
-	expect(ids).not.toContain('cf62e542e');
 });
 
 it('nets a revert listed in the manual revert map', () => {

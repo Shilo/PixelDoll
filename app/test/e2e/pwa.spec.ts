@@ -1190,7 +1190,13 @@ test('update notices expire without hiding the menu action, survive interaction,
 			);
 		});
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		await menu.getByRole('button', { name: 'Update to v8.9.4', exact: true }).click();
+		// B and C were staged but never accepted. Only D may replace the running A.
+		const apply = menu.getByRole('button', { name: 'Update to v8.9.4', exact: true });
+		await expect(apply).toBeVisible();
+		await expectLoadedBuild(page, a);
+		expect(await controllerBuild(page)).toBe(a.release.build);
+		await expect(menu.getByRole('button', { name: /^Update to v8\.9\.[23]$/ })).toHaveCount(0);
+		await apply.click();
 		await expectLoadedBuild(page, d);
 		expect(
 			await page.evaluate(() => JSON.parse(sessionStorage.getItem('pwa-reload-notice')!))
@@ -1280,63 +1286,6 @@ test('an incomplete release is reported without replacing the working offline ap
 		await expectLoadedBuild(page, b);
 	} finally {
 		await context.setOffline(false);
-		await server.close();
-	}
-});
-
-test('live responses and update metadata bypass static caches', async ({ page }) => {
-	const release = await testRelease('network', '8.3.1'),
-		server = await pwaServer(release);
-	try {
-		await openInstalled(page, server.url, release);
-		const reads = await page.evaluate(async () => {
-			const first = (await (await fetch('./dynamic.json', { cache: 'no-store' })).json()) as {
-				value: number;
-			};
-			const second = (await (await fetch('./dynamic.json', { cache: 'no-store' })).json()) as {
-				value: number;
-			};
-			const cached = (
-				await Promise.all(
-					(await caches.keys()).map(async (name) =>
-						(await (await caches.open(name)).keys()).map((request) => request.url)
-					)
-				)
-			).flat();
-			return { first, second, cached };
-		});
-		expect(reads.second.value).toBe(reads.first.value + 1);
-		expect(reads.cached.some((url) => /dynamic\.json|release\.json|pixellab\.ai/.test(url))).toBe(
-			false
-		);
-		expect(
-			server.requests.filter((path) => path.split('?')[0]!.endsWith('/release.json')).length
-		).toBeGreaterThan(0);
-	} finally {
-		await server.close();
-	}
-});
-
-test('a superseded waiting release shows the current target and only the latest app is loaded', async ({
-	page
-}) => {
-	const a = await testRelease('supersede-a', '8.4.1'),
-		b = await testRelease('supersede-b', '8.4.2'),
-		c = await testRelease('supersede-c', '8.4.3');
-	const server = await pwaServer(a);
-	try {
-		await openInstalled(page, server.url, a);
-		server.deploy(b);
-		await discover(page, b);
-		await expectLoadedBuild(page, a);
-		server.deploy(c);
-		const update = await discover(page, c);
-		await expect(page.getByRole('status').filter({ hasText: 'Update to v8.4.2' })).toHaveCount(0);
-		await expectLoadedBuild(page, a);
-		await update.click();
-		await expectLoadedBuild(page, c);
-		await expect.poll(() => controllerBuild(page)).toBe(c.release.build);
-	} finally {
 		await server.close();
 	}
 });

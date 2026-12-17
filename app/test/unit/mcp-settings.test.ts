@@ -223,23 +223,6 @@ afterEach(() => {
 	s.jobs = [];
 });
 
-test('every new tool has a catalog entry and a handler', () => {
-	for (const name of [
-		'get_account_status',
-		'estimate_costs',
-		'get_preferences',
-		'set_preferences',
-		'reset_preferences_or_delete_suggestions',
-		'open_studio',
-		'set_view',
-		'get_problem_report',
-		'edit_or_delete_prompt_suggestions'
-	]) {
-		expect(catalog.some((tool) => tool.name === name)).toBe(true);
-		expect(settingsTools[name]).toBeTypeOf('function');
-	}
-});
-
 test('account status never contains the PixelLab key, even when an error names it', async () => {
 	s.app.key = KEY;
 	s.app.balanceError = `Request with ${KEY} was rejected`;

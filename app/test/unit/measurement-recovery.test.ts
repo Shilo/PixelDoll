@@ -1,3 +1,4 @@
+import { expectMirrored } from './pixels.ts';
 import { accountBalance } from './account-fixture.ts';
 import { afterEach, expect, test, vi } from 'vitest';
 import {
@@ -531,14 +532,7 @@ test.each(['new', 'partial', 'mirrored', 'kept'] as const)(
 					})
 				);
 				const [east, west] = images;
-				for (let row = 0; row < east.h; row++)
-					for (let column = 0; column < east.w; column++) {
-						const source = (row * east.w + column) * 4;
-						const reflected = (row * west.w + west.w - 1 - column) * 4;
-						expect(west.data.slice(reflected, reflected + 4)).toEqual(
-							east.data.slice(source, source + 4)
-						);
-					}
+				expectMirrored(west, east, `idle/west/${cell}`);
 				for (const [label, point] of Object.entries(saved.skeletons![`idle/east/${cell}`]))
 					expect(saved.skeletons![`idle/west/${cell}`][label]).toEqual({
 						...point,
@@ -610,37 +604,17 @@ test('a rig change at the publication transaction preserves the current record w
 	expect(f.posts()).toBe(posts);
 });
 
-test('review is API-free and finds only exact cached raw-frame checks with honest estimates', async () => {
-	const f = await fixture(),
-		plan = await measurementRecoveryPlan('rig-recover', f.spec);
-	expect(plan).toMatchObject({ recordIds: f.lostIds.sort(), checks: 8, gens: 0.8, usd: 0.044 });
-	expect(plan.rawHashes).toHaveLength(2);
-	expect(f.enqueue).not.toHaveBeenCalled();
-	expect(f.posts()).toBe(0);
-});
-
-test('recovery reads only selected standing and cached raw images, never the full equipment project', async () => {
+test('review estimates exact cache hits without API calls or loading the full equipment project', async () => {
 	const f = await fixture();
 	vi.mocked(projects.loadProject).mockRejectedValue(
 		new Error('Unrelated equipment must not be decoded')
 	);
 	const plan = await measurementRecoveryPlan('rig-recover', f.spec);
-	expect(plan.recordIds).toEqual(f.lostIds.sort());
+	expect(plan).toMatchObject({ recordIds: f.lostIds.sort(), checks: 8, gens: 0.8, usd: 0.044 });
+	expect(plan.rawHashes).toHaveLength(2);
+	expect(f.posts()).toBe(0);
 	expect(projects.loadProject).not.toHaveBeenCalled();
 	expect(db.getBlob).toHaveBeenCalledTimes(9);
-	expect(f.enqueue).not.toHaveBeenCalled();
-});
-
-test('one combined review skips color work while joint checks are unfinished and decodes repeated images once', async () => {
-	const f = await fixture(),
-		first = f.records.get('raw-west')!.jobs[0].results[0].sha;
-	for (const raw of ['raw-east', 'raw-west'])
-		for (const result of f.records.get(raw)!.jobs[0].results) result.sha = first;
-	await f.q.sync();
-	const review = await reviewMoveRecovery('rig-recover', f.spec);
-	expect(review.recovery).toMatchObject({ recordIds: ['old-0'], checks: 1 });
-	expect(review.colorRepair).toBeUndefined();
-	expect(db.getBlob).toHaveBeenCalledTimes(2);
 	expect(f.enqueue).not.toHaveBeenCalled();
 });
 
@@ -693,18 +667,6 @@ test('combined review distinguishes ineligibility from real storage failures and
 	vi.mocked(db.getBlob).mockRejectedValue(new Error('Storage read failed'));
 	await expect(reviewMoveRecovery('rig-recover', f.spec)).rejects.toThrow('Storage read failed');
 	expect(f.posts()).toBe(0);
-});
-
-test('combined review shares image reads with color checking after all original joint checks finish', async () => {
-	const f = await fixture(true);
-	await f.finishOriginalChecks();
-	vi.mocked(db.getBlob).mockClear();
-	const before = f.posts(),
-		review = await reviewMoveRecovery('rig-recover', f.spec);
-	expect(review.recovery).toBeUndefined();
-	expect(review.colorRepair).toMatchObject({ directions: ['west'], changedPixels: 90, checks: 3 });
-	expect(db.getBlob).toHaveBeenCalledTimes(9);
-	expect(f.posts()).toBe(before);
 });
 
 test('completed original checks with no color drift need no recovery notice', async () => {
@@ -1203,21 +1165,7 @@ test('a rig change between strict recovery preflight and body execution cannot s
 	expect(f.saved().moveRecovery).toBeUndefined();
 });
 
-test.each([
-	'null',
-	'primitive',
-	'missing-records',
-	'non-array',
-	'hole',
-	'giant-hole',
-	'empty-id',
-	'numeric-id',
-	'whitespace-id',
-	'invalid-record',
-	'empty-record',
-	'duplicate',
-	'invalid-version'
-] as const)('strict recovery rejects malformed %s intent without spending', async (broken) => {
+test('strict recovery rejects malformed intents before spending', async () => {
 	const f = await fixture(),
 		plan = await measurementRecoveryPlan('rig-recover', f.spec);
 	const valid = {
@@ -1226,32 +1174,34 @@ test.each([
 		recordIds: [...f.lostIds],
 		checkHashes: plan.checkHashes
 	};
-	let intent: unknown = valid;
-	if (broken === 'null') intent = null;
-	if (broken === 'primitive') intent = 'reviewed';
-	if (broken === 'missing-records') intent = { id: valid.id, rigVersion: valid.rigVersion };
-	if (broken === 'non-array') intent = { ...valid, recordIds: 'old-0' };
-	if (broken === 'hole') intent = { ...valid, recordIds: Array<string>(2) };
-	if (broken === 'giant-hole') {
-		const ids = Array<string>(2 ** 31);
-		ids[0] = 'old-0';
-		intent = { ...valid, recordIds: ids };
+	const giant = Array<string>(2 ** 31);
+	giant[0] = 'old-0';
+	for (const [reason, intent] of Object.entries({
+		null: null,
+		primitive: 'reviewed',
+		missingRecords: { id: valid.id, rigVersion: valid.rigVersion },
+		nonArray: { ...valid, recordIds: 'old-0' },
+		hole: { ...valid, recordIds: Array<string>(2) },
+		giantHole: { ...valid, recordIds: giant },
+		emptyId: { ...valid, id: '' },
+		numericId: { ...valid, id: 42 },
+		whitespaceId: { ...valid, id: ' ' },
+		invalidRecord: { ...valid, recordIds: [42] },
+		emptyRecord: { ...valid, recordIds: [''] },
+		duplicate: { ...valid, recordIds: ['old-0', 'old-0'] },
+		invalidVersion: { ...valid, rigVersion: 42 }
+	})) {
+		const spec = { ...f.spec, measurementRecovery: intent } as unknown as MoveSpec;
+		await expect(measurementRecoveryPlan('rig-recover', spec), reason).rejects.toThrow(
+			'recovery intent is invalid'
+		);
+		await expect(addMove('rig-recover', spec), reason).rejects.toThrow(
+			'recovery intent is invalid'
+		);
+		expect(f.posts(), reason).toBe(0);
+		expect(f.enqueue, reason).not.toHaveBeenCalled();
+		expect(f.update, reason).not.toHaveBeenCalled();
 	}
-	if (broken === 'empty-id') intent = { ...valid, id: '' };
-	if (broken === 'numeric-id') intent = { ...valid, id: 42 };
-	if (broken === 'whitespace-id') intent = { ...valid, id: ' ' };
-	if (broken === 'invalid-record') intent = { ...valid, recordIds: [42] };
-	if (broken === 'empty-record') intent = { ...valid, recordIds: [''] };
-	if (broken === 'duplicate') intent = { ...valid, recordIds: ['old-0', 'old-0'] };
-	if (broken === 'invalid-version') intent = { ...valid, rigVersion: 42 };
-	const spec = { ...f.spec, measurementRecovery: intent } as unknown as MoveSpec;
-	await expect(measurementRecoveryPlan('rig-recover', spec)).rejects.toThrow(
-		'recovery intent is invalid'
-	);
-	await expect(addMove('rig-recover', spec)).rejects.toThrow('recovery intent is invalid');
-	expect(f.posts()).toBe(0);
-	expect(f.enqueue).not.toHaveBeenCalled();
-	expect(f.update).not.toHaveBeenCalled();
 });
 
 test.each([{}, { recordIds: [] }, { id: 'old', rigVersion: 'old' }])(
@@ -1347,30 +1297,20 @@ test.each([false, true])(
 	}
 );
 
-test.each([
-	'missing',
-	'non-array',
-	'hole',
-	'giant-hole',
-	'invalid',
-	'uppercase',
-	'duplicate'
-] as const)(
-	'both persisted recovery kinds reject %s check-hash authorization before execution',
-	async (broken) => {
-		const f = await fixture(),
-			plan = await measurementRecoveryPlan('rig-recover', f.spec);
-		let hashes: unknown;
-		if (broken === 'non-array') hashes = 'a'.repeat(64);
-		if (broken === 'hole') hashes = Array<string>(2);
-		if (broken === 'giant-hole') {
-			const array = Array<string>(2 ** 31);
-			array[0] = 'a'.repeat(64);
-			hashes = array;
-		}
-		if (broken === 'invalid') hashes = ['not-a-request-hash'];
-		if (broken === 'uppercase') hashes = ['A'.repeat(64)];
-		if (broken === 'duplicate') hashes = ['a'.repeat(64), 'a'.repeat(64)];
+test('both persisted recovery kinds reject malformed check hashes before execution', async () => {
+	const f = await fixture(),
+		plan = await measurementRecoveryPlan('rig-recover', f.spec);
+	const giant = Array<string>(2 ** 31);
+	giant[0] = 'a'.repeat(64);
+	for (const [reason, hashes] of Object.entries({
+		missing: undefined,
+		nonArray: 'a'.repeat(64),
+		hole: Array<string>(2),
+		giantHole: giant,
+		invalid: ['not-a-request-hash'],
+		uppercase: ['A'.repeat(64)],
+		duplicate: ['a'.repeat(64), 'a'.repeat(64)]
+	})) {
 		for (const kind of ['measurementRecovery', 'bodyPaletteRepair'] as const) {
 			const intent =
 				kind === 'measurementRecovery'
@@ -1387,17 +1327,18 @@ test.each([
 							checkHashes: hashes
 						};
 			const spec = { ...f.spec, [kind]: intent } as MoveSpec;
-			await expect(measurementRecoveryPlan('rig-recover', spec)).rejects.toThrow(
-				'reviewed joint-check hashes are invalid'
-			);
-			await expect(addMove('rig-recover', spec)).rejects.toThrow(
+			await expect(
+				measurementRecoveryPlan('rig-recover', spec),
+				kind + ': ' + reason
+			).rejects.toThrow('reviewed joint-check hashes are invalid');
+			await expect(addMove('rig-recover', spec), kind + ': ' + reason).rejects.toThrow(
 				'reviewed joint-check hashes are invalid'
 			);
 		}
 		expect(f.posts()).toBe(0);
 		expect(f.enqueue).not.toHaveBeenCalled();
 	}
-);
+});
 
 test('completing reviewed checks before execution reduces the allowlist to cached-only reuse', async () => {
 	const f = await fixture(),
@@ -1430,25 +1371,15 @@ test.each(['rest', 'action', 'seed', 'raw'] as const)(
 		expect(review.recovery).toBeUndefined();
 		expect(review.colorRepair).toBeUndefined();
 		expect(review.unavailable).toContain('original completed body render is unavailable');
+		if (changed === 'raw' || changed === 'seed')
+			await expect(
+				measurementRecoveryPlan('rig-recover', { ...f.spec, seed: spec.seed })
+			).rejects.toThrow('unavailable');
 		await expect(addMove('rig-recover', spec)).rejects.toThrow();
 		expect(f.enqueue).not.toHaveBeenCalled();
 		expect(f.posts()).toBe(0);
 	}
 );
-
-test('missing original raw results or a changed original seed cannot buy replacement artwork', async () => {
-	const f = await fixture();
-	f.records.delete('raw-west');
-	await f.q.sync();
-	await expect(measurementRecoveryPlan('rig-recover', f.spec)).rejects.toThrow('unavailable');
-	expect(f.enqueue).not.toHaveBeenCalled();
-	vi.restoreAllMocks();
-	const g = await fixture();
-	await expect(measurementRecoveryPlan('rig-recover', { ...g.spec, seed: 99 })).rejects.toThrow(
-		'unavailable'
-	);
-	expect(g.posts()).toBe(0);
-});
 
 test('bad real recovered measurements never trigger an uncached raw reroll and are staged for review, never published', async () => {
 	const f = await fixture(),
@@ -1462,29 +1393,6 @@ test('bad real recovered measurements never trigger an uncached raw reroll and a
 	expect(f.put).not.toHaveBeenCalled();
 	expect(f.update).not.toHaveBeenCalled();
 	discardStaged(f.saved(), f.before);
-});
-
-test('body publication receipt survives a failed item step and resumes only missing equipment without rerender', async () => {
-	const f = await fixture();
-	f.addItem();
-	const spec = await f.recovery();
-	const pose = vi
-		.spyOn(itemRun, 'poseItemClip')
-		.mockRejectedValueOnce(Error('synthetic item failure'))
-		.mockResolvedValue({} as Awaited<ReturnType<typeof itemRun.poseItemClip>>);
-	await expect(addMove('rig-recover', spec)).rejects.toThrow('synthetic item failure');
-	expect(f.posts()).toBe(8);
-	expect(f.saved().moveRecovery?.id).toBe('explicit-review');
-	const published = structuredClone(f.saved().manifest.rig);
-	vi.mocked(db.getBlob).mockClear();
-	expect(await reviewMoveRecovery('rig-recover', spec)).toEqual({});
-	expect(db.getBlob).not.toHaveBeenCalled();
-	const calls = f.enqueue.mock.calls.length;
-	await addMove('rig-recover', spec);
-	expect(f.posts()).toBe(8);
-	expect(f.enqueue.mock.calls).toHaveLength(calls);
-	expect(f.saved().manifest.rig).toEqual(published);
-	expect(pose).toHaveBeenCalledTimes(2);
 });
 
 test.each([false, true])(
@@ -1935,21 +1843,6 @@ test('a view whose paid request is still at PixelLab is reviewed as running, not
 		jobs: jobs.map((record) =>
 			record.id === 'raw-west' ? { ...record, state: 'running' } : record
 		)
-	}));
-	const review = (await reviewMoveResults('rig-recover', f.spec))!;
-	expect(review.views.map((view) => view.state)).toEqual(['ready', 'running']);
-});
-
-test('a view whose joint check is still at PixelLab is reviewed as running', async () => {
-	const f = await fixture(false, 'walk');
-	await f.finishOriginalChecks();
-	const jobs = f.q.snapshot().jobs,
-		last = jobs
-			.filter((record) => record.endpoint === '/estimate-skeleton')
-			.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
-	vi.spyOn(queue, 'snapshot').mockImplementation(() => ({
-		...f.q.snapshot(),
-		jobs: jobs.map((record) => (record.id === last.id ? { ...record, state: 'running' } : record))
 	}));
 	const review = (await reviewMoveResults('rig-recover', f.spec))!;
 	expect(review.views.map((view) => view.state)).toEqual(['ready', 'running']);

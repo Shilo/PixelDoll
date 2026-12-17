@@ -254,10 +254,9 @@ test('canonical modules reject imports, export lists, defaults and export text t
 		).toThrow('timeline.js: runtime embedding requires named declarations');
 });
 
-test('a canonical edit fails the stale guard and regeneration changes internal and delivered behavior together', async () => {
+test('canonical timing and ordering edits fail the stale guard and regenerate into every JavaScript consumer', async () => {
 	const { directory, script, run, check } = await workspace();
 	try {
-		run(script, '--check');
 		const canonical = join(directory, 'src/lib/runtime/timeline.js');
 		const source = await readFile(canonical, 'utf8');
 		await writeFile(canonical, source + "\nimport './colors.js';");
@@ -270,6 +269,17 @@ test('a canonical edit fails the stale guard and regeneration changes internal a
 		const stale = check();
 		expect(stale.status).not.toBe(0);
 		expect(stale.stderr).toContain('Runtime export sources are stale');
+		const probe = join(directory, 'test/fixtures/runtime-order.ts');
+		await mkdir(join(directory, 'test/fixtures'), { recursive: true });
+		await cp(join(app, 'test/fixtures/runtime-order.ts'), probe);
+		const orderSource = join(directory, 'src/lib/runtime/paperdoll.js');
+		const original = await readFile(orderSource, 'utf8');
+		const reversed = original.replace(
+			'slotIndex(left.item.slot) - slotIndex(right.item.slot)',
+			'slotIndex(right.item.slot) - slotIndex(left.item.slot)'
+		);
+		expect(reversed).not.toBe(original);
+		await writeFile(orderSource, reversed);
 		run(script);
 		run(script, '--check');
 		const result = run(
@@ -287,26 +297,7 @@ doll.update(160);
 console.log(JSON.stringify([internal.timelineDuration(frames), delivered.timelineDuration(frames), doll.cell]));`
 		);
 		expect(JSON.parse(result)).toEqual([180, 180, 1]);
-	} finally {
-		await rm(directory, { recursive: true, force: true });
-	}
-});
 
-test('a canonical ordering edit regenerates into every JavaScript consumer', async () => {
-	const { directory, script, run } = await workspace();
-	try {
-		const probe = join(directory, 'test/fixtures/runtime-order.ts');
-		await mkdir(join(directory, 'test/fixtures'), { recursive: true });
-		await cp(join(app, 'test/fixtures/runtime-order.ts'), probe);
-		const orderSource = join(directory, 'src/lib/runtime/paperdoll.js');
-		const original = await readFile(orderSource, 'utf8');
-		const reversed = original.replace(
-			'slotIndex(left.item.slot) - slotIndex(right.item.slot)',
-			'slotIndex(right.item.slot) - slotIndex(left.item.slot)'
-		);
-		expect(reversed).not.toBe(original);
-		await writeFile(orderSource, reversed);
-		run(script);
 		const ordered = run(
 			'--input-type=module',
 			'--eval',

@@ -238,8 +238,9 @@ test('all 21 appearance choices, including Not set, map into the exact descripti
 	expect(total).toBe(21);
 });
 
-test('all 225 integer image sizes preserve exact pixels locally, independently of from-scratch generation increments', () => {
-	for (let body = 32; body <= 256; body++) {
+// The size test above covers the input range. Raster placement depends on odd slack, the four-pixel foot gap and the frame cap.
+test('local padding and mirroring preserve pixels at odd, even and capped sizes', () => {
+	for (const body of [32, 33, 63, 64, 65, 127, 128, 129, 223, 224, 225, 251, 252, 253, 255, 256]) {
 		const source = makeImg(body, body);
 		const points = [
 			{ x: 3, y: 5, rgba: [23, 67, 101, 255] },

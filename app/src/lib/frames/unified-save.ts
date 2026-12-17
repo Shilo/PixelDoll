@@ -4,6 +4,7 @@ import { sha256, stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import type { Img } from '../image/png.ts';
 import { recheckStow } from '../items/stow-generate.ts';
+import { carryTryOnLooks } from '../items/look-version.ts';
 import {
 	baseHashOf,
 	cellHash,
@@ -28,7 +29,6 @@ import { bodyEditorFrame } from './body-editor.ts';
 import { rebindCarriedArtwork, unresolvedFittingScopes } from './body-fit-record.ts';
 import { applyBodyEdit, type UnresolvedBodyFitting } from './body-revision.ts';
 import {
-	assertFrameEditPreservesShopDrafts,
 	guideInputs,
 	invalidateGuides,
 	retainedWork,
@@ -615,7 +615,7 @@ export async function publishUnifiedFrameEdit(
 					}
 
 					transform?.(live, staged);
-					assertFrameEditPreservesShopDrafts(live, staged);
+					carryTryOnLooks(live, staged);
 					if (stableStringify(staged) === version) {
 						result = { status: 'unchanged' };
 						return false;
