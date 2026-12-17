@@ -35,6 +35,7 @@
 	import NoticeLink from './NoticeLink.svelte';
 	import { accountTier, tierDecision, trialMayUseUsd } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
+	import { ignoreKeyRepeat } from './twoStepConfirm.svelte.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { readSavedKey, SAVED_KEY } from '../lib/shared-auth.ts';
 	import { agentConnect, endAgentConnect } from './agentConnect.svelte.ts';
@@ -135,6 +136,8 @@
 	async function use(nextKey: string, save: boolean, fromStorage = false) {
 		checking = true;
 		connectionFailed = false;
+		// A confirmation belongs to the key it was asked about, which may since have been rejected.
+		fundingRevision = undefined;
 		replacementError = undefined;
 		key = '';
 		if (replacing) {
@@ -360,6 +363,7 @@
 					bind:this={confirmFundingButton}
 					aria-describedby={purchaseDescription}
 					data-trail="connect.confirmFunding"
+					onkeydown={ignoreKeyRepeat}
 					disabled={!!app.balanceError ||
 						tierDecision(app.balance, { required: minimumTier }).kind === 'required'}
 					onclick={confirmFunding}

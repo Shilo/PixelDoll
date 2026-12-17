@@ -2734,6 +2734,23 @@ test('Try again keeps the draft when Connect is closed without a key', async () 
 	expect(draftsSaved()).toHaveLength(0);
 });
 
+test('Connect names a stopped draft and its price before either paid retry', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const g = {
+		draft: { spec: { id: 'hat' }, rigId: 'project', calls: [], log: [] },
+		input: { name: 'Hat', slot: 'head', prompt: 'a hat' },
+		phase: 'failed',
+		status: ''
+	} as unknown as (typeof s.gens)[number];
+	s.gens.push(g);
+	for (const retry of [() => s.retryGen(g, 10), () => s.rerollGen(g, [0], 10, 1)]) {
+		retry();
+		expect(s.ui.sheet).toBe('connect');
+		expect(s.pendingConnectionPurchase()).toEqual(s.generationPurchase('Hat', 10));
+		s.clearPendingConnection();
+	}
+});
+
 const finishedJob = (id: string): JobRec => ({ id, state: 'done', createdAt: 0 }) as JobRec;
 
 test('Clear finished waits for the stored drafts, so their records are kept', async () => {

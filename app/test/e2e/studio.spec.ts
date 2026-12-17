@@ -5412,7 +5412,14 @@ test('Advanced picks a qualified template for a registered character and shows i
 	await expect(offer).toHaveCount(0);
 	const prompt = 'Start seated, then wave one hand.';
 	await description.fill(prompt);
-	await expect(offer).toBeVisible();
+	// The whole action shows above the footer without scrolling, and typing keeps the keyboard.
+	await expect(offer).toBeInViewport({ ratio: 1 });
+	const [action, footer] = await Promise.all([
+		offer.boundingBox(),
+		move.locator('.sheet-foot').boundingBox()
+	]);
+	expect(action!.y + action!.height).toBeLessThanOrEqual(footer!.y);
+	await expect(description).toBeFocused();
 	await expect(start).toHaveAccessibleName('Start from: Standing');
 	await offer.click();
 	await expect(start).toHaveAccessibleName('Start from: Seated');
@@ -10725,6 +10732,22 @@ test('targeted move replacement names mirrored effects without offering a separa
 	await expect(directions).toHaveAccessibleDescription(/Mirrored views also change: West/);
 	await directions.getByRole('button', { name: 'East direction', exact: true }).click();
 	await expect(directions).not.toHaveAccessibleDescription(/Mirrored views also change/);
+
+	// A copy keeps its original starting frame, so its description suggests no State to replace it.
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts',
+			s = await import(path);
+		s.ui.sheet = null;
+	});
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Make copy with new motion…', exact: true }).click();
+	const copy = page.getByRole('dialog', { name: 'Make copy with new motion', exact: true });
+	await expect(copy.getByRole('button', { name: /^Start from: / })).toHaveAccessibleName(
+		'Start from: Original starting frame'
+	);
+	const motion = copy.getByRole('textbox', { name: 'Describe the motion', exact: true });
+	await motion.fill('Start seated, then wave one hand.');
+	await expect(motion).not.toHaveAccessibleDescription(/opening pose/);
 });
 
 async function openFrameReplacement(details: Locator) {

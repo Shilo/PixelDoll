@@ -850,6 +850,7 @@
 		sourceId === undefined &&
 			!replacing &&
 			!draft?.skeletonRetry &&
+			!startFrom?.replacement &&
 			!targetDirs.some((direction) => frameReferences[direction]?.start)
 			? moveStartingPose(text, builtInMotion(motion))
 			: undefined
@@ -858,6 +859,10 @@
 		store.project && startingPose && startingPose !== 'uncertain'
 			? matchingMoveStates(store.project, startingPose, targetDirs, bodyFitting)
 			: []
+	);
+	// A character without Standing can already start from a matching State.
+	const openingHint = $derived(
+		!!startingPose && !matchingStates.some(({ id }) => id === selectedSource)
 	);
 
 	async function useMatchingState(clip: string) {
@@ -3281,11 +3286,35 @@
 							activity={{ scope: enhanceScope, label: 'Enhance animation prompt' }}
 							maxOutput={900}
 							placeholder={t('moveSheet.describePlaceholder')}
-							describedby={startingPose
+							describedby={openingHint
 								? 'move-description-hint move-starting-pose'
 								: 'move-description-hint'}
 							maxlength={900}
 						/>
+						<!-- Beside the text it is about, so it shows above the footer while typing. -->
+						{#if openingHint}
+							<div class="bu-notice" data-size="compact" data-tone="neutral">
+								<span id="move-starting-pose" role="status"
+									>{t(
+										startingPose === 'uncertain'
+											? 'moveSheet.startFrom.checkOpening'
+											: matchingStates.length
+												? 'moveSheet.startFrom.matchingOpening'
+												: 'moveSheet.startFrom.findOpening'
+									)}</span
+								>
+								{#each matchingStates as state (state.id)}
+									<button
+										type="button"
+										class="bu-action btn sm starting-state-action"
+										data-variant="outline"
+										onclick={() => useMatchingState(state.id)}
+									>
+										{t('moveSheet.startFrom.useState', { state: nice(state.id) })}
+									</button>
+								{/each}
+							</div>
+						{/if}
 						<!-- A redraw keeps its saved move, so it offers no templates. -->
 						{#if !replacing}
 							<PromptSuggestions
@@ -3302,33 +3331,6 @@
 							{t('moveSheet.motionOnly')}
 						</p>
 					</div>
-					{#if startingPose}
-						<p
-							id="move-starting-pose"
-							class="bu-notice"
-							data-size="compact"
-							data-tone="warning"
-							role="status"
-						>
-							{t(
-								startingPose === 'uncertain'
-									? 'moveSheet.startFrom.checkOpening'
-									: matchingStates.length
-										? 'moveSheet.startFrom.matchingOpening'
-										: 'moveSheet.startFrom.findOpening'
-							)}
-						</p>
-						{#each matchingStates as state (state.id)}
-							<button
-								type="button"
-								class="bu-action starting-state-action"
-								data-variant="outline"
-								onclick={() => useMatchingState(state.id)}
-							>
-								{t('moveSheet.startFrom.useState', { state: nice(state.id) })}
-							</button>
-						{/each}
-					{/if}
 					{#if replacing}
 						<div class="field">
 							<span class="label">{t('moveSheet.redrawDirections')}</span>
@@ -3609,8 +3611,12 @@
 	.move-advanced[hidden] {
 		display: none;
 	}
-	.starting-state-action {
+	/* A long State name wraps instead of leaving the notice. */
+	.btn.starting-state-action {
+		block-size: auto;
 		min-block-size: 44px;
+		max-inline-size: 100%;
+		white-space: normal;
 		overflow-wrap: anywhere;
 	}
 	.move-advanced {
