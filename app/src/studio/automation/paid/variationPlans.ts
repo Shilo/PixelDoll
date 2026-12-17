@@ -4,6 +4,7 @@ import { itemNameFrom } from '../../model.ts';
 import { categories, slotLabelMessage } from '../../slots.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
 import {
+	FINISH_SENT_BEFORE_BACKUP,
 	finishItemVariation,
 	itemVariationBatches,
 	itemVariationChoices,
@@ -249,7 +250,8 @@ export async function finishPlan(args: Args): Promise<Planned> {
 				candidateId,
 				generations: offer.gens,
 				frames: offer.frames,
-				minimumTier: offer.tier
+				minimumTier: offer.tier,
+				...(offer.sentBeforeBackup && { warnings: [FINISH_SENT_BEFORE_BACKUP] })
 			},
 			binding: { characterId, batchId, candidateId, offer },
 			async start({ receipt }) {

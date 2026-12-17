@@ -1,6 +1,6 @@
 import { identifiedOutputs, itemVariantWork, type Draft } from '../items/run.ts';
 import { FLASH_SHEET_SIDE } from '../items/variations.ts';
-import type { JobRec } from '../pixellab/queue.ts';
+import { live, wasRequested, type JobRec } from '../pixellab/queue.ts';
 import { frameOrder } from '../pixellab/routes.ts';
 import type { StoredProject } from './project.ts';
 import { manifestShape } from './import.ts';
@@ -149,6 +149,7 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 	};
 	if (!identifiedOutputs(design, 0, source)) return undefined;
 	const finishes: ShopBatch['finishes'] = {};
+	const sentFinishes = [...(batch.sentFinishes ?? [])];
 	for (const [candidate, { draft }] of Object.entries(batch.finishes)) {
 		if (
 			draft.calls.length > 1024 ||
@@ -179,6 +180,11 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 					: undefined;
 			const output = result && identifiedOutputs(draft, k, result) ? result : undefined;
 			savedFinish ||= !!output;
+			// Requested or waiting work without a saved result may still land, and be charged, where it was sent, never in
+			// this backup.
+			const sent = call.recId ? jobs.get(call.recId) : undefined;
+			if (work.has(call) && !output && sent && (wasRequested(sent) || live(sent)))
+				sentFinishes.push(candidate);
 			calls.push({
 				kind: 'edit',
 				cells: work.has(call) ? call.cells : [],
@@ -210,7 +216,8 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 		accepted: batch.accepted,
 		discarded: batch.discarded,
 		acceptedArt: batch.acceptedArt,
-		discardedArt: batch.discardedArt
+		discardedArt: batch.discardedArt,
+		...(sentFinishes.length && { sentFinishes: [...new Set(sentFinishes)] })
 	} satisfies ShopBatch;
 }
 

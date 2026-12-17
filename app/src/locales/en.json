@@ -3323,6 +3323,7 @@
 		"finishAction": "Finish",
 		"reviewFinish": "Finish {name} · {estimate}",
 		"finishUnavailable": "This look can’t be added right now.",
+		"finishSentBeforeBackup": "This look’s finish was requested before its Library backup was made and may already be charged. Finishing it here buys it again.",
 		"newPreviews": "New looks",
 		"newLooksDescription": "Preview several designs for the same item, then finish your favorites.",
 		"heldNoJoints": "PixelDoll can’t mark the hand on this character yet, so a look may put the item in the other hand or beside the hand. Setting up the character’s joints fixes this.",

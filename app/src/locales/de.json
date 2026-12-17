@@ -3323,6 +3323,7 @@
 		"finishAction": "Fertigstellen",
 		"reviewFinish": "{name} fertigstellen · {estimate}",
 		"finishUnavailable": "Dieser Look kann gerade nicht hinzugefügt werden.",
+		"finishSentBeforeBackup": "Die Fertigstellung dieses Looks wurde vor dem Erstellen seiner Bibliothekssicherung angefordert und wurde möglicherweise bereits berechnet. Wenn du ihn hier fertigstellst, kaufst du ihn erneut.",
 		"newPreviews": "Neue Looks",
 		"newLooksDescription": "Sieh dir mehrere Entwürfe für denselben Gegenstand an und stelle dann deine Favoriten fertig.",
 		"heldNoJoints": "PixelDoll kann die Hand dieser Figur noch nicht markieren. Ein Look kann den Gegenstand daher in die andere Hand oder neben die Hand setzen. Richte die Gelenke der Figur ein, um das zu beheben.",

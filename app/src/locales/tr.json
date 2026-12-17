@@ -3323,6 +3323,7 @@
 		"finishAction": "Tamamla",
 		"reviewFinish": "{name} görünümünü tamamla · {estimate}",
 		"finishUnavailable": "Bu tasarım şu anda eklenemiyor.",
+		"finishSentBeforeBackup": "Bu tasarımın tamamlanması kitaplık yedeği alınmadan önce istendi ve ücreti zaten alınmış olabilir. Burada tamamlarsanız yeniden satın alırsınız.",
 		"newPreviews": "Yeni tasarımlar",
 		"newLooksDescription": "Aynı eşyanın farklı tasarımlarını önizle, ardından favorilerini tamamla.",
 		"heldNoJoints": "PixelDoll bu karakterin elini henüz işaretleyemiyor, bu yüzden bir görünüm eşyayı diğer ele ya da elin yanına koyabilir. Bunu düzeltmek için karakterin eklemlerini kur.",

@@ -84,12 +84,20 @@
 	const externalHint = $props.id();
 	const purchaseHint = `${externalHint}-purchase`;
 	const purchaseReference = `${externalHint}-reference`;
+	const purchaseDetail = `${externalHint}-detail`;
+	const purchaseWarning = `${externalHint}-warning`;
 	const formId = `${externalHint}-form`;
 	const purchaseCost = `${externalHint}-cost`;
 	const purchase = $derived(pendingConnectionPurchase());
 	const purchaseDescription = $derived(
 		purchase
-			? [purchaseHint, purchaseCost, purchase.includesReference ? purchaseReference : '']
+			? [
+					purchaseHint,
+					purchase.detail ? purchaseDetail : '',
+					purchaseCost,
+					purchase.includesReference ? purchaseReference : '',
+					purchase.warning ? purchaseWarning : ''
+				]
 					.filter(Boolean)
 					.join(' ')
 			: undefined
@@ -349,8 +357,17 @@
 		<TierNotice {minimumTier} feature={t('connectSheet.thisGeneration')} />
 		{#if fundingRevision !== undefined && purchase}
 			<p id={purchaseHint}><strong>{purchase.name}</strong></p>
+			{#if purchase.detail}<p class="small bu-muted" id={purchaseDetail}>{purchase.detail}</p>{/if}
 			{#if purchase.includesReference}<p class="small bu-muted" id={purchaseReference}>
 					{t('itemDrafts.referenceSent')}
+				</p>{/if}
+			{#if purchase.warning}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					id={purchaseWarning}
+				>
+					{displayMessage(purchase.warning)}
 				</p>{/if}
 			<p class="bu-notice" data-size="compact" data-tone="warning" id={purchaseCost}>
 				{t('tierNotice.usdFunding')}
@@ -558,9 +575,13 @@
 			tabindex={purchase.name.length > 120 ? 0 : undefined}
 		>
 			<span id={purchaseHint}>{t('connectSheet.resumePurchase', { name: purchase.name })}</span>
+			{#if purchase.detail}<div id={purchaseDetail}>{purchase.detail}</div>{/if}
 			{#if purchase.includesReference}
 				<div id={purchaseReference}>{t('itemDrafts.referenceSent')}</div>
 			{/if}
+			{#if purchase.warning}<div class="connect-warning" id={purchaseWarning}>
+					{displayMessage(purchase.warning)}
+				</div>{/if}
 		</div>
 	{/if}
 	<a
@@ -626,6 +647,9 @@
 		max-block-size: min(5em, 18dvh);
 		overflow: auto;
 		overflow-wrap: anywhere;
+	}
+	.connect-warning {
+		color: var(--warn);
 	}
 	.copy-label {
 		display: inline-flex;

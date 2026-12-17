@@ -47,6 +47,7 @@
 		previewDirectionFit,
 		previewEmptyItemSlot,
 		pickItemVariation,
+		quotedLooks,
 		saveDirectionFit,
 		startItemVariations,
 		trashItemVariation,
@@ -291,14 +292,10 @@
 		pro: standingModelPrice(proQuote?.gens)
 	});
 	/** Models make different numbers of looks for their price, so each one names its count. */
-	const withLooks = (name: string, choice: typeof quote) =>
-		choice ? `${name} (${draftCount(choice.count)})` : name;
+	const withLooks = (name: string, choice: typeof quote) => (choice ? quotedLooks(choice) : name);
 	const plannedModels = $derived({
 		automatic: {
-			model: withLooks(
-				automaticQuote?.model === 'pro' ? MODEL_NAMES.pro : MODEL_NAMES.inpaintV3,
-				automaticQuote
-			)
+			model: withLooks(MODEL_NAMES.inpaintV3, automaticQuote)
 		},
 		'pro-flash': {
 			model: withLooks(MODEL_NAMES.proFlash, flashQuote),
@@ -347,6 +344,7 @@
 	const countId = createId + '-count';
 	const costId = createId + '-cost';
 	const tierId = createId + '-tier';
+	const plannedId = createId + '-planned';
 	const referenceId = createId + '-reference';
 	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
@@ -1231,19 +1229,27 @@
 						{t('modelPicker.itemStanding.choose')}
 					</p>
 				{/if}
-				<p
-					id={tierId}
-					class="draft-tier muted small"
-					class:reserved={!tierBlocked}
-					aria-hidden={!tierBlocked}
-				>
-					{#if quote}{t('tierNotice.requiredTitle', { tier: quote.tier })}{/if}
-				</p>
+				<div class="draft-plan">
+					<!-- The model and count stay beside Create, also when Advanced and the slider are out of view. -->
+					{#if quote}<p id={plannedId} class="muted small">{quotedLooks(quote)}</p>{/if}
+					<p
+						id={tierId}
+						class="draft-tier muted small"
+						class:reserved={!tierBlocked}
+						aria-hidden={!tierBlocked}
+					>
+						{#if quote}{t('tierNotice.requiredTitle', { tier: quote.tier })}{/if}
+					</p>
+				</div>
 				<button
 					class="bu-action"
 					data-variant="primary"
 					type="submit"
-					aria-describedby={[tierBlocked && tierId, form.reference && referenceId]
+					aria-describedby={[
+						quote && plannedId,
+						tierBlocked && tierId,
+						form.reference && referenceId
+					]
 						.filter(Boolean)
 						.join(' ') || undefined}
 					disabled={!quote ||
@@ -1525,6 +1531,14 @@
 		grid-template-columns: minmax(0, 1fr) fit-content(65%);
 		align-items: center;
 		gap: 8px;
+	}
+	.draft-plan {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+	}
+	.draft-plan p {
+		margin: 0;
 	}
 	.draft-tier {
 		overflow-wrap: anywhere;

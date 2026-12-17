@@ -4,6 +4,7 @@ import { LABELS } from '../../src/lib/rig/poses.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { shopCandidateKey, type ShopBatch } from '../../src/lib/store/shop-batches.ts';
+import { backupLooks } from '../../src/lib/store/backup-looks.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import { cellHash, type Sha256 } from '../../src/lib/rig/rig.ts';
 import { editStandingJoint } from '../../src/lib/rig/standing-correction.ts';
@@ -576,6 +577,21 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 		expect(copy.blobs.has(hash)).toBe(true);
 	}
 	expect(JSON.stringify(looks)).not.toMatch(/private-request-body|provider-id|pending-receipt/);
+	// The east finish was still queued: it may yet be charged on this device, so finishing the copy warns before paying.
+	expect(looks.complete.sentFinishes).toEqual([candidate]);
+	for (const [state, attempts, warned] of [
+		['running', 1, true],
+		['lost', 1, true],
+		['failed', 1, true],
+		['failed', 0, false]
+	] as const) {
+		const jobs = new Map(saved.jobs);
+		jobs.set('pending-receipt', { ...receipt('pending-receipt', state), attempts });
+		expect(
+			backupLooks(character, jobs).batches?.complete.sentFinishes,
+			`${state} ${attempts}`
+		).toEqual(warned ? [candidate] : undefined);
+	}
 	expect((await planRestore(source)).entries).toMatchObject([{ action: 'skip', match: 'rig-a' }]);
 
 	delete character.itemVariations;
@@ -595,7 +611,8 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 	// Looks kept from the restored copy name the same local receipt as looks kept before the backup.
 	expect(restoredBatch).toMatchObject({
 		receiptId: 'completed-receipt',
-		savedSource: { id: 'completed-receipt' }
+		savedSource: { id: 'completed-receipt' },
+		sentFinishes: [candidate]
 	});
 	expect(restoredBatch.finishes[candidate].draft).toMatchObject({
 		rigId: id,

@@ -3323,6 +3323,7 @@
 		"finishAction": "Terminar",
 		"reviewFinish": "Terminar {name} · {estimate}",
 		"finishUnavailable": "Ahora mismo no se puede añadir este diseño.",
+		"finishSentBeforeBackup": "El acabado de este diseño se solicitó antes de hacer su copia de seguridad de la biblioteca y puede que ya se haya cobrado. Si lo terminas aquí, lo vuelves a comprar.",
 		"newPreviews": "Nuevos diseños",
 		"newLooksDescription": "Previsualiza varios diseños de un mismo objeto y luego termina tus favoritos.",
 		"heldNoJoints": "PixelDoll aún no puede marcar la mano de este personaje, así que un look puede poner el objeto en la otra mano o junto a la mano. Configura las articulaciones del personaje para solucionarlo.",

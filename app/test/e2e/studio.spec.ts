@@ -11565,9 +11565,13 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			.click();
 		const quantity = form.getByRole('slider', { name: 'How many looks?', exact: true });
 		await expect(quantity).toHaveAttribute('aria-valuetext', rememberedCount);
+		// The model and count stay beside Create while Advanced and the slider are out of view.
 		await expect(
 			form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
 		).toBeVisible();
+		await expect(
+			form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
+		).toHaveAccessibleDescription(new RegExp(`^Inpaint V3 \\(${rememberedCount} looks\\)`));
 		if (rememberedCount === '16') {
 			await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).toBeHidden();
 			await quantity.press('End');
@@ -11607,6 +11611,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			await expect(
 				form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
 			).toBeVisible();
+			await expect(
+				form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
+			).toHaveAccessibleDescription(/^Pro \(8 looks\)/);
 			await quantity.press('Home');
 			await expect(quantity).toHaveAttribute('aria-valuetext', '3');
 			await model.click();
@@ -11647,8 +11654,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await requestPreviews('16');
 	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
 	await expect(connect).toContainText('PixelLab will receive your reference image.');
+	await expect(connect).toContainText('Inpaint V3 (6 looks)');
 	await expect(connect.getByRole('button', { name: /^Connect/ })).toHaveAccessibleDescription(
-		/PixelLab will receive your reference image/
+		/Inpaint V3 \(6 looks\).*PixelLab will receive your reference image/
 	);
 	await connect.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(batch).toHaveCount(0);

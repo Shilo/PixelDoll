@@ -3234,6 +3234,7 @@
 		"finishAction": "완성",
 		"reviewFinish": "{name} 완성 · {estimate}",
 		"finishUnavailable": "지금은 이 디자인을 추가할 수 없어요.",
+		"finishSentBeforeBackup": "이 디자인의 마무리는 라이브러리 백업을 만들기 전에 요청되어 이미 청구되었을 수 있어요. 여기서 마무리하면 다시 구매하게 돼요.",
 		"newPreviews": "새 디자인",
 		"newLooksDescription": "같은 아이템의 여러 디자인을 미리 보고, 마음에 드는 디자인을 완성하세요.",
 		"heldNoJoints": "PixelDoll이 아직 이 캐릭터의 손을 표시할 수 없어서 룩이 아이템을 반대쪽 손이나 손 옆에 놓을 수 있어요. 캐릭터의 관절을 설정하면 해결돼요.",
