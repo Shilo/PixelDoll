@@ -104,7 +104,7 @@ export const STOW_ROLES: readonly LayerRole[] = Object.values(STOW_TARGETS).map(
 /** The stowed variant's item id. */
 export const stowedId = (item: string) => `${item}@stowed`;
 
-/** A moved cell's flags: follow's checks, or 'approximate' where the rig had no joint there and the body outline placed
+/** A moved cell's flags: follow's checks, or 'approximate' where the move had no joint there and the body outline placed
  *  it (placePairs). */
 export type StowFollowCheck = FollowCheck | 'approximate';
 export interface StowedItem {
@@ -112,7 +112,7 @@ export interface StowedItem {
 	readonly cells: readonly CellKey[];
 	/** Checks that failed per moved cell ('clipped', 'body', 'approximate'); worked out on first read. They only flag. */
 	readonly checks: Readonly<Partial<Record<CellKey, readonly StowFollowCheck[]>>>;
-	/** Clips and facings the stowed look cannot show in: no joint there (the body outline stands in only on a rig without
+	/** Clips and facings the stowed look cannot show in: no joint there (the body outline stands in only in a move without
 	 *  any joint in that facing, never in a State), no stowed Standing art in that facing, or not drawn there for an owner
 	 *  that does not follow this body (unfitted, or drawn for an earlier one). Per facing: the other facings of that clip
 	 *  still show it, as stowReach counts it. */
@@ -162,7 +162,7 @@ export interface StowGap {
  * Where a stowed look drawn in `drawn` (facing -> its Standing clip, as stowSource plans it) shows: `hidden` clips and
  * facings leave it out, `approximate` moves place it by the body outline. Only facings where the body is drawn count, and
  * a facing it is drawn in always shows there. Same rules as stowView (placePairs), so a facing without stowed art, a
- * State, or a move without joints on a rig that has joints elsewhere counts as hidden, in that facing only.
+ * State without joints, or a move with joints in only some of its frames counts as hidden, in that facing only.
  */
 export function stowReach(
 	project: Project,
@@ -319,8 +319,8 @@ export function stowView(project: Project): Project {
 				// Not following this body, only its drawn cells show: elsewhere it is hidden while stowed, said so in notes.
 				const standing =
 					follows && stowStanding(m, owner, clip.id, dir, (id) => read(source, id, dir, 0).valid);
-				// All or nothing per clip and facing (no blinking): the target's joint in every frame, else, on a rig with no
-				// joint in this facing and outside States, the body outline in every frame, flagged approximate (placePairs).
+				// All or nothing per clip and facing (no blinking): the target's joint in every frame, else, in a move with
+				// no joint in this facing (not a State), the body outline in every frame, flagged approximate (placePairs).
 				const placed =
 					standing &&
 					placePairs(

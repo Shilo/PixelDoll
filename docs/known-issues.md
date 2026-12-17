@@ -268,7 +268,7 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   sway, grip changes, depth swaps (a blade drawn over the body in a backswing) and foreshortening are not drawn, and an
   attack swing can miss the real weapon path by 10 to 30 px. Only a generated move draws it exactly. Paired slots (boots,
   gloves) follow one side, so feet and other risky slots are off by default. A State or move without joints keeps the
-  item hidden there. A mirrored facing with its own item art keeps the body pixels its source facing hides, even in
+  item hidden there, except that a back item and a stowed look follow the body outline in such a move. A mirrored facing with its own item art keeps the body pixels its source facing hides, even in
   followed frames, since body cuts exist only for drawn facings.
 - **Small held objects can vanish behind the body in the back view.** Held items are no longer forced to point down: a red
   dot on the intended wrist picks the hand and the item's own description decides how it is held (a candle stays upright).
@@ -325,16 +325,16 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   - Side views show the item edge-on, a thin strip baked from the drawn item rather than a drawn side view.
   - On very small bodies (32 px frames) the resized item can look rough; Redraw or Edit image.
   - A look moves with the back but does not tilt with the torso.
-  - On a rig with no joints in a facing (the demo's copy), moves place the look by the body outline: approximate, and
-    flagged in item details and export notes. States without joints hide it.
+  - A move with no joints in a facing (every move of the demo's copy) places the look, and a cape that follows the back, by
+    the body outline: approximate, and flagged in item details and export notes. Walks stay within 1 to 2 px of the joint
+    placement; a frame with an arm above the head can be 5 px off. States without joints, and moves with joints in only
+    some frames, hide it.
   - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor (none is
     installed on the workstation). The native Godot stow checks pass on Godot 4.7.2.
-  - Making a held item on such a rig finds the joints of Standing only. Moves without joints then hide every stowed look
-    (and a cape that follows the back) instead of using the outline, until their joints are found too.
   - With a shield look in both hand slots, a worn main-hand sword draws over the worn shield from behind.
   - Copying an item to another character drops its stowed look.
-  - PixelLab sometimes draws a sword or axe upside down. A look with a clear crossguard or head is turned for free; one
-    without (a plain blade, a club) keeps the drawn way up, so Redraw or Edit image.
+  - PixelLab sometimes draws a weapon upside down. A sword with a clear crossguard is turned for free; anything else (an
+    axe, a plain blade, a staff) keeps the drawn way up, so Redraw or Edit image.
   - Placement improvements reach a saved look only when it is redrawn (paid), as only the placed art is stored. See
     [why](research/2026-12-07-weapon-holstering/upright/design.md#why-the-master-is-not-saved).
   - By design, attacking never draws a stowed weapon (Studio Play and every runtime): the attack swings empty handed

@@ -373,7 +373,7 @@ const OUTLINE_BAND = 0.4;
 const outlines = new WeakMap<Project, Map<string, Point | null>>();
 /** A free, deterministic body point from the cell's opaque pixels alone (body px): the median column of the top
  *  OUTLINE_BAND of the body at its top row. Only differences between two cells of one facing mean anything, so it stands in
- *  for a joint where a rig has none (no anchors, keypoints or rest view). */
+ *  for a joint where a clip has none (jointless). */
 function outlineAt(project: Project, clip: string, dir: DirectionName, i: number) {
 	let memo = outlines.get(project);
 	if (!memo) outlines.set(project, (memo = new Map()));
@@ -405,33 +405,31 @@ function outlineAt(project: Project, clip: string, dir: DirectionName, i: number
 	return found ?? undefined;
 }
 type JointPair = NonNullable<ReturnType<typeof jointPair>>;
-const jointlessFacings = new WeakMap<Manifest, Map<DirectionName, boolean>>();
-/** Whether the rig records no joint at all in a facing: no rest view keypoints, no keypoints in any cell and no tracked
- *  anchors (the bundled demo's copy). Only there may the body outline stand in for a joint. */
-function jointless(m: Manifest, dir: DirectionName) {
-	let memo = jointlessFacings.get(m);
-	if (!memo) jointlessFacings.set(m, (memo = new Map()));
-	const known = memo.get(dir);
+const jointlessClips = new WeakMap<Manifest, Map<string, boolean>>();
+/** Whether a clip records no joint at all in a facing: no keypoints or measured joints in any cell, not even a set too
+ *  incomplete to use (keypointsAt ignores those), and no tracked anchors. Only there may the body outline stand in for a
+ *  joint, whatever other clips have: making a held item finds Standing's joints alone. */
+function jointless(m: Manifest, clip: string, dir: DirectionName) {
+	let memo = jointlessClips.get(m);
+	if (!memo) jointlessClips.set(m, (memo = new Map()));
+	const key = `${clip}/${dir}`,
+		known = memo.get(key);
 	if (known !== undefined) return known;
 	const { rig } = m;
-	const drawn = rig.directions.find((d) => d.id === dir)?.mirrorOf ?? dir;
+	const drawn = rig.directions.find((d) => d.id === dir)?.mirrorOf ?? dir,
+		source = rig.animations.find((a) => a.id === clip)?.sources?.[drawn];
 	const found =
-		!rig.rest?.[drawn]?.keypoints?.length &&
-		!Object.values(rig.anchors ?? {}).some((track) =>
-			Object.values(track ?? {}).some((byDir) => byDir?.[drawn]?.length)
-		) &&
-		!rig.animations.some((a) =>
-			Array.from({ length: a.cells }, (_, i) => i).some((i) => keypointsAt(m, a.id, drawn, i))
-		);
-	memo.set(dir, found);
+		!Object.values(rig.anchors ?? {}).some((track) => track?.[clip]?.[drawn]?.length) &&
+		![...(source?.keypoints ?? []), ...(source?.measured ?? [])].some((joints) => joints?.length);
+	memo.set(key, found);
 	return found;
 }
 /**
  * Where an item moves from its Standing cell `from` into each cell of `to`: the joint's pairs when every cell has one.
  * With `outline`, a move-only follow falls back to the body outline (outlineAt) in every cell, `approximate`, but only
- * where the rig has no joint at all in that facing (jointless) and never into a State, whose pose (sitting, lying) moves
- * the outline far from the back; never a mix within one clip and facing, so a kind change never jumps. Undefined when
- * neither places every cell (all or nothing).
+ * into clips with no joint at all in that facing (jointless) and never into a State, whose pose (sitting, lying) moves the
+ * outline far from the back; never a mix within one clip and facing, so a kind change never jumps. Undefined when neither
+ * places every cell (all or nothing).
  */
 export function placePairs(
 	project: Project,
@@ -447,8 +445,10 @@ export function placePairs(
 		return { pairs: joints, approximate: false };
 	if (
 		!outline ||
-		!jointless(m, dir) ||
-		to.some(([clip]) => m.rig.animations.find((a) => a.id === clip)?.kind === 'state')
+		to.some(
+			([clip]) =>
+				!jointless(m, clip, dir) || m.rig.animations.find((a) => a.id === clip)?.kind === 'state'
+		)
 	)
 		return undefined;
 	const at = outlineAt(project, from[0], dir, from[1]);
@@ -780,7 +780,7 @@ export function followView(authored: Project): Project {
 				);
 				if (!standing) continue;
 				// All or nothing: one frame without a joint keeps the item hidden in this clip and facing, as before. A cape or
-				// pack moved with the back falls back to the body outline on a rig with no joints in this facing, outside States
+				// pack moved with the back falls back to the body outline in a clip with no joints in this facing, outside States
 				// (placePairs; approximate, like every followed frame).
 				const placed = placePairs(
 					project,

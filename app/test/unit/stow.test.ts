@@ -22,6 +22,7 @@ import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash, DEFAULT_MOVE, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
+import { followView } from '../../src/lib/compose/follow.ts';
 import { readAseprite } from '../../src/lib/export/aseprite.ts';
 import { copyShell } from '../../src/lib/equipment/copy.ts';
 import { retainItemMoves } from '../../src/lib/rig/moves.ts';
@@ -287,7 +288,7 @@ test('drawn stowed frames win; a frame without joints hides that facing of the m
 	p.images.set(h('d'), makeImg(64, 64));
 	const view = stowView(p);
 	expect(variantOf(view).layers[0].cells!.walk!.south![0]).toBe(h('d'));
-	// East frame 1 has no neck and the rig has joints elsewhere: the whole east facing (and mirrored west) hides, never a
+	// East frame 1 has no neck while frame 0 records every joint: the whole east facing (and mirrored west) hides, never a
 	// mix of joint and outline frames, and never the outline. South, whose joints place it, still shows it.
 	expect(stowCell(view, 'south', 1).valid).toBe(true);
 	expect(stowCell(view, 'east', 0).valid).toBe(false);
@@ -432,6 +433,39 @@ test('a rig without joints (the demo copy) carries the stowed look in every move
 		],
 		approximate: []
 	});
+});
+
+test('a move without joints shows the look and a cape by the body outline when only Standing has joints', () => {
+	// Making a held item on an imported character finds Standing's joints alone. Walk frame 1 draws the body 3 px right, 2
+	// down.
+	const p = character();
+	delete p.manifest.rig.animations[1].sources;
+	const body = makeImg(64, 64);
+	fill(body, 29, 14, 12, 48, [180, 120, 90, 255]);
+	p.images.set(h('c'), body);
+	p.manifest.items[0].layers[0].cells!.walk = { south: [h('b'), h('c')], east: [h('b'), h('c')] };
+	p.manifest.items.push({
+		...p.manifest.items[1],
+		id: 'cape',
+		slot: 'back',
+		follow: 'move',
+		stow: undefined
+	});
+	expect(stowReach(p, 'sword', { south: DEFAULT_MOVE, east: DEFAULT_MOVE })).toEqual({
+		hidden: [],
+		approximate: ['walk']
+	});
+	const view = stowView(followView(p));
+	const standing = opaque(p.images.get(h('t'))!);
+	for (const dir of ['south', 'east'] as const) {
+		expect(opaque(stowCell(view, dir, 0).image!)).toEqual(standing);
+		expect(opaque(stowCell(view, dir, 1).image!)).toEqual(shifted(standing, 3, 2));
+	}
+	const info = stowInfo(view).get('sword')!;
+	expect(info.hidden).toEqual([]);
+	expect(Object.values(info.checks).every((list) => list?.includes('approximate'))).toBe(true);
+	const cape = view.manifest.items.find((it) => it.id === 'cape')!;
+	expect(cape.layers[0].cells!.walk!.south!.every(Boolean)).toBe(true);
 });
 
 test('held slots get the target depth per facing in the view only: over from behind, under elsewhere', () => {
