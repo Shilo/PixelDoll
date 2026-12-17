@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
 	beyondExtent,
 	limbsMatch,
@@ -9,7 +9,17 @@ import {
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import type { Skeleton } from '../../src/lib/rig/skeleton.ts';
 import type { Item } from '../../src/lib/store/manifest.ts';
-import { EXTRA_PARTS_EDIT } from '../../src/lib/frames/history.ts';
+import { EXTRA_PARTS_EDIT, editedFrames } from '../../src/lib/frames/history.ts';
+import { prepareExtraParts } from '../../src/lib/frames/save.ts';
+
+const stored = vi.hoisted(() => ({ project: undefined as unknown }));
+vi.mock('../../src/lib/store/project.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/project.ts')>()),
+	loadProject: async (id: string) => ({
+		rec: { id, manifest: (stored.project as { manifest: unknown }).manifest },
+		project: stored.project
+	})
+}));
 
 // A 64 px side-view stand-in: head at the top, torso, arms hanging, legs down to the ankles at y 56.
 const skeleton = (armX = 32): Skeleton => {
@@ -380,6 +390,14 @@ describe('extraPartsMoves', async () => {
 	};
 	const alpha = (im: Img, x: number, y: number) => im.data[(y * im.w + x) * 4 + 3];
 
+	test('judges an item again only when its record, the body, the rig or the images change', () => {
+		const p = project() as { manifest: { items: Item[] } };
+		const first = extraPartsMoves(p as never, 'coat');
+		expect(extraPartsMoves({ ...p, manifest: { ...p.manifest } } as never, 'coat')).toBe(first);
+		p.manifest.items[1] = { ...p.manifest.items[1] };
+		expect(extraPartsMoves(p as never, 'coat')).not.toBe(first);
+	});
+
 	test('removes the pants and the white hem px from every saved frame, mirrored row included', () => {
 		const [move, ...rest] = extraPartsMoves(project(), 'coat');
 		expect(rest).toEqual([]);
@@ -399,9 +417,9 @@ describe('extraPartsMoves', async () => {
 
 	test.each([
 		['the user painted', 'e1'],
-		// Judged again, its white runs would lose one more px on every run.
+		// The cleanup runs once on a frame, as dropLoneWhite does on extraction.
 		['an earlier cleanup changed', `${EXTRA_PARTS_EDIT}1`]
-	])('keeps a frame %s as it is', (_, id) => {
+	])('keeps a frame %s as it is', (label, id) => {
 		const p = project() as { manifest: { items: Item[] } };
 		p.manifest.items[1].frameEdits = [
 			{
@@ -422,6 +440,13 @@ describe('extraPartsMoves', async () => {
 		expect(move).toMatchObject({ anim: 'walk', frames: 1 });
 		const sheet = extraPartsSheets(p as never, 'coat', move)[0].image;
 		expect(alpha(sheet, 64 + 32, 45)).toBe(255);
+		// Fix frames marks only the user's own edits "Edited by you".
+		const m = p.manifest as never,
+			coat = p.manifest.items[1];
+		expect([...editedFrames(m, coat, 'walk')]).toEqual(['east/1']);
+		expect([...editedFrames(m, coat, 'walk', true)]).toEqual(
+			label === 'the user painted' ? ['east/1'] : []
+		);
 		expect(alpha(sheet, 32, 45)).toBe(0);
 	});
 
@@ -440,12 +465,14 @@ describe('extraPartsMoves', async () => {
 		const p = project() as { manifest: { items: (Item & { layers: { cells: unknown }[] })[] } };
 		const coat = p.manifest.items[1];
 		Object.assign(coat, { route: 'ea2-anchor', standing: 'walk' });
-		// Its Default frame shows the pants, so only the standing design (walk frame 0) tells them apart.
+		// Its Default frame shows the pants, so only the standing design (walk frame 0) tells them apart. That Default frame
+		// was posed like any move, so it is cleaned too.
 		coat.layers[0].cells = { default: { east: ['w'] }, walk: { east: ['j', 'w'] } } as never;
-		const [move, ...rest] = extraPartsMoves(p as never, 'coat');
-		expect(rest).toEqual([]);
-		expect(move).toMatchObject({ anim: 'walk', frames: 1 });
-		expect([...move.gone.keys()]).toEqual(['east/1']);
+		const moves = extraPartsMoves(p as never, 'coat');
+		expect(moves.map((m) => [m.anim, [...m.gone.keys()]])).toEqual([
+			['default', ['east/0']],
+			['walk', ['east/1']]
+		]);
 	});
 
 	test('never changes the design frame itself', () => {
@@ -476,6 +503,22 @@ describe('extraPartsMoves', async () => {
 		expect(
 			extraPartsCell(p as never, 'coat', { ...move, gone: new Map() }, 'main', 'east', 1)
 		).toBe(undefined);
+	});
+
+	test('prepares one cleanup edit that saves the exact cleaned px of every cut frame', async () => {
+		const p = project() as { images: Map<string, Img> };
+		p.images.get('w')!.data[(20 * 64 + 27) * 4 + 3] = 100;
+		stored.project = p;
+		const prepared = (await prepareExtraParts('rig-a', 'coat'))!;
+		expect(prepared.frames).toBe(2);
+		const layer = prepared.item.layers[0] as { cells: Record<string, Record<string, string[]>> };
+		for (const hash of layer.cells.walk.east) {
+			const im = prepared.images.get(hash as never)!;
+			// Soft alpha the plan would round stays as it was; the pants are gone.
+			expect([alpha(im, 27, 20), alpha(im, 32, 45), alpha(im, 32, 25)]).toEqual([100, 0, 255]);
+		}
+		expect(layer.cells.default.east).toEqual(['j']);
+		expect(prepared.item.frameEdits?.at(-1)?.id.startsWith(EXTRA_PARTS_EDIT)).toBe(true);
 	});
 
 	test('leaves items that are not accepted, and clean ones, alone', () => {

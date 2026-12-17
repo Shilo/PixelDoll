@@ -115,10 +115,11 @@ export function editedHistory(m: Manifest, item: Item): FrameHistory[] {
 }
 
 /** Distinct edited frames of one move, as `dir/cell`. */
-export const editedFrames = (m: Manifest, item: Item, anim: string) =>
+/** Frames of `anim` holding an edit; `byUserOnly` leaves out those only Remove extra parts changed. */
+export const editedFrames = (m: Manifest, item: Item, anim: string, byUserOnly = false) =>
 	new Set(
 		editedHistory(m, item)
-			.filter((h) => h.anim === anim)
+			.filter((h) => h.anim === anim && (!byUserOnly || h.byUser))
 			.map((h) => `${h.latest.dir}/${h.latest.cell}`)
 	);
 

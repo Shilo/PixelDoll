@@ -2225,6 +2225,48 @@ describe('undo history', () => {
 		expect(s.doc.redo).toEqual([]);
 	});
 
+	test('one step for several items undoes and redoes only them, after their saves moved them, keeping other edits', async () => {
+		const { s, saved } = await opened('rig-a');
+		const before = structuredClone(saved.get('rig-a')),
+			after = structuredClone(before);
+		const look = (r: any, id: string) => itemIn(r, id).layers[0].sheets.walk;
+		for (const id of ['vest_leather', 'cape_red'])
+			itemIn(after, id).layers[0].sheets.walk = `cleaned/${id}.png`;
+		// Saving an item moves it to the end of the list.
+		const vest = after.manifest.items.findIndex((it: { id: string }) => it.id === 'vest_leather');
+		after.manifest.items.push(...after.manifest.items.splice(vest, 1));
+		saved.set('rig-a', structuredClone(after));
+		const step = (await s.prepareArtworkStep(
+			{
+				projectId: 'rig-a',
+				label: message('fixFrames.title'),
+				before,
+				after,
+				itemIds: ['vest_leather', 'cape_red']
+			},
+			new Map()
+		))!;
+		s.recordArtworkStep('rig-a', step);
+		// Another edit lands on an item outside the step.
+		const other = structuredClone(saved.get('rig-a'));
+		itemIn(other, 'hair_brown').layers[0].sheets.walk = 'repainted.png';
+		saved.set('rig-a', other);
+		await s.undo();
+		const undone = saved.get('rig-a');
+		expect(['vest_leather', 'cape_red', 'hair_brown'].map((id) => look(undone, id))).toEqual([
+			look(before, 'vest_leather'),
+			look(before, 'cape_red'),
+			'repainted.png'
+		]);
+		await s.redo();
+		const redone = saved.get('rig-a');
+		expect(['vest_leather', 'cape_red', 'hair_brown'].map((id) => look(redone, id))).toEqual([
+			'cleaned/vest_leather.png',
+			'cleaned/cape_red.png',
+			'repainted.png'
+		]);
+	});
+
 	test('a finished Redo always rejoins Undo; a finished Undo joins Redo unless a new action cleared it', async () => {
 		const { s, saved } = await opened('rig-a');
 		const before = structuredClone(saved.get('rig-a')),

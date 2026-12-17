@@ -8,7 +8,7 @@ import { makeImg, type Img } from '../image/png.ts';
 import { editedHistory } from '../frames/history.ts';
 import { flipH } from '../rig/mirror.ts';
 import { fromApi } from '../rig/poses.ts';
-import { DEFAULT_MOVE, type DirectionName } from '../rig/rig.ts';
+import { DEFAULT_MOVE, type DirectionName, type Rig } from '../rig/rig.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
 import type { Item, Project } from '../store/manifest.ts';
 import {
@@ -85,8 +85,27 @@ const sourceOf = (project: Project): Project => ({
 	images: project.images
 });
 
+// The item pane asks on every store change (a recolor, a dress change): the answer only changes with the item record (its
+// cells and edits), the body's, the rig (replaced with its baseHash) or the images, each replaced when it changes. A save
+// loads the project afresh, so it judges again.
+const memo = new WeakMap<
+	Item,
+	{ base?: Item; rig: Rig; images: Project['images']; moves: ExtraPartsMove[] }
+>();
 /** The moves whose saved frames would lose px; empty when nothing would change. */
 export function extraPartsMoves(project: Project, itemId: string): ExtraPartsMove[] {
+	const m = project.manifest,
+		item = m.items.find((i) => i.id === itemId),
+		base = m.items.find((i) => i.id === m.rig.baseItem);
+	if (!item) return [];
+	const hit = memo.get(item);
+	if (hit && hit.base === base && hit.rig === m.rig && hit.images === project.images)
+		return hit.moves;
+	const moves = judgeExtraParts(project, itemId);
+	memo.set(item, { base, rig: m.rig, images: project.images, moves });
+	return moves;
+}
+function judgeExtraParts(project: Project, itemId: string): ExtraPartsMove[] {
 	const p = sourceOf(project),
 		m = p.manifest,
 		{ rig } = m,
@@ -97,7 +116,7 @@ export function extraPartsMoves(project: Project, itemId: string): ExtraPartsMov
 		{ w, h } = rig.cell,
 		sources = rig.directions.filter((d) => !d.mirrorOf),
 		// Frames the user painted keep their art and stay out of the clip's judgment, and so do frames this cleanup already
-		// changed: judged again, a white run would lose one more px each time (dropLoneWhite runs once on extraction).
+		// changed: it runs once on a frame, as dropLoneWhite does on extraction.
 		edited = new Set(
 			editedHistory(m, item).map((e) => `${e.anim}/${e.latest.dir}/${e.latest.cell}`)
 		),
@@ -118,8 +137,8 @@ export function extraPartsMoves(project: Project, itemId: string): ExtraPartsMov
 	for (const prov of item.provenance ?? [])
 		for (const key of prov.produced) source.set(key, prov.endpoint);
 	const out: ExtraPartsMove[] = [];
+	// Default is the design itself, except on an older anchored item, whose Default frame was posed like any move.
 	for (const a of rig.animations) {
-		if (a.id === DEFAULT_MOVE) continue;
 		const cells: CellOut[] = [];
 		for (const { id } of sources)
 			for (let i = 0; i < a.cells; i++) {
@@ -158,8 +177,6 @@ export function extraPartsMoves(project: Project, itemId: string): ExtraPartsMov
 	return out;
 }
 
-/** A move's cleaned sheets in Fix frames layout (rows = rig.directions, columns = cells): every layer loses the move's gone
- *  px, and a mirrored row follows its cleaned source (planFrames keeps independent mirror art as it is). */
 /** One layer's frame of `dir` with the cut px cleared, as saved (a mirrored direction flips its source); undefined when the
  *  cut takes nothing from this layer. */
 export function extraPartsCell(
@@ -180,6 +197,8 @@ export function extraPartsCell(
 	for (let q = 0; q < cut.length; q++) if (cut[q]) out.data.fill(0, q * 4, q * 4 + 4);
 	return dir === from ? out : flipH(out);
 }
+/** A move's cleaned sheets in Fix frames layout (rows = rig.directions, columns = cells): every layer loses the move's gone
+ *  px, and a mirrored row follows its cleaned source (planFrames keeps independent mirror art as it is). */
 export function extraPartsSheets(project: Project, itemId: string, move: ExtraPartsMove) {
 	const p = sourceOf(project),
 		{ rig } = p.manifest,

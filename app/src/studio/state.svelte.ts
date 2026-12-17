@@ -129,7 +129,7 @@ import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixe
 import type { NewItemInput } from './itemRoute.ts';
 import type { ItemJointQuote } from './itemJointFit.ts';
 import { localizedAutomaticRepairError } from '../lib/items/items.ts';
-import { extraPartsMoves } from '../lib/items/extra-parts.ts';
+import { cleansExtraParts, extraPartsMoves } from '../lib/items/extra-parts.ts';
 import type { Key } from '../lib/image/chroma.ts';
 import type {
 	BodyPaletteRepairPlan,
@@ -4613,9 +4613,13 @@ export async function removeAllExtraParts({ rethrow = false } = {}) {
 	try {
 		await flushSave();
 		const project = doc.id === projectId ? store.project : null;
-		const ids = project
-			? project.manifest.items.filter((i) => extraPartsMoves(project, i.id).length).map((i) => i.id)
-			: [];
+		const ids: string[] = [];
+		// Judging every item at once froze the page on a large library: judge one per task, and only those it can clean.
+		for (const item of project?.manifest.items ?? []) {
+			if (!cleansExtraParts(project!, item)) continue;
+			await new Promise<void>((resolve) => setTimeout(resolve, 0));
+			if (extraPartsMoves(project!, item.id).length) ids.push(item.id);
+		}
 		for (const id of ids) {
 			// Another character opened meanwhile: what is done stays, as one step of its own history.
 			if (openRequest !== request) break;
@@ -4641,10 +4645,11 @@ export async function removeAllExtraParts({ rethrow = false } = {}) {
 			});
 		return done;
 	} catch (error) {
-		if (done.items && !recorded) {
-			await recordBatch(projectId, batch);
-			await refreshSaved(projectId, request);
-		}
+		// Recording the saved part must not hide the failure being reported.
+		if (done.items && !recorded)
+			await recordBatch(projectId, batch)
+				.then(() => refreshSaved(projectId, request))
+				.catch((cause) => console.error('remove extra parts: record the saved items', cause));
 		// Items already cleaned stay cleaned and undoable: a caller that reports it hears both.
 		if (rethrow && !done.items) throw error;
 		if (rethrow) return { ...done, failed: error instanceof Error ? error.message : String(error) };
