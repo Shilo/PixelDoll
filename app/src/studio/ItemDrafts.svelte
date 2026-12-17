@@ -1532,6 +1532,10 @@
 		align-items: center;
 		gap: 8px;
 	}
+	/* Fallback notes take their own row, so the plan and Create keep theirs. */
+	.draft-actions > p {
+		grid-column: 1 / -1;
+	}
 	.draft-plan {
 		display: grid;
 		gap: 2px;

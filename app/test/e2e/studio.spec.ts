@@ -12501,10 +12501,18 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const createDrafts = form.getByRole('button', { name: /^Create looks/ });
 	await expect(tierNotice).toBeVisible();
 	await expect(createDrafts).toBeDisabled();
+	// The model, count and Tier lines sit together left of the action, centered on it.
+	const planGroup = form.locator('.draft-plan');
+	await expect(planGroup.locator(tierNotice)).toBeVisible();
+	await expect(createDrafts).toHaveAccessibleDescription(/PixelLab Tier 2 required/);
+	const planBox = (await planGroup.boundingBox())!;
 	const noticeBox = (await tierNotice.boundingBox())!;
 	const actionBox = (await createDrafts.boundingBox())!;
+	expect(planBox.x + planBox.width).toBeLessThan(actionBox.x);
 	expect(noticeBox.x + noticeBox.width).toBeLessThan(actionBox.x);
-	expect(noticeBox.y + noticeBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
+	expect(planBox.y + planBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
+	expect(noticeBox.y).toBeGreaterThanOrEqual(actionBox.y);
+	expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(actionBox.y + actionBox.height);
 	for (const tier of ['Tier 2', 'Tier 3']) {
 		plan = tier;
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
