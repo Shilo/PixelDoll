@@ -8,6 +8,7 @@ import {
 	untilAborted,
 	type StoredProject
 } from '../store/project.ts';
+import type { MountLink } from '../rig/mount-link.ts';
 import { rigArtworkVersion, type MountSeatOffsets } from '../rig/rig.ts';
 import * as db from '../store/db.ts';
 import type { Manifest, Material, Preset, Project, Sha256, Slot } from '../store/manifest.ts';
@@ -54,6 +55,8 @@ export interface DressState {
 	current?: Outfit;
 	/** Local seat adjustments for a bundled character, whose source art is read-only. */
 	mountSeatOffsets?: MountSeatOffsets;
+	/** The character a bundled character rides (Rig.mount); null rides the test saddle over the bundled link. */
+	mount?: MountLink | null;
 	itemIds: string[];
 }
 interface ProjectRecord {
@@ -64,7 +67,7 @@ interface ProjectRecord {
 	moveRecovery?: StoredProject['moveRecovery'];
 }
 
-const FIXTURES = ['s2'];
+const FIXTURES = ['s2', 'griffin'];
 
 // Every open of a bundled character (the Studio and each demo thumbnail at startup) shares one download per file for the
 // page's lifetime; the set is fixed and small. A failed download is dropped so the next open fetches it again.
@@ -142,6 +145,8 @@ export async function openFixture(
 	if (saved?.format !== CURRENT_FORMAT) return { project };
 	applyDress(project.manifest, saved);
 	if (saved.mountSeatOffsets) project.manifest.rig.mountSeatOffsets = saved.mountSeatOffsets;
+	if (saved.mount) project.manifest.rig.mount = saved.mount;
+	else if (saved.mount === null) delete project.manifest.rig.mount;
 	return { project, current: saved.current };
 }
 
@@ -508,7 +513,8 @@ export async function saveDress(
 							? withRuleEdits(previous.rules, rules)
 							: rules,
 					mountSeatOffsets:
-						previous?.format === CURRENT_FORMAT ? previous.mountSeatOffsets : undefined
+						previous?.format === CURRENT_FORMAT ? previous.mountSeatOffsets : undefined,
+					mount: previous?.format === CURRENT_FORMAT ? previous.mount : undefined
 				};
 			},
 			[],

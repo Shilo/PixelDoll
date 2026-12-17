@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mirroredMove } from '../../src/studio/elsewhereMove.ts';
-import { REQUEST_TEXT } from '../../src/lib/store/db.ts';
+import { REQUEST_TEXT, requestTextOf, runningFlow } from '../../src/lib/store/db.ts';
 
 describe('mirroredMove', () => {
 	const spec = { id: 'spin', frames: 4, items: [], seed: 1 };
@@ -41,6 +41,18 @@ describe('mirroredMove', () => {
 				requestText: REQUEST_TEXT
 			})
 		).toBeNull();
+	});
+
+	it('keeps a four-legged create from builds that only compare the number, and nothing else', () => {
+		const four = { bodyType: 'four-legged' };
+		expect(requestTextOf(spec)).toBe(REQUEST_TEXT);
+		expect(requestTextOf(four)).not.toBe(REQUEST_TEXT);
+		const run = (spec: object, requestText: number | string) =>
+			runningFlow({ status: 'running', spec, requestText });
+		expect(run(four, requestTextOf(four))).toBe(true);
+		expect(run(four, REQUEST_TEXT)).toBe(false);
+		// A body this build does not know waits too.
+		expect(run({ bodyType: 'winged' }, `${REQUEST_TEXT}:winged`)).toBe(false);
 	});
 
 	it('drops queue entries that cannot name a move', () => {

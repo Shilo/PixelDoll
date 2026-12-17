@@ -535,6 +535,8 @@ export function exportManifest(
 		if (Object.keys(offsets).length) m.rig.mountSeatOffsets = offsets;
 		else delete m.rig.mountSeatOffsets;
 	}
+	// A library ID means nothing outside this browser; the pair export writes its own reference (mount-pair.ts).
+	delete m.rig.mount;
 	// Export is also a public API: do not depend on the Studio having materialized procedural swatches first.
 	storeVariants(m, {}, ...m.presets.map((pr) => pr.variants));
 	// A palette link can target a stale item. Freeze its resolved selections before dropping the excluded owner's metadata.

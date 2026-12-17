@@ -1,6 +1,7 @@
 // Studio state: UI (size class, theme, tabs, sheets, playback), the open project + outfit with undo/redo and autosave,
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
+import type { MountLink } from '../lib/rig/mount-link.ts';
 import type { Snippet } from 'svelte';
 import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
 import { playAudioCue } from './audio.svelte.ts';
@@ -29,6 +30,7 @@ import {
 	mergeMaterialEdits,
 	openSource,
 	openFixture,
+	fixtureManifest,
 	reconcileItemSlots,
 	saveDress,
 	mergePresetEdits,
@@ -101,11 +103,12 @@ import { incompatibleKind } from '../lib/store/incompatible.ts';
 import { lookArtworkRefs } from '../lib/store/backup-looks.ts';
 import { artworkRefs } from '../lib/store/workspace.ts';
 import { sameClipName } from './clipName.ts';
-import { stowArtVersion } from './stowOffer.ts';
+import { stowVersion } from './stowOffer.ts';
 import {
 	CURRENT_OUTFIT_ID,
 	savedCharacterExportId,
 	editIdentity,
+	itemContent,
 	editMoveIdentity,
 	editOutfitIdentity,
 	moveExportId,
@@ -195,6 +198,13 @@ import {
 } from './generationStatus.ts';
 import { copyPreferences, workspaceCopy, workspaceKeys as K } from '../lib/store/workspace-mode.ts';
 import { deleteLocalWork } from '../lib/store/local-work.ts';
+import {
+	dropStowRun,
+	endStowRun,
+	STOW_RUNS_KEY,
+	stowRunsIn,
+	type StowRun
+} from '../lib/store/stow-runs.ts';
 import { deleteSyncData, studioHooks } from '../lib/sync/connection.ts';
 import {
 	holdCharacterView,
@@ -328,6 +338,11 @@ const lsSet = (k: string, v: string | null) => {
 };
 export const DEMO = 'fixture:s2';
 const DEMO_NAME = 'Adventurer';
+/** Every bundled character: the Adventurer and the Griffin it rides (docs/architecture/mount-seating.md#character-mounts). */
+const DEMOS = [
+	{ id: DEMO, name: DEMO_NAME },
+	{ id: 'fixture:griffin', name: 'Griffin' }
+];
 
 /** Set on the first startup: later startups are return visits. */
 const visited = 'pixeldoll.visited';
@@ -600,6 +615,17 @@ export function initUi() {
 				if (Array.isArray(data.projectIds)) refreshSyncedDrafts(data.projectIds);
 				return;
 			}
+			if (data?.mountLink === true && typeof data.projectId === 'string') {
+				noteContentSave(data.projectId);
+				followMountLink(data.projectId).catch((error: unknown) =>
+					console.error('refresh mount link', error)
+				);
+				return;
+			}
+			if (data?.contentSaved === true) {
+				if (typeof data.projectId === 'string') noteContentSave(data.projectId);
+				return;
+			}
 			if (
 				!data ||
 				typeof data.projectId !== 'string' ||
@@ -608,6 +634,7 @@ export function initUi() {
 			)
 				return;
 			const { projectId, itemId, moveId } = data;
+			noteContentSave(projectId);
 			if (opening === projectId) openingIdentityRevision++;
 			const request = openRequest;
 			if (doc.id === projectId)
@@ -1269,11 +1296,36 @@ function savedProjectRef(p: StoredProject): ProjectRef {
 		facts: p.manifest.rig?.cell ? characterFacts(p.manifest) : undefined
 	};
 }
+/** Saves that leave a listed look as it was: an autosave or artwork edit skips the list, a rename is no look change. */
+const contentSaves = $state<Record<string, number>>({});
+const noteContentSave = (id: string) => (contentSaves[id] = (contentSaves[id] ?? 0) + 1);
+/** Riders of this character reload it, here and in other tabs. */
+function announceContentSave(id: string) {
+	noteContentSave(id);
+	identityChannel?.postMessage({ contentSaved: true, projectId: id });
+}
+/** Changes (reactively) with everything another character's view or export reads of a saved one: artwork, outfit, colors,
+ *  names and export IDs, saved here or in another tab. Undefined when it is not in the library. */
+export function savedRevision(id: string) {
+	const ref = store.projects.find((entry) => entry.id === id);
+	return ref && `${contentSaves[id] ?? 0} ${ref.name} ${ref.look}`;
+}
+/** Counts reads of the character list, finished or failed. */
+let listReads = $state(0);
+/** savedRevision for a linked character, which can be saved while missing from the list, since reading the list can fail.
+ *  What was found out about a missing one holds only until its next save or the next read of the list. */
+export const linkedRevision = (id: string) =>
+	savedRevision(id) ?? `unlisted ${contentSaves[id] ?? 0} ${listReads}`;
 /** Keep one listed character in step with its saved record after a save reloaded it: its name, facts, saved time and
  *  thumbnail look, without reading the whole list again. */
 function syncProjectRef(p: StoredProject) {
-	if (!store.projects.some((entry) => entry.id === p.id)) return;
+	const listed = store.projects.find((entry) => entry.id === p.id);
+	// Missing from a list that could not be read, it has no look to compare, so its riders read it again.
+	if (!listed) return announceContentSave(p.id);
 	const ref = savedProjectRef(p);
+	// Another tab's riders of this character would otherwise keep its old artwork.
+	if (ref.look !== listed.look)
+		identityChannel?.postMessage({ contentSaved: true, projectId: p.id });
 	store.projects = store.projects.map((entry) => (entry.id === p.id ? ref : entry));
 }
 /** A save finished for a character this tab may not be showing: read its record and keep its listed summary in step, since
@@ -1302,18 +1354,21 @@ export async function refreshProjects(): Promise<boolean> {
 		own = (listed ?? []).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 	// An outfit save changes the dress state (outfit, palettes, hides, layer order), not savedAt, which orders the list; the
 	// demo's dress state is its own record.
-	const demoDress = await db.get('projects', `dress-${DEMO}`).catch(() => undefined);
+	const demoDresses = await Promise.all(
+		DEMOS.map(({ id }) => db.get('projects', `dress-${id}`).catch(() => undefined))
+	);
 	store.projects = [
-		{
-			id: DEMO,
-			name: `${DEMO_NAME} (demo)`,
+		...DEMOS.map(({ id, name }, i) => ({
+			id,
+			name: `${name} (demo)`,
 			demo: true,
 			dev: false,
 			savedAt: '',
-			look: stableStringify(demoDress ?? null)
-		},
+			look: stableStringify(demoDresses[i] ?? null)
+		})),
 		...own.map(savedProjectRef)
 	];
+	listReads++;
 	// Items of a character created, renamed or deleted here or in another tab.
 	void refreshShared();
 	// Drop unload snapshots and thumbnails of characters deleted here or in another tab (only when the listing is known to
@@ -1369,7 +1424,7 @@ export async function openProject(
 	id: string,
 	keep?: { wear?: string; quiet?: boolean; restore?: true }
 ) {
-	if (keep?.restore && id !== DEMO && !id.startsWith('rig-')) return;
+	if (keep?.restore && !DEMOS.some((demo) => demo.id === id) && !id.startsWith('rig-')) return;
 	const request = ++openRequest,
 		quiet = !!keep?.quiet && id === doc.id,
 		seen = edits,
@@ -1594,6 +1649,7 @@ export const lastProject = () => lsGet(K.last) ?? DEMO;
 const viewing = (id: string) => doc.id === id && (!opening || opening === id);
 
 export async function refreshCharacterDirections(id: string): Promise<boolean> {
+	announceContentSave(id);
 	const reload = viewing(id);
 	if (reload) await openProject(id, { quiet: true });
 	if (viewing(id) && Object.keys(store.exportRecord?.itemVariations ?? {}).length) {
@@ -1869,6 +1925,7 @@ function liveParts(r: StoredProject): Part[] {
 		field((x) => x as unknown as Record<string, unknown>, 'savedAt'),
 		field((x) => x.character, 'looks'),
 		field((x) => x.manifest.rig, 'mountSeatOffsets'),
+		field((x) => x.manifest.rig, 'mount'),
 		...(['name', 'exportId', 'presets', 'materials', 'slots'] as const).map((key) =>
 			field(manifestOf, key)
 		),
@@ -2167,6 +2224,7 @@ function save() {
 		storeVariants(manifest, cur.variants);
 		try {
 			await saveSlotsAndDress(id, manifest, cur);
+			announceContentSave(id);
 			doc.saved = Date.now();
 			if (n === edits) {
 				savedEdits = n;
@@ -2851,13 +2909,15 @@ async function verifyHaltedFlows() {
 	if (!before.length) return;
 	const verified = await Promise.all(
 		before.map(async ({ key, value, fallback }) => {
-			const record = await db.get<
+			let record = await db.get<
 				FlowDraft<unknown> & {
 					projectId?: string;
 					queued?: QueuedMove[];
 					repairReview?: RepairReview;
 				}
 			>('projects', key);
+			if (record && key.startsWith(db.CREATE_DRAFT_PREFIX))
+				record = readCreateDraft(record as typeof record & FlowDraft<CreateSpec>);
 			return (
 				record?.spec &&
 				halted(record) &&
@@ -4079,6 +4139,7 @@ export function resetLayer(itemId: string, ladder: ZOverride[]) {
 let itemPaletteRefresh = 0;
 /** Show what a free local edit just saved, keeping the open outfit and inspector selection. */
 async function refreshSaved(projectId: string, request: number) {
+	announceContentSave(projectId);
 	if (doc.id !== projectId || request !== openRequest) return;
 	const refresh = ++itemPaletteRefresh;
 	for (;;) {
@@ -4136,7 +4197,7 @@ export async function saveMountSeatOffsets(
 		}
 		return Object.keys(offsets).length ? offsets : undefined;
 	}
-	if (id === DEMO) {
+	if (id.startsWith('fixture:')) {
 		if (!store.project || dressUnread === id) throw changed;
 		const key = `dress-${id}`;
 		const fallback = JSON.parse(snap()) as DressState;
@@ -4200,6 +4261,104 @@ export async function saveMountSeatOffsets(
 	}
 	return record.manifest.rig.mountSeatOffsets;
 }
+/** The link saved for a demo, or the one it is bundled with while none was chosen. */
+const demoMount = (saved: DressState | undefined, bundled: Manifest) =>
+	saved?.format === CURRENT_FORMAT && saved.mount !== undefined
+		? (saved.mount ?? undefined)
+		: bundled.rig.mount;
+function showMountLink(id: string, request: number, link: MountLink | undefined) {
+	const project = store.project;
+	if (!project || doc.id !== id || request !== openRequest) return;
+	if (link) project.manifest.rig.mount = link;
+	else delete project.manifest.rig.mount;
+	store.project = { ...project };
+	doc.rev++;
+}
+/** Another tab saved the link of the character open here: show it, keeping this tab's unsaved outfit. */
+async function followMountLink(id: string) {
+	if (opening === id) openingIdentityRevision++;
+	if (doc.id !== id) return;
+	const request = openRequest;
+	if (id.startsWith('fixture:')) {
+		const bundled = await fixtureManifest(id);
+		showMountLink(id, request, demoMount(await db.get('projects', `dress-${id}`), bundled));
+	} else {
+		const record = await db.get<StoredProject>('projects', id);
+		if (record?.manifest) showMountLink(id, request, record.manifest.rig.mount);
+	}
+}
+/** Link the character `id` rides, or unlink it (null). A Studio choice like the seat offsets: saved at once, never undone.
+ *  It replaces only the link shown here, so a choice another tab saved since is shown instead of overwritten. */
+export async function saveMountLink(id: string, link: MountLink | null) {
+	const request = openRequest;
+	const changed = new LocalizedError(
+		'The character changed. Open it again and try again.',
+		'settings.mountLinkChanged'
+	);
+	const conflict = new LocalizedError(
+		'The mount was changed in another tab. Choose it again here to replace it.',
+		'settings.mountConflict'
+	);
+	if (doc.id !== id || opening || !store.project) throw changed;
+	const shown = store.project.manifest.rig.mount?.character;
+	const unchanged = (saved: MountLink | undefined) => {
+		if (saved?.character !== shown) throw conflict;
+	};
+	const onConflict = async (error: unknown) => {
+		if (error === conflict) await followMountLink(id);
+	};
+	if (id.startsWith('fixture:')) {
+		if (dressUnread === id) throw changed;
+		const key = `dress-${id}`;
+		const fallback = JSON.parse(snap()) as DressState;
+		const bundled = await fixtureManifest(id);
+		const saved = await db
+			.update<DressState>(
+				'projects',
+				key,
+				(record) => {
+					unchanged(demoMount(record, bundled));
+					const current = record?.format === CURRENT_FORMAT ? record : fallback;
+					const next: DressState & { id: string; kind: string } = {
+						id: key,
+						kind: 'dress',
+						...current
+					};
+					next.mount = link;
+					return next;
+				},
+				[],
+				(previous) => archiveFixtureDress(key, previous)
+			)
+			.catch(async (error: unknown) => {
+				await onConflict(error);
+				throw error;
+			});
+		identityChannel?.postMessage({ mountLink: true, projectId: id });
+		showMountLink(id, request, saved.mount ?? undefined);
+		store.projects = store.projects.map((ref) =>
+			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
+		);
+		return;
+	}
+	const record = await db
+		.update<StoredProject>('projects', id, (record) => {
+			if (doc.id !== id || request !== openRequest || record?.origin !== 'studio') throw changed;
+			unchanged(record.manifest.rig.mount);
+			if (link) record.manifest.rig.mount = link;
+			else delete record.manifest.rig.mount;
+			record.savedAt = new Date().toISOString();
+			return record;
+		})
+		.catch(async (error: unknown) => {
+			if (error === changed) await refreshSaved(id, request);
+			await onConflict(error);
+			throw error;
+		});
+	syncProjectRef(record);
+	identityChannel?.postMessage({ mountLink: true, projectId: id });
+	showMountLink(id, request, record.manifest.rig.mount);
+}
 /** Free, explicit correction of one saved item view; keep the open outfit and inspector selection. */
 export async function matchItemPalette(
 	projectId: string,
@@ -4216,21 +4375,34 @@ export async function matchItemPalette(
 	await refreshSaved(projectId, request);
 }
 
+/** Show the open character as saved now, after another tab changed it. */
+export const refreshCharacter = (projectId: string) => refreshSaved(projectId, openRequest);
+
 /** Save a held item's stowed look (`stow`, a function of the saved one, or none to remove it) with its new cell images
  *  as one undoable item edit. The rest of the item is taken as saved now, so a rename made while it was generating
- *  stays. With `drawnFrom` (stowArtVersion when the look was ordered), a look drawn from art that has changed since is
- *  refused. */
+ *  stays. `shown` is the item as whoever asked saw it (stowVersion): held art or a look changed since is never replaced
+ *  (errors.artChanged), and the open character then shows the change. `run` is the paid drawing it saves: the same write
+ *  ends it, so a failed one keeps both the drawing and the look before. A look saved already saves nothing again. */
 export async function saveStowedLook(
 	projectId: string,
 	itemId: string,
 	stow: ItemStow | undefined | ((saved: ItemStow | undefined) => ItemStow),
 	images: Map<Sha256, Img>,
 	label: Message,
-	drawnFrom?: string
+	shown: string,
+	run?: StowRun
 ) {
 	const request = openRequest;
+	const alreadySaved = new Error('This stowed look is saved already.');
 	await flushSave();
-	await withItemStep(projectId, itemId, label, async (beforeWrite) => {
+	const write = async (beforeWrite: BeforeWrite) => {
+		const version = (m: Manifest) => {
+			const entry = m.items.find(({ id }) => id === itemId);
+			return stableStringify([stowVersion(m, entry), entry && itemContent(entry)]);
+		};
+		// As stored: loadProject leaves out a stowed look it cannot read, which must not count as a change below.
+		const stored = await db.get<StoredProject>('projects', projectId);
+		const read = stored && version(stored.manifest);
 		const { rec } = await loadProject(projectId);
 		const item = rec.manifest.items.find((entry) => entry.id === itemId);
 		if (!item)
@@ -4238,18 +4410,16 @@ export async function saveStowedLook(
 				'This item or move no longer exists.',
 				'fixFrames.errors.targetGone'
 			);
-		// Only the held art it was drawn from must be as read; a rename, an exportId or a stowed look edit meanwhile is kept
-		// (a function merges the look with the saved one, read here).
-		if (drawnFrom !== undefined && stowArtVersion(rec.manifest, item) !== drawnFrom)
+		const look = typeof stow === 'function' ? stow(item.stow) : stow;
+		if (look === item.stow) throw alreadySaved;
+		// Only the held art and the look must be as shown; any other edit meanwhile is kept, read here. The save then
+		// replaces the item, so nothing but its name may change until then.
+		if (stowVersion(rec.manifest, item) !== shown)
 			throw new LocalizedError(
-				'This item changed while its stowed look was drawing.',
+				'This item or its stowed look changed, so nothing was saved.',
 				'itemPane.stow.errors.artChanged',
 				{ name: item.name }
 			);
-		const version = (m: Manifest, entry: Item | undefined) =>
-			stableStringify([stowArtVersion(m, entry), entry?.stow]);
-		const read = version(rec.manifest, item);
-		const look = typeof stow === 'function' ? stow(item.stow) : stow;
 		const next: Item = { ...item };
 		if (look) next.stow = look;
 		else delete next.stow;
@@ -4261,22 +4431,29 @@ export async function saveStowedLook(
 			images,
 			[],
 			(current) => {
-				if (
-					version(
-						current.manifest,
-						current.manifest.items.find((entry) => entry.id === itemId)
-					) !== read
-				)
+				if (version(current.manifest) !== read)
 					throw new LocalizedError(
 						'This item changed while saving. Try again.',
 						'itemPane.stow.errors.saveChanged'
 					);
 			},
 			undefined,
-			blobs
+			blobs,
+			run && endStowRun(run)
 		);
-	});
-	await refreshSaved(projectId, request);
+	};
+	try {
+		await withItemStep(projectId, itemId, label, write);
+	} catch (error) {
+		await refreshSaved(projectId, request).catch((cause) => console.error('stow', cause));
+		if (error !== alreadySaved) throw error;
+		if (run) await dropStowRun(run);
+		return;
+	}
+	// The save alone decides success: a view that cannot be read again is said, never taken for a look not saved.
+	await refreshSaved(projectId, request).catch((error: unknown) =>
+		toast(errorMessage(error), { tone: 'danger', error })
+	);
 }
 
 // ---------- Fix frames ----------
@@ -5698,8 +5875,14 @@ async function copyDemoAndAdd(entry: SharedItem) {
  *  opened another character meanwhile. */
 export async function copyDemo(): Promise<string> {
 	const project = store.project!, // the open character when asked, not after the pipeline loads
+		from = doc.id,
 		request = openRequest;
-	const id = await (await createFlow()).saveCopy(project, 'Adventurer copy', 'walk');
+	const standing = project.manifest.rig.animations.some(({ id }) => id === 'walk')
+		? 'walk'
+		: undefined;
+	const id = await (
+		await createFlow()
+	).saveCopy(project, `${project.manifest.name} copy`, standing, from);
 	await refreshProjects();
 	if (request === openRequest) await openProject(id);
 	return id;
@@ -5786,6 +5969,7 @@ async function writeIdentity(
 	});
 	if (opening === projectId) openingIdentityRevision++;
 	applySavedIdentity(projectId, of, request, updated.manifest!);
+	noteContentSave(projectId);
 	identityChannel?.postMessage({ projectId, ...of });
 	await refreshProjects();
 	return updated.manifest!;
@@ -5908,13 +6092,13 @@ export function pick(id: string) {
 }
 
 // ---------- item generations ----------
-export const REQUEST_TEXT = db.REQUEST_TEXT;
+export const { REQUEST_TEXT, requestTextOf } = db;
 const STOPPED = GENERATION_STOPPED;
 const SETUP_STOPPED = 'Setup stopped. Review Activity before trying again.';
 const REPAIR_REVIEW_RECOVERY =
 	'The review could not be saved. Use saved frames to recover it without another charge.';
-const halted = (r: { status?: string; requestText?: number }, requestText = REQUEST_TEXT) =>
-	r.status === 'failed' || r.status === 'review' || r.requestText !== requestText;
+const halted = (r: { status?: string; requestText?: number | string; spec?: unknown }) =>
+	r.status === 'failed' || r.status === 'review' || r.requestText !== requestTextOf(r.spec);
 export interface Gen {
 	draft: Draft;
 	input: NewItemInput;
@@ -7258,6 +7442,12 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 					for (const id of call.old) refs.add(id);
 				}
 		}
+	// A stowed look that is not saved yet is finished from its record.
+	const stowHashes = new Set(
+		Object.values(stowRunsIn(projects.find((r) => idOf(r) === STOW_RUNS_KEY))).map(
+			({ ticket }) => ticket.requestHash
+		)
+	);
 	const cutoff = now - maxAge;
 	const stateScopes = new Set(
 		projects.flatMap((value) =>
@@ -7286,6 +7476,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(r) =>
 			!candidates.has(r.id) ||
 			refs.has(r.id) ||
+			stowHashes.has(r.requestHash) ||
 			(r.tag === 'studio-state' && !!r.activityScope && stateScopes.has(r.activityScope)) ||
 			((r.tag === 'studio-state' || r.tag === 'studio-appearance') &&
 				batchHashes.has(r.requestHash)) ||
@@ -7599,7 +7790,7 @@ interface FlowDraft<S> {
 	/** Exact ledger record for a terminal request reached by the run. */
 	requestRecordId?: string;
 	progress?: Progress | null;
-	requestText?: number;
+	requestText?: number | string;
 }
 function restoredFlowError(record: FlowDraft<{ activityScope?: string }>, fallback: string) {
 	const raw = record.error || fallback;
@@ -7720,14 +7911,35 @@ interface CreateAttempt {
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
-async function readCreateDrafts() {
-	return (await db.all<FlowDraft<CreateSpec> & { id: string }>('projects')).filter(
-		(record) =>
-			!!record?.spec?.projectId &&
-			record.id?.startsWith(db.CREATE_DRAFT_PREFIX) &&
-			!incompatibleKind(record) // saved before direction plans: kept as stored, never resumed
-	);
+type CreateDraft = FlowDraft<CreateSpec> & { id: string; projectId?: string };
+/** What a create saves of its spec. Builds without four-legged bodies find a create by `spec.projectId` and would offer to
+ *  continue one as a paid humanoid, so a four-legged create keeps its character ID beside the spec, where only builds that
+ *  know the body look. */
+function createDraftSpec(spec: CreateSpec): Pick<CreateDraft, 'spec' | 'projectId'> {
+	if (!spec.bodyType) return { spec };
+	const { projectId, ...rest } = spec;
+	return { projectId, spec: rest };
 }
+const readCreateDraft = <T extends Pick<CreateDraft, 'spec' | 'projectId'>>(record: T): T =>
+	record.spec?.bodyType && record.projectId
+		? { ...record, spec: { ...record.spec, projectId: record.projectId } }
+		: record;
+async function readCreateDrafts() {
+	return (await db.all<CreateDraft>('projects'))
+		.filter(
+			(record) => record?.id?.startsWith(db.CREATE_DRAFT_PREFIX) && !incompatibleKind(record) // saved before direction plans: kept as stored, never resumed
+		)
+		.map(readCreateDraft)
+		.filter((record) => !!record.spec?.projectId);
+}
+/** A tab from before four-legged bodies does not see this create, so its Clear finished can remove results already paid
+ *  for. Resuming by itself would then buy them again: without its base drawing on record it waits for the person. Nothing
+ *  is left to recover then, and Generate again is a new attempt at its full price. */
+const createResultsCleared = ({ spec }: CreateDraft) =>
+	!!spec.bodyType &&
+	!queue
+		.snapshot()
+		.jobs.some((job) => job.tag === 'studio-base' && job.activityScope === spec.activityScope);
 function removeCreate(run: CreateAttempt) {
 	const index = creates.indexOf(run);
 	if (index >= 0) creates.splice(index, 1);
@@ -7787,9 +7999,9 @@ export async function startCreate(
 	try {
 		await db.put('projects', key, {
 			id: key,
-			spec,
+			...createDraftSpec(spec),
 			status: 'running',
-			requestText: REQUEST_TEXT
+			requestText: requestTextOf(spec)
 		});
 		// The form's draft now lives in the saved attempt.
 		if (run.draft) clearCreatorDraft(run.draft.saved);
@@ -7833,7 +8045,7 @@ export async function startCreate(
 			run.error = e instanceof LocalizedError ? e : errorText(e);
 			const error = await persistFlowFailure(
 				key,
-				{ spec, progress: $state.snapshot(run.progress) },
+				{ ...createDraftSpec(spec), progress: $state.snapshot(run.progress) },
 				e
 			);
 			if (current()) {
@@ -7878,12 +8090,22 @@ export async function resumeCreate() {
 			const id = record.id.slice(db.CREATE_DRAFT_PREFIX.length);
 			if (creates.some((run) => run.id === id)) continue;
 			if (!halted(record)) {
-				const projectId = queue.role === 'leader' && !queue.key ? record.spec.projectId : undefined;
-				// The Create pipeline checks the exact publication receipt before it can request anything.
+				const cleared = createResultsCleared(record);
+				const projectId =
+					cleared || (queue.role === 'leader' && !queue.key) ? record.spec.projectId : undefined;
+				// The Create pipeline checks the exact publication receipt before it can request anything, and requests nothing
+				// for one that differs.
 				const published =
 					projectId && (await db.get<StoredProject>('projects', projectId))?.creationSpec;
 				if (!canDriveCreate()) return;
-				if (!published && deferKeylessFlow('create')) createResumed = false;
+				if (!published && cleared)
+					// Saved as stopped first, so an update or another reload finds it waiting too.
+					addCreate(id, record.spec).error = await persistFlowFailure(
+						record.id,
+						createDraftSpec(record.spec),
+						restoredFlowError(record, STOPPED)
+					);
+				else if (!published && deferKeylessFlow('create')) createResumed = false;
 				else
 					void startCreate(
 						record.spec,
@@ -7898,6 +8120,9 @@ export async function resumeCreate() {
 				run.error = restoredFlowError(record, STOPPED);
 			}
 		}
+	} catch (error) {
+		createResumed = false; // a creation that could not be read is looked up again by the next resume
+		throw error;
 	} finally {
 		createRestoring = false;
 	}

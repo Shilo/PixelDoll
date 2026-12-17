@@ -134,8 +134,15 @@ export function rebindStandingRevisions(heads: StandingHeads, projectId: string)
 	);
 }
 
-/** Bind current and saved direction calibrations to the ID of a copied character. */
-export function rebindCharacterStandingRevisions(record: StoredProject, projectId: string) {
+/** Point what a copied character says about itself at its new ID: current and saved direction calibrations, and its mount
+ *  when it rides itself. */
+export function rebindCopiedCharacter(record: StoredProject, from: string, projectId: string) {
+	const { manifest } = record;
+	if (manifest.rig.mount?.character === from)
+		record.manifest = {
+			...manifest,
+			rig: { ...manifest.rig, mount: { character: projectId } }
+		};
 	if (record.standingRevisions)
 		record.standingRevisions = rebindStandingRevisions(record.standingRevisions, projectId);
 	for (const version of record.directionVersions ?? [])

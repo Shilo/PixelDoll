@@ -30,7 +30,7 @@ import { isDesktop } from '../renderer.ts';
 import { libraryCharacterExportIds, projectWrites, readCharacters } from '../store/db.ts';
 import { addedCharacterExportId } from '../store/identity.ts';
 import type { StoredProject } from '../store/project.ts';
-import { rebindCharacterStandingRevisions } from '../store/standing-archive.ts';
+import { rebindCopiedCharacter } from '../store/standing-archive.ts';
 import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks, takeSignInCallback } from './connection.ts';
 import { folderOf, parseTeamFolder, TEAM_FOLDER, type TeamConnection } from './team-folder.ts';
 
@@ -781,7 +781,7 @@ export async function keepBothCharacters(record: string, note: ConflictNote) {
 	return resolve(record, note, {
 		copy(body, id): StoredProject {
 			const copy = { ...(body as StoredProject), id };
-			rebindCharacterStandingRevisions(copy, id);
+			rebindCopiedCharacter(copy, (body as StoredProject).id, id);
 			const { name, exportId } = copy.manifest;
 			copy.manifest = {
 				...copy.manifest,
@@ -879,11 +879,11 @@ export function openCloudRecovery() {
 										kind: 'copy',
 										apply: (before, id) => {
 											const copy = before as StoredProject;
+											rebindCopiedCharacter(copy, copy.id, id);
 											copy.id = id;
 											copy.manifest.name = choice.copyName;
 											delete copy.restoredFrom;
 											delete copy.manifest.exportId;
-											rebindCharacterStandingRevisions(copy, id);
 											return copy;
 										}
 									}

@@ -2151,9 +2151,6 @@ function handler(
 						setTarget: async (targetId) => {
 							receipt.targetId = targetId;
 							requireReceipt(await saveReceipt(key, receipt, { targetId }));
-						},
-						note: async (fields) => {
-							requireReceipt(await saveReceipt(key, receipt, fields));
 						}
 					});
 				} catch (error) {
@@ -3811,8 +3808,11 @@ export const paidTools = {
 		args.importedMotion === undefined ? movePlan(args, signal) : importedMotionPlan(args, signal)
 	),
 	// stowed true is its own paid kind: a held item's stowed look, not frames on a Move.
-	pose_equipment: (args, ...rest) =>
-		(args.stowed === true ? poseStowed : poseEquipmentTool)(args, ...rest),
+	async pose_equipment(args, ...rest) {
+		if (args.stowed === true) return poseStowed(args, ...rest);
+		if (args.keptLook !== undefined) throw new AgentError('keptLook needs stowed true.');
+		return poseEquipmentTool(args, ...rest);
+	},
 	setup_character_rig: handler('setup', async (args, signal) =>
 		(await import('./setupPlan.ts')).setupRigPlan(args, signal)
 	),

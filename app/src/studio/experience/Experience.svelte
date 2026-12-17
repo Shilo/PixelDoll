@@ -42,7 +42,7 @@
 	import ZoomControls from './ZoomControls.svelte';
 	import { modifiedWheel, sceneZoom } from './sceneZoom.ts';
 	import { sceneArtFits, sceneCamera, zoomCeiling } from './zoom.ts';
-	import { castStill } from './castMount.ts';
+	import { castStill, pairHoldsItem } from './castMount.ts';
 	import { watchSizes } from '../watchSizes.ts';
 	import { stills, groundedThumb, thumbScale } from './thumbnails.svelte.ts';
 	import { castPose } from './carousel.ts';
@@ -76,7 +76,6 @@
 		type WorldMode
 	} from './state.svelte.ts';
 	import { panelSettings, watchPanelSettings } from './panelSettings.svelte.ts';
-	import { holdsItem } from './presentation.ts';
 	import { panelSwipe } from './panelSwipe.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
@@ -151,7 +150,7 @@
 	const hoverPointer = new MediaQuery('(hover: hover) and (pointer: fine)');
 	/** The Stow toggle shows, and R on selection works, only while a held item is equipped (experience.stowed is shared
 	 *  with selection and Play). */
-	const stowable = $derived(!!view.project && holdsItem(view.project.manifest, view.items));
+	const stowable = $derived(!!view.project && pairHoldsItem(view.project, view.items));
 	const stowLabel = $derived(t('liveViews.stow'));
 	const mountTitle = $derived(
 		experience.testMount ? t('toolbar.titleMountSettingsMounted') : t('toolbar.mountSettings')
@@ -471,17 +470,28 @@
 			.join(';')
 	);
 	// The offline banner lives outside the scene: just above the playback bar on Customize, above Customize on a
-	// phone's cast list, else at the bottom left, clear of the caption, actions and toasts.
+	// phone's cast list, else at the bottom left, clear of the caption, actions and toasts. A stage too narrow to keep it
+	// clear of the caption's Previous and Next (BANNER_ROOM, a long locale's banner) puts it above Customize instead.
+	const BANNER_ROOM = 360;
+	const bannerAboveCustomize = $derived(
+		experience.screen !== 'studio' &&
+			!g.sheet &&
+			(g.stage.r - g.stage.l) / 2 - 80 < g.edge + BANNER_ROOM
+	);
 	const bannerBottom = $derived(
 		experience.screen === 'studio'
 			? stageLayout.h - stageLayout.playbackTop + 8
 			: g.sheet
 				? g.edge + 56
-				: 12
+				: bannerAboveCustomize
+					? g.edge + 60
+					: 12
 	);
 	$effect(() => {
 		const root = document.documentElement.style;
 		root.setProperty('--scene-banner-bottom', `${bannerBottom}px`);
+		root.setProperty('--scene-banner-left', bannerAboveCustomize ? 'auto' : `${g.edge}px`);
+		root.setProperty('--scene-banner-right', bannerAboveCustomize ? `${g.edge}px` : 'auto');
 		root.setProperty('--scene-edge', `${g.edge}px`);
 		// The New character screen lines its own bar up with this one (Full screen and More stay put).
 		root.setProperty('--scene-header-top', `${g.top}px`);
@@ -490,6 +500,8 @@
 	onMount(() => () => {
 		const root = document.documentElement.style;
 		root.removeProperty('--scene-banner-bottom');
+		root.removeProperty('--scene-banner-left');
+		root.removeProperty('--scene-banner-right');
 		root.removeProperty('--scene-edge');
 		root.removeProperty('--scene-header-top');
 		root.removeProperty('--scene-header-row');

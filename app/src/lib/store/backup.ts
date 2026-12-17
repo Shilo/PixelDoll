@@ -15,7 +15,7 @@ import { supportedFormat } from './manifest.ts';
 import { itemsWithValidMirrorOwnership } from './import.ts';
 import type { RestoredFrom, StoredProject } from './project.ts';
 import {
-	rebindCharacterStandingRevisions,
+	rebindCopiedCharacter,
 	rebindStandingRevisions,
 	validateStandingRevisions
 } from './standing-archive.ts';
@@ -292,6 +292,10 @@ function canonical(
 	for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete content[field];
 	const canonicalManifest = (manifest: StoredProject['manifest']) => ({
 		...manifest,
+		// Riding itself is the same content whatever its ID.
+		...(manifest.rig.mount?.character === record.id && {
+			rig: { ...manifest.rig, mount: { character: '' } }
+		}),
 		items: itemsWithValidMirrorOwnership(manifest).map(
 			({ frameEdits: _frameEdits, paletteRepairs: _paletteRepairs, ...item }) => item
 		)
@@ -355,8 +359,9 @@ export interface RestoreEntry {
 	id: string;
 	name: string;
 	fingerprint: string;
-	/** add: under its own ID. copy: under a new ID, because its ID holds different content here or an earlier restored copy
-	 *  of it changed. skip: saved here unchanged, under its ID or as a restored copy of it. blocked: see blockers. */
+	/** add: under its own ID. copy: under a new ID, because its ID holds different content here, an earlier restored copy
+	 *  of it changed, or the saved one rides another mount than the one restored with it. skip: saved here unchanged, under
+	 *  its ID or as a restored copy of it. blocked: see blockers. */
 	action: 'add' | 'copy' | 'skip' | 'blocked';
 	/** skip: the saved character with the same content. */
 	match?: string;
@@ -407,7 +412,10 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 	];
 	const includeJobs = characters.some(({ lookRefs }) => lookRefs.length > 0);
 	const { records, stored, jobs } = await db.readCharacters(borrowed, includeJobs);
-	const local = new Map<string, { fingerprint?: string; restoredFrom?: RestoredFrom }>();
+	const local = new Map<
+		string,
+		{ fingerprint?: string; restoredFrom?: RestoredFrom; mount?: string }
+	>();
 	const basis: RestorePlan['basis'] = {
 		records: new Map(),
 		refs: new Map(),
@@ -423,34 +431,67 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 					? await characterFingerprint(record, jobs)
 					: undefined,
 			restoredFrom:
-				typeof from?.id === 'string' && typeof from.fingerprint === 'string' ? from : undefined
+				typeof from?.id === 'string' && typeof from.fingerprint === 'string' ? from : undefined,
+			mount: record?.manifest?.rig?.mount?.character
 		});
 	}
 	const plan: RestorePlan = { source, entries: [], warnings: [], blockers: [], basis };
 	if (source.unreadable) plan.warnings.push({ code: 'unreadable', count: source.unreadable });
 	if (source.trimmed) plan.warnings.push({ code: 'trimmedHistory', count: source.trimmed });
-	for (const { id, record, fingerprint, refs, lookRefs } of characters) {
+	const saved = new Map(
+		characters.map(({ id, record, fingerprint, refs, lookRefs }) => {
+			// Only the same character counts: its original ID, or a copy restored from it. Equal content under another ID is an
+			// intentional clone and is restored too.
+			const lineage = [...local].filter(
+				([localId, { restoredFrom }]) => localId === id || restoredFrom?.id === id
+			);
+			const same = lookRefs.every((hash) => stored.has(hash))
+				? lineage.filter(
+						([, here]) =>
+							here.fingerprint === fingerprint ||
+							(here.restoredFrom?.fingerprint === fingerprint &&
+								here.fingerprint !== undefined &&
+								here.fingerprint === here.restoredFrom.copyFingerprint)
+					)
+				: [];
+			return [
+				id,
+				{
+					lineage,
+					matches: new Set(same.map(([match]) => match)),
+					known: same.length > 0,
+					missing: refs.filter((hash) => !source.blobs.has(hash) && !stored.has(hash)).length,
+					mount: record.manifest.rig.mount?.character
+				}
+			];
+		})
+	);
+	// A saved rider is the file's rider only while it rides the file's mount too. One whose mount comes back as a copy comes
+	// back beside it, since saved characters are never edited, and so do its own riders: repeat until nothing changes.
+	const paired = (rider: string, mount: string) => {
+		const restored = saved.get(mount)!,
+			rides = local.get(rider)!.mount;
+		if (restored.known) return rides !== undefined && restored.matches.has(rides);
+		// A mount that cannot be restored is no reason to add its rider again.
+		if (restored.missing) return true;
+		return !restored.lineage.length && rides === mount;
+	};
+	for (let changed = true; changed;) {
+		changed = false;
+		for (const [id, { matches, missing, mount }] of saved)
+			if (mount !== undefined && mount !== id && saved.has(mount) && !missing)
+				for (const match of matches)
+					if (!paired(match, mount)) changed = matches.delete(match) || changed;
+	}
+	for (const { id, record, fingerprint, refs } of characters) {
 		basis.refs.set(id, refs);
 		const entry = { id, name: record.manifest.name, fingerprint };
-		// Only the same character counts: its original ID, or a copy restored from it. Equal content under another ID is an
-		// intentional clone and is restored too.
-		const lineage = [...local].filter(
-			([localId, { restoredFrom }]) => localId === id || restoredFrom?.id === id
-		);
-		const match =
-			lookRefs.every((hash) => stored.has(hash)) &&
-			lineage.find(
-				([, saved]) =>
-					saved.fingerprint === fingerprint ||
-					(saved.restoredFrom?.fingerprint === fingerprint &&
-						saved.fingerprint !== undefined &&
-						saved.fingerprint === saved.restoredFrom.copyFingerprint)
-			)?.[0];
+		const { lineage, matches, known, missing } = saved.get(id)!;
+		const [match] = matches;
 		if (match) {
 			plan.entries.push({ ...entry, action: 'skip', match });
 			continue;
 		}
-		const missing = refs.filter((hash) => !source.blobs.has(hash) && !stored.has(hash)).length;
 		if (missing) {
 			plan.entries.push({ ...entry, action: 'blocked' });
 			plan.blockers.push({ code: 'missingArtwork', id, count: missing });
@@ -459,9 +500,9 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 		const copies = lineage
 			.filter(([, { restoredFrom }]) => restoredFrom?.id === id)
 			.map(([copy]) => copy);
-		if (copies.length) plan.warnings.push({ code: 'editedRestore', id, copies });
+		if (copies.length && !known) plan.warnings.push({ code: 'editedRestore', id, copies });
 		// A changed restored copy keeps its lineage even when the original ID is free: the file's version is another copy.
-		plan.entries.push({ ...entry, action: records.has(id) || copies.length ? 'copy' : 'add' });
+		plan.entries.push({ ...entry, action: lineage.length ? 'copy' : 'add' });
 	}
 	return plan;
 }
@@ -502,7 +543,7 @@ export async function restoreCharacters(
 			opaque.set(pack.id, pack);
 		}
 	if (!writes.length && !opaque.size) return { added: [] };
-	// Hash each copy's final manifest. The transaction below checks that this exact library is still current.
+	// Each record is finished and hashed first. The transaction below checks that this exact library is still current.
 	// Export IDs stay unique in the library: an added character keeps its own unless another saved character holds it, and
 	// is then saved under a new one like a copy (keeping its name), so restoring the same file again still skips it.
 	const taken = new Set(basis.exportIds);
@@ -514,66 +555,73 @@ export async function restoreCharacters(
 		if (taken.has(alias)) renamed.add(id);
 		else taken.add(alias);
 	}
-	const copies = new Map<string, { name: string; exportId: string; copyFingerprint: string }>();
-	for (const { id, action } of writes) {
-		if (action !== 'copy' && !renamed.has(id)) continue;
-		const record = source.characters.get(id)!;
-		const name =
-			action === 'copy'
-				? (options?.copyName(record.manifest.name) ?? record.manifest.name)
-				: record.manifest.name;
-		const exportId = defaultCharacterExportId(name, taken);
-		taken.add(exportId);
-		const copyFingerprint = await characterFingerprint({
+	// Where each character of the file lives once restored, so a rider keeps the mount it came with, not a local character
+	// that only shares its ID.
+	const restoredIds = new Map<string, string>();
+	for (const { id, action, match } of plan.entries)
+		if (action === 'copy') {
+			let copy: string;
+			do copy = `rig-${crypto.randomUUID()}`;
+			while (basis.records.has(copy));
+			restoredIds.set(id, copy);
+		} else if (action === 'skip') restoredIds.set(id, match!);
+		// A blocked one stays out: its rider may wait for it, but must not ride a different character saved under its ID.
+		else if (action === 'add' || !basis.records.has(id)) restoredIds.set(id, id);
+	const at = new Date().toISOString();
+	const records: StoredProject[] = [];
+	for (const { id: from, fingerprint, action } of writes) {
+		const id = restoredIds.get(from)!;
+		const record = structuredClone(source.characters.get(from)!);
+		record.id = id;
+		if (id !== from) rebindCopiedCharacter(record, from, id);
+		retargetShopBatches(record, id);
+		const { manifest } = record;
+		const rode = manifest.rig.mount?.character;
+		// A mount the file does not hold keeps its link, as does this character riding itself under its new ID.
+		const rides =
+			rode !== undefined && source.characters.has(rode) && rode !== id
+				? restoredIds.get(rode)
+				: rode;
+		const relinked = rides !== rode;
+		if (rides && relinked) manifest.rig.mount = { character: rides };
+		else if (relinked) delete manifest.rig.mount;
+		const named = action === 'copy' || renamed.has(from);
+		if (named) {
+			if (action === 'copy') manifest.name = options?.copyName(manifest.name) ?? manifest.name;
+			manifest.exportId = defaultCharacterExportId(manifest.name, taken);
+			taken.add(manifest.exportId);
+		}
+		for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
+		records.push({
 			...record,
-			manifest: { ...record.manifest, name, exportId }
+			savedAt: at,
+			origin: 'studio',
+			restoredFrom: {
+				id: from,
+				fingerprint,
+				at,
+				build: source.build,
+				...((named || relinked) && { copyFingerprint: await characterFingerprint(record) })
+			}
 		});
-		copies.set(id, { name, exportId, copyFingerprint });
 	}
 	const hashes = [...new Set(writes.flatMap(({ id }) => basis.refs.get(id)!))];
-	const at = new Date().toISOString();
 	const stale = new Error('The saved characters changed since the restore plan.');
-	const added: RestoreResult['added'] = [];
+
 	try {
 		await db.addCharacters(
 			hashes,
-			({ records, stored, jobs }) => {
+			({ records: current, stored, jobs }) => {
 				if (
-					records.size !== basis.records.size ||
-					[...records].some(([id, record]) => basis.records.get(id) !== stateKey(record, jobs)) ||
+					current.size !== basis.records.size ||
+					[...current].some(([id, record]) => basis.records.get(id) !== stateKey(record, jobs)) ||
 					hashes.some((hash) => !source.blobs.has(hash) && !stored.has(hash))
 				)
 					throw stale;
-				const out = { records: new Map<string, unknown>(), blobs: new Map<string, Blob>() };
-				for (const { id: from, fingerprint, action } of writes) {
-					let id = from;
-					if (action === 'copy')
-						do id = `rig-${crypto.randomUUID()}`;
-						while (records.has(id) || out.records.has(id));
-					const record = structuredClone(source.characters.get(from)!);
-					if (id !== from) rebindCharacterStandingRevisions(record, id);
-					retargetShopBatches(record, id);
-					const copy = copies.get(from);
-					if (copy) {
-						record.manifest.name = copy.name;
-						record.manifest.exportId = copy.exportId;
-					}
-					for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
-					out.records.set(id, {
-						...record,
-						id,
-						savedAt: at,
-						origin: 'studio',
-						restoredFrom: {
-							id: from,
-							fingerprint,
-							at,
-							build: source.build,
-							...(copy && { copyFingerprint: copy.copyFingerprint })
-						}
-					} satisfies StoredProject);
-					added.push({ from, id });
-				}
+				const out = {
+					records: new Map<string, unknown>(records.map((record) => [record.id, record])),
+					blobs: new Map<string, Blob>()
+				};
 				for (const hash of hashes) {
 					const blob = source.blobs.get(hash);
 					if (blob && !stored.has(hash)) out.blobs.set(hash, blob);
@@ -589,5 +637,5 @@ export async function restoreCharacters(
 		throw error;
 	}
 	db.askPersist();
-	return { added };
+	return { added: writes.map(({ id }) => ({ from: id, id: restoredIds.get(id)! })) };
 }

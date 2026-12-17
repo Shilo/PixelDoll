@@ -29,7 +29,8 @@
 		onjumprelease,
 		onsprint,
 		onmount,
-		onstow
+		onstow,
+		flier = null
 	}: {
 		touch: boolean;
 		/** Side-scroller, where W and Up jump too. */
@@ -54,9 +55,13 @@
 		onsprint: () => void;
 		onmount: () => void;
 		onstow: () => void;
+		/** Riding a mount that can fly: Jump takes off (false) or lands (true). Null otherwise. */
+		flier?: boolean | null;
 	} = $props();
 	const attack = $derived(t('liveViews.attack')),
-		jump = $derived(t('liveViews.jump')),
+		jump = $derived(
+			flier === null ? t('liveViews.jump') : t(flier ? 'liveViews.land' : 'liveViews.fly')
+		),
 		sprint = $derived(t('liveViews.sprint')),
 		mount = $derived(t('liveViews.mount')),
 		stow = $derived(t('liveViews.stow'));

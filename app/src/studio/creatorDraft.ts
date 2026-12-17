@@ -1,6 +1,12 @@
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { DIRECTIONS } from '../lib/rig/rig.ts';
-import { MODEL_IDS, newCharacterDraft, type CharacterDraft } from './characterConfig.ts';
+import {
+	bodyTypeOf,
+	MODEL_IDS,
+	newCharacterDraft,
+	type CharacterDraft,
+	type HumanoidChoices
+} from './characterConfig.ts';
 
 // The text and choices typed into New character, so closing or reloading PixelDoll keeps them. It stays on this device
 // and out of backups, sync and problem reports. The reference image is too large for this storage: only its absence is kept.
@@ -63,6 +69,11 @@ export function deleteCreatorDraft() {
 	}
 }
 
+const validChoices = (value: HumanoidChoices | null) =>
+	typeof value?.nude === 'boolean' &&
+	!!value.traits &&
+	Object.values(value.traits).every((trait) => typeof trait === 'string');
+
 function valid(value: unknown): value is CharacterDraft {
 	if (!value || typeof value !== 'object') return false;
 	const draft = value as CharacterDraft;
@@ -77,6 +88,9 @@ function valid(value: unknown): value is CharacterDraft {
 		size(draft.bodyPreset) &&
 		size(draft.frame) &&
 		(draft.model === undefined || MODEL_IDS.includes(draft.model)) &&
+		// A body this version does not know must not come back as a humanoid.
+		draft.bodyType === bodyTypeOf(draft).bodyType &&
+		(draft.humanoidChoices === undefined || validChoices(draft.humanoidChoices)) &&
 		Array.isArray(draft.selected) &&
 		draft.selected.every(direction) &&
 		!!draft.mirrors &&

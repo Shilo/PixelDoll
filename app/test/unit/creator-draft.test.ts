@@ -1,5 +1,12 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { newCharacterDraft } from '../../src/studio/characterConfig.ts';
+import {
+	draftTyped,
+	isNudeBase,
+	newCharacterDraft,
+	writeBodyType,
+	writeNudeBase,
+	writeTrait
+} from '../../src/studio/characterConfig.ts';
 
 const key = 'pixeldoll.studio.creatorDraft';
 let stored: Map<string, string>;
@@ -30,13 +37,30 @@ test('keeps text and choices, but never the image or a pending paid Enhance', as
 	expect((await tab()).readCreatorDraft()).toEqual({ ...draft, referenceMissing: true });
 });
 
+test('a four-legged draft stays one, and going back to Humanoid still finds its choices', async () => {
+	const draft = newCharacterDraft();
+	writeTrait(draft, 'skin', 'Tan');
+	writeNudeBase(draft, true);
+	draft.humanoidChoices = writeBodyType(draft, 'four-legged');
+	// Nothing typed: the body type alone is worth keeping.
+	expect(draftTyped(draft)).toBe(true);
+	(await tab()).saveCreatorDraft(draft);
+	const restored = (await tab()).readCreatorDraft()!;
+	expect(restored).toEqual(draft);
+	writeBodyType(restored, 'humanoid', restored.humanoidChoices);
+	expect(restored.skin).toBe('Tan');
+	expect(isNudeBase(restored)).toBe(true);
+});
+
 test.each([
 	'',
 	'null',
 	'{"name":"Rowan"}',
 	JSON.stringify({ ...newCharacterDraft(), selected: ['up'] }),
 	JSON.stringify({ ...newCharacterDraft(), mirrors: null }),
-	JSON.stringify({ ...newCharacterDraft(), model: 'retired' })
+	JSON.stringify({ ...newCharacterDraft(), model: 'retired' }),
+	JSON.stringify({ ...newCharacterDraft(), bodyType: 'winged' }),
+	JSON.stringify({ ...newCharacterDraft(), humanoidChoices: { nude: true } })
 ])('ignores a draft it cannot show: %s', async (value) => {
 	stored.set(key, value);
 	expect((await tab()).readCreatorDraft()).toBeUndefined();

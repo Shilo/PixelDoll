@@ -193,6 +193,8 @@
 		"seatRight": "向右移动座位",
 		"seatAuto": "使用自动位置",
 		"seatChanged": "已保存的座位已更改。请关闭座位编辑器后重试。",
+		"mountLinkChanged": "角色已更改。请重新打开后再试。",
+		"mountConflict": "坐骑已在另一个标签页中更改。如需替换，请在此重新选择。",
 		"audio": {
 			"title": "音频",
 			"open": "音频设置",
@@ -765,12 +767,18 @@
 			"hiddenHelp": "没有背负外观时，收起物品后此物品会消失。",
 			"add": "添加背负外观",
 			"redraw": "重新绘制",
-			"drawMissing": "绘制缺少的朝向",
 			"retrySave": "再次保存",
-			"unsaved": "此背负外观已绘制但未保存。关闭 PixelDoll 前它会一直留在这里，再次保存免费。",
+			"unsaved": "此背负外观已绘制但未保存。再次保存免费。放弃后无法撤销。",
+			"conflict": "新的背负外观已绘制，但下单后{name}或其背负外观已更改。使用新绘制的外观免费，并且可以撤销。保留现有外观会永久放弃新绘制的外观。",
+			"notSaved": "未保存",
+			"notWaiting": "此次绘制已不再等待保存。",
+			"useNew": "使用新绘制的外观",
+			"keepMine": "保留现有外观",
+			"discard": "放弃",
 			"remove": "移除",
 			"drawing": "绘制中",
-			"drawingHelp": "正在绘制背负外观。活动中会显示这些请求。",
+			"redrawHelp": "重新绘制会替换所有朝向，包括你编辑过的朝向。撤销可恢复之前的外观。",
+			"drawingHelp": "正在绘制背负外观。活动中会显示该请求。",
 			"needsLook": "需要查看",
 			"stale": "按旧图绘制",
 			"staleHelp": "绘制此外观后，{name}已更改。重新绘制以使其一致。",
@@ -782,22 +790,17 @@
 			"preview": "{name}背负，朝向{direction}",
 			"edit": "编辑背负外观，朝向{direction}",
 			"purchase": "{name}背负外观",
-			"partial": "部分视图未绘制：{directions}。在这些视图中物品背负时隐藏；绘制缺失视图以重试。",
-			"keptEarlier": "部分视图无法重新绘制：{directions}。已保留其之前的图像。",
 			"historyAdd": "为{name}添加背负外观",
 			"historyRedraw": "重新绘制{name}的背负外观",
 			"historyRemove": "移除{name}的背负外观",
 			"checks": {
-				"side": "肩膀错误",
 				"detached": "分离部件",
-				"small": "很小",
 				"length": "长度不同",
-				"palette": "颜色不同"
+				"palette": "颜色不同",
+				"frame": "在画框边缘被截断"
 			},
 			"errors": {
 				"notHeld": "只有手持物品可以收起。",
-				"frameHeight": "背负外观需要最多 256 px 的帧高度，而不是 {size} px。",
-				"tooWide": "此角色太宽，无法添加背负外观。",
 				"noArt": "{name}需要先有站立图像，才能添加背负外观。",
 				"unfitted": "{name}按为其他角色绘制的样子穿戴，因此无法在这里添加背负外观。",
 				"stale": "{name}是为另一个身体制作的。请先检查贴合。",
@@ -805,7 +808,10 @@
 				"nothingDrawn": "PixelLab 未返回可用的背负外观。未保存任何内容。",
 				"saveChanged": "保存时此物品已更改。请重试。",
 				"missing": "此物品已不存在。",
-				"artChanged": "绘制背负外观期间{name}已更改，因此未保存。请检查物品，然后再次尝试保存或重新绘制。",
+				"artChanged": "{name}或其背负外观已更改，因此未保存任何内容。请在装备详情中检查，然后重新选择。",
+				"locksRequired": "绘制背负外观，或完成尚未保存的背负外观，需要支持 Web Locks 的浏览器。已保存的外观在此仍可使用。",
+				"unfinished": "此装备先前的绘制已付费但尚未保存。未发送任何新请求。",
+				"unconfirmed": "PixelDoll 无法确认此次绘制，因此未保存任何内容。可能已产生费用；再次绘制前请查看“活动”。",
 				"characterChanged": "开始绘制前打开的角色已更改。未产生费用；请重新打开物品确认价格。"
 			}
 		}
@@ -1017,6 +1023,15 @@
 		"hideLegs": "隐藏腿部",
 		"farLeg": "远侧腿",
 		"bothLegs": "双腿",
+		"mount": "坐骑",
+		"testSaddle": "测试鞍座",
+		"mountItself": "{name}（自身）",
+		"mountMissing": "不可用的角色",
+		"mountGone": "关联的坐骑已删除。请选择其他坐骑。",
+		"mountUnread": "无法读取关联的坐骑。请重新加载后重试。",
+		"mountNeeded": "测试鞍座不适合此角色。请选择要骑乘的角色。",
+		"flying": "飞行",
+		"flyingUnavailable": "{name}没有飞行动作。请添加名为 Fly 或 Hover 的动作或状态。",
 		"riderPose": "骑乘姿势",
 		"riderPoseRide": "自动",
 		"riderPoseMissing": "缺少{directions}",
@@ -1133,6 +1148,7 @@
 		"generationProgress": "{percent}，{status}",
 		"itemDrawing": "正在为{move}绘制，{percent}",
 		"itemQueued": "排队中，将为{move}绘制",
+		"tileKeyboard": "用方向键浏览卡片。按 Enter 键选择。",
 		"equippedTitle": "已装备",
 		"wornCount": {
 			"other": "已装备 {n} 件"
@@ -1616,6 +1632,9 @@
 			"itemReferences": "{item}：可编辑副本中省略了缺失的参考图像。",
 			"stowDropped": "{item}：已省略损坏的背部外观。",
 			"skippedSources": "部分源图像无法包含。",
+			"mountMissing": "关联的坐骑已删除，因此未包含 mount.json。请在坐骑设置中选择其他坐骑。",
+			"mountUnreadable": "无法读取关联的坐骑，因此未包含 mount.json。请重新导出以包含该文件。",
+			"mountNoArt": "关联的坐骑没有可供骑乘的图像，因此未包含 mount.json。",
 			"rpgNoWalk": "RPG Maker：没有行走动作，因此图集会静止。请添加行走动作使其有动画。",
 			"rpgWalkViews": {
 				"other": "RPG Maker：行走缺少{directions}视图，因此这些行会静止。"
@@ -2369,7 +2388,7 @@
 		"titleItemViews": {
 			"other": "{item}：{move}，{count} 个视图"
 		},
-		"titleStowCall": "{name} 收起外观：第 {index}/{total} 个请求"
+		"titleStowCall": "{name} 收起外观"
 	},
 	"genCard": {
 		"retryKey": "重新生成会使用从本设计颜色测得的{color}背景",
@@ -2662,6 +2681,9 @@
 			"invalidSeed": "种子无效。",
 			"invalidCamera": "相机无效。",
 			"invalidModel": "模型无效。",
+			"invalidBodyType": "身体类型无效。",
+			"skeletonNeedsHumanoid": "Skeleton V3 动作需要人形身体。请为此角色选择 V3 或 PixMiniMax。",
+			"skeletonNeedsHumanoidBlocked": "Skeleton V3 动作需要人形身体。请为此角色选择 V3 或 PixMiniMax。未请求任何生成。",
 			"styleUnsupported": "描边和细节设置不适用于{model}。",
 			"invalidOutline": "描边无效。",
 			"invalidDetail": "细节无效。",
@@ -2798,7 +2820,14 @@
 			},
 			"copyPrompt": "复制确切提示词",
 			"detailsPlaceholder": "一个长着雀斑、面容和善的精灵",
+			"detailsPlaceholderCreature": "一只长着琥珀色眼睛、毛发蓬松的灰狼",
 			"notSet": "未设置",
+			"bodyType": {
+				"label": "身体",
+				"help": "人形用两条腿站立，并带有可换装的基础身体。四足会绘制马、狼或狮鹫等生物，例如用作坐骑。它可以穿戴装备，但 Skeleton V3 动作和绑定结构设置需要人形。",
+				"humanoid": "人形",
+				"fourLegged": "四足"
+			},
 			"baseClothing": "基础衣着",
 			"baseClothingHelp": "素白内衣是基础身体的一部分，可能透过敞开的衣服显露。编辑确切提示词可覆盖此指导。请检查生成后的覆盖情况。",
 			"nothingWorn": "不穿任何衣物",
@@ -4138,6 +4167,8 @@
 		"automaticFaster": "自动：{clip}，加快",
 		"attack": "攻击",
 		"jump": "跳跃",
+		"fly": "飞行",
+		"land": "降落",
 		"attackUp": "向上攻击",
 		"attackDown": "向下攻击",
 		"automaticClip": "自动：{clip}",
