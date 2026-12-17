@@ -1160,6 +1160,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "en cours de dessin pour {move}, {percent}",
 		"itemQueued": "en attente pour {move}",
+		"tileKeyboard": "Parcourez les tuiles avec les flèches. Appuyez sur Entrée pour choisir.",
 		"equippedTitle": "Équipé",
 		"wornCount": {
 			"one": "{n} objet porté",

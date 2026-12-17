@@ -1160,6 +1160,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "dibujándose para {move}, {percent}",
 		"itemQueued": "en cola para {move}",
+		"tileKeyboard": "Explora las fichas con las flechas. Pulsa Intro para elegir.",
 		"equippedTitle": "Equipado",
 		"wornCount": {
 			"one": "{n} objeto puesto",

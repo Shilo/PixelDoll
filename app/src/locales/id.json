@@ -1131,6 +1131,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "sedang digambar untuk {move}, {percent}",
 		"itemQueued": "dalam antrean untuk {move}",
+		"tileKeyboard": "Jelajahi ubin dengan tombol panah. Tekan Enter untuk memilih.",
 		"equippedTitle": "Terpasang",
 		"wornCount": {
 			"other": "{n} item terpasang"

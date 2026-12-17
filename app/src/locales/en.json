@@ -1160,6 +1160,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "drawing for {move}, {percent}",
 		"itemQueued": "queued for {move}",
+		"tileKeyboard": "Browse tiles with arrows. Press Enter to choose.",
 		"equippedTitle": "Equipped",
 		"wornCount": {
 			"one": "{n} item worn",
