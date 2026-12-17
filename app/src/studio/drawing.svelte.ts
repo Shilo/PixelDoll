@@ -3,11 +3,11 @@
 // up first. Nothing exists until the surface saves; Close leaves the character as it was. Saving goes through the same free
 // paths as imports: an item is published like an imported one, a move or State through the same-body move import, a
 // character through the character import's preview.
-import type { Snippet } from 'svelte';
+import { tick, type Snippet } from 'svelte';
 import { intl } from 'whisper-i18n';
 import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 import { composeCell } from '../lib/compose/compose.ts';
-import { showsInMoves } from '../lib/compose/follow.ts';
+import { followView } from '../lib/compose/follow.ts';
 import type { Img } from '../lib/image/png.ts';
 import { lazy } from '../lib/lazy.ts';
 import { errorMessage, LocalizedError, message, type Message } from '../lib/message.ts';
@@ -24,13 +24,14 @@ import { hasPixels } from '../lib/rig/normalize.ts';
 import { readArtFile } from './artFile.ts';
 import type { DrawnClip } from '../lib/handmade/clip.ts';
 import * as db from '../lib/store/db.ts';
-import type { Item } from '../lib/store/manifest.ts';
+import type { Item, Project } from '../lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import { clipNameId } from './clipName.ts';
 import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 import { displayMove } from './displayMove.ts';
 import { planZipMoves } from './moveImporter.svelte.ts';
 import { facingOf, type CharacterDraft } from './characterConfig.ts';
+import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 import { formDrafts } from './formDrafts.ts';
 import { itemNameFrom } from './model.ts';
 import { ImagePlus, Import } from './icons.ts';
@@ -83,12 +84,14 @@ export interface DrawingRequest {
 
 export const drawing = $state<{ request?: DrawingRequest }>({});
 let openedFrom: typeof ui.sheet = null;
+let trigger: HTMLElement | null = null;
 /** How many frames a drawn move can have. */
 const MOVE_FRAMES = { min: 1, max: 16 };
 
 /** Opens over the sheet it was asked from, which stays as it was: its form, or its Import page. */
 function openDrawing(request: DrawingRequest) {
 	openedFrom = ui.sheet;
+	trigger = openingTrigger();
 	ui.drawing = true;
 	drawing.request = request;
 }
@@ -98,12 +101,19 @@ export function closeDrawing(saved: boolean) {
 	drawing.request = undefined;
 	ui.drawing = false;
 	if (saved && openedFrom && ui.sheet === openedFrom) ui.sheet = null;
-	openedFrom = null;
+	const back = trigger;
+	openedFrom = trigger = null;
+	if (!saved && back) void tick().then(() => restoreTrigger(back));
 }
 
-/** The launch is still wanted: reading a picture takes a moment, in which its sheet can close or the character change. */
-function stillOpen(projectId: string, sheet: typeof ui.sheet) {
-	return doc.id === projectId && ui.sheet === sheet;
+let launches = 0;
+/** Checks a launch is still wanted: reading a picture takes a moment, in which its sheet can close, the character change,
+ *  or another picture be chosen. Never over an open drawing, which it would replace. */
+function launching(projectId: string) {
+	const launch = ++launches,
+		sheet = ui.sheet;
+	return () =>
+		launch === launches && !drawing.request && doc.id === projectId && ui.sheet === sheet;
 }
 
 /** Refuses the first Save after the body it was drawn on changed (another tab); saving again keeps the drawing anyway,
@@ -176,9 +186,9 @@ async function openItemDrawing(slot: string, name: string, files: readonly File[
 	const { project, projectId, facings } = openCharacter();
 	const { cell } = project.manifest.rig;
 	const shown = shownFacing(facings);
-	const sheet = ui.sheet;
+	const wanted = launching(projectId);
 	const placed = await placeFacings(files, facings, shown, cell);
-	if (!stillOpen(projectId, sheet)) return;
+	if (!wanted()) return;
 	const checkBasis = basisCheck(projectId, project.manifest);
 	const facing = placed.has(shown) ? shown : (placed.keys().next().value ?? shown);
 	// The character as dressed now, without what this slot wears, which the new item takes the place of.
@@ -213,7 +223,22 @@ async function openItemDrawing(slot: string, name: string, files: readonly File[
 	});
 }
 
-/** Where a new item does not show: facings left blank, and moves when it has no joint to follow there. */
+/** Whether any move shows an item, from its own frames or following a joint there. True without moves. */
+function showsInMoves(project: Project, itemId: string) {
+	const { rig, items } = followView(project).manifest;
+	const moves = rig.animations.filter(({ kind }) => kind !== 'state');
+	const layers = items.find(({ id }) => id === itemId)?.layers ?? [];
+	return (
+		!moves.length ||
+		moves.some(({ id }) =>
+			layers.some(({ cells }) =>
+				Object.values(cells?.[id] ?? {}).some((row) => row?.some((cell) => cell))
+			)
+		)
+	);
+}
+
+/** Where a new item does not show: facings left blank, and moves when none can carry it. */
 function itemGaps(item: Item, art: ReadonlyMap<DirectionName, Img[]>): Message[] {
 	const gaps: Message[] = [];
 	const blank = [...art].flatMap(([at, [image]]) =>
@@ -225,8 +250,7 @@ function itemGaps(item: Item, art: ReadonlyMap<DirectionName, Img[]>): Message[]
 				facings: intl('ListFormat', undefined, getLocale()).format(blank)
 			})
 		);
-	const m = store.project?.manifest;
-	if (m?.rig.animations.some(({ kind }) => kind !== 'state') && !showsInMoves(m, item))
+	if (store.project && !showsInMoves(store.project, item.id))
 		gaps.push(message('drawing.standingOnly'));
 	return gaps;
 }
@@ -270,8 +294,8 @@ async function placeFacings(
 export const drawClip = (kind: DrawnClip['kind'], name: string, files: readonly File[] = []) =>
 	opening(() => openClipDrawing(kind, name, files));
 async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: readonly File[]) {
-	const sheet = ui.sheet;
 	const { project, projectId, facings } = openCharacter();
+	const wanted = launching(projectId);
 	// What would refuse the Save says so now, before anything is drawn that could then only be discarded.
 	const blocked = moveImportBlocked(projectId);
 	if (blocked) throw blocked;
@@ -301,7 +325,7 @@ async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: rea
 	// One at a time: a full-size picture each would fill the tab's memory.
 	for (const file of ordered)
 		placed.push(placeImage(await readArtFile(file), rig.cell.w, rig.cell.h, 'floor'));
-	if (!stillOpen(projectId, sheet)) return;
+	if (!wanted()) return;
 	const checkBasis = basisCheck(projectId, project.manifest);
 	const frames = placed.length || (kind === 'state' ? 1 : 4);
 	openDrawing({

@@ -6917,6 +6917,7 @@ test('New item’s Your art menu opens Import or the drawing surface, and each r
 	await drawing.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(sheet).toBeVisible();
 	await expect(prompt).toHaveValue('a straw hat');
+	await expect(opener).toBeFocused();
 });
 
 test('New item’s From PixelLab opens a finished object in the drawing surface, without sending the token to its images', async ({

@@ -8,7 +8,7 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: []
 	},
 	{
-		text: 'Drawing art by hand, and bringing in plain images or PixelLab objects and Creator gallery images, is only in Studio (Your art in New item, New move, New state and Try on).',
+		text: 'Drawing art by hand and bringing in plain images are only in Studio (Your art in New item, New move, New state and Try on), as is using PixelLab objects and Creator gallery images as items (New item and Try on).',
 		kinds: []
 	},
 	{

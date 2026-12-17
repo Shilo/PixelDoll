@@ -154,16 +154,6 @@ export function followMode(m: Pick<Manifest, 'slots' | 'items' | 'rig'>, item: I
 	return owner.follow ?? followDefault(slot);
 }
 
-/** Whether an item with Standing art only can show in moves: its joint carries it, or on a body without joints the outline
- *  does, for back items (placePairs). */
-export function showsInMoves(m: Manifest, item: Item) {
-	if (followMode(m, item) === 'off') return false;
-	return (
-		itemFollowJoint(m, item) === 'back' ||
-		m.rig.directions.some(({ id, mirrorOf }) => !mirrorOf && !jointless(m, id))
-	);
-}
-
 type Point = { x: number; y: number };
 const point = (k: Keypoint[] | undefined, labels: readonly string[], cell: Rig['cell']) => {
 	const p = kpAt(k, [...labels], cell, 0);

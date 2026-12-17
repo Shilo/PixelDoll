@@ -143,6 +143,7 @@
 		'reference.unreadable',
 		'reference.noArtwork',
 		'drawing.error.tooLarge',
+		'drawing.error.tooManyPixels',
 		'drawing.error.nameFacings',
 		'drawing.error.duplicateFacings'
 	]);

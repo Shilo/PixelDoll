@@ -614,6 +614,7 @@
 		if (
 			ui.settingsOverlay ||
 			ui.releaseOverlay ||
+			ui.artPicker ||
 			(ui.sheet && ui.sheet !== 'inspect') ||
 			t.closest('input, textarea, select, [contenteditable], .image-viewer')
 		)
