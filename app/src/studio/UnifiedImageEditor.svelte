@@ -1162,6 +1162,9 @@
 								);
 							if (result.status === 'conflict' && result.cause instanceof LocalizedError)
 								throw result.cause;
+							// Shown as a changed frame, so keep the check that refused it for the debug log.
+							if (result.status === 'conflict' && result.cause !== undefined)
+								console.error('image editor save', result.cause);
 							if (result.status === 'applied') {
 								const { after } = result.change;
 								accepted = {
