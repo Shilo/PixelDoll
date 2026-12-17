@@ -684,6 +684,42 @@ test('a restored rider keeps the mount it came with: itself, a copy restored wit
 	expect(ridden(again.id)).toBe(copy);
 });
 
+test.each([
+	['a rider and its mount', { 'rig-a': undefined, 'rig-b': 'rig-a' }],
+	['a rider on a ridden mount', { 'rig-a': undefined, 'rig-b': 'rig-a', 'rig-c': 'rig-b' }],
+	['two that ride each other', { 'rig-a': 'rig-b', 'rig-b': 'rig-a' }]
+] as [string, Record<string, string | undefined>][])(
+	'%s come back together once the saved mount was edited, beside riders left as they are, and only once',
+	async (_name, links) => {
+		const ids = Object.keys(links);
+		for (const id of ids) {
+			const record = { ...structuredClone(character), id };
+			record.manifest.name = id;
+			record.manifest.exportId = id.replace('-', '_');
+			if (links[id]) record.manifest.rig.mount = { character: links[id] };
+			saved.projects.set(id, record);
+		}
+		const source = await readRestoreSource(await backup());
+		restored('rig-a').manifest.name = 'Edited mount';
+		const before = structuredClone(ids.map(restored));
+
+		const plan = await planRestore(source);
+		expect(plan.entries.map(({ action }) => action)).toEqual(ids.map(() => 'copy'));
+		expect(plan.warnings).toEqual([]);
+		const { added } = await restoreCharacters(plan);
+		const copies = new Map(added.map(({ from, id }) => [from, id]));
+		for (const id of ids)
+			expect(restored(copies.get(id)!).manifest.rig.mount?.character).toBe(
+				links[id] && copies.get(links[id])
+			);
+		expect(ids.map(restored)).toEqual(before);
+
+		expect((await planRestore(source)).entries).toMatchObject(
+			ids.map((id) => ({ action: 'skip', match: copies.get(id) }))
+		);
+	}
+);
+
 test('a restored rider never rides another character saved under the ID of a mount that could not be restored', async () => {
 	const rider = { ...structuredClone(character), id: 'rig-b' };
 	rider.manifest.rig.mount = { character: 'rig-a' };

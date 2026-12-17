@@ -359,8 +359,9 @@ export interface RestoreEntry {
 	id: string;
 	name: string;
 	fingerprint: string;
-	/** add: under its own ID. copy: under a new ID, because its ID holds different content here or an earlier restored copy
-	 *  of it changed. skip: saved here unchanged, under its ID or as a restored copy of it. blocked: see blockers. */
+	/** add: under its own ID. copy: under a new ID, because its ID holds different content here, an earlier restored copy
+	 *  of it changed, or the saved one rides another mount than the one restored with it. skip: saved here unchanged, under
+	 *  its ID or as a restored copy of it. blocked: see blockers. */
 	action: 'add' | 'copy' | 'skip' | 'blocked';
 	/** skip: the saved character with the same content. */
 	match?: string;
@@ -411,7 +412,10 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 	];
 	const includeJobs = characters.some(({ lookRefs }) => lookRefs.length > 0);
 	const { records, stored, jobs } = await db.readCharacters(borrowed, includeJobs);
-	const local = new Map<string, { fingerprint?: string; restoredFrom?: RestoredFrom }>();
+	const local = new Map<
+		string,
+		{ fingerprint?: string; restoredFrom?: RestoredFrom; mount?: string }
+	>();
 	const basis: RestorePlan['basis'] = {
 		records: new Map(),
 		refs: new Map(),
@@ -427,34 +431,67 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 					? await characterFingerprint(record, jobs)
 					: undefined,
 			restoredFrom:
-				typeof from?.id === 'string' && typeof from.fingerprint === 'string' ? from : undefined
+				typeof from?.id === 'string' && typeof from.fingerprint === 'string' ? from : undefined,
+			mount: record?.manifest?.rig?.mount?.character
 		});
 	}
 	const plan: RestorePlan = { source, entries: [], warnings: [], blockers: [], basis };
 	if (source.unreadable) plan.warnings.push({ code: 'unreadable', count: source.unreadable });
 	if (source.trimmed) plan.warnings.push({ code: 'trimmedHistory', count: source.trimmed });
-	for (const { id, record, fingerprint, refs, lookRefs } of characters) {
+	const saved = new Map(
+		characters.map(({ id, record, fingerprint, refs, lookRefs }) => {
+			// Only the same character counts: its original ID, or a copy restored from it. Equal content under another ID is an
+			// intentional clone and is restored too.
+			const lineage = [...local].filter(
+				([localId, { restoredFrom }]) => localId === id || restoredFrom?.id === id
+			);
+			const same = lookRefs.every((hash) => stored.has(hash))
+				? lineage.filter(
+						([, here]) =>
+							here.fingerprint === fingerprint ||
+							(here.restoredFrom?.fingerprint === fingerprint &&
+								here.fingerprint !== undefined &&
+								here.fingerprint === here.restoredFrom.copyFingerprint)
+					)
+				: [];
+			return [
+				id,
+				{
+					lineage,
+					matches: new Set(same.map(([match]) => match)),
+					known: same.length > 0,
+					missing: refs.filter((hash) => !source.blobs.has(hash) && !stored.has(hash)).length,
+					mount: record.manifest.rig.mount?.character
+				}
+			];
+		})
+	);
+	// A saved rider is the file's rider only while it rides the file's mount too. One whose mount comes back as a copy comes
+	// back beside it, since saved characters are never edited, and so do its own riders: repeat until nothing changes.
+	const paired = (rider: string, mount: string) => {
+		const restored = saved.get(mount)!,
+			rides = local.get(rider)!.mount;
+		if (restored.known) return rides !== undefined && restored.matches.has(rides);
+		// A mount that cannot be restored is no reason to add its rider again.
+		if (restored.missing) return true;
+		return !restored.lineage.length && rides === mount;
+	};
+	for (let changed = true; changed;) {
+		changed = false;
+		for (const [id, { matches, missing, mount }] of saved)
+			if (mount !== undefined && mount !== id && saved.has(mount) && !missing)
+				for (const match of matches)
+					if (!paired(match, mount)) changed = matches.delete(match) || changed;
+	}
+	for (const { id, record, fingerprint, refs } of characters) {
 		basis.refs.set(id, refs);
 		const entry = { id, name: record.manifest.name, fingerprint };
-		// Only the same character counts: its original ID, or a copy restored from it. Equal content under another ID is an
-		// intentional clone and is restored too.
-		const lineage = [...local].filter(
-			([localId, { restoredFrom }]) => localId === id || restoredFrom?.id === id
-		);
-		const match =
-			lookRefs.every((hash) => stored.has(hash)) &&
-			lineage.find(
-				([, saved]) =>
-					saved.fingerprint === fingerprint ||
-					(saved.restoredFrom?.fingerprint === fingerprint &&
-						saved.fingerprint !== undefined &&
-						saved.fingerprint === saved.restoredFrom.copyFingerprint)
-			)?.[0];
+		const { lineage, matches, known, missing } = saved.get(id)!;
+		const [match] = matches;
 		if (match) {
 			plan.entries.push({ ...entry, action: 'skip', match });
 			continue;
 		}
-		const missing = refs.filter((hash) => !source.blobs.has(hash) && !stored.has(hash)).length;
 		if (missing) {
 			plan.entries.push({ ...entry, action: 'blocked' });
 			plan.blockers.push({ code: 'missingArtwork', id, count: missing });
@@ -463,9 +500,9 @@ export async function planRestore(source: RestoreSource): Promise<RestorePlan> {
 		const copies = lineage
 			.filter(([, { restoredFrom }]) => restoredFrom?.id === id)
 			.map(([copy]) => copy);
-		if (copies.length) plan.warnings.push({ code: 'editedRestore', id, copies });
+		if (copies.length && !known) plan.warnings.push({ code: 'editedRestore', id, copies });
 		// A changed restored copy keeps its lineage even when the original ID is free: the file's version is another copy.
-		plan.entries.push({ ...entry, action: records.has(id) || copies.length ? 'copy' : 'add' });
+		plan.entries.push({ ...entry, action: lineage.length ? 'copy' : 'add' });
 	}
 	return plan;
 }
