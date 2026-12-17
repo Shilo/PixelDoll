@@ -790,8 +790,9 @@
 			"redraw": "Redesenhar",
 			"retrySave": "Tentar salvar de novo",
 			"unsaved": "Este visual embainhado foi desenhado, mas não foi salvo. Salvar de novo é grátis. Descartá-lo não pode ser desfeito.",
-			"conflict": "Um novo visual embainhado foi desenhado, mas {name} ou o visual embainhado mudou desde o seu pedido. Se você mantiver o seu, o novo desenho será descartado para sempre.",
+			"conflict": "Um novo visual embainhado foi desenhado, mas {name} ou o visual embainhado mudou desde o seu pedido. Usar o novo desenho é grátis e pode ser desfeito. Se você mantiver o seu, o novo desenho será descartado para sempre.",
 			"notSaved": "Não salvo",
+			"notWaiting": "Este desenho não está mais aguardando para ser salvo.",
 			"useNew": "Usar o novo desenho",
 			"keepMine": "Manter o meu",
 			"discard": "Descartar",
@@ -829,6 +830,7 @@
 				"saveChanged": "Este item mudou ao salvar. Tente de novo.",
 				"missing": "Este item não existe mais.",
 				"artChanged": "{name} ou o visual embainhado mudou, então nada foi salvo. Confira nos detalhes do item e escolha de novo.",
+				"locksRequired": "Desenhar um visual embainhado, ou concluir um que ainda não foi salvo, precisa de um navegador compatível com Web Locks. Os visuais salvos continuam funcionando aqui.",
 				"unfinished": "Um desenho anterior deste item está pago, mas ainda não foi salvo. Nada de novo foi enviado.",
 				"unconfirmed": "O PixelDoll não conseguiu confirmar este desenho, então nada foi salvo. Ele pode ter sido cobrado; confira a Atividade antes de desenhar de novo.",
 				"characterChanged": "O personagem aberto mudou antes de o desenho começar. Nada foi gasto; abra o item de novo para conferir o preço."

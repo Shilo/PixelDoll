@@ -765,8 +765,9 @@
 			"redraw": "Gambar ulang",
 			"retrySave": "Coba simpan lagi",
 			"unsaved": "Tampilan tersarung ini sudah digambar tetapi belum disimpan. Menyimpannya lagi gratis. Membuangnya tidak dapat diurungkan.",
-			"conflict": "Tampilan tersarung baru sudah digambar, tetapi {name} atau tampilan tersarungnya berubah sejak Anda memesannya. Jika Anda mempertahankan milik Anda, gambar baru dibuang selamanya.",
+			"conflict": "Tampilan tersarung baru sudah digambar, tetapi {name} atau tampilan tersarungnya berubah sejak Anda memesannya. Memakai gambar baru gratis dan dapat diurungkan. Jika Anda mempertahankan milik Anda, gambar baru dibuang selamanya.",
 			"notSaved": "Belum disimpan",
+			"notWaiting": "Gambar ini tidak lagi menunggu untuk disimpan.",
 			"useNew": "Pakai gambar baru",
 			"keepMine": "Pertahankan milik saya",
 			"discard": "Buang",
@@ -804,6 +805,7 @@
 				"saveChanged": "Item ini berubah saat disimpan. Coba lagi.",
 				"missing": "Item ini sudah tidak ada.",
 				"artChanged": "{name} atau tampilan tersarungnya berubah, jadi tidak ada yang disimpan. Periksa di detail item, lalu pilih lagi.",
+				"locksRequired": "Menggambar tampilan tersarung, atau menyelesaikan yang belum disimpan, memerlukan browser yang mendukung Web Locks. Tampilan yang tersimpan tetap berfungsi di sini.",
 				"unfinished": "Gambar sebelumnya untuk item ini sudah dibayar tetapi belum disimpan. Tidak ada yang baru dikirim.",
 				"unconfirmed": "PixelDoll tidak dapat memastikan gambar ini, jadi tidak ada yang disimpan. Mungkin sudah ditagih; periksa Aktivitas sebelum menggambar lagi.",
 				"characterChanged": "Karakter yang terbuka berubah sebelum menggambar dimulai. Tidak ada biaya; buka item lagi untuk memeriksa harganya."

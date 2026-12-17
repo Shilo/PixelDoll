@@ -36,7 +36,7 @@ import {
 	toast,
 	withKey
 } from './state.svelte.ts';
-import { mergeStow, stowErrorMessage, stowVersion } from './stowOffer.ts';
+import { mergeStow, stowErrorMessage, stowNeedsLocks, stowVersion } from './stowOffer.ts';
 
 /** Items busy drawing or saving their stowed look, by `<character>/<item>`: one run at a time per item. */
 const runs = $state<Record<string, 'draw' | 'save'>>({});
@@ -63,6 +63,13 @@ async function forget(run: StowRun) {
 	unkeep(run);
 	await dropStowRun(run).catch((error: unknown) => console.error('stow', error));
 }
+/** Whether another tab saved or discarded `run` before the lock was free: the open character then shows what it left. */
+async function settledElsewhere(run: StowRun) {
+	if ((await loadStowRuns())[run.ticket.scope]) return false;
+	unkeep(run);
+	await refreshCharacter(run.projectId);
+	return true;
+}
 /** The ledger record of `run`'s request, as stored: this tab's copy may still be loading. */
 const sentJob = async ({ ticket }: StowRun) =>
 	(await db.all<JobRec>('jobs')).find(
@@ -88,14 +95,13 @@ export function drawStowedLook(itemId: string, gens: number) {
 
 /** Run `work` as the only run of this item in any tab. One under way elsewhere is waited for, or without `wait` throws
  *  StowBusyError. The lock goes with its page, so after a reload the stored run is free to be finished. Without Web Locks
- *  the stored run alone keeps an item from being bought twice (keepStowRun). */
-function onlyRun<T>(key: string, wait: boolean, work: () => Promise<T>): Promise<T> {
-	return navigator.locks
-		? (navigator.locks.request(`pixeldoll-stow:${key}`, { ifAvailable: !wait }, (lock) => {
-				if (!lock) throw new StowBusyError();
-				return work();
-			}) as Promise<T>)
-		: work();
+ *  it throws and touches nothing: a stored run stays for a browser that has them. */
+async function onlyRun<T>(key: string, wait: boolean, work: () => Promise<T>): Promise<T> {
+	if (!navigator.locks) throw stowNeedsLocks();
+	return navigator.locks.request(`pixeldoll-stow:${key}`, { ifAvailable: !wait }, (lock) => {
+		if (!lock) throw new StowBusyError();
+		return work();
+	}) as Promise<T>;
 }
 
 /** runStowedLook was asked for an item whose look is being drawn or saved (stowBusy): nothing was sent. */
@@ -133,8 +139,8 @@ export async function runStowedLook(
 	try {
 		return await onlyRun(key, false, async () => {
 			earlier = stowRunOf(await loadStowRuns(), projectId, itemId);
-			// Closed before its request was queued: nothing was bought. Without Web Locks another tab may be queueing it now.
-			if (earlier && navigator.locks && !(await sentJob(earlier))) {
+			// Closed before its request was queued: nothing was bought.
+			if (earlier && !(await sentJob(earlier))) {
 				await dropStowRun(earlier);
 				earlier = undefined;
 			}
@@ -239,7 +245,7 @@ async function recover(run: StowRun) {
 		await finish(run, true);
 	} catch (error) {
 		if (error instanceof StowBusyError) return; // another run here has it
-		toast(errorMessage(error), { tone: 'danger', error });
+		say(error);
 	}
 }
 
@@ -249,17 +255,10 @@ async function finish(run: StowRun, wait: boolean, shown = run.drawnFrom): Promi
 	const { projectId, itemId, ticket } = run,
 		key = runKey(projectId, itemId);
 	return onlyRun(key, wait, async () => {
-		// Another tab may have saved or discarded it before the lock was free: its look may be new here.
-		if (!(await loadStowRuns())[ticket.scope]) {
-			await forget(run);
-			await refreshCharacter(projectId);
-			return false;
-		}
+		if (await settledElsewhere(run)) return false;
 		const job = await sentJob(run);
 		if (!job) {
-			// Closed before the request was queued. Without Web Locks another tab may be queueing it now: the user decides.
-			if (navigator.locks) await forget(run);
-			else keep(run);
+			await forget(run); // closed before the request was queued
 			return false;
 		}
 		if (runs[key]) throw new StowBusyError();
@@ -297,6 +296,20 @@ async function finish(run: StowRun, wait: boolean, shown = run.drawnFrom): Promi
 	});
 }
 
+/** Nothing was sent or replaced, and the item details show what to do next: a warning, not a failure to report. */
+const EXPECTED = new Set([
+	'itemPane.stow.errors.characterChanged',
+	'itemPane.stow.errors.unfinished',
+	'itemPane.stow.errors.changed',
+	'itemPane.stow.errors.artChanged',
+	'itemPane.stow.errors.saveChanged',
+	'itemPane.stow.errors.locksRequired'
+]);
+function say(error: unknown, text = errorMessage(error)) {
+	const expected = error instanceof LocalizedError && EXPECTED.has(error.translation.key);
+	toast(text, expected ? { tone: 'warning' } : { tone: 'danger', error });
+}
+
 /** Studio's button: runStowedLook with a failure said in a toast. */
 async function draw(projectId: string, itemId: string, approved: number, shown: string) {
 	if (runs[runKey(projectId, itemId)]) return;
@@ -307,13 +320,7 @@ async function draw(projectId: string, itemId: string, approved: number, shown: 
 	} catch (error) {
 		// Another tab is drawing it: nothing was sent here.
 		if (error instanceof StowBusyError) return toast(message('itemPane.stow.drawingHelp'));
-		const key = error instanceof LocalizedError ? error.translation.key : undefined;
-		const unsent =
-			key === 'itemPane.stow.errors.characterChanged' || key === 'itemPane.stow.errors.unfinished';
-		toast(
-			unsent || !project ? errorMessage(error) : stowErrorMessage(project, itemId, error),
-			unsent ? { tone: 'warning' } : { tone: 'danger', error }
-		);
+		say(error, project ? stowErrorMessage(project, itemId, error) : undefined);
 	}
 }
 
@@ -324,23 +331,28 @@ export async function saveUnsavedStowedLook(run: StowRun, shown?: string): Promi
 	return finish(run, false, shown);
 }
 
-/** Give up the kept drawing `run`, never another one; its request stays in Activity. */
-export async function discardStowedLook(run: StowRun) {
+/** Give up the kept drawing `run`, never another one; its request stays in Activity. False when another tab settled it. */
+export async function discardStowedLook(run: StowRun): Promise<boolean> {
 	const key = runKey(run.projectId, run.itemId);
 	if (runs[key]) throw new StowBusyError();
-	await onlyRun(key, false, async () => {
+	return onlyRun(key, false, async () => {
+		if (await settledElsewhere(run)) return false;
 		await dropStowRun(run);
 		unkeep(run);
+		return true;
 	});
 }
 
 /** Studio's "Try saving again", "Use new drawing" (with the item as shown) and discard, with a failure said in a toast. */
 export async function settleKept(run: StowRun, choice: 'save' | 'discard', shown?: string) {
 	try {
-		await (choice === 'save' ? saveUnsavedStowedLook(run, shown) : discardStowedLook(run));
+		const settled = await (choice === 'save'
+			? saveUnsavedStowedLook(run, shown)
+			: discardStowedLook(run));
+		if (!settled) toast(message('itemPane.stow.notWaiting'));
 	} catch (error) {
 		if (error instanceof StowBusyError) return toast(message('itemPane.stow.drawingHelp'));
-		toast(errorMessage(error), { tone: 'danger', error });
+		say(error);
 	}
 }
 
@@ -362,7 +374,5 @@ export async function takeOffStowedLook(projectId: string, itemId: string) {
 
 /** Studio's Remove: takeOffStowedLook on the open character (Undo brings the look back). */
 export function removeStowedLook(itemId: string) {
-	void takeOffStowedLook(doc.id, itemId).catch((error: unknown) =>
-		toast(errorMessage(error), { tone: 'danger', error })
-	);
+	void takeOffStowedLook(doc.id, itemId).catch((error: unknown) => say(error));
 }

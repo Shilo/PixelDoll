@@ -9,7 +9,7 @@ import {
 	stowKept,
 	stowUnsaved
 } from '../../src/studio/stowLook.svelte.ts';
-import { mergeStow, stowVersion } from '../../src/studio/stowOffer.ts';
+import { mergeStow, stowOffer, stowVersion } from '../../src/studio/stowOffer.ts';
 import { finishSentStow, generateStow } from '../../src/lib/items/stow-generate.ts';
 import * as studioState from '../../src/studio/state.svelte.ts';
 import {
@@ -19,6 +19,7 @@ import {
 	toast,
 	withKey
 } from '../../src/studio/state.svelte.ts';
+import type { StowRun } from '../../src/lib/store/stow-runs.ts';
 import type { ItemStow, Project, Sha256 } from '../../src/lib/store/manifest.ts';
 
 // The module's runes as plain values (no Svelte compiler here), before it is imported.
@@ -86,6 +87,9 @@ vi.mock('../../src/lib/items/stow-generate.ts', async (original) => ({
 const testApp = (studioState as unknown as { app: { key: string; pending?: () => void } }).app;
 beforeEach(() => {
 	vi.clearAllMocks();
+	vi.stubGlobal('navigator', {
+		locks: { request: async (_: string, __: object, work: (lock: object) => unknown) => work({}) }
+	});
 	testApp.key = '';
 	testApp.pending = undefined;
 	stored.record = undefined;
@@ -280,51 +284,75 @@ test('a kept look whose item changed is saved over what was shown, or discarded 
 	expect(vi.mocked(saveStowedLook).mock.lastCall!.at(-1)).toBe('as shown now');
 	// A stale choice about the first drawing never touches the second.
 	const second = await conflict('second');
-	await discardStowedLook(first);
+	expect(await discardStowedLook(first)).toBe(false);
+	expect(refreshCharacter).toHaveBeenCalledWith('hero');
 	expect(stowKept('hero', 'mace')).toBe(second);
 	expect(storedRuns()).toEqual(['second']);
-	await discardStowedLook(second);
+	expect(await discardStowedLook(second)).toBe(true);
 	expect(storedRuns()).toEqual([]);
 	expect(stowUnsaved('hero', 'mace')).toBe(false);
 });
 
-test.each([true, false])(
-	'a stale tab buys nothing while another tab’s drawing is unsaved (Web Locks: %s)',
-	async (locks) => {
-		if (locks)
-			vi.stubGlobal('navigator', {
-				locks: {
-					request: async (_: string, __: object, work: (lock: object) => unknown) => work({})
-				}
-			});
-		stored.record = {
-			id: 'studio-stow',
-			runs: {
-				other: {
-					projectId: 'hero',
-					itemId: 'dagger',
-					drawnFrom: version('dagger'),
-					ticket: { scope: 'other', requestHash: 'same' }
-				}
+test('a stale tab buys nothing while another tab’s drawing is unsaved', async () => {
+	stored.record = {
+		id: 'studio-stow',
+		runs: {
+			other: {
+				projectId: 'hero',
+				itemId: 'dagger',
+				drawnFrom: version('dagger'),
+				ticket: { scope: 'other', requestHash: 'same' }
 			}
-		};
-		// The same request hash under another scope is another purchase, never this one.
-		stored.jobs = [
-			{ id: 'copied', requestHash: 'same', activityScope: 'elsewhere', state: 'done' },
-			{ id: 'theirs', requestHash: 'same', activityScope: 'other', state: 'done' }
-		];
-		vi.mocked(finishSentStow).mockResolvedValueOnce(drew(drawnLook('south')));
-		await expect(runStowedLook('hero', 'dagger', 6, version('dagger'))).rejects.toMatchObject({
-			translation: { key: 'itemPane.stow.errors.unfinished' }
-		});
-		// The paid one is finished instead, from its own record.
-		await vi.waitFor(() => expect(storedRuns()).toEqual([]));
-		expect(vi.mocked(finishSentStow).mock.lastCall![3]).toMatchObject({ id: 'theirs' });
-		expect(saveStowedLook).toHaveBeenCalledTimes(1);
-		expect(generateStow).not.toHaveBeenCalled();
-		if (locks) vi.stubGlobal('navigator', {});
-	}
-);
+		}
+	};
+	// The same request hash under another scope is another purchase, never this one.
+	stored.jobs = [
+		{ id: 'copied', requestHash: 'same', activityScope: 'elsewhere', state: 'done' },
+		{ id: 'theirs', requestHash: 'same', activityScope: 'other', state: 'done' }
+	];
+	vi.mocked(finishSentStow).mockResolvedValueOnce(drew(drawnLook('south')));
+	await expect(runStowedLook('hero', 'dagger', 6, version('dagger'))).rejects.toMatchObject({
+		translation: { key: 'itemPane.stow.errors.unfinished' }
+	});
+	// The paid one is finished instead, from its own record.
+	await vi.waitFor(() => expect(storedRuns()).toEqual([]));
+	expect(vi.mocked(finishSentStow).mock.lastCall![3]).toMatchObject({ id: 'theirs' });
+	expect(saveStowedLook).toHaveBeenCalledTimes(1);
+	expect(generateStow).not.toHaveBeenCalled();
+});
+
+test('without Web Locks nothing is offered or bought: two tabs could both pay', async () => {
+	vi.stubGlobal('navigator', {});
+	const locksRequired = { key: 'itemPane.stow.errors.locksRequired' };
+	expect(stowOffer(store.project!, 'staff')).toMatchObject({ error: locksRequired });
+	await expect(runStowedLook('hero', 'staff', 6, version('staff'))).rejects.toMatchObject({
+		translation: locksRequired
+	});
+	expect(generateStow).not.toHaveBeenCalled();
+	expect(storedRuns()).toEqual([]);
+});
+
+test('without Web Locks an unfinished drawing stays as it is, and the user hears why', async () => {
+	vi.stubGlobal('navigator', {});
+	const run = {
+		projectId: 'hero',
+		itemId: 'staff',
+		drawnFrom: version('staff'),
+		ticket: { scope: 'staff', requestHash: 'same' }
+	} as StowRun;
+	stored.record = { id: 'studio-stow', runs: { staff: run } };
+	stored.jobs = [{ id: 'staff', requestHash: 'same', activityScope: 'staff', state: 'done' }];
+	const locksRequired = { key: 'itemPane.stow.errors.locksRequired' };
+	await recoverStowedLooks();
+	await vi.waitFor(() =>
+		expect(toast).toHaveBeenCalledWith(expect.objectContaining(locksRequired), { tone: 'warning' })
+	);
+	for (const settle of [saveUnsavedStowedLook, discardStowedLook])
+		await expect(settle(run)).rejects.toMatchObject({ translation: locksRequired });
+	expect(storedRuns()).toEqual(['staff']);
+	expect(finishSentStow).not.toHaveBeenCalled();
+	expect(saveStowedLook).not.toHaveBeenCalled();
+});
 
 test('a stale tab buys nothing once another tab saved a look: it shows that look first', async () => {
 	stored.project = structuredClone(store.project);
@@ -338,9 +366,6 @@ test('a stale tab buys nothing once another tab saved a look: it shows that look
 });
 
 test('a reload says a lost drawing may have been charged, and drops an order never sent', async () => {
-	vi.stubGlobal('navigator', {
-		locks: { request: async (_: string, __: object, work: (lock: object) => unknown) => work({}) }
-	});
 	const run = (itemId: string) => ({
 		projectId: 'hero',
 		itemId,
@@ -357,7 +382,6 @@ test('a reload says a lost drawing may have been charged, and drops an order nev
 		key: 'itemPane.stow.errors.unconfirmed'
 	});
 	expect(generateStow).not.toHaveBeenCalled();
-	vi.stubGlobal('navigator', {});
 });
 
 test.each([
@@ -397,7 +421,6 @@ test.each([
 	else await vi.waitFor(() => expect(storedRuns()).toEqual([]));
 	expect(saveStowedLook).toHaveBeenCalledTimes(saved ? 0 : 1);
 	expect(toast).not.toHaveBeenCalled();
-	vi.stubGlobal('navigator', {});
 });
 
 test('the same purchase is never merged twice, a same-hash one of another job is', () => {

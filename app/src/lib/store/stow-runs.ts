@@ -31,8 +31,7 @@ export const stowRunsIn = (record: unknown): Record<string, StowRun> =>
 export const loadStowRuns = async () => stowRunsIn(await db.get('projects', STOW_RUNS_KEY));
 export const stowRunOf = (runs: Record<string, StowRun>, projectId: string, itemId: string) =>
 	Object.values(runs).find((run) => run.projectId === projectId && run.itemId === itemId);
-/** Claim the item for `run` before anything is sent. Atomic, so two tabs never both buy a look for it, with or without Web
- *  Locks. */
+/** Claim the item for `run` before anything is sent, under its lock (onlyRun). */
 export const keepStowRun = (run: StowRun) =>
 	db.update<StowRuns>('projects', STOW_RUNS_KEY, (saved) => {
 		const runs = stowRunsIn(saved);

@@ -790,8 +790,9 @@
 			"redraw": "Yeniden çiz",
 			"retrySave": "Yeniden kaydetmeyi dene",
 			"unsaved": "Bu sırttaki görünüm çizildi ama kaydedilmedi. Yeniden kaydetmek ücretsizdir. Atarsanız geri alınamaz.",
-			"conflict": "Yeni bir sırttaki görünüm çizildi, ancak siz istedikten sonra eşya veya sırttaki görünümü değişti: {name}. Kendinizinkini tutarsanız yeni çizim kalıcı olarak atılır.",
+			"conflict": "Yeni bir sırttaki görünüm çizildi, ancak siz istedikten sonra eşya veya sırttaki görünümü değişti: {name}. Yeni çizimi kullanmak ücretsizdir ve geri alınabilir. Kendinizinkini tutarsanız yeni çizim kalıcı olarak atılır.",
 			"notSaved": "Kaydedilmedi",
+			"notWaiting": "Bu çizim artık kaydedilmeyi beklemiyor.",
 			"useNew": "Yeni çizimi kullanın",
 			"keepMine": "Benimkini tutun",
 			"discard": "Atın",
@@ -829,6 +830,7 @@
 				"saveChanged": "Bu eşya kaydedilirken değişti. Yeniden dene.",
 				"missing": "Bu eşya artık yok.",
 				"artChanged": "Eşya veya sırttaki görünümü değişti, bu yüzden hiçbir şey kaydedilmedi: {name}. Eşyanın ayrıntılarından kontrol edin, sonra yeniden seçin.",
+				"locksRequired": "Sırttaki görünümü çizmek veya henüz kaydedilmemiş olanı tamamlamak, Web Locks destekleyen bir tarayıcı gerektirir. Kayıtlı görünümler burada çalışmaya devam eder.",
 				"unfinished": "Bu eşyanın önceki bir çizimi ödendi ama henüz kaydedilmedi. Yeni bir şey gönderilmedi.",
 				"unconfirmed": "PixelDoll bu çizimi doğrulayamadı, bu yüzden hiçbir şey kaydedilmedi. Ücreti alınmış olabilir; yeniden çizmeden önce Etkinlik bölümünü kontrol edin.",
 				"characterChanged": "Çizim başlamadan önce açık karakter değişti. Hiçbir şey harcanmadı; fiyatı kontrol etmek için eşyayı yeniden aç."

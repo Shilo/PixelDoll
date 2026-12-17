@@ -3,7 +3,7 @@
 import { heldStanding, stowReach, type StowGap } from '../lib/compose/stow.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import { planStow, stowSource, StowError, type StowStop } from '../lib/items/stow-generate.ts';
-import { errorMessage, message, type Message } from '../lib/message.ts';
+import { errorMessage, LocalizedError, message, type Message } from '../lib/message.ts';
 import { STANDING_ITEM_FLASH_MINIMUM_TIER } from '../lib/pixellab/plans.ts';
 import type { DirectionName, Item, ItemStow, Manifest, Project } from '../lib/store/manifest.ts';
 
@@ -27,9 +27,18 @@ const STOP_KEYS = {
 	noArt: 'itemPane.stow.errors.noArt'
 } as const satisfies Record<StowStop, string>;
 
+/** Only a lock keeps two tabs from both paying for one item, so nothing is drawn or
+ *  settled without Web Locks. */
+export const stowNeedsLocks = () =>
+	new LocalizedError(
+		'Drawing a stowed look, or saving one that is not saved yet, needs a browser that supports Web Locks. Saved looks still work here.',
+		'itemPane.stow.errors.locksRequired'
+	);
+
 /** The price of drawing item `itemId`'s stowed look on the saved character, or the reason it cannot be drawn. */
 export function stowOffer(p: Project, itemId: string): StowOffer {
 	try {
+		if (!navigator.locks) throw stowNeedsLocks();
 		const src = stowSource(p, itemId),
 			stow = p.manifest.items.find((entry) => entry.id === itemId)?.stow;
 		const facings = Object.entries(src.facings) as [DirectionName, { standing: string }][];

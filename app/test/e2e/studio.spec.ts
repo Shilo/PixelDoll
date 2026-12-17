@@ -15118,7 +15118,6 @@ async function editableCopy(page: Page, url = '/#/', seenTips: readonly string[]
 		.click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 }
-/** Open an item's details from its tile menu without changing what is worn. */
 const itemMenu = (page: Page) => page.locator('#item-menu');
 
 test('stowed look: a held item adds one for the estimate shown, then removes it', async ({

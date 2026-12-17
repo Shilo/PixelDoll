@@ -103,18 +103,19 @@ async function settleKeptLook(
 	if (choice !== undefined && args.expectedQuote !== quote)
 		return { ...waiting, status: 'quote_changed' };
 	try {
-		if (choice === 'discard') {
-			await discardStowedLook(kept);
-			return {
-				discarded: true,
-				reason: 'The drawn look was given up. Nothing was sent or charged.'
-			};
-		}
-		if (!(await saveUnsavedStowedLook(kept, choice === 'use' ? shown : undefined)))
+		const settled = await (choice === 'discard'
+			? discardStowedLook(kept)
+			: saveUnsavedStowedLook(kept, choice === 'use' ? shown : undefined));
+		if (!settled)
 			return {
 				unsaved: false,
 				reason:
-					'The drawn look is no longer waiting: it was saved or discarded elsewhere. Nothing was sent or charged. Read inspect_item.'
+					'The drawn look is no longer waiting to be saved. Nothing was sent or charged. Read inspect_item.'
+			};
+		if (choice === 'discard')
+			return {
+				discarded: true,
+				reason: 'The drawn look was given up. Nothing was sent or charged.'
 			};
 	} catch (error) {
 		if (error instanceof LocalizedError || error instanceof StowBusyError)

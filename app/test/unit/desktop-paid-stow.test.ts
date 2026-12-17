@@ -192,7 +192,7 @@ beforeEach(() => {
 	fixture.offer.mockReset().mockImplementation(() => offered());
 	fixture.run.mockReset().mockResolvedValue(true);
 	fixture.saveUnsaved.mockReset().mockResolvedValue(false);
-	fixture.discard.mockReset().mockResolvedValue(undefined);
+	fixture.discard.mockReset().mockResolvedValue(true);
 	fixture.authorize
 		.mockReset()
 		.mockImplementation(() => () => ({ postInvoked: true, postCount: 2 }));
@@ -361,6 +361,14 @@ test('a kept look whose item changed waits for the user’s choice, bound to wha
 		discarded: true
 	});
 	expect(fixture.discard).toHaveBeenCalledWith(fixture.kept);
+	// Another tab saved it first: nothing was discarded, and the agent is not told so.
+	fixture.discard.mockResolvedValue(false);
+	const late = await call({ keptLook: 'discard', expectedQuote: now });
+	expect(late).toMatchObject({
+		unsaved: false,
+		reason: expect.stringMatching(/no longer waiting/)
+	});
+	expect(late).not.toHaveProperty('discarded');
 	expect(fixture.run).not.toHaveBeenCalled();
 	fixture.kept = undefined;
 	await expect(call({ keptLook: 'use' })).rejects.toMatchObject({ code: 'not_found' });

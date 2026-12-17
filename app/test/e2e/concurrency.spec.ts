@@ -678,11 +678,36 @@ test('Stow in two tabs: a stale tab never buys a look again, and one drawn for a
 	// The first tab cannot buy another one either.
 	await add(here).click();
 	await expect(here.getByRole('button', { name: 'Use new drawing', exact: true })).toBeVisible();
+	// Cleaning up finished work, in the tab that owns the queue, keeps what the waiting drawing is saved from and removes
+	// the first one's record.
+	const cleaned = await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			queuePath = '/src/lib/pixellab/queue.ts';
+		const { queue } = await import(queuePath);
+		return { role: queue.role, ...(await (await import(statePath)).cleanUp(0, true)) };
+	});
+	expect(cleaned).toMatchObject({ role: 'leader', jobs: 1 });
+	// The saved character cannot be read again right after the save: that is said, and the drawing still counts as saved.
+	await other.evaluate(() => {
+		const { get, put } = IDBObjectStore.prototype;
+		let saved: IDBValidKey | undefined;
+		IDBObjectStore.prototype.put = function (value: unknown, key) {
+			if (this.name === 'projects' && (value as { manifest?: unknown })?.manifest) saved = key;
+			return put.call(this, value, key);
+		};
+		IDBObjectStore.prototype.get = function (key) {
+			if (this.name === 'projects' && key === saved && this.transaction.mode === 'readonly')
+				throw new Error('Injected read failure');
+			return get.call(this, key);
+		};
+	});
 	await use.click();
-	await expect(there.locator('.facing-strip canvas').first()).toBeVisible();
-	// Settled there, so giving it up here changes nothing.
+	await expect(other.getByText('Injected read failure')).toBeVisible();
+	await expect(use).toHaveCount(0);
+	// Settled there, so giving it up here changes nothing, and shows the look saved there.
 	await here.getByRole('button', { name: 'Keep mine', exact: true }).click();
-	await expect(here.getByRole('button', { name: 'Keep mine', exact: true })).toHaveCount(0);
+	await expect(page.getByText('This drawing is no longer waiting to be saved.')).toBeVisible();
+	await expect(here.locator('.facing-strip canvas').first()).toBeVisible();
 	expect(drawing.posts).toHaveLength(2);
 	await other.reload();
 	await expect((await openLook(other)).locator('.facing-strip canvas').first()).toBeVisible();

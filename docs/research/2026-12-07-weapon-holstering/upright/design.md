@@ -88,10 +88,9 @@ The stowed layer keeps the held layer's even pad, so it never enlarges the chara
 The pad is at least the baked view's overhang past the rig cell plus 4 px (4 px when it fits, so joint follow has room
 on an unpadded held item), capped at a 256 px canvas; pixels cut off there are flagged `frame`.
 
-A slot has one depth, so a thin item in a slot that also holds a shield's look, worn or not, uses the shield's. It shows in
-one case: a shield look in each hand slot, with a sword worn in the main hand and a shield in the off hand, draws the
-sword over the shield from behind. Shields go in the off hand by default, so it is left as it is; a layer role of its own for
-wide looks would fix it, at the cost of one more stow node in every export and its native parity checks.
+A wide look has a layer role of its own because `zOverrides` name a role per slot: with one shared role, a shield in the
+inventory moved a worn sword in the same slot outside too, over the worn shield. The cost is one more stow node in exports
+that use it.
 
 ## Why the master is not saved
 

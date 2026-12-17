@@ -2,6 +2,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { equipmentMode } from './immersive-helpers.ts';
 
+/** Open an item's details from its tile menu without changing what is worn. */
 export async function openItemDetails(page: Page, name: string) {
 	await equipmentMode(page, 'Wardrobe');
 	const more = page.getByRole('button', { name: `More options for ${name}`, exact: true }).first();
