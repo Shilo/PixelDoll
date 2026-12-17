@@ -19,6 +19,7 @@
 	import { encodePngBytes } from '../lib/image/pngraw.ts';
 	import { errorMessage, LocalizedError } from '../lib/message.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+	import { standingMove } from '../lib/equipment/refit.ts';
 	import { MOTION_EDGES } from '../lib/rig/motion.ts';
 	import { loadProject, type DressedRecord } from '../lib/store/project.ts';
 	import {
@@ -120,8 +121,9 @@
 	let jointInteraction = $state.raw<ViewportInteraction>();
 	let moveScope = $state<'current' | 'all' | 'range'>('current');
 	let missingCel = $state(false);
-	/** A worn item's layer is selected (not the body's). */
-	let itemLayer = $state(false);
+	/** The selected worn item's design clip (its Standing) in this facing; unset for the body and the stowed look, which
+	 *  moves onto every clip. */
+	let itemStanding = $state<string>();
 	const occurrence = $derived(editorState?.activeOccurrence ?? 0);
 	const moves = $derived(
 		contexts.filter(
@@ -330,10 +332,10 @@
 			)
 				toolOptions = moveOptions(context);
 		}
-		// An item's Standing frame is its exported art and can be cleaned, but new moves are fitted from the saved design.
+		// An item's Standing frame is its exported art and can be cleaned, but frames it has on other moves keep their own art.
 		const standingNote =
-			itemLayer &&
-			context?.clip === DEFAULT_MOVE &&
+			!!itemStanding &&
+			context?.clip === itemStanding &&
 			!context.standing &&
 			t('imageEditor.unified.standingItemNote');
 		const message =
@@ -764,7 +766,14 @@
 					selected = next;
 				}
 				missingCel = next?.hasCel === false;
-				itemLayer = !!next?.itemId && next.itemId !== bodyId;
+				const item =
+					next?.itemId && next.itemId !== bodyId
+						? baseline.manifest.items.find((i) => i.id === next.itemId)
+						: undefined;
+				itemStanding =
+					item && context && next?.layerId !== item.stow?.layer.id
+						? (item.standing ?? standingMove(baseline.manifest, context.facing))
+						: undefined;
 				const showJoints = jointTarget(current.target)?.editable === true;
 				if (!showJoints && current.hostTool) {
 					controller.setInteraction(null);

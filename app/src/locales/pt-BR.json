@@ -3606,7 +3606,7 @@
 			"open": "Abrir no editor de imagens…",
 			"demoLocked": "Faça uma cópia editável para alterar a arte da demo",
 			"standingLocked": "Em pé é a pose de referência e não pode ser alterada aqui. Para dar um novo visual aos novos movimentos, use Fazer cópia com novo visual",
-			"standingItemNote": "As edições aqui ficam só em Em pé. Os novos movimentos são ajustados a partir do design salvo: para mudá-lo, use Fazer cópia com novo visual",
+			"standingItemNote": "Os quadros que este item já tem em outros movimentos mantêm a própria arte: para mudar o visual dele lá também, use Fazer cópia com novo visual",
 			"alignItem": "Ajustar alinhamento",
 			"editJoints": "Editar articulações",
 			"importAndEdit": "Importar e editar",

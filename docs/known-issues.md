@@ -333,8 +333,9 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
     with the weapon on the back. A game that draws weapons to attack calls setStowed(false) first.
 - **Pixel edits stay on the frames they were made on.** The image editor and Fix frames change only the moves and
   facings edited. Fitting an item to a new move poses its saved Standing design, not its Standing frames, so a
-  hand edit (a cleaned Slash arc, a repainted sleeve, Standing itself) does not carry over; the editor says so on an
-  item's Standing frame. Those edits stay where they were made. To give new moves a
+  hand edit (a cleaned Slash arc, a repainted sleeve, Standing itself) is not fitted onto new moves; the editor says so
+  on an item's Standing frame. Frames an item follows the body with instead (joint follow, the stowed look) are posed
+  from its current Standing, so a Standing edit shows there. To give new moves a
   new look, use **Make copy with new look…**: a copy made from Standing whose views pass the fitting checks can be fitted
   to new moves.
 

@@ -3598,7 +3598,7 @@
 			"open": "Abrir en el editor de imágenes…",
 			"demoLocked": "Haz una copia editable para cambiar el dibujo de la demo",
 			"standingLocked": "De pie es la pose de referencia y no se puede cambiar aquí. Para dar un nuevo aspecto a los movimientos nuevos, usa Hacer copia con nuevo aspecto",
-			"standingItemNote": "Los cambios aquí se quedan en De pie. Los movimientos nuevos se ajustan a partir del diseño guardado: para cambiarlo, usa Hacer copia con nuevo aspecto",
+			"standingItemNote": "Los fotogramas que este objeto ya tiene en otros movimientos conservan su propio dibujo: para cambiar su aspecto también ahí, usa Hacer copia con nuevo aspecto",
 			"alignItem": "Ajustar la alineación",
 			"editJoints": "Editar articulaciones",
 			"importAndEdit": "Importar y editar",

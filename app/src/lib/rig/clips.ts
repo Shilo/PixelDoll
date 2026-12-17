@@ -130,8 +130,11 @@ export const borderPx = (im: Img) => {
 export const RIG_GATES = { adherence: 2, silhouetteBottomDelta: 1, paletteFit: 0.97, border: 0 };
 /** A standing-view detail color (item G15's test, image/details.ts) with no color this close in a frame: a lost part such as
  *  hair. paletteFit only asks whether a frame's colors are on the standing body, never whether the standing colors stayed.
- *  Stored body moves (3 backups, 75 views of walks, idles, slashes and hits, 2026-12-16) flag no frame at 20 and two
- *  highlight frames at 12. Review note only. */
+ *  Stored bald bodies (3 backups, 75 views of walks, idles, slashes and hits, 2026-12-16) flag no frame at 20 and two
+ *  highlight frames at 12. The demo body with its real hair composited in: removing the hair is caught in 30 of 30 drawn
+ *  walk and punch frames, with no false note at 20 and 6 at 12. A part whose every shade is also elsewhere on the body
+ *  (brown hair over brown leather) goes unseen. Frames already noted as turned side-on or away are skipped: their
+ *  front-only colors rightly vanish. Review note only. */
 export const LOST_DETAIL_TOL = 20;
 export interface ClipQa {
 	adherence: number | null;
@@ -191,15 +194,19 @@ export function clipQa(o: {
 				)
 			: null;
 	const feet = Math.max(0, ...o.frames.map((f) => Math.abs(feetY(f) - feetY(o.rest))));
-	const details = detailColors(o.rest),
-		lost = o.frames.flatMap((f, i) =>
-			lostDetails(details, f, undefined, LOST_DETAIL_TOL).length ? [i + 1] : []
-		);
 	const fit = paletteFit(o.rest, o.frames),
 		border = o.frames.reduce((s, f) => s + borderPx(f), 0);
 	const ratios = o.facing ? facingRatios(o.facing.dir, o.facing.rest, o.measured) : [],
 		sideOn = ratios.flatMap((r, i) => (r != null && r >= 0 && r < FACING_MIN ? [i + 1] : [])),
 		away = ratios.flatMap((r, i) => (r != null && r < 0 ? [i + 1] : []));
+	const details = detailColors(o.rest),
+		lost = o.frames.flatMap((f, i) =>
+			!sideOn.includes(i + 1) &&
+			!away.includes(i + 1) &&
+			lostDetails(details, f, undefined, LOST_DETAIL_TOL).length
+				? [i + 1]
+				: []
+		);
 	const fails = [
 		(!o.frames.length || o.frames.some((f) => !opaqueBox(f))) && 'empty animation frame',
 		!complete && MISSING_JOINTS,

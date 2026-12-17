@@ -3598,7 +3598,7 @@
 			"open": "Görsel düzenleyicide aç…",
 			"demoLocked": "Demonun çizimini değiştirmek için düzenlenebilir bir kopya oluşturun",
 			"standingLocked": "Ayakta, referans pozdur ve burada değiştirilemez. Yeni hareketlere yeni bir görünüm vermek için Yeni görünümle kopya yap seçeneğini kullanın",
-			"standingItemNote": "Buradaki düzenlemeler Ayakta pozunda kalır. Yeni hareketler kayıtlı tasarımdan uyarlanır: bunu değiştirmek için Yeni görünümle kopya yap seçeneğini kullanın",
+			"standingItemNote": "Bu eşyanın diğer hareketlerde zaten olan kareleri kendi çizimlerini korur: oradaki görünümünü de değiştirmek için Yeni görünümle kopya yap seçeneğini kullanın",
 			"alignItem": "Hizalamayı ayarla",
 			"editJoints": "Eklemleri düzenle",
 			"importAndEdit": "İçe aktar ve düzenle",

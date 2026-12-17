@@ -3509,7 +3509,7 @@
 			"open": "Buka di editor gambar…",
 			"demoLocked": "Buat salinan yang bisa diedit untuk mengubah gambar demo",
 			"standingLocked": "Berdiri adalah pose acuan dan tidak bisa diubah di sini. Untuk memberi tampilan baru pada gerakan baru, gunakan Buat salinan dengan tampilan baru",
-			"standingItemNote": "Edit di sini tetap di Berdiri. Gerakan baru dipasang dari desain yang tersimpan: untuk mengubahnya, gunakan Buat salinan dengan tampilan baru",
+			"standingItemNote": "Frame yang sudah dimiliki item ini di gerakan lain tetap memakai gambarnya sendiri: untuk mengubah tampilannya di sana juga, gunakan Buat salinan dengan tampilan baru",
 			"alignItem": "Sesuaikan posisi",
 			"editJoints": "Edit sendi",
 			"importAndEdit": "Impor dan edit",
