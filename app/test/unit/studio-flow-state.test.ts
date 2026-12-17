@@ -2477,7 +2477,8 @@ describe('undo history', () => {
 				new MessageEvent('message', { data: { contentSaved: true, projectId: 'rig-horse' } })
 			);
 			expect(s.linkedRevision('rig-horse')).not.toBe(before);
-			// A save that reloads the open character announces it too.
+			// A save that reloads the open character announces it too, with no outfit left to save and announce itself.
+			await s.flushSave();
 			const shown = s.linkedRevision('rig-a');
 			channel.postMessage.mockClear();
 			await s.openProject('rig-a', { quiet: true });
