@@ -15,6 +15,10 @@ export const STOW_BAKE = {
 	 *  shield measures 0.34 to 0.5 and a round one 0.76, while a crossguard or an axe head widens only a few rows (every
 	 *  phase 1 and 2 sword, axe and bow master: 0.09 to 0.19; their widest rows reach 0.4, a kite's 0.5). */
 	wide: 0.25,
+	/** Which end is the hilt or head (hiltUp): rows wider than `headWidth` times the usual row, over at most `headRows` of
+	 *  the length. Checked on every stored master: the three drawn upside down turn, the others stay. */
+	headWidth: 1.5,
+	headRows: 0.4,
 	/** How far the top end rises above the hand-side shoulder: this share of the item's length, at most `upMax` of the
 	 *  body's height (a staff's top stays near the head instead of far above it). */
 	up: 0.3,
@@ -147,16 +151,18 @@ export function rotsprite(im: Img, deg: number): Img {
 }
 /** The item seen edge-on: each row keeps at most `width` of its outer pixels (its outline and rim from both ends), centered
  *  on the item's middle column. A flat item strapped to the back shows only its edge in profile; a rotation cannot make
- *  that view and a squash draws an oval face (phase 1). Rows already that narrow stay as they are. */
-export function edgeView(im: Img, width: number): Img {
+ *  that view and a squash draws an oval face (phase 1). Rows already that narrow stay as they are. `rounded` narrows the two end
+ *  rows, so a shield's edge has round corners instead of reading as a plank. */
+export function edgeView(im: Img, width: number, rounded = false): Img {
 	const o = makeImg(Math.min(im.w, width), im.h);
 	for (let y = 0; y < im.h; y++) {
+		const w = rounded && (y === 0 || y === im.h - 1) ? Math.max(1, o.w - 2) : o.w;
 		const xs: number[] = [];
 		for (let x = 0; x < im.w; x++) if (opaque(im, x, y)) xs.push(x);
 		const keep =
-			xs.length <= o.w
+			xs.length <= w
 				? xs
-				: [...xs.slice(0, Math.ceil(o.w / 2)), ...xs.slice(xs.length - Math.floor(o.w / 2))];
+				: [...xs.slice(0, Math.ceil(w / 2)), ...xs.slice(xs.length - Math.floor(w / 2))];
 		const x0 = Math.floor((o.w - keep.length) / 2);
 		keep.forEach((x, k) =>
 			o.data.set(im.data.subarray(px(im, x, y), px(im, x, y) + 4), px(o, x0 + k, y))
@@ -177,6 +183,36 @@ export function isWide(master: Img): boolean {
 		if (span) ((sum += span[1] - span[0] + 1), rows++);
 	}
 	return sum / rows >= STOW_BAKE.wide * (box.y1 - box.y0 + 1);
+}
+/** The master with its hilt or head end up. PixelLab sometimes draws a sword or an axe the other way up, whatever the
+ *  prompt says. That end is the one holding the few rows clearly wider than the rest (a crossguard, an axe or spear
+ *  head): when they are in the lower half the master is turned half way round. A master without such rows, or with them
+ *  at both ends or over much of its length (a bow, a shield, a plain or broad blade), stays as drawn. */
+export function hiltUp(master: Img): Img {
+	const spans = Array.from({ length: master.h }, (_, y) => {
+		const span = rowSpan(master, y);
+		return span ? span[1] - span[0] + 1 : 0;
+	});
+	const usual = [...spans].sort((a, b) => a - b)[spans.length >> 1];
+	let above = 0,
+		below = 0,
+		rows = 0;
+	for (const [y, span] of spans.entries()) {
+		const extra = span - STOW_BAKE.headWidth * usual;
+		if (extra <= 0) continue;
+		rows++;
+		if (y + 0.5 < master.h / 2) above += extra;
+		else below += extra;
+	}
+	if (below <= 2 * above || rows > STOW_BAKE.headRows * master.h) return master;
+	const o = makeImg(master.w, master.h);
+	for (let y = 0; y < master.h; y++)
+		for (let x = 0; x < master.w; x++)
+			o.data.set(
+				master.data.subarray(px(master, x, y), px(master, x, y) + 4),
+				px(o, master.w - 1 - x, master.h - 1 - y)
+			);
+	return o;
 }
 /** The middle of the top row: the end that hangs at the shoulder. */
 function topEnd(im: Img): Point {
@@ -262,7 +298,8 @@ export function bakeStow(
 	const back = tilt ? rotsprite(master, hand === 'right' ? tilt : -tilt) : master;
 	const edge = edgeView(
 		master,
-		Math.max(3, Math.round((wide ? STOW_BAKE.wideEdge : STOW_BAKE.edge) * length))
+		Math.max(3, Math.round((wide ? STOW_BAKE.wideEdge : STOW_BAKE.edge) * length)),
+		wide
 	);
 	const profile = tilt ? resize(edge, edge.w, Math.max(1, Math.round(back.h))) : edge;
 	const out: Partial<Record<DirectionName, BakedFacing>> = {};
@@ -325,9 +362,9 @@ export function overhang(
 
 /** The master's parts: drop any part PixelLab left unchanged from the input (the reference panel kept as it was) and
  *  every part mostly inside the reference art's box (the reference panel lightly repainted, usually the largest part).
- *  A result with nothing else has no master: the held art is not an upright look, and would replace a good one. Then keep the largest part and every part within `gap` px of it,
- *  so a pommel just off the grip stays and stray specks go. */
-export function masterParts(out: Img, input: Img, gap = 4): Img {
+ *  With `overRef` those count too: the caller looks there when nothing was drawn beside them. Then keep the largest part
+ *  and every part within `gap` px of it, so a pommel just off the grip stays and stray specks go. */
+export function masterParts(out: Img, input: Img, gap = 4, overRef = false): Img {
 	const mask = new Uint8Array(out.w * out.h);
 	for (let p = 0; p < mask.length; p++) mask[p] = out.data[p * 4 + 3] >= 128 ? 1 : 0;
 	const kept = (part: number[]) =>
@@ -351,7 +388,9 @@ export function masterParts(out: Img, input: Img, gap = 4): Img {
 		}).length >=
 			0.5 * part.length;
 	const changed = components(mask, out.w, out.h).filter((part) => kept(part) < 0.8 * part.length);
-	const parts = changed.filter((part) => !inRef(part)).sort((a, b) => b.length - a.length);
+	const parts = changed
+		.filter((part) => overRef || !inRef(part))
+		.sort((a, b) => b.length - a.length);
 	const o = makeImg(out.w, out.h);
 	if (!parts.length) return o;
 	const chosen = [parts[0]];

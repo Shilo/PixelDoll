@@ -23,6 +23,7 @@ import {
 import {
 	bakeStow,
 	edgeView,
+	hiltUp,
 	isWide,
 	masterLayout,
 	masterParts,
@@ -202,6 +203,9 @@ describe('bake', () => {
 		}
 		expect(baked.east!.sprite.w).toBe(Math.round(STOW_BAKE.wideEdge * 27));
 		expect(baked.east!.sprite.h).toBe(27);
+		// round corners, not a plank
+		expect(area(crop(baked.east!.sprite, 0, 0, 1, 1))).toBe(0);
+		expect(area(crop(baked.east!.sprite, 0, 1, 1, 1))).toBe(1);
 		// a sword stowed too, centered on the back's edge, leaves the shield's rim in sight (west mirrors east)
 		const blade = bakeStow(drawSword(makeImg(2, 34), 0, 0, 34), 'right', facings).east!;
 		expect(blade.at.x - baked.east!.at.x).toBeGreaterThanOrEqual(2);
@@ -426,6 +430,58 @@ describe('result', () => {
 		drawSword(out, 2, 0, 8);
 		set(out, 6, 4, BLADE);
 		expect(area(masterParts(out, makeImg(10, 10)))).toBe(17);
+	});
+
+	test('a master drawn upside down is turned hilt or head up; one without a clear end stays as drawn', () => {
+		/** A 4 px wide item, 40 px long, with a 10 px wide guard or head on rows `from` to `to`. */
+		const item = (from: number, to: number) => {
+			const im = makeImg(10, 40);
+			for (let y = 0; y < 40; y++)
+				for (let x = 0; x < 10; x++)
+					if ((x >= 3 && x < 7) || (y >= from && y < to)) set(im, x, y, y < 20 ? GRIP : BLADE);
+			return im;
+		};
+		const up = item(8, 11),
+			down = item(29, 32),
+			turned = hiltUp(down);
+		expect(hiltUp(up)).toBe(up);
+		// turned, not mirrored: the guard's rows move to the other end, and so do the colors
+		expect(opaqueBox(crop(turned, 0, 8, 1, 3))).toBeDefined();
+		expect([...turned.data.subarray(3 * 4, 3 * 4 + 3)]).toEqual(BLADE);
+		// a plain blade, a head over half the length, and a guard in the middle name no end
+		for (const im of [item(0, 0), item(20, 40), item(18, 22), shield(30)])
+			expect(hiltUp(im)).toBe(im);
+	});
+
+	test('an item drawn upright over the reference is the master; a sword left undrawn is not', () => {
+		// a broad slanted sword, whose rows are as wide as a shield's, and one held upright with its grip hidden by the hand
+		const broad = makeImg(5, 24),
+			gripped = drawSword(makeImg(2, 24), 0, 0, 24);
+		for (let x = 0; x < 5; x++) for (let y = 0; y < 24; y++) set(broad, x, y, BLADE);
+		for (let y = 2; y < 8; y++) gripped.data.fill(0, y * 8, y * 8 + 8);
+		const slanted = rotsprite(broad, 45);
+		expect(isWide(slanted)).toBe(true);
+		for (const art of [slanted, gripped]) {
+			const plan = { layout: masterLayout(art), art },
+				sent = stowCanvas(plan),
+				ref = opaqueBox(sent)!;
+			expect(extractMaster(plan, sent)).toBeUndefined();
+			const out = makeImg(sent.w, sent.h);
+			drawSword(out, Math.round((ref.x0 + ref.x1) / 2), ref.y0, 24, 4);
+			const master = extractMaster(plan, out)!;
+			expect([master.w, master.h]).toEqual([2, 24]);
+		}
+	});
+
+	test('a shield left undrawn uses its held art, at full size', async () => {
+		const face = shield(26),
+			plan = { layout: masterLayout(face), art: face };
+		const master = extractMaster(plan, stowCanvas(plan))!;
+		expect([...master.data]).toEqual([...face.data]);
+		const big = shield(200),
+			scaled = { layout: masterLayout(big), art: big };
+		expect(scaled.layout.scale).toBeLessThan(1);
+		expect(Math.abs(extractMaster(scaled, stowCanvas(scaled))!.h - 200)).toBeLessThanOrEqual(2);
 	});
 
 	test('a reference panel kept but lightly repainted is not taken for the master', async () => {

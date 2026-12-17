@@ -24,8 +24,18 @@ a body in the canvas, so the stored art is the whole item.
   depend on the number of directions or moves. The estimate is shown on the button.
 - **Extraction.** A result of another size than the canvas sent is scaled to it (never discarded). Parts PixelLab left
   unchanged from the input (the reference panel) are dropped, and so are parts mostly inside the reference art's box (a
-  re-shaded reference panel). With nothing else the result is unusable and the saved look stays. The largest part and
-  parts within 4 px of it are kept; alpha is made binary.
+  re-shaded reference panel). The largest part and parts within 4 px of it are kept; alpha is made binary.
+- **Nothing beside the reference.** PixelLab sometimes draws the item over the reference panel and leaves the right one
+  empty (two of the four live looks on 2026-12-16, the longsword and the bow, and phase 1's greatsword). An upright item
+  there, in another silhouette than the held art, is the master; a repainted reference keeps its silhouette and is not.
+  Failing that, a shield uses its held art: it is held whole and upright, facing the viewer, which is the view asked for
+  (the live shield came back with nothing new at all). Any other item has no usable result, and the saved look stays.
+- **Way up.** PixelLab sometimes ignores the top end too (the first live sword came back hilt down). `hiltUp` finds the
+  few rows clearly wider than the usual row (a crossguard or a head) and turns the master half way round when they are
+  in the lower half. Over the stored masters it turns that sword and the two axes drawn head down and leaves the rest. A
+  bow, a shield or a plain blade has no such rows and stays.
+- **Reload.** The request hash, canvas layout and held art versions are stored before the request is queued
+  (`store/stow-runs.ts`). After a reload the look is built from the job ledger and saved; nothing is sent again.
 - **Palette.** The master is snapped to the held item's colors, so its material ramps recolor it exactly.
 - **Size.** A master outside 0.8 to 1.25 of the held length is resized (nearest neighbor) to 1.05 of it and flagged
   `length` in every facing.
@@ -50,7 +60,7 @@ Placement (`STOW_BAKE` in stow-bake.ts):
   (below the knees) in every facing.
 - **Wide items** (mean row span at least 0.25 × height: round, kite and tower shields; every measured sword, axe and
   bow master is 0.09 to 0.19): centered on the back joint, a little toward the back in diagonals (0.08 of its width). In
-  profile the edge is 0.16 of its length and sits just outside the back, so a sword or bow stowed too does not cover it
+  profile the edge is 0.16 of its length, with round corners, and sits just outside the back, so a sword or bow stowed too does not cover it
   (2026-12-16 review; looks drawn before that need a Redraw).
 - **Leaning items**: a thin item that would hang past that row, or is longer than 0.8 × body height (staffs,
   greatswords, long bows), leans with RotSprite toward the hand-side shoulder, centered on the back joint: at least 30
@@ -71,6 +81,19 @@ The stowed layer is drawn under the body from the front and the sides and over i
 The stowed layer keeps the held layer's even pad, so it never enlarges the character's frame for an item that fits.
 The pad is at least the baked view's overhang past the rig cell plus 4 px (4 px when it fits, so joint follow has room
 on an unpadded held item), capped at a 256 px canvas; pixels cut off there are flagged `frame`.
+
+A slot has one depth, so a thin item in a slot that also holds a shield's look, worn or not, uses the shield's. It shows in
+one case: a shield look in each hand slot, with a sword worn in the main hand and a shield in the off hand, draws the
+sword over the shield from behind. Shields go in the off hand by default, so it is left as it is; a layer role of its own for
+wide looks would fix it, at the cost of one more stow node in every export and its native parity checks.
+
+## Why the master is not saved
+
+Storing it would let a later placement change re-bake saved looks for free. Evaluated on 2026-12-16 and left out: a wide
+or straight-hanging item's north cell already is the master pixel for pixel, so only leaning items would gain; it needs
+a way to tell edited facings from baked ones, a button, an MCP path and one more image in every backup; and all that
+saves one drawing of 5 to 9 gens per item, only if placement changes again. If it does, re-bake from the north cell
+first.
 
 ## Checks (flag only, never block)
 

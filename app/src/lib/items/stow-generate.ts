@@ -36,6 +36,7 @@ import { requireSlot } from './slots.ts';
 import {
 	bakeStow,
 	FLASH,
+	hiltUp,
 	isProfile,
 	isWide,
 	masterCanvas,
@@ -60,6 +61,10 @@ export const STOW_CHECKS = {
 	/** `palette`: mean RGB snap error above this (phase 1 masters 4 to 12; the chroma route 8 to 16). */
 	paletteMean: 20
 } as const;
+/** What counts as the item in a result with an empty right panel (`instead`): at most `upright` degrees of tilt (every
+ *  stored master: under 9) and at most `alike` of the reference's silhouette shared, or a shield's held art, which fills
+ *  at least `shield` of its length squared (round ones 0.63 to 0.74, every sword, axe and bow at most 0.25). */
+const STOW_OVER = { upright: 10, alike: 0.8, shield: 0.3 } as const;
 /** The master's length against the held art's when the hand hid none of it: what an off-size master is scaled to. */
 const STOW_GRIP = 1.05;
 /** Pixels kept around the rig cell for joint follow to move the look into, beyond what the bake needs; also the smallest
@@ -265,8 +270,9 @@ export function snapToPalette(
 	return { image: { w: im.w, h: im.h, data }, meanError: count ? error / count : 0 };
 }
 
-/** Extent (px) of the opaque px along their principal axis (`length`) and across it (`width`). */
-export function axisExtent(im: Img): { length: number; width: number } {
+/** Extent (px) of the opaque px along their principal axis (`length`) and across it (`width`), and that axis's degrees
+ *  from upright (`tilt`). */
+export function axisExtent(im: Img): { length: number; width: number; tilt: number } {
 	const xs: number[] = [],
 		ys: number[] = [];
 	for (let p = 0; p < im.w * im.h; p++)
@@ -274,7 +280,7 @@ export function axisExtent(im: Img): { length: number; width: number } {
 			xs.push(p % im.w);
 			ys.push((p / im.w) | 0);
 		}
-	if (xs.length < 2) return { length: xs.length, width: xs.length };
+	if (xs.length < 2) return { length: xs.length, width: xs.length, tilt: 0 };
 	const mx = xs.reduce((a, b) => a + b, 0) / xs.length,
 		my = ys.reduce((a, b) => a + b, 0) / ys.length;
 	let xx = 0,
@@ -291,7 +297,11 @@ export function axisExtent(im: Img): { length: number; width: number } {
 		along = xs.map((x, i) => (x - mx) * Math.cos(th) + (ys[i] - my) * Math.sin(th)),
 		across = xs.map((x, i) => (ys[i] - my) * Math.cos(th) - (x - mx) * Math.sin(th));
 	const span = (t: number[]) => Math.max(...t) - Math.min(...t) + 1;
-	return { length: span(along), width: span(across) };
+	return {
+		length: span(along),
+		width: span(across),
+		tilt: 90 - Math.abs((th * 180) / Math.PI)
+	};
 }
 const maskOf = (im: Img) => {
 	const m = new Uint8Array(im.w * im.h);
@@ -383,14 +393,47 @@ export interface StowResult {
 	images: Map<Sha256, Img>;
 	metrics: Partial<Record<DirectionName, StowFacingMetrics>>;
 }
+/** The share of both silhouettes the two images have in common, from their top-left corners. */
+function alike(a: Img, b: Img): number {
+	let both = 0,
+		either = 0;
+	for (let y = 0; y < Math.max(a.h, b.h); y++)
+		for (let x = 0; x < Math.max(a.w, b.w); x++) {
+			const inA = x < a.w && y < a.h && a.data[(y * a.w + x) * 4 + 3] > 0,
+				inB = x < b.w && y < b.h && b.data[(y * b.w + x) * 4 + 3] > 0;
+			if (inA && inB) both++;
+			if (inA || inB) either++;
+		}
+	return either ? both / either : 1;
+}
+/** The master of a result with nothing drawn beside the held art, so a paid call is not wasted. PixelLab draws some items
+ *  over the reference panel instead: standing upright, in another shape than the held art (a repainted reference keeps
+ *  its shape). Failing that, a shield is held whole and upright, facing the viewer, which is the view asked for, so its
+ *  held art serves; its fill tells it, as a slanted sword's rows are wide too. Undefined for anything else. */
+function instead(out: Img, sent: Img): Img | undefined {
+	const held = trim(sent),
+		over = trim(masterParts(out, sent, undefined, true));
+	if (
+		opaqueBox(over) &&
+		axisExtent(over).tilt <= STOW_OVER.upright &&
+		alike(over, held) <= STOW_OVER.alike
+	)
+		return over;
+	let area = 0;
+	for (let i = 3; i < held.data.length; i += 4) if (held.data[i]) area++;
+	return area >= STOW_OVER.shield * axisExtent(held).length ** 2 ? held : undefined;
+}
 /** The item alone from the call's result: what PixelLab drew in the empty panel (the reference panel ignored), cut to
  *  its box at the held art's scale. A result of another size is scaled to the canvas sent (a paid call is never thrown
- *  away for a pixel); the length check still flags one drawn off-size. Undefined when nothing usable came back. */
+ *  away for a pixel); the length check still flags one drawn off-size. One drawn upside down is turned. Undefined when nothing usable came back. */
 export function extractMaster(plan: SentCanvas, result: Img): Img | undefined {
 	const { w, h } = plan.layout;
 	const out = result.w === w && result.h === h ? result : resize(result, w, h);
-	const master = trim(masterParts(out, stowCanvas(plan)));
-	if (!opaqueBox(master)) return undefined;
+	const sent = stowCanvas(plan);
+	const beside = trim(masterParts(out, sent));
+	const found = opaqueBox(beside) ? beside : instead(out, sent);
+	if (!found) return undefined;
+	const master = hiltUp(found);
 	const s = plan.layout.scale;
 	return s < 1
 		? resize(master, Math.max(1, Math.round(master.w / s)), Math.max(1, Math.round(master.h / s)))
