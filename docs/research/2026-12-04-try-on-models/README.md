@@ -30,7 +30,7 @@ Pass, warn and fail come from the app's item checks. A warning here is the missi
 
 - **Every model makes several looks; one look is New item's job.** Every route makes 3 or more looks for the same or a lower price per look than a single one. Looks saved before this change, including single Pro and Pro Flash looks, still open and back up.
 - **Pro Flash** packs looks on one native sheet of at most 192 px, the largest that passed (240 and 256 px drifted). The quote prices the sheet by its longest side, as the [December 1 live quotes](../2026-12-01-low-direction-items/README.md) did for 128×64 and 160×80 canvases. It has no mask, so it uses `/edit-image-pro-flash` with text only, and it stays limited to characters drawn in one direction, to worn and rigid gear (as in New item) and to requests without a picture. At 80 px, the owner's rig size, a 160 px sheet still flagged 2 of 4 looks for review, so Pro Flash is a cheaper alternative there, not an equal one.
-- **Pro** sends one `/edit-animation-v2` request with a mannequin frame per look (after the reference frame, if any) and one line per frame. The earlier multi-frame route was dropped in November because repeated frames had no per-frame instructions. The new wording fixes that, but looks can still resemble each other, and the picker says so.
+- **Pro** sends one `/edit-animation-v2` request with a mannequin frame per look (after the reference frame, if any) and one numbered line per frame. The earlier multi-frame route was dropped in November because repeated frames had no per-frame instructions. The new wording fixes that, but looks can still resemble each other, and the picker says so.
 - **Both stop at 9 looks**, the most any live case covered, even where the canvas or the 16-frame cap allows more.
 - **Choose for me stays on Inpaint V3**, or Pro where no Inpaint V3 count fits the frame or the plan (Tier 1 above 128 px). It passed every tested look at both sizes. Pro Flash would save only a few generations at 64 px.
 - **No generate-image route.** Try on never had one, and `generate-image-v2` and `create-image-pro-flash` draw without the body, so their output cannot be fitted.
@@ -39,4 +39,5 @@ Pass, warn and fail come from the app's item checks. A warning here is the missi
 
 - Held items on a Pro Flash sheet or in a multi-frame Pro edit with a real grip rig. Pro Flash is not offered for held gear until this passes; Pro is, and the app's grip check flags a bad grip on real characters for review.
 - Pro Flash sheets of cells other than 64 and 80 px, and Pro edits above 9 frames.
-- Looks with a reference picture on Pro (the reference frame wording is the one New item already uses).
+- Looks with a reference picture on Pro. Their wording marks frame 1 as the reference, leaves it unchanged and numbers the looks from frame 2; it differs from New item's reference wording.
+- The shorter wording Pro and Pro Flash switch to only when a long request, a category hint and cape or held wording would pass the 2,000-character description limit. It keeps every look's frame or cell number and the typed request.

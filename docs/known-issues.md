@@ -187,7 +187,8 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   every tested look. Pro edits and Pro Flash sheets stop at 9 looks, the most the live tests covered. Pro looks can
   resemble each other. Pro Flash sheets stop at 192 px because 240 and 256 px sheets drifted, and at 80 px half the
   looks on a 160 px sheet needed a look for changed body pixels. Pro Flash stays with worn and rigid gear until held
-  looks pass on a rigged character. See the [Try on model tests](research/2026-12-04-try-on-models/README.md).
+  looks pass on a rigged character. Pro looks with a reference picture, and the shorter wording used when a long request
+  with a category hint would pass the 2,000-character limit, were not live tested. See the [Try on model tests](research/2026-12-04-try-on-models/README.md).
 - **Mirrored directions flip handedness and one-sided items** (west holds the sword in the left hand; an eyepatch, a single
   pauldron, a side part or a quiver on one shoulder moves to the other side). New forms default to Top-down 8, which
   mirrors the west views; Unique 8 or turning off a mirror gives independent views, and old projects stay mirrored.

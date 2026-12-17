@@ -29,8 +29,8 @@ import {
 	anchorChunks,
 	bandMask,
 	bandOf,
-	cellsNote,
 	dressItem,
+	facing as cellFacing,
 	editGens,
 	flashViewReason,
 	gridEstimate,
@@ -344,8 +344,8 @@ function flashLayout(size: { w: number; h: number }, count: number) {
 		)[0];
 }
 
-/** Live tests (docs/research/2026-12-04-try-on-models) passed every look up to 9 Pro frames or 9 Flash sheet cells, so
- *  neither model offers more. */
+/** The most looks the live tests (docs/research/2026-12-04-try-on-models) covered: 9 Pro frames and 9 Flash sheet cells.
+ *  Every Pro frame passed; 64 px Flash sheets passed, but 80 px sheets flagged some looks for review. */
 const MODEL_LOOK_FRAMES = 9;
 
 /** Look counts each model can make in one request. One look is New item's job: every route makes several looks at the
@@ -640,6 +640,9 @@ export function itemVariationFit(slot: Slot) {
 const FRONT_BACK_GEAR_FIT =
 	'Keep the mannequin facing exactly as shown. The gear hangs behind the torso and arms, with only the edges and fastenings visible where they would actually show from this angle. Keep the original front of the character visible unless the requested design wraps around it.';
 
+/** The edit-animation-v2 and edit-image-pro-flash description limit (pixellab-openapi-v2.json). */
+const MAX_DESCRIPTION = 2000;
+
 const REFERENCE_FIT = 'Use the reference for the design and colors. Size it for the mannequin.';
 
 /** One direction per look keeps looks from the same request apart; the first six are the Inpaint V3 grid's. */
@@ -662,22 +665,29 @@ const LOOK_DESIGNS = [
 	'a simple pattern'
 ];
 
-/** Pro Flash edits the whole sheet, so the prompt names each look's cell (live 2026-12-04: 21 of 21 clean cells). */
+/** Pro Flash edits the whole sheet, so the prompt names each look's cell. Live 2026-12-04: every cell of the 64 px sheets
+ *  up to 192 px passed, but 80 px sheets flagged some looks for review (docs/research/2026-12-04-try-on-models). */
 function flashSheetPrompt(item: string, color: string, count: number, cols: number, fit: string) {
 	const rows = Math.ceil(count / cols);
 	const cells = LOOK_DESIGNS.slice(0, count)
 		.map((design, i) => `Row ${Math.floor(i / cols) + 1}, column ${(i % cols) + 1}: ${design}.`)
 		.join(' ');
-	return (
+	const prompt = (keep: string) =>
 		`This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin. ` +
 		`Draw only ${item} on each mannequin, an independent design per cell for the same request. ${cells} ` +
-		`Follow the requested colors and features. ${fit} Keep all artwork within its own cell. ` +
-		`Preserve the mannequin color, pose, scale, outline and transparent background. Leave every mannequin pixel unchanged. Do not use ${color} for the equipment.`
+		`Follow the requested colors and features. ${fit} Keep all artwork within its own cell. ${keep} Do not use ${color} for the equipment.`;
+	const full = prompt(
+		'Preserve the mannequin color, pose, scale, outline and transparent background. Leave every mannequin pixel unchanged.'
 	);
+	// The typed request and category hint are never cut (editLooksPrompt).
+	return full.length <= MAX_DESCRIPTION
+		? full
+		: prompt('Leave every mannequin pixel and the transparent background unchanged.');
 }
 
-/** Pro Edit Animation keeps frames alike unless told the frames are separate options: with this wording four swords
- *  differed, without it they repeated (live 2026-12-04). */
+/** Pro Edit Animation keeps frames alike unless told the frames are separate options: with this wording and a numbered
+ *  design per frame four swords differed, without it they repeated (live 2026-12-04). Every look shares one cell, so one
+ *  facing phrase describes them all and the reference frame is never counted among the looks. */
 function editLooksPrompt(
 	item: string,
 	color: string,
@@ -686,17 +696,33 @@ function editLooksPrompt(
 	fit: string,
 	facing: string
 ) {
-	// The item is named once: a 600-character request repeated per frame would pass the 2,000-character limit.
-	const frames = LOOK_DESIGNS.slice(0, count)
-		.map((design, i) => `Frame ${i + 1 + refs}: ${design}.`)
-		.join(' ');
-	return (
-		(refs
-			? `Frame 1 shows the reference item only. ${REFERENCE_FIT} Leave frame 1 unchanged. Edit every other numbered frame separately. Every other frame`
-			: 'Edit each numbered frame separately. Each frame') +
-		` shows the same ${color} pixel art mannequin. ${facing}Add only ${item} to each mannequin. ${frames} ` +
-		`These are separate design options, not an animation: make every frame clearly different in shape, proportions, colors within the request and details. ` +
-		`Follow the requested colors and features. ${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`
+	const designs = LOOK_DESIGNS.slice(0, count);
+	const prompt = (
+		intro: string,
+		add: string,
+		frames: string,
+		keep = 'Keep the mannequin color, pose, scale, outline and transparent background unchanged.'
+	) =>
+		`${intro} shows the same ${color} pixel art mannequin ${facing}. ${add} ${frames} ` +
+		`These are separate design options, not an animation: make every edited frame clearly different in shape, proportions, colors within the request and details. ` +
+		`Follow the requested colors and features. ${fit} ${keep} Do not use ${color} for the equipment.`;
+	const full = prompt(
+		refs
+			? `Frame 1 shows the reference item only. ${REFERENCE_FIT} Leave frame 1 unchanged. Edit each remaining numbered frame separately. Each remaining frame`
+			: 'Edit each numbered frame separately. Each frame',
+		`Add only ${item} to each mannequin.`,
+		designs.map((design, i) => `Frame ${i + 1 + refs}: ${design}.`).join(' ')
+	);
+	if (full.length <= MAX_DESCRIPTION) return full;
+	// The typed request (600 characters) and a category hint (120) are never cut: the fixed wording shortens instead, so
+	// the longest held or cape request with a reference still fits.
+	return prompt(
+		refs
+			? 'Frame 1 is the reference item: leave it unchanged and use its design and colors. Each remaining frame'
+			: 'Each frame',
+		`Add to each mannequin only ${item}.`,
+		`Frame designs: ${designs.map((design, i) => `${i + 1 + refs}: ${design}`).join('; ')}.`,
+		'Keep the mannequin, its pose and the transparent background unchanged.'
 	);
 }
 
@@ -843,12 +869,7 @@ export async function planItemVariants(
 			input.count,
 			refs,
 			fit,
-			cellsNote(
-				Array(input.count).fill(cell),
-				undefined,
-				rig.sideFacingAngle,
-				slot.class === 'held'
-			)
+			cellFacing(direction, rig.sideFacingAngle)
 		);
 		request = itemRoute.edit(frames, description, seed, size);
 	}

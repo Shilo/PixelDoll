@@ -27,6 +27,7 @@ import {
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
 import { requireSlot } from '../../src/lib/items/slots.ts';
+import { MAX_HINT } from '../../src/studio/slots.ts';
 import {
 	assertItemVariantPlan,
 	defaultItemVariantCount,
@@ -1613,6 +1614,47 @@ test('Try on makes several looks on one Pro Flash sheet or one Pro edit, never o
 	const short = await queue.enqueue(pro.request, { label: 'Short' });
 	short.requestHash = pro.plan.requestHash;
 	await expect(draftItemVariant(f.ctx, pro.plan, short.id, 0, 'short')).rejects.toThrow();
+	// The longest wording: 600 typed characters and the longest category hint with a reference frame, plus a front-facing
+	// cape's or a marked held item's instructions, or the longest side-view facing.
+	const picture = makeImg(8, 8);
+	paint(picture, 0, 0, 8, 8, [225, 170, 20]);
+	const reference = { base64: bytesToBase64(await encodePngBytes(picture)), width: 8, height: 8 };
+	const { manifest } = f.ctx.rec;
+	const hint = 'b'.repeat(MAX_HINT);
+	for (const id of ['main_hand', 'back'])
+		manifest.slots.push({ ...requireSlot(manifest, id), id: `hinted_${id}`, promptTemplate: hint });
+	const longest = async (slot: string) => {
+		const count = itemVariantCounts(f.ctx, slot, true, 'pro').at(-1)!;
+		const { request } = await planItemVariants(
+			f.ctx,
+			{ ...input, slot, prompt: 'a'.repeat(600), reference, count, model: 'pro' },
+			30
+		);
+		const { frames, description } = request.body as EditAnimationV2;
+		expect(frames, slot).toHaveLength(count + 1);
+		expect(description).toContain(`${'a'.repeat(600)}, ${hint}`);
+		expect(description.length, slot).toBeLessThanOrEqual(2000);
+		return description;
+	};
+	// Only these lengths drop the original wording, and every design keeps its frame number.
+	expect(await longest('hinted_main_hand')).toMatch(
+		/the hand marked with a small red dot.*Frame designs: 2: [^;]+; 3: /
+	);
+	expect(await longest('hinted_back')).toContain('The gear hangs behind the torso and arms');
+	const flashSheet = await planItemVariants(
+		f.ctx,
+		{ ...input, slot: 'hinted_back', prompt: 'a'.repeat(600), count: 9, model: 'pro-flash' },
+		30
+	);
+	expect(
+		(flashSheet.request.body as { description: string }).description.length
+	).toBeLessThanOrEqual(2000);
+	manifest.rig.view = 'side';
+	manifest.rig.directions = [{ id: 'east' }];
+	manifest.rig.sideFacingAngle = 22.5;
+	const bodyCells = manifest.items[0].layers[0].cells!.default!;
+	bodyCells.east = bodyCells.south;
+	expect(await longest('hinted_main_hand')).toContain('with the slight turn toward the viewer');
 });
 
 test('an explicit pose reroll authorizes one additional batch and does not launch child retries', async () => {

@@ -12565,10 +12565,13 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 					? (['south', 'south', 'south', 'south'] as const)
 					: (['south', 'east', 'north'] as const);
 			expect(frames).toHaveLength(directions.length);
-			if (id === 'preview') expect(description).toContain('Frame 1 shows the reference item only.');
+			if (id === 'preview')
+				expect(description).toMatch(
+					/^Frame 1 shows the reference item only\..* Each remaining frame shows/
+				);
 			expect(description).toContain(
 				id === 'preview'
-					? '3 cells default facing south (front view).'
+					? 'pixel art mannequin facing south (front view).'
 					: '1 cells default facing east (side view), 1 cells default facing north (back view).'
 			);
 			outputs.set(
