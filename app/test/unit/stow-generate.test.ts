@@ -432,25 +432,34 @@ describe('result', () => {
 		expect(area(masterParts(out, makeImg(10, 10)))).toBe(17);
 	});
 
-	test('a master drawn upside down is turned hilt or head up; one without a clear end stays as drawn', () => {
-		/** A 4 px wide item, 40 px long, with a 10 px wide guard or head on rows `from` to `to`. */
-		const item = (from: number, to: number) => {
-			const im = makeImg(10, 40);
-			for (let y = 0; y < 40; y++)
-				for (let x = 0; x < 10; x++)
-					if ((x >= 3 && x < 7) || (y >= from && y < to)) set(im, x, y, y < 20 ? GRIP : BLADE);
+	test('only a clear crossguard low on the master turns it hilt up; right ways up are never turned', () => {
+		/** An item from its rows top to bottom: [how many, how wide]. */
+		const item = (...parts: [number, number][]) => {
+			const spans = parts.flatMap(([rows, width]) => Array<number>(rows).fill(width));
+			const im = makeImg(Math.max(...spans), spans.length);
+			for (const [y, width] of spans.entries())
+				for (let x = 0; x < width; x++)
+					set(im, Math.floor((im.w - width) / 2) + x, y, y < im.h / 2 ? GRIP : BLADE);
 			return im;
 		};
-		const up = item(8, 11),
-			down = item(29, 32),
+		const down = item([28, 5], [3, 11], [9, 3]),
 			turned = hiltUp(down);
-		expect(hiltUp(up)).toBe(up);
-		// turned, not mirrored: the guard's rows move to the other end, and so do the colors
-		expect(opaqueBox(crop(turned, 0, 8, 1, 3))).toBeDefined();
-		expect([...turned.data.subarray(3 * 4, 3 * 4 + 3)]).toEqual(BLADE);
-		// a plain blade, a head over half the length, and a guard in the middle name no end
-		for (const im of [item(0, 0), item(20, 40), item(18, 22), shield(30)])
-			expect(hiltUp(im)).toBe(im);
+		expect(opaqueBox(crop(turned, 0, 9, 1, 3))).toBeDefined();
+		// turned, not mirrored: the colors move to the other end too
+		expect([...turned.data.subarray(5 * 4, 5 * 4 + 3)]).toEqual(BLADE);
+		const upright = {
+			sword: item([9, 3], [3, 11], [28, 5]),
+			'dagger with a long grip': item([2, 3], [8, 2], [2, 8], [6, 3]),
+			'sword with a broad tip': item([8, 3], [2, 7], [16, 4], [12, 7], [2, 3]),
+			'spear with a counterweight': item([5, 3], [41, 2], [4, 5]),
+			'staff with a shod foot': item([50, 2], [4, 4]),
+			'cleaver with a long handle': item([18, 3], [12, 9]),
+			mace: item([9, 9], [19, 3], [2, 4]),
+			'double-headed axe': item([7, 10], [26, 3], [7, 10]),
+			'plain blade': item([40, 4]),
+			shield: shield(30)
+		};
+		for (const [name, im] of Object.entries(upright)) expect(hiltUp(im), name).toBe(im);
 	});
 
 	test('an item drawn upright over the reference is the master; a sword left undrawn is not', () => {
@@ -470,6 +479,13 @@ describe('result', () => {
 			drawSword(out, Math.round((ref.x0 + ref.x1) / 2), ref.y0, 24, 4);
 			const master = extractMaster(plan, out)!;
 			expect([master.w, master.h]).toEqual([2, 24]);
+			// the same item still cut by the hand, or only part of it, is not a whole one
+			const cut = { ...out, data: out.data.slice() };
+			cut.data.fill(0, (ref.y0 + 9) * out.w * 4, (ref.y0 + 12) * out.w * 4);
+			expect(extractMaster(plan, cut)).toBeUndefined();
+			const half = { ...out, data: out.data.slice() };
+			half.data.fill(0, (ref.y0 + 14) * out.w * 4);
+			expect(extractMaster(plan, half)).toBeUndefined();
 		}
 	});
 

@@ -15,10 +15,11 @@ export const STOW_BAKE = {
 	 *  shield measures 0.34 to 0.5 and a round one 0.76, while a crossguard or an axe head widens only a few rows (every
 	 *  phase 1 and 2 sword, axe and bow master: 0.09 to 0.19; their widest rows reach 0.4, a kite's 0.5). */
 	wide: 0.25,
-	/** Which end is the hilt or head (hiltUp): rows wider than `headWidth` times the usual row, over at most `headRows` of
-	 *  the length. Checked on every stored master: the three drawn upside down turn, the others stay. */
-	headWidth: 1.5,
-	headRows: 0.4,
+	/** A crossguard (hiltUp): rows wider than `guard` times the usual row, over at most `guardRows` of the length, centered
+	 *  between these shares of it from the top when the hilt is down. */
+	guard: 1.7,
+	guardRows: 0.125,
+	guardDown: [0.64, 0.9],
 	/** How far the top end rises above the hand-side shoulder: this share of the item's length, at most `upMax` of the
 	 *  body's height (a staff's top stays near the head instead of far above it). */
 	up: 0.3,
@@ -184,27 +185,29 @@ export function isWide(master: Img): boolean {
 	}
 	return sum / rows >= STOW_BAKE.wide * (box.y1 - box.y0 + 1);
 }
-/** The master with its hilt or head end up. PixelLab sometimes draws a sword or an axe the other way up, whatever the
- *  prompt says. That end is the one holding the few rows clearly wider than the rest (a crossguard, an axe or spear
- *  head): when they are in the lower half the master is turned half way round. A master without such rows, or with them
- *  at both ends or over much of its length (a bow, a shield, a plain or broad blade), stays as drawn. */
+/** The master with its hilt up. PixelLab sometimes draws a sword the other way up, whatever the prompt says. Only a clear
+ *  crossguard turns it half way round: one thin band much wider than every other row, about two thirds of the way down or
+ *  lower, with a grip under it narrower than the blade above. Everything else stays as drawn, since a wrong turn is worse
+ *  than a missed one: a wide end can be a head drawn down, or a cleaver's blade, a broad tip or a staff's foot drawn right. */
 export function hiltUp(master: Img): Img {
 	const spans = Array.from({ length: master.h }, (_, y) => {
 		const span = rowSpan(master, y);
 		return span ? span[1] - span[0] + 1 : 0;
 	});
-	const usual = [...spans].sort((a, b) => a - b)[spans.length >> 1];
-	let above = 0,
-		below = 0,
-		rows = 0;
-	for (const [y, span] of spans.entries()) {
-		const extra = span - STOW_BAKE.headWidth * usual;
-		if (extra <= 0) continue;
-		rows++;
-		if (y + 0.5 < master.h / 2) above += extra;
-		else below += extra;
-	}
-	if (below <= 2 * above || rows > STOW_BAKE.headRows * master.h) return master;
+	const median = (rows: number[]) => [...rows].sort((a, b) => a - b)[rows.length >> 1] ?? 0;
+	const wide = STOW_BAKE.guard * median(spans),
+		first = spans.findIndex((span) => span > wide),
+		end = spans.findLastIndex((span) => span > wide) + 1;
+	const middle = (first + end) / 2 / master.h,
+		[from, to] = STOW_BAKE.guardDown;
+	if (
+		first < 0 ||
+		end - first > Math.max(3, STOW_BAKE.guardRows * master.h) ||
+		middle < from ||
+		middle > to ||
+		median(spans.slice(end)) >= median(spans.slice(0, first))
+	)
+		return master;
 	const o = makeImg(master.w, master.h);
 	for (let y = 0; y < master.h; y++)
 		for (let x = 0; x < master.w; x++)

@@ -26,14 +26,17 @@ a body in the canvas, so the stored art is the whole item.
   unchanged from the input (the reference panel) are dropped, and so are parts mostly inside the reference art's box (a
   re-shaded reference panel). The largest part and parts within 4 px of it are kept; alpha is made binary.
 - **Nothing beside the reference.** PixelLab sometimes draws the item over the reference panel and leaves the right one
-  empty (two of the four live looks on 2026-12-16, the longsword and the bow, and phase 1's greatsword). An upright item
-  there, in another silhouette than the held art, is the master; a repainted reference keeps its silhouette and is not.
+  empty (two of the four live looks on 2026-12-16, the longsword and the bow, and phase 1's greatsword). An item there is
+  the master when it is upright, at least 0.9 of the held length, has no empty row (cut where the hand hid it), and either
+  fills a gap the held art has or has another silhouette. A repainted or partly erased reference fails one of these.
   Failing that, a shield uses its held art: it is held whole and upright, facing the viewer, which is the view asked for
   (the live shield came back with nothing new at all). Any other item has no usable result, and the saved look stays.
-- **Way up.** PixelLab sometimes ignores the top end too (the first live sword came back hilt down). `hiltUp` finds the
-  few rows clearly wider than the usual row (a crossguard or a head) and turns the master half way round when they are
-  in the lower half. Over the stored masters it turns that sword and the two axes drawn head down and leaves the rest. A
-  bow, a shield or a plain blade has no such rows and stays.
+- **Way up.** PixelLab sometimes ignores the top end too (the first live sword came back hilt down). `hiltUp` turns the
+  master half way round only for a clear crossguard: one thin band at least 1.7 times the usual row, 0.64 to 0.9 of the way
+  down, with a grip under it narrower than the blade. A wrong turn is worse than a missed one, and a wide end decides
+  nothing: a head-down axe and a hilt-up cleaver have the same silhouette. Turning on any wide end wrongly turned 11 of
+  42 synthetic shapes drawn the right way up (broad tips, butt caps, long dagger grips); this rule turned none, and
+  catches 7 of the 8 stored upright swords when they are turned upside down.
 - **Reload.** The request hash, canvas layout and held art versions are stored before the request is queued
   (`store/stow-runs.ts`). After a reload the look is built from the job ledger and saved; nothing is sent again.
 - **Palette.** The master is snapped to the held item's colors, so its material ramps recolor it exactly.

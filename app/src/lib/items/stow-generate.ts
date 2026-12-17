@@ -62,9 +62,10 @@ export const STOW_CHECKS = {
 	paletteMean: 20
 } as const;
 /** What counts as the item in a result with an empty right panel (`instead`): at most `upright` degrees of tilt (every
- *  stored master: under 9) and at most `alike` of the reference's silhouette shared, or a shield's held art, which fills
- *  at least `shield` of its length squared (round ones 0.63 to 0.74, every sword, axe and bow at most 0.25). */
-const STOW_OVER = { upright: 10, alike: 0.8, shield: 0.3 } as const;
+ *  stored master: under 9), at least `length` of the held art's length, and at most `alike` of its silhouette shared; or a
+ *  shield's held art, which fills at least `shield` of its length squared (round ones 0.63 to 0.74, every sword, axe and
+ *  bow at most 0.25). */
+const STOW_OVER = { upright: 10, length: 0.9, alike: 0.8, shield: 0.3 } as const;
 /** The master's length against the held art's when the hand hid none of it: what an off-size master is scaled to. */
 const STOW_GRIP = 1.05;
 /** Pixels kept around the rig cell for joint follow to move the look into, beyond what the bake needs; also the smallest
@@ -406,22 +407,30 @@ function alike(a: Img, b: Img): number {
 		}
 	return either ? both / either : 1;
 }
+/** Whether a trimmed item has an empty row inside: cut in two where the hand hid it. */
+const isCut = (im: Img) =>
+	Array.from({ length: im.h }, (_, y) => im.data.subarray(y * im.w * 4, (y + 1) * im.w * 4)).some(
+		(row) => !row.some((value, i) => i % 4 === 3 && value)
+	);
 /** The master of a result with nothing drawn beside the held art, so a paid call is not wasted. PixelLab draws some items
- *  over the reference panel instead: standing upright, in another shape than the held art (a repainted reference keeps
- *  its shape). Failing that, a shield is held whole and upright, facing the viewer, which is the view asked for, so its
+ *  over the reference panel instead: standing upright and whole, with the part the hand hid filled in or in another shape
+ *  than the held art (a repainted reference keeps its shape and its gap). Failing that, a shield is held whole and upright, facing the viewer, which is the view asked for, so its
  *  held art serves; its fill tells it, as a slanted sword's rows are wide too. Undefined for anything else. */
 function instead(out: Img, sent: Img): Img | undefined {
 	const held = trim(sent),
 		over = trim(masterParts(out, sent, undefined, true));
+	const was = axisExtent(held),
+		now = axisExtent(over);
 	if (
-		opaqueBox(over) &&
-		axisExtent(over).tilt <= STOW_OVER.upright &&
-		alike(over, held) <= STOW_OVER.alike
+		now.tilt <= STOW_OVER.upright &&
+		now.length >= STOW_OVER.length * was.length &&
+		!isCut(over) &&
+		(isCut(held) || alike(over, held) <= STOW_OVER.alike)
 	)
 		return over;
 	let area = 0;
 	for (let i = 3; i < held.data.length; i += 4) if (held.data[i]) area++;
-	return area >= STOW_OVER.shield * axisExtent(held).length ** 2 ? held : undefined;
+	return area >= STOW_OVER.shield * was.length ** 2 ? held : undefined;
 }
 /** The item alone from the call's result: what PixelLab drew in the empty panel (the reference panel ignored), cut to
  *  its box at the held art's scale. A result of another size is scaled to the canvas sent (a paid call is never thrown
