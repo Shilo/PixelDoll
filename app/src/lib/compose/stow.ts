@@ -18,6 +18,7 @@ import type {
 	LayerRole,
 	Project,
 	Sha256,
+	StowCheck,
 	StowTargetId
 } from '../store/manifest.ts';
 import {
@@ -29,29 +30,34 @@ import {
 	type FollowJoint
 } from './follow.ts';
 
+interface StowHang {
+	/** Layer role of the stowed variant's layer in views and exports: its own, as a slot's zOverrides name a role, so an
+	 *  item's depth never depends on what else its slot holds. */
+	role: LayerRole;
+	/** Depth, derived into the held slots' zOverrides for `role`; never saved. */
+	overZ: number;
+	underZ: number;
+}
 export interface StowTarget {
 	/** The joint the stowed look moves with where it has no drawn frame. */
 	joint: FollowJoint;
-	/** Layer role of the stowed variant's layer in views and exports. */
-	role: LayerRole;
-	/** Where the prompt puts the item, by the hand that holds it (custom held categories have a hand too). */
-	placement: Readonly<Record<'right' | 'left', string>>;
-	/** Depth per facing, derived into the held slots' zOverrides for `role`; never saved. */
-	depth: { over: readonly DirectionName[]; overZ: number; underZ: number };
+	/** Facings it draws over the body in (`overZ`); elsewhere it draws under it (`underZ`). */
+	over: readonly DirectionName[];
+	/** Where a look hangs, and where a wide one (a shield, ItemStow.outer) does: outside the other stowed items either way. */
+	inner: StowHang;
+	outer: StowHang;
 }
 
 /** Where held items can be stowed. Another target (a waist or a hip) is one more row plus its art. */
 export const STOW_TARGETS: Readonly<Record<StowTargetId, StowTarget>> = {
 	back: {
 		joint: 'back',
-		role: 'stow_back',
-		placement: {
-			right: 'strapped diagonally on the back, hilt or top end up behind the right shoulder',
-			left: 'strapped on the back, top end behind the left shoulder; a shield sits centered on the back'
-		},
+		over: ['north', 'north-east', 'north-west'],
 		// Seen from behind it draws over the body and a cape (fg 90), under hair (110) and the head; elsewhere under the body
-		// (10) and the cape, over a cape's back layer (4).
-		depth: { over: ['north', 'north-east', 'north-west'], overZ: 95, underZ: 5 }
+		// (10) and the cape, over a cape's back layer (4). A shield hangs outside a sword: over it from behind, under it from
+		// the front.
+		inner: { role: 'stow_back', overZ: 95, underZ: 6 },
+		outer: { role: 'stow_back_outer', overZ: 96, underZ: 5 }
 	}
 };
 /** A known stow target id; an own key only, so saved data naming `constructor` or `toString` is not one. */
@@ -71,6 +77,9 @@ export const validStow = (stow: unknown): stow is ItemStow => {
 		value.layer.id === 'stow'
 	);
 };
+/** The flags of one facing this version knows: a look saved by an earlier version can hold others, which say nothing. */
+export const knownStowChecks = (checks: readonly StowCheck[] = []) =>
+	checks.filter((check) => ['detached', 'length', 'palette', 'frame'].includes(check));
 /** The item as loadProject opens it: without a damaged stowed look. A stored copy compared with an opened one goes through
  *  this first, as the stored record keeps the damaged look. */
 export function withoutDamagedStow<T extends { stow?: unknown }>(item: T): T {
@@ -90,11 +99,14 @@ export const stowStale = (m: Project['manifest'], item: Item) => {
 	return !!from && stableStringify(heldStanding(m, item, from.dir)) !== stableStringify(from.cells);
 };
 /** Every stow target's layer role. */
-export const STOW_ROLES: readonly LayerRole[] = Object.values(STOW_TARGETS).map((t) => t.role);
+export const STOW_ROLES: readonly LayerRole[] = Object.values(STOW_TARGETS).flatMap((target) => [
+	target.inner.role,
+	target.outer.role
+]);
 /** The stowed variant's item id. */
 export const stowedId = (item: string) => `${item}@stowed`;
 
-/** A moved cell's flags: follow's checks, or 'approximate' where the rig had no joint there and the body outline placed
+/** A moved cell's flags: follow's checks, or 'approximate' where the move had no joint there and the body outline placed
  *  it (placePairs). */
 export type StowFollowCheck = FollowCheck | 'approximate';
 export interface StowedItem {
@@ -102,7 +114,7 @@ export interface StowedItem {
 	readonly cells: readonly CellKey[];
 	/** Checks that failed per moved cell ('clipped', 'body', 'approximate'); worked out on first read. They only flag. */
 	readonly checks: Readonly<Partial<Record<CellKey, readonly StowFollowCheck[]>>>;
-	/** Clips and facings the stowed look cannot show in: no joint there (the body outline stands in only on a rig without
+	/** Clips and facings the stowed look cannot show in: no joint there (the body outline stands in only in a move without
 	 *  any joint in that facing, never in a State), no stowed Standing art in that facing, or not drawn there for an owner
 	 *  that does not follow this body (unfitted, or drawn for an earlier one). Per facing: the other facings of that clip
 	 *  still show it, as stowReach counts it. */
@@ -152,7 +164,7 @@ export interface StowGap {
  * Where a stowed look drawn in `drawn` (facing -> its Standing clip, as stowSource plans it) shows: `hidden` clips and
  * facings leave it out, `approximate` moves place it by the body outline. Only facings where the body is drawn count, and
  * a facing it is drawn in always shows there. Same rules as stowView (placePairs), so a facing without stowed art, a
- * State, or a move without joints on a rig that has joints elsewhere counts as hidden, in that facing only.
+ * State without joints, or a move with joints in only some of its frames counts as hidden, in that facing only.
  */
 export function stowReach(
 	project: Project,
@@ -241,6 +253,12 @@ const stowable = (project: Project, item: Item) => {
 	);
 };
 
+const hangOf = (stow: ItemStow) => STOW_TARGETS[stow.target][stow.outer ? 'outer' : 'inner'];
+/** A stowed look's depth in facing `dir`: Play, exports and the image editor all read it here, so their layer order
+ *  agrees. */
+export const stowZ = (stow: ItemStow, dir: DirectionName): number =>
+	STOW_TARGETS[stow.target].over.includes(dir) ? hangOf(stow).overZ : hangOf(stow).underZ;
+
 /**
  * The project with an `<item>@stowed` variant per held item with a stowed look, and the target's depth per facing in its
  * slot. Run it after body fitting and followView. Pure and memoized by project identity; returns the project itself when
@@ -263,7 +281,8 @@ export function stowView(project: Project): Project {
 	const read = (layer: Layer, clip: string, dir: DirectionName, i: number) =>
 		layerCell(project, layer, clip, dir, i);
 	const variants: Item[] = [];
-	const roles = new Map<string, Set<StowTargetId>>();
+	/** Per held slot, a look of each role its items use. */
+	const roles = new Map<string, Map<LayerRole, ItemStow>>();
 	for (const owner of owners) {
 		const stow = owner.stow!,
 			target = STOW_TARGETS[stow.target],
@@ -288,8 +307,8 @@ export function stowView(project: Project): Project {
 				// Not following this body, only its drawn cells show: elsewhere it is hidden while stowed, said so in notes.
 				const standing =
 					follows && stowStanding(m, owner, clip.id, dir, (id) => read(source, id, dir, 0).valid);
-				// All or nothing per clip and facing (no blinking): the target's joint in every frame, else, on a rig with no
-				// joint in this facing and outside States, the body outline in every frame, flagged approximate (placePairs).
+				// All or nothing per clip and facing (no blinking): the target's joint in every frame, else, in a move with
+				// no joint in this facing (not a State), the body outline in every frame, flagged approximate (placePairs).
 				const placed =
 					standing &&
 					placePairs(
@@ -362,8 +381,8 @@ export function stowView(project: Project): Project {
 		const layer: Layer = {
 			...source,
 			id: 'main',
-			role: target.role,
-			z: target.depth.underZ,
+			role: hangOf(stow).role,
+			z: hangOf(stow).underZ,
 			cells: cellsOut
 		};
 		const owned = project.layerImages?.get(source);
@@ -382,27 +401,22 @@ export function stowView(project: Project): Project {
 			provenance: [],
 			layers: [layer]
 		});
-		let targets = roles.get(owner.slot);
-		if (!targets) roles.set(owner.slot, (targets = new Set()));
-		targets.add(stow.target);
+		let used = roles.get(owner.slot);
+		if (!used) roles.set(owner.slot, (used = new Map()));
+		used.set(hangOf(stow).role, stow);
 	}
 	// The target's depth per facing, on the held slots that have a stowed variant: derived, so custom held categories that
 	// copy saved overrides never copy these.
 	const slots = m.slots.map((slot) => {
-		const targets = roles.get(slot.id);
-		if (!targets) return slot;
+		const used = roles.get(slot.id);
+		if (!used) return slot;
 		return {
 			...slot,
 			zOverrides: [
 				...(slot.zOverrides ?? []),
-				...[...targets].flatMap((id) => {
-					const { role, depth } = STOW_TARGETS[id];
-					return rig.directions.map(({ id: dir }) => ({
-						layer: role,
-						z: depth.over.includes(dir) ? depth.overZ : depth.underZ,
-						dir
-					}));
-				})
+				...[...used].flatMap(([layer, stow]) =>
+					rig.directions.map(({ id: dir }) => ({ layer, z: stowZ(stow, dir), dir }))
+				)
 			]
 		};
 	});

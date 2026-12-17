@@ -788,12 +788,18 @@
 			"hiddenHelp": "Sem um visual embainhado, este item some quando os itens são guardados.",
 			"add": "Adicionar visual embainhado",
 			"redraw": "Redesenhar",
-			"drawMissing": "Desenhar vistas que faltam",
 			"retrySave": "Tentar salvar de novo",
-			"unsaved": "Este visual embainhado foi desenhado, mas não foi salvo. Ele fica aqui até você fechar o PixelDoll, e salvar de novo é grátis.",
+			"unsaved": "Este visual embainhado foi desenhado, mas não foi salvo. Salvar de novo é grátis. Descartá-lo não pode ser desfeito.",
+			"conflict": "Um novo visual embainhado foi desenhado, mas {name} ou o visual embainhado mudou desde o seu pedido. Usar o novo desenho é grátis e pode ser desfeito. Se você mantiver o seu, o novo desenho será descartado para sempre.",
+			"notSaved": "Não salvo",
+			"notWaiting": "Este desenho não está mais aguardando para ser salvo.",
+			"useNew": "Usar o novo desenho",
+			"keepMine": "Manter o meu",
+			"discard": "Descartar",
 			"remove": "Remover",
 			"drawing": "Desenhando",
-			"drawingHelp": "Desenhando o visual embainhado. Atividade mostra as solicitações.",
+			"redrawHelp": "Redesenhar substitui todas as vistas, inclusive as que você editou. Desfazer traz as anteriores de volta.",
+			"drawingHelp": "Desenhando o visual embainhado. Atividade mostra a solicitação.",
 			"needsLook": "Verificar",
 			"stale": "Desenhado com arte anterior",
 			"staleHelp": "{name} mudou depois que este visual foi desenhado. Redesenhe para combinar.",
@@ -805,22 +811,17 @@
 			"preview": "{name} embainhado, virado para {direction}",
 			"edit": "Editar visual embainhado, virado para {direction}",
 			"purchase": "Visual embainhado de {name}",
-			"partial": "Algumas vistas não foram desenhadas: {directions}. Nelas o item fica oculto ao embainhar; desenhe as vistas que faltam para tentar de novo.",
-			"keptEarlier": "Algumas vistas não puderam ser redesenhadas: {directions}. A arte anterior foi mantida.",
 			"historyAdd": "Adicionar visual embainhado a {name}",
 			"historyRedraw": "Redesenhar o visual embainhado de {name}",
 			"historyRemove": "Remover o visual embainhado de {name}",
 			"checks": {
-				"side": "Ombro errado",
 				"detached": "Partes soltas",
-				"small": "Muito pequeno",
 				"length": "Comprimento diferente",
-				"palette": "Cores diferentes"
+				"palette": "Cores diferentes",
+				"frame": "Cortado na borda do quadro"
 			},
 			"errors": {
 				"notHeld": "Só itens segurados na mão podem ser guardados.",
-				"frameHeight": "Visuais embainhados precisam de altura de quadro de no máximo 256 px, não {size} px.",
-				"tooWide": "Este personagem é largo demais para um visual embainhado.",
 				"noArt": "{name} precisa de arte em pé antes de ganhar um visual embainhado.",
 				"unfitted": "{name} é usado como foi desenhado para outro personagem, então não pode ganhar um visual embainhado aqui.",
 				"stale": "{name} foi feito para outro corpo. Confira o ajuste primeiro.",
@@ -828,7 +829,10 @@
 				"nothingDrawn": "O PixelLab não retornou nenhum visual embainhado utilizável. Nada foi salvo.",
 				"saveChanged": "Este item mudou ao salvar. Tente de novo.",
 				"missing": "Este item não existe mais.",
-				"artChanged": "{name} mudou enquanto o visual embainhado era desenhado, então ele não foi salvo. Confira o item e tente salvar de novo ou redesenhe.",
+				"artChanged": "{name} ou o visual embainhado mudou, então nada foi salvo. Confira nos detalhes do item e escolha de novo.",
+				"locksRequired": "Desenhar um visual embainhado, ou concluir um que ainda não foi salvo, precisa de um navegador compatível com Web Locks. Os visuais salvos continuam funcionando aqui.",
+				"unfinished": "Um desenho anterior deste item está pago, mas ainda não foi salvo. Nada de novo foi enviado.",
+				"unconfirmed": "O PixelDoll não conseguiu confirmar este desenho, então nada foi salvo. Ele pode ter sido cobrado; confira a Atividade antes de desenhar de novo.",
 				"characterChanged": "O personagem aberto mudou antes de o desenho começar. Nada foi gasto; abra o item de novo para conferir o preço."
 			}
 		}
@@ -2447,7 +2451,7 @@
 			"one": "{item}: {move}, {count} vista",
 			"other": "{item}: {move}, {count} vistas"
 		},
-		"titleStowCall": "{name} guardado: solicitação {index} de {total}"
+		"titleStowCall": "{name} guardado"
 	},
 	"genCard": {
 		"retryKey": "A nova tentativa usa um fundo {color}, escolhido com base nas cores deste visual",

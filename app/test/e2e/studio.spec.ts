@@ -26,6 +26,7 @@ import {
 } from '@playwright/test';
 import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 import { modelPicker } from './model-picker.ts';
+import { mockStowDrawing, openItemDetails } from './stow-drawing.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
@@ -15117,77 +15118,13 @@ async function editableCopy(page: Page, url = '/#/', seenTips: readonly string[]
 		.click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 }
-/** Open an item's details from its tile menu without changing what is worn. */
-async function openItemDetails(page: Page, name: string) {
-	await equipmentMode(page, 'Wardrobe');
-	const more = page.getByRole('button', { name: `More options for ${name}`, exact: true }).first();
-	await more.scrollIntoViewIfNeeded();
-	await more.click();
-	await page.getByRole('menuitem', { name: 'View and edit…', exact: true }).click();
-	const dialog = page.locator('dialog.item-detail[open]');
-	await expect(dialog).toBeVisible();
-	return dialog;
-}
-
 const itemMenu = (page: Page) => page.locator('#item-menu');
 
 test('stowed look: a held item adds one for the estimate shown, then removes it', async ({
 	page,
 	context
 }, info) => {
-	type Image = { type: 'base64'; base64: string };
-	const posts: string[] = [];
-	const results = new Map<string, Image>();
-	await context.route('https://api.pixellab.ai/**', async (route) => {
-		const request = route.request();
-		const path = new URL(request.url()).pathname;
-		if (path.endsWith('/balance'))
-			return route.fulfill({
-				json: {
-					credits: { type: 'usd', usd: 0 },
-					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
-				}
-			});
-		if (request.method() === 'POST') {
-			posts.push(path);
-			if (!path.endsWith('/edit-image-pro-flash')) return route.abort();
-			// Paint a blade down every column band: each packed facing's window gets art to extract.
-			const body = request.postDataJSON() as { image: Image };
-			const image = await decodePngBytes(Buffer.from(body.image.base64, 'base64'));
-			for (let y = Math.floor(image.h * 0.15); y < Math.floor(image.h * 0.45); y++)
-				for (let x = 0; x < image.w; x++)
-					if (x % 16 === 8 || x % 16 === 9)
-						image.data.set([150, 150, 160, 255], (y * image.w + x) * 4);
-			const job = `stow-job-${posts.length}`;
-			results.set(job, {
-				type: 'base64',
-				base64: Buffer.from(await encodePngBytes(image)).toString('base64')
-			});
-			return route.fulfill({ status: 202, json: { background_job_id: job } });
-		}
-		const job = path.split('/background-jobs/')[1];
-		const result = job && results.get(job);
-		if (result)
-			return route.fulfill({
-				json: {
-					id: job,
-					status: 'completed',
-					created_at: '',
-					usage: { type: 'generations', generations: 5 },
-					last_response: { images: [result] }
-				}
-			});
-		return route.abort();
-	});
-	await page.addInitScript(() => {
-		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
-		localStorage.setItem('pixeldoll.visited', '1');
-		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key');
-	});
+	const drawing = await mockStowDrawing(context);
 	// The dev server, so the page can copy the demo through the state module.
 	await openStudio(
 		page,
@@ -15203,12 +15140,21 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	await expect(section.locator('summary')).toContainText('Hidden when put away');
 	const add = section.getByRole('button', { name: /^Add sheathed look/ });
 	await expect(add).toContainText(/~\d+ gens/);
-	expect(posts).toEqual([]);
+	expect(drawing.posts).toEqual([]);
 	await add.click();
+	// Reloading while PixelLab draws loses nothing: the look is finished from the same request.
+	await expect.poll(() => drawing.polls).toBeGreaterThan(0);
+	await reloadStudio(page);
+	details = await openItemDetails(page, 'Steel longsword');
+	section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
+	await section.locator('summary').click();
+	await expect(section.locator('summary')).toContainText('Drawing');
+	await drawing.finish();
 	await expect(section.locator('.facing-strip canvas').first()).toBeVisible();
-	expect(posts.length).toBeGreaterThan(0);
-	expect(posts.every((path) => path.endsWith('/edit-image-pro-flash'))).toBe(true);
-	const sent = posts.length;
+	// One call draws the item; every facing is baked from it.
+	expect(drawing.posts).toEqual(['/v2/edit-image-pro-flash']);
+	await expect.poll(() => section.locator('.facing-strip canvas').count()).toBeGreaterThan(1);
+	const sent = drawing.posts.length;
 	// The look is saved with the character: it is there after a reload.
 	await reloadStudio(page);
 	details = await openItemDetails(page, 'Steel longsword');
@@ -15237,12 +15183,12 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	await close.click();
 	await tile.click();
 	await expect(facingPicker).toHaveValue(/"south"]$/);
-	const drawn = await readTarget();
-	expect(drawn.layer).toBe('Steel longsword · Stowed look · Behind Body');
+	const original = await readTarget();
+	expect(original.layer).toBe('Steel longsword · Stowed look · Behind Body');
 	const canvas = editor.getByRole('application');
 	await canvas.press('Enter');
 	await canvas.press('Enter');
-	await expect.poll(async () => (await readTarget()).data).not.toBe(drawn.data);
+	await expect.poll(async () => (await readTarget()).data).not.toBe(original.data);
 	const painted = await readTarget();
 	const save = editor.getByRole('button', { name: 'Save', exact: true });
 	await save.click();
@@ -15257,14 +15203,14 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
 	await section.locator('summary').click();
 	await tile.click();
-	await expect.poll(readTarget).toEqual(drawn);
+	await expect.poll(readTarget).toEqual(original);
 	await close.click();
 	await expect(section.getByRole('button', { name: /^Redraw/ })).toContainText(/~\d+ gens/);
 	await section.getByRole('button', { name: 'Remove', exact: true }).click();
 	await expect(section.getByRole('button', { name: /^Add sheathed look/ })).toBeVisible();
 	await expect(facings).toHaveCount(0);
 	// Nothing is ever resent on its own.
-	expect(posts).toHaveLength(sent);
+	expect(drawing.posts).toHaveLength(sent);
 });
 
 for (const kind of ['outfit', 'move'] as const) {

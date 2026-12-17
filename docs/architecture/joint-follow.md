@@ -72,12 +72,14 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    the target and drawn there; cell 0, read per layer exactly as Play reads it (`cellImg`, mirror flip included). No
    Standing art in that facing means nothing to follow: the gap stays.
 3. All or nothing per clip and facing: if any missing cell lacks a joint, the whole facing stays hidden (no blinking).
-   One exception, for move-only follow of the back joint (capes, packs, quivers and stowed looks): on a rig that records
-   no joint at all in that facing (no rest view keypoints, no cell keypoints, no tracked anchors, like the bundled demo's
-   copy), every cell of a Move moves by the body outline instead (`placePairs` in `app/src/lib/compose/follow.ts`: the
+   One exception, for move-only follow of the back joint (capes, packs, quivers and stowed looks): in a Move that
+   records no joint at all in that facing (no keypoints or measured joints in any cell, not even an incomplete set, and no
+   tracked anchors), every cell moves by the body outline instead (`placePairs` in `app/src/lib/compose/follow.ts`: the
    top row and median column of the body's top 40%, compared between the Standing cell and the target cell). Those
    cells are flagged `approximate`. Never in a State (`kind: 'state'`), whose sitting or lying pose moves the outline far
-   from the back, and never on a rig with joints elsewhere in that facing: both keep the hide rule.
+   from the back, and never in a Move with joints in only some of its cells: both keep the hide rule. Joints of other
+   clips do not matter (2026-12-16): making a held item measures Standing alone, and that used to hide every cape and
+   stowed look in the Moves the outline had placed until then.
 4. Joint position (body pixels), the same kind for source and target. A skeleton whose hand labels are swapped (its
    RIGHT ARM on the viewer's right facing south, refit's handedness rule) follows the other hand label for hand slots. `rig.anchors` when both cells have one, else
    observed keypoints (`keypointsAt`: measured, else requested; Standing uses `rig.rest`) averaged over the anchor's

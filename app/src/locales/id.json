@@ -763,11 +763,17 @@
 			"hiddenHelp": "Tanpa tampilan tersarung, item ini hilang saat item-item disimpan.",
 			"add": "Tambah tampilan tersarung",
 			"redraw": "Gambar ulang",
-			"drawMissing": "Gambar tampilan yang kurang",
 			"retrySave": "Coba simpan lagi",
-			"unsaved": "Tampilan tersarung ini sudah digambar tetapi belum disimpan. Tampilan ini tetap di sini sampai kamu menutup PixelDoll, dan menyimpannya lagi gratis.",
+			"unsaved": "Tampilan tersarung ini sudah digambar tetapi belum disimpan. Menyimpannya lagi gratis. Membuangnya tidak dapat diurungkan.",
+			"conflict": "Tampilan tersarung baru sudah digambar, tetapi {name} atau tampilan tersarungnya berubah sejak Anda memesannya. Memakai gambar baru gratis dan dapat diurungkan. Jika Anda mempertahankan milik Anda, gambar baru dibuang selamanya.",
+			"notSaved": "Belum disimpan",
+			"notWaiting": "Gambar ini tidak lagi menunggu untuk disimpan.",
+			"useNew": "Pakai gambar baru",
+			"keepMine": "Pertahankan milik saya",
+			"discard": "Buang",
 			"remove": "Hapus",
 			"drawing": "Menggambar",
+			"redrawHelp": "Gambar ulang mengganti semua tampilan, termasuk yang Anda edit. Urungkan mengembalikan tampilan lama.",
 			"drawingHelp": "Menggambar tampilan tersarung. Aktivitas menampilkan permintaannya.",
 			"needsLook": "Perlu dicek",
 			"stale": "Digambar dari gambar lama",
@@ -780,22 +786,17 @@
 			"preview": "{name} tersarung, menghadap {direction}",
 			"edit": "Edit tampilan tersarung, menghadap {direction}",
 			"purchase": "Tampilan tersarung {name}",
-			"partial": "Beberapa tampilan tidak tergambar: {directions}. Di sana item tersembunyi saat tersarung; gambar tampilan yang hilang untuk mencoba lagi.",
-			"keptEarlier": "Beberapa tampilan tidak bisa digambar ulang: {directions}. Gambar sebelumnya tetap dipakai.",
 			"historyAdd": "Tambah tampilan tersarung ke {name}",
 			"historyRedraw": "Gambar ulang tampilan tersarung {name}",
 			"historyRemove": "Hapus tampilan tersarung dari {name}",
 			"checks": {
-				"side": "Bahu salah",
 				"detached": "Bagian lepas",
-				"small": "Sangat kecil",
 				"length": "Panjang berbeda",
-				"palette": "Warna berbeda"
+				"palette": "Warna berbeda",
+				"frame": "Terpotong di tepi bingkai"
 			},
 			"errors": {
 				"notHeld": "Hanya item yang dipegang di tangan yang bisa disimpan.",
-				"frameHeight": "Tampilan tersarung memerlukan tinggi frame paling tinggi 256 px, bukan {size} px.",
-				"tooWide": "Karakter ini terlalu lebar untuk tampilan tersarung.",
 				"noArt": "{name} memerlukan gambar Berdiri sebelum bisa mendapat tampilan tersarung.",
 				"unfitted": "{name} dipakai seperti digambar untuk karakter lain, jadi tidak bisa mendapat tampilan tersarung di sini.",
 				"stale": "{name} dibuat untuk tubuh lain. Periksa kecocokannya dulu.",
@@ -803,7 +804,10 @@
 				"nothingDrawn": "PixelLab tidak mengembalikan tampilan tersarung yang bisa dipakai. Tidak ada yang disimpan.",
 				"saveChanged": "Item ini berubah saat disimpan. Coba lagi.",
 				"missing": "Item ini sudah tidak ada.",
-				"artChanged": "{name} berubah saat tampilan tersarungnya digambar, jadi tidak disimpan. Periksa itemnya, lalu coba simpan lagi atau gambar ulang.",
+				"artChanged": "{name} atau tampilan tersarungnya berubah, jadi tidak ada yang disimpan. Periksa di detail item, lalu pilih lagi.",
+				"locksRequired": "Menggambar tampilan tersarung, atau menyelesaikan yang belum disimpan, memerlukan browser yang mendukung Web Locks. Tampilan yang tersimpan tetap berfungsi di sini.",
+				"unfinished": "Gambar sebelumnya untuk item ini sudah dibayar tetapi belum disimpan. Tidak ada yang baru dikirim.",
+				"unconfirmed": "PixelDoll tidak dapat memastikan gambar ini, jadi tidak ada yang disimpan. Mungkin sudah ditagih; periksa Aktivitas sebelum menggambar lagi.",
 				"characterChanged": "Karakter yang terbuka berubah sebelum menggambar dimulai. Tidak ada biaya; buka item lagi untuk memeriksa harganya."
 			}
 		}
@@ -2368,7 +2372,7 @@
 		"titleItemViews": {
 			"other": "{item}: {move}, {count} tampilan"
 		},
-		"titleStowCall": "{name} disimpan: permintaan {index} dari {total}"
+		"titleStowCall": "{name} disimpan"
 	},
 	"genCard": {
 		"retryKey": "Percobaan ulang memakai latar belakang {color}, berdasarkan pengukuran warna desain ini",

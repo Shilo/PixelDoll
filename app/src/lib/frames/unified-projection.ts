@@ -27,7 +27,7 @@ import { DEFAULT_MOVE, type Sha256 } from '../rig/rig.ts';
 import { dollPixels, equipped as wornItems, hiddenSlots } from '../runtime/paperdoll.js';
 import type { DirectionName, Item, Layer, Preset, Project } from '../store/manifest.ts';
 import { bodyEditorFrame, bodyEditorUnavailable } from './body-editor.ts';
-import { STOW_TARGETS } from '../compose/stow.ts';
+import { isStowTarget, stowZ } from '../compose/stow.ts';
 import { itemArtLayers } from '../store/artwork.ts';
 import {
 	canEditEquipmentFrame,
@@ -269,12 +269,10 @@ export function projectUnifiedEditor(
 			if (source.linkedFacing && !writable) continue;
 			for (const { layer, geo, image } of natives) {
 				if (image === undefined) continue;
-				const stow = layer === item.stow?.layer && STOW_TARGETS[item.stow.target];
+				const stow = layer === item.stow?.layer && isStowTarget(item.stow.target) && item.stow;
 				// A stowed look draws at its target's depth in this facing, as Play shows it (stowView).
 				const z = stow
-					? stow.depth.over.includes(source.facing)
-						? stow.depth.overZ
-						: stow.depth.underZ
+					? stowZ(stow, source.facing)
 					: resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
 				// The package's layer order is global. Each cel occupies only its resolved depth row.
 				const row = key(item.id, layer.id, z);

@@ -788,12 +788,18 @@
 			"hiddenHelp": "Sin un aspecto envainado, este objeto desaparece cuando se guardan los objetos.",
 			"add": "Añadir aspecto envainado",
 			"redraw": "Volver a dibujar",
-			"drawMissing": "Dibujar vistas que faltan",
 			"retrySave": "Intentar guardar de nuevo",
-			"unsaved": "Este aspecto envainado se dibujó, pero no se guardó. Se queda aquí hasta que cierres PixelDoll, y volver a guardarlo es gratis.",
+			"unsaved": "Este aspecto envainado se dibujó, pero no se guardó. Volver a guardarlo es gratis. Descartarlo no se puede deshacer.",
+			"conflict": "Se dibujó un nuevo aspecto envainado, pero {name} o su aspecto envainado cambió desde que lo pediste. Usar el dibujo nuevo es gratis y se puede deshacer. Si conservas el tuyo, el dibujo nuevo se descarta para siempre.",
+			"notSaved": "Sin guardar",
+			"notWaiting": "Este dibujo ya no está pendiente de guardarse.",
+			"useNew": "Usar el dibujo nuevo",
+			"keepMine": "Conservar el mío",
+			"discard": "Descartar",
 			"remove": "Quitar",
 			"drawing": "Dibujando",
-			"drawingHelp": "Dibujando el aspecto envainado. Actividad muestra las solicitudes.",
+			"redrawHelp": "Volver a dibujar sustituye todas las vistas, también las que hayas editado. Deshacer recupera las anteriores.",
+			"drawingHelp": "Dibujando el aspecto envainado. Actividad muestra la solicitud.",
 			"needsLook": "Revisar",
 			"stale": "Dibujado con un arte anterior",
 			"staleHelp": "{name} cambió después de dibujar este aspecto. Vuelve a dibujarlo para que coincida.",
@@ -805,22 +811,17 @@
 			"preview": "{name} envainado, mirando al {direction}",
 			"edit": "Editar aspecto envainado, mirando al {direction}",
 			"purchase": "{name} envainado",
-			"partial": "Algunas vistas no se dibujaron: {directions}. Ahí el objeto se oculta al envainarlo; dibuja las vistas que faltan para intentarlo de nuevo.",
-			"keptEarlier": "Algunas vistas no se pudieron volver a dibujar: {directions}. Se conservó su arte anterior.",
 			"historyAdd": "Añadir aspecto envainado a {name}",
 			"historyRedraw": "Volver a dibujar el aspecto envainado de {name}",
 			"historyRemove": "Quitar el aspecto envainado de {name}",
 			"checks": {
-				"side": "Hombro equivocado",
 				"detached": "Partes sueltas",
-				"small": "Muy pequeño",
 				"length": "Longitud distinta",
-				"palette": "Colores distintos"
+				"palette": "Colores distintos",
+				"frame": "Cortado en el borde del marco"
 			},
 			"errors": {
 				"notHeld": "Solo los objetos que se llevan en una mano se pueden guardar.",
-				"frameHeight": "Los aspectos envainados necesitan una altura de marco de 256 px como máximo, no {size} px.",
-				"tooWide": "Este personaje es demasiado ancho para un aspecto envainado.",
 				"noArt": "{name} necesita arte de pie antes de poder tener un aspecto envainado.",
 				"unfitted": "{name} se lleva tal como se dibujó para otro personaje, así que aquí no puede tener un aspecto envainado.",
 				"stale": "{name} se hizo para otro cuerpo. Revisa primero cómo le queda.",
@@ -828,7 +829,10 @@
 				"nothingDrawn": "PixelLab no devolvió ningún aspecto envainado utilizable. No se guardó nada.",
 				"saveChanged": "Este objeto cambió al guardar. Inténtalo de nuevo.",
 				"missing": "Este objeto ya no existe.",
-				"artChanged": "{name} cambió mientras se dibujaba su aspecto envainado, así que no se guardó. Revisa el objeto y vuelve a guardarlo o a dibujarlo.",
+				"artChanged": "{name} o su aspecto envainado cambió, así que no se guardó nada. Revísalo en los detalles del objeto y vuelve a elegir.",
+				"locksRequired": "Dibujar un aspecto envainado, o terminar uno que aún no se guardó, necesita un navegador compatible con Web Locks. Los aspectos guardados siguen funcionando aquí.",
+				"unfinished": "Un dibujo anterior de este objeto está pagado, pero aún no se guardó. No se envió nada nuevo.",
+				"unconfirmed": "PixelDoll no pudo confirmar este dibujo, así que no se guardó nada. Es posible que se haya cobrado; revisa Actividad antes de volver a dibujar.",
 				"characterChanged": "El personaje abierto cambió antes de empezar a dibujar. No se gastó nada; abre el objeto de nuevo para revisar el precio."
 			}
 		}
@@ -2439,7 +2443,7 @@
 			"one": "{item}: {move}, {count} vista",
 			"other": "{item}: {move}, {count} vistas"
 		},
-		"titleStowCall": "{name} guardado: solicitud {index} de {total}"
+		"titleStowCall": "{name} guardado"
 	},
 	"genCard": {
 		"retryKey": "Al reintentar se usa un fondo {color}, elegido a partir de mediciones de los colores del diseño.",

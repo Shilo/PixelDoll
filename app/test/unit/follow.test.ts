@@ -877,7 +877,7 @@ test('without any joints, a cape follows the body outline, approximately; a held
 	expect(followInfo(held).get('sword')).toBeUndefined();
 });
 
-test('a cape hides in a State without joints, and on a rig with joints elsewhere, instead of following the outline', () => {
+test('a cape hides in a State without joints, on a rig with joints elsewhere or none, instead of following the outline', () => {
 	// A one-cell lying State (an older State without joint fitting): the body is a strip at the canvas bottom, so the
 	// outline's top row would move the cape far off the back.
 	const lying = (p: Project) => {
