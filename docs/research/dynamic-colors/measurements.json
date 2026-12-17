@@ -5025,5 +5025,466 @@
       "sword": "sword_steel_1",
       "cape": "cape_red_1"
     }
+  },
+  "nativeControl": {
+    "date": "2026-12-17",
+    "commit": "bc30d1d52",
+    "adapter": "NVIDIA GeForce RTX 3070 Ti",
+    "api": "3.3.0 NVIDIA 621.47",
+    "godot": "4.7.2-stable (official)",
+    "trials": [
+      {
+        "baseline": {
+          "godot_static": 36092842,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 36107522,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 90,
+          "p50": 9,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "frame_ms": {
+          "max": 17.065,
+          "n": 90,
+          "p50": 16.664,
+          "p95": 16.941,
+          "p99": 17.065
+        },
+        "peak": {
+          "godot_static": 36433238,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 36432706,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "workload": "steady"
+      },
+      {
+        "baseline": {
+          "godot_static": 36108726,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37417722,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 64,
+        "draw_calls": {
+          "max": 387,
+          "n": 90,
+          "p50": 387,
+          "p95": 387,
+          "p99": 387
+        },
+        "draw_proxy_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "frame_ms": {
+          "max": 38.266,
+          "n": 90,
+          "p50": 17.149,
+          "p95": 32.895,
+          "p99": 38.266
+        },
+        "peak": {
+          "godot_static": 58299810,
+          "resources": 1121,
+          "texture": 421682799,
+          "video": 428093431
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 58299278,
+          "resources": 1121,
+          "texture": 421682799,
+          "video": 428093431
+        },
+        "set_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "workload": "preset-crowd"
+      },
+      {
+        "baseline": {
+          "godot_static": 37418846,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37424590,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 90,
+          "p50": 9,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": 65.668,
+          "n": 1,
+          "p50": 65.668,
+          "p95": 65.668,
+          "p99": 65.668
+        },
+        "frame_ms": {
+          "max": 81.998,
+          "n": 90,
+          "p50": 16.651,
+          "p95": 17.623,
+          "p99": 81.998
+        },
+        "peak": {
+          "godot_static": 37749646,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 37749114,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": 65.245,
+          "n": 1,
+          "p50": 65.245,
+          "p95": 65.245,
+          "p99": 65.245
+        },
+        "workload": "dye"
+      },
+      {
+        "baseline": {
+          "godot_static": 37425738,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37435690,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 90,
+          "p50": 9,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": 66.134,
+          "n": 90,
+          "p50": 59.443,
+          "p95": 61.282,
+          "p99": 66.134
+        },
+        "frame_ms": {
+          "max": 81.73,
+          "n": 90,
+          "p50": 59.509,
+          "p95": 61.329,
+          "p99": 81.73
+        },
+        "peak": {
+          "godot_static": 37760746,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 37760214,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": 65.825,
+          "n": 90,
+          "p50": 58.941,
+          "p95": 60.771,
+          "p99": 65.825
+        },
+        "workload": "picker"
+      },
+      {
+        "baseline": {
+          "godot_static": 37436862,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37439278,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 90,
+          "p50": 1,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": 74.996,
+          "n": 23,
+          "p50": 22.256,
+          "p95": 73.765,
+          "p99": 74.996
+        },
+        "frame_ms": {
+          "max": 90.673,
+          "n": 90,
+          "p50": 13.929,
+          "p95": 84.107,
+          "p99": 90.673
+        },
+        "peak": {
+          "godot_static": 37764334,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 37754610,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": 74.662,
+          "n": 23,
+          "p50": 21.982,
+          "p95": 73.316,
+          "p99": 74.662
+        },
+        "workload": "outfits"
+      },
+      {
+        "baseline": {
+          "godot_static": 37440402,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37446890,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 64,
+        "draw_calls": {
+          "max": 387,
+          "n": 90,
+          "p50": 387,
+          "p95": 387,
+          "p99": 387
+        },
+        "draw_proxy_ms": {
+          "max": null,
+          "n": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null
+        },
+        "frame_ms": {
+          "max": 36.275,
+          "n": 90,
+          "p50": 17.166,
+          "p95": 32.42,
+          "p99": 36.275
+        },
+        "peak": {
+          "godot_static": 58286882,
+          "resources": 1121,
+          "texture": 421682799,
+          "video": 428093431
+        },
+        "plateau": [],
+        "retained": {
+          "godot_static": 58286350,
+          "resources": 1121,
+          "texture": 421682799,
+          "video": 428093431
+        },
+        "set_ms": {
+          "max": 62.715,
+          "n": 64,
+          "p50": 60.393,
+          "p95": 61.591,
+          "p99": 62.715
+        },
+        "workload": "crowd"
+      },
+      {
+        "baseline": {
+          "godot_static": 37448086,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "cleanup": {
+          "godot_static": 37520086,
+          "resources": 1121,
+          "texture": 19034223,
+          "video": 25444855
+        },
+        "count": 1,
+        "draw_calls": {
+          "max": 9,
+          "n": 512,
+          "p50": 9,
+          "p95": 9,
+          "p99": 9
+        },
+        "draw_proxy_ms": {
+          "max": 69,
+          "n": 512,
+          "p50": 59.202,
+          "p95": 60.587,
+          "p99": 62.04
+        },
+        "frame_ms": {
+          "max": 76.03,
+          "n": 512,
+          "p50": 59.26,
+          "p95": 60.655,
+          "p99": 62.228
+        },
+        "peak": {
+          "godot_static": 37844094,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "plateau": [
+          {
+            "colors": 8,
+            "memory": {
+              "godot_static": 37773022,
+              "resources": 1121,
+              "texture": 25325607,
+              "video": 31736239
+            }
+          },
+          {
+            "colors": 32,
+            "memory": {
+              "godot_static": 37777462,
+              "resources": 1121,
+              "texture": 25325607,
+              "video": 31736239
+            }
+          },
+          {
+            "colors": 128,
+            "memory": {
+              "godot_static": 37788158,
+              "resources": 1121,
+              "texture": 25325607,
+              "video": 31736239
+            }
+          },
+          {
+            "colors": 512,
+            "memory": {
+              "godot_static": 37844094,
+              "resources": 1121,
+              "texture": 25325607,
+              "video": 31736239
+            }
+          }
+        ],
+        "retained": {
+          "godot_static": 37844610,
+          "resources": 1121,
+          "texture": 25325607,
+          "video": 31736239
+        },
+        "set_ms": {
+          "max": 68.49,
+          "n": 512,
+          "p50": 58.736,
+          "p95": 59.984,
+          "p99": 61.599
+        },
+        "workload": "plateau"
+      }
+    ],
+    "validation": "A B A and phase passed"
+  },
+  "studioRepeat": {
+    "date": "2026-12-17",
+    "commit": "bc30d1d52",
+    "projectToAssetMs": [
+      55.856899999999996, 57.27209999999991, 56.90380000000005,
+      56.67630000000008, 53.093799999999874, 52.9674, 56.45730000000003,
+      57.77229999999986, 53.53240000000005, 56.07269999999994
+    ],
+    "patchMs": [
+      0.7080999999998312, 0.6427000000001044, 0.6656000000000404,
+      1.1745999999998276, 0.6125999999999294, 0.536200000000008,
+      0.6269999999999527, 0.6697999999998956, 0.57549999999992,
+      0.6171999999999116
+    ]
   }
 }

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
 import { loadFixture } from "../../../app/src/lib/compose/fixture.ts";
@@ -34,9 +34,28 @@ import type {
   Preset,
 } from "../../../app/src/lib/store/manifest.ts";
 import type { Img } from "../../../app/src/lib/image/png.ts";
+import {
+  decodePngBytes,
+  encodePngBytes,
+} from "../../../app/src/lib/image/pngraw.ts";
 
-const root = resolve(process.argv[2] ?? "");
-assert(process.argv[2], "Pass a dedicated scratch output directory");
+const output = process.argv[2];
+assert(
+  output && !output.startsWith("--"),
+  "Pass a dedicated scratch output directory first",
+);
+const root = resolve(output);
+// Refuse to overwrite a folder this prototype did not create.
+const marker = ".pixeldoll-dynamic-colors";
+await mkdir(root, { recursive: true });
+const existing = await readdir(root);
+assert(
+  !existing.length || existing.includes(marker),
+  `${root} is not empty. Pass a new or previously used prototype directory`,
+);
+await writeFile(join(root, marker), "");
+// Only files written by this run may be served.
+const written = new Set<string>();
 const source = (path: string) =>
   new URL(`../../../app/${path}`, import.meta.url);
 const A = "#2dbd91",
@@ -106,6 +125,7 @@ async function put(path: string, data: Uint8Array | string) {
   const file = join(root, path);
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, data);
+  written.add(path);
 }
 for (const entry of result.entries) await put(entry.name, entry.data);
 const runtime = await import(
@@ -159,10 +179,115 @@ assert(
   !JSON.stringify(manifest).includes(A) &&
     !JSON.stringify(manifest).includes(B),
 );
+// Expected ramps as literals, so a bug in the shared resolver or linkTo cannot change both sides of a comparison.
+// Cross-checked once with a separate OKLab implementation. Order follows each source ramp, dark to light.
+type Choice = "A" | "B" | "default";
+const EXPECTED: Record<string, Partial<Record<Choice, string>>> = {
+  [skin.id]: {
+    B: "530132 560e36 831253 900e5b a20e67 ab196e b10870 b31372 bd227b d31987 db2a8f dc3191 e83b9a ef4aa2 f95bac f970b4 fe79b9 fe82bd fc94c3 fba1c9 fdb0d1 fbc6dc fee2ed",
+    default:
+      "3a210d 3e2614 633b1c 6d401d 784b29 834f28 84522c 86542f 925a2f 9e653a a66d42 a86f45 b2774d b98057 c38c64 c79674 d09b76 d69f78 dca884 e1af8d e9ba9a eecab2 f7e0d1",
+  },
+  [cape.id]: {
+    B: "844c65 825066 9c4670 9b4971 b23979 b7477f e2499a e6489c f858ab fd58ae f99cc6 faa8cc",
+    default:
+      "6b5749 6b594c 7b5c46 7b5d49 895f41 8e674b af7a55 b27c55 c6885b cf8853 f2a46c fea96a",
+  },
+  [hair.id]: {
+    A: "42a07f 21ab83 2ed09f 3ad7a6",
+    B: "ab4879 bf3f82 ec54a3 fc50ab",
+    default: "5d4038 69443a 8b5e52 956355",
+  },
+  [vest.id]: {
+    A: "21916e 239874 28a881 2bc294 31c99a 59dfb1 4eefbb",
+    B: "9d336a ac2c72 ba407f da4d96 ea469e f96db2 fa86bc",
+  },
+  [sword.id]: {
+    A: "008160 1f8e6c 03ac81 4ad2a5 67ebbc 70f4c5",
+    B: "90165c a5186a c23982 ea60a6 fe7fbc fa93c2",
+  },
+};
+type Expected = Record<string, Choice | "source">;
+type Frame = Img & { x: number; y: number };
+
+// Composites fixture cells with the literal ramps and compares every pixel, then reports visible pixels per material.
+// It reuses only the runtime's draw order and placement, never its colors or source-sheet choice.
+function checkRegions(label: string, frame: Frame, expected: Expected) {
+  const pixels = new Uint8ClampedArray(frame.data.length);
+  const regions = Array<string>(frame.w * frame.h).fill("none");
+  for (const draw of game.layers()) {
+    const [owner] = draw.item.split(/[~@]/);
+    const item = m.items.find(({ id }) => id === owner)!;
+    const layer = draw.item.endsWith("@stowed")
+      ? item.stow!.layer
+      : item.layers.find(({ id }) => id === draw.layer)!;
+    const hash = layer.cells!.walk!.south![game.cell];
+    const cell = hash ? p.images.get(hash) : undefined;
+    const sheet = sheets.get(draw.sheet)!;
+    assert(!draw.flipX, label);
+    if (cell) assert.deepEqual([cell.w, cell.h], [draw.w, draw.h], label);
+    const swaps = new Map<number, [number, string]>();
+    for (const mat of m.materials.filter((entry) => entry.owner === owner)) {
+      const choice = expected[mat.id] ?? "source";
+      const target =
+        choice === "source"
+          ? mat.ramp.map((hex) => hex.slice(1))
+          : EXPECTED[mat.id][choice]!.split(" ");
+      assert.equal(target.length, mat.ramp.length, mat.id);
+      mat.ramp.forEach((hex, i) =>
+        swaps.set(parseInt(hex.slice(1), 16), [
+          parseInt(target[i], 16),
+          mat.id,
+        ]),
+      );
+    }
+    for (let y = 0; y < draw.h; y++)
+      for (let x = 0; x < draw.w; x++) {
+        const from = (y * draw.w + x) * 4;
+        // The exported sheet supplies only coverage, since tuck variants hide part of the hair.
+        const alpha =
+          sheet.data[((draw.sy + y) * sheet.w + draw.sx + x) * 4 + 3];
+        if (!alpha) continue;
+        assert(
+          cell,
+          `${label}: ${draw.item} draws a cell the fixture leaves empty`,
+        );
+        assert.equal(alpha, 255, label);
+        assert.equal(cell.data[from + 3], 255, label);
+        const color =
+          (cell.data[from] << 16) |
+          (cell.data[from + 1] << 8) |
+          cell.data[from + 2];
+        const [target, region] = swaps.get(color) ?? [color, owner];
+        const at = (frame.y + draw.y + y) * frame.w + frame.x + draw.x + x;
+        pixels.set(
+          [target >> 16, target >> 8, target, 255].map((v) => v & 255),
+          at * 4,
+        );
+        regions[at] = region;
+      }
+  }
+  const visible: Record<string, number> = {};
+  regions.forEach((region, i) => {
+    visible[region] = (visible[region] ?? 0) + 1;
+    for (let c = 0; c < 4; c++)
+      assert.equal(
+        frame.data[i * 4 + c],
+        pixels[i * 4 + c],
+        `${label}: ${region} at pixel ${i}, channel ${c}`,
+      );
+  });
+  for (const id of Object.keys(expected))
+    assert(visible[id], `${label}: ${id} is not visible`);
+  return Object.fromEntries(
+    Object.keys(expected).map((id) => [id, visible[id]]),
+  );
+}
 const phases: Array<{
   label: string;
   cell: number;
   studioMatch: boolean;
+  expectedPixels: Record<string, number>;
   ms: number;
 }> = [];
 const gameManifest = cloneManifest();
@@ -206,20 +331,22 @@ function compare(
   label: string,
   items: Preset["items"],
   variants: Preset["variants"],
+  expected: Expected,
   stowed = false,
-  activeGame = game,
 ) {
   const now = performance.now();
-  const frame = activeGame.frame();
-  const authored = studio(p, items, variants, activeGame.cell, stowed);
+  const frame = game.frame();
+  const authored = studio(p, items, variants, game.cell, stowed);
   assert(authored);
   assert.deepEqual([frame.w, frame.h], [authored.w, authored.h], label);
   const equal = Buffer.from(frame.data).equals(Buffer.from(authored.data));
+  const ms = performance.now() - now;
   phases.push({
     label,
-    cell: activeGame.cell,
+    cell: game.cell,
     studioMatch: equal,
-    ms: performance.now() - now,
+    expectedPixels: checkRegions(label, frame, expected),
+    ms,
   });
   assert(equal, label);
   clock = advancePlayback(
@@ -227,7 +354,7 @@ function compare(
     clock,
     0,
   );
-  assert.equal(clock.cell, activeGame.cell, label);
+  assert.equal(clock.cell, game.cell, label);
   return frame.data.slice();
 }
 game.play("walk", "south");
@@ -236,26 +363,72 @@ const picks = { ...outfit.variants, [hair.id]: A, [skin.id]: B };
 const dye = { ...picks, [vest.id]: A, [sword.id]: A };
 game.setVariants(dye);
 const unresolved = game.frame().data.slice();
-const step = (label: string, values: Preset["variants"], stowed = false) => {
+// The helmet hides every hair pixel in this pose, so hair is checked by the steps without one.
+const asDyed: Expected = {
+  [skin.id]: "B",
+  [cape.id]: "B",
+  [vest.id]: "A",
+  [sword.id]: "A",
+};
+const step = (
+  label: string,
+  values: Preset["variants"],
+  expected: Expected,
+  stowed = false,
+) => {
   attach(gameManifest, values);
   game.setVariants(values);
   assert.equal(game.cell, 2, label);
-  return compare(label, outfit.items, values, stowed);
+  return compare(label, outfit.items, values, expected, stowed);
 };
 const first = step(
   "A / linked cape / baked hair and skin defaults / original vest and sword / tuck",
   dye,
+  asDyed,
 );
 assert.notDeepEqual(unresolved, first);
 assert(game.layers().some((draw) => draw.item.startsWith("hair_brown~")));
-const second = step("B", { ...dye, [hair.id]: B, [vest.id]: B, [sword.id]: B });
+const second = step(
+  "B",
+  { ...dye, [hair.id]: B, [vest.id]: B, [sword.id]: B },
+  { ...asDyed, [vest.id]: "B", [sword.id]: "B" },
+);
 assert.notDeepEqual(first, second);
-assert.deepEqual(first, step("A again", dye));
-const defaults = step("default", { ...dye, [hair.id]: null, [skin.id]: null });
-const original = step("source", { ...dye, [hair.id]: "", [skin.id]: "" });
+assert.deepEqual(first, step("A again", dye, asDyed));
+const reset = (choice: "default" | "source") => ({
+  ...asDyed,
+  [skin.id]: choice,
+  [cape.id]: choice,
+});
+const defaults = step(
+  "default",
+  { ...dye, [hair.id]: null, [skin.id]: null },
+  reset("default"),
+);
+const original = step(
+  "source",
+  { ...dye, [hair.id]: "", [skin.id]: "" },
+  reset("source"),
+);
 assert.notDeepEqual(defaults, original);
+for (const [name, value, choice] of [
+  ["A", A, "A"],
+  ["B", B, "B"],
+  ["default", null, "default"],
+  ["source", "", "source"],
+] as const) {
+  const values = { ...dye, [hair.id]: value };
+  attach(gameManifest, values);
+  game.setVariants(values);
+  game.equip("head", null);
+  compare(`no helmet, hair ${name}`, { ...outfit.items, head: null }, values, {
+    ...asDyed,
+    [hair.id]: choice,
+  });
+  game.equip("head", outfit.items.head);
+}
 game.setStowed(true);
-const stowedFirst = step("stowed A", dye, true);
+const stowedFirst = step("stowed A", dye, asDyed, true);
 assert(
   game
     .layers()
@@ -263,9 +436,14 @@ assert(
 );
 assert.notDeepEqual(
   stowedFirst,
-  step("stowed B", { ...dye, [sword.id]: B }, true),
+  step(
+    "stowed B",
+    { ...dye, [sword.id]: B },
+    { ...asDyed, [sword.id]: "B" },
+    true,
+  ),
 );
-assert.deepEqual(stowedFirst, step("stowed A again", dye, true));
+assert.deepEqual(stowedFirst, step("stowed A again", dye, asDyed, true));
 game.setStowed(false);
 const baseOnly = m.presets[1];
 const retained = { [skin.id]: B, [hair.id]: A };
@@ -274,11 +452,16 @@ const exportedItems = (preset: Preset) =>
 attach(gameManifest, retained);
 game.applyPreset({ items: exportedItems(baseOnly), variants: retained });
 assert.equal(game.cell, 2);
-compare("change outfit while retaining skin", baseOnly.items, retained);
+compare("change outfit while retaining skin", baseOnly.items, retained, {
+  [skin.id]: "B",
+});
 attach(gameManifest, dye);
 game.applyPreset({ items: exportedItems(outfit), variants: dye });
 assert.equal(game.cell, 2);
-assert.deepEqual(first, compare("re-equip dyed gear", outfit.items, dye));
+assert.deepEqual(
+  first,
+  compare("re-equip dyed gear", outfit.items, dye, asDyed),
+);
 for (const delta of [49, 1]) {
   game.update(delta);
   clock = advancePlayback(initialWalk, clock, delta);
@@ -407,6 +590,59 @@ const selection = Object.fromEntries(
 );
 assert.equal(selection[cape.id], selection[skin.id]);
 
+// README picture. It differs from the parity fixture: no helmet (it hides the hair), the cape unlinked from skin,
+// and every unpicked material at its source color instead of the authored defaults.
+const pictureManifest = cloneManifest();
+for (const mat of pictureManifest.materials) delete mat.linkTo;
+const unpicked = { [hair.id]: "", [skin.id]: "", [vest.id]: "" };
+const looks: Preset["variants"][] = [
+  {},
+  { [hair.id]: A },
+  { [hair.id]: B },
+  { [hair.id]: A, [vest.id]: "#3f6fd8" },
+  { [hair.id]: "#e8e8f0", [vest.id]: "#7a2f9e", [skin.id]: "#6fae5c" },
+];
+const cells: Img[] = looks.map((look) => {
+  const variants = { ...unpicked, ...look };
+  storeVariants(pictureManifest, variants);
+  const doll = new runtime.Paperdoll(
+    { manifest: pictureManifest, sheets },
+    outfit.id,
+  );
+  doll.equip("head", null);
+  doll.setVariants(variants);
+  doll.play("walk", "south");
+  doll.update(250);
+  return doll.frame();
+});
+const zoom = 6,
+  [{ w: cellW, h: cellH }] = cells;
+const picture: Img = {
+  w: cellW * zoom * cells.length,
+  h: cellH * zoom,
+  data: new Uint8ClampedArray(cellW * cellH * zoom ** 2 * cells.length * 4),
+};
+for (let y = 0; y < picture.h; y++)
+  for (let x = 0; x < picture.w; x++) {
+    const column = Math.floor(x / zoom);
+    const { data } = cells[Math.floor(column / cellW)];
+    const from = (Math.floor(y / zoom) * cellW + (column % cellW)) * 4;
+    picture.data.set(
+      data[from + 3] ? data.subarray(from, from + 4) : [34, 36, 44, 255],
+      (y * picture.w + x) * 4,
+    );
+  }
+await put("recolored-export.png", await encodePngBytes(picture));
+const committed = await decodePngBytes(
+  await readFile(new URL("recolored-export.png", import.meta.url)),
+);
+assert(
+  committed.w === picture.w &&
+    committed.h === picture.h &&
+    Buffer.from(committed.data).equals(Buffer.from(picture.data)),
+  "recolored-export.png no longer matches its recipe",
+);
+
 const report = {
   exportMs,
   projectToAssetMs,
@@ -459,20 +695,21 @@ if (process.argv.includes("--serve")) {
     png: "image/png",
   };
   createServer(async (request, response) => {
-    const name =
-      new URL(request.url!, "http://localhost").pathname.slice(1) ||
-      "bench.html";
-    const path = resolve(root, decodeURIComponent(name));
-    if (!path.startsWith(root + sep)) return void response.writeHead(404).end();
     try {
-      const bytes = await readFile(path);
+      const { pathname } = new URL(request.url!, "http://localhost");
+      const name = decodeURIComponent(pathname.slice(1)) || "bench.html";
+      if (!written.has(name)) return void response.writeHead(404).end();
+      const bytes = await readFile(join(root, name));
       response.writeHead(200, {
         "Content-Type":
           mime[name.split(".").at(-1)!] ?? "application/octet-stream",
       });
       response.end(bytes);
-    } catch {
-      response.writeHead(404).end();
+    } catch (error) {
+      // A malformed URL is the client's fault. Anything else is a failed read.
+      const status =
+        error instanceof URIError || error instanceof TypeError ? 400 : 500;
+      response.writeHead(status).end();
     }
   }).listen(5429, "127.0.0.1", () => console.log("http://127.0.0.1:5429/"));
 }

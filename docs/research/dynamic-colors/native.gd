@@ -143,8 +143,8 @@ func _run() -> void:
 	for frame in range(12):
 		await RenderingServer.frame_post_draw
 	var trials: Array = []
-	for workload in ["steady", "dye", "picker", "outfits", "crowd", "plateau"]:
-		trials.append(await _trial(workload, 64 if workload == "crowd" else 1))
+	for workload in ["steady", "preset-crowd", "dye", "picker", "outfits", "crowd", "plateau"]:
+		trials.append(await _trial(workload, 64 if workload.ends_with("crowd") else 1))
 	var result := {
 		"godot": Engine.get_version_info().string, "adapter": RenderingServer.get_video_adapter_name(),
 		"api": RenderingServer.get_video_adapter_api_version(), "validation": "A B A and phase passed",
