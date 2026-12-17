@@ -78,7 +78,9 @@ async function setup(page: Page) {
 	await sheet
 		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
 		.fill('Local library name only');
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('A calm face');
 	await openAdvanced(sheet); // Seed is under Advanced
 	await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill('343');
 	async function submit(freshAttempt = true) {
@@ -109,7 +111,9 @@ async function setup(page: Page) {
 		expect(body).not.toHaveProperty('n_directions'); // V3's from-scratch default is eight, independent of kept views.
 		expect(unexpected).toEqual([]);
 		await sheet.getByRole('button', { name: 'Edit setup…', exact: true }).click();
-		await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toBeVisible();
+		await expect(
+			sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+		).toBeVisible();
 		return body;
 	}
 	return { sheet, submit, posted };
@@ -151,7 +155,7 @@ test('underwear is default and base clothing changes the exact outgoing prompt',
 	const underwear = clothing.getByRole('radio', { name: 'Underwear', exact: true });
 	const nothingWorn = clothing.getByRole('radio', { name: 'Nothing worn', exact: true });
 	const create = sheet.getByRole('button', { name: 'Create character', exact: true });
-	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 	await expect(underwear).toBeChecked();
 	// The untouched template in either base clothing describes no character yet, so nothing can be bought.
 	await details.fill('');

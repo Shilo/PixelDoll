@@ -849,7 +849,7 @@
 			}}
 		>
 			<div class="field-head">
-				<label class="label" for="{formId}-details">{t('common.details')}</label>
+				<label class="label" for="{formId}-details">{t('create.form.describeCharacter')}</label>
 				<Help
 					iconOnly
 					title={t('create.form.appearanceHelpTitle')}

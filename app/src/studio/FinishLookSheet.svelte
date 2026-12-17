@@ -115,7 +115,7 @@
 				categories={all}
 				{shown}
 				value={group}
-				label={t('newItem.where')}
+				label={t('creation.slot')}
 				disabled
 				onselect={() => {}}
 			/>

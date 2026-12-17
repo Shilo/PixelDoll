@@ -112,7 +112,7 @@ test('four overlapping creations keep independent rows and only the uninterrupte
 	});
 	const sheet = await open(page);
 	const name = sheet.getByRole('textbox', { name: 'Character name (optional)', exact: true });
-	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 	const create = sheet.getByRole('button', { name: 'Create character', exact: true });
 	const ready = sheet.getByRole('button', { name: 'Open character', exact: true });
 	const library = page.getByRole('complementary', { name: 'Your characters' });
@@ -335,7 +335,9 @@ test.describe('creation safety', () => {
 			await sheet
 				.getByRole('textbox', { name: 'Character name (optional)', exact: true })
 				.fill(name);
-			await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
+			await sheet
+				.getByRole('textbox', { name: 'Describe the character', exact: true })
+				.fill('A plain human');
 			await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
 			await advanced(sheet); // Seed is under Advanced
 			await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill('4242');
@@ -467,7 +469,9 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 		await fulfill(route, await api.handle(req.method(), req.url(), req.postDataJSON()));
 	});
 	const sheet = await open(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('A plain human');
 	await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
 	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 	await connect(page);
@@ -549,7 +553,9 @@ test('a failed required measurement stops the queued idle without paying for an 
 		);
 	});
 	const sheet = await open(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('A plain human');
 	await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
 	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 	await connect(page);
@@ -655,7 +661,7 @@ test('New character leaves by Escape and browser Back, keeps its draft, and a re
 	const library = page.getByRole('complementary', { name: 'Your characters' });
 	await expect(library).toBeVisible();
 	const panel = await open(page, false);
-	const details = panel.getByRole('textbox', { name: 'Details', exact: true });
+	const details = panel.getByRole('textbox', { name: 'Describe the character', exact: true });
 	// While New character is up, the cast is not interactive and Characters' list is covered.
 	await expect(page.getByRole('application')).toHaveCount(0);
 	await expect(library).toHaveCount(0);
@@ -785,7 +791,7 @@ test('visible size fields, auto frame, preset deselection and stage positions st
 	await body.fill('64');
 	await frame.fill('80');
 	// Only the untouched appearance is left to fix.
-	await expect(note).toHaveText('Describe your character first');
+	await expect(note).toHaveText('Describe the character first');
 	expect(calls).toEqual([]);
 });
 
@@ -850,11 +856,11 @@ test('linked prompt is lossless, copy is exact, and trait choices follow the exa
 	page
 }) => {
 	const sheet = await open(page);
-	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 	await details.pressSequentially('A freckled elf ');
 	await expect(details).toHaveValue('A freckled elf ');
 	await pick(sheet, 'Kind', 'Elf');
-	await sheet.getByRole('button', { name: 'Copy details', exact: true }).click();
+	await sheet.getByRole('button', { name: 'Copy description', exact: true }).click();
 	expect(await page.evaluate(() => sessionStorage.getItem('creator-copy'))).toBe('A freckled elf');
 	await advanced(sheet);
 	const prompt = sheet.getByRole('textbox', { name: 'Exact prompt', exact: true });
@@ -877,7 +883,7 @@ test('linked prompt is lossless, copy is exact, and trait choices follow the exa
 
 test('editor help opens only from its help icons', async ({ page }) => {
 	const sheet = await open(page),
-		details = sheet.getByRole('textbox', { name: 'Details', exact: true }),
+		details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true }),
 		appearanceHelp = sheet.getByRole('button', { name: 'Appearance help', exact: true });
 	await details.hover();
 	await expect(sheet.getByRole('tooltip')).toHaveCount(0);
@@ -1027,7 +1033,9 @@ test('V3 enhance connects once, preserves settings, undo restores exactly, and f
 		await fulfill(route, response);
 	});
 	const sheet = await open(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A freckled elf');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('A freckled elf');
 	await sheet.getByRole('radio', { name: '96', exact: true }).click();
 	await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
 	await advanced(sheet);
@@ -1085,7 +1093,9 @@ test('Appearance enhancement sends all selected hints and keeps them linked with
 		await fulfill(route, await api.handle(req.method(), req.url(), req.postDataJSON()));
 	});
 	const sheet = await open(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('Pointed ears');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('Pointed ears');
 	for (const [name, value] of [
 		['Kind', 'Elf'],
 		['Build', 'Broad'],
@@ -1093,7 +1103,7 @@ test('Appearance enhancement sends all selected hints and keeps them linked with
 		['Skin', 'Brown']
 	])
 		await pick(sheet, name, value);
-	const details = promptField(sheet, 'Details');
+	const details = promptField(sheet, 'Describe the character');
 	await advanced(sheet);
 	const exactPrompt = () =>
 		sheet.getByRole('textbox', { name: 'Exact prompt', exact: true }).inputValue();
@@ -1111,9 +1121,9 @@ test('Appearance enhancement sends all selected hints and keeps them linked with
 		['Skin', 'Brown']
 	])
 		await expect(trait(sheet, name)).toHaveAccessibleName(value);
-	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
-		'Pointed ears\nSubtle freckles and expressive eyes.'
-	);
+	await expect(
+		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+	).toHaveValue('Pointed ears\nSubtle freckles and expressive eyes.');
 	await details.getByRole('button', { name: 'Undo', exact: true }).click();
 	expect(await exactPrompt()).toBe(before);
 	await details.getByRole('button', { name: 'Enhance', exact: true }).click();
@@ -1136,15 +1146,17 @@ test('Appearance enhancement cannot clear selected hints with repeated clauses o
 		else await fulfill(route, await api.handle(req.method(), req.url(), req.postDataJSON()));
 	});
 	const sheet = await open(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('Pointed ears');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('Pointed ears');
 	await pick(sheet, 'Kind', 'Elf');
 	await pick(sheet, 'Build', 'Broad');
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connect(page);
 	await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
-	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
-		'Sharper ears'
-	);
+	await expect(
+		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+	).toHaveValue('Sharper ears');
 	await expect(trait(sheet, 'Kind')).toHaveAccessibleName('Elf');
 	await expect(trait(sheet, 'Build')).toHaveAccessibleName('Broad');
 	await sheet.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -1153,9 +1165,9 @@ test('Appearance enhancement cannot clear selected hints with repeated clauses o
 	await expect(sheet.getByRole('status').and(sheet.locator('.creator-message'))).toContainText(
 		'Your text was kept'
 	);
-	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
-		'Pointed ears'
-	);
+	await expect(
+		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+	).toHaveValue('Pointed ears');
 	await expect(trait(sheet, 'Kind')).toHaveAccessibleName('Elf');
 });
 
@@ -1178,7 +1190,9 @@ test('leaving while Enhance runs leaves the field usable when New character open
 			);
 	});
 	const sheet = await open(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('Freckles');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('Freckles');
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connect(page);
 	await expect(sheet.getByRole('button', { name: /^Enhancing/ })).toBeVisible();
@@ -1187,9 +1201,9 @@ test('leaving while Enhance runs leaves the field usable when New character open
 	await open(page, false);
 	await expect(sheet.getByRole('button', { name: 'Enhance', exact: true })).toBeEnabled();
 	release();
-	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
-		'Freckles'
-	);
+	await expect(
+		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+	).toHaveValue('Freckles');
 });
 
 test('Undo after an Appearance enhancement restores the exact prompt, line order included', async ({
@@ -1213,7 +1227,7 @@ test('Undo after an Appearance enhancement restores the exact prompt, line order
 	// Prose on both sides of a trait line: Details alone would put both lines before the trait.
 	const original = 'A freckled face\nKind: Elf\nPointed ears';
 	await exact.fill(original);
-	const details = promptField(sheet, 'Details');
+	const details = promptField(sheet, 'Describe the character');
 	await details.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connect(page);
 	await details.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -1237,11 +1251,13 @@ test('Appearance enhancement preserves coverage and changing base clothing clear
 			);
 	});
 	const sheet = await open(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('Freckles');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('Freckles');
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connect(page);
 	await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
-	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 	await expect(details).toHaveValue('A calm face');
 	await expect(sheet.getByRole('radio', { name: 'Underwear', exact: true })).toBeChecked();
 	const nude = sheet.getByRole('radio', { name: 'Nothing worn', exact: true });
@@ -1249,7 +1265,9 @@ test('Appearance enhancement preserves coverage and changing base clothing clear
 	await nude.check();
 	await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
 	returnedBody = UNDERWEAR_BODY;
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('Freckles');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('Freckles');
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await expect(sheet.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
 	await expect(nude).toBeChecked();
@@ -1274,17 +1292,23 @@ test('late enhancement cannot overwrite edits or reopen a closed form', async ({
 		await fulfill(route, response).catch(() => {});
 	});
 	const sheet = await open(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('[slow] an elf');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('[slow] an elf');
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connect(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('My newer text');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('My newer text');
 	await expect(sheet.getByRole('status').and(sheet.locator('.creator-message'))).toContainText(
 		'Settings changed'
 	);
-	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
-		'My newer text'
-	);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('[slow] another elf');
+	await expect(
+		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+	).toHaveValue('My newer text');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('[slow] another elf');
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	// Leaving keeps the draft without asking.
 	await back(page);
@@ -1295,9 +1319,9 @@ test('late enhancement cannot overwrite edits or reopen a closed form', async ({
 		.toBe(2);
 	await expect(sheet).toHaveCount(0);
 	await open(page, false);
-	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
-		'[slow] another elf'
-	);
+	await expect(
+		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+	).toHaveValue('[slow] another elf');
 });
 
 test('canceling the connection keeps the input and drops the pending paid action', async ({
@@ -1311,22 +1335,24 @@ test('canceling the connection keeps the input and drops the pending paid action
 	});
 	const sheet = await open(page);
 	const connectSheet = page.getByRole('dialog', { name: 'Connect PixelLab' });
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A friendly elf');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('A friendly elf');
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connectSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	// Create waits for Connect the same way: canceling keeps New character and its input, and pays nothing.
 	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 	await expect(connectSheet).toBeVisible();
 	await connectSheet.getByRole('button', { name: 'Close', exact: true }).click();
-	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
-		'A friendly elf'
-	);
+	await expect(
+		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+	).toHaveValue('A friendly elf');
 	await openAccount(page);
 	await connect(page);
 	await expect(connectSheet).toHaveCount(0);
-	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
-		'A friendly elf'
-	);
+	await expect(
+		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+	).toHaveValue('A friendly elf');
 	await expect(sheet.getByRole('button', { name: 'Enhance', exact: true })).toBeEnabled();
 	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeVisible();
 	expect(api.calls.filter((c) => c.path === '/v2/enhance-character-v3-prompt')).toEqual([]);
@@ -1343,7 +1369,9 @@ test('an accepted fit warning is shown beside Create anyway before anything is p
 		await fulfill(route, await api.handle(req.method(), req.url(), req.postDataJSON()));
 	});
 	const sheet = await open(page);
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A tall knight');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('A tall knight');
 	await advanced(sheet);
 	await sheet.getByRole('spinbutton', { name: 'Frame size', exact: true }).fill('72');
 	const warning =
@@ -1454,7 +1482,7 @@ for (const viewport of [
 		}
 		// Typing on a short panel (the one with the compact receipt) keeps only the description and the action in view;
 		// the rest stays mounted.
-		const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+		const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 		await details.click();
 		const game = sheet.locator('#creation-game');
 		if (compact) {
@@ -1636,7 +1664,9 @@ test('New character keeps wider fallback-font labels and actions readable', asyn
 		).toHaveAttribute('aria-checked', 'true');
 		await sheet.getByRole('radio', { name: 'Top-down 8', exact: true }).click();
 		// Enhance sits inside the details field.
-		const field = await sheet.getByRole('textbox', { name: 'Details', exact: true }).boundingBox();
+		const field = await sheet
+			.getByRole('textbox', { name: 'Describe the character', exact: true })
+			.boundingBox();
 		const wand = await sheet.getByRole('button', { name: 'Enhance', exact: true }).boundingBox();
 		expect(wand!.x + wand!.width).toBeLessThanOrEqual(field!.x + field!.width);
 		expect(wand!.y).toBeGreaterThanOrEqual(field!.y);
@@ -1676,7 +1706,7 @@ function offlineCreation(config: CreationCase) {
 		});
 		const sheet = await open(page);
 		await sheet
-			.getByRole('textbox', { name: 'Details', exact: true })
+			.getByRole('textbox', { name: 'Describe the character', exact: true })
 			.fill('A friendly humanoid with freckles');
 		await sheet
 			.getByRole('textbox', { name: 'Character name (optional)', exact: true })
@@ -1732,7 +1762,9 @@ function offlineCreation(config: CreationCase) {
 			.getByRole('button', { name: 'Add character', exact: true })
 			.click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-		await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toBeVisible();
+		await expect(
+			sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+		).toBeVisible();
 		await back(page);
 		await equipmentMode(page, 'Moves');
 		const move = creationPanel(page, 'New move');
@@ -1909,7 +1941,7 @@ test('Standard saves artwork from a south sprite without V3 registration', async
 		await fulfill(route, await api.handle(request.method(), request.url(), request.postDataJSON()));
 	});
 	const sheet = await open(page);
-	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 	const name = sheet.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 	await expect(name).toHaveAttribute('placeholder', 'Character');
 	await details.fill('A traveling knight');
@@ -2094,15 +2126,16 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await expect(sheet.locator('.field-error')).toHaveCount(0);
 	// Without the reference image the untouched template still needs a description.
 	await expect(create).toHaveAttribute('aria-disabled', 'true');
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('A calm face');
 	await expect(create).toHaveAttribute('aria-disabled', 'false');
 	await expect(advancedRow).toHaveAttribute('aria-expanded', 'true');
 	await expect(sheet.getByRole('combobox', { name: 'Outline', exact: true })).toBeVisible();
 	// The 44 px floor is for one-line fields only: the prompt fields keep their own taller size.
-	await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveCSS(
-		'min-height',
-		'82px'
-	);
+	await expect(
+		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+	).toHaveCSS('min-height', '82px');
 	await expect(sheet.getByRole('textbox', { name: 'Exact prompt', exact: true })).toHaveCSS(
 		'min-height',
 		'160px'
@@ -2123,9 +2156,9 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await sheet
 		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
 		.fill('Discard me');
-	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 	await details.fill('Discard these details');
-	const enhance = promptField(sheet, 'Details').getByRole('button', {
+	const enhance = promptField(sheet, 'Describe the character').getByRole('button', {
 		name: 'Enhance',
 		exact: true
 	});

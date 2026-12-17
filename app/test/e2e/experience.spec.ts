@@ -182,11 +182,11 @@ for (const theme of ['dark', 'light'] as const)
 			await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 			await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 			const creator = page.getByRole('region', { name: 'New character', exact: true });
-			await expect(creator.getByLabel('Details', { exact: true })).toBeVisible();
+			await expect(creator.getByLabel('Describe the character', { exact: true })).toBeVisible();
 			// Fine pointers start typing the description; phones focus the screen's heading, so no keyboard opens on arrival.
 			await expect(
 				size === 'desktop'
-					? creator.getByRole('textbox', { name: 'Details', exact: true })
+					? creator.getByRole('textbox', { name: 'Describe the character', exact: true })
 					: page.getByRole('heading', { name: 'New character', level: 1, exact: true })
 			).toBeFocused();
 			if (size === 'phone') {

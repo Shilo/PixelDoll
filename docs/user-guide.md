@@ -108,7 +108,7 @@ The same position offers **Import items** in New item and New try on, **Import m
    and **Unique 8** set the camera and views together. Mirroring swaps hands and other asymmetric details. Choose
    **Unique 8** for eight independent drawings. Choose **Custom** to adjust individual directions and mirrors below
    the presets. Turning off a source makes its mirrored partner independent.
-2. In **Describe**, enter **Details** or pick an idea. The empty **Character name** field previews the library name
+2. In **Describe**, fill in **Describe the character** or pick an idea. The empty **Character name** field previews the library name
    from your description. Type your own to override it. Clear the field to follow the prompt again. Your name stays
    out of the prompt. Drop an image on **Reference** or choose **Add image**. V3 starts from a front-facing sprite sized
    for the Frame. Pro draws from a sketch or design. Pro Flash uses artwork as a style guide sized for the Body.
@@ -431,16 +431,16 @@ Visual warnings don't stop you from saving or replacing a move. Missing frames o
 
 ## Save or edit a pose
 
-Choose **⋮ → Make copy with new pose…** on a saved State to use that pose as the source for a new one. Leave the instructions and reference empty to redraw the same pose, or describe a change. Check the estimate, generate, and review the result before saving. For Standing artwork, use the character's **Make copy with new look…** action.
+Choose **⋮ → Make copy with new pose…** on a saved State to use that pose as the source for a new one. Leave the description and reference empty to redraw the same pose, or describe a new one. Check the estimate, generate, and review the result before saving. For Standing artwork, use the character's **Make copy with new look…** action.
 
 Choose **States → New state**, or use **Create state from…** in a Move's menu to start with that Move.
-Pick a source and, for a Move, choose a frame by thumbnail or use the stage arrows on wide screens. Check the facings
-and select **Keep or edit**. The optional **State name** previews an available name based on the source,
-pose idea or edit instructions. Enter a different unique name to override it.
+Pick a **Starting pose** and, for a Move, choose a frame by thumbnail or use the stage arrows on wide screens. Check the facings
+and select **Keep or change**. The optional **State name** previews an available name based on the source,
+pose idea or description. Enter a different unique name to override it.
 
 - **Keep this pose** saves the selected body frame locally with **Create state**. This is free. Studio switches to
   **States** and previews the saved pose. Equipment isn't copied or borrowed from Standing.
-- **Edit this pose** opens the paid options. Describe the change or choose a pose idea and optionally attach a reference.
+- **Make a new pose** opens the paid options. It saves a new state and leaves the original alone. Describe the pose or choose a pose idea and optionally attach a reference.
   **Advanced** offers **Consistent pose changes** (Pro), **Clean pose edits** (Pro Flash) and **Rough pose drafts** (Pixen).
   Pro Flash uses an attached reference in place of written instructions. Pixen does not take a reference.
   Connect to see the estimate. Check the source, model, any joint checks and price before **Generate state**.

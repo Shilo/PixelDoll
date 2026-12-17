@@ -184,7 +184,7 @@ test('Free/Trial is a valid connection, and equipment shows Tier 1 required with
 	await openStudio(page, '/#/');
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
-	const prompt = page.getByRole('textbox', { name: 'What is it?', exact: true });
+	const prompt = page.getByRole('textbox', { name: 'Describe the item', exact: true });
 	await prompt.fill('A red wizard hat');
 	await page.getByRole('button', { name: /^Make / }).click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
@@ -265,7 +265,9 @@ test('a Free/Trial connection resumes a permitted pending enhancement', async ({
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const sheet = page.getByRole('region', { name: 'New character', exact: true });
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A patient elf');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('A patient elf');
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	await connect

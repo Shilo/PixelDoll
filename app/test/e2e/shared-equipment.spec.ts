@@ -884,10 +884,10 @@ test('a shared item’s ⋮ explains how it fits and makes one for this characte
 	const sheet = creationPanel(page, 'New item');
 	await expect(
 		sheet
-			.getByRole('radiogroup', { name: 'Where does it go?', exact: true })
+			.getByRole('radiogroup', { name: 'Slot', exact: true })
 			.getByRole('radio', { name: 'Head', exact: true })
 	).toBeChecked();
-	await expect(sheet.getByRole('textbox', { name: 'What is it?', exact: true })).toHaveValue(
+	await expect(sheet.getByRole('textbox', { name: 'Describe the item', exact: true })).toHaveValue(
 		'a giant helmet'
 	);
 	await expect(

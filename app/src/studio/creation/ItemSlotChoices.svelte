@@ -29,7 +29,7 @@
 </script>
 
 <span id="{id}-hidden" hidden>{t('wardrobe.notShown')}</span>
-<ChoiceStrip {id} {selected} count={categories.length} label={t('newItem.where')} compact>
+<ChoiceStrip {id} {selected} count={categories.length} label={t('creation.slot')} compact>
 	{#each visibleSlots as category (category.key)}{@render slotTile(category.key, false)}{/each}
 	{#each hiddenSlots as category (category.key)}{@render slotTile(category.key, true)}{/each}
 </ChoiceStrip>

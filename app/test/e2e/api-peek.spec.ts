@@ -165,7 +165,7 @@ test('request preview follows the current character draft and copying never subm
 	await newCharacter(page);
 	await expectSinglePeek(page);
 	const sheet = characterPanel(page);
-	const prompt = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const prompt = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 	await prompt.fill('a cheerful dwarf with freckles');
 	await sheet.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	await expect(peek(page)).toBeVisible();
@@ -1085,7 +1085,7 @@ test('attached phone peeks stay above their sheet and dismiss without losing the
 	await newCharacter(page);
 	await expectSinglePeek(page);
 	const sheet = characterPanel(page);
-	const prompt = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const prompt = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 	await prompt.fill('a tiny woodland ranger');
 	const inspect = sheet.getByRole('button', { name: 'Inspect API calls', exact: true });
 	await inspect.click();

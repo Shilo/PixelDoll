@@ -24,9 +24,11 @@
 	import { openingCreationSettings } from '../creationSettings.ts';
 	import type { EnhanceSpec } from '../promptEnhance.ts';
 	import PromptField from '../PromptField.svelte';
+	import PromptSuggestions from '../PromptSuggestions.svelte';
+	import { promptSuggestions } from '../promptSuggestions.svelte.ts';
 	import { notSentByChoice } from '../problemSummary.ts';
 	import ReferenceField from '../ReferenceField.svelte';
-	import { shownCategories, slotLabelMessage } from '../slots.ts';
+	import { profileOf, shownCategories, slotLabelMessage } from '../slots.ts';
 	import { busySlots, doc, leaveCreation, store, toast } from '../state.svelte.ts';
 	import { isSubmitShortcut } from '../submitShortcut.ts';
 	import CreationPanel from './CreationPanel.svelte';
@@ -59,6 +61,10 @@
 	const active = $derived(slots.find((slot) => slot.key === form.category) ?? defaultSlot);
 	const slot = $derived(active?.key ?? '');
 	setupItemStage(() => slot);
+	const profile = $derived(manifest && slot ? profileOf(manifest, slot) : 'body');
+	const suggestions = $derived(
+		promptSuggestions(`item.${profile === 'body' ? 'accessory' : profile}`)
+	);
 	const handUnguided = $derived(!!slot && itemVariationHandUnguided(slot));
 	let enhancing = $state(false);
 	const preferredModel = $derived(form.model ?? defaultModel);
@@ -282,7 +288,7 @@
 	{:else if id === 'describe'}
 		<div class="field">
 			<label class="label bu-focus" tabindex="-1" data-reveal-focus for={promptId}
-				>{t('itemDrafts.what')}</label
+				>{t('newItem.what')}</label
 			>
 			<PromptField
 				id={promptId}
@@ -302,6 +308,17 @@
 					else void create();
 				}}
 				keyshortcuts="Control+Enter Meta+Enter"
+				placeholder={t('newItem.placeholder', {
+					idea: suggestions[0]?.title ?? t('newItem.defaultIdea')
+				})}
+			/>
+			<PromptSuggestions
+				label={t('newItem.ideas')}
+				value={form.prompt}
+				{suggestions}
+				onpick={(idea) => {
+					if (!form.creating) form.prompt = idea.prompt;
+				}}
 			/>
 		</div>
 		<CreationName

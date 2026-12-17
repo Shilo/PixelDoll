@@ -542,7 +542,9 @@ test('phone generation reaches an already-open desktop without losing the deskto
 		await sheet
 			.getByRole('textbox', { name: 'Character name (optional)', exact: true })
 			.fill('Generated on the phone');
-		await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A plain human');
+		await sheet
+			.getByRole('textbox', { name: 'Describe the character', exact: true })
+			.fill('A plain human');
 		await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
 		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 		await requestStarted;
@@ -1148,7 +1150,7 @@ test('the storage warning over New item answers browser Back and keeps the input
 		await page.locator('.customize-action').click();
 		await newItem(page, 'Head');
 		const item = creationPanel(page, 'New item');
-		const prompt = item.getByRole('textbox', { name: 'What is it?', exact: true });
+		const prompt = item.getByRole('textbox', { name: 'Describe the item', exact: true });
 		await prompt.fill('iron helmet');
 		await item.getByRole('button', { name: /^Make item/ }).click();
 		const risk = page.getByRole('alertdialog', { name: 'Claude’s browser may erase this' });

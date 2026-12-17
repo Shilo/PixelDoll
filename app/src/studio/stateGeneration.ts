@@ -577,7 +577,7 @@ async function prepareStatePlan(
 		!id ||
 		id.length > 100
 	)
-		throw error('Check the State name and edit instructions.', 'invalidInput');
+		throw error('Check the State name and pose description.', 'invalidInput');
 	await flushSave();
 	const { rec, project } = await loadProject(projectId);
 	const others = stateAttempts(rec).filter(({ token }) => token !== continuationToken);
