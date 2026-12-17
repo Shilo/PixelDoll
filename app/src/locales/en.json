@@ -789,7 +789,12 @@
 			"add": "Add sheathed look",
 			"redraw": "Redraw",
 			"retrySave": "Try saving again",
-			"unsaved": "This sheathed look was drawn but not saved. Saving it again is free.",
+			"unsaved": "This sheathed look was drawn but not saved. Saving it again is free. Discarding it can’t be undone.",
+			"conflict": "A new sheathed look was drawn, but {name} or its sheathed look changed since you ordered it. Keeping yours discards the new drawing for good.",
+			"notSaved": "Not saved",
+			"useNew": "Use new drawing",
+			"keepMine": "Keep mine",
+			"discard": "Discard",
 			"remove": "Remove",
 			"drawing": "Drawing",
 			"redrawHelp": "Redraw replaces every view, including any you edited. Undo brings the old look back.",
@@ -823,7 +828,9 @@
 				"nothingDrawn": "PixelLab returned no usable sheathed look. Nothing was saved.",
 				"saveChanged": "This item changed while saving. Try again.",
 				"missing": "This item no longer exists.",
-				"artChanged": "{name} changed while its sheathed look was drawing, so it was not saved. Check the item, then try saving again or redraw.",
+				"artChanged": "{name} or its sheathed look changed, so nothing was saved. Check it in the item’s details, then choose again.",
+				"unfinished": "An earlier drawing of this item is paid for but not saved yet. Nothing new was sent.",
+				"unconfirmed": "PixelDoll couldn’t confirm this drawing, so nothing was saved. It may have been charged; check Activity before drawing again.",
 				"characterChanged": "The open character changed before drawing started. Nothing was spent; open the item again to check the price."
 			}
 		}

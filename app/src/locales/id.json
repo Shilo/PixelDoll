@@ -764,7 +764,12 @@
 			"add": "Tambah tampilan tersarung",
 			"redraw": "Gambar ulang",
 			"retrySave": "Coba simpan lagi",
-			"unsaved": "Tampilan tersarung ini sudah digambar tetapi belum disimpan. Menyimpannya lagi gratis.",
+			"unsaved": "Tampilan tersarung ini sudah digambar tetapi belum disimpan. Menyimpannya lagi gratis. Membuangnya tidak dapat diurungkan.",
+			"conflict": "Tampilan tersarung baru sudah digambar, tetapi {name} atau tampilan tersarungnya berubah sejak Anda memesannya. Jika Anda mempertahankan milik Anda, gambar baru dibuang selamanya.",
+			"notSaved": "Belum disimpan",
+			"useNew": "Pakai gambar baru",
+			"keepMine": "Pertahankan milik saya",
+			"discard": "Buang",
 			"remove": "Hapus",
 			"drawing": "Menggambar",
 			"redrawHelp": "Gambar ulang mengganti semua tampilan, termasuk yang Anda edit. Urungkan mengembalikan tampilan lama.",
@@ -798,7 +803,9 @@
 				"nothingDrawn": "PixelLab tidak mengembalikan tampilan tersarung yang bisa dipakai. Tidak ada yang disimpan.",
 				"saveChanged": "Item ini berubah saat disimpan. Coba lagi.",
 				"missing": "Item ini sudah tidak ada.",
-				"artChanged": "{name} berubah saat tampilan tersarungnya digambar, jadi tidak disimpan. Periksa itemnya, lalu coba simpan lagi atau gambar ulang.",
+				"artChanged": "{name} atau tampilan tersarungnya berubah, jadi tidak ada yang disimpan. Periksa di detail item, lalu pilih lagi.",
+				"unfinished": "Gambar sebelumnya untuk item ini sudah dibayar tetapi belum disimpan. Tidak ada yang baru dikirim.",
+				"unconfirmed": "PixelDoll tidak dapat memastikan gambar ini, jadi tidak ada yang disimpan. Mungkin sudah ditagih; periksa Aktivitas sebelum menggambar lagi.",
 				"characterChanged": "Karakter yang terbuka berubah sebelum menggambar dimulai. Tidak ada biaya; buka item lagi untuk memeriksa harganya."
 			}
 		}

@@ -1,16 +1,24 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
+	discardStowedLook,
 	drawStowedLook,
+	recoverStowedLooks,
 	runStowedLook,
 	saveUnsavedStowedLook,
 	stowBusy,
 	stowKept,
 	stowUnsaved
 } from '../../src/studio/stowLook.svelte.ts';
-import { stowArtVersion } from '../../src/studio/stowOffer.ts';
-import { generateStow } from '../../src/lib/items/stow-generate.ts';
+import { mergeStow, stowVersion } from '../../src/studio/stowOffer.ts';
+import { finishSentStow, generateStow } from '../../src/lib/items/stow-generate.ts';
 import * as studioState from '../../src/studio/state.svelte.ts';
-import { saveStowedLook, store, toast, withKey } from '../../src/studio/state.svelte.ts';
+import {
+	refreshCharacter,
+	saveStowedLook,
+	store,
+	toast,
+	withKey
+} from '../../src/studio/state.svelte.ts';
 import type { ItemStow, Project, Sha256 } from '../../src/lib/store/manifest.ts';
 
 // The module's runes as plain values (no Svelte compiler here), before it is imported.
@@ -30,6 +38,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => {
 		doc: { id: 'hero' },
 		store: { project: null },
 		generationPurchase: vi.fn(() => ({})),
+		refreshCharacter: vi.fn(async () => undefined),
 		saveStowedLook: vi.fn(async () => undefined),
 		toast: vi.fn(),
 		// As Studio's withKey: runs at once when connected, else keeps one action for after connecting (a later click
@@ -40,20 +49,36 @@ vi.mock('../../src/studio/state.svelte.ts', () => {
 		})
 	};
 });
-// The stored runs, by request hash: what a reload would find.
-const stored = vi.hoisted(() => ({ runs: {} as Record<string, unknown> }));
-vi.mock('../../src/lib/store/stow-runs.ts', () => ({
-	loadStowRuns: async () => stored.runs,
-	keepStowRun: async (run: { ticket: { requestHash: string } }) => {
-		stored.runs[run.ticket.requestHash] = run;
-	},
-	dropStowRun: async (hash: string) => {
-		delete stored.runs[hash];
+// What is stored: the runs a reload would find, the ledger, and the character as another tab may have saved it.
+const stored = vi.hoisted(() => ({
+	record: undefined as unknown,
+	jobs: [] as { id: string; requestHash: string; activityScope: string; state: string }[],
+	project: undefined as unknown
+}));
+const storedRuns = () => Object.keys((stored.record as { runs?: object } | undefined)?.runs ?? {});
+vi.mock('../../src/lib/store/db.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/db.ts')>()),
+	get: async () => structuredClone(stored.record),
+	all: async () => stored.jobs,
+	update: async (_store: string, _key: string, edit: (saved: unknown) => unknown) =>
+		(stored.record = structuredClone(edit(structuredClone(stored.record))))
+}));
+vi.mock('../../src/lib/store/project.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/project.ts')>()),
+	loadProject: async () => ({ project: stored.project ?? store.project })
+}));
+vi.mock('../../src/lib/pixellab/queue.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/pixellab/queue.ts')>()),
+	queue: {
+		subscribe: () => () => {},
+		snapshot: () => ({ jobs: [] }),
+		settled: async (id: string) => stored.jobs.find((job) => job.id === id)
 	}
 }));
 vi.mock('../../src/lib/items/stow-generate.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/items/stow-generate.ts')>()),
 	generateStow: vi.fn(() => new Promise(() => undefined)),
+	finishSentStow: vi.fn(),
 	planStow: vi.fn(() => ({ gens: 6 })),
 	stowSource: vi.fn(() => ({ facings: {} }))
 }));
@@ -63,7 +88,9 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	testApp.key = '';
 	testApp.pending = undefined;
-	stored.runs = {};
+	stored.record = undefined;
+	stored.jobs = [];
+	stored.project = undefined;
 	store.project = {
 		manifest: {
 			rig: { directions: [{ id: 'south' }, { id: 'east' }], animations: [] },
@@ -117,12 +144,7 @@ test('a redraw replaces the look saved now whole, keeping its receipts', async (
 	const item = store.project!.manifest.items[2];
 	item.stow = look('old-south', 'old');
 	// Meanwhile another tab saved a newer look.
-	vi.mocked(generateStow).mockResolvedValueOnce({
-		stow: look('new-south', 'new'),
-		images: new Map(),
-		metrics: {},
-		plan: { gens: 6 } as never
-	});
+	sends('bow', drew(look('new-south', 'new')));
 	let saved: ItemStow | undefined;
 	vi.mocked(saveStowedLook).mockImplementationOnce(async (_project, _item, stow) => {
 		saved = typeof stow === 'function' ? stow(look('edited-south', 'meanwhile')) : stow;
@@ -158,24 +180,21 @@ const drew = (stow: ItemStow | undefined, extra: object = {}) =>
 		...extra
 	}) as unknown as Awaited<ReturnType<typeof generateStow>>;
 const version = (itemId: string) =>
-	stowArtVersion(
+	stowVersion(
 		store.project!.manifest,
 		store.project!.manifest.items.find((item) => item.id === itemId)
 	);
-/** A drawing as generateStow sends it: its ticket is kept first. */
-const sends = (hash: string, stow: ItemStow) =>
+type Drawn = Awaited<ReturnType<typeof generateStow>>;
+/** A drawing as generateStow sends it: its ticket is kept first, then the ledger has its request. */
+const sends = (scope: string, drawn: Drawn) =>
 	vi.mocked(generateStow).mockImplementationOnce(async (_project, _item, o) => {
-		await o?.keep?.({ requestHash: hash } as Parameters<NonNullable<typeof o.keep>>[0]);
-		return drew(stow);
-	});
-/** saveStowedLook as Studio's: the look is merged with the one saved now. */
-const savesOver = (current?: ItemStow) =>
-	vi.mocked(saveStowedLook).mockImplementationOnce(async (_project, _item, stow) => {
-		if (typeof stow === 'function') stow(current);
+		await o?.keep?.({ scope, requestHash: 'same' } as Parameters<NonNullable<typeof o.keep>>[0]);
+		stored.jobs.push({ id: scope, requestHash: 'same', activityScope: scope, state: 'done' });
+		return drawn;
 	});
 
 test('a run saves the look under the caller’s activity; one canceled with nothing drawn saves none', async () => {
-	vi.mocked(generateStow).mockResolvedValueOnce(drew(drawnLook('south')));
+	sends('axe-1', drew(drawnLook('south')));
 	const activity = { activityScope: 'paid:7' };
 	expect(await runStowedLook('hero', 'axe', 6, version('axe'), activity)).toBe(true);
 	expect(generateStow).toHaveBeenCalledWith(
@@ -186,9 +205,21 @@ test('a run saves the look under the caller’s activity; one canceled with noth
 	expect(saveStowedLook).toHaveBeenCalledTimes(1);
 	expect(stowBusy('hero', 'axe')).toBe(false);
 	expect(stowKept('hero', 'axe')).toBeUndefined();
-	vi.mocked(generateStow).mockResolvedValueOnce(drew(undefined, { canceled: true }));
+	sends('axe-2', drew(undefined, { canceled: true }));
 	expect(await runStowedLook('hero', 'axe', 6, version('axe'))).toBe(false);
 	expect(saveStowedLook).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+	['nothingDrawn', {}],
+	['unconfirmed', { unconfirmed: true }]
+])('a drawing without a look (%s) leaves nothing to save', async (key, extra) => {
+	sends('axe-3', drew(undefined, extra));
+	await expect(runStowedLook('hero', 'axe', 6, version('axe'))).rejects.toMatchObject({
+		translation: { key: `itemPane.stow.errors.${key}` }
+	});
+	expect(storedRuns()).toEqual([]);
+	expect(stowUnsaved('hero', 'axe')).toBe(false);
 });
 
 test('a run whose request could not be queued throws and saves nothing', async () => {
@@ -214,31 +245,167 @@ test('a price or art that changed stops a run before anything is sent', async ()
 	expect(stowBusy('hero', 'dagger')).toBe(false);
 });
 
-test('a drawn look that fails to save is kept, told apart from an earlier one, and saved free', async () => {
-	const fail = () =>
-		vi.mocked(saveStowedLook).mockRejectedValueOnce(new Error('QuotaExceededError'));
-	sends('first', drawnLook('south', 'east'));
-	fail();
+test('a drawn look that fails to save is kept, blocks another purchase, and is saved free', async () => {
+	sends('first', drew(drawnLook('south', 'east')));
+	vi.mocked(saveStowedLook).mockRejectedValueOnce(new Error('QuotaExceededError'));
 	await expect(runStowedLook('hero', 'mace', 6, version('mace'))).rejects.toThrow('Quota');
-	const first = stowKept('hero', 'mace');
-	expect(first).toBeDefined();
-	expect(stowUnsaved('hero', 'mace')).toBe(true);
-	// A run stopped before sending leaves the same kept look; one that draws and fails again keeps a new one.
-	await expect(runStowedLook('hero', 'mace', 5, version('mace'))).rejects.toThrow();
-	expect(stowKept('hero', 'mace')).toBe(first);
-	sends('second', drawnLook('south'));
-	fail();
-	await expect(runStowedLook('hero', 'mace', 6, version('mace'))).rejects.toThrow('Quota');
-	expect(stowKept('hero', 'mace')).not.toBe(first);
-	// Only the newest unsaved look is left for a reload to finish, until it is saved.
-	expect(stored.runs).toEqual({
-		second: expect.objectContaining({ projectId: 'hero', itemId: 'mace' })
+	const run = stowKept('hero', 'mace')!;
+	expect(run.ticket.scope).toBe('first');
+	// Paid art is never silently replaced by another purchase.
+	await expect(runStowedLook('hero', 'mace', 6, version('mace'))).rejects.toMatchObject({
+		translation: { key: 'itemPane.stow.errors.unfinished' }
 	});
-	// The free save sends nothing and clears what was kept.
-	savesOver();
-	expect(await saveUnsavedStowedLook('hero', 'mace')).toBe(true);
-	expect(stored.runs).toEqual({});
-	expect(generateStow).toHaveBeenCalledTimes(2);
+	expect(generateStow).toHaveBeenCalledTimes(1);
+	expect(storedRuns()).toEqual(['first']);
+	// The free save builds the look from the ledger, for the art it was ordered for, and sends nothing.
+	vi.mocked(finishSentStow).mockResolvedValueOnce(drew(drawnLook('south', 'east')));
+	expect(await saveUnsavedStowedLook(run)).toBe(true);
+	expect(vi.mocked(saveStowedLook).mock.lastCall!.at(-1)).toBe(run.drawnFrom);
+	expect(storedRuns()).toEqual([]);
 	expect(stowKept('hero', 'mace')).toBeUndefined();
-	expect(await saveUnsavedStowedLook('hero', 'mace')).toBe(false);
+	expect(await saveUnsavedStowedLook(run)).toBe(false);
+	expect(generateStow).toHaveBeenCalledTimes(1);
+});
+
+test('a kept look whose item changed is saved over what was shown, or discarded by name', async () => {
+	const conflict = async (scope: string) => {
+		sends(scope, drew(drawnLook('south')));
+		vi.mocked(saveStowedLook).mockRejectedValueOnce(new Error('changed'));
+		await expect(runStowedLook('hero', 'mace', 6, version('mace'))).rejects.toThrow('changed');
+		return stowKept('hero', 'mace')!;
+	};
+	const first = await conflict('first');
+	vi.mocked(finishSentStow).mockResolvedValueOnce(drew(drawnLook('south')));
+	expect(await saveUnsavedStowedLook(first, 'as shown now')).toBe(true);
+	expect(vi.mocked(saveStowedLook).mock.lastCall!.at(-1)).toBe('as shown now');
+	// A stale choice about the first drawing never touches the second.
+	const second = await conflict('second');
+	await discardStowedLook(first);
+	expect(stowKept('hero', 'mace')).toBe(second);
+	expect(storedRuns()).toEqual(['second']);
+	await discardStowedLook(second);
+	expect(storedRuns()).toEqual([]);
+	expect(stowUnsaved('hero', 'mace')).toBe(false);
+});
+
+test.each([true, false])(
+	'a stale tab buys nothing while another tab’s drawing is unsaved (Web Locks: %s)',
+	async (locks) => {
+		if (locks)
+			vi.stubGlobal('navigator', {
+				locks: {
+					request: async (_: string, __: object, work: (lock: object) => unknown) => work({})
+				}
+			});
+		stored.record = {
+			id: 'studio-stow',
+			runs: {
+				other: {
+					projectId: 'hero',
+					itemId: 'dagger',
+					drawnFrom: version('dagger'),
+					ticket: { scope: 'other', requestHash: 'same' }
+				}
+			}
+		};
+		// The same request hash under another scope is another purchase, never this one.
+		stored.jobs = [
+			{ id: 'copied', requestHash: 'same', activityScope: 'elsewhere', state: 'done' },
+			{ id: 'theirs', requestHash: 'same', activityScope: 'other', state: 'done' }
+		];
+		vi.mocked(finishSentStow).mockResolvedValueOnce(drew(drawnLook('south')));
+		await expect(runStowedLook('hero', 'dagger', 6, version('dagger'))).rejects.toMatchObject({
+			translation: { key: 'itemPane.stow.errors.unfinished' }
+		});
+		// The paid one is finished instead, from its own record.
+		await vi.waitFor(() => expect(storedRuns()).toEqual([]));
+		expect(vi.mocked(finishSentStow).mock.lastCall![3]).toMatchObject({ id: 'theirs' });
+		expect(saveStowedLook).toHaveBeenCalledTimes(1);
+		expect(generateStow).not.toHaveBeenCalled();
+		if (locks) vi.stubGlobal('navigator', {});
+	}
+);
+
+test('a stale tab buys nothing once another tab saved a look: it shows that look first', async () => {
+	stored.project = structuredClone(store.project);
+	(stored.project as Project).manifest.items.find(({ id }) => id === 'staff')!.stow =
+		drawnLook('south');
+	await expect(runStowedLook('hero', 'staff', 6, version('staff'))).rejects.toMatchObject({
+		translation: { key: 'itemPane.stow.errors.changed' }
+	});
+	expect(refreshCharacter).toHaveBeenCalledWith('hero');
+	expect(generateStow).not.toHaveBeenCalled();
+});
+
+test('a reload says a lost drawing may have been charged, and drops an order never sent', async () => {
+	vi.stubGlobal('navigator', {
+		locks: { request: async (_: string, __: object, work: (lock: object) => unknown) => work({}) }
+	});
+	const run = (itemId: string) => ({
+		projectId: 'hero',
+		itemId,
+		drawnFrom: version(itemId),
+		ticket: { scope: itemId, requestHash: 'same' }
+	});
+	stored.record = { id: 'studio-stow', runs: { axe: run('axe'), staff: run('staff') } };
+	stored.jobs = [{ id: 'axe', requestHash: 'same', activityScope: 'axe', state: 'lost' }];
+	vi.mocked(finishSentStow).mockResolvedValueOnce(drew(undefined, { unconfirmed: true }));
+	await recoverStowedLooks();
+	await vi.waitFor(() => expect(storedRuns()).toEqual([]));
+	await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+	expect(vi.mocked(toast).mock.lastCall![0]).toMatchObject({
+		key: 'itemPane.stow.errors.unconfirmed'
+	});
+	expect(generateStow).not.toHaveBeenCalled();
+	vi.stubGlobal('navigator', {});
+});
+
+test.each([
+	['closed before saving it', false],
+	['saved it', true]
+])('a reload waits for the tab drawing a look, which then %s', async (_, saved) => {
+	// The other tab holds the lock: a request that does not wait gets none, one that waits runs on its release.
+	let release!: () => void;
+	const held = new Promise<void>((done) => (release = done));
+	vi.stubGlobal('navigator', {
+		locks: {
+			request: async (
+				_name: string,
+				{ ifAvailable }: { ifAvailable?: boolean },
+				work: (lock: object | null) => unknown
+			) => (ifAvailable ? work(null) : held.then(() => work({})))
+		}
+	});
+	const runs = {
+		axe: {
+			projectId: 'hero',
+			itemId: 'axe',
+			drawnFrom: version('axe'),
+			ticket: { scope: 'axe', requestHash: 'same' }
+		}
+	};
+	stored.record = { id: 'studio-stow', runs };
+	stored.jobs = [{ id: 'axe', requestHash: 'same', activityScope: 'axe', state: 'done' }];
+	vi.mocked(finishSentStow).mockResolvedValue(drew(drawnLook('south')));
+	await recoverStowedLooks();
+	await new Promise((done) => setTimeout(done, 10));
+	expect(finishSentStow).not.toHaveBeenCalled();
+	expect(storedRuns()).toEqual(['axe']);
+	if (saved) stored.record = { id: 'studio-stow', runs: {} };
+	release();
+	if (saved) await vi.waitFor(() => expect(refreshCharacter).toHaveBeenCalledWith('hero'));
+	else await vi.waitFor(() => expect(storedRuns()).toEqual([]));
+	expect(saveStowedLook).toHaveBeenCalledTimes(saved ? 0 : 1);
+	expect(toast).not.toHaveBeenCalled();
+	vi.stubGlobal('navigator', {});
+});
+
+test('the same purchase is never merged twice, a same-hash one of another job is', () => {
+	const bought = (jobId: string): ItemStow => ({
+		...drawnLook('south'),
+		provenance: [{ requestHash: 'sha256:same', jobId } as unknown as ItemStow['provenance'][number]]
+	});
+	const saved = bought('job-1');
+	expect(mergeStow(saved, bought('job-1'))).toBe(saved);
+	expect(mergeStow(saved, bought('job-2')).provenance).toHaveLength(2);
 });

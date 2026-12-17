@@ -739,7 +739,8 @@ describe('source and run', () => {
 		const r = await generateStow(p, 'blade', { seed: 5 });
 		expect(enqueue).toHaveBeenCalledTimes(1);
 		expect(enqueue.mock.calls[0][1]).toMatchObject({
-			activityScope: 'stow:blade',
+			// Its own scope per order: the request hash alone can repeat.
+			activityScope: expect.stringMatching(/^stow:[0-9a-f-]{36}$/),
 			minimumTier: 1,
 			title: { key: 'activity.titleStowCall', vars: { name: 'Blade' } }
 		});

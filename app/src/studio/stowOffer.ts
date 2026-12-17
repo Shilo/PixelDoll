@@ -64,21 +64,32 @@ export function stowErrorMessage(p: Project, itemId: string, error: unknown): Me
 	return message(STOP_KEYS[error.reason], { name });
 }
 
-/** What a stowed look is drawn from: the held item's Standing cells in every facing and its layer frames (what the left
- *  panel, the color snap and the checks read). A save refuses a look drawn from other art (the image editor or another tab
- *  changed it meanwhile); edits elsewhere in the item, or to the saved look, do not count. */
-export const stowArtVersion = (m: Manifest, item: Item | undefined) =>
+/** What an order for a stowed look was shown: the held item's Standing cells in every facing and its layer frames (what the
+ *  left panel, the color snap and the checks read), and the look saved then, which it replaces. A save refuses to replace
+ *  anything newer unasked (the image editor or another tab changed it meanwhile); edits elsewhere in the item do not
+ *  count. */
+export const stowVersion = (m: Manifest, item: Item | undefined) =>
 	stableStringify(
 		item && [
 			item.layers.map(({ cell, pivot }) => ({ cell, pivot })),
-			m.rig.directions.filter((d) => !d.mirrorOf).map(({ id }) => heldStanding(m, item, id))
+			m.rig.directions.filter((d) => !d.mirrorOf).map(({ id }) => heldStanding(m, item, id)),
+			item.stow ?? null
 		]
 	);
 
 /** A redrawn look `fresh` replacing `previous` whole: one call draws every facing, so nothing is kept. `previous`'s
- *  receipts stay for the recorded cost, marked `replaced`, as item re-rolls keep theirs. */
+ *  receipts stay for the recorded cost, marked `replaced`, as item re-rolls keep theirs. The same purchase saved already (by
+ *  another tab, or just before a crash) returns `previous` itself: there is nothing to save. */
 export function mergeStow(previous: ItemStow | undefined, fresh: ItemStow): ItemStow {
 	if (!previous) return fresh;
+	const bought = fresh.provenance.at(-1);
+	if (
+		bought &&
+		previous.provenance.some(
+			({ requestHash, jobId }) => requestHash === bought.requestHash && jobId === bought.jobId
+		)
+	)
+		return previous;
 	return {
 		...fresh,
 		provenance: [

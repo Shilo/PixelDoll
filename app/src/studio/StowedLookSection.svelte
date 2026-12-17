@@ -1,8 +1,8 @@
 <!-- Item details for a held item: the look it has strapped on the back while the character is stowed (Stow, R). Without
      one the item hides while stowed, and Add draws one (priced on the button). With one, each drawn facing shows the
      character's Standing with it, the checks that flag a facing, where it hides, whether the item changed since it was
-     drawn, Redraw (priced; one call draws the whole item again) and Remove (undoable). A drawn look whose save failed
-     offers a free retry. Copy names the toggle "Stow" and explains it in plain words
+     drawn, Redraw (priced; one call draws the whole item again) and Remove (undoable). A drawn look that is not saved
+     offers a free retry or a discard, or a choice when the item changed meanwhile; until then nothing new can be bought. Copy names the toggle "Stow" and explains it in plain words
      ("sheathed", "put away") so each line comes at it from another angle. -->
 <script lang="ts">
 	import { Ring } from '@shilo/bronze-ui/svelte';
@@ -26,12 +26,12 @@
 	import {
 		drawStowedLook,
 		removeStowedLook,
-		retryStowedLook,
+		settleKept,
 		stowBusy,
 		stowDrawing,
-		stowUnsaved
+		stowKept
 	} from './stowLook.svelte.ts';
-	import { stowOffer } from './stowOffer.ts';
+	import { stowOffer, stowVersion } from './stowOffer.ts';
 	import TierNotice from './TierNotice.svelte';
 	import {
 		canLaunchUnifiedEditor,
@@ -53,7 +53,13 @@
 	const stow = $derived(item.stow);
 	const drawing = $derived(stowDrawing(doc.id, item.id));
 	const busy = $derived(stowBusy(doc.id, item.id));
-	const unsaved = $derived(stowUnsaved(doc.id, item.id));
+	const kept = $derived(stowKept(doc.id, item.id));
+	/** The item as shown here: "Use new drawing" replaces this and nothing newer. */
+	const shown = $derived.by(() => {
+		void doc.rev;
+		return kept && store.project ? stowVersion(store.project.manifest, item) : undefined;
+	});
+	const conflict = $derived(!!kept && kept.drawnFrom !== shown);
 	// The plan reads the saved pixels, so it waits for the section to open and follows every saved change.
 	const offer = $derived.by(() => {
 		void doc.rev;
@@ -158,13 +164,15 @@
 	label={t('itemPane.stow.section')}
 	state={drawing
 		? { text: t('itemPane.stow.drawing'), tone: 'neutral' }
-		: !stow
-			? { text: t('itemPane.stow.hidden'), tone: 'neutral' }
-			: stale
-				? { text: t('itemPane.stow.stale'), tone: 'warn' }
-				: flagged
-					? { text: t('itemPane.stow.needsLook'), tone: 'warn' }
-					: undefined}
+		: kept
+			? { text: t('itemPane.stow.notSaved'), tone: 'warn' }
+			: !stow
+				? { text: t('itemPane.stow.hidden'), tone: 'neutral' }
+				: stale
+					? { text: t('itemPane.stow.stale'), tone: 'warn' }
+					: flagged
+						? { text: t('itemPane.stow.needsLook'), tone: 'warn' }
+						: undefined}
 	bind:open
 >
 	<div class="window-body stow-body" data-testid="stowed-look">
@@ -205,7 +213,7 @@
 				>
 					{displayMessage(offer.error)}
 				</p>{/if}
-			{#if tier}<TierNotice
+			{#if tier && !kept}<TierNotice
 					id="item-stow-tier-{item.id}"
 					minimumTier={tier}
 					feature={t('itemPane.stow.section')}
@@ -220,12 +228,12 @@
 			{#if reach?.approximate}<p class="faint small">
 					{t('itemPane.stow.approximate', { moves: reach.approximate })}
 				</p>{/if}
-			{#if unsaved}<p class="bu-notice" data-size="compact" data-tone="warning">
-					{t('itemPane.stow.unsaved')}
+			{#if kept}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+					{conflict ? t('itemPane.stow.conflict', { name: item.name }) : t('itemPane.stow.unsaved')}
 				</p>{/if}
-			{#if stow}<p class="faint small">{t('itemPane.stow.redrawHelp')}</p>{/if}
+			{#if stow && !kept}<p class="faint small">{t('itemPane.stow.redrawHelp')}</p>{/if}
 			<div class="stow-actions">
-				{#if stow}<button
+				{#if stow && !kept}<button
 						class="bu-action btn"
 						data-variant="quiet"
 						disabled={busy}
@@ -233,25 +241,37 @@
 						onclick={() => removeStowedLook(item.id)}
 						><Trash size={16} aria-hidden="true" />{t('itemPane.stow.remove')}</button
 					>{/if}
-				{#if unsaved}<button
+				{#if kept}
+					<button
+						class="bu-action btn"
+						data-variant="quiet"
+						disabled={busy}
+						data-trail="itemPane.discardStowedLook"
+						onclick={() => void settleKept(kept, 'discard')}
+						>{conflict ? t('itemPane.stow.keepMine') : t('itemPane.stow.discard')}</button
+					>
+					<button
 						class="bu-action btn"
 						data-variant="primary"
 						disabled={busy}
 						data-trail="itemPane.retryStowedLook"
-						onclick={() => void retryStowedLook(item.id)}>{t('itemPane.stow.retrySave')}</button
-					>{/if}
-				<button
-					class="bu-action btn"
-					data-variant={stow || unsaved ? 'quiet' : 'primary'}
-					disabled={gens == null || busy || blocked}
-					data-trail="itemPane.drawStowedLook"
-					onclick={() => gens != null && drawStowedLook(item.id, gens)}
-				>
-					{stow ? t('itemPane.stow.redraw') : t('itemPane.stow.add')}
-					{#if gens != null}<span class="cost"
-							>{t('moves.estimate', { gens: formatNumber(gens) })}</span
-						>{/if}
-				</button>
+						onclick={() => void settleKept(kept, 'save', shown)}
+						>{conflict ? t('itemPane.stow.useNew') : t('itemPane.stow.retrySave')}</button
+					>
+				{:else}
+					<button
+						class="bu-action btn"
+						data-variant={stow ? 'quiet' : 'primary'}
+						disabled={gens == null || busy || blocked}
+						data-trail="itemPane.drawStowedLook"
+						onclick={() => gens != null && drawStowedLook(item.id, gens)}
+					>
+						{stow ? t('itemPane.stow.redraw') : t('itemPane.stow.add')}
+						{#if gens != null}<span class="cost"
+								>{t('moves.estimate', { gens: formatNumber(gens) })}</span
+							>{/if}
+					</button>
+				{/if}
 			</div>
 		{/if}
 	</div>

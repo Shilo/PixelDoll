@@ -1,73 +1,100 @@
 // Drawing and removing a held item's stowed look from its item details. Drawing is paid: the button shows the estimate,
 // withKey carries it through a connection step, and the calls run once through the queue (Activity lists them). The
 // result and a removal are ordinary undoable item edits (saveStowedLook). A drawing is recorded before it is sent and until
-// its look is saved (stow-runs.ts), so a reload finishes it from the job ledger (recoverStowedLooks) and a look that
-// failed to save can be saved again: a new paid request is never the only way to keep it.
+// its look is saved or given up (stow-runs.ts), and it is always finished from the job ledger: after a reload
+// (recoverStowedLooks) or a failed save, keeping it never needs a new paid request. While an item has one, nothing new is
+// drawn for it. A look drawn for art or a look that changed meanwhile replaces nothing unasked: the user picks one.
 import { t } from 'whisper-i18n/svelte';
-import type { Img } from '../lib/image/png.ts';
 import {
 	finishSentStow,
 	generateStow,
 	planStow,
+	StowError,
 	stowSource,
 	type StowResult
 } from '../lib/items/stow-generate.ts';
-import { LocalizedError, errorMessage, message, type Message } from '../lib/message.ts';
+import { LocalizedError, errorMessage, message } from '../lib/message.ts';
 import { STANDING_ITEM_FLASH_MINIMUM_TIER } from '../lib/pixellab/plans.ts';
 import { queue, type JobRec } from '../lib/pixellab/queue.ts';
 import * as db from '../lib/store/db.ts';
-import type { Item, ItemStow, Project, Sha256 } from '../lib/store/manifest.ts';
+import type { Item, Project } from '../lib/store/manifest.ts';
 import { loadProject, ProjectNotFoundError } from '../lib/store/project.ts';
-import { dropStowRun, keepStowRun, loadStowRuns, type StowRun } from '../lib/store/stow-runs.ts';
-import { doc, generationPurchase, saveStowedLook, store, toast, withKey } from './state.svelte.ts';
-import { mergeStow, stowArtVersion, stowErrorMessage } from './stowOffer.ts';
+import {
+	dropStowRun,
+	keepStowRun,
+	loadStowRuns,
+	stowRunOf,
+	stowUnfinished,
+	type StowRun
+} from '../lib/store/stow-runs.ts';
+import {
+	doc,
+	generationPurchase,
+	refreshCharacter,
+	saveStowedLook,
+	store,
+	toast,
+	withKey
+} from './state.svelte.ts';
+import { mergeStow, stowErrorMessage, stowVersion } from './stowOffer.ts';
 
 /** Items busy drawing or saving their stowed look, by `<character>/<item>`: one run at a time per item. */
 const runs = $state<Record<string, 'draw' | 'save'>>({});
-/** Drawn looks whose save failed, by `<character>/<item>`, kept for a free "Try saving again". Raw: the look and its
- *  images are saved as they are, never through a proxy. `fresh` is what this run drew; saving merges it with the look
- *  saved then, keeping its receipts for the recorded cost. */
-interface Unsaved {
-	fresh: ItemStow;
-	images: Map<Sha256, Img>;
-	label: Message;
-	/** Its stored run, dropped once it is saved. */
-	requestHash: string;
-}
-let unsaved = $state.raw<Record<string, Unsaved>>({});
+/** Paid drawings that could not be saved, by `<character>/<item>`, until they are saved or given up. Raw: a run is what
+ *  the item details show and what a later click names, so another drawing is never saved or discarded in its place. */
+let kept = $state.raw<Record<string, StowRun>>({});
 const runKey = (projectId: string, itemId: string) => `${projectId}/${itemId}`;
 export const stowDrawing = (projectId: string, itemId: string) =>
 	runs[runKey(projectId, itemId)] === 'draw';
 export const stowBusy = (projectId: string, itemId: string) => !!runs[runKey(projectId, itemId)];
-export const stowUnsaved = (projectId: string, itemId: string) =>
-	!!unsaved[runKey(projectId, itemId)];
-/** The look kept for a free save, as an opaque token (undefined when none): another token after a run than before it
- *  means that run drew a look and could not save it, whatever an earlier run left behind. */
-export const stowKept = (projectId: string, itemId: string): unknown =>
-	unsaved[runKey(projectId, itemId)];
+export const stowKept = (projectId: string, itemId: string): StowRun | undefined =>
+	kept[runKey(projectId, itemId)];
+export const stowUnsaved = (projectId: string, itemId: string) => !!stowKept(projectId, itemId);
+
+const keep = (run: StowRun) => (kept = { ...kept, [runKey(run.projectId, run.itemId)]: run });
+function unkeep(run: StowRun) {
+	const key = runKey(run.projectId, run.itemId);
+	if (kept[key]?.ticket.scope === run.ticket.scope)
+		kept = Object.fromEntries(Object.entries(kept).filter(([entry]) => entry !== key));
+}
+/** The run is saved or came to nothing. One left in storage by a failure here is finished by the next start, which finds its
+ *  look saved. */
+async function forget(run: StowRun) {
+	unkeep(run);
+	await dropStowRun(run).catch((error: unknown) => console.error('stow', error));
+}
+/** The ledger record of `run`'s request, as stored: this tab's copy may still be loading. */
+const sentJob = async ({ ticket }: StowRun) =>
+	(await db.all<JobRec>('jobs')).find(
+		(job) => job.requestHash === ticket.requestHash && job.activityScope === ticket.scope
+	);
+const itemOf = (project: Project | null, itemId: string) =>
+	project?.manifest.items.find((entry) => entry.id === itemId);
 
 /** Draw item `itemId`'s stowed look on the open character for the `gens` shown on the button (Add, Redraw): one call
  *  draws the item, and every facing is baked from it. */
 export function drawStowedLook(itemId: string, gens: number) {
 	const projectId = doc.id,
-		item = store.project?.manifest.items.find((entry) => entry.id === itemId);
+		item = itemOf(store.project, itemId);
 	if (!item || stowBusy(projectId, itemId)) return;
-	// What the look is drawn from, as the button showed it: a save refuses a look drawn from art changed meanwhile.
-	const drawnFrom = stowArtVersion(store.project!.manifest, item);
+	// What the button showed: a save never replaces art or a look changed meanwhile.
+	const shown = stowVersion(store.project!.manifest, item);
 	withKey(
-		() => void draw(projectId, itemId, gens, drawnFrom),
+		() => void draw(projectId, itemId, gens, shown),
 		STANDING_ITEM_FLASH_MINIMUM_TIER,
 		generationPurchase(t('itemPane.stow.purchase', { name: item.name }), gens)
 	);
 }
 
-/** Run `work` as the only drawing of this item in any tab, or return undefined when one is under way. The lock goes with
- *  its page, so after a reload the stored run is free to be finished. */
-function onlyRun<T>(key: string, work: () => Promise<T>): Promise<T | undefined> {
+/** Run `work` as the only run of this item in any tab. One under way elsewhere is waited for, or without `wait` throws
+ *  StowBusyError. The lock goes with its page, so after a reload the stored run is free to be finished. Without Web Locks
+ *  the stored run alone keeps an item from being bought twice (keepStowRun). */
+function onlyRun<T>(key: string, wait: boolean, work: () => Promise<T>): Promise<T> {
 	return navigator.locks
-		? navigator.locks.request(`pixeldoll-stow:${key}`, { ifAvailable: true }, async (lock) =>
-				lock ? work() : undefined
-			)
+		? (navigator.locks.request(`pixeldoll-stow:${key}`, { ifAvailable: !wait }, (lock) => {
+				if (!lock) throw new StowBusyError();
+				return work();
+			}) as Promise<T>)
 		: work();
 }
 
@@ -79,81 +106,106 @@ export class StowBusyError extends Error {
 }
 
 /** Draw and save item `itemId`'s stowed look on the open character for the `approved` generations: one call draws the
- *  item for every facing, so nothing lands in part. The caller has shown that price and holds the user's consent (Studio's
- *  button through withKey, an AI app's start through its paid approval, which passes its `activityScope`). Returns whether
- *  it saved a look: false when it was canceled with nothing drawn. Throws before anything is sent when the character or the
- *  price changed or the call could not be queued, and after a paid draw when nothing usable came back or the save failed; a
- *  look that failed to save is kept for saveUnsavedStowedLook, so keeping it never needs a new paid request. One run at a
- *  time per item (StowBusyError). */
+ *  item for every facing, so nothing lands in part. The caller has shown that price and the item as `shown` (stowVersion)
+ *  and holds the user's consent (Studio's button through withKey, an AI app's start through its paid approval, which passes
+ *  its `activityScope`). Returns whether it saved a look: false when it was canceled with nothing drawn. Throws before
+ *  anything is sent when the saved character or the price changed, an earlier paid drawing is not saved yet (finished now
+ *  instead) or the call could not be queued, and after a paid draw when nothing usable came back or the save failed; such a
+ *  drawing is kept (stowKept) for saveUnsavedStowedLook. One run at a time per item (StowBusyError). */
 export async function runStowedLook(
 	projectId: string,
 	itemId: string,
 	approved: number,
-	drawnFrom: string,
+	shown: string,
 	o: { activityScope?: string; signal?: AbortSignal } = {}
 ): Promise<boolean> {
-	const project = store.project,
-		key = runKey(projectId, itemId);
+	const key = runKey(projectId, itemId);
 	if (runs[key]) throw new StowBusyError();
+	if (kept[key]) throw stowUnfinished();
 	// Nothing has been sent: the user moved to another character before connecting finished.
-	if (doc.id !== projectId || !project)
+	if (doc.id !== projectId || !store.project)
 		throw new LocalizedError(
 			'The open character changed before drawing started.',
 			'itemPane.stow.errors.characterChanged'
 		);
 	runs[key] = 'draw';
+	let earlier: StowRun | undefined;
 	try {
-		const saved = await onlyRun(key, () =>
-			drawAndSave(project, projectId, itemId, approved, drawnFrom, o)
-		);
-		if (saved === undefined) throw new StowBusyError();
-		return saved;
+		return await onlyRun(key, false, async () => {
+			earlier = stowRunOf(await loadStowRuns(), projectId, itemId);
+			// Closed before its request was queued: nothing was bought. Without Web Locks another tab may be queueing it now.
+			if (earlier && navigator.locks && !(await sentJob(earlier))) {
+				await dropStowRun(earlier);
+				earlier = undefined;
+			}
+			if (earlier) throw stowUnfinished();
+			// The saved character, not this tab's copy: another tab may have changed the item, or bought the look already.
+			const saved = (await loadProject(projectId)).project,
+				item = itemOf(saved, itemId);
+			if (
+				!item ||
+				stowVersion(saved.manifest, item) !== shown ||
+				planStow(stowSource(saved, itemId)).gens !== approved
+			) {
+				await refreshCharacter(projectId);
+				throw new LocalizedError(
+					'This item or character changed. Check the price again.',
+					'itemPane.stow.errors.changed'
+				);
+			}
+			return drawAndSave(saved, projectId, item, shown, o);
+		});
 	} finally {
 		delete runs[key];
+		if (earlier) void recover(earlier);
 	}
 }
 
 async function drawAndSave(
 	project: Project,
 	projectId: string,
-	itemId: string,
-	approved: number,
+	item: Item,
 	drawnFrom: string,
 	o: { activityScope?: string; signal?: AbortSignal }
 ): Promise<boolean> {
-	let requestHash = '';
-	// The price shown is the price sent: a character changed meanwhile (here or after connecting) asks again.
-	const item = project.manifest.items.find((entry) => entry.id === itemId);
-	if (
-		!item ||
-		stowArtVersion(project.manifest, item) !== drawnFrom ||
-		planStow(stowSource(project, itemId)).gens !== approved
-	)
-		throw new LocalizedError(
-			'This item or character changed. Check the price again.',
-			'itemPane.stow.errors.changed'
-		);
-	const result = await generateStow(project, itemId, {
-		...o,
-		keep: async (ticket) => {
-			await keepStowRun({ projectId, itemId, drawnFrom, ticket });
-			requestHash = ticket.requestHash;
+	let run: StowRun | undefined;
+	try {
+		const result = await generateStow(project, item.id, {
+			...o,
+			keep: async (ticket) => {
+				const claimed = { projectId, itemId: item.id, drawnFrom, ticket };
+				await keepStowRun(claimed);
+				run = claimed;
+			}
+		});
+		return await saveDrawn(run!, item, result, drawnFrom);
+	} catch (error) {
+		// Still unsettled: one not queued bought nothing, and one sent is kept to be finished from the ledger.
+		if (run && (await loadStowRuns())[run.ticket.scope]) {
+			if (await sentJob(run)) keep(run);
+			else await forget(run);
 		}
-	});
-	return saveDrawn({ projectId, itemId, drawnFrom, requestHash }, item, result);
+		throw error;
+	}
 }
 
-/** Save what a settled request drew for `item`; false when it was canceled with nothing drawn. Throws when nothing usable
- *  came back, or when the save failed: that look and its stored run are kept, so saving it stays free. */
+/** Save what `run`'s settled request drew for `item`, over the item as `shown`; false when it was canceled with nothing
+ *  drawn. Throws when nothing usable came back, or when the save failed: then the drawing is kept. */
 async function saveDrawn(
-	run: Omit<StowRun, 'ticket'> & { requestHash: string },
+	run: StowRun,
 	item: Item,
-	result: StowResult & { canceled?: true }
+	result: StowResult & { canceled?: true },
+	shown: string
 ): Promise<boolean> {
-	const { projectId, itemId, requestHash } = run,
-		key = runKey(projectId, itemId);
-	if (!result.stow) {
-		await dropStowRun(requestHash);
+	const { projectId, itemId } = run,
+		{ stow } = result;
+	if (!stow) {
+		await forget(run);
+		if (result.unconfirmed)
+			throw new LocalizedError(
+				'PixelDoll could not confirm this drawing, so nothing was saved. It may have been charged; check Activity before drawing again.',
+				'itemPane.stow.errors.unconfirmed'
+			);
 		// A canceled run still returns what landed (a sent call is paid); with nothing landed it has nothing to report.
 		if (result.canceled) return false;
 		throw new LocalizedError(
@@ -161,71 +213,84 @@ async function saveDrawn(
 			'itemPane.stow.errors.nothingDrawn'
 		);
 	}
-	const drawn: Unsaved = {
-		fresh: result.stow,
-		images: result.images,
-		label: message(item.stow ? 'itemPane.stow.historyRedraw' : 'itemPane.stow.historyAdd', {
+	runs[runKey(projectId, itemId)] = 'save';
+	await saveStowedLook(
+		projectId,
+		itemId,
+		(current) => mergeStow(current, stow),
+		result.images,
+		message(item.stow ? 'itemPane.stow.historyRedraw' : 'itemPane.stow.historyAdd', {
 			name: item.name
 		}),
-		requestHash
-	};
-	// A newer drawing replaces one kept after a failed save.
-	const older = unsaved[key];
-	if (older) await dropStowRun(older.requestHash);
-	unsaved = withoutKey(key);
-	runs[key] = 'save';
-	try {
-		await save(projectId, itemId, drawn, run.drawnFrom);
-		return true;
-	} catch (error) {
-		// Paid art that did not save is kept for a free retry (the error says why it failed).
-		unsaved = { ...unsaved, [key]: drawn };
-		throw error;
-	}
+		shown
+	);
+	await forget(run);
+	return true;
 }
 
 /** Finish the drawings an earlier page sent and did not save (a reload or a closed tab): each waits for its request in the
- *  ledger and saves the look as the run would have. Nothing is ever sent. A run another tab still owns is left to it. */
+ *  ledger and saves the look as the run would have. Nothing is ever sent. A run another tab owns is waited for, so it is
+ *  finished here when that tab closes first. */
 export async function recoverStowedLooks() {
-	for (const run of Object.values(await loadStowRuns()))
-		void recover(run).catch((error: unknown) =>
-			toast(errorMessage(error), { tone: 'danger', error })
-		);
+	for (const run of Object.values(await loadStowRuns())) void recover(run);
 }
 async function recover(run: StowRun) {
+	try {
+		await finish(run, true);
+	} catch (error) {
+		if (error instanceof StowBusyError) return; // another run here has it
+		toast(errorMessage(error), { tone: 'danger', error });
+	}
+}
+
+/** Save `run`'s look from its ledger record over the item as `shown`; false when there is nothing to save: another tab
+ *  settled it, its character is gone or it drew nothing. Throws when it cannot be saved, and keeps it. */
+async function finish(run: StowRun, wait: boolean, shown = run.drawnFrom): Promise<boolean> {
 	const { projectId, itemId, ticket } = run,
-		{ requestHash } = ticket,
 		key = runKey(projectId, itemId);
-	if (runs[key]) return;
-	await onlyRun(key, async () => {
-		// Another tab may have finished it before the lock was free.
-		if (!(await loadStowRuns())[requestHash]) return;
-		// The stored ledger, not this tab's copy of it, which may still be loading.
-		const job = (await db.all<JobRec>('jobs')).find((entry) => entry.requestHash === requestHash);
-		// Closed before the request was queued, or cleared since: nothing to finish.
-		if (!job) return void (await dropStowRun(requestHash));
+	return onlyRun(key, wait, async () => {
+		// Another tab may have saved or discarded it before the lock was free: its look may be new here.
+		if (!(await loadStowRuns())[ticket.scope]) {
+			await forget(run);
+			await refreshCharacter(projectId);
+			return false;
+		}
+		const job = await sentJob(run);
+		if (!job) {
+			// Closed before the request was queued. Without Web Locks another tab may be queueing it now: the user decides.
+			if (navigator.locks) await forget(run);
+			else keep(run);
+			return false;
+		}
+		if (runs[key]) throw new StowBusyError();
 		runs[key] = 'draw';
+		let project: Project | undefined;
 		try {
 			const settled = await queue.settled(job.id);
-			const { project } = await loadProject(projectId);
-			const item = project.manifest.items.find((entry) => entry.id === itemId);
-			const saved = item?.stow?.provenance.some(
-				(receipt) => receipt.requestHash === `sha256:${requestHash}`
-			);
-			// The item is gone, or the page closed right after saving the look.
-			if (!item || saved) return void (await dropStowRun(requestHash));
-			try {
-				const result = await finishSentStow(project, itemId, ticket, settled);
-				await saveDrawn({ ...run, requestHash }, item, {
-					...result,
-					...(settled.state === 'canceled' ? { canceled: true as const } : {})
-				});
-			} catch (error) {
-				toast(stowErrorMessage(project, itemId, error), { tone: 'danger', error });
+			project = (await loadProject(projectId)).project;
+			const item = itemOf(project, itemId);
+			if (!item) {
+				await forget(run);
+				return false;
 			}
+			const result = await finishSentStow(project, itemId, ticket, settled);
+			return await saveDrawn(
+				run,
+				item,
+				{ ...result, ...(settled.state === 'canceled' ? { canceled: true as const } : {}) },
+				shown
+			);
 		} catch (error) {
-			if (!(error instanceof ProjectNotFoundError)) throw error;
-			await dropStowRun(requestHash); // its character is gone
+			if (error instanceof ProjectNotFoundError) {
+				await forget(run); // its character is gone
+				return false;
+			}
+			if ((await loadStowRuns())[ticket.scope]) keep(run);
+			if (project && error instanceof StowError) {
+				const said = stowErrorMessage(project, itemId, error);
+				if (typeof said !== 'string') throw new LocalizedError(error.message, said.key, said.vars);
+			}
+			throw error;
 		} finally {
 			delete runs[key];
 		}
@@ -233,79 +298,64 @@ async function recover(run: StowRun) {
 }
 
 /** Studio's button: runStowedLook with a failure said in a toast. */
-async function draw(projectId: string, itemId: string, approved: number, drawnFrom: string) {
+async function draw(projectId: string, itemId: string, approved: number, shown: string) {
 	if (runs[runKey(projectId, itemId)]) return;
 	// Read now: the error names the item on the character the run was ordered for.
 	const project = store.project;
 	try {
-		await runStowedLook(projectId, itemId, approved, drawnFrom);
+		await runStowedLook(projectId, itemId, approved, shown);
 	} catch (error) {
 		// Another tab is drawing it: nothing was sent here.
 		if (error instanceof StowBusyError) return toast(message('itemPane.stow.drawingHelp'));
-		const changed =
-			error instanceof LocalizedError &&
-			error.translation.key === 'itemPane.stow.errors.characterChanged';
+		const key = error instanceof LocalizedError ? error.translation.key : undefined;
+		const unsent =
+			key === 'itemPane.stow.errors.characterChanged' || key === 'itemPane.stow.errors.unfinished';
 		toast(
-			changed || !project ? errorMessage(error) : stowErrorMessage(project, itemId, error),
-			changed ? { tone: 'warning' } : { tone: 'danger', error }
+			unsent || !project ? errorMessage(error) : stowErrorMessage(project, itemId, error),
+			unsent ? { tone: 'warning' } : { tone: 'danger', error }
 		);
 	}
 }
 
-async function save(projectId: string, itemId: string, look: Unsaved, drawnFrom?: string) {
-	await saveStowedLook(
-		projectId,
-		itemId,
-		(current) => mergeStow(current, look.fresh),
-		look.images,
-		look.label,
-		drawnFrom
-	);
-	// Saved: a run left behind is dropped by the next start, which finds its look saved.
-	await dropStowRun(look.requestHash).catch((error: unknown) => console.error('stow', error));
+/** Save the kept drawing `run` (free, the same undoable step); false when it is no longer there to save. It replaces only
+ *  what it was ordered for, or with `shown` (stowVersion) the item as whoever chose the new drawing saw it: anything newer
+ *  is refused, and shown for another choice. */
+export async function saveUnsavedStowedLook(run: StowRun, shown?: string): Promise<boolean> {
+	return finish(run, false, shown);
 }
 
-const withoutKey = (key: string) =>
-	Object.fromEntries(Object.entries(unsaved).filter(([entry]) => entry !== key));
-
-/** Save item `itemId`'s drawn look again after a failed save (free, the same undoable step); false when none is kept or
- *  the item is busy. Whoever asks has seen why it failed, so art changed meanwhile no longer refuses it; a save racing
- *  another change still does, and throws. */
-export async function saveUnsavedStowedLook(projectId: string, itemId: string): Promise<boolean> {
-	const key = runKey(projectId, itemId),
-		look = unsaved[key];
-	if (!look || runs[key]) return false;
-	runs[key] = 'save';
-	try {
-		// Another tab that started meanwhile may have saved it.
-		if ((await loadStowRuns())[look.requestHash]) await save(projectId, itemId, look);
-		unsaved = withoutKey(key);
-		return true;
-	} finally {
-		delete runs[key];
-	}
+/** Give up the kept drawing `run`, never another one; its request stays in Activity. */
+export async function discardStowedLook(run: StowRun) {
+	const key = runKey(run.projectId, run.itemId);
+	if (runs[key]) throw new StowBusyError();
+	await onlyRun(key, false, async () => {
+		await dropStowRun(run);
+		unkeep(run);
+	});
 }
 
-/** Studio's "Try saving again": saveUnsavedStowedLook on the open character, with a failure said in a toast. */
-export async function retryStowedLook(itemId: string) {
+/** Studio's "Try saving again", "Use new drawing" (with the item as shown) and discard, with a failure said in a toast. */
+export async function settleKept(run: StowRun, choice: 'save' | 'discard', shown?: string) {
 	try {
-		await saveUnsavedStowedLook(doc.id, itemId);
+		await (choice === 'save' ? saveUnsavedStowedLook(run, shown) : discardStowedLook(run));
 	} catch (error) {
+		if (error instanceof StowBusyError) return toast(message('itemPane.stow.drawingHelp'));
 		toast(errorMessage(error), { tone: 'danger', error });
 	}
 }
 
 /** Remove item `itemId`'s stowed look from the open character `projectId` as one undoable step; false when it has none.
- *  Throws when the save fails. */
+ *  Throws when the save fails or the look is no longer the one shown. */
 export async function takeOffStowedLook(projectId: string, itemId: string) {
-	const item = store.project?.manifest.items.find((entry) => entry.id === itemId);
+	const item = itemOf(store.project, itemId);
 	if (doc.id !== projectId || !item?.stow) return false;
 	await saveStowedLook(
 		projectId,
 		itemId,
 		undefined,
 		new Map(),
-		message('itemPane.stow.historyRemove', { name: item.name })
+		message('itemPane.stow.historyRemove', { name: item.name }),
+		stowVersion(store.project!.manifest, item)
 	);
 	return true;
 }

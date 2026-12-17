@@ -2444,6 +2444,11 @@
 					"type": "boolean",
 					"description": "Draw itemId's stowed look (put away on the back) instead. fix redraw replaces a saved one."
 				},
+				"keptLook": {
+					"type": "string",
+					"enum": ["use", "discard"],
+					"description": "With stowed, for a drawn look not saved yet: the user's choice. Free. Needs its dryRun quote as expectedQuote."
+				},
 				"acceptWarnings": {
 					"type": "boolean",
 					"description": "Confirm you reviewed and accept the pose warnings in this quote."

@@ -789,7 +789,12 @@
 			"add": "Ajouter un aspect rengainé",
 			"redraw": "Redessiner",
 			"retrySave": "Réessayer d’enregistrer",
-			"unsaved": "Cet aspect rengainé a été dessiné mais pas enregistré. L’enregistrer à nouveau est gratuit.",
+			"unsaved": "Cet aspect rengainé a été dessiné mais pas enregistré. L’enregistrer à nouveau est gratuit. L’abandonner est définitif.",
+			"conflict": "Un nouvel aspect rengainé a été dessiné, mais {name} ou son aspect rengainé a changé depuis votre demande. Si vous gardez le vôtre, le nouveau dessin sera définitivement abandonné.",
+			"notSaved": "Non enregistré",
+			"useNew": "Utiliser le nouveau dessin",
+			"keepMine": "Garder le mien",
+			"discard": "Abandonner",
 			"remove": "Retirer",
 			"drawing": "En cours",
 			"redrawHelp": "Redessiner remplace toutes les vues, y compris celles que vous avez modifiées. Annuler rétablit les précédentes.",
@@ -823,7 +828,9 @@
 				"nothingDrawn": "PixelLab n’a renvoyé aucun aspect rengainé utilisable. Rien n’a été enregistré.",
 				"saveChanged": "Cet objet a changé pendant l’enregistrement. Réessayez.",
 				"missing": "Cet objet n’existe plus.",
-				"artChanged": "{name} a changé pendant le dessin de son aspect rengainé, qui n’a donc pas été enregistré. Vérifiez l’objet, puis réessayez d’enregistrer ou redessinez.",
+				"artChanged": "{name} ou son aspect rengainé a changé, donc rien n’a été enregistré. Vérifiez-le dans les détails de l’objet, puis choisissez à nouveau.",
+				"unfinished": "Un dessin précédent de cet objet est payé, mais pas encore enregistré. Rien de nouveau n’a été envoyé.",
+				"unconfirmed": "PixelDoll n’a pas pu confirmer ce dessin, donc rien n’a été enregistré. Il a peut-être été facturé ; consultez Activité avant de redessiner.",
 				"characterChanged": "Le personnage ouvert a changé avant le début du dessin. Rien n’a été dépensé ; rouvrez l’objet pour vérifier le prix."
 			}
 		}

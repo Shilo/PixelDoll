@@ -24,8 +24,8 @@ const fixture = vi.hoisted(() => ({
 	offer: vi.fn(),
 	run: vi.fn(),
 	saveUnsaved: vi.fn(),
+	discard: vi.fn(),
 	busy: false,
-	unsaved: false,
 	kept: undefined as unknown,
 	art: 'art-1',
 	characterId: 'rig-fixture',
@@ -68,7 +68,9 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 // Studio's offer, run and save are stubbed: the plan only binds them to a paid receipt.
 vi.mock('../../src/studio/stowOffer.ts', () => ({
 	stowOffer: fixture.offer,
-	stowArtVersion: () => fixture.art
+	// The held art and the saved look, as Studio's.
+	stowVersion: (_m: unknown, item?: { stow?: unknown }) =>
+		item?.stow ? `${fixture.art}+${JSON.stringify(item.stow)}` : fixture.art
 }));
 vi.mock('../../src/studio/stowLook.svelte.ts', () => {
 	class StowBusyError extends Error {}
@@ -76,9 +78,9 @@ vi.mock('../../src/studio/stowLook.svelte.ts', () => {
 		StowBusyError,
 		runStowedLook: fixture.run,
 		saveUnsavedStowedLook: fixture.saveUnsaved,
+		discardStowedLook: fixture.discard,
 		stowBusy: () => fixture.busy,
-		stowKept: () => fixture.kept,
-		stowUnsaved: () => fixture.unsaved
+		stowKept: () => fixture.kept
 	};
 });
 vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
@@ -169,6 +171,13 @@ const job = (activityScope: string, state: string, requestHash = 'call-1') =>
 		gens: 2,
 		jobs: []
 	}) as unknown as JobRec;
+/** A paid drawing Studio could not save, ordered for `drawnFrom`. */
+const keptRun = (drawnFrom = 'art-1') => ({
+	projectId: characterId,
+	itemId: 'sword',
+	drawnFrom,
+	ticket: { scope: 'stow:1', requestHash: 'call-1' }
+});
 let visible: Approval | null;
 let unsubscribe: () => void;
 
@@ -176,13 +185,14 @@ beforeEach(() => {
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.busy = false;
-	fixture.unsaved = false;
 	fixture.kept = undefined;
+	fixture.art = 'art-1';
 	fixture.doc.id = characterId;
 	fixture.store.project = character();
 	fixture.offer.mockReset().mockImplementation(() => offered());
 	fixture.run.mockReset().mockResolvedValue(true);
 	fixture.saveUnsaved.mockReset().mockResolvedValue(false);
+	fixture.discard.mockReset().mockResolvedValue(undefined);
 	fixture.authorize
 		.mockReset()
 		.mockImplementation(() => () => ({ postInvoked: true, postCount: 2 }));
@@ -286,11 +296,11 @@ test('a saved look is never bought again unless fix redraw asks for it', async (
 	});
 	await pose({ fix: 'redraw' });
 	await vi.waitFor(() => expect(fixture.run).toHaveBeenCalledTimes(1));
-	expect(fixture.run.mock.calls[0].slice(2, 4)).toEqual([4, 'art-1']);
+	expect(fixture.run.mock.calls[0].slice(2, 4)).toEqual([4, `art-1+${JSON.stringify(look())}`]);
 });
 
 test('a drawn look that was not saved is saved free by a real call; a dry run only says so', async () => {
-	fixture.unsaved = true;
+	fixture.kept = keptRun();
 	fixture.saveUnsaved.mockResolvedValue(true);
 	// A price check changes nothing: it names the call that saves the look and can buy nothing.
 	expect((await pose({ dryRun: true })).data).toMatchObject({
@@ -310,7 +320,7 @@ test('a drawn look that was not saved is saved free by a real call; a dry run on
 		reason: expect.stringMatching(/Nothing was sent or charged/)
 	});
 	expect(data).not.toHaveProperty('stale');
-	expect(fixture.saveUnsaved).toHaveBeenCalledWith(characterId, 'sword');
+	expect(fixture.saveUnsaved).toHaveBeenCalledWith(fixture.kept, undefined);
 	expect(fixture.offer).not.toHaveBeenCalled();
 	expect(fixture.run).not.toHaveBeenCalled();
 	// Still failing to save: the agent is told it stays free, never to buy it again.
@@ -322,12 +332,43 @@ test('a drawn look that was not saved is saved free by a real call; a dry run on
 	);
 	await expect(pose({ expectedQuote: undefined, maxGenerations: 0 })).rejects.toMatchObject({
 		code: 'busy',
-		message: expect.stringMatching(/still not saved.*saving it again is free/)
+		message: expect.stringMatching(/Nothing changed: .*kept, and settling it is free/)
 	});
 });
 
+test('a kept look whose item changed waits for the user’s choice, bound to what was shown', async () => {
+	fixture.kept = keptRun('older art');
+	fixture.saveUnsaved.mockResolvedValue(true);
+	const call = async (extra: Record<string, unknown>) =>
+		(await pose({ expectedQuote: undefined, ...extra })).data as Record<string, unknown>;
+	// The free save a stopped start names replaces nothing, and neither choice runs without the quote that showed it.
+	const told = await call({ maxGenerations: 0 });
+	expect(told).toMatchObject({ unsaved: true, conflict: true, generations: 0 });
+	const { quote } = told;
+	for (const keptLook of ['use', 'discard'])
+		expect(await call({ keptLook })).toMatchObject({ status: 'quote_changed', quote });
+	// Changed again since it was shown: the old quote no longer counts.
+	fixture.art = 'art-2';
+	expect(await call({ keptLook: 'discard', expectedQuote: quote })).toMatchObject({
+		status: 'quote_changed'
+	});
+	expect(fixture.saveUnsaved).not.toHaveBeenCalled();
+	expect(fixture.discard).not.toHaveBeenCalled();
+	const now = (await call({ dryRun: true })).quote;
+	expect(await call({ keptLook: 'use', expectedQuote: now })).toMatchObject({ saved: true });
+	expect(fixture.saveUnsaved).toHaveBeenCalledWith(fixture.kept, 'art-2');
+	expect(await call({ keptLook: 'discard', expectedQuote: now })).toMatchObject({
+		discarded: true
+	});
+	expect(fixture.discard).toHaveBeenCalledWith(fixture.kept);
+	expect(fixture.run).not.toHaveBeenCalled();
+	fixture.kept = undefined;
+	await expect(call({ keptLook: 'use' })).rejects.toMatchObject({ code: 'not_found' });
+	await expect(call({ stowed: undefined, keptLook: 'use' })).rejects.toThrow(/needs stowed/);
+});
+
 test('the free save buys nothing when the kept look is gone', async () => {
-	// PixelDoll was reloaded since: no look is kept, and the cap of 0 refuses the price instead of drawing it again.
+	// Saved or discarded in another tab since: no look is kept, and the cap of 0 refuses the price instead of drawing it again.
 	await approve();
 	const { data } = await pose({ expectedQuote: undefined, maxGenerations: 0 });
 	expect(data).toMatchObject({ started: false, status: 'price_above_cap', maxGenerations: 4 });
@@ -384,8 +425,7 @@ test('a drawn look that fails to save stops with the free way to keep it', async
 	await approve();
 	// A storage error is not a localized one: the look this run kept decides, not the kind of error.
 	fixture.run.mockImplementation(async () => {
-		fixture.unsaved = true;
-		fixture.kept = {};
+		fixture.kept = keptRun();
 		throw new Error('QuotaExceededError');
 	});
 	const { activityId } = (await pose()).data as { activityId: string };
@@ -471,23 +511,13 @@ test('a request the user declined at the storage warning says not to try again',
 	);
 });
 
-test('an earlier unsaved look does not turn a start stopped before sending into a charged one', async () => {
+test('an approved start buys nothing when another drawing became unsaved while it waited', async () => {
 	await approve();
-	// A look another run kept is still there, and this start is refused before it sends anything.
-	fixture.kept = {};
-	fixture.run.mockRejectedValue(
-		new LocalizedError(
-			'This item or character changed. Check the price again.',
-			'itemPane.stow.errors.changed'
-		)
-	);
-	fixture.offer.mockImplementation(() => offered());
-	const start = paidTools.pose_equipment(
-		{ characterId, itemId: 'sword', stowed: true, fix: 'redraw' },
-		signal(),
-		'client-a'
-	);
-	const { activityId } = (await start).data as { activityId: string };
+	fixture.authorize.mockImplementation(() => {
+		fixture.kept = keptRun();
+		return () => ({ postInvoked: false, postCount: 0 });
+	});
+	const { activityId } = (await pose()).data as { activityId: string };
 	await vi.waitFor(async () =>
 		expect(await work(activityId)).toEqual([
 			expect.objectContaining({
@@ -496,6 +526,7 @@ test('an earlier unsaved look does not turn a start stopped before sending into 
 			})
 		])
 	);
+	expect(fixture.run).not.toHaveBeenCalled();
 });
 
 test('a run that could not queue its request says why, and that starting again is paid', async () => {

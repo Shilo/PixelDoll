@@ -789,7 +789,12 @@
 			"add": "Rückenansicht hinzufügen",
 			"redraw": "Neu zeichnen",
 			"retrySave": "Erneut speichern",
-			"unsaved": "Diese Rückenansicht wurde gezeichnet, aber nicht gespeichert. Erneutes Speichern ist kostenlos.",
+			"unsaved": "Diese Rückenansicht wurde gezeichnet, aber nicht gespeichert. Erneutes Speichern ist kostenlos. Verwerfen lässt sich nicht rückgängig machen.",
+			"conflict": "Eine neue Rückenansicht wurde gezeichnet, aber {name} oder die Rückenansicht hat sich seit deiner Bestellung geändert. Behältst du deine, wird die neue Zeichnung endgültig verworfen.",
+			"notSaved": "Nicht gespeichert",
+			"useNew": "Neue Zeichnung verwenden",
+			"keepMine": "Meine behalten",
+			"discard": "Verwerfen",
 			"remove": "Entfernen",
 			"drawing": "Wird gezeichnet",
 			"redrawHelp": "Neu zeichnen ersetzt alle Ansichten, auch von dir bearbeitete. Rückgängig holt die alten zurück.",
@@ -823,7 +828,9 @@
 				"nothingDrawn": "PixelLab hat keine brauchbare Rückenansicht geliefert. Nichts wurde gespeichert.",
 				"saveChanged": "Dieses Item hat sich beim Speichern geändert. Versuche es erneut.",
 				"missing": "Dieses Item gibt es nicht mehr.",
-				"artChanged": "{name} hat sich geändert, während die Rückenansicht gezeichnet wurde, daher wurde sie nicht gespeichert. Prüfe das Item und speichere dann erneut oder zeichne neu.",
+				"artChanged": "{name} oder die Rückenansicht hat sich geändert, daher wurde nichts gespeichert. Prüfe die Details des Gegenstands und wähle dann erneut.",
+				"unfinished": "Eine frühere Zeichnung dieses Gegenstands ist bezahlt, aber noch nicht gespeichert. Es wurde nichts Neues gesendet.",
+				"unconfirmed": "PixelDoll konnte diese Zeichnung nicht bestätigen, daher wurde nichts gespeichert. Sie wurde möglicherweise berechnet; prüfe die Aktivität, bevor du erneut zeichnest.",
 				"characterChanged": "Die geöffnete Figur hat sich vor dem Zeichnen geändert. Nichts wurde ausgegeben; öffne das Item erneut, um den Preis zu prüfen."
 			}
 		}

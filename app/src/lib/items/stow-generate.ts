@@ -396,6 +396,8 @@ export interface StowResult {
 	/** Its new cell images by hash, saved like any item's cells (saveItem). */
 	images: Map<Sha256, Img>;
 	metrics: Partial<Record<DirectionName, StowFacingMetrics>>;
+	/** No look, and PixelLab may still have drawn and charged one: the request was lost, or its image is gone. */
+	unconfirmed?: true;
 }
 /** The share of both silhouettes the two images have in common, from their top-left corners. */
 function alike(a: Img, b: Img): number {
@@ -577,7 +579,9 @@ const newSeed = () => 1 + Math.floor(Math.random() * 2_000_000);
 /** What finishing a sent drawing needs beyond its ledger record, kept by the caller from before the request is queued, so
  *  a reload loses nothing that was paid for (finishSentStow). */
 export interface StowTicket {
-	/** Names the request's ledger record. */
+	/** The request's activity scope. Every order has its own, so with the hash it names one ledger record: the hash alone can
+	 *  repeat (the same art and seed on a copied character). */
+	scope: string;
 	requestHash: string;
 	layout: MasterCanvas;
 	/** What it is drawn from, so a later change to the held art flags it (stowStale). */
@@ -606,7 +610,9 @@ export async function generateStow(
 		dir: plan.reference,
 		cells: heldStanding(p.manifest, item, plan.reference)
 	};
+	const scope = o.activityScope ?? `stow:${crypto.randomUUID()}`;
 	await o.keep?.({
+		scope,
 		requestHash: (await requestIdentity(req)).requestHash,
 		layout: plan.layout,
 		from
@@ -615,7 +621,7 @@ export async function generateStow(
 		signal: o.signal,
 		label: `stow ${itemId}`,
 		title: message('activity.titleStowCall', { name: src.item.name }),
-		activityScope: o.activityScope ?? `stow:${itemId}`,
+		activityScope: scope,
 		minimumTier: STANDING_ITEM_FLASH_MINIMUM_TIER,
 		bindSubmitCredential: true
 	});
@@ -664,5 +670,6 @@ async function settledStow(
 		...(provenance ? { provenance } : {})
 	});
 	if (finished.stow) finished.stow.from = from;
+	if (r.state === 'lost' || (sha && !blob)) finished.unconfirmed = true;
 	return finished;
 }

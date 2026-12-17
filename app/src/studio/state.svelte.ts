@@ -99,7 +99,7 @@ import { incompatibleKind } from '../lib/store/incompatible.ts';
 import { lookArtworkRefs } from '../lib/store/backup-looks.ts';
 import { artworkRefs } from '../lib/store/workspace.ts';
 import { sameClipName } from './clipName.ts';
-import { stowArtVersion } from './stowOffer.ts';
+import { stowVersion } from './stowOffer.ts';
 import {
 	CURRENT_OUTFIT_ID,
 	savedCharacterExportId,
@@ -4208,24 +4208,28 @@ export async function matchItemPalette(
 	await refreshSaved(projectId, request);
 }
 
+/** Show the open character as saved now, after another tab changed it. */
+export const refreshCharacter = (projectId: string) => refreshSaved(projectId, openRequest);
+
 /** Save a held item's stowed look (`stow`, a function of the saved one, or none to remove it) with its new cell images
  *  as one undoable item edit. The rest of the item is taken as saved now, so a rename made while it was generating
- *  stays. With `drawnFrom` (stowArtVersion when the look was ordered), a look drawn from art that has changed since is
- *  refused. */
+ *  stays. `shown` is the item as whoever asked saw it (stowVersion): held art or a look changed since is never replaced
+ *  (errors.artChanged), and the open character then shows the change. A look saved already saves nothing again. */
 export async function saveStowedLook(
 	projectId: string,
 	itemId: string,
 	stow: ItemStow | undefined | ((saved: ItemStow | undefined) => ItemStow),
 	images: Map<Sha256, Img>,
 	label: Message,
-	drawnFrom?: string
+	shown: string
 ) {
 	const request = openRequest;
+	const alreadySaved = new Error('This stowed look is saved already.');
 	await flushSave();
-	await withItemStep(projectId, itemId, label, async (beforeWrite) => {
+	const write = async (beforeWrite: BeforeWrite) => {
 		const version = (m: Manifest) => {
 			const entry = m.items.find(({ id }) => id === itemId);
-			return stableStringify([stowArtVersion(m, entry), entry && itemContent(entry)]);
+			return stableStringify([stowVersion(m, entry), entry && itemContent(entry)]);
 		};
 		// As stored: loadProject leaves out a stowed look it cannot read, which must not count as a change below.
 		const stored = await db.get<StoredProject>('projects', projectId);
@@ -4237,15 +4241,16 @@ export async function saveStowedLook(
 				'This item or move no longer exists.',
 				'fixFrames.errors.targetGone'
 			);
-		// Only the held art it was drawn from must be as when ordered; any other edit meanwhile is kept, read here (a function
-		// merges the look with the saved one). The save then replaces the item, so nothing but its name may change until then.
-		if (drawnFrom !== undefined && stowArtVersion(rec.manifest, item) !== drawnFrom)
+		const look = typeof stow === 'function' ? stow(item.stow) : stow;
+		if (look === item.stow) throw alreadySaved;
+		// Only the held art and the look must be as shown; any other edit meanwhile is kept, read here. The save then
+		// replaces the item, so nothing but its name may change until then.
+		if (stowVersion(rec.manifest, item) !== shown)
 			throw new LocalizedError(
-				'This item changed while its stowed look was drawing.',
+				'This item or its stowed look changed, so nothing was saved.',
 				'itemPane.stow.errors.artChanged',
 				{ name: item.name }
 			);
-		const look = typeof stow === 'function' ? stow(item.stow) : stow;
 		const next: Item = { ...item };
 		if (look) next.stow = look;
 		else delete next.stow;
@@ -4266,8 +4271,18 @@ export async function saveStowedLook(
 			undefined,
 			blobs
 		);
-	});
-	await refreshSaved(projectId, request);
+	};
+	try {
+		await withItemStep(projectId, itemId, label, write);
+	} catch (error) {
+		await refreshSaved(projectId, request).catch((cause) => console.error('stow', cause));
+		if (error === alreadySaved) return;
+		throw error;
+	}
+	// The save alone decides success: a view that cannot be read again is said, never taken for a look not saved.
+	await refreshSaved(projectId, request).catch((error: unknown) =>
+		toast(errorMessage(error), { tone: 'danger', error })
+	);
 }
 
 // ---------- Fix frames ----------
@@ -7250,7 +7265,11 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 				}
 		}
 	// A stowed look that is not saved yet is finished from its record.
-	const stowHashes = stowRunsIn(projects.find((r) => idOf(r) === STOW_RUNS_KEY));
+	const stowHashes = new Set(
+		Object.values(stowRunsIn(projects.find((r) => idOf(r) === STOW_RUNS_KEY))).map(
+			({ ticket }) => ticket.requestHash
+		)
+	);
 	const cutoff = now - maxAge;
 	const stateScopes = new Set(
 		projects.flatMap((value) =>
@@ -7279,7 +7298,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(r) =>
 			!candidates.has(r.id) ||
 			refs.has(r.id) ||
-			Object.hasOwn(stowHashes, r.requestHash) ||
+			stowHashes.has(r.requestHash) ||
 			(r.tag === 'studio-state' && !!r.activityScope && stateScopes.has(r.activityScope)) ||
 			((r.tag === 'studio-state' || r.tag === 'studio-appearance') &&
 				batchHashes.has(r.requestHash)) ||

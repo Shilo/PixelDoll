@@ -7,6 +7,7 @@ import {
 	reloadStudio
 } from './immersive-helpers.ts';
 import { followerTab, queueOwner } from './queue-lock.ts';
+import { mockStowDrawing, openItemDetails } from './stow-drawing.ts';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
@@ -617,4 +618,72 @@ test('Continue in this tab falls back safely if an older queued tab takes owners
 	await expect(directions).toContainText('The tab running PixelDoll changed.', { timeout: 12_000 });
 	await expect(review).toBeDisabled();
 	await expect(directions).not.toContainText('Look for “PixelDoll');
+});
+
+test('Stow in two tabs: a stale tab never buys a look again, and one drawn for a changed item waits for a choice', async ({
+	page,
+	context
+}, info) => {
+	const drawing = await mockStowDrawing(context);
+	// The dev server, so the page can copy the demo through the state module.
+	const dev = info.config.projects.find(({ name }) => name === 'browser-selftests')!.use.baseURL!;
+	await openStudio(page, dev);
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		await (await import(statePath)).copyDemo();
+	});
+	const other = await context.newPage();
+	await openStudio(other, dev);
+	const openLook = async (tab: Page) => {
+		const section = (await openItemDetails(tab, 'Steel longsword'))
+			.locator('details.window-section')
+			.filter({ hasText: 'Stowed look' });
+		await section.locator('summary').click();
+		return section;
+	};
+	const here = await openLook(page),
+		there = await openLook(other);
+	const add = (section: typeof here) => section.getByRole('button', { name: /^Add sheathed look/ });
+	await expect(add(there)).toContainText(/~\d+ gens/);
+
+	// Bought and saved here; the other tab still offers it.
+	await add(here).click();
+	drawing.drawn = true;
+	await expect(here.locator('.facing-strip canvas').first()).toBeVisible();
+	await expect(here.getByRole('button', { name: /^Redraw/ })).toBeEnabled();
+	await add(there).click();
+	await expect(there.locator('.facing-strip canvas').first()).toBeVisible();
+	expect(drawing.posts).toHaveLength(1);
+
+	// Removed here while the other tab redraws it: the new look replaces nothing until the user picks it.
+	drawing.drawn = false;
+	drawing.polls = 0;
+	await there.getByRole('button', { name: /^Redraw/ }).click();
+	await expect.poll(() => drawing.polls).toBeGreaterThan(0);
+	await here.getByRole('button', { name: 'Remove', exact: true }).click();
+	await expect(add(here)).toBeVisible();
+	drawing.drawn = true;
+	const use = there.getByRole('button', { name: 'Use new drawing', exact: true });
+	await expect(use).toBeVisible();
+	await expect(there.getByRole('button', { name: 'Keep mine', exact: true })).toBeVisible();
+	await expect(there.getByRole('button', { name: /^(Add|Redraw)/ })).toHaveCount(0);
+	await expect(there.locator('.facing-strip canvas')).toHaveCount(0);
+	await info.attach('stow-choice', { body: await other.screenshot(), contentType: 'image/png' });
+	await other.setViewportSize({ width: 390, height: 844 });
+	await use.scrollIntoViewIfNeeded();
+	await info.attach('stow-choice-phone', {
+		body: await other.screenshot(),
+		contentType: 'image/png'
+	});
+	// The first tab cannot buy another one either.
+	await add(here).click();
+	await expect(here.getByRole('button', { name: 'Use new drawing', exact: true })).toBeVisible();
+	await use.click();
+	await expect(there.locator('.facing-strip canvas').first()).toBeVisible();
+	// Settled there, so giving it up here changes nothing.
+	await here.getByRole('button', { name: 'Keep mine', exact: true }).click();
+	await expect(here.getByRole('button', { name: 'Keep mine', exact: true })).toHaveCount(0);
+	expect(drawing.posts).toHaveLength(2);
+	await other.reload();
+	await expect((await openLook(other)).locator('.facing-strip canvas').first()).toBeVisible();
 });

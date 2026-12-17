@@ -789,7 +789,12 @@
 			"add": "Añadir aspecto envainado",
 			"redraw": "Volver a dibujar",
 			"retrySave": "Intentar guardar de nuevo",
-			"unsaved": "Este aspecto envainado se dibujó, pero no se guardó. Volver a guardarlo es gratis.",
+			"unsaved": "Este aspecto envainado se dibujó, pero no se guardó. Volver a guardarlo es gratis. Descartarlo no se puede deshacer.",
+			"conflict": "Se dibujó un nuevo aspecto envainado, pero {name} o su aspecto envainado cambió desde que lo pediste. Si conservas el tuyo, el dibujo nuevo se descarta para siempre.",
+			"notSaved": "Sin guardar",
+			"useNew": "Usar el dibujo nuevo",
+			"keepMine": "Conservar el mío",
+			"discard": "Descartar",
 			"remove": "Quitar",
 			"drawing": "Dibujando",
 			"redrawHelp": "Volver a dibujar sustituye todas las vistas, también las que hayas editado. Deshacer recupera las anteriores.",
@@ -823,7 +828,9 @@
 				"nothingDrawn": "PixelLab no devolvió ningún aspecto envainado utilizable. No se guardó nada.",
 				"saveChanged": "Este objeto cambió al guardar. Inténtalo de nuevo.",
 				"missing": "Este objeto ya no existe.",
-				"artChanged": "{name} cambió mientras se dibujaba su aspecto envainado, así que no se guardó. Revisa el objeto y vuelve a guardarlo o a dibujarlo.",
+				"artChanged": "{name} o su aspecto envainado cambió, así que no se guardó nada. Revísalo en los detalles del objeto y vuelve a elegir.",
+				"unfinished": "Un dibujo anterior de este objeto está pagado, pero aún no se guardó. No se envió nada nuevo.",
+				"unconfirmed": "PixelDoll no pudo confirmar este dibujo, así que no se guardó nada. Es posible que se haya cobrado; revisa Actividad antes de volver a dibujar.",
 				"characterChanged": "El personaje abierto cambió antes de empezar a dibujar. No se gastó nada; abre el objeto de nuevo para revisar el precio."
 			}
 		}
