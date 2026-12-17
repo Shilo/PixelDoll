@@ -27,8 +27,11 @@ export function releaseMarkdown(
 		timeZone: 'UTC'
 	});
 	// GitHub readers may not know where the app lives; it always opens the current version, so the link names no version.
+	// Only the latest release is sure to have the current desktop installers (attach-desktop.yml), so every post links there.
+	const guide = `https://github.com/${repository}/blob/main/docs/user-guide.md#install-pixeldoll-desktop`;
 	const parts = [
 		`${day} · v${version} · [Open PixelDoll](https://pixeldoll.app/)`,
+		`**Desktop app** for Windows, Mac and Linux: download it under Assets on the [latest release](https://github.com/${repository}/releases/latest) · [Install guide](${guide})`,
 		`![](${bannerUrl})`,
 		escape(notes.intro)
 	];
