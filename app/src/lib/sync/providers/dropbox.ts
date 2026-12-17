@@ -275,6 +275,19 @@ export class Dropbox implements Provider {
 	}
 }
 
+/** End this device's sign-in at Dropbox. It covers one refresh token and the access tokens made from it, so the user's
+ *  other devices stay connected. */
+export async function revokeDropbox(token: TokenSource, transport: Transport = browserTransport) {
+	const response = await authorized(
+		`${RPC}auth/token/revoke`,
+		{ method: 'POST' },
+		token,
+		transport,
+		classify
+	);
+	await expectOk(response, 'Ending the Dropbox sign-in');
+}
+
 export async function dropboxAccount(token: TokenSource, transport: Transport = browserTransport) {
 	const response = await authorized(
 		`${RPC}users/get_current_account`,

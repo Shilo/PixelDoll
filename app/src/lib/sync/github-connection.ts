@@ -5,6 +5,7 @@ import {
 	type GitHubCredentials,
 	type GitHubGrantStore
 } from './auth/auth.ts';
+import { readSignIn, writeSignIn } from './auth/stored-sign-in.ts';
 import { SYNC_CONFIG } from './config.ts';
 import { IndexedSyncStore } from './core/store.ts';
 import { SyncError } from './providers/types.ts';
@@ -20,8 +21,11 @@ export function withGitHubGrantLock<T>(work: () => Promise<T>): Promise<T> {
 }
 
 const grants: GitHubGrantStore = {
-	read: () => store.get('kv', key),
-	write: (grant) => store.put('kv', key, grant),
+	read: async () => {
+		const saved = await readSignIn<GitHubCredentials>(store, key);
+		return saved?.refreshToken ? saved : undefined;
+	},
+	write: (grant) => writeSignIn(store, key, grant),
 	lock: withGitHubGrantLock
 };
 

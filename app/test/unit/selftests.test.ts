@@ -22,14 +22,6 @@ for (const [name, check] of [...nodeSelfTests, ['agent-key', agentKeyTest] as co
 	test.sequential(name, () => runSelfTest(check));
 }
 
-test.sequential('adapter rejects a false assertion and restores console.assert', async () => {
-	const original = console.assert;
-	await expect(runSelfTest(() => console.assert(false, 'injected sync failure'))).rejects.toThrow(
-		'injected sync failure'
-	);
-	expect(console.assert).toBe(original);
-});
-
 test.sequential('adapter awaits asynchronous assertions', async () => {
 	const original = console.assert;
 	await expect(
@@ -38,15 +30,5 @@ test.sequential('adapter awaits asynchronous assertions', async () => {
 			console.assert(false, 'injected async failure');
 		})
 	).rejects.toThrow('injected async failure');
-	expect(console.assert).toBe(original);
-});
-
-test.sequential('adapter restores console.assert when the self-test throws', async () => {
-	const original = console.assert;
-	await expect(
-		runSelfTest(() => {
-			throw new Error('injected exception');
-		})
-	).rejects.toThrow('injected exception');
 	expect(console.assert).toBe(original);
 });

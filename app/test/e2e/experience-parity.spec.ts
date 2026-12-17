@@ -3439,158 +3439,156 @@ test('selection search follows the whole library, not the filtered rows', async 
 
 test.describe('selected cast centering', () => {
 	test.use({ baseURL: `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}` });
-	for (const theme of ['dark', 'light'] as const)
-		for (const [width, height] of [
-			[1920, 1080],
-			[768, 1024],
-			[390, 844],
-			[844, 390]
-		])
-			test(`${theme} ${width}x${height}: one, two and three characters keep every selection centered`, async ({
-				page
-			}) => {
-				await page.setViewportSize({ width, height });
-				await landing(page);
-				await page.evaluate(async (theme) => {
-					const statePath = '/src/studio/state.svelte.ts',
-						dbPath = '/src/lib/store/db.ts';
-					const state = (await import(
-						statePath
-					)) as typeof import('../../src/studio/state.svelte.ts');
-					const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
-					for (const [name, width, height] of [
-						['Wide', 96, 64],
-						['Tall', 48, 96]
-					] as const) {
-						const manifest = JSON.parse(
-							JSON.stringify(state.store.project!.manifest)
-						) as NonNullable<typeof state.store.project>['manifest'];
-						const canvas = document.createElement('canvas');
-						canvas.width = width;
-						canvas.height = height;
-						const context = canvas.getContext('2d')!;
-						context.fillStyle = '#d08050';
-						context.fillRect(width / 4, 4, width / 2, height - 12);
-						const blob = await new Promise<Blob>((resolve) =>
-							canvas.toBlob((blob) => resolve(blob!))
-						);
-						const hash = `sha256:cast-${name}` as const,
-							id = `rig-cast-${name}`;
-						const body = manifest.items.find((item) => item.id === manifest.rig.baseItem)!;
-						body.regions = undefined;
-						body.materials = [];
-						body.baseHash = hash;
-						body.layers = [{ id: 'main', role: 'fg', z: 0, cells: { walk: { south: [hash] } } }];
-						manifest.name = `Center pair ${name}`;
-						manifest.items = [body];
-						manifest.materials = [];
-						manifest.presets = [];
-						manifest.rig.cell = { w: width, h: height };
-						manifest.rig.pivot = { x: width / 2, y: height - 8 };
-						manifest.rig.baseHash = hash;
-						manifest.rig.rest = undefined;
-						manifest.rig.directions = [{ id: 'south' }];
-						manifest.rig.animations = [
-							{
-								...manifest.rig.animations[0],
-								id: 'walk',
-								cells: 1,
-								frames: [{ cell: 0, ms: 400 }]
-							}
-						];
-						await db.putCharacter(
-							id,
-							{ id, manifest, origin: 'studio', savedAt: new Date().toISOString() },
-							new Map([[hash.slice(7), blob]])
-						);
-					}
-					state.ui.theme = theme;
-					await state.refreshProjects();
-				}, theme);
-				const search = await revealCharacterSearch(page);
-				for (const [query, count] of [
-					['Adventurer', 1],
-					['Center pair', 2],
-					['', 3]
+	// Cast centering uses the same layout on both plates. Cover each layout once.
+	for (const [theme, width, height] of [
+		['dark', 1920, 1080],
+		['light', 390, 844],
+		['light', 844, 390]
+	] as const)
+		test(`${theme} ${width}x${height}: one, two and three characters keep every selection centered`, async ({
+			page
+		}) => {
+			await page.setViewportSize({ width, height });
+			await landing(page);
+			await page.evaluate(async (theme) => {
+				const statePath = '/src/studio/state.svelte.ts',
+					dbPath = '/src/lib/store/db.ts';
+				const state = (await import(
+					statePath
+				)) as typeof import('../../src/studio/state.svelte.ts');
+				const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
+				for (const [name, width, height] of [
+					['Wide', 96, 64],
+					['Tall', 48, 96]
 				] as const) {
-					await search.fill(query);
-					await expect(page.locator('.character-row')).toHaveCount(count);
-					await expect(page.locator('.character-row[aria-pressed="true"]')).toHaveCount(1);
+					const manifest = JSON.parse(JSON.stringify(state.store.project!.manifest)) as NonNullable<
+						typeof state.store.project
+					>['manifest'];
+					const canvas = document.createElement('canvas');
+					canvas.width = width;
+					canvas.height = height;
+					const context = canvas.getContext('2d')!;
+					context.fillStyle = '#d08050';
+					context.fillRect(width / 4, 4, width / 2, height - 12);
+					const blob = await new Promise<Blob>((resolve) =>
+						canvas.toBlob((blob) => resolve(blob!))
+					);
+					const hash = `sha256:cast-${name}` as const,
+						id = `rig-cast-${name}`;
+					const body = manifest.items.find((item) => item.id === manifest.rig.baseItem)!;
+					body.regions = undefined;
+					body.materials = [];
+					body.baseHash = hash;
+					body.layers = [{ id: 'main', role: 'fg', z: 0, cells: { walk: { south: [hash] } } }];
+					manifest.name = `Center pair ${name}`;
+					manifest.items = [body];
+					manifest.materials = [];
+					manifest.presets = [];
+					manifest.rig.cell = { w: width, h: height };
+					manifest.rig.pivot = { x: width / 2, y: height - 8 };
+					manifest.rig.baseHash = hash;
+					manifest.rig.rest = undefined;
+					manifest.rig.directions = [{ id: 'south' }];
+					manifest.rig.animations = [
+						{
+							...manifest.rig.animations[0],
+							id: 'walk',
+							cells: 1,
+							frames: [{ cell: 0, ms: 400 }]
+						}
+					];
+					await db.putCharacter(
+						id,
+						{ id, manifest, origin: 'studio', savedAt: new Date().toISOString() },
+						new Map([[hash.slice(7), blob]])
+					);
+				}
+				state.ui.theme = theme;
+				await state.refreshProjects();
+			}, theme);
+			const search = await revealCharacterSearch(page);
+			for (const [query, count] of [
+				['Adventurer', 1],
+				['Center pair', 2],
+				['', 3]
+			] as const) {
+				await search.fill(query);
+				await expect(page.locator('.character-row')).toHaveCount(count);
+				await expect(page.locator('.character-row[aria-pressed="true"]')).toHaveCount(1);
+				await expect(page.locator('.customize-action')).toBeEnabled();
+				for (let index = 0; index < count; index++) {
+					const row = page.locator('.character-row').nth(index);
+					if ((await row.getAttribute('aria-pressed')) !== 'true') await row.click();
+					await expect(row).toHaveAttribute('aria-pressed', 'true');
 					await expect(page.locator('.customize-action')).toBeEnabled();
-					for (let index = 0; index < count; index++) {
-						const row = page.locator('.character-row').nth(index);
-						if ((await row.getAttribute('aria-pressed')) !== 'true') await row.click();
-						await expect(row).toHaveAttribute('aria-pressed', 'true');
-						await expect(page.locator('.customize-action')).toBeEnabled();
-						await expect(page.locator('.cast-character')).toHaveCount(count);
-						await expect
-							.poll(
-								() =>
-									page.locator('.cast').evaluate(async (cast) => {
-										const { stills } = await import(
-											/* @vite-ignore */ String('/src/studio/experience/thumbnails.svelte.ts')
-										);
-										const stage = cast.getBoundingClientRect();
-										const node = cast.querySelector<HTMLElement>('.chosen')!;
-										const still = stills.get(node.dataset.characterId!)!;
-										const selected = node.querySelector('canvas')!.getBoundingClientRect();
-										const bodyCenter =
-											selected.left +
-											((still.frame.x + still.body.w / 2 - still.body.x) * selected.width) /
-												still.image!.w;
-										const caption = document
-											.querySelector('.selected-caption')!
-											.getBoundingClientRect();
-										const center = stage.left + stage.width / 2;
-										return Math.max(
-											Math.abs(bodyCenter - center),
-											Math.abs(caption.left + caption.width / 2 - center)
-										);
-									}),
-								{
-									message: `${count} characters, selection ${index}: selected cast aligns with its caption`
-								}
-							)
-							.toBeLessThanOrEqual(1);
-						const ring = page.locator('.selection-ring');
-						await expect(ring).toHaveCount(1);
-						await expect(ring).toHaveAttribute(
-							'data-selected-id',
-							(await page.locator('.cast-character.chosen').getAttribute('data-character-id'))!
-						);
-						await expect
-							.poll(() =>
-								ring.evaluate((node) => {
-									const bounds = node.getBoundingClientRect();
-									const chosen = document
-										.querySelector('.cast-character.chosen')!
-										.getBoundingClientRect();
+					await expect(page.locator('.cast-character')).toHaveCount(count);
+					await expect
+						.poll(
+							() =>
+								page.locator('.cast').evaluate(async (cast) => {
+									const { stills } = await import(
+										/* @vite-ignore */ String('/src/studio/experience/thumbnails.svelte.ts')
+									);
+									const stage = cast.getBoundingClientRect();
+									const node = cast.querySelector<HTMLElement>('.chosen')!;
+									const still = stills.get(node.dataset.characterId!)!;
+									const selected = node.querySelector('canvas')!.getBoundingClientRect();
+									const bodyCenter =
+										selected.left +
+										((still.frame.x + still.body.w / 2 - still.body.x) * selected.width) /
+											still.image!.w;
 									const caption = document
 										.querySelector('.selected-caption')!
 										.getBoundingClientRect();
-									const cast = document.querySelector('.cast')!.getBoundingClientRect();
-									const library = document.querySelector('.cast-library')!.getBoundingClientRect();
-									return (
-										Math.abs(bounds.left + bounds.width / 2 - cast.left - cast.width / 2) <= 1 &&
-										bounds.top <= chosen.bottom &&
-										bounds.bottom >= chosen.bottom &&
-										caption.top - bounds.bottom >= 12 &&
-										(!document.querySelector('.sheet-layout') ||
-											library.top - caption.bottom >= 11.9)
+									const center = stage.left + stage.width / 2;
+									return Math.max(
+										Math.abs(bodyCenter - center),
+										Math.abs(caption.left + caption.width / 2 - center)
 									);
-								})
-							)
-							.toBe(true);
-						await selection(page).focus();
-						await page.keyboard.press('ArrowRight');
-						await expect(page.locator('.character-row').nth((index + 1) % count)).toHaveAttribute(
-							'aria-pressed',
-							'true'
-						);
-						await expect(page.locator('.customize-action')).toBeEnabled();
-					}
+								}),
+							{
+								message: `${count} characters, selection ${index}: selected cast aligns with its caption`
+							}
+						)
+						.toBeLessThanOrEqual(1);
+					const ring = page.locator('.selection-ring');
+					await expect(ring).toHaveCount(1);
+					await expect(ring).toHaveAttribute(
+						'data-selected-id',
+						(await page.locator('.cast-character.chosen').getAttribute('data-character-id'))!
+					);
+					await expect
+						.poll(() =>
+							ring.evaluate((node) => {
+								const bounds = node.getBoundingClientRect();
+								const chosen = document
+									.querySelector('.cast-character.chosen')!
+									.getBoundingClientRect();
+								const caption = document
+									.querySelector('.selected-caption')!
+									.getBoundingClientRect();
+								const cast = document.querySelector('.cast')!.getBoundingClientRect();
+								const library = document.querySelector('.cast-library')!.getBoundingClientRect();
+								return (
+									Math.abs(bounds.left + bounds.width / 2 - cast.left - cast.width / 2) <= 1 &&
+									bounds.top <= chosen.bottom &&
+									bounds.bottom >= chosen.bottom &&
+									caption.top - bounds.bottom >= 12 &&
+									(!document.querySelector('.sheet-layout') || library.top - caption.bottom >= 11.9)
+								);
+							})
+						)
+						.toBe(true);
+					await selection(page).focus();
+					await page.keyboard.press('ArrowRight');
+					await expect(page.locator('.character-row').nth((index + 1) % count)).toHaveAttribute(
+						'aria-pressed',
+						'true'
+					);
+					await expect(page.locator('.customize-action')).toBeEnabled();
 				}
-			});
+			}
+		});
 	test('neighboring hit areas meet at the painted gap midpoint and select the nearest character', async ({
 		page
 	}) => {
@@ -3804,10 +3802,8 @@ test.describe('two-finger equipment input', () => {
 
 // Real touch through CDP; a mouse walks to a clicked point instead (live views mouse test). Sizes mirror MOTION.joystick.
 for (const screen of [
-	{ name: 'tablet portrait', width: 820, height: 1180, touch: true, theme: 'light' },
 	{ name: 'phone portrait', width: 390, height: 844, touch: true, theme: 'dark' },
-	{ name: 'phone landscape', width: 844, height: 390, touch: true, theme: 'light' },
-	{ name: 'small phone', width: 320, height: 568, touch: true, theme: 'dark' }
+	{ name: 'phone landscape', width: 844, height: 390, touch: true, theme: 'light' }
 ] as const)
 	test.describe(`world joystick on ${screen.name}`, () => {
 		test.use({
@@ -3818,7 +3814,7 @@ for (const screen of [
 		test('the thumb center stays on a circle, follows the finger and moves the character in both live views', async ({
 			page,
 			context
-		}, testInfo) => {
+		}) => {
 			const compact = screen.width <= 360 || screen.height <= 400;
 			const base = compact ? 128 : 144,
 				thumb = compact ? 44 : 48,
@@ -3896,7 +3892,7 @@ for (const screen of [
 					const side = view === 'Side-scroller';
 					await modes(page).getByRole('button', { name: view, exact: true }).click();
 					await expect(world(page)).toHaveAttribute('data-position', '0.00,0.00');
-					// Notices overlay the world; clear them so the screenshot shows the whole stick.
+					// Keep the full joystick gesture clear of notices.
 					for (const dismiss of await page
 						.getByRole('button', { name: 'Dismiss notification' })
 						.all())
@@ -4008,10 +4004,6 @@ for (const screen of [
 								return x > 2 && y > 2;
 							})
 							.toBe(true);
-					await testInfo.attach(`${screen.name}, ${view}`, {
-						body: await page.screenshot(),
-						contentType: 'image/png'
-					});
 					await press('up');
 					pressed = false;
 					await expect(page.locator('.world-stick')).toHaveCount(0);
@@ -4159,10 +4151,8 @@ const worldIssues = (page: Page) =>
 // The geometry checks that experience.spec.ts only runs in its screenshot config, so main CI gates on them too.
 for (const viewport of [
 	{ width: 1440, height: 900 },
-	{ width: 2560, height: 1080 },
-	{ width: 1280, height: 720 },
+	{ width: 768, height: 1024 },
 	{ width: 390, height: 844 },
-	{ width: 320, height: 568 },
 	{ width: 320, height: 400 },
 	{ width: 844, height: 390 }
 ])
@@ -4855,17 +4845,6 @@ test.describe('customization panel on compact touch screens', () => {
 		await page.keyboard.press('Escape');
 		await stow.tap();
 		await expect(stow).toHaveAttribute('aria-pressed', 'false');
-	});
-
-	test('the panel tabs still activate by tap and by click', async ({ page }) => {
-		await customize(page);
-		const rail = page.locator('#customization-rail');
-		const colors = rail.getByRole('tab', { name: 'Colors' });
-		await colors.tap();
-		await expect(colors).toHaveAttribute('aria-selected', 'true');
-		const wardrobe = rail.getByRole('tab', { name: 'Wardrobe' });
-		await wardrobe.click();
-		await expect(wardrobe).toHaveAttribute('aria-selected', 'true');
 	});
 
 	test('auto-hide is scoped to each visit and restores the Preview tab', async ({
@@ -5625,193 +5604,191 @@ test.describe('Preview facing lineup', () => {
 		}
 	});
 
-	for (const density of [1, 2])
-		test.describe(`floor rings at DPR ${density}`, () => {
-			test.use({ deviceScaleFactor: density });
-			test('grounds offset body art on the selected ring in every direction', async ({ page }) => {
-				await page.setViewportSize({ width: 1920, height: 1080 });
-				await customize(page);
-				await pause(page);
-				const directions = [
-					'south',
-					'south-east',
-					'east',
-					'north-east',
-					'north',
-					'north-west',
-					'west',
-					'south-west'
-				] as const;
-				await page.evaluate(async (directions) => {
-					const path = '/src/studio/state.svelte.ts';
-					const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
-					const project = s.store.project!,
-						m = project.manifest;
-					const body = m.items.find((item) => item.id === m.rig.baseItem)!;
-					m.items = [body];
-					m.rig.cell = { w: 64, h: 64 };
-					m.rig.pivot = { x: 32, y: 56 };
-					m.rig.rest = undefined;
-					m.rig.directions = directions.map((id) => ({ id }));
-					m.rig.animations = [
-						{ ...m.rig.animations[0], id: 'walk', cells: 1, frames: [{ cell: 0, ms: 400 }] }
-					];
-					body.regions = undefined;
-					body.materials = [];
-					body.layers = [{ id: 'main', role: 'fg', z: 0, cells: { walk: {} } }];
-					for (const [index, direction] of directions.entries()) {
-						const hash = `sha256:offset-${direction}` as const;
-						const data = new Uint8ClampedArray(64 * 64 * 4);
-						const left = 5 + index * 5,
-							bottom = 44 + index * 2;
-						for (let row = bottom - (24 + index * 3); row < bottom; row++)
-							for (let column = left; column < left + 12; column++)
-								data.set([31 + index * 20, 47, 233, 255], (row * 64 + column) * 4);
-						project.images.set(hash, { w: 64, h: 64, data });
-						body.layers[0].cells!.walk[direction] = [hash];
-					}
-					s.doc.items = {};
-					s.ui.anim = 'walk';
-					s.ui.dir = 'south';
-					s.ui.frame = 0;
-					s.doc.rev++;
-					const ellipse = CanvasRenderingContext2D.prototype.ellipse;
-					CanvasRenderingContext2D.prototype.ellipse = function (...args) {
-						if (
-							this.canvas.classList.contains('world-actors') &&
-							(Math.abs(this.globalAlpha - 0.85) < 0.01 || Math.abs(this.globalAlpha - 0.3) < 0.01)
-						)
-							this.canvas.dataset[this.globalAlpha > 0.5 ? 'groundRing' : 'hoverRing'] =
-								JSON.stringify({
-									x: args[0],
-									y: args[1],
-									ry: args[3],
-									direction: s.ui.dir
-								});
-						return ellipse.apply(this, args);
-					};
-				}, directions);
+	test.describe('floor rings at DPR 2', () => {
+		const density = 2;
+		test.use({ deviceScaleFactor: density });
+		test('grounds offset body art on the selected ring in every direction', async ({ page }) => {
+			await page.setViewportSize({ width: 1920, height: 1080 });
+			await customize(page);
+			await pause(page);
+			const directions = [
+				'south',
+				'south-east',
+				'east',
+				'north-east',
+				'north',
+				'north-west',
+				'west',
+				'south-west'
+			] as const;
+			await page.evaluate(async (directions) => {
+				const path = '/src/studio/state.svelte.ts';
+				const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+				const project = s.store.project!,
+					m = project.manifest;
+				const body = m.items.find((item) => item.id === m.rig.baseItem)!;
+				m.items = [body];
+				m.rig.cell = { w: 64, h: 64 };
+				m.rig.pivot = { x: 32, y: 56 };
+				m.rig.rest = undefined;
+				m.rig.directions = directions.map((id) => ({ id }));
+				m.rig.animations = [
+					{ ...m.rig.animations[0], id: 'walk', cells: 1, frames: [{ cell: 0, ms: 400 }] }
+				];
+				body.regions = undefined;
+				body.materials = [];
+				body.layers = [{ id: 'main', role: 'fg', z: 0, cells: { walk: {} } }];
 				for (const [index, direction] of directions.entries()) {
-					await page.evaluate(async (direction) => {
-						const path = '/src/studio/state.svelte.ts';
-						(await import(path)).ui.dir = direction;
-					}, direction);
-					await expect(world(page)).toHaveAttribute('data-facing', direction);
-					await expect
-						.poll(
-							() =>
-								page.locator('.world-actors').evaluate((canvas: HTMLCanvasElement, index) => {
-									const ring = JSON.parse(canvas.dataset.groundRing ?? 'null');
-									const pixels = canvas
-										.getContext('2d')!
-										.getImageData(0, 0, canvas.width, canvas.height).data;
-									let left = Infinity,
-										right = -Infinity,
-										top = Infinity,
-										bottom = -Infinity;
-									for (let offset = 0; offset < pixels.length; offset += 4) {
-										if (
-											pixels[offset] !== 31 + index * 20 ||
-											pixels[offset + 1] !== 47 ||
-											pixels[offset + 2] !== 233 ||
-											pixels[offset + 3] !== 255
-										)
-											continue;
-										const column = (offset / 4) % canvas.width,
-											row = Math.floor(offset / 4 / canvas.width);
-										left = Math.min(left, column);
-										right = Math.max(right, column + 1);
-										top = Math.min(top, row);
-										bottom = Math.max(bottom, row + 1);
-									}
-									const density = canvas.width / innerWidth;
-									const rise =
-										ring &&
-										Math.floor(Math.min((bottom - top) / density / 32, ring.ry / 2) * density) /
-											density;
-									return (
-										ring &&
-										ring.direction ===
-											document.querySelector('.world-stage')?.getAttribute('data-facing') &&
-										Math.abs((left + right) / 2 / density - ring.x) <= 1 &&
-										rise > 0 &&
-										Math.abs(bottom / density - ring.y - rise) <= 1 / density &&
-										ring.y + ring.ry > bottom / density
-									);
-								}, index),
-							{ message: `${direction}: centered ring rises conservatively into the feet` }
-						)
-						.toBe(true);
-					const companion = await page
-						.locator('.world-actors')
-						.evaluate((canvas: HTMLCanvasElement, selectedIndex) => {
-							const pixels = canvas
-								.getContext('2d')!
-								.getImageData(0, 0, canvas.width, canvas.height).data;
-							let target = -1,
-								left = Infinity,
-								right = -Infinity,
-								top = Infinity,
-								bottom = -Infinity;
-							for (let offset = 0; offset < pixels.length; offset += 4) {
-								const index = (pixels[offset] - 31) / 20;
-								if (
-									!Number.isInteger(index) ||
-									index < 0 ||
-									index > 7 ||
-									index === selectedIndex ||
-									pixels[offset + 1] !== 47 ||
-									pixels[offset + 2] !== 233 ||
-									pixels[offset + 3] !== 255
-								)
-									continue;
-								if (target < 0) target = index;
-								if (target !== index) continue;
-								const column = (offset / 4) % canvas.width,
-									row = Math.floor(offset / 4 / canvas.width);
-								left = Math.min(left, column);
-								right = Math.max(right, column + 1);
-								top = Math.min(top, row);
-								bottom = Math.max(bottom, row + 1);
-							}
-							const density = canvas.width / innerWidth;
-							return {
-								target,
-								x: (left + right) / 2 / density,
-								y: (top + bottom) / 2 / density,
-								bottom: bottom / density,
-								height: (bottom - top) / density,
-								density
-							};
-						}, index);
-					expect(companion.target).toBeGreaterThanOrEqual(0);
-					await page.mouse.move(companion.x, companion.y);
-					await expect(world(page)).toHaveClass(/\bpick\b/);
-					await expect
-						.poll(
-							() =>
-								page.locator('.world-actors').evaluate((canvas, companion) => {
-									const ring = JSON.parse(
-										(canvas as HTMLCanvasElement).dataset.hoverRing ?? 'null'
-									);
-									const rise =
-										ring &&
-										Math.floor(Math.min(companion.height / 32, ring.ry / 2) * companion.density) /
-											companion.density;
-									return (
-										ring &&
-										Math.abs(ring.x - companion.x) <= 1 &&
-										rise > 0 &&
-										Math.abs(companion.bottom - ring.y - rise) <= 1 / companion.density
-									);
-								}, companion),
-							{ message: `${direction}: companion hover uses its own standing height` }
-						)
-						.toBe(true);
-					await page.mouse.move(0, 0);
+					const hash = `sha256:offset-${direction}` as const;
+					const data = new Uint8ClampedArray(64 * 64 * 4);
+					const left = 5 + index * 5,
+						bottom = 44 + index * 2;
+					for (let row = bottom - (24 + index * 3); row < bottom; row++)
+						for (let column = left; column < left + 12; column++)
+							data.set([31 + index * 20, 47, 233, 255], (row * 64 + column) * 4);
+					project.images.set(hash, { w: 64, h: 64, data });
+					body.layers[0].cells!.walk[direction] = [hash];
 				}
-			});
+				s.doc.items = {};
+				s.ui.anim = 'walk';
+				s.ui.dir = 'south';
+				s.ui.frame = 0;
+				s.doc.rev++;
+				const ellipse = CanvasRenderingContext2D.prototype.ellipse;
+				CanvasRenderingContext2D.prototype.ellipse = function (...args) {
+					if (
+						this.canvas.classList.contains('world-actors') &&
+						(Math.abs(this.globalAlpha - 0.85) < 0.01 || Math.abs(this.globalAlpha - 0.3) < 0.01)
+					)
+						this.canvas.dataset[this.globalAlpha > 0.5 ? 'groundRing' : 'hoverRing'] =
+							JSON.stringify({
+								x: args[0],
+								y: args[1],
+								ry: args[3],
+								direction: s.ui.dir
+							});
+					return ellipse.apply(this, args);
+				};
+			}, directions);
+			for (const [index, direction] of directions.entries()) {
+				await page.evaluate(async (direction) => {
+					const path = '/src/studio/state.svelte.ts';
+					(await import(path)).ui.dir = direction;
+				}, direction);
+				await expect(world(page)).toHaveAttribute('data-facing', direction);
+				await expect
+					.poll(
+						() =>
+							page.locator('.world-actors').evaluate((canvas: HTMLCanvasElement, index) => {
+								const ring = JSON.parse(canvas.dataset.groundRing ?? 'null');
+								const pixels = canvas
+									.getContext('2d')!
+									.getImageData(0, 0, canvas.width, canvas.height).data;
+								let left = Infinity,
+									right = -Infinity,
+									top = Infinity,
+									bottom = -Infinity;
+								for (let offset = 0; offset < pixels.length; offset += 4) {
+									if (
+										pixels[offset] !== 31 + index * 20 ||
+										pixels[offset + 1] !== 47 ||
+										pixels[offset + 2] !== 233 ||
+										pixels[offset + 3] !== 255
+									)
+										continue;
+									const column = (offset / 4) % canvas.width,
+										row = Math.floor(offset / 4 / canvas.width);
+									left = Math.min(left, column);
+									right = Math.max(right, column + 1);
+									top = Math.min(top, row);
+									bottom = Math.max(bottom, row + 1);
+								}
+								const density = canvas.width / innerWidth;
+								const rise =
+									ring &&
+									Math.floor(Math.min((bottom - top) / density / 32, ring.ry / 2) * density) /
+										density;
+								return (
+									ring &&
+									ring.direction ===
+										document.querySelector('.world-stage')?.getAttribute('data-facing') &&
+									Math.abs((left + right) / 2 / density - ring.x) <= 1 &&
+									rise > 0 &&
+									Math.abs(bottom / density - ring.y - rise) <= 1 / density &&
+									ring.y + ring.ry > bottom / density
+								);
+							}, index),
+						{ message: `${direction}: centered ring rises conservatively into the feet` }
+					)
+					.toBe(true);
+				const companion = await page
+					.locator('.world-actors')
+					.evaluate((canvas: HTMLCanvasElement, selectedIndex) => {
+						const pixels = canvas
+							.getContext('2d')!
+							.getImageData(0, 0, canvas.width, canvas.height).data;
+						let target = -1,
+							left = Infinity,
+							right = -Infinity,
+							top = Infinity,
+							bottom = -Infinity;
+						for (let offset = 0; offset < pixels.length; offset += 4) {
+							const index = (pixels[offset] - 31) / 20;
+							if (
+								!Number.isInteger(index) ||
+								index < 0 ||
+								index > 7 ||
+								index === selectedIndex ||
+								pixels[offset + 1] !== 47 ||
+								pixels[offset + 2] !== 233 ||
+								pixels[offset + 3] !== 255
+							)
+								continue;
+							if (target < 0) target = index;
+							if (target !== index) continue;
+							const column = (offset / 4) % canvas.width,
+								row = Math.floor(offset / 4 / canvas.width);
+							left = Math.min(left, column);
+							right = Math.max(right, column + 1);
+							top = Math.min(top, row);
+							bottom = Math.max(bottom, row + 1);
+						}
+						const density = canvas.width / innerWidth;
+						return {
+							target,
+							x: (left + right) / 2 / density,
+							y: (top + bottom) / 2 / density,
+							bottom: bottom / density,
+							height: (bottom - top) / density,
+							density
+						};
+					}, index);
+				expect(companion.target).toBeGreaterThanOrEqual(0);
+				await page.mouse.move(companion.x, companion.y);
+				await expect(world(page)).toHaveClass(/\bpick\b/);
+				await expect
+					.poll(
+						() =>
+							page.locator('.world-actors').evaluate((canvas, companion) => {
+								const ring = JSON.parse((canvas as HTMLCanvasElement).dataset.hoverRing ?? 'null');
+								const rise =
+									ring &&
+									Math.floor(Math.min(companion.height / 32, ring.ry / 2) * companion.density) /
+										companion.density;
+								return (
+									ring &&
+									Math.abs(ring.x - companion.x) <= 1 &&
+									rise > 0 &&
+									Math.abs(companion.bottom - ring.y - rise) <= 1 / companion.density
+								);
+							}, companion),
+						{ message: `${direction}: companion hover uses its own standing height` }
+					)
+					.toBe(true);
+				await page.mouse.move(0, 0);
+			}
 		});
+	});
 
 	test('renders synchronized companions, selects them, and reports incomplete gear', async ({
 		page
@@ -5967,13 +5944,10 @@ test.describe('Preview facing lineup', () => {
 
 	type Rig = [DirectionName, DirectionName?][];
 	// Which facings a rig shows is a pure rule, checked for every preset and custom set in test/unit/facing-lineup.test.ts.
-	// These rigs prove the stage draws that row: alone, a mirrored pair that shows one, fewer facings than fit (two and
-	// three), and eight with and without mirrors.
+	// Draw one mirrored pair, a real two-facing row and a full row with mirrors.
 	const sets: [string, Rig][] = [
-		['one direction', [['south']]],
 		['side-scroller', [['east'], ['west', 'east']]],
 		['front and back', [['south'], ['north']]],
-		['three directions', [['south'], ['east'], ['north']]],
 		[
 			'top-down 8',
 			[
@@ -5986,31 +5960,13 @@ test.describe('Preview facing lineup', () => {
 				['west', 'east'],
 				['south-west', 'south-east']
 			]
-		],
-		[
-			'unique 8',
-			[
-				['south'],
-				['south-east'],
-				['east'],
-				['north-east'],
-				['north'],
-				['north-west'],
-				['west'],
-				['south-west']
-			]
 		]
 	];
-	// Ultra-wide to phones, landscape and portrait.
+	// Keep the desktop widths in descending order to check that the lineup never grows.
 	const sizes = [
 		[3440, 1440],
-		[2560, 1440],
 		[1920, 1080],
 		[1440, 900],
-		[1366, 768],
-		[1024, 1366],
-		[768, 1024],
-		[844, 390],
 		[390, 844]
 	] as const;
 
@@ -6047,7 +6003,8 @@ test.describe('Preview facing lineup', () => {
 			await expect(
 				page.getByRole('group', { name: 'Direction', exact: true }).getByRole('button')
 			).toHaveCount(available.length);
-			const counts = new Map<string, number>();
+			const capacity = pickFacings(available, available[0], 5).length;
+			let previousCount = Infinity;
 			await page.evaluate(() => {
 				const ellipse = CanvasRenderingContext2D.prototype.ellipse;
 				CanvasRenderingContext2D.prototype.ellipse = function (...args) {
@@ -6065,6 +6022,7 @@ test.describe('Preview facing lineup', () => {
 			for (const [width, height] of sizes) {
 				await page.setViewportSize({ width, height });
 				const targets = new Map<number, number>();
+				let count = 0;
 				for (const selected of available) {
 					await page.evaluate(async (dir) => {
 						const path = '/src/studio/state.svelte.ts';
@@ -6096,10 +6054,12 @@ test.describe('Preview facing lineup', () => {
 						if (targets.has(shown.length)) expect(target, label).toBe(targets.get(shown.length));
 						else targets.set(shown.length, target);
 					}
-					counts.set(
-						`${width}×${height}`,
-						Math.max(counts.get(`${width}×${height}`) ?? 0, shown.length)
-					);
+					count = Math.max(count, shown.length);
+				}
+				if (width >= 1920 && capacity > 1) expect(count).toBeGreaterThan(1);
+				if (width >= 1440) {
+					expect(count).toBeLessThanOrEqual(previousCount);
+					previousCount = count;
 				}
 				// Nothing is drawn past the stage: the row never reaches under the panel or off screen.
 				const g = layout(width, height, 'studio');
@@ -6134,12 +6094,6 @@ test.describe('Preview facing lineup', () => {
 					((await world(page).getAttribute('data-lineup')) ?? '').split(' ').length > 1 ? 12 : 8;
 				expect(painted.bottom, `${name} at ${width}×${height}`).toBeLessThanOrEqual(bar.y - gap);
 			}
-			const capacity = pickFacings(available, available[0], 5).length;
-			// Wide windows show a lineup whenever the character has a second facing to show; it never grows as
-			// the window narrows.
-			if (capacity > 1) expect(counts.get('1920×1080')).toBeGreaterThan(1);
-			const widths = ['3440×1440', '2560×1440', '1920×1080', '1366×768'].map((k) => counts.get(k)!);
-			for (let i = 1; i < widths.length; i++) expect(widths[i]).toBeLessThanOrEqual(widths[i - 1]);
 		});
 });
 

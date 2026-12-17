@@ -1,0 +1,33 @@
+{
+	"headline": "Plus de contrôle sur vos créations",
+	"intro": "Cette mise à jour met des choix utiles entre vos mains, que vous peaufiniez un personnage ou décidiez comment utiliser PixelDoll sur votre ordinateur.",
+	"highlights": [
+		{
+			"title": "Régénérer une création à partir de sa pose",
+			"text": "Vous pouvez désormais régénérer une création enregistrée à partir de sa pose existante et copier une création avec des actions cohérentes."
+		},
+		{
+			"title": "Installer l’application web ou Desktop",
+			"text": "Plus liste désormais Obtenir PixelDoll Desktop et Installer l’application web sur des lignes séparées. Dans Réglages, le téléchargement Desktop commence par Télécharger et Ouvrir pour votre ordinateur."
+		},
+		{
+			"title": "Enregistrer sous sur macOS et Linux",
+			"text": "Sur macOS et Linux, Enregistrer sous et les dossiers de projet fonctionnent désormais via les boîtes de dialogue natives de votre ordinateur."
+		},
+		{
+			"title": "Ajouter des détails privés aux signalements",
+			"text": "Les signalements de problème proposent désormais des détails privés comme les prompts, le texte d’erreur et les images d’entrée, et rien n’est ajouté tant que vous ne cochez pas la case."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Garder accepte désormais les copies d’objet modifiées et les objets que vous venez d’ouvrir."
+		},
+		{
+			"text": "L’enregistrement dans l’éditeur d’images fonctionne désormais lorsqu’un personnage a une apparence rangée endommagée."
+		},
+		{
+			"text": "Garder et Accepter tel quel n’attendent plus la fin de l’ajustement d’un autre objet."
+		}
+	]
+}

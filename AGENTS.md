@@ -2,7 +2,7 @@
 
 Dress up your 2D game characters with pixel-perfect paper dolling. Generate swappable, frame-aligned equipment layers with PixelLab AI and export them to any game engine.
 
-Tech stack: Node.js 24.22.1; npm 11.19.1; strict TypeScript 6.0.3; Svelte 5.57.3 (not SvelteKit); Vite 8.3.6; @sveltejs/vite-plugin-svelte 7.3.1; @shilo/bronze-ui 0.3.16 theme with custom CSS; Vitest 4.1.12; Playwright Test 1.65.0.
+Tech stack: Node.js 24.22.1; npm 11.19.1; strict TypeScript 6.0.3; Svelte 5.57.3 (not SvelteKit); Vite 8.3.6; @sveltejs/vite-plugin-svelte 7.3.1; @shilo/bronze-ui 0.4.2 theme with custom CSS; Vitest 4.1.12; Playwright Test 1.65.0.
 
 PixelDoll is a free, open-source (MIT), fully client-side web app (Svelte 5, not SvelteKit, with Vite and TypeScript), hosted on GitHub Pages at https://pixeldoll.app/. It is powered by PixelLab (https://pixellab.ai) through its REST v2 API, called directly from the browser with the user's own token.
 PixelLab returns one composited image per call and has no layers. PixelDoll turns that into traditional frame-based paper dolling: one frozen base body (4 or 8 directions, several moves) plus a separate transparent layer per item (hair, headgear, clothing, boots, capes, weapons) that lines up on every frame.
@@ -45,7 +45,7 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 - Problem reports (Report button, issue form, `get_problem_report`) are public: read `docs/architecture/problem-reports.md` before changing what they contain.
 - PixelLab plan policy (tier limits, tool access): edit `PLAN_JOB_LIMITS` in app/src/lib/pixellab/plans.ts; sources in docs/pixellab-plans.md
 - Studio UI: app/src/studio/
-- Localize new or changed user-facing text via [app/src/locales/](app/src/locales/); don’t hardcode it. Translate with the `whisper-translate` skill in app/node_modules/whisper-i18n/skills/.
+- Localize new or changed user-facing text via [app/src/locales/](app/src/locales/); don’t hardcode it. After changing `en.json`, update the other languages with `app/node_modules/whisper-i18n/skills/whisper-translate/SKILL.md` (run its commands from app/); `npm run check:locales` must pass.
 - Dev-only pages: app/src/ui/
 - Demo fixture: app/public/fixtures/s2/
 - Chroma keys (colors, order, mannequin style, despill) were chosen by paid A/B tests; read docs/research/2026-11-09-paperdoll-video-review/chroma-key.md before changing them, and change them only after a paired live test beats them
@@ -55,6 +55,7 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 - `@shilo/bronze-ui` is the owner's theme and the only UI kit (source: C:/Programming_Files/Shilocity/bronze-ui).
 - Fix shared appearance there (colors, materials, states, focus, borders, radii), release a new version, then update the dependency and lockfile here; never patch node_modules or override that appearance locally.
 - Layout, geometry and spacing stay local.
+- Use its `Ring` for every spinner and circular progress, never an animated icon or local keyframes.
 - Use the Impeccable design skill for UI design, polish and review, including delegated work, with `PRODUCT.md` and `DESIGN.md` as context.
 - Counter AI design convergence: challenge recurring layouts, palettes, typography and component styling instead of treating model defaults as design decisions. Base visual choices on PixelDoll's character-dressing workflow, simplicity-first usability and immersive experience, with clear visual hierarchy, affordance and readability. Preserve useful conventions; novelty or resemblance to AI-generated work alone is not a reason to change them.
 - Validate substantial visual changes against the current design in the browser using representative workflows, interaction states, dark/light and small screens; record meaningful tradeoffs and untested assumptions.
@@ -67,33 +68,34 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 - Pixiful always tracks main: keep `#main` in package.json and package-lock.json, never a commit, tag or version; npm run pixiful:install installs current main.
 - When app tools need missing or stale dependencies, run npm ci without asking. Do not interrupt an active install, server, or test using that checkout’s dependencies.
 - Format only files you changed (npx prettier --write <files>); npm run check fails on unformatted files.
-- Unit tests: npm test [-- <file filter>] [-t "<name>"]
-- End-to-end tests: npm run e2e -- <spec names> [-g "<title>"] [--last-failed, which reads this checkout's last run, whoever started it]; it builds and starts its own servers. On a workstation it needs spec names (--all is the full suite) and runs one at a time per machine: when it prints "Waiting", keep waiting.
+- Unit tests: npm test -- <file.test.ts> [more files] [-t "<name>"]. Name affected files. Broad filters can stop before collection. Use npm run test:all for the full suite.
+- End-to-end tests: npm run e2e -- <spec names> [-g "<title>"] [--last-failed, which reads this checkout's last run, whoever started it]; it starts the required servers. Narrow oversized selections with -g. When using test-budget.ps1, pass -Budget 4 and respect a lower result. Append --all only when each selected flow is needed. Alone, --all runs everything. When it prints "Waiting", keep waiting.
 - Start it in the background or with your longest command timeout and wait for it to exit: a killed run loses its place. Never start a second run or call Playwright directly (--list is fine).
 - Leave E2E_PREVIEW_PORT, E2E_DEV_PORT and TEST_OUTPUT_DIR unset, and add no logs or output folders to app/ (they slow npm run check for everyone).
-- After pushing to main, wait for its CI run in the background (gh run list --branch main --limit 1, then gh run watch <id> --exit-status; about 3 minutes) and fix a failure at once: while main is red, nothing deploys. If main is already red, push only its fix.
+- After pushing to main, wait for its CI run in the background (gh run list --branch main --limit 1, then gh run watch <id> --exit-status) and fix a failure at once: while main is red, nothing deploys. If main is already red, push only its fix.
 
 ## Testing
 
-- CI runs check, all unit tests and the full end-to-end suite on every push that changes app/ or its workflow, and gates the Pages deploy. The workstation is shared with the owner and other sessions, so local runs prove your change only.
-- Run the full set of checks once, when the change is complete: npm run check and npm test (skip both for docs-only changes), plus only the end-to-end specs that cover what you changed (none for docs-only or unit-test-only changes). Before that, run only the one test that reproduces the bug or covers the code you are changing.
-- Rerun a passed check only after changing code it covers; repeat a test for stability only when the task is about flakiness.
-- A failure your change cannot explain: rerun that test once on its own; if it passes, report a suspected flake and move on.
-- Run the full end-to-end suite locally (npm run e2e -- --all) only for cross-cutting changes (studio state, storage, the job queue, components every screen uses such as Sheet and Toast, test/e2e/immersive-helpers.ts, test/fixtures/, Experience.svelte, layout.css, geometry.ts or theme.css in src/studio/experience/, Playwright config) or when asked.
-- If another agent started you, run no checks, tests, builds or servers unless your brief names the exact command; "verify" or "make sure it works" names none. Coordinators: name the exact commands in a brief or say "run nothing", then verify the combined result once.
-- New tests: add one only for changed behavior that no existing test would catch. A bug fix gets one regression test and a behavior change updates the tests that cover it; refactors, copy and styling get none unless they fix a regression.
-- Test at the cheapest level that proves it: unit tests for logic (value combinations belong there, not in end-to-end), browser self-tests for browser APIs, end-to-end only for UI wiring and user flows (one case per control). Extend an existing end-to-end test before adding one.
-- Spec names in app/test/e2e/ match their areas, except:
+- PRs and main pushes covering app/, services/ or the Pages workflow run check, every unit and every browser test. Other branches can dispatch the workflow manually. Run npm run check once at the end. For changes confined to app/test/ use npm run check:tests instead. For docs only, run just the tests that read the changed files, if any.
+- Start with the failure to prevent. Search test/unit for the import path and filename to catch file reads too. Iterate on the closest case. At the end run affected unit files together, including changed tests and callers. Use npm run test:all for unit runner changes, unbounded impact, explicit requirements or on request.
+- Use the browser only for affected UI flows or browser APIs. Start with one title per affected behavior and batch them in one queued run. Keep working on independent tasks while queued. Narrow large specs with -g. Check uncertain filters with npx playwright test --list <spec> -g "<title>". Confirm the intended tests actually ran.
+- For shared code (state, queue, storage, Sheet, Toast, layout, fixtures), cover affected consumers and risky boundaries such as paid consent, reload or a second tab. A filename alone does not trigger --all. Use npm run e2e -- --all for suite-wide runner changes, unbounded browser impact or on request.
+- Count passing runs toward completion. Rerun only after relevant edits or to investigate flakiness. Rerun an unexplained failure once in isolation and report a suspected flake if it passes.
+- If another agent started you, run no checks, tests, builds or servers unless your brief names the exact command; "verify" or "make sure it works" names none. Coordinators: name the exact commands in a brief or say "run nothing", then verify the combined result once. Never queue duplicate checks while waiting.
+- Name the user-visible or caller-visible failure first. Extend the nearest test and prove a bug by reproducing it there. Add a case only if a distinct failure would escape. Skip new tests for routine refactors, copy and styling.
+- Test each rule once at the cheapest reliable level. Sample one input per outcome and the boundaries where it changes. Reserve matrices for interacting options or high-risk gaps in payment, credentials or saved data. Avoid copied constants, source-text checks and snapshots of incidental output.
+- Use a browser for a real browser API or a representative user flow. Each extra run needs a distinct browser failure. Reuse setup only with independent inputs. When reducing tests, name the surviving check and preserve separate safety guarantees.
+- Find cases in app/test/e2e/ by area. These mappings identify the specs to search:
   - studio covers dressing, outfits, drafts, Activity, review, repair and recolor; it is the largest spec, so narrow it with -g
-  - Export runs export-picker and crash-recovery; runtime and engine exports also run their unit tests (docs/architecture/javascript-runtime.md)
+  - Export uses export-picker, plus crash-recovery for preference durability. Runtime and engine exports also follow their required checks (docs/architecture/javascript-runtime.md)
   - Preview lineup, floor rings, joystick and wheel run experience-parity; zoom and pinch run scene-zoom
-  - Activity, tabs and account capacity run concurrency and studio -g "first tab|busy tab|Activity"; PixelLab request wiring runs api-peek
-  - the wrapper itself (scripts/e2e.mjs) runs any one small spec, such as auth
+  - Activity, tabs and capacity use concurrency and studio (first tab, busy tab, Activity). PixelLab request wiring uses api-peek
+  - for queue or scope changes (scripts/e2e.mjs), check refusal and one small accepted selection. Check both dev and production selections if server choice changes
   - tests in helper files run through their spec: studio -g "dialog dismissal", studio -g "thumbnail|draft item artwork", characters -g "rig setup"
-  - credential changes (remembered token, Forget, canceled Connect) run auth and studio -g "remembered key|Connect"
-  - early theme (app/public/appearance.js) runs experience-parity
-  - modules registered in src/lib/selftests.ts run in selftests
-- Before adding an end-to-end, slow or timing-sensitive test, or changing test configs or CI shards, read docs/testing/test-performance.md.
+  - credential changes cover auth plus the remembered key and Connect cases in studio
+  - early theme (app/public/appearance.js) uses experience-parity -g "saved light appearance"
+  - modules registered in src/lib/selftests.ts use selftests -g "browser PNG and IndexedDB"
+- Before removing tests, adding an end-to-end, slow or timing-sensitive test, or changing test configs or CI shards, read docs/testing/test-performance.md.
 - experience.spec.ts (screenshot captures) runs only when asked, with playwright.experience.config.ts against an already served build; it bypasses the queue, so first check that no end-to-end run is active.
 
 ## Rules

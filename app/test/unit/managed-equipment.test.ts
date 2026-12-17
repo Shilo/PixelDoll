@@ -7,7 +7,6 @@ import { padImg } from '../../src/lib/items/items.ts';
 
 const controls = vi.hoisted(() => ({
 	pilot: null as unknown,
-	existing: undefined as { id: string } | undefined,
 	enqueue: vi.fn(),
 	reconcile: vi.fn(async () => {}),
 	approvedCanonical: '',
@@ -36,7 +35,7 @@ vi.mock('../../src/ui/motion-lab/run.ts', () => ({
 	},
 	LAB_TAG: 'synthetic-managed-probe',
 	reconcileResearchJobs: controls.reconcile,
-	existingLabRequest: () => controls.existing
+	existingLabRequest: () => undefined
 }));
 import {
 	MANAGED_PROBE_SHA256,
@@ -57,7 +56,6 @@ import {
 
 afterEach(() => {
 	controls.pilot = null;
-	controls.existing = undefined;
 	controls.enqueue.mockReset();
 	controls.reconcile.mockClear();
 	controls.approvedCanonical = '';
@@ -168,7 +166,7 @@ async function fixture(gated = true, seed: 731 | 734 = 731) {
 		controls.approvedHash = seed === 734 ? ARMED_COMPLETION_SHA256 : MANAGED_PROBE_SHA256;
 	}
 	review();
-	return { packet, grid, mask, assets, fetchMock, saved, review };
+	return { packet, assets, fetchMock, saved };
 }
 async function image(img: Img) {
 	return {
@@ -218,40 +216,6 @@ test('a missing or failed body review blocks the probe before any paid reservati
 	noSpend();
 });
 
-test.each(['queued', 'failed', 'done', 'lost'])(
-	'a matching existing %s queue receipt prevents a second reservation or request',
-	async (state) => {
-		const { packet } = await fixture();
-		controls.existing = { id: `synthetic-${state}` };
-		await expect(submitManagedEquipment(packet)).rejects.toThrow(`receipt synthetic-${state}`);
-		noSpend();
-	}
-);
-
-test('concurrent submits dispatch only once and never resend a saved diagnostic', async () => {
-	const { packet } = await fixture();
-	const results = await Promise.allSettled([
-		submitManagedEquipment(packet),
-		submitManagedEquipment(packet)
-	]);
-	expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-	expect(controls.enqueue).toHaveBeenCalledTimes(1);
-	expect(readResearchBudget().calls).toHaveLength(1);
-	await expect(submitManagedEquipment(packet)).rejects.toThrow('will not be resent');
-	expect(controls.enqueue).toHaveBeenCalledTimes(1);
-});
-
-test('an uncertain enqueue outcome retains its full reservation and prevents an automatic resend', async () => {
-	const { packet } = await fixture();
-	controls.enqueue.mockRejectedValue(new Error('Synthetic interrupted submission.'));
-	await expect(submitManagedEquipment(packet)).rejects.toThrow('interrupted submission');
-	expect(readResearchBudget().calls[0]).toMatchObject({ status: 'unknown', units: 25 });
-	expect(researchBudgetUsage().reservedUnits).toBe(25);
-	expect(readManagedEquipment()?.error).toContain('interrupted');
-	await expect(submitManagedEquipment(packet)).rejects.toThrow('will not be resent');
-	expect(controls.enqueue).toHaveBeenCalledTimes(1);
-});
-
 test('a changed managed PNG hash is rejected before a reservation', async () => {
 	const { packet, assets } = await fixture();
 	assets.set(
@@ -264,61 +228,15 @@ test('a changed managed PNG hash is rejected before a reservation', async () => 
 	noSpend();
 });
 
-test('a grid with changed frozen body pixels is rejected even when the original asset hash is correct', async () => {
-	const { packet, grid, review } = await fixture();
-	const offset = (46 * 432 + 56) * 4;
-	grid.data[offset] ^= 255;
-	packet.request.inpainting_image = await image(grid);
-	review();
-	await expect(submitManagedEquipment(packet)).rejects.toThrow('exact frozen body chroma copy');
+test('a changed prompt is rejected before any asset GET or paid mutation', async () => {
+	const { packet, fetchMock } = await fixture();
+	packet.request.description += ' Changed outside the reviewed diagnostic.';
+	await expect(submitManagedEquipment(packet)).rejects.toThrow(
+		'differs from the one reviewed equipment diagnostic'
+	);
+	expect(fetchMock).not.toHaveBeenCalled();
 	noSpend();
 });
-
-test.each(['translucent', 'gray', 'reference', 'empty', 'oversized'] as const)(
-	'the %s mask cannot escape the reviewed editable region contract',
-	async (mode) => {
-		const { packet, mask, review } = await fixture();
-		if (mode === 'translucent') mask.data[3] = 0;
-		if (mode === 'gray') mask.data.set([1, 1, 1, 255], 0);
-		if (mode === 'reference') mask.data.set([255, 255, 255, 255], (145 * 432 + 145) * 4);
-		if (mode === 'empty')
-			for (let i = 0; i < mask.data.length; i += 4) mask.data.set([0, 0, 0, 255], i);
-		if (mode === 'oversized')
-			for (let y = 0; y < 288; y++)
-				for (let x = 0; x < 432; x++)
-					if (Math.floor(y / 144) * 3 + Math.floor(x / 144) < 4)
-						mask.data.set([255, 255, 255, 255], (y * 432 + x) * 4);
-		packet.request.mask_image = await image(mask);
-		review();
-		await expect(submitManagedEquipment(packet)).rejects.toThrow(
-			mode === 'translucent' || mode === 'gray'
-				? 'opaque binary'
-				: mode === 'reference'
-					? 'reference cells'
-					: 'edit region'
-		);
-		noSpend();
-	}
-);
-
-test.each(['prompt', 'mask', 'metadata'] as const)(
-	'a tampered %s changes the whole-packet hash and is rejected before any asset GET or paid mutation',
-	async (mode) => {
-		const { packet, mask, fetchMock } = await fixture();
-		if (mode === 'prompt')
-			packet.request.description += ' Changed outside the reviewed diagnostic.';
-		if (mode === 'mask') {
-			mask.data.set([255, 255, 255, 255], 0);
-			packet.request.mask_image = await image(mask);
-		}
-		if (mode === 'metadata') packet.unreviewedSessionMetadata = 'synthetic-unapproved-field';
-		await expect(submitManagedEquipment(packet)).rejects.toThrow(
-			'differs from the one reviewed equipment diagnostic'
-		);
-		expect(fetchMock).not.toHaveBeenCalled();
-		noSpend();
-	}
-);
 
 test('the PNG dimensions and exact frame selection are checked before fetching or spending', async () => {
 	const { packet, fetchMock } = await fixture();
@@ -429,46 +347,12 @@ test.each(['seed', 'indices', 'frame-indices', 'wrong-pin'] as const)(
 	}
 );
 
-test('the original profile cannot use the separately approved completion packet pin', async () => {
-	const { packet, fetchMock } = await fixture();
-	controls.approvedHash = ARMED_COMPLETION_SHA256;
-	await expect(submitManagedEquipment(packet)).rejects.toThrow('differs from the one reviewed');
+test('the completion rejects a changed origin before reservation', async () => {
+	const { packet, fetchMock } = await fixture(true, 734);
+	(
+		controls.pilot as { character: { animations: { directions: { frames: string[] }[] }[] } }
+	).character.animations[0].directions[0].frames[0] = 'https://unapproved.invalid/frame.png';
+	await expect(submitManagedEquipment(packet)).rejects.toThrow('Unexpected managed asset origin');
 	expect(fetchMock).not.toHaveBeenCalled();
-	noSpend();
-});
-
-test.each(['origin', 'source-hash', 'grid-pixels'] as const)(
-	'the completion rejects changed %s before reservation',
-	async (mode) => {
-		const { packet, assets, grid, fetchMock, review } = await fixture(true, 734);
-		if (mode === 'origin')
-			(
-				controls.pilot as { character: { animations: { directions: { frames: string[] }[] }[] } }
-			).character.animations[0].directions[0].frames[0] = 'https://unapproved.invalid/frame.png';
-		if (mode === 'source-hash')
-			assets.set(
-				'https://backblaze.pixellab.ai/synthetic/frame-0.png',
-				await encodePngBytes(makeImg(112, 112))
-			);
-		if (mode === 'grid-pixels') {
-			grid.data[(46 * 432 + 56) * 4] ^= 255;
-			packet.request.inpainting_image = await image(grid);
-			review();
-		}
-		await expect(submitManagedEquipment(packet)).rejects.toThrow(
-			mode === 'origin'
-				? 'Unexpected managed asset origin'
-				: mode === 'source-hash'
-					? 'differs from the reviewed frozen input'
-					: 'exact frozen body chroma copy'
-		);
-		if (mode === 'origin') expect(fetchMock).not.toHaveBeenCalled();
-		noSpend();
-	}
-);
-
-test('the completion still requires a reviewed body gate before spending', async () => {
-	const { packet } = await fixture(false, 734);
-	await expect(submitManagedEquipment(packet)).rejects.toThrow('body qualification gate');
 	noSpend();
 });

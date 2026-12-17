@@ -7,6 +7,7 @@ import type { ActivityContext } from './pixellab/activity.ts';
 import { SAVED_KEY, readForgetMarker, readSavedKey, watchSharedAuth } from './shared-auth.ts';
 import { workspaceCopy } from './store/workspace-mode.ts';
 import { isDesktop } from './renderer.ts';
+import { LocalizedError } from './message.ts';
 
 const clearSavedKey = () => {
 	try {
@@ -63,8 +64,12 @@ const sharedAuth = watchSharedAuth(
 );
 import.meta.hot?.dispose(() => sharedAuth.close());
 
+// The Forget notification current when this tab's key arrived: a later one means another tab forgot it.
+let keyForgetMarker = readForgetMarker();
+
 function installKey(key: string, remember: boolean) {
 	sharedAuth.acknowledge(); // a fresh connection supersedes any already-persisted Forget notification
+	keyForgetMarker = readForgetMarker();
 	const nextKey = key.trim();
 	advanceKeyRevision(nextKey);
 	app.key = nextKey;
@@ -113,6 +118,25 @@ export async function replaceKey(
 		return false;
 	installKey(candidate, remember);
 	applyBalance(balance, candidate);
+	return true;
+}
+
+/** Remembers the connected key on this device, as Connect's Remember does, without asking for it again. False when
+ * another tab forgot the key meanwhile: that Forget wins, so the key is never written back. */
+export function rememberKey() {
+	if (!app.key || app.remembered || workspaceCopy || readForgetMarker() !== keyForgetMarker)
+		return false;
+	try {
+		localStorage.setItem(SAVED_KEY, app.key);
+	} catch {
+		// The browser refused storage (quota or privacy settings): the key stays connected for this page only.
+		throw new LocalizedError(
+			'This browser could not remember the key. Connect PixelLab again after signing in.',
+			'cloudSync.rememberKeyFailed'
+		);
+	}
+	app.remembered = true;
+	sharedAuth.changed();
 	return true;
 }
 

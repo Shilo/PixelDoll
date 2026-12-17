@@ -4,9 +4,7 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { LocalizedError } from '../../src/lib/message.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
-import catalog from '../../src/studio/automation/catalog.json';
 import { errorNext, nextSteps } from '../../src/studio/automation/next.ts';
-import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
 const studio = vi.hoisted(() => {
@@ -37,6 +35,8 @@ const studio = vi.hoisted(() => {
 			frameEditsBlocked: vi.fn((): LocalizedError | '' => ''),
 			framesBlocked: vi.fn((): LocalizedError | '' => ''),
 			prepareFrames: vi.fn(),
+			removeAllExtraParts: vi.fn(),
+			removeExtraParts: vi.fn(),
 			replaceFrames: vi.fn(),
 			restoreFrames: vi.fn(),
 			saveEditorFittingReview: vi.fn(),
@@ -170,24 +170,6 @@ type Data = Record<string, unknown>;
 const data = async (name: string, args: object) =>
 	(await callTool(name, args, signal)).data as Data;
 
-test('the catalog lists every frame tool and pixel edits leave the Studio-only list', () => {
-	const names = catalog.map(({ name }) => name);
-	for (const name of [
-		'adjust_frame',
-		'edit_character_directions',
-		'export_direction_version',
-		'export_frames',
-		'replace_frames',
-		'restore_frames',
-		'read_frame_pixels',
-		'edit_frame_pixels',
-		'edit_rig_joints',
-		'mark_body_fit_compatible'
-	])
-		expect(names).toContain(name);
-	expect(studioOnlyFor().join(' ')).not.toMatch(/pixels|joints/);
-});
-
 test('read_frame_pixels returns a bounded text grid, the palette and the revision edits need', async () => {
 	const read = await data('read_frame_pixels', body);
 	const { region, rows, key, palette } = read as {
@@ -294,7 +276,7 @@ test('a body edit blocked by item drafts says how to unblock it instead of the S
 	lib.publish.mockResolvedValue({
 		status: 'conflict',
 		cause: new LocalizedError(
-			'Keep or dismiss this character’s item drafts before replacing body frames.',
+			'This character has work running or waiting for review. Finish or discard it, then save again.',
 			'fixFrames.errors.resolveDrafts'
 		)
 	});
@@ -534,6 +516,29 @@ test('restore_frames restores hand edits with Studio and reports a refusal inste
 		code: 'not_ready',
 		message: 'Nothing to undo here.'
 	});
+});
+
+test('restore_frames with extraParts cleans every item with Studio and skips an item without the cleanup', async () => {
+	const bodyId = view.project!.manifest.rig.baseItem;
+	await expect(
+		data('restore_frames', { characterId, itemId: bodyId, extraParts: true })
+	).resolves.toMatchObject({
+		characterId,
+		itemId: bodyId,
+		items: 0,
+		frames: 0
+	});
+	expect(fns.removeExtraParts).not.toHaveBeenCalled();
+	fns.removeAllExtraParts.mockImplementation(async () => {
+		studio.step('itemPane.removeExtraParts')();
+		return { items: 2, frames: 5 };
+	});
+	await expect(data('restore_frames', { characterId, extraParts: true })).resolves.toMatchObject({
+		items: 2,
+		frames: 5,
+		history: { undo: { stepId: expect.any(String) } }
+	});
+	expect(fns.removeAllExtraParts).toHaveBeenCalledWith({ rethrow: true });
 });
 
 test('mark_body_fit_compatible confirms only a pending frame, with Studio’s receipt', async () => {

@@ -7,7 +7,7 @@ let aboutPanels = $state(0);
 const hidden = $state({ build: '', phase: '' });
 const phase = $derived(
 	status.current.available
-		? `${status.current.available.build}:${status.current.reloading ? 'reloading' : status.current.ready}`
+		? `${status.current.available.build}:${status.current.reloading ? 'reloading' : status.current.ready || status.current.reloadOnly}`
 		: ''
 );
 const visible = $derived(

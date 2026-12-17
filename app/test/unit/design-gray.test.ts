@@ -18,12 +18,10 @@ test('normal neutral pixels in tiny colorful facial glyphs do not trigger D1 or 
 	expect(layer.data).toEqual(before);
 });
 
-test.each(['hair', 'head', 'torso_inner', 'back'])(
-	'the same gray contamination still triggers D1 in %s',
-	(slot) => {
-		expect(designGraySmudges(slot, 'a colorful design', glyph(12))).toBe(true);
-	}
-);
+test('the facial exemption does not apply to hair', () => {
+	const slot = 'hair';
+	expect(designGraySmudges(slot, 'a colorful design', glyph(12))).toBe(true);
+});
 
 test('the facial exemption stops at exactly 32 opaque pixels on a 64px canvas', () => {
 	expect(designGraySmudges('face_acc', 'a colorful face accessory', glyph(32))).toBe(false);

@@ -38,7 +38,28 @@ it('offers only a matching desktop OS and skips the feed on mobile and ChromeOS'
 	});
 	await expect(
 		desktopRelease(browserDesktopPlatforms({ ...windows, userAgent: 'Linux x86_64' }))
-	).resolves.toBeUndefined();
+	).resolves.toBeNull();
+});
+
+it('prefers the installable build when two builds for one computer share a version', async () => {
+	const tag = 'desktop-v0.2.0';
+	vi.stubGlobal('fetch', async () =>
+		Response.json({
+			schema: 1,
+			platforms: {
+				'macos-aarch64': { version: '0.2.0', tag },
+				'macos-x86_64': {
+					version: '0.2.0',
+					tag,
+					download: `https://github.com/Shilo/PixelDoll/releases/download/${tag}/PixelDoll_0.2.0_x64.dmg`
+				}
+			}
+		})
+	);
+	const mac = { userAgent: 'Macintosh', platform: 'MacIntel', maxTouchPoints: 0 };
+	await expect(desktopRelease(browserDesktopPlatforms(mac))).resolves.toMatchObject({
+		download: `https://github.com/Shilo/PixelDoll/releases/download/${tag}/PixelDoll_0.2.0_x64.dmg`
+	});
 });
 
 it('offers a newer package for the installed target using a fixed release origin', async () => {

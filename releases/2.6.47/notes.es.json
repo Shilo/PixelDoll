@@ -1,0 +1,33 @@
+{
+	"headline": "Más control sobre tus creaciones",
+	"intro": "Esta actualización te da opciones útiles, tanto si estás perfeccionando un personaje como si decides cómo ejecutar PixelDoll en tu ordenador.",
+	"highlights": [
+		{
+			"title": "Regenerar arte desde su pose",
+			"text": "Ahora puedes regenerar arte guardado desde su pose existente y copiar arte con acciones coherentes."
+		},
+		{
+			"title": "Instalar la aplicación web o Desktop",
+			"text": "Ahora Más muestra Obtener PixelDoll Desktop e Instalar aplicación web como filas separadas. En Ajustes, la descarga de escritorio empieza por Descargar y Abrir para tu ordenador."
+		},
+		{
+			"title": "Guardar como en macOS y Linux",
+			"text": "En macOS y Linux, Guardar como y las carpetas de proyecto ahora funcionan mediante los cuadros de diálogo nativos de tu ordenador."
+		},
+		{
+			"title": "Añadir datos privados a los informes",
+			"text": "Los informes de problemas ahora incluyen Añadir datos privados con prompts, texto de error e imágenes de entrada, y no se añade nada a menos que lo marques."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Conservar ahora acepta copias editadas de objetos y objetos que acabas de abrir."
+		},
+		{
+			"text": "Guardar en el editor de imágenes ahora funciona cuando un personaje tiene un aspecto guardado dañado."
+		},
+		{
+			"text": "Conservar y Aceptar tal cual ya no esperan a que termine el ajuste de otro objeto."
+		}
+	]
+}

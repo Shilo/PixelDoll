@@ -31,7 +31,8 @@
 	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
 	import PixelLabUsage from './PixelLabUsage.svelte';
 	import { queue } from '../lib/pixellab/queue.ts';
-	import { pwa, installApp, requestUpdate, requestInstallHelp } from '../lib/pwa.ts';
+	import { installApp, pwa, requestUpdate, requestInstallHelp } from '../lib/pwa.ts';
+	import { browserDesktopPlatforms } from '../lib/desktopReleases.ts';
 	import { sharedItemsHidden } from './wardrobeVisibility.svelte.ts';
 	import { historyText } from './historyText.ts';
 	import { activityStatus } from './activityStatus.svelte.ts';
@@ -42,6 +43,7 @@
 	import {
 		Archive,
 		MonitorDown,
+		AppWindow,
 		BookOpen,
 		Sparkles,
 		Bug,
@@ -65,6 +67,11 @@
 	/** `creator`: the New character screen, which has no character actions to move here. */
 	let { context = 'screen' }: { context?: 'screen' | 'creator' } = $props();
 	const studio = $derived(experience.screen === 'studio' && context === 'screen');
+	/** The browser's own web app: never inside PixelDoll Desktop or a backup opened as a copy. */
+	const webAppInstall = import.meta.env.PROD && !workspaceCopy && !isDesktop();
+	/** PixelDoll Desktop is offered on a computer's browser, installed web app included; phones have none. */
+	const onComputer =
+		!workspaceCopy && !isDesktop() && browserDesktopPlatforms(navigator).length > 0;
 	const m = $derived(store.project?.manifest);
 	const undoText = $derived(historyText('undo'));
 	const redoText = $derived(historyText('redo'));
@@ -275,24 +282,48 @@
 				><SurfaceChevron /></button
 			>
 		{/if}
-		<!-- App actions: installation, updates, and help. -->
-		{#if import.meta.env.PROD && !$pwa.installed && ($pwa.installable || $pwa.installing)}
+		<!-- App actions: installation, updates, and help. On a computer, PixelDoll Desktop comes first (AI apps connect only
+		     to it); the browser's web app is named apart so the two are never taken for each other. -->
+		<!-- Not gated on a published installer: checking would fetch the release feed on every start. Until a release
+		     ships it leads to AI apps, which says so; the AI apps row above opens the same page. -->
+		{#if onComputer && !browserModelContext()}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				aria-haspopup="dialog"
+				data-trail="more.getDesktop"
+				onclick={() => {
+					closeOptions();
+					openSettings('ai-apps');
+				}}
+				><MonitorDown size={18} /><span class="row-name">{openerLabel(t('aiApps.getDesktop'))}</span
+				><SurfaceChevron /></button
+			>
+		{/if}
+		{#if webAppInstall && !$pwa.installed && ($pwa.installable || $pwa.installing)}
 			<button
 				class="row bu-action"
 				data-variant="quiet"
 				disabled={$pwa.installing}
 				data-trail="more.install"
+				aria-labelledby="install-web-app-label"
+				aria-describedby={onComputer ? 'install-web-app-notice' : undefined}
 				onclick={() => {
+					closeOptions();
 					void installApp();
 				}}
-				><MonitorDown size={18} /><span class="row-name">{t('pwaRuntime.installPixelDoll')}</span
+				><AppWindow size={18} /><span class="row-name"
+					><span id="install-web-app-label">{t('pwaRuntime.installWebApp')}</span
+					>{#if onComputer}<span id="install-web-app-notice" class="row-reason bu-muted"
+							>{t('pwaRuntime.webAppNotice')}</span
+						>{/if}</span
 				></button
 			>
 		{/if}
 		{#if $pwa.available}<button
 				class="row bu-action"
 				data-variant="quiet"
-				disabled={!$pwa.ready}
+				disabled={!$pwa.ready && !$pwa.reloadOnly}
 				data-trail="more.update"
 				onclick={() => requestUpdate()}
 				><RefreshCw size={18} /><span class="row-name"
@@ -384,15 +415,16 @@
 					</span>
 					<ExternalLink size={16} aria-hidden="true" />
 				</a>
-				{#if import.meta.env.PROD && !workspaceCopy}
+				{#if webAppInstall}
 					<button
 						class="row bu-action"
 						data-variant="quiet"
+						aria-haspopup="dialog"
 						data-trail="more.installHelp"
 						onclick={requestInstallHelp}
 					>
-						<MonitorDown size={18} /><span class="row-name"
-							>{openerLabel(t('pwaRuntime.installationHelp'))}</span
+						<AppWindow size={18} /><span class="row-name"
+							>{openerLabel(t('pwaRuntime.webAppInstallHelp'))}</span
 						>
 						<SurfaceChevron />
 					</button>

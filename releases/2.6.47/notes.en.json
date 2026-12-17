@@ -1,0 +1,33 @@
+{
+	"headline": "More control over your creations",
+	"intro": "This update puts useful choices in your hands, whether you're polishing a character or deciding how to run PixelDoll on your computer.",
+	"highlights": [
+		{
+			"title": "Regenerate artwork from its pose",
+			"text": "You can now regenerate saved artwork from its existing pose, and copy artwork with consistent actions."
+		},
+		{
+			"title": "Install the web app or Desktop",
+			"text": "More now lists Get PixelDoll Desktop and Install web app as separate rows. In Settings, the desktop download leads with Download and Open for your computer."
+		},
+		{
+			"title": "Save As on macOS and Linux",
+			"text": "On macOS and Linux, Save As and project folders now work through your computer's native dialogs."
+		},
+		{
+			"title": "Add private details to reports",
+			"text": "Problem reports now offer private details like prompts, error text and input images, and nothing is added unless you tick it."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Keep now accepts edited item copies and items you just opened."
+		},
+		{
+			"text": "Saving in the image editor now works when a character has a damaged stowed look."
+		},
+		{
+			"text": "Keep and Accept as is no longer wait for another item's fit to finish."
+		}
+	]
+}

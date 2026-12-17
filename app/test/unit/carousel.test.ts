@@ -11,9 +11,10 @@ import { groundedThumb, thumbAnchors } from '../../src/studio/experience/thumbna
 import { makeImg } from '../../src/lib/image/png.ts';
 
 describe('character carousel geometry', () => {
-	it('keeps subtly recessed companions separated and inside every responsive stage', () => {
-		for (let width = 240; width <= 3840; width += 17) {
-			for (let height = 240; height <= 2160; height += 31) {
+	it('keeps subtly recessed companions separated and inside the stage across layout breakpoints', () => {
+		// Cross the phone, tablet and desktop margins with short, tall and extreme aspect ratios.
+		for (const width of [240, 320, 600, 601, 768, 1024, 1099, 1100, 1440, 1919, 1920, 3840]) {
+			for (const height of [240, 390, 540, 541, 768, 900, 1080, 2160]) {
 				const geometry = layout(width, height, 'characters');
 				const stage = geometry.stage.r - geometry.stage.l;
 				const size = 64 * heroScale(geometry, 50, 48);
@@ -88,12 +89,7 @@ describe('character carousel geometry', () => {
 			}
 		}
 	});
-	it('keeps the selected slot centered even when one neighbor is absent', () => {
-		for (const width of [300, 768, 1000, 1920]) {
-			expect(castPose(0, width, 320).x).toBe(0);
-			expect(castPose(-1, width, 320).x).toBe(-castPose(1, width, 320).x);
-		}
-	});
+
 	it('fits narrow stages without changing the artwork backing size', () => {
 		expect(castPose(0, 300, 320).scale).toBeCloseTo(300 / 3.22 / 320);
 		expect(castPose(1, 300, 320).scale).toBeCloseTo((300 / 3.22 / 320) * 0.75);

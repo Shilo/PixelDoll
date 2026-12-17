@@ -82,11 +82,13 @@
 	},
 	"librarySettings": {
 		"title": "角色库",
-		"scope": "备份已保存的角色、素材和归档数据。不包含偏好设置、草稿和任务。",
+		"scope": "备份已保存的角色、其美术资源、已完成的试穿造型和归档数据。尚未保留的结果、偏好设置和活动记录不包括在内。",
 		"backupWithDebug": "包含调试信息",
 		"debugDetails": "包含调试信息",
 		"debugDetailsHint": "在每个备份中加入错误日志、请求记录、草稿、任务和应用状态，便于诊断问题。会包含此标签页的错误，从现在起还会跨刷新和标签页保留错误。绝不包含你的 PixelLab 密钥。",
 		"scopeDebug": "备份已保存的角色、图稿、归档数据和调试信息。",
+		"lastBackup": "此设备上次备份：{date}",
+		"noBackup": "此设备尚未备份。",
 		"debugNotSaved": "浏览器无法保存此设置。",
 		"backup": "备份角色库",
 		"downloadBackup": "下载备份",
@@ -387,6 +389,10 @@
 		"notAnOfficialApp": "非官方应用。"
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"other": "已从 {count} 件装备中移除多余部分。"
+		},
+		"noExtraParts": "没有穿戴中的装备需要移除多余部分。",
 		"costEstimate": "费用估算…",
 		"adjustFrame": "调整帧…",
 		"directions": "朝向…",
@@ -478,7 +484,7 @@
 		"earlierArtwork": "下载之前的方向",
 		"skipFit": "跳过贴合调整",
 		"fitDirection": "在{to}方向预览{from}造型",
-		"keepsLooks": "试穿造型会保留在原始姿势中。",
+		"keepsLooks": "试穿造型会保留在原始姿势中，但无法完成。",
 		"previewLabel": "基础角色预览",
 		"previewRemoved": "将移除{direction}方向",
 		"confirmUnlink": "关闭{directions}的镜像后，当前帧会保留为独立视角。",
@@ -495,7 +501,7 @@
 		"removing": "正在移除…",
 		"savedOnly": "只能编辑已保存的角色。",
 		"waitForGeneration": "请等待当前生成任务完成。",
-		"resolveDrafts": "更改朝向之前，请先保留或放弃此角色的装备草稿。",
+		"resolveDrafts": "更改朝向之前，请先保留或丢弃此角色新制作的装备。",
 		"chooseWhichDirectionsToKeepForName": "选择要为{name}保留的朝向",
 		"mirrorEditHint": "使用箭头保留或移除视图。使用镜像按钮翻转相对视图，或将当前帧保留为独立视图。",
 		"saved": "已保存朝向",
@@ -561,6 +567,15 @@
 		"restoreStandingHint": {
 			"other": "使用已保存的 {directions} 朝向设计，无需生成。"
 		},
+		"extraParts": "多余部分",
+		"removeExtraParts": "移除多余部分",
+		"removeExtraPartsDetail": {
+			"other": "移除 {count} 帧中画在已保存设计之外的靴子、裤子或武器。"
+		},
+		"extraPartsRemoved": {
+			"other": "已从 {name} 的 {count} 帧中移除多余部分。"
+		},
+		"noExtraParts": "{name} 没有需要移除的多余部分。",
 		"hiddenByAnotherItem": "被另一件装备遮挡",
 		"hiddenByItem": "被 {name} 遮挡",
 		"layerHiddenHint": "显示此装备后才能更改图层顺序。",
@@ -568,7 +583,9 @@
 		"acceptedAppearanceWarnings": "已接受的设计警告",
 		"titleShowThisFrame": "在舞台上显示",
 		"acceptAsIs": "按现状接受",
-		"pendingWorkBusy": "有动作或设置正在阻止这些操作。请先完成或放弃。",
+		"waitsForMove": "动作“{move}”会更改此物品或角色，因此这些操作会等到它完成。可在“活动”中查看进度。",
+		"waitsForSetup": "角色设置会更改所有物品，因此这些操作会等到它完成。可在“活动”中查看进度。",
+		"waitsForStoppedMove": "已停止的动作“{move}”仍包含此物品。请先在“活动”中完成或放弃它。",
 		"acceptsTheCurrentArtworkWithoutSpendingCredits": "保留此图像，其警告仍会列出。",
 		"keepWithoutMovesDetail": "丢弃{moves}中的部分帧，生成前它会保持隐藏。",
 		"youAcceptedThisArtworkWithItsRecorded": "你已接受此图像，其备注仍会列出。",
@@ -819,22 +836,25 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "已可更新。正在重新加载…",
 		"readyToUpdate": "已可更新。",
+		"reloadToUpdate": "重新加载 PixelDoll 以更新。",
 		"downloadingUpdate": "正在下载更新…"
 	},
 	"pwaRuntime": {
 		"stillDownloading": "更新仍在下载。请在就绪后重新连接并重试。",
 		"automaticPaused": "自动更新已暂停：{reason}",
-		"installationHelp": "安装帮助",
+		"webAppInstallHelp": "网页应用安装帮助",
 		"updatingPixelDoll": "正在更新 PixelDoll",
 		"updateReady": "更新已就绪",
 		"updatePaused": "更新已暂停",
-		"yourBrowserIsReadyToInstallPixelDoll": "你的浏览器已可以在本设备上安装 PixelDoll。",
-		"installPixelDoll": "安装 PixelDoll",
-		"aBrowserInstallPromptIsnTAvailable": "此窗口中没有可用的浏览器安装提示。如果 PixelDoll 已安装，请从应用中打开。",
+		"yourBrowserIsReadyToInstallPixelDoll": "你的浏览器已可以在本设备上安装 PixelDoll 网页应用。",
+		"installWebApp": "安装网页应用",
+		"webAppNotice": "在独立窗口中运行。AI 应用需要 PixelDoll Desktop。",
+		"aBrowserInstallPromptIsnTAvailable": "此窗口中没有可用的浏览器安装提示。如果 PixelDoll 网页应用已安装，请从应用中打开。",
 		"onIPhoneOrIPadOpenPixelDollIn": "在 iPhone 或 iPad 上，请在 Safari 中打开 PixelDoll，轻点“分享”，然后选择“添加到主屏幕”；如有提示，请选择“作为 Web 应用打开”。",
 		"ifYourBrowserOffersInstallAppAdd": "如果你的浏览器提供“安装应用”“添加到程序坞”或“添加到主屏幕”，请使用该命令。你也可以在支持安装的浏览器中打开 PixelDoll。",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "应用文件下载完成后，已保存的角色、换装、重新上色、设备导入和导出均可离线使用。PixelLab 生成、账户信息和 PixelLab 角色库需要网络连接。",
 		"appFilesAreReadyForOfflineLaunches": "现在可以离线打开应用并使用英语。如需离线使用其他语言，请先在联网时用该语言打开应用。",
+		"offlineLaunchNeedsConnection": "此浏览器需要联网才能打开 PixelDoll。",
 		"offlineFilesAreNotReadyYetKeep": "离线文件尚未就绪。请保持 PixelDoll 打开并连接网络。",
 		"openTheUpdatedAppInANew": "在新标签页中打开更新后的应用，以便在此处保留你的工作。",
 		"openUpdatedApp": "打开更新后的应用",
@@ -1892,6 +1912,7 @@
 			"fill": "装备在部分帧中变成空心，只剩轮廓；请检查其形状",
 			"lowerClothing": "与站立设计相比，部分下装缺失",
 			"footwear": "鞋履与站立设计不同；请检查脚部",
+			"extraParts": "部分帧中，站立设计没有的部分已被移除或保留；请检查该物品",
 			"bodyPixels": "模型更改了部分身体像素",
 			"missing": "部分帧中缺少该装备",
 			"size": "装备在帧之间改变大小",
@@ -2750,6 +2771,7 @@
 			"appearanceHelp": "描述显著特征，然后在下方选择外观提示。这些选择会构建关联的提示词。头发、衣服和装备稍后添加。",
 			"promptHelp": "此确切文本会发送给所选模型。诸如 Kind: Elf 的完整行会更新“外观”。其他文本保留在“详情”中；自由文本绝不会被猜测为特征。",
 			"selectToCopy": "选择文本以复制。",
+			"pasteTrimmed": "只能容纳前 {max} 个字符，因此粘贴文本的末尾未被保留。",
 			"settingsChanged": "设置已更改。你的文本已保留。",
 			"noDetails": "PixelLab 未返回详情。你的文本已保留。",
 			"tooLong": "增强后的文本过长。你的文本已保留。",
@@ -3153,6 +3175,7 @@
 	"itemDrafts": {
 		"fitPreview": "贴合预览",
 		"uncheckedFit": "此外观可能与当前姿势不贴合。",
+		"leftBehind": "部分试穿装备是为此次编辑前的身体制作的。你仍可逐件保留，但可能无法对齐，也无法再完成。",
 		"count": {
 			"other": "{n} 个款式"
 		},
@@ -3393,7 +3416,7 @@
 		"keepStanding": "请保留用于创建和扩展装备的站立视图。",
 		"keepOne": "请在此角色上保留至少一个动作。",
 		"demo": "演示的动作无法移到回收站",
-		"resolveDrafts": "将动作移到回收站前，请完成或丢弃此角色的物品草稿。",
+		"resolveDrafts": "将动作移到回收站前，请先保留或丢弃此角色新制作的装备。",
 		"required": "需要此站立动作才能将现有装备扩展到新动作。",
 		"selectedCharacterChanged": "所选角色已更改。",
 		"concurrentEdit": "动作移到回收站前角色已更改。请重试。"
@@ -3430,6 +3453,8 @@
 		"openSource": "开源代码",
 		"description": "像装扮纸娃娃一样，为 2D 游戏角色进行像素级换装。生成逐帧对齐、可替换的装备图层，并导出到任意游戏引擎。",
 		"viewCommit": "查看提交",
+		"privacy": "隐私",
+		"terms": "条款",
 		"copyDetails": "复制详细信息",
 		"copyFailed": "无法复制应用详情。",
 		"checkForUpdates": "检查更新",
@@ -3485,7 +3510,8 @@
 			"enlarge": "放大",
 			"open": "在图像编辑器中打开…",
 			"demoLocked": "要更改演示的图像，请先制作可编辑副本",
-			"standingLocked": "站立是参考姿势，无法在此更改",
+			"standingLocked": "站立是参考姿势，无法在此更改。要让新动作使用新外观，请使用“以新外观制作副本”",
+			"standingItemNote": "此物品在其他动作中已有的帧会保留各自的画面：要在那里也更改它的外观，请使用“以新外观制作副本”",
 			"alignItem": "调整对齐",
 			"editJoints": "编辑关节",
 			"importAndEdit": "导入并编辑",
@@ -3508,6 +3534,7 @@
 			"jointPosition": "X {x} · Y {y} 像素",
 			"jointHelp": "修正此帧测得的关节位置。",
 			"draftConflict": "已保存的编辑草稿已更改。",
+			"fittingUnchecked": "无法检查此角色的装备适配记录，因此没有保存任何内容。你的草稿仍然可用。",
 			"draftLimit": "此次编辑内容过多，无法自动恢复。",
 			"projectLimit": "此角色太大，无法在图像编辑器中打开。",
 			"unavailable": "此图像无法编辑。",
@@ -3665,7 +3692,7 @@
 			"originalsUnusable": "此角色副本中的原始帧无法使用，因此未做任何更改。",
 			"nothingToRevert": "这些帧之后又被更改过，因此这里没有可撤销的内容。",
 			"badPng": "无法将此文件读取为 PNG。请重新保存为 PNG 后再导入。",
-			"resolveDrafts": "替换基础身体帧之前，请保留或丢弃此角色的装备草稿。",
+			"resolveDrafts": "此角色有正在进行或等待检查的任务。请完成或丢弃，然后重新保存。",
 			"importFailed": "无法读取这些帧。请重试。",
 			"saveFailed": "无法保存这些帧。未做任何更改。请重试。"
 		}
@@ -3782,7 +3809,7 @@
 			"clipSides": "这会裁掉角色或其装备两侧的 {px} px。",
 			"unchanged": "请先更改帧尺寸或位置。",
 			"limit": "即使是 {size} px 的帧，也无法为此角色留出动作空间。",
-			"resolveDrafts": "调整帧前，请保留或放弃此角色的装备草稿。",
+			"resolveDrafts": "调整帧之前，请先保留或丢弃此角色新制作的装备。",
 			"changed": "此角色已更改。请重新打开“调整帧”查看最新版本。",
 			"points": "这会让角色的脚或关节移出帧外。",
 			"cropUndo": "目前无法撤销这次裁剪，因此没有裁掉任何内容。",
@@ -4002,6 +4029,7 @@
 			"other": "随后添加已穿戴的{n}件物品：约{gens}次生成。"
 		},
 		"noStandingDesign": "没有可用于此动作的已保存站姿设计。",
+		"noDesign": "这件物品没有已保存的站姿设计，因此无法适配到动作。",
 		"borrowed": "按{from}的身体绘制。请为此角色制作副本，才能添加到动作中。",
 		"reviewsInTurn": "所有方向一次重绘的物品会最后逐个运行：每个都要等你审核后，下一个才会开始。",
 		"fromCharacter": "{name}（来自{from}）",
@@ -4075,7 +4103,7 @@
 		"importing": "正在导入…",
 		"imported": "已导入 {names}。",
 		"errors": {
-			"resolveDrafts": "导入动作前，请保留或放弃此角色的物品草稿。",
+			"resolveDrafts": "导入动作之前，请先保留或丢弃此角色新制作的装备。",
 			"changed": "此角色已更改。请重新选择 ZIP 以查看最新版本。"
 		}
 	},
@@ -4308,6 +4336,7 @@
 			"pro": "适用于各类角色的装备",
 			"proDetail": "适用于所有受支持的角色，也可以参考图片。",
 			"proLimit": "每次制作一个造型。",
+			"oneLookOnly": "每次制作一个造型。将“需要几个款式？”设为 1 即可使用。",
 			"unavailable": "此物品无法使用 Pro Flash。",
 			"categoryLimit": "Pro Flash 适用于角色穿戴的物品。",
 			"sizeLimit": "此帧尺寸无法使用 Pro Flash。",
@@ -4324,7 +4353,7 @@
 		"price": {
 			"pending": "正在查询费用…",
 			"unavailable": "不可用",
-			"unfit": "暂无价格",
+			"unfit": "不适用于当前设置",
 			"connect": "连接后查看",
 			"varies": "因任务而异",
 			"none": "无需适配"
@@ -4443,13 +4472,16 @@
 		"title": "AI 应用",
 		"desktop": "Claude Code、Codex 等 AI 应用通过 PixelDoll Desktop 连接。安装后，在它的“AI 应用”设置中完成连接。",
 		"library": "Desktop 使用独立的角色库。可以用角色库备份把角色转移过去。",
-		"install": "安装 PixelDoll Desktop",
+		"getDesktop": "获取 PixelDoll Desktop",
 		"downloadWindows": "下载 Windows 版",
 		"downloadMac": "下载 Mac 版",
 		"downloadLinux": "下载 Linux 版（.deb）",
 		"open": "打开 PixelDoll Desktop",
 		"checking": "正在检查桌面版下载…",
 		"failed": "PixelDoll 无法加载桌面版下载。",
+		"viewReleases": "在 GitHub 上查看版本",
+		"notYet": "PixelDoll Desktop 尚不能下载。",
+		"noInstaller": "暂时还没有适用于这台电脑的 PixelDoll Desktop 安装程序。",
 		"otherDownloads": "其他下载",
 		"installHelp": "安装帮助",
 		"desktopOnly": "PixelDoll Desktop 可在 Windows、Mac 和 Linux 电脑上运行。",
@@ -4550,13 +4582,13 @@
 			"forgetTab": "断开此标签页的 PixelLab 连接。此设备上记住的密钥仍会保留。理由：{reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "保留此设备上“{what}”的版本。Cloud Sync 会替换你其他设备上的另一版本。",
+			"keepThis": "保留此设备上“{what}”的版本。云同步会替换你其他设备上的另一版本。",
 			"keepOther": "保留另一设备上“{what}”的版本。此设备上的版本会被替换。",
 			"keepDeletion": "保留对“{what}”的删除。它会从你的所有设备中移除。",
-			"keepBoth": "保留“{what}”的两个版本，另一个作为副本。Cloud Sync 会将其发送到你的其他设备。",
+			"keepBoth": "保留“{what}”的两个版本，另一个作为副本。云同步会将其发送到你的其他设备。",
 			"restore": "为使用团队资源库的所有人将“{character}”恢复到 {date} 的版本。当前版本会保留在历史记录中。",
-			"connect": "将 Cloud Sync 连接到 {provider}。浏览器会打开其登录页面。",
-			"connectReload": "将 Cloud Sync 连接到 {provider}。此标签页会前往登录页面，并在你返回时重新加载。",
+			"connect": "将云同步连接到 {provider}。浏览器会打开其登录页面。",
+			"connectReload": "将云同步连接到 {provider}。此标签页会前往登录页面，并在你返回时重新加载。",
 			"disconnect": "在此设备上停止 {destination} 的云同步。云端副本和你的其他设备保持不变；重新连接需要你登录。",
 			"rebuild": "用此设备上的角色重建 {destination} 中缺失的云端副本。部分早期版本可能无法使用。",
 			"deleteCloud": "删除 {destination} 中的整个云端副本，包括早期版本和已删除的角色，并断开连接。此设备上的作品会保留。",
@@ -4805,6 +4837,11 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "保存在线备份，在其他设备上也能使用你的角色。",
+			"claudeBrowser": "Claude 内置浏览器可能会在 Claude 重启时清除你的角色。请开启云同步、备份你的资料库，或在常用浏览器中打开 PixelDoll。",
+			"claudeBrowserDesktop": "Claude 的内置浏览器可能会在 Claude 重启时清除你的角色。PixelDoll Desktop 会把它们保存在你的电脑上：先在这里备份资料库，再在 Desktop 中恢复。你也可以开启云同步。",
+			"claudeBrowserNewWork": "你的新结果还没有备份。Claude 内置浏览器可能会在 Claude 重启时清除它们。请备份你的资料库或开启云同步。",
+			"claudeBrowserKeep": "“活动”中有你尚未保留的新结果。在你保留之前，它们不在任何备份或云同步中，而且 Claude 内置浏览器可能会在 Claude 重启时清除它们。请先保留你想要的结果，再备份你的资料库。",
+			"claudeBrowserLooks": "云同步不包括试穿造型。Claude 内置浏览器可能会在 Claude 重启时清除它们。请备份你的资料库以保留它们。",
 			"action": "云同步",
 			"later": "稍后提醒我",
 			"stop": "不再提醒",
@@ -4816,6 +4853,10 @@
 		"rebuildHint": "上传此设备上的角色。部分旧版本可能无法使用。",
 		"title": "云同步",
 		"intro": "备份你的角色，并在各台设备上保持同步。备份保存在你自己的云存储账户中。",
+		"keyNotRemembered": "登录会重新加载此标签页。你的 PixelLab 密钥未被记住，因此需要重新连接 PixelLab。要保持连接，请先在此设备上记住它。",
+		"rememberKey": "记住 PixelLab 密钥",
+		"keyRemembered": "已在此设备上记住 PixelLab 密钥。",
+		"rememberKeyFailed": "此浏览器无法记住密钥。登录后请重新连接 PixelLab。",
 		"connectGoogle": "连接 Google Drive",
 		"connectDropbox": "连接 Dropbox",
 		"notConfigured": "此版本的 PixelDoll 尚未设置云端登录。",
@@ -4889,7 +4930,16 @@
 			"none": "未找到新角色。",
 			"invalid": "这些文件不是已下载的 PixelDoll 文件夹。"
 		},
-		"returnToDesktop": "你已登录。返回 PixelDoll Desktop 完成 Cloud Sync 连接。",
+		"returnToDesktop": "你已登录。返回 PixelDoll Desktop 完成云同步连接。",
 		"openDesktop": "打开 PixelDoll"
+	},
+	"storageRisk": {
+		"title": "Claude 浏览器可能会清除这些内容",
+		"body": "Claude 内置浏览器在 Claude 重启后可能不会保留 PixelDoll 的数据，因此新的结果和这里的所有角色都可能丢失。请先设置云同步或备份你的资料库。如需换到常用浏览器，请先在这里备份，再到那边恢复。",
+		"cloudSync": "设置云同步",
+		"continue": "仍然继续",
+		"canceled": "未发送。请先设置云同步或备份你的资料库。",
+		"continueBackedUp": "继续",
+		"desktop": "要改用会把角色保存在电脑上的 PixelDoll Desktop，请在这里备份资料库，然后在 Desktop 中恢复。"
 	}
 }
