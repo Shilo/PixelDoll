@@ -33,6 +33,8 @@ import {
 	type ItemVariantInput,
 	type ItemVariantPlan
 } from '../lib/items/variations.ts';
+import { opaqueBox } from '../lib/rig/normalize.ts';
+import { shifted } from '../lib/rig/reframe.ts';
 import {
 	acceptItem,
 	draftItemVariant,
@@ -97,7 +99,9 @@ import {
 export type ItemVariationInput = ItemVariantInput;
 type Finish = { draft: Draft };
 export type StoredVariationBatch = {
-	directionSource?: Pick<StoredProject, 'manifest' | 'skeletons'>;
+	directionSource?: Pick<StoredProject, 'manifest' | 'skeletons' | 'bodyFitting'>;
+	/** Only in a Trash entry: the body these looks were on, so a restore can carry them over later edits. */
+	trashedBody?: Pick<StoredProject, 'manifest' | 'skeletons' | 'bodyFitting' | 'character'>;
 	id: string;
 	input: Omit<ItemVariationInput, 'reference'>;
 	plan: ItemVariantPlan;
@@ -531,14 +535,25 @@ export async function directionFits(
 	const target = rig.animations.find(({ id }) => id === pose.clip);
 	if (!target) return [];
 	const images: DirectionLookFit['images'] = new Map();
+	// Adjust frame may have resized or moved the body since: move the look the same way.
+	const from = source.manifest.rig;
+	const p = (rig.cell.w - from.cell.w) / 2;
+	const dy = rig.pivot.y - from.pivot.y - p;
 	const layers = await Promise.all(
 		item.layers.map(async (layer) => {
-			const artwork = cellImg(source, layer, clip, direction, cell);
-			const hash = artwork ? await cellHash(artwork) : null;
+			const original = cellImg(source, layer, clip, direction, cell);
+			const artwork = original && (p || dy) ? shifted(original, p, dy).img : original;
+			// Art the new frame leaves no pixel of would keep an invisible item.
+			const hash = artwork && opaqueBox(artwork) ? await cellHash(artwork) : null;
 			if (artwork && hash) images.set(hash, artwork);
 			const cells = Array<NonNullable<typeof hash> | null>(target.cells).fill(null);
 			cells[pose.cell] = hash;
-			return { ...layer, cells: { [pose.clip]: { [pose.direction]: cells } } };
+			return {
+				...layer,
+				...(layer.cell && { cell: { w: layer.cell.w + 2 * p, h: layer.cell.h + 2 * p } }),
+				...(layer.pivot && { pivot: { x: layer.pivot.x + p, y: layer.pivot.y + p + dy } }),
+				cells: { [pose.clip]: { [pose.direction]: cells } }
+			};
 		})
 	);
 	if (!images.size) return [];
@@ -810,7 +825,9 @@ async function readBatch(
 ): Promise<BatchView> {
 	const originalPose = batch.directionSource ? true : undefined;
 	const live = ctx.rec;
-	if (batch.directionSource) ctx = await loadProjectRecord({ ...live, ...batch.directionSource });
+	// The live body's denied guides describe its new art, not the pose these looks were made on.
+	if (batch.directionSource)
+		ctx = await loadProjectRecord({ ...live, bodyFitting: undefined, ...batch.directionSource });
 	const job = batch.savedSource ?? jobs.get(batch.receiptId);
 	const status =
 		!job || !running(job) ? (job?.state === 'done' ? 'ready' : 'stopped') : 'generating';
@@ -1161,6 +1178,8 @@ export async function finishItemVariation(
 							value.finishes[candidateId] = {
 								draft: {
 									...planned,
+									// A body edit saved after the last request finished may have refreshed its version.
+									variation: previous.draft.variation,
 									calls: planned.calls.map((call, index) => ({
 										...call,
 										recId: previous.draft.calls[index]?.recId ?? call.recId

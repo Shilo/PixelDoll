@@ -130,6 +130,8 @@ import type {
 import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
 import { insertSlotInLadder } from '../lib/items/slots.ts';
+import { carryTryOnLooks } from '../lib/items/look-version.ts';
+import { leftLooksBehind, retainShopDirectionSource } from '../lib/store/shop-batches.ts';
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 import type { NewItemInput } from './itemRoute.ts';
@@ -2453,7 +2455,7 @@ export function directionEditsBlocked(id: string): LocalizedError | '' {
 			: '') ||
 		(gens.some((gen) => gen.draft.rigId === id && !gen.draft.acceptedAt)
 			? new LocalizedError(
-					'Keep or dismiss this character’s item drafts before changing directions.',
+					'Keep or discard this character’s newly made items before changing directions.',
 					'directionsSheet.resolveDrafts'
 				)
 			: '')
@@ -2473,7 +2475,7 @@ export function frameEditsBlocked(id: string, stoppedMove = false): LocalizedErr
 			: '') ||
 		(gens.some((gen) => gen.draft.rigId === id && !gen.draft.acceptedAt)
 			? new LocalizedError(
-					'Keep or dismiss this character’s item drafts before adjusting the frame.',
+					'Keep or discard this character’s newly made items before adjusting the frame.',
 					'adjustFrame.errors.resolveDrafts'
 				)
 			: '') ||
@@ -2539,6 +2541,7 @@ export async function adjustCharacter(
 		readStoredImage,
 		{ crop }
 	);
+	retainShopDirectionSource(next.itemVariations, rec);
 	const blobs = await pngBlobs(newImages);
 	const step = await prepareArtworkStep(
 		{
@@ -2609,7 +2612,7 @@ export function moveImportBlocked(id: string): LocalizedError | '' {
 			: '') ||
 		(gens.some((gen) => gen.draft.rigId === id && !gen.draft.acceptedAt)
 			? new LocalizedError(
-					'Keep or dismiss this character’s item drafts before importing moves.',
+					'Keep or discard this character’s newly made items before importing moves.',
 					'moveImport.errors.resolveDrafts'
 				)
 			: '')
@@ -2642,15 +2645,11 @@ export async function importMoves(
 		ids
 	);
 	const blobs = await pngBlobs(images);
+	const next = { ...rec, ...record, savedAt: new Date().toISOString() };
+	carryTryOnLooks(rec, next);
 	blocked();
-	await duringCharacterEdit(() =>
-		db.saveIdleCharacter(
-			rec,
-			{ ...rec, ...record, savedAt: new Date().toISOString() },
-			blobs,
-			'import moves into'
-		)
-	);
+	await duringCharacterEdit(() => db.saveIdleCharacter(rec, next, blobs, 'import moves into'));
+	if (leftLooksBehind(rec, next)) toast(message('itemDrafts.leftBehind'), { tone: 'warning' });
 	notifyLibraryChanged(id);
 	await refreshCharacterDirections(id);
 	return added;
@@ -3082,7 +3081,7 @@ async function restoreDeletedEntry(
 			if (blocked) throw blocked;
 			if (gens.some((g) => g.draft.rigId === entry.projectId && !g.draft.acceptedAt))
 				throw new LocalizedError(
-					'Finish or discard this character’s item drafts before restoring a move.',
+					'Keep or discard this character’s newly made items before restoring a move.',
 					'moveRemoval.resolveDrafts'
 				);
 			const out = await duringCharacterEdit(() => restoreMoveEntry(id, checkAsset));
@@ -4311,9 +4310,10 @@ async function withItemStep<T>(
 	itemId: string,
 	label: Message,
 	save: (beforeWrite: BeforeWrite) => Promise<T>
-): Promise<{ result: T; step?: UndoStep }> {
-	const made: { step?: UndoStep } = {};
+): Promise<{ result: T; step?: UndoStep; leftLooks?: boolean }> {
+	const made: { step?: UndoStep; leftLooks?: boolean } = {};
 	const result = await save(async ({ before, after }, written) => {
+		made.leftLooks = leftLooksBehind(before, after);
 		made.step = await prepareArtworkStep(
 			{
 				projectId,
@@ -4328,7 +4328,7 @@ async function withItemStep<T>(
 		);
 	});
 	recordArtworkStep(projectId, made.step);
-	return { result, step: made.step };
+	return { result, ...made };
 }
 /** Save a reviewed import as one history step, which the notice's Undo also reverses. `name` is how the sheet calls the
  *  target. */
@@ -4342,7 +4342,7 @@ export async function replaceFrames(
 	assertSetupIdle(projectId);
 	const blocked = characterEditBlocked('fix frames of', projectId);
 	if (blocked) throw blocked;
-	const { step } = await duringCharacterEdit(() =>
+	const { step, leftLooks } = await duringCharacterEdit(() =>
 		withItemStep(projectId, plan.itemId, message('fixFrames.title'), async (beforeWrite) => {
 			const frames = await framesModule();
 			assertSetupIdle(projectId);
@@ -4352,12 +4352,18 @@ export async function replaceFrames(
 	onCommitted?.();
 	await refreshSaved(projectId, request);
 	if (step)
-		toast(message('fixFrames.replaced', { count: plan.changed.length, name }), {
-			tone: 'success',
-			duration: 10000,
-			action: () => undoStep(projectId, step),
-			actionLabel: message('fixFrames.undo')
-		});
+		toast(
+			[
+				message('fixFrames.replaced', { count: plan.changed.length, name }),
+				...(leftLooks ? [message('itemDrafts.leftBehind')] : [])
+			],
+			{
+				tone: leftLooks ? 'warning' : 'success',
+				duration: 10000,
+				action: () => undoStep(projectId, step),
+				actionLabel: message('fixFrames.undo')
+			}
+		);
 }
 const standingSaveHeld = () =>
 	new LocalizedError(
@@ -4424,6 +4430,8 @@ export async function finishUnifiedFrameSave(
 		blobs
 	);
 	recordArtworkStep(projectId, step);
+	if (step && leftLooksBehind(before, after))
+		toast(message('itemDrafts.leftBehind'), { tone: 'warning' });
 	await refreshSaved(projectId, request);
 }
 
@@ -4666,13 +4674,18 @@ export async function restoreFrames(projectId: string, itemId: string, { rethrow
 		assertSetupIdle(projectId);
 		const blocked = characterEditBlocked('fix frames of', projectId);
 		if (blocked) throw blocked;
-		const { result: count, step } = await duringCharacterEdit(() =>
+		const {
+			result: count,
+			step,
+			leftLooks
+		} = await duringCharacterEdit(() =>
 			withItemStep(projectId, itemId, message('history.restoreOriginals'), async (beforeWrite) =>
 				(await framesModule()).restoreFrames(projectId, itemId, beforeWrite)
 			)
 		);
 		await refreshSaved(projectId, request);
 		if (step) toast(message('fixFrames.restored', { count }), { tone: 'success' });
+		if (leftLooks) toast(message('itemDrafts.leftBehind'), { tone: 'warning' });
 		return count;
 	} catch (error) {
 		if (rethrow) throw error;

@@ -7,6 +7,7 @@ import { hasCompleteCells } from '../dress/dress.ts';
 import { stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import { decodePngBytes } from '../image/pngraw.ts';
+import { carryTryOnLooks } from '../items/look-version.ts';
 import { prepareRigSetupLooks } from '../items/variations.ts';
 import { cellHash } from '../rig/rig.ts';
 import * as db from '../store/db.ts';
@@ -317,6 +318,7 @@ export const pixeldollLibrary: Library = {
 							db.libraryCharacterExportIds(records)
 						);
 					updateLooks?.(updated);
+					if (local) carryTryOnLooks(local, updated);
 					if (revived.length) {
 						restoreDeletedDrafts(
 							projects,

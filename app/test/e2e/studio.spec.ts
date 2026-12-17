@@ -12342,11 +12342,20 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await details.getByRole('button', { name: /^Adjust frame/ }).click();
 	const frame = page.getByRole('dialog', { name: 'Adjust frame', exact: true });
 	await expect(frame).toContainText(
-		'Keep or dismiss this character’s item drafts before adjusting the frame.'
+		'Try on looks stay saved on their original pose, but can’t be finished.'
 	);
-	await expect(frame.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-	await frame.getByRole('button', { name: /^Try on/ }).click();
+	await frame.getByRole('button', { name: 'Larger frame', exact: true }).click();
+	await frame.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(frame).toBeHidden();
+	// The looks keep the body they were drawn on and can still be kept on the resized one.
+	await shop.click();
+	await batch.click();
+	await second.click();
+	await expect(addToWardrobe).toBeEnabled();
+	await page.locator('.header-undo').click();
+	await expect(page.locator('.header-redo')).toHaveAccessibleName('Redo Adjust frame');
+	await batch.click();
+	await expect(review).toBeHidden();
 	await batch.click();
 	await expect(first).toHaveCount(0);
 	await second.click();

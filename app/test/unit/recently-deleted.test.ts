@@ -1,3 +1,4 @@
+import { carryTryOnLooks } from '../../src/lib/items/look-version.ts';
 import { outfitOnlyItem, pruneOutfitItems } from '../../src/lib/equipment/outfit-items.ts';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -1183,23 +1184,19 @@ test.each([
 	const updated = saved.projects.get(record.id) as StoredProject;
 	const paid = updated.itemVariations![batchId];
 	const updatedFinish = Object.values(paid.finishes)[0].draft;
-	if (
+	// More than the setup changed: the looks stay usable on the body they were made on.
+	const leftBehind =
 		scenario === 'category edit' ||
 		scenario === 'plain link' ||
-		(newMove && !batch.directionSource)
-	) {
-		expect(paid.plan.version).toBe(batch.plan.version);
-		expect(updatedFinish.variation?.plan).toEqual(finish.variation?.plan);
-	} else {
-		const updatedSource = { ...updated, ...paid.directionSource };
-		await assertItemVariantPlan(updatedSource, paid.plan);
-		await assertItemVariantPlan(updatedSource, updatedFinish.variation!.plan);
-		expect(paid.plan.version).not.toBe(batch.plan.version);
-	}
+		(newMove && !batch.directionSource);
+	const updatedSource = { ...updated, ...paid.directionSource };
+	await assertItemVariantPlan(updatedSource, paid.plan);
+	await assertItemVariantPlan(updatedSource, updatedFinish.variation!.plan);
+	expect(paid.plan.version).not.toBe(batch.plan.version);
 	expect(paid.receiptId).toBe(batch.receiptId);
 	expect(paid.acceptedArt).toEqual(batch.acceptedArt);
 	expect(paid.plan.requestHash).toBe(batch.plan.requestHash);
-	if (scenario === 'setup and direction edit') {
+	if (scenario === 'setup and direction edit' || leftBehind) {
 		expect(paid.directionSource?.manifest.rig).toEqual(local.manifest.rig);
 		expect(paid.directionSource?.manifest.items).toEqual([base(local)]);
 		expect(paid.directionSource?.skeletons).toEqual(local.skeletons);
@@ -1211,6 +1208,55 @@ test.each([
 	expect(updatedFinish.calls).toEqual(finish.calls);
 	expect(updated.setupReceipt).toBe(local.setupReceipt);
 });
+
+test.each(['a look', 'its folder'])(
+	'%s restores usable after a move was added',
+	async (restored) => {
+		const { record, a, folder } = await shopWithTrash();
+		await restoreShopEntry(folder.id);
+		const live = saved.projects.get(record.id) as StoredProject;
+		const batch = live.itemVariations![batchId];
+		const version = await sha256(itemVariantVersionInput(live, 'head'));
+		for (const { plan } of [
+			batch,
+			...[batch, a.before.itemVariations![batchId]].flatMap(({ finishes }) =>
+				Object.values(finishes).map(({ draft }) => draft.variation!)
+			),
+			a.before.itemVariations![batchId]
+		])
+			plan.version = version;
+		let entry = a;
+		const removed = structuredClone(live);
+		if (restored === 'its folder') {
+			entry = deletedEntry({
+				kind: 'shop-folder',
+				record: live,
+				name: 'Caps',
+				context: '',
+				scope: { shopBatchId: batchId }
+			});
+			saved.projects.set(entry.id, entry);
+			delete removed.itemVariations;
+			removed.shopTrashFolders = { [batchId]: entry.id };
+		}
+		removed.manifest.rig.animations.push({
+			...removed.manifest.rig.animations[0],
+			id: 'walk',
+			cells: 2
+		});
+		if (restored === 'a look') carryTryOnLooks(live, removed);
+		saved.projects.set(record.id, removed);
+
+		await restoreShopEntry(entry.id);
+		const after = saved.projects.get(record.id) as StoredProject;
+		const looks = after.itemVariations![batchId];
+		expect(looks).not.toHaveProperty('trashedBody');
+		expect(looks.directionSource).toBeUndefined();
+		await assertItemVariantPlan(after, looks.plan);
+		for (const { draft } of Object.values(looks.finishes))
+			await assertItemVariantPlan(after, draft.variation!.plan);
+	}
+);
 
 test('a cloud link change waits for local move reviews', async () => {
 	const record = await stored();

@@ -193,7 +193,7 @@ test('move deletion protects the final move, demo, dependent standing designs, a
 	expect(errorText(moveDeletionBlocked('walk'))).toMatch('standing move');
 	delete store.project!.manifest.items[1].anchorCell;
 	gens.push({ phase: 'review', draft: { rigId: 'project' } } as (typeof gens)[number]);
-	await expect(removeMove('walk')).rejects.toThrow('item drafts');
+	await expect(removeMove('walk')).rejects.toThrow('newly made items');
 	expect(db.update).not.toHaveBeenCalled();
 });
 

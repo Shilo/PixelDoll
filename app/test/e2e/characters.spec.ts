@@ -735,8 +735,9 @@ test('character actions download and delete an unopened character without select
 	await page.goto(
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
+	// This can be the shard's first Vite load. Wait for the demo before checking the library.
+	await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
 	await expect(page.locator('.character-row')).toHaveCount(1);
-	await expect(page.locator('.customize-action')).toBeEnabled();
 	const target = await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const state = await import(path);

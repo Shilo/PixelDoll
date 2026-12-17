@@ -276,7 +276,7 @@ test('a body edit blocked by item drafts says how to unblock it instead of the S
 	lib.publish.mockResolvedValue({
 		status: 'conflict',
 		cause: new LocalizedError(
-			'Keep or dismiss this character’s item drafts before replacing body frames.',
+			'This character has work running or waiting for review. Finish or discard it, then save again.',
 			'fixFrames.errors.resolveDrafts'
 		)
 	});
