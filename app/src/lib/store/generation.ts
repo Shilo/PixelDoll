@@ -136,8 +136,8 @@ export function charactersRecordedCost(
 	return recordedCost([...receipts.values()]);
 }
 
-/** The purchase a receipt records, when it can be told apart from others: a Try on request shared by its looks, or a
- *  provider job. Undefined for a receipt that names neither, which is always its own purchase. */
+/** The purchase a receipt records, when it can be told apart from others: a Try on preview or finish (its local receipt
+ *  ID survives a backup), or a provider job. Undefined for a receipt that names neither, which is always its own purchase. */
 export const paidRequest = (receipt: Provenance) =>
 	receipt.lookRequest
 		? `look:${receipt.lookRequest}`

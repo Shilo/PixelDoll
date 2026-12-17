@@ -2342,7 +2342,7 @@ function draftProvenance(d: Draft): { provenance: Provenance[]; index: Map<numbe
 		if (r?.state !== 'done') return [];
 		index.set(k, index.size);
 		const provenance = toProv(r, c);
-		if (d.variation && k === 0) provenance.lookRequest = r.id;
+		if (d.variation) provenance.lookRequest = r.id;
 		if (d.variation)
 			for (const { from, to } of d.variation.standingAliases ?? d.variation.plan.aliases)
 				if (c.cells.includes(from) && inItemScope(d.spec, to)) provenance.produced.push(to);

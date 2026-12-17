@@ -27,6 +27,7 @@ import {
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
 import { requireSlot } from '../../src/lib/items/slots.ts';
+import { charactersRecordedCost } from '../../src/lib/store/generation.ts';
 import { MAX_HINT } from '../../src/studio/slots.ts';
 import {
 	assertItemVariantPlan,
@@ -1525,6 +1526,23 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 		'still-alias/south/0',
 		'still-alias/east/0'
 	]);
+	// Each paid call names its local receipt, which a backup keeps while it blanks job IDs: a restored copy finished the
+	// same way counts the preview and the finish once each, and a later finish still counts.
+	const receipts = item.provenance.filter((receipt) => !receipt.replaced);
+	expect(receipts.map((receipt) => receipt.lookRequest)).toEqual(
+		full.calls.slice(0, 2).map((call) => call.recId)
+	);
+	const copy = structuredClone(f.ctx.rec.manifest);
+	copy.items.push({
+		...structuredClone(item),
+		provenance: receipts.map((receipt) => ({ ...receipt, jobId: '' }))
+	});
+	const original = { ...f.ctx.rec.manifest, items: [...f.ctx.rec.manifest.items, item] };
+	const once = charactersRecordedCost([original]);
+	expect(charactersRecordedCost([original, copy])).toEqual(once);
+	const later = { ...receipts[1], jobId: '', lookRequest: 'later-finish' };
+	copy.items.at(-1)!.provenance.push(later);
+	expect(charactersRecordedCost([original, copy]).calls).toBe(once.calls + 1);
 	const cell = item.layers[0].cells!.default!.south![0];
 	expect(cell).toBe(await cellHash(selection.layer));
 	expect(item.layers[0].cells!['still-alias']!.south![0]).toBe(cell);
