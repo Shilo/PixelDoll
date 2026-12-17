@@ -293,6 +293,7 @@
 			placed = draftPlacement,
 			savedPlacement = editing ? placement : null,
 			legs = experience.mountLegs,
+			stowed = experience.stowed,
 			height = standingHeight,
 			running = previewPlaying,
 			turning = facings,
@@ -344,7 +345,15 @@
 				clock = advancePlayback(p, clock, dt);
 				const key = JSON.stringify([p.clip, p.direction, clock.cell]);
 				if (composed?.key !== key && placed && p.clip && p.direction) {
-					const result = renderPresentation(a, current.items, p, clock.cell);
+					const result = renderPresentation(
+						a,
+						current.items,
+						p,
+						clock.cell,
+						undefined,
+						undefined,
+						stowed
+					);
 					const mode = unmounted || legsKept(current.project.manifest, p.clip) ? 'none' : legs;
 					composed = result.image
 						? {

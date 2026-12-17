@@ -10,7 +10,7 @@ import { characterFacts } from '../model.ts';
 import { characterBodySize, previewBounds, standingFrame } from './bounds.ts';
 import { splitMountedRider } from './mountLegs.ts';
 import { mountPlacement, placementIn } from './mountPlacement.ts';
-import { mountLoads } from './mountSource.ts';
+import { mountLoads, mountMotion } from './mountSource.ts';
 import { mountedLayers, placeRider, type MountView } from './mounts.ts';
 import {
 	advancePlayback,
@@ -73,7 +73,10 @@ export function mountedRider(
 		items,
 		clips: currentLiveClips(id, project.manifest.rig.animations)
 	});
-	const place = mountPlacement(project, p.intendedDirection, p, previewBounds(project));
+	const place = mountPlacement(project, p.intendedDirection, p, previewBounds(project), undefined, {
+		...mountMotion(p.moving),
+		stowed
+	});
 	if (place && !place.view) return place.failure.reason;
 	if (!place?.view || !p.clip || !p.direction) return null;
 	const cell = advancePlayback(p, undefined, 0).cell;

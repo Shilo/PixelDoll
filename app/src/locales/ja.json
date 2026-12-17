@@ -194,6 +194,7 @@
 		"seatAuto": "自動配置に戻す",
 		"seatChanged": "保存した座る位置が変更されました。編集を閉じてから、もう一度お試しください。",
 		"mountLinkChanged": "キャラクターが変更されました。もう一度開いてからやり直してください。",
+		"mountConflict": "乗り物が別のタブで変更されました。置き換えるには、ここでもう一度選んでください。",
 		"audio": {
 			"title": "オーディオ",
 			"open": "オーディオ設定",
@@ -1025,6 +1026,7 @@
 		"mountItself": "{name}（自分自身）",
 		"mountMissing": "利用できないキャラクター",
 		"mountGone": "リンクした乗り物が削除されたか、読み込めませんでした。別の乗り物を選んでください。",
+		"mountNeeded": "テスト用の鞍はこのキャラクターに合いません。乗るキャラクターを選んでください。",
 		"flying": "飛行",
 		"flyingUnavailable": "{name}には飛行モーションがありません。Fly または Hover という名前のモーションかステートを追加してください。",
 		"riderPose": "騎乗ポーズ",
@@ -1627,6 +1629,9 @@
 			"itemReferences": "{item}：見つからなかった参照画像は、編集用のコピーから除外しました。",
 			"stowDropped": "{item}：破損した背中の見た目を除外しました。",
 			"skippedSources": "一部の元画像を含められませんでした。",
+			"mountMissing": "リンクした乗り物が削除されたため、mount.jsonを含めませんでした。乗り物の設定で別の乗り物を選んでください。",
+			"mountUnreadable": "リンクした乗り物を読み込めなかったため、mount.jsonを含めませんでした。含めるには、もう一度書き出してください。",
+			"mountNoArt": "リンクした乗り物に乗るための画像がないため、mount.jsonを含めませんでした。",
 			"rpgNoWalk": "RPG Maker：歩きのモーションがないため、シートは静止したままです。アニメーションさせるには歩きのモーションを追加してください。",
 			"rpgWalkViews": {
 				"other": "RPG Maker：歩きのモーションに{directions}向きの画像がないため、該当する行は静止画になります。"
@@ -2812,6 +2817,7 @@
 			},
 			"copyPrompt": "プロンプトをそのままコピー",
 			"detailsPlaceholder": "そばかすのある、優しい顔のエルフ",
+			"detailsPlaceholderCreature": "琥珀色の目をした毛むくじゃらの灰色のオオカミ",
 			"notSet": "未設定",
 			"bodyType": {
 				"label": "体",

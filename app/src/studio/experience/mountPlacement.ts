@@ -90,7 +90,7 @@ export function mountPlacement(
 	const result: MountViewResult =
 		source.kind === 'character'
 			? characterMountView(source.mount, mountFacing, {
-					moving: motion.moving,
+					...motion,
 					flying: motion.flying && mountCanFly(source.mount.project)
 				})
 			: unavailable

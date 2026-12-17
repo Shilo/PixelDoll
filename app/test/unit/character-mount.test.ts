@@ -157,6 +157,37 @@ describe('mount layering and flight', () => {
 			expect(seats(dressed, facing)).toEqual(seats({}, facing));
 	});
 
+	it('puts the mount’s held gear away with its rider’s, without moving the seat', async () => {
+		const project = await loadFixture((path) =>
+			readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
+		);
+		const { items, slots, rig } = project.manifest;
+		const held = items.find((item) => {
+			const slot = slots.find(({ id }) => id === item.slot);
+			return !item.variantOf && slot?.class === 'held';
+		})!;
+		const mount = {
+			id: 'rider',
+			name: 'Adventurer',
+			project,
+			items: { body: rig.baseItem, [held.slot]: held.id }
+		};
+		const bare = { ...mount, items: { body: rig.baseItem } };
+		const frames = (of: typeof mount | typeof bare, stowed: boolean) => {
+			const result = characterMountView(of, 'east', { moving: true, flying: false, stowed });
+			if (!result.ok) throw new Error(result.reason);
+			return result.view.frames;
+		};
+		const art = (shown: ReturnType<typeof frames>) => shown.map(({ back }) => [...back.data]);
+		expect(art(frames(mount, true))).not.toEqual(art(frames(mount, false)));
+		expect(frames(mount, true).map(({ seat }) => seat)).toEqual(
+			frames(mount, false).map(({ seat }) => seat)
+		);
+		expect(frames(bare, true).map(({ seat }) => seat)).toEqual(
+			frames(mount, true).map(({ seat }) => seat)
+		);
+	});
+
 	it('lifts a flying mount by a third of its standing height in every facing, however large its frame', async () => {
 		expect(flightLift(120)).toBe(40);
 		expect(flightLift(6)).toBe(4);

@@ -113,5 +113,6 @@ setMountResolver(
 
 setMountMotion((moving) => ({
 	moving: moving || experience.mode === 'preview',
-	flying: experience.flying
+	flying: experience.flying,
+	stowed: experience.stowed
 }));

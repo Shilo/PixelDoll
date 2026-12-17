@@ -194,6 +194,7 @@
 		"seatAuto": "使用自动位置",
 		"seatChanged": "已保存的座位已更改。请关闭座位编辑器后重试。",
 		"mountLinkChanged": "角色已更改。请重新打开后再试。",
+		"mountConflict": "坐骑已在另一个标签页中更改。如需替换，请在此重新选择。",
 		"audio": {
 			"title": "音频",
 			"open": "音频设置",
@@ -1025,6 +1026,7 @@
 		"mountItself": "{name}（自身）",
 		"mountMissing": "不可用的角色",
 		"mountGone": "关联的坐骑已删除或无法读取。请选择其他坐骑。",
+		"mountNeeded": "测试鞍座不适合此角色。请选择要骑乘的角色。",
 		"flying": "飞行",
 		"flyingUnavailable": "{name}没有飞行动作。请添加名为 Fly 或 Hover 的动作或状态。",
 		"riderPose": "骑乘姿势",
@@ -1627,6 +1629,9 @@
 			"itemReferences": "{item}：可编辑副本中省略了缺失的参考图像。",
 			"stowDropped": "{item}：已省略损坏的背部外观。",
 			"skippedSources": "部分源图像无法包含。",
+			"mountMissing": "关联的坐骑已删除，因此未包含 mount.json。请在坐骑设置中选择其他坐骑。",
+			"mountUnreadable": "无法读取关联的坐骑，因此未包含 mount.json。请重新导出以包含该文件。",
+			"mountNoArt": "关联的坐骑没有可供骑乘的图像，因此未包含 mount.json。",
 			"rpgNoWalk": "RPG Maker：没有行走动作，因此图集会静止。请添加行走动作使其有动画。",
 			"rpgWalkViews": {
 				"other": "RPG Maker：行走缺少{directions}视图，因此这些行会静止。"
@@ -2812,6 +2817,7 @@
 			},
 			"copyPrompt": "复制确切提示词",
 			"detailsPlaceholder": "一个长着雀斑、面容和善的精灵",
+			"detailsPlaceholderCreature": "一只长着琥珀色眼睛、毛发蓬松的灰狼",
 			"notSet": "未设置",
 			"bodyType": {
 				"label": "身体",

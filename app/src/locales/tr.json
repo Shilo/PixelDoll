@@ -201,6 +201,7 @@
 		"seatAuto": "Otomatik konumu kullan",
 		"seatChanged": "Kayıtlı oturma konumu değişti. Oturma konumu düzenleyicisini kapatıp tekrar deneyin.",
 		"mountLinkChanged": "Karakter değişti. Yeniden açıp tekrar deneyin.",
+		"mountConflict": "Binek başka bir sekmede değiştirildi. Değiştirmek için burada yeniden seçin.",
 		"audio": {
 			"title": "Ses",
 			"open": "Ses ayarları",
@@ -1052,6 +1053,7 @@
 		"mountItself": "{name} (kendisi)",
 		"mountMissing": "Kullanılamayan karakter",
 		"mountGone": "Bağlı binek silindi veya okunamadı. Başka bir binek seçin.",
+		"mountNeeded": "Test eyeri bu karaktere uymuyor. Binilecek bir karakter seçin.",
 		"flying": "Uçuş",
 		"flyingUnavailable": "{name} için uçma animasyonu yok. Fly veya Hover adlı bir animasyon ya da durum ekleyin.",
 		"riderPose": "Binici pozu",
@@ -1676,6 +1678,9 @@
 			"itemReferences": "{item}: Eksik referans görselleri düzenlenebilir kopyaya dahil edilmedi.",
 			"stowDropped": "{item}: Hasarlı sırttaki görünüm dahil edilmedi.",
 			"skippedSources": "Bazı kaynak görseller dahil edilemedi.",
+			"mountMissing": "Bağlı binek silindiği için mount.json dahil edilmedi. Binek ayarlarından başka bir binek seçin.",
+			"mountUnreadable": "Bağlı binek okunamadığı için mount.json dahil edilmedi. Dahil etmek için yeniden dışa aktarın.",
+			"mountNoArt": "Bağlı bineğin binilecek görseli olmadığı için mount.json dahil edilmedi.",
 			"rpgNoWalk": "RPG Maker: Yürüme animasyonu olmadığı için sayfalar hareketsiz. Hareket için bir yürüme animasyonu ekleyin.",
 			"rpgWalkViews": {
 				"one": "RPG Maker: Yürüme animasyonunda şu yön yok: {directions}. Bu satır hareketsiz kalır.",
@@ -2889,6 +2894,7 @@
 			},
 			"copyPrompt": "İstemin tamamını kopyalayın",
 			"detailsPlaceholder": "Sevecen yüzlü, çilli bir elf",
+			"detailsPlaceholderCreature": "Kehribar gözlü, kabarık tüylü gri bir kurt",
 			"notSet": "Belirtilmedi",
 			"bodyType": {
 				"label": "Gövde",

@@ -46,7 +46,16 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
 
 - **Loading.** `mountLink.svelte.ts` reads the linked character as its own Studio shows it (current outfit and colors)
   and reloads it when its saved look changes. A deleted or unreadable link hides the mount with a notice; the rider's
-  own art is never blocked.
+  own art is never blocked. A four-legged rider does not fit the test saddle, so without a link it rides nothing and the
+  notice asks for a character.
+- **The link.** It saves only over the link this tab shows, so a choice another tab made meanwhile is shown instead of
+  overwritten, and tabs showing the character follow it without touching their unsaved outfit. Restoring a Library
+  backup points riders at the characters restored with them, and a character riding itself keeps riding itself under a
+  new ID. A mount the backup could not restore is unlinked when its ID holds another character here. A character ZIP
+  that travels carries no link to a saved character, which would name nobody, or the wrong one, in another library; a
+  link to a bundled demo stays.
+- **Stow.** One Stow choice covers the pair: the mount's held items are put away with the rider's. The seat is measured
+  with them in hand, so Stow never moves the rider, and `mount.json` holds for both.
 - **Clips.** The mount walks while the pair moves and idles otherwise, from its Idle and Walk Play choices among clips
   that do not name flight. Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
   air clips, unless they also name an attack or jump; one naming hovering or idling holds still in the air. A mount with air clips offers **Flying** in Mount
@@ -71,7 +80,9 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
   the clip, as for a character without a riding or idle clip. `mount` gives the mount's name and the export ID its own
   manifest carries; a bundled demo has none.
   The mount exports separately as an ordinary character; engines play the pair themselves. Leg hiding is Studio-only.
-  A single-move or single-item ZIP has no `mount.json`, because it lacks the riding clips the file names.
+  A single-move or single-item ZIP has no `mount.json`, because it lacks the riding clips the file names. A full export
+  whose mount was deleted, cannot be read or has no art to ride still downloads, with a note. A project folder keeps the
+  `mount.json` it already has then, as publishing never deletes a file.
 
 Creating a four-legged character uses PixelLab's quadruped template; see the Character form's Body choice. It dresses
 through the anchor item route, and the test saddle is not offered to it.

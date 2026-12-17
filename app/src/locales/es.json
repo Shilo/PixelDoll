@@ -201,6 +201,7 @@
 		"seatAuto": "Usar ajuste automático",
 		"seatChanged": "El asiento guardado cambió. Cierra el editor del asiento e inténtalo de nuevo.",
 		"mountLinkChanged": "El personaje cambió. Ábrelo de nuevo y vuelve a intentarlo.",
+		"mountConflict": "La montura se cambió en otra pestaña. Vuelve a elegirla aquí para reemplazarla.",
 		"audio": {
 			"title": "Audio",
 			"open": "Ajustes de audio",
@@ -1052,6 +1053,7 @@
 		"mountItself": "{name} (sí mismo)",
 		"mountMissing": "Personaje no disponible",
 		"mountGone": "La montura vinculada se eliminó o no se pudo leer. Elige otra montura.",
+		"mountNeeded": "La silla de prueba no le sirve a este personaje. Elige un personaje que montar.",
 		"flying": "Volando",
 		"flyingUnavailable": "{name} no tiene animaciones de vuelo. Añade una animación o un estado llamado Fly o Hover.",
 		"riderPose": "Pose de jinete",
@@ -1676,6 +1678,9 @@
 			"itemReferences": "{item}: las imágenes de referencia que faltan se omitieron de la copia editable.",
 			"stowDropped": "{item}: se omitió un aspecto a la espalda dañado.",
 			"skippedSources": "No se pudieron incluir algunas imágenes de origen.",
+			"mountMissing": "La montura vinculada se eliminó, así que no se incluyó mount.json. Elige otra montura en los ajustes de montura.",
+			"mountUnreadable": "No se pudo leer la montura vinculada, así que no se incluyó mount.json. Exporta de nuevo para incluirlo.",
+			"mountNoArt": "La montura vinculada no tiene imágenes para montarla, así que no se incluyó mount.json.",
 			"rpgNoWalk": "RPG Maker: no hay animación Caminar, así que las hojas quedan quietas. Agrega una animación Caminar para animarlas.",
 			"rpgWalkViews": {
 				"one": "RPG Maker: Caminar no tiene vista {directions}, así que esa fila queda quieta.",
@@ -2889,6 +2894,7 @@
 			},
 			"copyPrompt": "Copiar el prompt exacto",
 			"detailsPlaceholder": "Una elfa pecosa de rostro amable",
+			"detailsPlaceholderCreature": "Un lobo gris y peludo de ojos ámbar",
 			"notSet": "Sin definir",
 			"bodyType": {
 				"label": "Cuerpo",

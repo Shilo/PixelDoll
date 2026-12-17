@@ -201,6 +201,7 @@
 		"seatAuto": "Utiliser le réglage automatique",
 		"seatChanged": "L’assise enregistrée a changé. Fermez l’éditeur d’assise et réessayez.",
 		"mountLinkChanged": "Le personnage a changé. Rouvrez-le et réessayez.",
+		"mountConflict": "La monture a été modifiée dans un autre onglet. Choisissez-la de nouveau ici pour la remplacer.",
 		"audio": {
 			"title": "Audio",
 			"open": "Réglages audio",
@@ -1052,6 +1053,7 @@
 		"mountItself": "{name} (lui-même)",
 		"mountMissing": "Personnage indisponible",
 		"mountGone": "La monture liée a été supprimée ou n’a pas pu être lue. Choisissez une autre monture.",
+		"mountNeeded": "La selle de test ne convient pas à ce personnage. Choisissez un personnage à monter.",
 		"flying": "En vol",
 		"flyingUnavailable": "{name} n’a pas d’animation de vol. Ajoutez une animation ou un état nommé Fly ou Hover.",
 		"riderPose": "Pose du cavalier",
@@ -1676,6 +1678,9 @@
 			"itemReferences": "{item} : les images de référence manquantes ont été exclues de la copie modifiable.",
 			"stowDropped": "{item} : une apparence rangée dans le dos endommagée a été exclue.",
 			"skippedSources": "Certaines images sources n’ont pas pu être incluses.",
+			"mountMissing": "La monture liée a été supprimée, mount.json n’a donc pas été inclus. Choisissez une autre monture dans les réglages de la monture.",
+			"mountUnreadable": "La monture liée n’a pas pu être lue, mount.json n’a donc pas été inclus. Exportez de nouveau pour l’inclure.",
+			"mountNoArt": "La monture liée n’a pas d’images permettant de la monter, mount.json n’a donc pas été inclus.",
 			"rpgNoWalk": "RPG Maker : sans animation de marche, le personnage reste immobile dans les feuilles de sprites. Ajoutez une animation de marche pour le faire marcher.",
 			"rpgWalkViews": {
 				"one": "RPG Maker : la marche n’a pas de vue pour {directions}. Le personnage reste donc immobile sur cette ligne.",
@@ -2889,6 +2894,7 @@
 			},
 			"copyPrompt": "Copier le prompt exact",
 			"detailsPlaceholder": "Un elfe aux taches de rousseur et au visage bienveillant",
+			"detailsPlaceholderCreature": "Un loup gris à long poil aux yeux ambrés",
 			"notSet": "Non défini",
 			"bodyType": {
 				"label": "Corps",

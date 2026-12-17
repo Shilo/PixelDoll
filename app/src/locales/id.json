@@ -194,6 +194,7 @@
 		"seatAuto": "Gunakan posisi otomatis",
 		"seatChanged": "Posisi duduk yang tersimpan telah berubah. Tutup editor posisi duduk dan coba lagi.",
 		"mountLinkChanged": "Karakter sudah berubah. Buka lagi lalu coba lagi.",
+		"mountConflict": "Tunggangan telah diubah di tab lain. Pilih lagi di sini untuk menggantinya.",
 		"audio": {
 			"title": "Audio",
 			"open": "Pengaturan audio",
@@ -1025,6 +1026,7 @@
 		"mountItself": "{name} (dirinya sendiri)",
 		"mountMissing": "Karakter tidak tersedia",
 		"mountGone": "Tunggangan yang ditautkan telah dihapus atau tidak dapat dibaca. Pilih tunggangan lain.",
+		"mountNeeded": "Pelana uji tidak cocok untuk karakter ini. Pilih karakter untuk ditunggangi.",
 		"flying": "Terbang",
 		"flyingUnavailable": "{name} tidak punya animasi terbang. Tambahkan animasi atau keadaan bernama Fly atau Hover.",
 		"riderPose": "Pose penunggang",
@@ -1627,6 +1629,9 @@
 			"itemReferences": "{item}: Gambar referensi yang tidak tersedia tidak disertakan dalam salinan yang bisa diedit.",
 			"stowDropped": "{item}: Tampilan di punggung yang rusak tidak disertakan.",
 			"skippedSources": "Sebagian gambar sumber tidak dapat disertakan.",
+			"mountMissing": "Tunggangan yang ditautkan telah dihapus, jadi mount.json tidak disertakan. Pilih tunggangan lain di pengaturan tunggangan.",
+			"mountUnreadable": "Tunggangan yang ditautkan tidak dapat dibaca, jadi mount.json tidak disertakan. Ekspor lagi untuk menyertakannya.",
+			"mountNoArt": "Tunggangan yang ditautkan tidak punya gambar untuk ditunggangi, jadi mount.json tidak disertakan.",
 			"rpgNoWalk": "RPG Maker: tidak ada animasi berjalan, jadi sprite sheet hanya menampilkan pose diam. Tambahkan animasi berjalan agar bisa bergerak.",
 			"rpgWalkViews": {
 				"other": "RPG Maker: animasi berjalan tidak memiliki tampilan {directions}, jadi baris tersebut hanya menampilkan pose diam."
@@ -2812,6 +2817,7 @@
 			},
 			"copyPrompt": "Salin prompt final",
 			"detailsPlaceholder": "Elf berwajah ramah dengan bintik-bintik di wajah",
+			"detailsPlaceholderCreature": "Serigala abu-abu berbulu lebat dengan mata kuning keemasan",
 			"notSet": "Tidak diatur",
 			"bodyType": {
 				"label": "Tubuh",

@@ -10,6 +10,7 @@ import { previewBounds } from '../experience/bounds.ts';
 import { rideImage } from '../experience/castMount.ts';
 import { currentLiveClips, currentLiveLayering } from '../experience/liveViews.ts';
 import { mountPlacement } from '../experience/mountPlacement.ts';
+import { mountMotion } from '../experience/mountSource.ts';
 import { sampleMountFrame } from '../experience/mounts.ts';
 import { directionInfo, unit, type Vector } from '../experience/movement.ts';
 import { mountFacing, PlayStep, type PlayScene } from '../experience/playStep.ts';
@@ -140,7 +141,14 @@ export function runScript(
 			}
 			reference ??= frame.loco.direction ?? undefined;
 			const place = scene.mounted
-				? mountPlacement(project, mountFacing(frame.loco, reference ?? p.direction!), p, bounds)
+				? mountPlacement(
+						project,
+						mountFacing(frame.loco, reference ?? p.direction!),
+						p,
+						bounds,
+						undefined,
+						{ ...mountMotion(p.moving), stowed }
+					)
 				: null;
 			if (place?.view) mountElapsed += frame.mountDelta;
 			if (t < next - 1e-6) continue;

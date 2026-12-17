@@ -33,6 +33,8 @@ export interface MountCharacter {
 export interface MountMotion {
 	moving: boolean;
 	flying: boolean;
+	/** Its held items are put away, as its rider's are: one Stow choice covers the pair. */
+	stowed?: boolean;
 }
 
 /** Words that name flight in a clip's ID or name; a trailing * also matches longer words, as in liveRoles.ts. */
@@ -201,7 +203,7 @@ export function characterMountView(
 function buildView(
 	mount: MountCharacter,
 	facing: DirectionName,
-	{ moving, flying }: MountMotion
+	{ moving, flying, stowed = false }: MountMotion
 ): MountViewResult {
 	let assets = availability.get(mount.project);
 	if (!assets)
@@ -254,7 +256,10 @@ function buildView(
 	const inFront = mountInFront(p.direction);
 	// Every timeline entry keeps its place, even an empty one: games step these frames with the mount's clip.
 	for (const { cell, ms } of timelineOf(p)) {
-		const drawn = renderPresentation(assets, mount.items, p, cell);
+		const held = renderPresentation(assets, mount.items, p, cell);
+		const drawn = stowed
+			? renderPresentation(assets, mount.items, p, cell, undefined, undefined, true)
+			: held;
 		const image = drawn.image ?? makeImg(drawn.frame.w, drawn.frame.h);
 		const without = bare && renderPresentation(assets, bare, p, cell).image;
 		const body = renderPresentation(assets, bodyOnly, p, cell).image;
@@ -262,7 +267,8 @@ function buildView(
 			x: back.x,
 			y: ((body && lowestRow(body)) ?? drawn.frame.y) - height
 		};
-		const saddled = without && saddleSeat(addedPixels(image, without));
+		// Measured with the gear in hand, so Stow never moves the rider.
+		const saddled = without && held.image && saddleSeat(addedPixels(held.image, without));
 		// From the front only a chest strap may show, which must not sink the rider behind the mount.
 		const seat: Point = saddled
 			? { x: saddled.x, y: inFront ? Math.min(saddled.y, onBack.y) : saddled.y }

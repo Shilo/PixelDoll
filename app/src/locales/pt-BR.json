@@ -201,6 +201,7 @@
 		"seatAuto": "Usar ajuste automático",
 		"seatChanged": "O assento salvo mudou. Feche o editor do assento e tente novamente.",
 		"mountLinkChanged": "O personagem mudou. Abra-o de novo e tente novamente.",
+		"mountConflict": "A montaria foi alterada em outra aba. Escolha-a de novo aqui para substituí-la.",
 		"audio": {
 			"title": "Áudio",
 			"open": "Configurações de áudio",
@@ -1052,6 +1053,7 @@
 		"mountItself": "{name} (ele mesmo)",
 		"mountMissing": "Personagem indisponível",
 		"mountGone": "A montaria vinculada foi excluída ou não pôde ser lida. Escolha outra montaria.",
+		"mountNeeded": "A sela de teste não serve para este personagem. Escolha um personagem para montar.",
 		"flying": "Voando",
 		"flyingUnavailable": "{name} não tem animações de voo. Adicione uma animação ou um estado chamado Fly ou Hover.",
 		"riderPose": "Pose de montaria",
@@ -1680,6 +1682,9 @@
 			"itemReferences": "{item}: imagens de referência ausentes ficaram de fora da cópia editável.",
 			"stowDropped": "{item}: uma aparência nas costas danificada ficou de fora.",
 			"skippedSources": "Não foi possível incluir algumas imagens originais.",
+			"mountMissing": "A montaria vinculada foi excluída, por isso o mount.json não foi incluído. Escolha outra montaria nas configurações de montaria.",
+			"mountUnreadable": "Não foi possível ler a montaria vinculada, por isso o mount.json não foi incluído. Exporte de novo para incluí-lo.",
+			"mountNoArt": "A montaria vinculada não tem imagens para ser montada, por isso o mount.json não foi incluído.",
 			"rpgNoWalk": "RPG Maker: sem animação de caminhada, as folhas mostram apenas poses paradas. Adicione uma animação de caminhada para animá-las.",
 			"rpgWalkViews": {
 				"one": "RPG Maker: a caminhada não tem a vista {directions}, então essa linha fica parada.",
@@ -2897,6 +2902,7 @@
 			},
 			"copyPrompt": "Copiar prompt exato",
 			"detailsPlaceholder": "Um elfo com sardas e rosto gentil",
+			"detailsPlaceholderCreature": "Um lobo cinza e peludo com olhos cor de âmbar",
 			"notSet": "Não definido",
 			"bodyType": {
 				"label": "Corpo",
