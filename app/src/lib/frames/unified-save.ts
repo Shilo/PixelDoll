@@ -4,6 +4,7 @@ import { sha256, stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
 import type { Img } from '../image/png.ts';
 import { recheckStow } from '../items/stow-generate.ts';
+import { carryTryOnLooks } from '../items/variations.ts';
 import {
 	baseHashOf,
 	cellHash,
@@ -28,7 +29,6 @@ import { bodyEditorFrame } from './body-editor.ts';
 import { rebindCarriedArtwork, unresolvedFittingScopes } from './body-fit-record.ts';
 import { applyBodyEdit, type UnresolvedBodyFitting } from './body-revision.ts';
 import {
-	assertFrameEditPreservesShopDrafts,
 	guideInputs,
 	invalidateGuides,
 	retainedWork,
@@ -533,7 +533,8 @@ export async function publishUnifiedFrameEdit(
 		const receipt = historyReceipt(current, namespace, expected);
 		let staged: StoredProject | undefined;
 		let result: UnifiedFrameSaveResult = { status: 'conflict' };
-		if (receipt === undefined) {
+		const landed = checkpoint?.isApplied?.([await db.get('projects', checkpoint.key)]) ?? false;
+		if (receipt === undefined && !landed) {
 			try {
 				staged = structuredClone(current);
 				const currentImages = new Map(images);
@@ -577,6 +578,9 @@ export async function publishUnifiedFrameEdit(
 					invalidatedGuides,
 					unresolvedFitting: fittingImpact(staged, body, equipment)
 				};
+				// The write below requires this same record, so what is staged here cannot miss a concurrent change.
+				transform?.(current, staged);
+				await carryTryOnLooks(current, staged);
 			} catch (cause) {
 				staged = undefined;
 				result = { status: 'conflict', cause };
@@ -614,8 +618,6 @@ export async function publishUnifiedFrameEdit(
 						return false;
 					}
 
-					transform?.(live, staged);
-					assertFrameEditPreservesShopDrafts(live, staged);
 					if (stableStringify(staged) === version) {
 						result = { status: 'unchanged' };
 						return false;

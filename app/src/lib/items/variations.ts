@@ -14,6 +14,7 @@ import { cellKey, matchesStanding, PORTRAIT_FACINGS, rigArtworkVersion } from '.
 import { artFacing } from '../rig/sideFacing.ts';
 import type { CellKey, DirectionName, Slot, SlotProfile } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
+import { shopDirectionSource } from '../store/shop-batches.ts';
 import {
 	anchorChunks,
 	bandMask,
@@ -186,18 +187,71 @@ export async function prepareRigSetupLooks(before: StoredProject, after: StoredP
 				itemVariantVersionInput(source, change.slot) !== change.input
 			)
 				continue;
-			batch.plan = { ...batch.plan, version: change.version };
-			for (const { draft } of Object.values(batch.finishes)) {
-				const stored = draft.variation?.plan;
-				if (
-					draft.variation &&
-					stored?.version === change.old &&
-					stored.requestHash === change.request
-				)
-					draft.variation.plan = { ...stored, version: change.version };
-			}
+			refreshLookVersion(batch, change.version);
 		}
 	};
+}
+
+type LookBatch = NonNullable<StoredProject['itemVariations']>[string];
+
+function refreshLookVersion(batch: LookBatch, version: string) {
+	const { version: old, requestHash } = batch.plan;
+	batch.plan = { ...batch.plan, version };
+	for (const { draft } of Object.values(batch.finishes)) {
+		const stored = draft.variation?.plan;
+		if (draft.variation && stored?.version === old && stored.requestHash === requestHash)
+			draft.variation.plan = { ...stored, version };
+	}
+}
+
+/** What a batch's looks can depend on: everything its version covers except moves of several frames that none of its
+ *  saved plans or paid calls name. Looks are drawn and finished on standing views, which are single frames. */
+function lookInputs(rec: StoredProject, batch: LookBatch) {
+	const named = JSON.stringify([batch.plan, batch.finishes]);
+	const unrelated = new Set(
+		rec.manifest.rig.animations
+			.filter(
+				({ id, cells }) => cells > 1 && !named.includes(`${JSON.stringify(id).slice(0, -1)}/`)
+			)
+			.map(({ id }) => id)
+	);
+	const without = <T>(rows: Record<string, T> | undefined) =>
+		rows &&
+		Object.fromEntries(Object.entries(rows).filter(([key]) => !unrelated.has(key.split('/')[0])));
+	const { baseHash: _baseHash, ...rig } = rec.manifest.rig;
+	return stableStringify({
+		rig: rigArtworkVersion(
+			{
+				...rig,
+				animations: rig.animations.filter(({ id }) => !unrelated.has(id)),
+				anchors:
+					rig.anchors &&
+					Object.fromEntries(Object.entries(rig.anchors).map(([id, track]) => [id, without(track)]))
+			} as typeof rec.manifest.rig,
+			rec.character
+		),
+		body: without(bodyLayer(rec)?.cells),
+		skeletons: without(rec.skeletons),
+		slot: slotVersion(requireSlot(rec.manifest, batch.plan.spec.slot))
+	});
+}
+
+/** Carry Try on looks through a body edit from `before` to `after`, so the edit never strands paid work: looks the edit
+ *  cannot affect stay finishable, and the others keep the body they were made on (directionSource). */
+export async function carryTryOnLooks(before: StoredProject, after: StoredProject) {
+	for (const [id, batch] of Object.entries(after.itemVariations ?? {})) {
+		if (batch.directionSource || !before.itemVariations?.[id]) continue;
+		const { slot } = batch.plan.spec;
+		const old = itemVariantVersionInput(before, slot);
+		const input = itemVariantVersionInput(after, slot);
+		if (input === old) continue;
+		if (
+			(await sha256(old)) === batch.plan.version &&
+			lookInputs(before, batch) === lookInputs(after, batch)
+		)
+			refreshLookVersion(batch, await sha256(input));
+		else batch.directionSource = shopDirectionSource(before);
+	}
 }
 
 /** `marked`: the mannequin carries the held hand's wrist dot (markHeldLook), so the prompt names it. */

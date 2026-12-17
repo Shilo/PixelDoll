@@ -511,7 +511,7 @@
 		"removing": "Suppression…",
 		"savedOnly": "Seuls les personnages enregistrés peuvent être modifiés.",
 		"waitForGeneration": "Attendez la fin de la génération en cours.",
-		"resolveDrafts": "Gardez ou abandonnez les brouillons d’objets de ce personnage avant de changer les directions.",
+		"resolveDrafts": "Gardez ou abandonnez les objets nouvellement créés de ce personnage avant de changer les directions.",
 		"chooseWhichDirectionsToKeepForName": "Choisissez les directions à conserver pour {name}",
 		"mirrorEditHint": "Utilisez les flèches pour garder ou retirer des vues. Le bouton miroir retourne la vue opposée ou conserve les images actuelles comme vue indépendante.",
 		"saved": "Directions enregistrées",
@@ -3262,6 +3262,7 @@
 	"itemDrafts": {
 		"fitPreview": "Aperçu de l’ajustement",
 		"uncheckedFit": "Ce look peut être mal aligné sur la pose actuelle.",
+		"leftBehind": "Certains objets à essayer ont été créés pour le corps d’avant cette modification. Vous pouvez toujours les garder un par un, mais ils peuvent être mal alignés et ne peuvent plus être terminés.",
 		"count": {
 			"one": "{n} modèle",
 			"other": "{n} modèles"
@@ -3503,7 +3504,7 @@
 		"keepStanding": "Conservez les vues debout qui servent à créer des objets ou à les adapter à d’autres animations.",
 		"keepOne": "Conservez au moins une animation pour ce personnage.",
 		"demo": "Les mouvements de la démo ne peuvent pas aller dans la corbeille",
-		"resolveDrafts": "Terminez ou abandonnez les brouillons d’objets de ce personnage avant de placer un mouvement dans la corbeille.",
+		"resolveDrafts": "Gardez ou abandonnez les objets nouvellement créés de ce personnage avant de placer une animation dans la corbeille.",
 		"required": "Ces vues debout sont nécessaires pour adapter les objets existants à de nouvelles animations.",
 		"selectedCharacterChanged": "Le personnage sélectionné a changé.",
 		"concurrentEdit": "Le personnage a changé avant que le mouvement puisse aller dans la corbeille. Réessayez."
@@ -3789,7 +3790,7 @@
 			"originalsUnusable": "Les images d’origine de cette copie du personnage ne peuvent pas être utilisées, donc rien n’a été modifié.",
 			"nothingToRevert": "Ces images ont été modifiées à nouveau depuis, il n’y a donc rien à annuler ici.",
 			"badPng": "Ce fichier n’a pas pu être lu comme PNG. Enregistrez-le à nouveau au format PNG et importez-le.",
-			"resolveDrafts": "Conservez ou rejetez les brouillons d’objets de ce personnage avant de remplacer des images du corps de base.",
+			"resolveDrafts": "Ce personnage a un travail en cours ou en attente de vérification. Terminez-le ou abandonnez-le, puis enregistrez à nouveau.",
 			"importFailed": "Impossible de lire ces images. Réessayez.",
 			"saveFailed": "Impossible d’enregistrer ces images. Rien n’a été modifié. Réessayez."
 		}
@@ -3909,7 +3910,7 @@
 			"clipSides": "Cela coupe {px} px sur les côtés du personnage ou de ses objets.",
 			"unchanged": "Changez d’abord la taille ou la position du cadre.",
 			"limit": "Même un cadre de {size} px ne laisse pas assez de place aux animations de ce personnage.",
-			"resolveDrafts": "Conservez ou ignorez les brouillons d’objets de ce personnage avant d’ajuster le cadre.",
+			"resolveDrafts": "Gardez ou abandonnez les objets nouvellement créés de ce personnage avant d’ajuster le cadre.",
 			"changed": "Ce personnage a changé. Rouvrez Ajuster le cadre pour vérifier la dernière version.",
 			"points": "Les pieds ou les articulations du personnage sortiraient du cadre.",
 			"cropUndo": "Cette coupe ne peut pas être annulée pour l’instant, donc rien n’a été coupé.",
@@ -4218,7 +4219,7 @@
 		"importing": "Import en cours…",
 		"imported": "Importé : {names}.",
 		"errors": {
-			"resolveDrafts": "Gardez ou ignorez les brouillons d’objets de ce personnage avant d’importer des mouvements.",
+			"resolveDrafts": "Gardez ou abandonnez les objets nouvellement créés de ce personnage avant d’importer des animations.",
 			"changed": "Ce personnage a changé. Choisissez à nouveau le ZIP pour vérifier la dernière version."
 		}
 	},

@@ -511,7 +511,7 @@
 		"removing": "Removing…",
 		"savedOnly": "Only saved characters can be edited.",
 		"waitForGeneration": "Wait for the current generation work to finish.",
-		"resolveDrafts": "Keep or dismiss this character’s item drafts before changing directions.",
+		"resolveDrafts": "Keep or discard this character’s newly made items before changing directions.",
 		"chooseWhichDirectionsToKeepForName": "Choose which directions to keep for {name}",
 		"mirrorEditHint": "Use an arrow to keep or remove a view. Use its mirror button to flip the opposite view or keep the current frames as an independent view.",
 		"saved": "Directions saved",
@@ -3262,6 +3262,7 @@
 	"itemDrafts": {
 		"fitPreview": "Fit preview",
 		"uncheckedFit": "This look may not line up with the current pose.",
+		"leftBehind": "Some Try on items were made for the body before this edit. You can still keep them one at a time, but they may not line up and can’t be finished.",
 		"count": {
 			"one": "{n} look",
 			"other": "{n} looks"
@@ -3503,7 +3504,7 @@
 		"keepStanding": "Keep the standing views used to create and extend items.",
 		"keepOne": "Keep at least one move on this character.",
 		"demo": "The demo’s moves can’t be moved to the Trash",
-		"resolveDrafts": "Finish or discard this character's item drafts before moving a move to the Trash.",
+		"resolveDrafts": "Keep or discard this character’s newly made items before moving a move to the Trash.",
 		"required": "This standing move is needed to extend existing items to new moves.",
 		"selectedCharacterChanged": "The selected character changed.",
 		"concurrentEdit": "This character changed before the move could go to the Trash. Try again."
@@ -3789,7 +3790,7 @@
 			"originalsUnusable": "The original frames in this copy of the character cannot be used, so nothing was changed.",
 			"nothingToRevert": "These frames were changed again since, so there is nothing to undo here.",
 			"badPng": "This file could not be read as a PNG. Save it again as PNG and import it.",
-			"resolveDrafts": "Keep or dismiss this character’s item drafts before replacing body frames.",
+			"resolveDrafts": "This character has work running or waiting for review. Finish or discard it, then save again.",
 			"importFailed": "Could not read these frames. Try again.",
 			"saveFailed": "Could not save these frames. Nothing was changed. Try again."
 		}
@@ -3909,7 +3910,7 @@
 			"clipSides": "This cuts {px} px off the sides of the character or its items.",
 			"unchanged": "Change the frame size or position first.",
 			"limit": "Even a {size} px frame cannot give this character room for moves.",
-			"resolveDrafts": "Keep or dismiss this character’s item drafts before adjusting the frame.",
+			"resolveDrafts": "Keep or discard this character’s newly made items before adjusting the frame.",
 			"changed": "This character changed. Reopen Adjust frame to review the latest version.",
 			"points": "This moves the character’s feet or joints outside the frame.",
 			"cropUndo": "This crop cannot be undone right now, so nothing was cut.",
@@ -4218,7 +4219,7 @@
 		"importing": "Importing…",
 		"imported": "Imported {names}.",
 		"errors": {
-			"resolveDrafts": "Keep or dismiss this character’s item drafts before importing moves.",
+			"resolveDrafts": "Keep or discard this character’s newly made items before importing moves.",
 			"changed": "This character changed. Choose the ZIP again to review the latest version."
 		}
 	},

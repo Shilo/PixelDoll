@@ -14,7 +14,9 @@ import {
 	unifiedDraftContent,
 	unifiedDraftStore
 } from '../../src/lib/frames/unified-draft.ts';
+import { sha256 } from '../../src/lib/image/hash.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
 import { flipH } from '../../src/lib/rig/mirror.ts';
 import {
 	baseHashOf,
@@ -228,6 +230,8 @@ test('publishes mixed native cells in one durable revision with replayable fitti
 	).toEqual(whole);
 	expect(await db.get('projects', key)).toEqual({ ...side, drafts: [peer], receipt: 'mixed-save' });
 
+	// Repeating a save that landed stages nothing again.
+	transform.mockClear();
 	expect(
 		await publishUnifiedFrameEdit(
 			record,
@@ -238,51 +242,68 @@ test('publishes mixed native cells in one durable revision with replayable fitti
 			transform
 		)
 	).toEqual({ status: 'already-applied', revisionId: 'mixed-save' });
-	expect(transform).toHaveBeenCalledTimes(1);
+	expect(transform).not.toHaveBeenCalled();
 });
 
-test('protects a Shop draft from body edits and Undo while allowing equipment edits', async () => {
-	const { record, images, edits, read } = await fixture('shop-draft');
-	const [bodyEdit, , gearEdit] = edits;
-	const itemVariations = {
-		draft: { id: 'draft', plan: { spec: { slot: 'head' } } } as NonNullable<
-			StoredProject['itemVariations']
-		>[string]
+test('keeps Try on looks usable through body edits and Undo', async () => {
+	const { record, images, edits, read } = await fixture('try-on');
+	const [standingEdit, walkEdit, gearEdit] = edits;
+	const plan = {
+		spec: { slot: 'head' },
+		cell: 'rest/south/0',
+		aliases: [],
+		batches: [],
+		requestHash: 'paid',
+		version: await sha256(itemVariantVersionInput(record, 'head'))
 	};
-	const withDraft = { ...record, itemVariations };
-	await db.put('projects', record.id, withDraft);
-	const resolveDrafts = { translation: { key: 'fixFrames.errors.resolveDrafts' } };
-	expect(await publishUnifiedFrameEdit(record, images, [bodyEdit], 'refused-body')).toMatchObject({
-		status: 'conflict',
-		cause: resolveDrafts
+	const batch = (finishedOn: string) => ({
+		id: 'looks',
+		plan,
+		finishes: {
+			look: { draft: { calls: [{ cells: [finishedOn] }], variation: { plan } } }
+		}
 	});
-	expect(
-		await publishUnifiedFrameEdit(
-			record,
-			images,
-			[],
-			'refused-guide',
-			undefined,
-			(_live, staged) => {
-				staged.skeletons = { 'rest/south/0': { NOSE: { x: 30, y: 25, z: 0 } } };
-			}
-		)
-	).toMatchObject({ status: 'conflict', cause: resolveDrafts });
-	expect(await read()).toEqual(withDraft);
-	expect((await publishUnifiedFrameEdit(record, images, [gearEdit], 'allowed-gear')).status).toBe(
-		'applied'
-	);
-	expect((await read()).itemVariations).toEqual(itemVariations);
+	const withLooks = (finishedOn = 'rest/south/0') =>
+		({ ...record, itemVariations: { looks: batch(finishedOn) } }) as unknown as StoredProject;
+	const save = async (
+		before: StoredProject,
+		edit: UnifiedRasterEdit[],
+		transform?: Parameters<typeof publishUnifiedFrameEdit>[5]
+	) => {
+		await db.put('projects', record.id, before);
+		const name = crypto.randomUUID();
+		const saved = await publishUnifiedFrameEdit(before, images, edit, name, undefined, transform);
+		if (saved.status !== 'applied') throw new Error(saved.status);
+		const after = await read();
+		return { saved, after, looks: after.itemVariations!.looks };
+	};
 
-	await db.put('projects', record.id, record);
-	const changedBody = await publishUnifiedFrameEdit(record, images, [bodyEdit], 'accepted-body');
-	if (changedBody.status !== 'applied') throw new Error(changedBody.status);
-	const after = { ...changedBody.change.after, itemVariations };
-	await db.put('projects', record.id, after);
-	await expect(
-		restoreFrameEdit(after, { ...record, itemVariations }, new Map())
-	).rejects.toMatchObject(resolveDrafts);
-	expect(await read()).toEqual(after);
+	// Touching up a move the looks never used leaves them current, paid finishes included.
+	const before = withLooks();
+	const unrelated = await save(before, [walkEdit]);
+	expect(unrelated.looks.directionSource).toBeUndefined();
+	const version = await sha256(itemVariantVersionInput(unrelated.after, 'head'));
+	expect(version).not.toBe(plan.version);
+	expect(unrelated.looks.plan).toEqual({ ...plan, version });
+	expect(unrelated.looks.finishes.look.draft.variation!.plan.version).toBe(version);
+	expect(await restoreFrameEdit(unrelated.after, before, new Map())).toBe('applied');
+	expect((await read()).itemVariations).toEqual(before.itemVariations);
+
+	// Looks drawn on the edited frame, or on its joints, keep the body they were made for.
+	const kept = { manifest: expect.objectContaining({ rig: record.manifest.rig }) };
+	const standing = await save(before, [standingEdit]);
+	expect(standing.looks).toMatchObject({ plan, directionSource: kept });
+	expect(await restoreFrameEdit(standing.after, before, new Map())).toBe('applied');
+	expect((await read()).itemVariations).toEqual(before.itemVariations);
+	const guide = await save(before, [], (_live, staged) => {
+		staged.skeletons = { 'rest/south/0': { NOSE: { x: 30, y: 25, z: 0 } } };
+	});
+	expect(guide.looks).toMatchObject({ plan, directionSource: kept });
+	const finishedOnWalk = await save(withLooks('walk/south/1'), [walkEdit]);
+	expect(finishedOnWalk.looks).toMatchObject({ plan, directionSource: kept });
+
+	const gear = await save(before, [gearEdit]);
+	expect(gear.after.itemVariations).toEqual(before.itemVariations);
 });
 
 test('refuses a mixed save after a native binding changes or the checkpoint is taken over', async () => {

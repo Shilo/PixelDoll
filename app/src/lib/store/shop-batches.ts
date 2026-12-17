@@ -103,3 +103,9 @@ export function retainShopDirectionSource(
 	for (const batch of Object.values(batches ?? {}))
 		batch.directionSource ??= shopDirectionSource(from);
 }
+
+/** Whether saving `after` left looks on the body of `before`: they may no longer line up, and cannot be finished. */
+export const leftLooksBehind = (before: StoredProject, after: StoredProject) =>
+	Object.entries(after.itemVariations ?? {}).some(
+		([id, { directionSource }]) => directionSource && !before.itemVariations?.[id]?.directionSource
+	);

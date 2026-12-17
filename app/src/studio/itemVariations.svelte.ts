@@ -29,6 +29,7 @@ import {
 	type ItemVariantInput,
 	type ItemVariantPlan
 } from '../lib/items/variations.ts';
+import { shifted } from '../lib/rig/reframe.ts';
 import {
 	acceptItem,
 	draftItemVariant,
@@ -498,14 +499,24 @@ export async function directionFits(
 	const target = rig.animations.find(({ id }) => id === pose.clip);
 	if (!target) return [];
 	const images: DirectionLookFit['images'] = new Map();
+	// Adjust frame may have resized or moved the body since: move the look the same way.
+	const from = source.manifest.rig;
+	const p = (rig.cell.w - from.cell.w) / 2;
+	const dy = rig.pivot.y - from.pivot.y - p;
 	const layers = await Promise.all(
 		item.layers.map(async (layer) => {
-			const artwork = cellImg(source, layer, clip, direction, cell);
+			const original = cellImg(source, layer, clip, direction, cell);
+			const artwork = original && (p || dy) ? shifted(original, p, dy).img : original;
 			const hash = artwork ? await cellHash(artwork) : null;
 			if (artwork && hash) images.set(hash, artwork);
 			const cells = Array<NonNullable<typeof hash> | null>(target.cells).fill(null);
 			cells[pose.cell] = hash;
-			return { ...layer, cells: { [pose.clip]: { [pose.direction]: cells } } };
+			return {
+				...layer,
+				...(layer.cell && { cell: { w: layer.cell.w + 2 * p, h: layer.cell.h + 2 * p } }),
+				...(layer.pivot && { pivot: { x: layer.pivot.x + p, y: layer.pivot.y + p + dy } }),
+				cells: { [pose.clip]: { [pose.direction]: cells } }
+			};
 		})
 	);
 	if (!images.size) return [];

@@ -824,35 +824,24 @@ export async function saveIdleCharacter(
 		action,
 		(projects, records) => {
 			const current = asLoaded(records.find((record) => record?.id === id));
-			const pendingLooks = Object.entries(current?.itemVariations ?? {});
-			const hasShopDrafts =
-				action !== 'restore' &&
-				pendingLooks.some(([id, batch]) => {
-					const retained = next.itemVariations?.[id];
-					return (
-						action !== 'change directions for' ||
-						!retained ||
-						(!batch.directionSource && !retained.directionSource)
-					);
-				});
-			if (hasShopDrafts || records.some((record) => withoutCharacters(record, new Set([id]))))
+			if (records.some((record) => withoutCharacters(record, new Set([id]))))
 				throw frames
 					? new LocalizedError(
-							'Keep or dismiss this character’s item drafts before replacing body frames.',
+							'This character has work running or waiting for review. Finish or discard it, then save again.',
 							'fixFrames.errors.resolveDrafts'
 						)
 					: frame
 						? new LocalizedError(
-								'Keep or dismiss this character’s item drafts before adjusting the frame.',
+								'Keep or discard this character’s newly made items before adjusting the frame.',
 								'adjustFrame.errors.resolveDrafts'
 							)
 						: moves
 							? new LocalizedError(
-									'Keep or dismiss this character’s item drafts before importing moves.',
+									'Keep or discard this character’s newly made items before importing moves.',
 									'moveImport.errors.resolveDrafts'
 								)
 							: new LocalizedError(
-									'Keep or dismiss this character’s item drafts before changing directions.',
+									'Keep or discard this character’s newly made items before changing directions.',
 									'directionsSheet.resolveDrafts'
 								);
 			if (stableStringify(current) !== version)
