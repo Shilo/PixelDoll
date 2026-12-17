@@ -47,6 +47,7 @@ const s = vi.hoisted(() => ({
 	chooseLiveLayering: vi.fn(() => true),
 	loadedMount: vi.fn(async (): Promise<MountResolution> => ({ kind: 'saddle' })),
 	setRidingPose: vi.fn(() => true),
+	setShowMount: vi.fn(() => true),
 	playRoles: {} as Record<string, { clip: string; directions: string[] }[]>,
 	jobs: [] as Record<string, unknown>[],
 	selectLanguage: vi.fn(async () => true),
@@ -193,7 +194,7 @@ vi.mock('../../src/studio/experience/riderPose.ts', () => ({
 	],
 	setMountLegs: () => true,
 	setRidingPose: s.setRidingPose,
-	setShowMount: () => true,
+	setShowMount: s.setShowMount,
 	setFlying: () => true
 }));
 vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
@@ -578,6 +579,29 @@ test('set_play_role sets the Riding pose, layering and mount, and reads them wit
 	expect(
 		nextSteps('set_play_role', { characterId: 'rig-a', role: 'attack' }, read, () => true)[0]
 	).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a', playRole: 'attack' } });
+});
+
+test('set_play_role changes nothing when refused, and reports any choice the browser did not save', async () => {
+	const all = { role: 'walk', clipId: 'walk', ridingPose: 'sit', waist: -2, mount: 'rig-horse' };
+	const writes = [s.chooseLiveRole, s.setRidingPose, s.chooseLiveLayering, s.setShowMount];
+	for (const write of [...writes, s.saveMountLink]) write.mockClear();
+	for (const wrong of [{ clipId: 'gone' }, { ridingPose: 'walk' }, { mount: 'rig-gone' }])
+		await expect(setPlayRole('rig-a', project, { ...all, ...wrong })).rejects.toThrow();
+	expect(s.saveMountLink).not.toHaveBeenCalled();
+	s.saveMountLink.mockRejectedValueOnce(new Error('changed in another tab'));
+	await expect(setPlayRole('rig-a', project, all)).rejects.toThrow('another tab');
+	for (const write of writes) expect(write).not.toHaveBeenCalled();
+
+	// One refused save still applies the rest, and the last one counts as much as the first.
+	for (const write of [s.chooseLiveRole, s.setShowMount]) {
+		write.mockReturnValueOnce(false);
+		expect(await setPlayRole('rig-a', project, all)).toMatchObject({
+			saved: false,
+			mount: 'rig-horse'
+		});
+	}
+	for (const write of writes) expect(write).toHaveBeenCalledTimes(2);
+	expect(await setPlayRole('rig-a', project, all)).toMatchObject({ saved: true, warning: null });
 });
 
 test('playClip shows the clip each facing plays and names one made from another clip', () => {

@@ -149,36 +149,24 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 	const { animations } = project.manifest.rig;
 	if ((args.role === undefined) !== (args.clipId === undefined))
 		throw new AgentError('Give role and clipId together.');
-	let saved = true;
-	if (args.role !== undefined) {
-		const clipId = String(args.clipId);
-		if (clipId && !animations.some((clip) => clip.id === clipId))
-			throw new AgentError('Choose a saved Move or State from inspect_character.', 'not_found');
-		saved &&= chooseLiveRole(id, args.role as LiveRole, clipId);
-	}
+	// Everything is checked first, so a refused call changes nothing.
+	const clipId = String(args.clipId ?? '');
+	if (clipId && !animations.some((clip) => clip.id === clipId))
+		throw new AgentError('Choose a saved Move or State from inspect_character.', 'not_found');
 	const poses = riderPoseOptions(project.manifest);
-	if (args.ridingPose !== undefined) {
-		const pose = String(args.ridingPose);
+	const pose = args.ridingPose === undefined ? undefined : String(args.ridingPose);
+	if (pose) {
 		const option = poses.find((option) => option.id === pose);
-		if (pose && !option)
+		if (!option)
 			throw new AgentError(
 				`No Riding pose "${pose}". Choices: ${poses.map((option) => option.id).join(', ') || 'none'}.`,
 				'not_found'
 			);
-		if (option?.missing.length)
+		if (option.missing.length)
 			throw new AgentError(
 				`"${pose}" has no complete body frames facing ${option.missing.join(', ')}, so it cannot be the Riding pose.`,
 				'not_ready'
 			);
-		saved &&= setRidingPose(id, pose);
-		applyRiderPose();
-	}
-	if (args.walkWhileAttacking !== undefined || args.waist !== undefined) {
-		const current = currentLiveLayering(id);
-		saved &&= chooseLiveLayering(id, {
-			on: (args.walkWhileAttacking as boolean | undefined) ?? current.on,
-			waist: (args.waist as number | undefined) ?? current.waist
-		});
 	}
 	let linked = project.manifest.rig.mount?.character ?? null;
 	if (args.mount !== undefined) {
@@ -189,14 +177,29 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 		]);
 		if (target && !mountChoices().some((ref) => ref.id === target))
 			throw new AgentError(
-				'Choose a characterId from list_characters, or an empty mount for the test saddle.',
+				'Choose a characterId from list_characters, or an empty mount for none.',
 				'not_found'
 			);
+		// The only write that can be refused (another tab changed the link), so it goes before the preferences.
 		await saveMountLink(id, target ? { character: target } : null);
-		if (target) setShowMount(true);
-		applyRiderPose();
 		linked = target || null;
 	}
+	// Each applies even when the browser refuses to save an earlier one.
+	const writes: boolean[] = [];
+	if (args.role !== undefined) writes.push(chooseLiveRole(id, args.role as LiveRole, clipId));
+	if (pose !== undefined) writes.push(setRidingPose(id, pose));
+	if (args.walkWhileAttacking !== undefined || args.waist !== undefined) {
+		const current = currentLiveLayering(id);
+		writes.push(
+			chooseLiveLayering(id, {
+				on: (args.walkWhileAttacking as boolean | undefined) ?? current.on,
+				waist: (args.waist as number | undefined) ?? current.waist
+			})
+		);
+	}
+	if (args.mount) writes.push(setShowMount(true));
+	if (pose !== undefined || args.mount !== undefined) applyRiderPose();
+	const saved = writes.every(Boolean);
 	const choices = currentLiveRoleChoices(id);
 	const role = args.role as LiveRole | undefined;
 	const layering = currentLiveLayering(id);

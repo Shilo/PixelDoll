@@ -2894,6 +2894,7 @@
 			},
 			"copyPrompt": "Copy exact prompt",
 			"detailsPlaceholder": "A freckled elf with a kind face",
+			"detailsPlaceholderCreature": "A shaggy gray wolf with amber eyes",
 			"notSet": "Not set",
 			"bodyType": {
 				"label": "Body",

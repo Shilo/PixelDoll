@@ -233,7 +233,7 @@ async function seedIndependentCharacter(page: Page, name: string) {
 		if (!record) throw new Error('Missing independent character fixture');
 		const original = record.id;
 		record.id = `rig-${crypto.randomUUID()}`;
-		rebindCopiedCharacter(record, record.id, record.id);
+		rebindCopiedCharacter(record, original, record.id);
 		await db.put('projects', record.id, record);
 		await db.del('projects', original);
 	}, name);

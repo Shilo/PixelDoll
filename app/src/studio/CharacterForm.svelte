@@ -50,6 +50,7 @@
 		type BodyType,
 		type CharacterDraft,
 		type CharacterModel,
+		type HumanoidChoices,
 		type Trait
 	} from './characterConfig.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
@@ -111,6 +112,8 @@
 	};
 	const styleText = (keys: Record<string, WhisperKey>, value: string, fallback: string) =>
 		keys[value] ? t(keys[value]) : fallback;
+	// What Four-legged left out of the prompt, so trying it and going back loses nothing.
+	let humanoidChoices: HumanoidChoices | undefined;
 	let frameInput: HTMLInputElement;
 	let message = $state<Message | string>('');
 	let detailsField = $state<PromptField>();
@@ -302,7 +305,11 @@
 						onconnect={() => onconnect('details')}
 						onmessage={(note) => (message = note)}
 						maxlength={2000}
-						placeholder={t('create.form.detailsPlaceholder')}
+						placeholder={t(
+							d.bodyType
+								? 'create.form.detailsPlaceholderCreature'
+								: 'create.form.detailsPlaceholder'
+						)}
 					/>
 					<PromptSuggestions
 						label={t('create.form.lookIdeas')}
@@ -323,7 +330,7 @@
 						onchange={(selection) => {
 							edited();
 							detailsField?.clearUndo();
-							writeBodyType(d, selection as BodyType);
+							humanoidChoices = writeBodyType(d, selection as BodyType, humanoidChoices);
 						}}
 					/>
 				</div>

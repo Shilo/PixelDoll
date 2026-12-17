@@ -922,7 +922,7 @@
 				"mount": {
 					"type": "string",
 					"maxLength": 200,
-					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty for the test saddle. A mount with a Fly or Hover move flies while the mount.flying preference is on."
+					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty links none: a humanoid then rides the test saddle, a four-legged character nothing. A mount with a Fly or Hover move flies while the mount.flying preference is on."
 				}
 			},
 			"additionalProperties": false

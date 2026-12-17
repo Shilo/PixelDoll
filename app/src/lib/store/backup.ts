@@ -528,7 +528,8 @@ export async function restoreCharacters(
 			while (basis.records.has(copy));
 			restoredIds.set(id, copy);
 		} else if (action === 'skip') restoredIds.set(id, match!);
-		else if (action === 'add') restoredIds.set(id, id);
+		// A blocked one stays out: its rider may wait for it, but must not ride a different character saved under its ID.
+		else if (action === 'add' || !basis.records.has(id)) restoredIds.set(id, id);
 	const at = new Date().toISOString();
 	const records: StoredProject[] = [];
 	for (const { id: from, fingerprint, action } of writes) {
@@ -538,9 +539,15 @@ export async function restoreCharacters(
 		if (id !== from) rebindCopiedCharacter(record, from, id);
 		retargetShopBatches(record, id);
 		const { manifest } = record;
-		const ridden = manifest.rig.mount && restoredIds.get(manifest.rig.mount.character);
-		const relinked = !!ridden && ridden !== manifest.rig.mount!.character;
-		if (relinked) manifest.rig.mount = { character: ridden };
+		const rode = manifest.rig.mount?.character;
+		// A mount the file does not hold keeps its link, as does this character riding itself under its new ID.
+		const rides =
+			rode !== undefined && source.characters.has(rode) && rode !== id
+				? restoredIds.get(rode)
+				: rode;
+		const relinked = rides !== rode;
+		if (rides && relinked) manifest.rig.mount = { character: rides };
+		else if (relinked) delete manifest.rig.mount;
 		const named = action === 'copy' || renamed.has(from);
 		if (named) {
 			if (action === 'copy') manifest.name = options?.copyName(manifest.name) ?? manifest.name;

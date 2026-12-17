@@ -684,6 +684,45 @@ test('a restored rider keeps the mount it came with: itself, a copy restored wit
 	expect(ridden(again.id)).toBe(copy);
 });
 
+test('a restored rider never rides another character saved under the ID of a mount that could not be restored', async () => {
+	const rider = { ...structuredClone(character), id: 'rig-b' };
+	rider.manifest.rig.mount = { character: 'rig-a' };
+	saved.projects.set('rig-b', rider);
+	const mark = makeImg(32, 32);
+	mark.data.set([9, 9, 9, 255]);
+	const hash = await cellHash(mark);
+	const base = character.manifest.items.find(({ id }) => id === character.manifest.rig.baseItem)!;
+	const cells = Object.values(base.layers[0].cells!)[0];
+	const facing = Object.keys(cells)[0] as keyof typeof cells;
+	cells[facing] = [hash];
+	saved.blobs.set(
+		hash.slice(7),
+		new Blob([(await encodePngBytes(mark)) as Uint8Array<ArrayBuffer>], { type: 'image/png' })
+	);
+	const source = await readRestoreSource(await backup());
+	source.blobs.delete(hash.slice(7));
+	saved.blobs.delete(hash.slice(7));
+	saved.projects.delete('rig-b');
+
+	// Nobody holds the ID: the link waits for a file that can restore the mount.
+	saved.projects.delete('rig-a');
+	const waiting = await planRestore(source);
+	expect(waiting.entries).toMatchObject([{ action: 'blocked' }, { action: 'add' }]);
+	await restoreCharacters(waiting);
+	expect(restored('rig-b').manifest.rig.mount).toEqual({ character: 'rig-a' });
+	saved.projects.delete('rig-b');
+
+	const other = { ...structuredClone(character), id: 'rig-a' };
+	other.manifest.name = 'Another character';
+	saved.projects.set('rig-a', other);
+	await restoreCharacters(await planRestore(source));
+	expect(restored('rig-b').manifest.rig.mount).toBeUndefined();
+	expect((await planRestore(source)).entries).toMatchObject([
+		{ action: 'blocked' },
+		{ action: 'skip', match: 'rig-b' }
+	]);
+});
+
 test('archive downloads can be retained and re-exported byte for byte', async () => {
 	saved.projects.set('rig-old', {
 		...character,

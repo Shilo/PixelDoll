@@ -13,6 +13,7 @@ import {
 	toggleDirection,
 	toggleMirror,
 	UNSET,
+	writeBodyType,
 	writeDetails,
 	writeNudeBase,
 	writeTrait
@@ -221,6 +222,25 @@ test.each([81, 256])(
 		expect(b.rig.directions).toEqual([{ id: 'east', mirrorOf: 'west' }, { id: 'west' }]);
 	}
 );
+test('trying Four-legged and going back restores the humanoid choices, never over newer ones', () => {
+	const d = newCharacterDraft();
+	writeTrait(d, 'kind', 'Elf');
+	writeTrait(d, 'skin', 'Tan');
+	writeNudeBase(d, true);
+	const prompt = d.prompt;
+	const left = writeBodyType(d, 'four-legged');
+	expect(d).toMatchObject({ kind: UNSET, skin: UNSET });
+	writeBodyType(d, 'humanoid', left);
+	expect(d).toMatchObject({ kind: 'Elf', skin: 'Tan' });
+	expect(isNudeBase(d)).toBe(true);
+	expect(d.prompt.split('\n').sort()).toEqual(prompt.split('\n').sort());
+
+	const again = writeBodyType(d, 'four-legged');
+	readPrompt(d, `${d.prompt}\nSkin: Pale\n${UNDERWEAR_BODY}`);
+	writeBodyType(d, 'humanoid', again);
+	expect(d).toMatchObject({ kind: 'Elf', skin: 'Pale' });
+	expect(isNudeBase(d)).toBe(false);
+});
 test('held equipment padding stays symmetric and within the 256 px API limit', () => {
 	for (const size of [64, 81, 160, 224, 225, 240, 255, 256]) {
 		const pad = padOf('main_hand', 'skel', { w: size, h: size });

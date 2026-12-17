@@ -1408,7 +1408,7 @@ export async function openProject(
 	id: string,
 	keep?: { wear?: string; quiet?: boolean; restore?: true }
 ) {
-	if (keep?.restore && id !== DEMO && !id.startsWith('rig-')) return;
+	if (keep?.restore && !DEMOS.some((demo) => demo.id === id) && !id.startsWith('rig-')) return;
 	const request = ++openRequest,
 		quiet = !!keep?.quiet && id === doc.id,
 		seen = edits,
