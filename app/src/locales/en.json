@@ -201,6 +201,7 @@
 		"seatAuto": "Use automatic",
 		"seatChanged": "The saved seat changed. Close the seat editor and try again.",
 		"mountLinkChanged": "The character changed. Open it again and try again.",
+		"mountConflict": "The mount was changed in another tab. Choose it again here to replace it.",
 		"audio": {
 			"title": "Audio",
 			"open": "Audio settings",

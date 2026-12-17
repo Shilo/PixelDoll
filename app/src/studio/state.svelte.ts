@@ -30,6 +30,7 @@ import {
 	mergeMaterialEdits,
 	openSource,
 	openFixture,
+	fixtureManifest,
 	reconcileItemSlots,
 	saveDress,
 	mergePresetEdits,
@@ -598,6 +599,13 @@ export function initUi() {
 							: []
 				);
 				if (Array.isArray(data.projectIds)) refreshSyncedDrafts(data.projectIds);
+				return;
+			}
+			if (data?.mountLink === true && typeof data.projectId === 'string') {
+				noteContentSave(data.projectId);
+				followMountLink(data.projectId).catch((error: unknown) =>
+					console.error('refresh mount link', error)
+				);
 				return;
 			}
 			if (data?.contentSaved === true) {
@@ -4233,43 +4241,81 @@ export async function saveMountSeatOffsets(
 	}
 	return record.manifest.rig.mountSeatOffsets;
 }
-/** Link the character `id` rides, or unlink it (null). A Studio choice like the seat offsets: saved at once, never undone. */
+/** The link saved for a demo, or the one it is bundled with while none was chosen. */
+const demoMount = (saved: DressState | undefined, bundled: Manifest) =>
+	saved?.format === CURRENT_FORMAT && saved.mount !== undefined
+		? (saved.mount ?? undefined)
+		: bundled.rig.mount;
+function showMountLink(id: string, request: number, link: MountLink | undefined) {
+	const project = store.project;
+	if (!project || doc.id !== id || request !== openRequest) return;
+	if (link) project.manifest.rig.mount = link;
+	else delete project.manifest.rig.mount;
+	store.project = { ...project };
+	doc.rev++;
+}
+/** Another tab saved the link of the character open here: show it, keeping this tab's unsaved outfit. */
+async function followMountLink(id: string) {
+	if (opening === id) openingIdentityRevision++;
+	if (doc.id !== id) return;
+	const request = openRequest;
+	if (id.startsWith('fixture:')) {
+		const bundled = await fixtureManifest(id);
+		showMountLink(id, request, demoMount(await db.get('projects', `dress-${id}`), bundled));
+	} else {
+		const record = await db.get<StoredProject>('projects', id);
+		if (record?.manifest) showMountLink(id, request, record.manifest.rig.mount);
+	}
+}
+/** Link the character `id` rides, or unlink it (null). A Studio choice like the seat offsets: saved at once, never undone.
+ *  It replaces only the link shown here, so a choice another tab saved since is shown instead of overwritten. */
 export async function saveMountLink(id: string, link: MountLink | null) {
 	const request = openRequest;
 	const changed = new LocalizedError(
 		'The character changed. Open it again and try again.',
 		'settings.mountLinkChanged'
 	);
-	if (doc.id !== id || opening) throw changed;
-	const show = (value: MountLink | undefined) => {
-		const project = store.project;
-		if (!project || doc.id !== id || request !== openRequest) return;
-		if (value) project.manifest.rig.mount = value;
-		else delete project.manifest.rig.mount;
-		store.project = { ...project };
-		doc.rev++;
+	const conflict = new LocalizedError(
+		'The mount was changed in another tab. Choose it again here to replace it.',
+		'settings.mountConflict'
+	);
+	if (doc.id !== id || opening || !store.project) throw changed;
+	const shown = store.project.manifest.rig.mount?.character;
+	const unchanged = (saved: MountLink | undefined) => {
+		if (saved?.character !== shown) throw conflict;
+	};
+	const onConflict = async (error: unknown) => {
+		if (error === conflict) await followMountLink(id);
 	};
 	if (id.startsWith('fixture:')) {
-		if (!store.project || dressUnread === id) throw changed;
+		if (dressUnread === id) throw changed;
 		const key = `dress-${id}`;
 		const fallback = JSON.parse(snap()) as DressState;
-		const saved = await db.update<DressState>(
-			'projects',
-			key,
-			(record) => {
-				const current = record?.format === CURRENT_FORMAT ? record : fallback;
-				const next: DressState & { id: string; kind: string } = {
-					id: key,
-					kind: 'dress',
-					...current
-				};
-				next.mount = link;
-				return next;
-			},
-			[],
-			(previous) => archiveFixtureDress(key, previous)
-		);
-		show(saved.mount ?? undefined);
+		const bundled = await fixtureManifest(id);
+		const saved = await db
+			.update<DressState>(
+				'projects',
+				key,
+				(record) => {
+					unchanged(demoMount(record, bundled));
+					const current = record?.format === CURRENT_FORMAT ? record : fallback;
+					const next: DressState & { id: string; kind: string } = {
+						id: key,
+						kind: 'dress',
+						...current
+					};
+					next.mount = link;
+					return next;
+				},
+				[],
+				(previous) => archiveFixtureDress(key, previous)
+			)
+			.catch(async (error: unknown) => {
+				await onConflict(error);
+				throw error;
+			});
+		identityChannel?.postMessage({ mountLink: true, projectId: id });
+		showMountLink(id, request, saved.mount ?? undefined);
 		store.projects = store.projects.map((ref) =>
 			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
 		);
@@ -4278,6 +4324,7 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 	const record = await db
 		.update<StoredProject>('projects', id, (record) => {
 			if (doc.id !== id || request !== openRequest || record?.origin !== 'studio') throw changed;
+			unchanged(record.manifest.rig.mount);
 			if (link) record.manifest.rig.mount = link;
 			else delete record.manifest.rig.mount;
 			record.savedAt = new Date().toISOString();
@@ -4285,10 +4332,12 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 		})
 		.catch(async (error: unknown) => {
 			if (error === changed) await refreshSaved(id, request);
+			await onConflict(error);
 			throw error;
 		});
 	syncProjectRef(record);
-	show(record.manifest.rig.mount);
+	identityChannel?.postMessage({ mountLink: true, projectId: id });
+	showMountLink(id, request, record.manifest.rig.mount);
 }
 /** Free, explicit correction of one saved item view; keep the open outfit and inspector selection. */
 export async function matchItemPalette(
@@ -6023,13 +6072,13 @@ export function pick(id: string) {
 }
 
 // ---------- item generations ----------
-export const REQUEST_TEXT = db.REQUEST_TEXT;
+export const { REQUEST_TEXT, requestTextOf } = db;
 const STOPPED = GENERATION_STOPPED;
 const SETUP_STOPPED = 'Setup stopped. Review Activity before trying again.';
 const REPAIR_REVIEW_RECOVERY =
 	'The review could not be saved. Use saved frames to recover it without another charge.';
-const halted = (r: { status?: string; requestText?: number }, requestText = REQUEST_TEXT) =>
-	r.status === 'failed' || r.status === 'review' || r.requestText !== requestText;
+const halted = (r: { status?: string; requestText?: number | string; spec?: unknown }) =>
+	r.status === 'failed' || r.status === 'review' || r.requestText !== requestTextOf(r.spec);
 export interface Gen {
 	draft: Draft;
 	input: NewItemInput;
@@ -7721,7 +7770,7 @@ interface FlowDraft<S> {
 	/** Exact ledger record for a terminal request reached by the run. */
 	requestRecordId?: string;
 	progress?: Progress | null;
-	requestText?: number;
+	requestText?: number | string;
 }
 function restoredFlowError(record: FlowDraft<{ activityScope?: string }>, fallback: string) {
 	const raw = record.error || fallback;
@@ -7909,7 +7958,7 @@ export async function startCreate(
 			id: key,
 			spec,
 			status: 'running',
-			requestText: REQUEST_TEXT
+			requestText: requestTextOf(spec)
 		});
 		const flow = await createFlow();
 		if (!current()) return;

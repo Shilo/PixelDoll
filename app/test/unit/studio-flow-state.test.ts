@@ -88,6 +88,7 @@ vi.mock('../../src/lib/store/db.ts', async (original) => ({
 	CREATE_DRAFT_PREFIX: (await original<typeof import('../../src/lib/store/db.ts')>())
 		.CREATE_DRAFT_PREFIX,
 	REQUEST_TEXT: (await original<typeof import('../../src/lib/store/db.ts')>()).REQUEST_TEXT,
+	requestTextOf: (await original<typeof import('../../src/lib/store/db.ts')>()).requestTextOf,
 	withoutCharacters: (await original<typeof import('../../src/lib/store/db.ts')>())
 		.withoutCharacters,
 	asLoaded: (await original<typeof import('../../src/lib/store/db.ts')>()).asLoaded,
@@ -2407,6 +2408,66 @@ describe('undo history', () => {
 		const { savedAt: _openedAt, dress: _openedDress, ...opened2 } = saved.get('rig-b');
 		const { savedAt: _splitAt, dress: _splitDress, ...before } = split;
 		expect(opened2).toEqual(before);
+	});
+
+	test('a mount choice never replaces one another tab saved, shows it here and keeps the unsaved outfit', async () => {
+		const { s, saved } = await opened('rig-a');
+		const { update } = await import('../../src/lib/store/db.ts');
+		const shown = () => s.store.project?.manifest.rig.mount?.character;
+		const stored = () => saved.get('rig-a').manifest.rig.mount?.character;
+		await s.saveMountLink('rig-a', { character: 'rig-horse' });
+		expect([stored(), shown()]).toEqual(['rig-horse', 'rig-horse']);
+
+		// Another tab picks a different mount; this one still shows the first while an outfit change waits to save.
+		saved.get('rig-a').manifest.rig.mount = { character: 'rig-griffin' };
+		s.wear('hat_wizard');
+		const before = vi.mocked(update).mock.calls.length;
+		await expect(s.saveMountLink('rig-a', null)).rejects.toThrow('another tab');
+		expect(vi.mocked(update).mock.calls.length).toBeGreaterThan(before);
+		expect([stored(), shown()]).toEqual(['rig-griffin', 'rig-griffin']);
+		expect(s.doc.items.head).toBe('hat_wizard');
+
+		// Seen now, so choosing again replaces it.
+		await s.saveMountLink('rig-a', null);
+		expect([stored(), shown()]).toEqual([undefined, undefined]);
+	});
+
+	test('a tab showing a character follows the mount another tab chose for it', async () => {
+		vi.stubGlobal('addEventListener', vi.fn());
+		vi.stubGlobal('removeEventListener', vi.fn());
+		vi.stubGlobal('document', {
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+			documentElement: { dataset: {}, style: {} }
+		});
+		const channel = {
+			onmessage: (_event: MessageEvent) => {},
+			postMessage: vi.fn(),
+			close: vi.fn()
+		};
+		vi.stubGlobal(
+			'BroadcastChannel',
+			vi.fn(function () {
+				return channel;
+			})
+		);
+		const { s, saved } = await opened('rig-a');
+		const dispose = s.initUi();
+		try {
+			s.wear('hat_wizard');
+			saved.get('rig-a').manifest.rig.mount = { character: 'rig-horse' };
+			channel.onmessage(
+				new MessageEvent('message', { data: { mountLink: true, projectId: 'rig-a' } })
+			);
+			await vi.waitFor(() =>
+				expect(s.store.project?.manifest.rig.mount).toEqual({ character: 'rig-horse' })
+			);
+			expect(s.doc.items.head).toBe('hat_wizard');
+			await s.saveMountLink('rig-a', null);
+			expect(channel.postMessage).toHaveBeenCalledWith({ mountLink: true, projectId: 'rig-a' });
+		} finally {
+			dispose();
+		}
 	});
 
 	test('a mount seat write checks the stored rig and preserves offsets for other facings', async () => {

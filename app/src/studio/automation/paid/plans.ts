@@ -988,6 +988,8 @@ export async function movePlan(
 	const model = explicitModel ?? defaultModel;
 	const linkedFor = (option: MoveAnimationModel) =>
 		option === 'skeleton-v3' &&
+		// Refused below for a body it cannot pose, without asking PixelLab first.
+		moveModelFitsBody(option, manifest.rig) &&
 		!startFrom &&
 		!startImages &&
 		manifest.rig.sideFacingAngle !== 22.5 &&

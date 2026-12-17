@@ -1112,6 +1112,14 @@ test('a four-legged character never defaults to the humanoid-only Skeleton V3', 
 	expect('plan' in posed && posed.plan.price.model).not.toBe('skeleton-v3');
 	expect(posed).toHaveProperty('plan');
 
+	// Asked for by name on a linked character, it is refused before anything asks PixelLab or needs a connection.
+	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
+	const access = vi.spyOn(characterLink, 'managedMoveAccess');
+	const refused = await movePlan({ ...args, model: 'skeleton-v3' }, signal);
+	expect(refused).not.toHaveProperty('plan');
+	expect(access).not.toHaveBeenCalled();
+	delete fixture.record!.character;
+
 	// Twelve frames on a 256 px canvas: V3 cannot keep them when only one facing is redrawn, PixMiniMax can.
 	rig.cell = { w: 256, h: 256 };
 	const walk = rig.animations.find(({ id }) => id === 'walk')!;
