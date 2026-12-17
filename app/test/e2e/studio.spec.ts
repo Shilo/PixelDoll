@@ -12503,7 +12503,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(createDrafts).toBeDisabled();
 	// The model, count and Tier lines sit together left of the action, centered on it.
 	const planGroup = form.locator('.draft-plan');
-	await expect(planGroup.locator(tierNotice)).toBeVisible();
+	await expect(planGroup.getByText('PixelLab Tier 2 required', { exact: true })).toBeVisible();
+	await expect(planGroup).toContainText(/(Inpaint V3|Pro Flash|Pro) \(\d+ looks\)/);
 	await expect(createDrafts).toHaveAccessibleDescription(/PixelLab Tier 2 required/);
 	const planBox = (await planGroup.boundingBox())!;
 	const noticeBox = (await tierNotice.boundingBox())!;
