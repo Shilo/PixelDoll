@@ -1157,6 +1157,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "sendo desenhado para {move}, {percent}",
 		"itemQueued": "na fila para {move}",
+		"tileKeyboard": "Navegue pelos blocos com as setas. Pressione Enter para escolher.",
 		"equippedTitle": "Equipado",
 		"wornCount": {
 			"one": "{n} item equipado",

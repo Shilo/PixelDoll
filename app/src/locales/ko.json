@@ -1126,6 +1126,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "{move}용으로 그리는 중, {percent}",
 		"itemQueued": "{move}용으로 대기 중",
+		"tileKeyboard": "방향키로 타일을 탐색하세요. Enter 키로 선택하세요.",
 		"equippedTitle": "착용 중",
 		"wornCount": {
 			"other": "아이템 {n}개 착용 중"

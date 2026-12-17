@@ -1084,9 +1084,9 @@
 		!!ui.sheet || !!document.querySelector('[popover]:popover-open, dialog[open]');
 	/** In a live view the game's keys come first, whatever has focus: movement keys steer even under a sheet, menu or
 	 *  dialog, and the other game keys (Space, ACTION_KEYS) play while none is open, instead of pressing the focused
-	 *  button. A field keeps every key, and a tab list, menu or other arrow group reached with the keyboard keeps
-	 *  its arrows. Controls that handle a key themselves prevent its default first, so this listens in the bubbling
-	 *  phase. */
+	 *  button. A field keeps every key, and a tab list, menu, tile collection (tileFocus) or other arrow group reached
+	 *  with the keyboard keeps its arrows, at its edges too. Controls that handle a key themselves prevent its default
+	 *  first, so this listens in the bubbling phase. */
 	function elsewhereKey(e: KeyboardEvent) {
 		const k = pressedKey(e);
 		if (
@@ -1099,7 +1099,9 @@
 			e.isComposing ||
 			(e.target === host && !ui.sheet) ||
 			typing(e.target) ||
-			(k.startsWith('arrow') && e.target instanceof Element && e.target.closest(ARROW_GROUPS))
+			(k.startsWith('arrow') &&
+				e.target instanceof Element &&
+				e.target.closest(ARROW_GROUPS + ', [data-tile-nav] button.item-tile'))
 		)
 			return;
 		gameKey(e, k);
@@ -1119,7 +1121,7 @@
 			} else if (
 				modified ||
 				(k.length === 1 && !isGameKey(k)) ||
-				['tab', 'enter', 'escape', 'contextmenu'].includes(k)
+				['tab', 'enter', 'escape', 'contextmenu', 'home', 'end'].includes(k)
 			)
 				clicked = null;
 			return;

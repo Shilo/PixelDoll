@@ -1126,6 +1126,7 @@
 		"generationProgress": "{percent}、{status}",
 		"itemDrawing": "{move}用に描画中、{percent}",
 		"itemQueued": "{move}用に待機中",
+		"tileKeyboard": "矢印キーでタイルを移動。Enter で選択します。",
 		"equippedTitle": "装備中",
 		"wornCount": {
 			"other": "{n}個を装備中"
