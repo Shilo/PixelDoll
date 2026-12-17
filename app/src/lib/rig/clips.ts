@@ -2,6 +2,7 @@
 // cleanup, and the freeze gate. Pure over Img; the queue orchestration lives in studio/create.ts.
 import { components } from '../image/chroma.ts';
 import { binaryAlpha, makeImg, type Img } from '../image/png.ts';
+import { detailColors, lostDetails } from '../image/details.ts';
 import { feetY, opaqueBox } from './normalize.ts';
 import { adherence, fromApi, hasAll, LABELS } from './poses.ts';
 import { routes, png, type Direction, type Req } from '../pixellab/routes.ts';
@@ -127,6 +128,11 @@ export const borderPx = (im: Img) => {
 
 // Review thresholds only. Estimator error, silhouette extents, color changes and border contact cannot prove bad art.
 export const RIG_GATES = { adherence: 2, silhouetteBottomDelta: 1, paletteFit: 0.97, border: 0 };
+/** A standing-view detail color (item G15's test, image/details.ts) with no color this close in a frame: a lost part such as
+ *  hair. paletteFit only asks whether a frame's colors are on the standing body, never whether the standing colors stayed.
+ *  Stored body moves (3 backups, 75 views of walks, idles, slashes and hits, 2026-12-16) flag no frame at 20 and two
+ *  highlight frames at 12. Review note only. */
+export const LOST_DETAIL_TOL = 20;
 export interface ClipQa {
 	adherence: number | null;
 	feetDrift: number;
@@ -185,6 +191,10 @@ export function clipQa(o: {
 				)
 			: null;
 	const feet = Math.max(0, ...o.frames.map((f) => Math.abs(feetY(f) - feetY(o.rest))));
+	const details = detailColors(o.rest),
+		lost = o.frames.flatMap((f, i) =>
+			lostDetails(details, f, undefined, LOST_DETAIL_TOL).length ? [i + 1] : []
+		);
 	const fit = paletteFit(o.rest, o.frames),
 		border = o.frames.reduce((s, f) => s + borderPx(f), 0);
 	const ratios = o.facing ? facingRatios(o.facing.dir, o.facing.rest, o.measured) : [],
@@ -204,6 +214,8 @@ export function clipQa(o: {
 		fit < RIG_GATES.paletteFit &&
 			`palette similarity ${fit.toFixed(3)}; colors not on the standing body: check for shading drift or a weapon, prop or effect drawn in`,
 		border > RIG_GATES.border && `${border} opaque pixels touch the frame border; check framing`,
+		lost.length > 0 &&
+			`colors of the standing body are missing in frame${lost.length > 1 ? 's' : ''} ${lost.join(', ')}; check for a lost part such as hair`,
 		(o.disconnectedPixels ?? 0) > 0 &&
 			`${o.disconnectedPixels} disconnected pixels retained; review details`,
 		sideOn.length > 0 &&

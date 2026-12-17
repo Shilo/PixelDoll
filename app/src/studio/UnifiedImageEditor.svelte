@@ -120,6 +120,8 @@
 	let jointInteraction = $state.raw<ViewportInteraction>();
 	let moveScope = $state<'current' | 'all' | 'range'>('current');
 	let missingCel = $state(false);
+	/** A worn item's layer is selected (not the body's). */
+	let itemLayer = $state(false);
 	const occurrence = $derived(editorState?.activeOccurrence ?? 0);
 	const moves = $derived(
 		contexts.filter(
@@ -328,7 +330,14 @@
 			)
 				toolOptions = moveOptions(context);
 		}
-		const message = error || feedback || (missingCel && t('imageEditor.unified.unavailable'));
+		// An item's Standing frame is its exported art and can be cleaned, but new moves are fitted from the saved design.
+		const standingNote =
+			itemLayer &&
+			context?.clip === DEFAULT_MOVE &&
+			!context.standing &&
+			t('imageEditor.unified.standingItemNote');
+		const message =
+			error || feedback || (missingCel && t('imageEditor.unified.unavailable')) || standingNote;
 		return {
 			timelineControls: controls,
 			renameLayers: false,
@@ -755,6 +764,7 @@
 					selected = next;
 				}
 				missingCel = next?.hasCel === false;
+				itemLayer = !!next?.itemId && next.itemId !== bodyId;
 				const showJoints = jointTarget(current.target)?.editable === true;
 				if (!showJoints && current.hostTool) {
 					controller.setInteraction(null);

@@ -3598,6 +3598,7 @@
 			"open": "Ouvrir dans l’éditeur d’images…",
 			"demoLocked": "Faites une copie modifiable pour changer le dessin de la démo",
 			"standingLocked": "Debout est la pose de référence et ne peut pas être modifiée ici. Pour donner un nouveau look aux nouveaux mouvements, utilisez Faire une copie avec un nouveau look",
+			"standingItemNote": "Les modifications ici restent sur Debout. Les nouveaux mouvements sont ajustés à partir du design enregistré : pour le changer, utilisez Faire une copie avec un nouveau look",
 			"alignItem": "Ajuster l’alignement",
 			"editJoints": "Modifier les articulations",
 			"importAndEdit": "Importer et modifier",

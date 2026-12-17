@@ -3598,6 +3598,7 @@
 			"open": "Im Bildeditor öffnen…",
 			"demoLocked": "Erstelle eine bearbeitbare Kopie, um die Grafik der Demo zu ändern",
 			"standingLocked": "Die Standpose ist die Referenzpose und kann hier nicht geändert werden. Um neuen Bewegungen einen neuen Look zu geben, nutze Kopie mit neuem Look",
+			"standingItemNote": "Änderungen hier bleiben in der Standpose. Neue Bewegungen werden aus dem gespeicherten Design angepasst: Um es zu ändern, nutze Kopie mit neuem Look",
 			"alignItem": "Ausrichtung anpassen",
 			"editJoints": "Gelenke bearbeiten",
 			"importAndEdit": "Importieren und bearbeiten",
