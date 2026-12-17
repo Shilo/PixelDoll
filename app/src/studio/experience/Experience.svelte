@@ -42,7 +42,7 @@
 	import ZoomControls from './ZoomControls.svelte';
 	import { modifiedWheel, sceneZoom } from './sceneZoom.ts';
 	import { sceneArtFits, sceneCamera, zoomCeiling } from './zoom.ts';
-	import { castStill } from './castMount.ts';
+	import { castStill, pairHoldsItem } from './castMount.ts';
 	import { watchSizes } from '../watchSizes.ts';
 	import { stills, groundedThumb, thumbScale } from './thumbnails.svelte.ts';
 	import { castPose } from './carousel.ts';
@@ -76,7 +76,6 @@
 		type WorldMode
 	} from './state.svelte.ts';
 	import { panelSettings, watchPanelSettings } from './panelSettings.svelte.ts';
-	import { holdsItem } from './presentation.ts';
 	import { panelSwipe } from './panelSwipe.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
@@ -150,7 +149,7 @@
 	const hoverPointer = new MediaQuery('(hover: hover) and (pointer: fine)');
 	/** The Stow toggle shows, and R on selection works, only while a held item is equipped (experience.stowed is shared
 	 *  with selection and Play). */
-	const stowable = $derived(!!view.project && holdsItem(view.project.manifest, view.items));
+	const stowable = $derived(!!view.project && pairHoldsItem(view.project, view.items));
 	const stowLabel = $derived(t('liveViews.stow'));
 	const mountTitle = $derived(
 		experience.testMount ? t('toolbar.titleMountSettingsMounted') : t('toolbar.mountSettings')

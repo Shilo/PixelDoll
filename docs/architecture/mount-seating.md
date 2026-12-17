@@ -54,8 +54,9 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
   new ID. A mount the backup could not restore is unlinked when its ID holds another character here. A character ZIP
   that travels carries no link to a saved character, which would name nobody, or the wrong one, in another library; a
   link to a bundled demo stays.
-- **Stow.** One Stow choice covers the pair: the mount's held items are put away with the rider's. The seat is measured
-  with them in hand, so Stow never moves the rider, and `mount.json` holds for both.
+- **Stow.** One Stow choice covers the pair: the mount's held items are put away with the rider's, and while mounted the
+  control shows when either holds something. The seat is measured with them in hand, so Stow never moves the rider, and
+  `mount.json` holds for both.
 - **Clips.** The mount walks while the pair moves and idles otherwise, from its Idle and Walk Play choices among clips
   that do not name flight. Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
   air clips, unless they also name an attack or jump; one naming hovering or idling holds still in the air. A mount with air clips offers **Flying** in Mount

@@ -4,7 +4,9 @@ import { beforeAll, expect, test, vi } from 'vitest';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
+import { pairHoldsItem } from '../../src/studio/experience/castMount.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
+import { setMountResolver } from '../../src/studio/experience/mountSource.ts';
 import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
 import { travelSpeed } from '../../src/studio/experience/movement.ts';
 import {
@@ -157,6 +159,35 @@ test('a stowed script plays the same clips with held items put away, attacks inc
 	expect(
 		away.every((shot, i) => [...shot.image!.data].join() !== [...inHand[i].image!.data].join())
 	).toBe(true);
+});
+
+test('Stow is offered for what the mount holds too, only while the character is mounted', async () => {
+	const mount = await folderExportFixture();
+	mount.manifest.slots.find(({ id }) => id === 'head')!.class = 'held';
+	const rider = structuredClone(project);
+	rider.manifest.rig.mount = { character: 'rig-mount' };
+	const { experience } = await import('../../src/studio/experience/state.svelte.ts');
+	const before = experience.testMount;
+	setMountResolver(
+		() => ({
+			kind: 'character',
+			mount: { id: 'rig-mount', name: 'Mount', project: mount, items: scene.items }
+		}),
+		() => 0
+	);
+	try {
+		expect(holdsItem(rider.manifest, scene.items)).toBe(false);
+		experience.testMount = false;
+		expect(pairHoldsItem(rider, scene.items)).toBe(false);
+		experience.testMount = true;
+		expect(pairHoldsItem(rider, scene.items)).toBe(true);
+	} finally {
+		experience.testMount = before;
+		setMountResolver(
+			() => ({ kind: 'saddle' }),
+			() => 0
+		);
+	}
 });
 
 test('a script Play cannot run is refused before drawing', () => {

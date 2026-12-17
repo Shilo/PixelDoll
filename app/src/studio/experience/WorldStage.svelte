@@ -71,7 +71,8 @@
 	import { splitMountedRider } from './mountLegs.ts';
 	import { activeRiderPose, legsKept, setFlying } from './riderPose.ts';
 	import { mountCanFly } from './characterMount.ts';
-	import { resolveMount } from './mountSource.ts';
+	import { pairHoldsItem } from './castMount.ts';
+	import { mountMotion, resolveMount } from './mountSource.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { setStowed, showMount } from '../mountPreview.ts';
@@ -97,7 +98,6 @@
 		resolvePreview,
 		withDerivedClips,
 		renderPresentation,
-		holdsItem,
 		RIDE_MOVE,
 		RIDING_STATE,
 		type Presentation
@@ -162,11 +162,11 @@
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
 	const previewItems = $derived(emptySlot ? { ...view.items, [emptySlot]: null } : view.items);
-	/** The Stow toggle shows only while a held item is equipped, and not while trying on (a Preview comparison or a live
-	 *  Try on look), which always composes the hand look; the flag itself stays (experience.stowed). */
+	/** The Stow toggle shows only while the character or its mount holds an item, and not while trying on (a Preview
+	 *  comparison or a live Try on look), which always composes the hand look; the flag itself stays (experience.stowed). */
 	const stowable = $derived(
 		!!view.project &&
-			holdsItem(view.project.manifest, view.items) &&
+			pairHoldsItem(view.project, view.items) &&
 			!(fitting && 'project' in fitting) &&
 			!tryOn
 	);
@@ -359,7 +359,10 @@
 	function mountedPresentation(direction: DirectionName | null, p: Presentation) {
 		const project = view.project;
 		if (!mountVisible || !project) return null;
-		return mountPlacement(project, direction, p, grounding);
+		return mountPlacement(project, direction, p, grounding, undefined, {
+			...mountMotion(p.moving),
+			stowed: stowShown
+		});
 	}
 	// How far any of the character's gear can reach: Preview's lineup sizes and spaces its facings by it.
 	const reach = $derived.by(() => {

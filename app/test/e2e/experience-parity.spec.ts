@@ -1781,16 +1781,44 @@ test('the Adventurer rides the bundled Griffin, flies and lands, and can switch 
 	// Choosing the test saddle unlinks the Griffin, and Jump jumps again.
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();
-	await picker.click();
-	await page.getByRole('menuitemradio', { name: 'Test saddle', exact: true }).click();
+	await picker.focus();
+	await page.keyboard.press('ArrowDown');
+	await expect(
+		page.getByRole('menuitemradio', { name: 'Griffin (demo)', exact: true })
+	).toBeFocused();
+	await page.keyboard.press('Home');
+	await page.keyboard.press('Enter');
+	// The row keeps the keyboard where it was once the choice has saved.
 	await expect(
 		mountMenu.getByRole('button', { name: 'Mount: Test saddle', exact: true })
-	).toBeVisible();
+	).toBeFocused();
 	await expect(flying).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
+});
+
+test('the Griffin stays open after a reload and asks for a character to ride instead of the test saddle', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await landing(page);
+	await page.locator('.character-row').filter({ hasText: 'Griffin' }).click();
+	await page.locator('.customize-action').click();
+	await expect(page.locator('.project-btn')).toContainText('Griffin');
+	await page.reload();
+	await expect(page.locator('.project-btn')).toContainText('Griffin');
+	await page.locator('.test-mount-toggle').click();
+	const settings = page.getByRole('dialog', { name: 'Settings' });
+	await settings.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
+	const needed = 'The test saddle doesn’t fit this character. Choose a character to ride.';
+	await expect(settings.getByText(needed, { exact: true })).toBeVisible();
+	await settings.getByRole('button', { name: 'Mount: None', exact: true }).click();
+	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
+	await expect(settings.getByText(needed, { exact: true })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(world(page)).toHaveAttribute('data-mount', /^character south \d+$/);
 });
 
 test('recoloring a mount updates the character riding it', async ({ page }) => {

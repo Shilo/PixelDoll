@@ -10,7 +10,7 @@ import { characterFacts } from '../model.ts';
 import { characterBodySize, previewBounds, standingFrame } from './bounds.ts';
 import { splitMountedRider } from './mountLegs.ts';
 import { mountPlacement, placementIn } from './mountPlacement.ts';
-import { mountLoads, mountMotion } from './mountSource.ts';
+import { mountLoads, mountMotion, resolveMount } from './mountSource.ts';
 import { mountedLayers, placeRider, type MountView } from './mounts.ts';
 import {
 	advancePlayback,
@@ -41,6 +41,16 @@ export function castKey(id: string) {
 		mountLoads()
 	];
 	return mount || experience.stowed ? JSON.stringify([mount, experience.stowed]) : '';
+}
+
+/** Whether Stow has anything to put away: a held item on the character or, while it is mounted, on the mount. */
+export function pairHoldsItem(project: Project, items: Preset['items']) {
+	if (holdsItem(project.manifest, items)) return true;
+	if (!experience.testMount) return false;
+	const source = resolveMount(project);
+	return (
+		source.kind === 'character' && holdsItem(source.mount.project.manifest, source.mount.items)
+	);
 }
 
 const mountedRenders = new WeakMap<
@@ -172,7 +182,12 @@ export function castVariant(
 ): Omit<NonNullable<CastVariant['cast']>, 'key'> {
 	const stowed = experience.stowed && holdsItem(project.manifest, items);
 	const mounted = experience.testMount && mountedStill(id, project, items, revision, bodyFitting);
-	if (mounted) return { still: mounted, mounted: true, stowed };
+	if (mounted)
+		return {
+			still: mounted,
+			mounted: true,
+			stowed: experience.stowed && pairHoldsItem(project, items)
+		};
 	return stowed
 		? { still: characterStill(project, items, revision, bodyFitting, true), stowed }
 		: { still: null };
