@@ -1319,7 +1319,7 @@ test("pose_equipment repairs or redraws saved item frames with Studio's per-view
 		directions: ['south'],
 		facings: ['south']
 	});
-	expect(redraw.plan.price).toMatchObject({ fix: 'redraw', generations: 10, minimumTier: 1 });
+	expect(redraw.plan.price).toMatchObject({ fix: 'redraw', generations: 10, minimumTier: 0 });
 	// At this size both fixes cost the same; the quote still tells them apart.
 	expect(await quoteOf(redraw)).not.toBe(await quoteOf(repair));
 	expect(redraw.plan.purpose).toMatchObject({ key: 'desktop.generationPurpose.redrawEquipment' });

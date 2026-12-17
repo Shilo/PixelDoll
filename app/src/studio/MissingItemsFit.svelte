@@ -9,6 +9,7 @@
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { Sparkles } from './icons.ts';
 	import { displayMessage } from '../lib/i18n.ts';
+	import { showUsdFunding } from '../lib/app.svelte.ts';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import {
 		activeStoredProject,
@@ -69,6 +70,9 @@
 	);
 	const access = $derived(itemOfferAccess(m, offer?.specs ?? [], record));
 
+	const fundingId = $props.id();
+	const funding = $derived(!!offer?.gens && !access.error && showUsdFunding());
+
 	function openWays() {
 		onopen?.();
 		ui.returnTo = null;
@@ -86,6 +90,7 @@
 		class="row bu-action"
 		data-variant="quiet"
 		disabled={offer.gens == null || !!access.error || ui.waitingForTab}
+		aria-describedby={funding ? fundingId : undefined}
 		onclick={generate}
 		><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {
 			move,
@@ -95,7 +100,9 @@
 				? t('common.unavailable')
 				: t('moves.estimate', { gens: formatNumber(offer.gens) })}</small
 		></button
-	>{#if offer.reviewsInTurn}<p class="small muted fit-note">
+	>{#if funding}<p class="small muted fit-note" id={fundingId}>
+			{t('tierNotice.usdFunding')}
+		</p>{/if}{#if offer.reviewsInTurn}<p class="small muted fit-note">
 			{t('itemGeneration.reviewsInTurn')}
 		</p>{/if}{/if}
 {#if offer?.error || access.error}

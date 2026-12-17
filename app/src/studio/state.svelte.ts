@@ -7284,7 +7284,8 @@ export function retryGen(
 						{ tone: 'danger' }
 					)
 				),
-		minimumTier
+		minimumTier,
+		generationPurchase(g.input.name, reviewedGens)
 	); // closing Connect keeps the draft
 }
 /** Generate again for a stopped draft, bound now to the draft and price reviewed: a new attempt replaces it. The returned
@@ -7322,14 +7323,18 @@ export function retryDraft(g: Gen, reviewedGens: number, key?: Key) {
 }
 /** Re-roll only the failed calls of a stopped draft at the reviewed price; every other completed call is reused. */
 export function rerollGen(g: Gen, calls: number[], reviewedGens: number, minimumTier: number) {
-	withKey(() => {
-		void rerollDraft(g, calls, reviewedGens)
-			.then((outcome) => {
-				if (outcome === 'priceChanged')
-					toast(message('state.rerollPriceChanged'), { tone: 'warning', report: false });
-			})
-			.catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }));
-	}, minimumTier);
+	withKey(
+		() => {
+			void rerollDraft(g, calls, reviewedGens)
+				.then((outcome) => {
+					if (outcome === 'priceChanged')
+						toast(message('state.rerollPriceChanged'), { tone: 'warning', report: false });
+				})
+				.catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }));
+		},
+		minimumTier,
+		generationPurchase(g.input.name, reviewedGens)
+	);
 }
 /** The re-roll behind rerollGen, resolving once its run started (paidItemCompletion follows it). `scope`: the AI app's
  *  paid activity it is billed to; a Studio re-roll is a new, user-approved purchase without one. */

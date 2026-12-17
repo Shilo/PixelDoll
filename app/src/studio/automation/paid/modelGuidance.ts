@@ -63,7 +63,7 @@ export function itemFixChoice(fix: ItemFix) {
 				label: english('itemPane.redrawFeature'),
 				bestFor: english('itemPane.redrawHelp'),
 				tradeoff:
-					'Needs Tier 1 or higher, and the result always waits for review: review_item_fix, then accept_item_fix after the user agrees.'
+					'The result always waits for review: review_item_fix, then accept_item_fix after the user agrees.'
 			}
 		: {
 				id: fix,

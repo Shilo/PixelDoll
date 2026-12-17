@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatNumber, t } from 'whisper-i18n/svelte';
+	import { showUsdFunding } from '../lib/app.svelte.ts';
 
 	// The priced submit row under an item picker, with an optional way to leave without spending.
 	let {
@@ -25,10 +26,15 @@
 		/** Said before anything is charged, such as items that wait for a review. */
 		note?: string;
 	} = $props();
+	const fundingNoteId = $props.id();
+	const mayUseUsd = $derived(gens > 0 && showUsdFunding());
 </script>
 
 <div class="checkpoint-footer">
 	{#if note}<p class="muted small footer-note">{note}</p>{/if}
+	{#if mayUseUsd}<p class="muted small footer-note" id={fundingNoteId}>
+			{t('tierNotice.usdFunding')}
+		</p>{/if}
 	<div class="checkpoint-actions">
 		{#if dismiss}<button
 				class="bu-action btn checkpoint-dismiss"
@@ -41,6 +47,7 @@
 			class="bu-action btn primary checkpoint-primary"
 			data-variant="primary"
 			{disabled}
+			aria-describedby={mayUseUsd ? fundingNoteId : undefined}
 			data-trail="itemGeneration.submit"
 			onclick={onsubmit}
 		>

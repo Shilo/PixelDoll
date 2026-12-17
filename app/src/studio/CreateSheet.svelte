@@ -3,7 +3,7 @@
 	import Sheet from './Sheet.svelte';
 	import TierNotice from './TierNotice.svelte';
 	import { GENERATION_RECOMMENDATION, tierDecision } from '../lib/pixellab/plans.ts';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
 	import { customize } from './experience/state.svelte.ts';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { routes } from '../lib/pixellab/routes.ts';
@@ -191,6 +191,7 @@
 	);
 	const costId = $props.id();
 	const blockerId = costId + '-blocker';
+	const fundingId = costId + '-funding';
 	const enhanceScope = `enhance:${crypto.randomUUID()}`;
 	const enhanceTargets = $derived(
 		(['details', 'prompt'] as const).map((target) => ({
@@ -562,6 +563,9 @@
 				onclick={open}>{t('create.sheet.openCharacter')}</button
 			>
 		{:else if creating?.error}
+			{#if showUsdFunding()}<span class="foot-note" id={fundingId}
+					>{t('tierNotice.usdFunding')}</span
+				>{/if}
 			<div class="recovery-actions">
 				<button
 					class="bu-action btn plain"
@@ -594,7 +598,7 @@
 							data-variant="primary"
 							disabled={creating.running}
 							data-trail="create.generateAgain"
-							aria-describedby={costId}
+							aria-describedby={showUsdFunding() ? `${costId} ${fundingId}` : costId}
 							onclick={() => {
 								if (!creating) return;
 								const id = creating.id;
@@ -631,6 +635,9 @@
 			{#if blocker}<span class="foot-note create-blocker" id={blockerId} aria-live="polite"
 					>{blocker}</span
 				>{/if}
+			{#if !blocker && showUsdFunding()}<span class="foot-note" id={fundingId}
+					>{t('tierNotice.usdFunding')}</span
+				>{/if}
 			{#if imageMissing}<button
 					class="bu-action btn"
 					data-variant="outline"
@@ -653,7 +660,11 @@
 				><button
 					class="bu-action btn primary lg"
 					data-variant="primary"
-					aria-describedby={blocker ? blockerId + ' ' + costId : costId}
+					aria-describedby={blocker
+						? `${blockerId} ${costId}`
+						: showUsdFunding()
+							? `${costId} ${fundingId}`
+							: costId}
 					disabled={imageMissing || !!errors.length || enhancing || referenceLoading || tierBlocked}
 					data-trail="create.generate"
 					onclick={go}

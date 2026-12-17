@@ -142,7 +142,7 @@ import {
 	clipKeypoints,
 	ITEM_SHEET_CHANGED,
 	itemDrawingFor,
-	itemSheetTier,
+	itemImageEditTier,
 	itemSheetWindows,
 	posable,
 	repairGridPlan,
@@ -3551,7 +3551,7 @@ export function moveMinimumTier(
 							).map((batch) => batch.tier)
 						)
 					: 0;
-			if (spec.itemMethod === 'sheet') return dirs.length ? itemSheetTier() : 0;
+			if (spec.itemMethod === 'sheet') return dirs.length ? itemImageEditTier() : 0;
 			const calls =
 				spec.itemMethod === 'anchor'
 					? planAnchoredMove(manifest.rig, item, spec.id, dirs)

@@ -20,7 +20,7 @@ The skeleton test verifies Free access and basic output shape. It does not quali
 
 - Free character generation and raw skeleton animation worked on the actual trial key.
 - PixelDoll checks the plan before submitting new equipment and anchored edits. No Free-equivalent standing-design pipeline was qualified.
-- Grid inpainting was outside this live trial. PixelLab publishes the plan and size limits in its [Inpaint v3 documentation](https://www.pixellab.ai/docs/tools/inpaint-v3#limitations).
+- PixelDoll requires Tier 1 for grid inpainting, or Tier 2 above 256 px on either side. It was not live-submitted: another potentially 10-generation operation would exceed the remaining campaign allowance. Offline tests cover PixelDoll's 256/257 px boundary.
 - Clean skeleton-only posing of an existing design can avoid a grid. It is not a replacement for masks or for unsafe imported joints. No quality gate, canvas layout, or model policy was relaxed.
 - There is no automatic paid-to-Free endpoint substitution after failure. Eligible routes are selected before spending; unsupported actions explain the needed tier before submission.
 
