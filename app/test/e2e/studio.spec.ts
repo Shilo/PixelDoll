@@ -13957,6 +13957,20 @@ test('standing-first items quote standing and draw selected custom moves togethe
 		new RegExp(`${fixture.itemName} · Custom walk.*12 gens`)
 	);
 	await pickerConnect.getByRole('button', { name: 'Close', exact: true }).click();
+	// The Enter that closes a sheet gives focus back to the tile, which must wait for its own press too.
+	await tile.focus();
+	await page.keyboard.press('Enter');
+	await expect(generateFor).toBeFocused();
+	await choice.getByRole('menuitem', { name: /^Other ways/ }).press('Enter');
+	await picker.getByRole('button', { name: 'Close', exact: true }).focus();
+	await page.keyboard.down('Enter');
+	await expect(picker).toHaveCount(0);
+	await expect(tile).toBeFocused();
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(tile).toHaveAttribute('aria-expanded', 'false');
+	await expect(tile).toBeFocused();
 	await tile.click();
 	await choice.getByRole('menuitem', { name: 'Take off', exact: true }).click();
 	await expect(tile).toHaveAttribute('aria-pressed', 'false');

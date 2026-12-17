@@ -56,15 +56,24 @@ function visualTiles(group: HTMLElement) {
 	});
 }
 
-/** Enter pressed in `root` acts once. It often moves focus (into a menu, a picker or a sheet), and while held it would
- *  repeat as a click on whatever button focus lands on or returns to, priced ones included. A field keeps its repeats. */
+/** One press of Enter acts once when it starts or lands in `root`. It often moves focus (into a menu, a picker or a sheet,
+ *  or back to a tile), and while held it would repeat as a click on whatever button has focus then, priced ones included.
+ *  A field keeps its own repeats. */
 export function singleEnter(root: HTMLElement) {
 	let pressed: EventTarget | null = null;
+	let pressedInside = false;
 	function keydown(event: KeyboardEvent) {
 		if (event.key !== 'Enter') return;
-		if (!event.repeat)
-			pressed = event.target instanceof Node && root.contains(event.target) ? event.target : null;
-		else if (pressed && (event.target !== pressed || pressed instanceof HTMLButtonElement))
+		const target = event.target;
+		const inside = target instanceof Node && root.contains(target);
+		if (!event.repeat) {
+			pressed = target;
+			// Kept from the press: its button can be gone by the time the key repeats.
+			pressedInside = inside;
+		} else if (
+			(inside || pressedInside) &&
+			(target !== pressed || target instanceof HTMLButtonElement)
+		)
 			event.preventDefault();
 	}
 	window.addEventListener('keydown', keydown, true);
