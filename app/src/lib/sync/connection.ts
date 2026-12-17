@@ -48,30 +48,43 @@ export const returnedFromSignIn = signInCallback();
 // The address gives up the one-use code at once, so no history entry keeps it and leaving the screen cannot lose it.
 let callback = returnedFromSignIn ? new URL(location.href) : undefined;
 if (callback) history.replaceState(history.state, '', stripCallback(callback).href);
-/** Set until a returned sign-in finishes, never with its code: a reload loses the code, and the next
- *  startup then says to start again. Desktop's shell keeps its own sign-ins. */
+/** Set until a returned sign-in finishes, never with its code or account: a reload loses the code, and the next
+ *  startup then settles it (followInterruptedSignIn). Desktop's shell keeps its own sign-ins. */
 const RETURNING = 'pixeldoll.signInReturning';
-function noteReturning(waiting: boolean) {
+/** Its value when nothing was connected before, so a connection found later can only be a finished one. */
+const FIRST = 'first';
+function noteReturning(note: string | null) {
 	if (workspaceCopy || isDesktop()) return;
 	try {
-		if (waiting) sessionStorage.setItem(RETURNING, '1');
+		if (note) sessionStorage.setItem(RETURNING, note);
 		else sessionStorage.removeItem(RETURNING);
 	} catch {
 		// Site storage is optional: the person can still start again from Settings.
 	}
 }
-if (callback) noteReturning(true);
-/** Whether a reload lost a returned sign-in. Asks once. */
-export function takeInterruptedSignIn() {
-	if (callback || workspaceCopy || isDesktop()) return false;
-	let lost = false;
+if (callback) noteReturning(connectedHint() ? '1' : FIRST);
+/** A reload or a closed window interrupted a returned sign-in. Its connection can be saved just before the page hears of
+ *  it, so a first one is looked for before asking to start again. Over an earlier account it always asks: which of the two
+ *  is saved is unknown. */
+async function followInterruptedSignIn() {
+	if (callback || workspaceCopy || isDesktop()) return;
+	let note: string | null = null;
 	try {
-		lost = sessionStorage.getItem(RETURNING) !== null;
+		note = sessionStorage.getItem(RETURNING);
 	} catch {
 		// Nothing was noted without site storage.
 	}
-	if (lost) noteReturning(false);
-	return lost;
+	if (!note) return;
+	// After first paint, when Studio can show the question.
+	await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+	if (note === FIRST)
+		await import('./client.ts')
+			.then((client) => client.start())
+			.catch((error: unknown) => console.error('Cloud Sync could not start', error));
+	const connected = note === FIRST && connectedHint();
+	// Only now: another reload meanwhile must look again.
+	signInFinished();
+	if (!connected) studioHooks.signInContextMissing();
 }
 /** The returned sign-in, once: client.ts completes it. */
 export function takeSignInCallback() {
@@ -80,7 +93,7 @@ export function takeSignInCallback() {
 	return url;
 }
 /** The taken sign-in connected, failed with its reason shown or went to Desktop: a reload no longer loses it. */
-export const signInFinished = () => noteReturning(false);
+export const signInFinished = () => noteReturning(null);
 
 /** Desktop: the shell keeps a sign-in that came back through pixeldoll://oauth until Studio takes it, at startup (the
  *  link launched the app) or when the shell announces it. */
@@ -105,8 +118,7 @@ export function startCloudSync() {
 		followDesktopSignIn().catch((error: unknown) =>
 			console.error('Cloud Sync could not follow Desktop sign-ins', error)
 		);
-	if (takeInterruptedSignIn())
-		requestAnimationFrame(() => setTimeout(() => studioHooks.signInContextMissing()));
+	void followInterruptedSignIn();
 	if (connectedHint() || returnedFromSignIn) {
 		loadCloudSync();
 		return;
