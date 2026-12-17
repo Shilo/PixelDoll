@@ -637,6 +637,12 @@ export function itemVariationFit(slot: Slot) {
 	return `Fit the gear to the mannequin at its original pixel scale. Keep the coverage and silhouette requested for the gear. ${fitRegion[behaviorOf(slot)] ?? 'Keep the design attached to the intended part of the body.'}`;
 }
 
+/** A look's fit wording in the facing its mannequin is drawn: back gear seen from the front hangs behind the body. */
+export const lookFit = (slot: Slot, facing: string) =>
+	behaviorOf(slot) === 'back' && ['south', 'south-east', 'south-west'].includes(facing)
+		? `${itemVariationFit(slot)} ${FRONT_BACK_GEAR_FIT}`
+		: itemVariationFit(slot);
+
 const FRONT_BACK_GEAR_FIT =
 	'Keep the mannequin facing exactly as shown. The gear hangs behind the torso and arms, with only the edges and fastenings visible where they would actually show from this angle. Keep the original front of the character visible unless the requested design wraps around it.';
 
@@ -672,17 +678,17 @@ function flashSheetPrompt(item: string, color: string, count: number, cols: numb
 	const cells = LOOK_DESIGNS.slice(0, count)
 		.map((design, i) => `Row ${Math.floor(i / cols) + 1}, column ${(i % cols) + 1}: ${design}.`)
 		.join(' ');
-	const prompt = (keep: string) =>
+	const prompt = (keep: string, follow = true) =>
 		`This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin. ` +
 		`Draw only ${item} on each mannequin, an independent design per cell for the same request. ${cells} ` +
-		`Follow the requested colors and features. ${fit} Keep all artwork within its own cell. ${keep} Do not use ${color} for the equipment.`;
+		`${follow ? 'Follow the requested colors and features. ' : ''}${fit} Keep all artwork within its own cell. ${keep} Do not use ${color} for the equipment.`;
 	const full = prompt(
 		'Preserve the mannequin color, pose, scale, outline and transparent background. Leave every mannequin pixel unchanged.'
 	);
 	// The typed request and category hint are never cut (editLooksPrompt).
 	return full.length <= MAX_DESCRIPTION
 		? full
-		: prompt('Leave every mannequin pixel and the transparent background unchanged.');
+		: prompt('Leave every mannequin pixel and the transparent background unchanged.', false);
 }
 
 /** Pro Edit Animation keeps frames alike unless told the frames are separate options: with this wording and a numbered
@@ -697,36 +703,30 @@ function editLooksPrompt(
 	facing: string
 ) {
 	const designs = LOOK_DESIGNS.slice(0, count);
-	const prompt = (
-		intro: string,
-		add: string,
-		frames: string,
-		keep = 'Keep the mannequin color, pose, scale, outline and transparent background unchanged.'
-	) =>
-		`${intro} shows the same ${color} pixel art mannequin ${facing}. ${add} ${frames} ` +
-		`These are separate design options, not an animation: make every edited frame clearly different in shape, proportions, colors within the request and details. ` +
-		`Follow the requested colors and features. ${fit} ${keep} Do not use ${color} for the equipment.`;
-	const full = prompt(
-		refs
+	const mannequin = `the same ${color} pixel art mannequin ${facing}`;
+	const full =
+		(refs
 			? `Frame 1 shows the reference item only. ${REFERENCE_FIT} Leave frame 1 unchanged. Edit each remaining numbered frame separately. Each remaining frame`
-			: 'Edit each numbered frame separately. Each frame',
-		`Add only ${item} to each mannequin.`,
-		designs.map((design, i) => `Frame ${i + 1 + refs}: ${design}.`).join(' ')
-	);
+			: 'Edit each numbered frame separately. Each frame') +
+		` shows ${mannequin}. Add only ${item} to each mannequin. ` +
+		`${designs.map((design, i) => `Frame ${i + 1 + refs}: ${design}.`).join(' ')} ` +
+		`These are separate design options, not an animation: make every edited frame clearly different in shape, proportions, colors within the request and details. ` +
+		`Follow the requested colors and features. ${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
 	if (full.length <= MAX_DESCRIPTION) return full;
-	// The typed request (600 characters) and a category hint (120) are never cut: the fixed wording shortens instead, so
-	// the longest held or cape request with a reference still fits.
-	return prompt(
-		refs
-			? 'Frame 1 is the reference item: leave it unchanged and use its design and colors. Each remaining frame'
-			: 'Each frame',
-		`Add to each mannequin only ${item}.`,
-		`Frame designs: ${designs.map((design, i) => `${i + 1 + refs}: ${design}`).join('; ')}.`,
-		'Keep the mannequin, its pose and the transparent background unchanged.'
+	// The typed request (600 characters) and a category hint (120) are never cut: only this fixed wording shortens, keeping
+	// each design's frame number, so the longest held or cape request with a reference still fits.
+	return (
+		(refs
+			? 'Frame 1 is the reference: keep it and use its design and colors. Each remaining frame'
+			: 'Each frame') +
+		` shows ${mannequin}. Add to each mannequin only ${item}. ` +
+		`Frame designs: ${designs.map((design, i) => `${i + 1 + refs}: ${design}`).join('; ')}. ` +
+		`These are separate design options, not an animation: make each look clearly different in shape and details. ` +
+		`${fit} Keep the mannequin, its pose and the transparent background unchanged. Do not use ${color} for the equipment.`
 	);
 }
 
-function variationGridPrompt(
+export function variationGridPrompt(
 	item: string,
 	color: string,
 	count: number,
@@ -748,14 +748,26 @@ function variationGridPrompt(
 					})
 					.join(' ')
 			: 'Vary construction, details, accents and trim across all of the masked cells.';
-	return (
+	const grid = refs
+		? `This is a ${cols}-column, ${rows}-row sprite grid.`
+		: `This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin.`;
+	const masked = `All masked cells show the same ${color} pixel art mannequin.`;
+	const full =
 		(refs
-			? `This is a ${cols}-column, ${rows}-row sprite grid. The first cell shows the equipment reference. ${REFERENCE_FIT} Vary details for each masked mannequin. Leave the reference cell untouched. All masked cells show the same ${color} pixel art mannequin. `
-			: `This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin. `) +
+			? `${grid} The first cell shows the equipment reference. ${REFERENCE_FIT} Vary details for each masked mannequin. Leave the reference cell untouched. ${masked} `
+			: `${grid} `) +
 		`Draw only ${item} in each masked cell. Each position is an independent design for the same request. ` +
 		`Follow the requested colors and features. ${fit} ` +
 		`${directions} ` +
-		`Keep all artwork within its own cell. Preserve the mannequin color, pose, scale, unmasked pixels and transparent background. Do not use ${color} for the equipment.`
+		`Keep all artwork within its own cell. Preserve the mannequin color, pose, scale, unmasked pixels and transparent background. Do not use ${color} for the equipment.`;
+	if (full.length <= MAX_DESCRIPTION) return full;
+	// The typed request and category hint are never cut (editLooksPrompt).
+	return (
+		(refs
+			? `${grid} The first cell is the reference: keep it and use its design and colors. ${masked} `
+			: `${grid} `) +
+		`Draw only ${item} in each masked cell, an independent design per cell. ${fit} ${directions} ` +
+		`Keep all artwork within its own cell. Preserve the mannequin, unmasked pixels and transparent background. Do not use ${color} for the equipment.`
 	);
 }
 
@@ -808,10 +820,7 @@ export async function planItemVariants(
 	const { rig } = ctx.rec.manifest;
 	const [, direction] = cell.split('/') as [string, DirectionName];
 	const facing = artFacing(rig, direction);
-	const fit =
-		behaviorOf(slot) === 'back' && ['south', 'south-east', 'south-west'].includes(facing)
-			? `${itemVariationFit(slot)} ${FRONT_BACK_GEAR_FIT}`
-			: itemVariationFit(slot);
+	const fit = lookFit(slot, facing);
 	let request: Req;
 	if (route.endpoint === '/inpaint-v3') {
 		const mask = marked

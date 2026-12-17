@@ -38,7 +38,10 @@ import {
 	itemVariantChoices,
 	itemVariantCounts,
 	itemVariantFlashReason,
-	shopInpaintGens
+	itemVariantPhrase,
+	lookFit,
+	shopInpaintGens,
+	variationGridPrompt
 } from '../../src/lib/items/variations.ts';
 import {
 	acceptItem,
@@ -1614,47 +1617,116 @@ test('Try on makes several looks on one Pro Flash sheet or one Pro edit, never o
 	const short = await queue.enqueue(pro.request, { label: 'Short' });
 	short.requestHash = pro.plan.requestHash;
 	await expect(draftItemVariant(f.ctx, pro.plan, short.id, 0, 'short')).rejects.toThrow();
-	// The longest wording: 600 typed characters and the longest category hint with a reference frame, plus a front-facing
-	// cape's or a marked held item's instructions, or the longest side-view facing.
+	// The longest requests: 600 typed characters and a 120-character category hint, with a reference frame and a marked
+	// held item's or a front-facing cape's wording, the longest key name and facings:
+	// the only requests whose original wording can pass the limit.
 	const picture = makeImg(8, 8);
 	paint(picture, 0, 0, 8, 8, [225, 170, 20]);
 	const reference = { base64: bytesToBase64(await encodePngBytes(picture)), width: 8, height: 8 };
 	const { manifest } = f.ctx.rec;
+	const { rig } = manifest;
 	const hint = 'b'.repeat(MAX_HINT);
 	for (const id of ['main_hand', 'back'])
 		manifest.slots.push({ ...requireSlot(manifest, id), id: `hinted_${id}`, promptTemplate: hint });
-	const longest = async (slot: string) => {
-		const count = itemVariantCounts(f.ctx, slot, true, 'pro').at(-1)!;
-		const { request } = await planItemVariants(
+	const typed = {
+		'bright green': 'a'.repeat(600),
+		// Green and purple words leave only the azure key, the longest key name.
+		'bright azure blue': `green purple ${'a'.repeat(587)}`
+	};
+	const south = {
+		cells: manifest.items[0].layers[0].cells!.default!.south,
+		rest: rig.rest!.south!
+	};
+	const views = [
+		{ id: 'south', view: undefined, angle: undefined, seen: 'facing south (front view)' },
+		{
+			id: 'south-west',
+			view: undefined,
+			angle: undefined,
+			seen: 'facing south-west (front three-quarter view)'
+		},
+		{
+			id: 'east',
+			view: 'side',
+			angle: 22.5,
+			seen: 'facing east with the slight turn toward the viewer'
+		}
+	] as const;
+	for (const { id, view, angle, seen } of views) {
+		rig.view = view;
+		rig.sideFacingAngle = angle;
+		rig.directions = [{ id }];
+		manifest.items[0].layers[0].cells!.default![id] = south.cells;
+		rig.rest![id] = structuredClone(south.rest);
+		for (const [color, prompt] of Object.entries(typed))
+			for (const slot of ['hinted_main_hand', 'hinted_back']) {
+				const count = itemVariantCounts(f.ctx, slot, true, 'pro').at(-1)!;
+				const { request } = await planItemVariants(
+					f.ctx,
+					{ ...input, slot, prompt, reference, count, model: 'pro' },
+					30
+				);
+				const { frames, description } = request.body as EditAnimationV2;
+				const label = `${slot} ${id} ${color}`;
+				expect(frames, label).toHaveLength(count + 1);
+				expect(description, label).toContain(`${prompt}, ${hint}`);
+				expect(description, label).toContain(`${color} pixel art mannequin ${seen}`);
+				// Every design keeps its frame number, in the original or the shorter wording.
+				expect(description, label).toMatch(/(Frame 2: |Frame designs: 2: )[^;.]+[;.] (Frame )?3: /);
+				expect(description, label).toContain(
+					slot === 'hinted_main_hand'
+						? 'the hand marked with a small red dot'
+						: id === 'east'
+							? 'Attach the design'
+							: 'The gear hangs behind the torso and arms'
+				);
+				expect(description.length, label).toBeLessThanOrEqual(2000);
+				for (const looks of itemVariantCounts(f.ctx, slot, true)) {
+					const grid = await planItemVariants(
+						f.ctx,
+						{ ...input, slot, prompt, reference, count: looks, model: 'automatic' },
+						30
+					);
+					const text = (grid.request.body as InpaintV3).description;
+					expect(grid.plan.endpoint).toBe('/inpaint-v3');
+					expect(text, `${label} grid ${looks}`).toContain(`${prompt}, ${hint}`);
+					expect(text.length, `${label} grid ${looks}`).toBeLessThanOrEqual(2000);
+				}
+			}
+	}
+	// Named grid cells take the most wording on a 2-row grid. Its 3-column form (5 looks and the reference) needs a frame
+	// near 96 px, larger than this fixture, so the request is built from the same parts planItemVariants uses.
+	for (const slot of ['hinted_main_hand', 'hinted_back'])
+		for (const [color, prompt] of Object.entries(typed))
+			for (const cols of [2, 3]) {
+				const config = requireSlot(manifest, slot);
+				const item = itemVariantPhrase({ prompt, slot, slotConfig: config }, true);
+				const text = variationGridPrompt(
+					item,
+					color,
+					2 * cols - 1,
+					cols,
+					1,
+					lookFit(config, 'south-west')
+				);
+				const label = `${slot} ${color} ${cols} columns`;
+				expect(text, label).toContain(`${prompt}, ${hint}`);
+				expect(text, label).toContain('Bottom right: ');
+				expect(text.length, label).toBeLessThanOrEqual(2000);
+			}
+	rig.view = undefined;
+	rig.sideFacingAngle = undefined;
+	rig.directions = [{ id: 'south' }];
+	for (const prompt of Object.values(typed)) {
+		const sheet = await planItemVariants(
 			f.ctx,
-			{ ...input, slot, prompt: 'a'.repeat(600), reference, count, model: 'pro' },
+			{ ...input, slot: 'hinted_back', prompt, count: 9, model: 'pro-flash' },
 			30
 		);
-		const { frames, description } = request.body as EditAnimationV2;
-		expect(frames, slot).toHaveLength(count + 1);
-		expect(description).toContain(`${'a'.repeat(600)}, ${hint}`);
-		expect(description.length, slot).toBeLessThanOrEqual(2000);
-		return description;
-	};
-	// Only these lengths drop the original wording, and every design keeps its frame number.
-	expect(await longest('hinted_main_hand')).toMatch(
-		/the hand marked with a small red dot.*Frame designs: 2: [^;]+; 3: /
-	);
-	expect(await longest('hinted_back')).toContain('The gear hangs behind the torso and arms');
-	const flashSheet = await planItemVariants(
-		f.ctx,
-		{ ...input, slot: 'hinted_back', prompt: 'a'.repeat(600), count: 9, model: 'pro-flash' },
-		30
-	);
-	expect(
-		(flashSheet.request.body as { description: string }).description.length
-	).toBeLessThanOrEqual(2000);
-	manifest.rig.view = 'side';
-	manifest.rig.directions = [{ id: 'east' }];
-	manifest.rig.sideFacingAngle = 22.5;
-	const bodyCells = manifest.items[0].layers[0].cells!.default!;
-	bodyCells.east = bodyCells.south;
-	expect(await longest('hinted_main_hand')).toContain('with the slight turn toward the viewer');
+		const { description } = sheet.request.body as { description: string };
+		expect(description).toContain(`${prompt}, ${hint}`);
+		expect(description.length).toBeLessThanOrEqual(2000);
+	}
 });
 
 test('an explicit pose reroll authorizes one additional batch and does not launch child retries', async () => {
