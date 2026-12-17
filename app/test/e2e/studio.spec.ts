@@ -6746,14 +6746,32 @@ test('a draft can be worn while it loads: landed views show, pending ones say lo
 	await studio((s) => {
 		s.gens.find((g) => g.draft.spec.id === 'loading_helm').phase = 'review';
 	});
-	// Beside a narrow stage the warning keeps the move's row, so it never adds one that lifts the character.
+	// Beside a narrow stage Play, the move and its warning share a row however long the name, so none adds a row that
+	// lifts the character.
+	const renameWalk = (name = '') =>
+		studio((s, name) => {
+			const { manifest } = s.store.project;
+			const animations = manifest.rig.animations.map((a: { id: string }) =>
+				a.id === 'walk' ? { ...a, name: name || undefined } : a
+			);
+			s.store.project = {
+				...s.store.project,
+				manifest: { ...manifest, rig: { ...manifest.rig, animations } }
+			};
+		}, name);
+	const longName = 'The character reacts to sudden impact by bracing their entire body';
+	await renameWalk(longName);
 	const fullSize = page.viewportSize()!;
 	await page.setViewportSize({ width: 667, height: 320 });
 	await expect(page.locator('.experience.compact-playback')).toBeVisible();
 	await expect(coverage).toBeVisible();
 	const top = async (control: Locator) => (await control.boundingBox())?.y;
 	const move = page.locator('.playback-bar .clip-trigger');
-	await expect.poll(async () => (await top(coverage)) === (await top(move))).toBe(true);
+	await expect(move).toContainText(longName);
+	const play = page.locator('.playback-bar [data-trail="playback.play"]');
+	await expect.poll(async () => (await top(play)) === (await top(move))).toBe(true);
+	expect(await top(coverage)).toBe(await top(move));
+	await renameWalk();
 	await page.setViewportSize(fullSize);
 	await expect(coverage).toBeInViewport();
 	await coverage.click();

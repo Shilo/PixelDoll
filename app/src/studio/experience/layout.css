@@ -464,6 +464,10 @@
 	min-width: 0;
 	max-width: 100%;
 }
+/* A long move name shortens instead of taking a row of its own. */
+.playback-bar .playback-move {
+	max-width: 180px;
+}
 .facing-buttons {
 	display: flex;
 	flex-wrap: wrap;
@@ -490,9 +494,16 @@
 .compact-playback .playback-move {
 	flex: 1 1 auto;
 }
-/* A long move name shortens rather than push the frame warning beside it, or Play, onto another row. */
-.compact-playback .playback-move:has(+ .playback-problems) {
+/* Room for Play, and for the frame warning with up to three digits, on the move's row. */
+.compact-playback .playback-bar .playback-move {
+	max-width: calc(100% - 46px);
+}
+.compact-playback .playback-bar:has(> .playback-problems) .playback-move {
 	max-width: calc(100% - 100px);
+}
+/* With one facing button everything fits one row, so the name takes only the room the buttons leave. */
+.playback-bar:has(> .facing-cycle) .playback-move {
+	flex: 1 1 0;
 }
 .compact-playback :is(.playback-inspect, .playback-mount, .playback-stow, .playback-still),
 .compact-playback .playback-bar:not(.comparison-bar) > .playback-sep {
