@@ -288,11 +288,25 @@
 			: standingModelPrice(flashQuote?.gens),
 		pro: standingModelPrice(proQuote?.gens)
 	});
+	/** Models make different numbers of looks for their price, so each one names its count. */
+	const withLooks = (name: string, choice: typeof quote) =>
+		choice ? `${name} (${draftCount(choice.count)})` : name;
 	const plannedModels = $derived({
-		...(automaticQuote && {
-			automatic: { model: `${MODEL_NAMES.inpaintV3} (${draftCount(automaticQuote.count)})` }
-		}),
-		pro: { model: MODEL_NAMES.pro, con: 'modelPicker.itemStanding.proLooksLimit' as const }
+		automatic: {
+			model: withLooks(
+				automaticQuote?.model === 'pro' ? MODEL_NAMES.pro : MODEL_NAMES.inpaintV3,
+				automaticQuote
+			)
+		},
+		'pro-flash': {
+			model: withLooks(MODEL_NAMES.proFlash, flashQuote),
+			detail: 'modelPicker.itemStanding.flashLooksDetail' as const,
+			con: 'modelPicker.itemStanding.flashLooksLimit' as const
+		},
+		pro: {
+			model: withLooks(MODEL_NAMES.pro, proQuote),
+			con: 'modelPicker.itemStanding.proLooksLimit' as const
+		}
 	});
 	const referenceIssue = $derived(
 		form.reference &&
@@ -312,7 +326,7 @@
 		slot,
 		name: form.name.trim() || suggestedName,
 		prompt: form.prompt.trim(),
-		model,
+		model: quote?.model ?? model,
 		count: quote?.count ?? 0,
 		reference: form.reference && {
 			base64: form.reference.base64,
@@ -1149,6 +1163,7 @@
 						value={model}
 						prices={modelPrices}
 						planned={plannedModels}
+						compare={flashQuote?.count === proQuote?.count}
 						unavailable={{ 'pro-flash': flashReason }}
 						disabled={form.creating}
 						onpick={(next) => (form.model = next)}

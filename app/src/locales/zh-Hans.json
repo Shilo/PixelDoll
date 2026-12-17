@@ -4335,6 +4335,8 @@
 			"pro": "适用于各类角色的装备",
 			"proDetail": "适用于所有受支持的角色，也可以参考图片。",
 			"proLimit": "每次制作一个造型。",
+			"flashLooksDetail": "适合横版卷轴游戏等单方向角色，每次请求的费用更低。",
+			"flashLooksLimit": "制作的造型通常较少，还可能遗漏或添加小细节。",
 			"proLooksLimit": "造型之间可能相似。",
 			"unavailable": "此物品无法使用 Pro Flash。",
 			"categoryLimit": "Pro Flash 适用于角色穿戴的物品。",

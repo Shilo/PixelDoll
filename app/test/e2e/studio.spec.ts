@@ -11330,6 +11330,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			const pro = models.getByRole('menuitemradio', { name: /Gear for any character, Pro/ });
 			await expect(pro).not.toHaveAttribute('aria-disabled', 'true');
 			await expect(pro.getByText('Looks can resemble each other.')).toBeVisible();
+			await expect(pro.getByText('Pro (6 looks)')).toBeVisible();
 			await pro.click();
 			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
 			await quantity.press('End');

@@ -23,7 +23,7 @@ import {
 	changedItemVariant,
 	defaultItemVariantCount,
 	itemVariantVersionInput,
-	quoteItemVariants,
+	itemVariantChoices,
 	itemVariantCounts,
 	itemVariantFlashReason,
 	itemVariantHandUnguided,
@@ -296,30 +296,39 @@ function uncheckedFitPose(project: Project, key: CellKey) {
 
 export function itemVariationEligible(slot: string) {
 	const ctx = currentContext();
-	return !!slot && !!ctx && itemVariantCounts(ctx, slot).length > 0;
+	if (!slot || !ctx) return false;
+	return (['automatic', 'pro'] as const).some(
+		(model) => itemVariantCounts(ctx, slot, false, model).length > 0
+	);
 }
 
 export function itemVariationHandUnguided(slot: string) {
 	const ctx = currentContext();
 	return !!ctx && !!slot && itemVariantHandUnguided(ctx, slot);
 }
-export function itemVariationCounts(
-	slot: string,
-	hasReference: boolean,
-	model: StandingItemModel
-): number[] {
-	const ctx = currentContext();
-	return ctx && slot ? itemVariantCounts(ctx, slot, hasReference, model) : [];
-}
-/** Every look count a model can make in one request, priced like its paid request. */
+/** Every look count a model can make in one request. Automatic's may name Pro as the model that runs. */
 export function itemVariationChoices(
 	slot: string,
 	hasReference: boolean,
 	model: StandingItemModel = 'automatic'
 ): Quote[] {
-	return itemVariationCounts(slot, hasReference, model).flatMap(
-		(count) => itemVariationQuote(slot, count, hasReference, model) ?? []
-	);
+	const ctx = currentContext();
+	if (!ctx || !slot) return [];
+	const choices = itemVariantChoices(ctx, slot, hasReference, model, accountTier(app.balance));
+	if (!choices.length) return [];
+	const version = itemVariantVersionInput(ctx.rec, slot);
+	return choices.map((quoted) => ({
+		model: quoted.model,
+		endpoint: quoted.endpoint,
+		gens: quoted.gens,
+		tier: quoted.minimumTier,
+		key: quoted.cell,
+		count: quoted.count,
+		size: quoted.size,
+		counts: quoted.counts,
+		hasReference,
+		version
+	}));
 }
 /** The wanted look count, else the default for the account. */
 export function pickItemVariation(choices: Quote[], count?: number): Quote | undefined {
@@ -334,29 +343,6 @@ export function pickItemVariation(choices: Quote[], count?: number): Quote | und
 export function itemVariationFlashReason(slot: string, hasReference: boolean) {
 	const ctx = currentContext();
 	return ctx && slot ? itemVariantFlashReason(ctx, slot, hasReference) : undefined;
-}
-export function itemVariationQuote(
-	slot: string,
-	count: number,
-	hasReference: boolean,
-	model: StandingItemModel = 'automatic'
-): Quote | null {
-	const ctx = currentContext();
-	if (!ctx) return null;
-	const quoted = quoteItemVariants(ctx, slot, count, hasReference, model);
-	if (!quoted) return null;
-	return {
-		model,
-		endpoint: quoted.endpoint,
-		gens: quoted.gens,
-		tier: quoted.minimumTier,
-		key: quoted.cell,
-		count,
-		size: quoted.size,
-		counts: quoted.counts,
-		hasReference,
-		version: itemVariantVersionInput(ctx.rec, slot)
-	};
 }
 export function itemVariationBatches() {
 	return cache.get(doc.id) ?? [];

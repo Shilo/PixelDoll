@@ -286,8 +286,12 @@ test('a count no model can draw suggests the nearest count the chosen model supp
 	// One look is a single item, which create_item makes.
 	expect((await tryOn({ dryRun: true, count: 1 })).data).toMatchObject({
 		eligible: false,
-		reason: 'Automatic cannot draw 1 look here. It supports 3, 6. For one item, use create_item.',
-		correction: { model: 'automatic', count: 3 }
+		reason: 'Automatic cannot draw 1 look here. It supports 3, 6.',
+		correction: {
+			text: 'For one item, use create_item. For several looks, retry as a dry run with Automatic for 3 looks.',
+			model: 'automatic',
+			count: 3
+		}
 	});
 });
 

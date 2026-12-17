@@ -3824,7 +3824,7 @@
 				"model": {
 					"type": "string",
 					"enum": ["automatic", "pro-flash", "pro"],
-					"description": "Default automatic uses Inpaint V3, the most reliable for several looks."
+					"description": "Default automatic uses Inpaint V3, the most reliable for several looks, or Pro when the frame or plan needs it."
 				},
 				"referenceZip": {
 					"type": "object",

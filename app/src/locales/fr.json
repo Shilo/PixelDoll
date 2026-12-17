@@ -4454,6 +4454,8 @@
 			"pro": "Équipement pour tout personnage",
 			"proDetail": "Fonctionne avec tout personnage compatible et peut suivre une image de référence.",
 			"proLimit": "Crée un style à la fois.",
+			"flashLooksDetail": "Coûte moins cher par requête pour les personnages à une direction, comme dans les jeux à défilement latéral.",
+			"flashLooksLimit": "Crée souvent moins de styles et peut omettre ou ajouter de petits détails.",
 			"proLooksLimit": "Les styles peuvent se ressembler.",
 			"unavailable": "Pro Flash est indisponible pour cet objet.",
 			"categoryLimit": "Utilisez Pro Flash pour les objets que le personnage porte sur lui.",

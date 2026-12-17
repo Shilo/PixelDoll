@@ -35,12 +35,18 @@ export function modelChoice(picker: Picker, id: string) {
 	};
 }
 
-/** A Try On model choice. Pro makes one look for a new item but several here, as Studio's New looks picker says. */
+/** A Try On model choice, described for several looks as in Studio's New looks picker. */
 export function tryOnModelChoice(id: string) {
 	const choice = modelChoice('itemStanding', id);
-	return id === 'pro'
-		? { ...choice, tradeoff: english('modelPicker.itemStanding.proLooksLimit') }
-		: choice;
+	if (id === 'pro')
+		return { ...choice, tradeoff: english('modelPicker.itemStanding.proLooksLimit') };
+	if (id === 'pro-flash')
+		return {
+			...choice,
+			bestFor: english('modelPicker.itemStanding.flashLooksDetail'),
+			tradeoff: english('modelPicker.itemStanding.flashLooksLimit')
+		};
+	return choice;
 }
 
 function fitGuidance(methods: Json | undefined) {
@@ -146,7 +152,7 @@ const defaultReasons: Record<DefaultSource, string> = {
 	sourceFallback:
 		'The first model that fits the saved starting pose, its motion and the kept frame count.',
 	automatic:
-		'The Try On default. Automatic uses Inpaint V3, the most reliable route for several looks.',
+		'The Try On default. Automatic uses Inpaint V3, the most reliable route for several looks, or Pro when Inpaint V3 does not fit the frame or plan.',
 	characterDefault:
 		'V3 is the default: it keeps the character looking the same from every angle, which moves, items and the skeleton rig rely on.',
 	appearance:

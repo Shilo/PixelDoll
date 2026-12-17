@@ -34,6 +34,7 @@ import {
 	itemVariantHandUnguided,
 	prepareRigSetupLooks,
 	quoteItemVariants,
+	itemVariantChoices,
 	itemVariantCounts,
 	itemVariantFlashReason,
 	shopInpaintGens
@@ -1328,6 +1329,17 @@ test('Shop uses published rectangular prices and defaults to the most drafts in 
 		expect(defaultItemVariantCount(choices, 2), `${side} px on Tier 2`).toBe(tierTwoCount);
 		expect(choices.find(({ count }) => count === tierTwoCount)?.gens).toBe(10);
 	}
+	// Above 128 px every Inpaint V3 count needs Tier 2, so Automatic keeps Tier 1 accounts working through Pro.
+	setCell(160, 160);
+	expect(itemVariantChoices(ctx, slot, false, 'automatic', 1)[0]).toMatchObject({
+		model: 'pro',
+		count: 3,
+		minimumTier: 1
+	});
+	expect(itemVariantChoices(ctx, slot, false, 'automatic', 2)[0]).toMatchObject({
+		model: 'automatic',
+		endpoint: '/inpaint-v3'
+	});
 });
 
 test('finishing one indexed variation preserves its selected pixels and buys only standing coverage', async () => {
@@ -1559,9 +1571,12 @@ test('Try on makes several looks on one Pro Flash sheet or one Pro edit, never o
 	expect([sheet.w, sheet.h]).toEqual([64, 96]);
 	const mannequin = cutGrid(sheet, 6, 32, 32, 2);
 	expect(mannequin.every(({ data }) => data.join() === mannequin[0].data.join())).toBe(true);
+	// A white detail repeated across looks belongs to the design here: only Inpaint V3 grids get the repeated-white cleanup.
+	const studded = { ...f.dressed, data: f.dressed.data.slice() };
+	paint(studded, 0, 0, 1, 1, [255, 255, 255]);
 	ledger.output = async () => [
 		packGrid(
-			Array.from({ length: 6 }, (_, index) => (index === 5 ? f.dressed : f.missing)),
+			Array.from({ length: 6 }, (_, index) => (index > 2 ? studded : f.missing)),
 			Array<null>(6).fill(null),
 			2
 		).image
@@ -1572,7 +1587,7 @@ test('Try on makes several looks on one Pro Flash sheet or one Pro edit, never o
 	const full = await finishItemVariant(f.ctx, draft);
 	expect(full.calls).toHaveLength(1);
 	const { item } = await acceptItem(full, f.ctx, await evaluateItem(full, f.ctx));
-	expect(item.dressed?.south).toBe(await cellHash(f.dressed));
+	expect(item.dressed?.south).toBe(await cellHash(studded));
 
 	// Pro returns one frame per look; a receipt with any other frame count is not a look.
 	const pro = await planItemVariants(f.ctx, { ...input, count: 3, model: 'pro' }, 29);

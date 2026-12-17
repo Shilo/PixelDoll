@@ -94,7 +94,7 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 	const unsupported = (option: StandingItemModel, counts: number[]) => {
 		const name = modelChoice('itemStanding', option).model;
 		return counts.length
-			? `${name} cannot draw ${count} ${count === 1 ? 'look' : 'looks'} here. It supports ${counts.join(', ')}.${count === 1 ? ' For one item, use create_item.' : ''}`
+			? `${name} cannot draw ${count} ${count === 1 ? 'look' : 'looks'} here. It supports ${counts.join(', ')}.`
 			: `${name} cannot preview this item on this character.`;
 	};
 	const fit = {
@@ -143,7 +143,7 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 			evaluated.find(({ option }) => option === chosen)?.counts ?? []
 		);
 		const correction = {
-			text: `Retry as a dry run with ${modelChoice('itemStanding', nearest.option).model} for ${correctedCount} ${correctedCount === 1 ? 'look' : 'looks'}.`,
+			text: `${count === 1 ? 'For one item, use create_item. For several looks, retry' : 'Retry'} as a dry run with ${modelChoice('itemStanding', nearest.option).model} for ${correctedCount} ${correctedCount === 1 ? 'look' : 'looks'}.`,
 			model: nearest.option,
 			count: correctedCount,
 			retry: retryArgs(args, { model: nearest.option, count: correctedCount })

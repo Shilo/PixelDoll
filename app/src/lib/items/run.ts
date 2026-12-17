@@ -642,7 +642,9 @@ function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img)
 	const looks = Array.from({ length: plan.count }, (_, look) =>
 		cutGridCell(image, look + offset, w, h, layout.cols)
 	);
-	if (plan.spec.key !== 'none') dropRepeatedWhite(looks, plan.spec.key);
+	// Only Inpaint V3 grids showed this artifact. On other sheets a repeated white px can be the design's own.
+	if (plan.endpoint === '/inpaint-v3' && plan.spec.key !== 'none')
+		dropRepeatedWhite(looks, plan.spec.key);
 	return looks[index];
 }
 

@@ -4454,6 +4454,8 @@
 			"pro": "Gear for any character",
 			"proDetail": "Works with any supported character and can follow a reference image.",
 			"proLimit": "Makes one look at a time.",
+			"flashLooksDetail": "Costs less per request for one-direction characters, like side-scrollers.",
+			"flashLooksLimit": "Often makes fewer looks, and can miss or add small details.",
 			"proLooksLimit": "Looks can resemble each other.",
 			"unavailable": "Pro Flash is unavailable for this item.",
 			"categoryLimit": "Use Pro Flash for items the character wears.",

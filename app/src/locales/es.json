@@ -4454,6 +4454,8 @@
 			"pro": "Equipo para cualquier personaje",
 			"proDetail": "Funciona con cualquier personaje compatible y puede seguir una imagen de referencia.",
 			"proLimit": "Crea un diseño cada vez.",
+			"flashLooksDetail": "Cuesta menos por solicitud para personajes de una dirección, como los de juegos de desplazamiento lateral.",
+			"flashLooksLimit": "Suele crear menos diseños y puede omitir o añadir pequeños detalles.",
 			"proLooksLimit": "Los diseños pueden parecerse entre sí.",
 			"unavailable": "Pro Flash no está disponible para este objeto.",
 			"categoryLimit": "Usa Pro Flash para objetos que lleva puestos el personaje.",

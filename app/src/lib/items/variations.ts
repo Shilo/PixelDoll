@@ -560,6 +560,28 @@ export function quoteItemVariants(
 	};
 }
 
+/** Every look count a model can make in one request, priced like its paid request. Automatic uses Inpaint V3, or Pro when
+ *  no Inpaint V3 count fits the frame or the account: above 128 px every one needs Tier 2, while Pro still runs on Tier 1. */
+export function itemVariantChoices(
+	ctx: RigCtx,
+	slot: string,
+	hasReference = false,
+	model: StandingItemModel = 'automatic',
+	accountTier: number | null = null
+) {
+	const offered = (option: StandingItemModel) =>
+		itemVariantCounts(ctx, slot, hasReference, option).flatMap((count) => {
+			const quoted = quoteItemVariants(ctx, slot, count, hasReference, option);
+			return quoted ? [{ ...quoted, model: option, count }] : [];
+		});
+	const tier = Math.max(1, accountTier ?? 1);
+	const choices = offered(model);
+	if (model !== 'automatic' || choices.some(({ minimumTier }) => minimumTier <= tier))
+		return choices;
+	const pro = offered('pro');
+	return !choices.length || pro.some(({ minimumTier }) => minimumTier <= tier) ? pro : choices;
+}
+
 function variantRoute(
 	size: { w: number; h: number },
 	cell: CellKey,
