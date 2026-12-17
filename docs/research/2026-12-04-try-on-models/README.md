@@ -32,7 +32,7 @@ Pass, warn and fail come from the app's item checks. A warning here is the missi
 - **Pro Flash** packs looks on one native sheet of at most 192 px, the largest that passed (240 and 256 px drifted). The quote prices the sheet by its longest side, as the [December 1 live quotes](../2026-12-01-low-direction-items/README.md) did for 128×64 and 160×80 canvases. It has no mask, so it uses `/edit-image-pro-flash` with text only, and it stays limited to characters drawn in one direction, to worn and rigid gear (as in New item) and to requests without a picture. At 80 px, the owner's rig size, a 160 px sheet still flagged 2 of 4 looks for review, so Pro Flash is a cheaper alternative there, not an equal one.
 - **Pro** sends one `/edit-animation-v2` request with a mannequin frame per look (after the reference frame, if any) and one line per frame. The earlier multi-frame route was dropped in November because repeated frames had no per-frame instructions. The new wording fixes that, but looks can still resemble each other, and the picker says so.
 - **Both stop at 9 looks**, the most any live case covered, even where the canvas or the 16-frame cap allows more.
-- **Choose for me stays on Inpaint V3.** It passed every tested look at both sizes. Pro Flash would save only a few generations at 64 px.
+- **Choose for me stays on Inpaint V3**, or Pro where no Inpaint V3 count fits the frame or the plan (Tier 1 above 128 px). It passed every tested look at both sizes. Pro Flash would save only a few generations at 64 px.
 - **No generate-image route.** Try on never had one, and `generate-image-v2` and `create-image-pro-flash` draw without the body, so their output cannot be fitted.
 
 ## Not tested

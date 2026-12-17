@@ -182,7 +182,8 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   gear. They do not establish matching design quality between Pro Flash and Pro across all categories or prompts. The
   AI model choice in Advanced offers Pro for the standing design. See the
   [live routing and item evidence](research/2026-12-01-low-direction-items/README.md).
-- **Try on looks from Pro and Pro Flash are less proven than Inpaint V3.** Choose for me keeps Inpaint V3, which passed
+- **Try on looks from Pro and Pro Flash are less proven than Inpaint V3.** Choose for me keeps Inpaint V3 (or Pro where
+  no Inpaint V3 count fits the frame or the plan, such as Tier 1 above 128 px), which passed
   every tested look. Pro edits and Pro Flash sheets stop at 9 looks, the most the live tests covered. Pro looks can
   resemble each other. Pro Flash sheets stop at 192 px because 240 and 256 px sheets drifted, and at 80 px half the
   looks on a 160 px sheet needed a look for changed body pixels. Pro Flash stays with worn and rigid gear until held
