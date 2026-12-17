@@ -51,7 +51,15 @@ export function mountPair(
 		const modes: Partial<Record<MountPairModeName, MountPairMode>> = {};
 		for (const [name, motion] of MODES) {
 			if (motion.flying && !canFly) continue;
-			const place = mountPlacement(project, p.intendedDirection, p, bounds, undefined, motion);
+			const place = mountPlacement(
+				project,
+				p.intendedDirection,
+				p,
+				bounds,
+				undefined,
+				motion,
+				source
+			);
 			if (!place?.view) continue;
 			// The frame's origin is the pivot's place among the placement's points; the facing's grounding correction
 			// (riderGround) is not part of it.

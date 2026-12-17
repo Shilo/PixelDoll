@@ -1,5 +1,5 @@
 // Loads the characters riders link as mounts (Rig.mount), each as its own Studio shows it: saved outfit and colors,
-// reloaded whenever it is saved (savedRevision). Reads happen outside rendering; the stage redraws when one lands.
+// reloaded whenever it is saved (linkedRevision). Reads happen outside rendering; the stage redraws when one lands.
 import { SvelteMap } from 'svelte/reactivity';
 import { recolor } from '../lib/dress/dress.ts';
 import { openSource } from '../lib/dress/project.ts';
@@ -13,7 +13,7 @@ import {
 	type MountResolution
 } from './experience/mountSource.ts';
 import { experience } from './experience/state.svelte.ts';
-import { contentRevision, projectListReads, savedRevision, store } from './state.svelte.ts';
+import { linkedRevision, store } from './state.svelte.ts';
 
 type Entry = { revision: string; mount?: MountCharacter; failed?: 'missing' | 'unreadable' };
 const loaded = new SvelteMap<string, Entry>();
@@ -58,9 +58,6 @@ function read(id: string, revision: string) {
 	return done;
 }
 
-/** A character missing from the list may be deleted or the list unread, and only reading the character itself tells. */
-const revisionOf = (id: string) =>
-	savedRevision(id) ?? `unlisted ${contentRevision(id)} ${projectListReads()}`;
 const resolution = (id: string): MountResolution => {
 	const entry = loaded.get(id);
 	if (entry?.mount)
@@ -80,7 +77,7 @@ export function mountChoices(linked?: MountResolution | null): { id: string; nam
 /** The loaded mount character for `id`, starting a read when it is missing or was saved since;
  *  the last outcome shows until that read lands. */
 export function mountCharacter(id: string): MountResolution {
-	const revision = revisionOf(id);
+	const revision = linkedRevision(id);
 	if (store.projects.length && loaded.get(id)?.revision !== revision)
 		queueMicrotask(() => read(id, revision));
 	return resolution(id);
@@ -93,7 +90,7 @@ export async function loadedMount(rider: Project): Promise<MountResolution> {
 	if (!id) return { kind: 'saddle' };
 	// A failed read is tried again: the one that failed may have been a passing storage error.
 	for (let retried = false; ;) {
-		const revision = revisionOf(id);
+		const revision = linkedRevision(id);
 		const entry = loaded.get(id);
 		if (entry?.revision === revision && (entry.mount || retried)) return resolution(id);
 		retried ||= entry?.revision === revision;
@@ -104,7 +101,7 @@ export async function loadedMount(rider: Project): Promise<MountResolution> {
 
 setMountResolver(
 	(rider: Project) => mountCharacter(rider.manifest.rig.mount!.character),
-	() => [counter.loads, [...loaded.keys()].map(revisionOf), experience.liveRoles]
+	() => [counter.loads, [...loaded.keys()].map(linkedRevision), experience.liveRoles]
 );
 
 setMountMotion((moving) => ({

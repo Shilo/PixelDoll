@@ -49,9 +49,8 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	activeStoredProject: () => undefined,
 	ui: { dir: 'south' },
 	store: s,
-	projectListReads: () => s.reads,
-	contentRevision: (id: string) => s.saves[id] ?? 0,
-	savedRevision: (id: string) => (s.projects.some((ref) => ref.id === id) ? '0' : undefined)
+	linkedRevision: (id: string) =>
+		s.projects.some((ref) => ref.id === id) ? '0' : `unlisted ${s.saves[id] ?? 0} ${s.reads}`
 }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({
 	look: async () => {
@@ -290,15 +289,18 @@ test('every view of a linked mount agrees, and only storage can say it was delet
 		expect(await play()).toMatchObject({ mountStowHidden: [], problems: [MOUNT_MISSING_REASON] });
 		expect(await exported()).toBe('missing');
 
-		// A script draws the mount it loaded, whatever the link answers by then.
+		// A script and an export draw the mount they loaded, whatever the link answers by then.
 		link('rig-good');
 		s.openSource.mockResolvedValue({ project: mount, current: { items: scene.items } });
 		expect((await loadedMount(rider)).kind).toBe('character');
+		const pair = await exported();
+		expect(pair).toMatchObject({ mount: expect.anything() });
 		setMountResolver(
 			() => ({ kind: 'missing' }),
 			() => 0
 		);
 		expect(await play()).toMatchObject({ mountStowHidden: ['hat'], problems: [] });
+		expect(await exported()).toEqual(pair);
 	} finally {
 		warn.mockRestore();
 		s.project = project;

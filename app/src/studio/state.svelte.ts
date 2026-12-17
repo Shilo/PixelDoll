@@ -1302,17 +1302,18 @@ export function savedRevision(id: string) {
 	const ref = store.projects.find((entry) => entry.id === id);
 	return ref && `${contentSaves[id] ?? 0} ${ref.name} ${ref.look}`;
 }
-/** Changes (reactively) with every save of a character, listed or not: the list read can fail while it is still saved. */
-export const contentRevision = (id: string) => contentSaves[id] ?? 0;
+/** Counts reads of the character list, finished or failed. */
 let listReads = $state(0);
-/** Changes (reactively) with every read of the character list, finished or failed. What was found out about a character
- *  missing from it holds only until the next one. */
-export const projectListReads = () => listReads;
+/** savedRevision for a linked character, which can be saved while missing from the list, since reading the list can fail.
+ *  What was found out about a missing one holds only until its next save or the next read of the list. */
+export const linkedRevision = (id: string) =>
+	savedRevision(id) ?? `unlisted ${contentSaves[id] ?? 0} ${listReads}`;
 /** Keep one listed character in step with its saved record after a save reloaded it: its name, facts, saved time and
  *  thumbnail look, without reading the whole list again. */
 function syncProjectRef(p: StoredProject) {
 	const listed = store.projects.find((entry) => entry.id === p.id);
-	if (!listed) return;
+	// Missing from a list that could not be read, it has no look to compare, so its riders read it again.
+	if (!listed) return announceContentSave(p.id);
 	const ref = savedProjectRef(p);
 	// Another tab's riders of this character would otherwise keep its old artwork.
 	if (ref.look !== listed.look)
@@ -1329,10 +1330,7 @@ export async function syncStoredProject(id: string) {
 		console.error('saved character summary', error);
 		return undefined;
 	});
-	if (!record?.manifest) return;
-	// Missing from a list that could not be read, it has no look to compare, so its riders read it again.
-	if (savedRevision(id) === undefined) announceContentSave(id);
-	else syncProjectRef(record);
+	if (record?.manifest) syncProjectRef(record);
 }
 
 /** False when the saved characters could not be read (already reported). */

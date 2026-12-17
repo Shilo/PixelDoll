@@ -88,8 +88,7 @@ import {
 	openingProjectId,
 	openProject,
 	prepareWorkspaceExport,
-	contentRevision,
-	savedRevision,
+	linkedRevision,
 	store,
 	toast,
 	ui
@@ -355,7 +354,7 @@ export type FolderPublishBinding = {
 export const mountExportRevision = (id: string, mountId: string | undefined) =>
 	mountId && [
 		currentRidingPose(id) ?? null,
-		savedRevision(mountId) ?? contentRevision(mountId),
+		linkedRevision(mountId),
 		currentLiveRoleChoices(mountId) ?? null
 	];
 

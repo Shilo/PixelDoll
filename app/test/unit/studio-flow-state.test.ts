@@ -2467,16 +2467,25 @@ describe('undo history', () => {
 			expect(channel.postMessage).toHaveBeenCalledWith({ mountLink: true, projectId: 'rig-a' });
 
 			// With the list unread, a mount's saves still reach its riders, and so does the next read of the list.
-			const reads = s.projectListReads();
+			const unread = s.linkedRevision('rig-horse');
 			mocks.all.mockRejectedValueOnce(new Error('IndexedDB unavailable'));
 			expect(await s.refreshProjects()).toBe(false);
-			expect(s.projectListReads()).toBeGreaterThan(reads);
 			expect(s.savedRevision('rig-horse')).toBeUndefined();
-			const before = s.contentRevision('rig-horse');
+			const before = s.linkedRevision('rig-horse');
+			expect(before).not.toBe(unread);
 			channel.onmessage(
 				new MessageEvent('message', { data: { contentSaved: true, projectId: 'rig-horse' } })
 			);
-			expect(s.contentRevision('rig-horse')).toBeGreaterThan(before);
+			expect(s.linkedRevision('rig-horse')).not.toBe(before);
+			// A save that reloads the open character announces it too.
+			const shown = s.linkedRevision('rig-a');
+			channel.postMessage.mockClear();
+			await s.openProject('rig-a', { quiet: true });
+			expect(channel.postMessage).toHaveBeenCalledWith({
+				contentSaved: true,
+				projectId: 'rig-a'
+			});
+			expect(s.linkedRevision('rig-a')).not.toBe(shown);
 		} finally {
 			dispose();
 		}
