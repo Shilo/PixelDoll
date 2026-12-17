@@ -8,7 +8,7 @@
 //   node scripts/e2e-shard.mjs update <ci-log>...              rewrite test/e2e/durations.json from `gh run view <id> --log`
 //                                                              files, averaging each test over the logs that passed it
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const DURATIONS = fileURLToPath(new URL('../test/e2e/durations.json', import.meta.url));
@@ -128,10 +128,18 @@ function writeShard(arg, out) {
 		console.warn(
 			`::warning file=app/test/e2e/durations.json::${missing} of ${count} tests use the median weight. Refresh timings from green runs (docs/testing/test-performance.md).`
 		);
+	const work = Math.round(shards.reduce((sum, shard) => sum + shard.seconds, 0));
+	if (current === 1 && work > 4600)
+		console.warn(
+			'::warning file=app/test/e2e/durations.json::Browser tests now total about ' +
+				work +
+				' serial seconds. Review the slowest journeys and refresh timings before increasing the 4600 s budget.'
+		);
 	const mine = shards[current - 1];
 	if (!mine.keys.length) throw Error(`Shard ${current}/${total} has no tests; use fewer shards.`);
 	writeFileSync(out, [...specs, ...mine.keys].join('\n') + '\n');
-	const selected = listTests(['--test-list', out]).map((t) => t.key);
+	const selection = listTests(['--test-list', out]);
+	const selected = selection.map((t) => t.key);
 	const expected = [...mine.keys].sort();
 	if (JSON.stringify([...selected].sort()) !== JSON.stringify(expected))
 		throw Error(
@@ -141,6 +149,11 @@ function writeShard(arg, out) {
 					...expected.filter((k) => !selected.includes(k)).map((k) => `- ${k}`)
 				].join('\n')
 		);
+	// Every file appears in the load list. Only the resolved tests tell us which browser to install.
+	if (process.env.GITHUB_OUTPUT) {
+		const shellOnly = !selection.some((t) => t.specFile === 'crash-recovery.spec.ts');
+		appendFileSync(process.env.GITHUB_OUTPUT, 'shell_only=' + String(shellOnly) + '\n');
+	}
 	console.log(
 		`Shard ${current}/${total}: ${mine.keys.length} tests, about ${Math.round(mine.seconds)} s ` +
 			`(all shards: ${shards.map((s) => Math.round(s.seconds)).join(' ')})`

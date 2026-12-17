@@ -1190,7 +1190,13 @@ test('update notices expire without hiding the menu action, survive interaction,
 			);
 		});
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		await menu.getByRole('button', { name: 'Update to v8.9.4', exact: true }).click();
+		// B and C were staged but never accepted. Only D may replace the running A.
+		const apply = menu.getByRole('button', { name: 'Update to v8.9.4', exact: true });
+		await expect(apply).toBeVisible();
+		await expectLoadedBuild(page, a);
+		expect(await controllerBuild(page)).toBe(a.release.build);
+		await expect(menu.getByRole('button', { name: /^Update to v8\.9\.[23]$/ })).toHaveCount(0);
+		await apply.click();
 		await expectLoadedBuild(page, d);
 		expect(
 			await page.evaluate(() => JSON.parse(sessionStorage.getItem('pwa-reload-notice')!))

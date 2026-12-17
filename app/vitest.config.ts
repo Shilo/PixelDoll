@@ -1,18 +1,16 @@
-import os from 'node:os';
+import { basename } from 'node:path';
 import { configDefaults, defineConfig } from 'vitest/config';
 import { capacity, limitUnitWorkers } from './scripts/unit-workers.ts';
-
-// A workstation run yields to the desktop and to other work: the test processes inherit the lowered priority.
-// A run that was started lower still stays there.
-const below = os.constants.priority.PRIORITY_BELOW_NORMAL;
-if (!process.env.GITHUB_ACTIONS && os.getPriority() < below) os.setPriority(below);
+import { yieldToDesktop } from './scripts/workstation.ts';
 
 const include = ['test/unit/**/*.test.ts', '../services/sync-token/**/*.test.ts'];
-if (
-	!process.env.GITHUB_ACTIONS &&
-	['test', 'test:all'].includes(process.env.npm_lifecycle_event ?? '')
-)
+// npm, npx and the local binary use the same CLI. Config readers and IDEs may have unrelated arguments.
+const cli = /^vitest(?:\.m?js)?$/.test(basename(process.argv[1] ?? ''));
+if (!process.env.GITHUB_ACTIONS && cli) {
+	// Below-normal priority starved Windows file reads under browser load, even with CPU to spare.
+	if (process.platform !== 'win32') yieldToDesktop();
 	await limitUnitWorkers(include);
+}
 
 // Only these files can reuse a fork. Everything new starts isolated. Move a file back out
 // before adding mocks, globals, shared state or hooks that depend on a fresh module graph.
@@ -60,7 +58,7 @@ const common = {
 export default defineConfig({
 	test: {
 		...common,
-		maxWorkers: process.env.GITHUB_ACTIONS ? undefined : capacity,
+		maxWorkers: process.env.GITHUB_ACTIONS ? '100%' : cli ? capacity : 1,
 		projects: [
 			{ test: { ...common, name: 'pure', include: reusable, isolate: false } },
 			{

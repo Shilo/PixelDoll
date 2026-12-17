@@ -10,10 +10,11 @@ import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
-import os from 'node:os';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { e2ePorts } from '../e2e-ports.ts';
+import { e2ePorts, localBrowserWorkers } from '../e2e-ports.ts';
 import { estimate } from './e2e-shard.mjs';
+import { yieldToDesktop } from './workstation.ts';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -204,15 +205,37 @@ const run = (cmd, cmdArgs) =>
 
 let devOnly = false;
 if (workstation) {
-	const below = os.constants.priority.PRIORITY_BELOW_NORMAL;
-	if (os.getPriority() < below) os.setPriority(below); // never raise a run that was started lower
+	yieldToDesktop();
+	let config;
+	for (const [i, arg] of args.entries()) {
+		const [flag, inline] = arg.split('=', 2);
+		const value = inline ?? args[i + 1];
+		if (flag === '--workers' || flag.startsWith('-j')) {
+			const count = flag.startsWith('-j') && flag.length > 2 ? flag.slice(2) : value;
+			if (!/^[1-9]\d*$/.test(count) || Number(count) > localBrowserWorkers)
+				fail(
+					'Use an integer --workers value from 1 to ' +
+						localBrowserWorkers +
+						' on this workstation.'
+				);
+		}
+		if (flag === '--config' || flag === '-c') config = resolve(value ?? '');
+		if (
+			all < 0 &&
+			((flag === '--repeat-each' && Number(value) > 1) ||
+				(flag === '--retries' && Number(value) > 0))
+		)
+			fail('Repeats and retries multiply the selection. Append --all for a deliberate repeat.');
+	}
 	// An active run can replace .last-run.json while we wait. Only read it with the queue held.
 	const lastFailed = args.includes('--last-failed');
 	if (lastFailed) await turn();
-	const custom = args.some((arg) =>
-		/^(?:--ui(?:-host|-port)?|--debug|--config|-c|--test-list)(?:=|$)/.test(arg)
+	// These dedicated configurations define their own matrix. A default config or --test-list still needs the ordinary estimate.
+	const dedicated = ['playwright.stress.config.ts', 'playwright.cloud-sync.config.ts'].some(
+		(name) => config === resolve(name)
 	);
-	if (!custom) {
+	const interactive = args.some((arg) => /^--(?:ui(?:-host|-port)?|debug)(?:=|$)/.test(arg));
+	if (!dedicated && !interactive) {
 		let scope;
 		try {
 			scope = estimate(args);
@@ -226,7 +249,7 @@ if (workstation) {
 			fail(
 				'Narrow with -g "<title>" or append --all to confirm the entire selection. No build or browser started.'
 			);
-		devOnly = scope.devOnly && !process.env.BASE && !own;
+		devOnly = scope.devOnly && !config && !process.env.BASE && !own;
 		if (devOnly) {
 			// BASE omits the preview server. Leave the default origin pointing at the unused preview port
 			// so an accidental dependency on a production page cannot silently pass against dev.

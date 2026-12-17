@@ -1,29 +1,16 @@
 import { globSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { availableParallelism } from 'node:os';
 import { relative, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { parseCLI } from 'vitest/node';
-
-// A worker slot is a loopback listener owned by the Vitest process. The OS releases it on exit,
-// even if an agent dies. An unrelated listener simply costs one slot. No PID or lock files.
-function claim(port: number) {
-	return new Promise<boolean>((resolve, reject) => {
-		const server = createServer((socket) => socket.destroy());
-		server.once('error', (error: NodeJS.ErrnoException) =>
-			error.code === 'EADDRINUSE' ? resolve(false) : reject(error)
-		);
-		server.listen(port, '127.0.0.1', () => {
-			server.unref();
-			resolve(true);
-		});
-	});
-}
+import { claim } from './workstation.ts';
 
 export const capacity = Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2)));
 
 export async function limitUnitWorkers(include: string[]) {
 	const { filter, options } = parseCLI(['vitest', ...process.argv.slice(2)]);
+	// Static parsing can still transform every file. Only filename discovery is cheap without a scope.
+	if (process.argv[2] === 'list' && options.filesOnly) return;
 	const full = process.env.npm_lifecycle_event === 'test:all';
 	// Estimate demand only. Vitest still selects the actual files and reports missing ones.
 	// Vitest matches both the raw filter and its path relative to the working directory.
@@ -38,23 +25,33 @@ export async function limitUnitWorkers(include: string[]) {
 	);
 	if (!full && (!filter.length || files.length > Math.max(24, filter.length))) {
 		console.error(
-			'Choose affected unit files with npm test -- <file.test.ts> [-t "<title>"]. For a deliberate broad run use npm run test:all.'
+			'Name affected unit files with npm test -- <file.test.ts> [-t "<title>"]. ' +
+				'A title, --changed or related alone cannot bound collection. Use npx vitest list --filesOnly for discovery or npm run test:all for a broad run.'
 		);
 		process.exit(2);
 	}
+	// Vite can reload the config in a live watch process. Its listeners still own the same slots.
+	const owner = process as NodeJS.Process & { pixelDollWorkers?: number };
+	if (owner.pixelDollWorkers) return;
 	const limit = String(process.env.VITEST_MAX_WORKERS ?? options.maxWorkers ?? capacity);
 	const requested = limit.endsWith('%')
 		? Math.floor((availableParallelism() * Number.parseFloat(limit)) / 100)
 		: Number(limit);
+	// An interactive watcher can sit idle for hours. Leave slots for one-shot runs.
 	const demand = Math.max(
 		1,
-		Math.min(capacity, files.length, Number.isInteger(requested) ? requested : capacity)
+		Math.min(
+			options.run && !options.watch && options.fileParallelism !== false ? capacity : 1,
+			files.length,
+			Number.isInteger(requested) ? requested : capacity
+		)
 	);
 	for (let attempts = 0; ; attempts++) {
 		let held = 0;
 		for (let i = 0; i < capacity && held < demand; i++) if (await claim(15380 + i)) held++;
 		if (held) {
 			// Vitest 4 applies this after CLI flags, including --maxWorkers on the local command.
+			owner.pixelDollWorkers = held;
 			process.env.VITEST_MAX_WORKERS = String(held);
 			if (held < demand)
 				console.error(

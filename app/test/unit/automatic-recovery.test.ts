@@ -41,6 +41,7 @@ import {
 	draftItemVariant,
 	evaluateItem,
 	finishItemVariant,
+	standingItemVariantFinish,
 	gensOf,
 	gridRepairRequest,
 	isClean,
@@ -1457,6 +1458,18 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 	);
 	enqueue.mockRestore();
 	expect(ledger.enqueues).toBe(2);
+	// Replanning must preserve admitted calls even when they include a motion frame outside Standing.
+	const resume = structuredClone(full);
+	delete resume.variation!.standingAliases;
+	const paid = resume.calls[1];
+	expect(paid.recId).toBeTruthy();
+	paid.cells.push('walking/south/1');
+	resume.calls.push({ ...paid, recId: undefined, cells: ['walking/south/2'] });
+	const replanned = standingItemVariantFinish(f.ctx, resume)!;
+	expect(replanned.calls).toHaveLength(3);
+	expect(replanned.calls[1]).toEqual(paid);
+	expect(replanned.calls[2].cells).toEqual([]);
+
 	const [anchor] = (ledger.requests[1].body as EditAnimationV2).frames;
 	expect((await decodePngBytes(base64ToBytes(anchor.image.base64))).data).toEqual(f.dressed.data);
 	expect(result.cells.find((cell) => cell.key === plan.cell)?.layer.data).toEqual(

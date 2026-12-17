@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { authorizePaidScope, type JobRec } from '../../src/lib/pixellab/queue.ts';
+import * as debug from '../../src/lib/debug/log.ts';
 import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
 import { keptMoveReceiptKey } from '../../src/lib/store/project.ts';
 import { message } from '../../src/lib/message.ts';
@@ -473,6 +474,16 @@ test('an irreversible action asks once, spends nothing and refuses unless the us
 	await expect(ask(false)).rejects.toMatchObject({ code: 'needs_user', message: /declined/ });
 	await expect(ask()).rejects.toMatchObject({ code: 'not_ready' });
 	expect(await paidBudget('client-a')).toMatchObject({ active: false });
+});
+
+test('an unexpected tool failure identifies the error without logging a remembered key', () => {
+	vi.spyOn(debug, 'debugKeys').mockReturnValue(['synthetic-secret']);
+	const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+	const result = errorData(new TypeError('failed for synthetic-secret'));
+	expect(result.code).toBe('failed');
+	expect(result.error).not.toContain('synthetic-secret');
+	expect(log).toHaveBeenCalledWith(expect.stringContaining('TypeError: failed for [PixelLab key]'));
+	expect(JSON.stringify(log.mock.calls)).not.toContain('synthetic-secret');
 });
 
 test('in-app chats cannot spend each other’s budget and can replay across reconnection without a new start', async () => {

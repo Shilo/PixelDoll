@@ -7,7 +7,7 @@ name: CI and Pages
 run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy && 'Deploy release notes' || '' }}
 
 # The site is built from app/ alone. Keep these paths equal to SHIPPED in app/version.ts so every deploy bumps the version.
-# GitHub checks only a push's first 300 changed files against them, so push large docs-only sweeps apart from app/ changes.
+# GitHub checks only a push's first 3,000 changed files against them, so push large docs-only sweeps apart from app/ changes.
 on:
   push:
     branches: [main] # PR updates already test the proposed merge. Avoid a second full run on the branch.
@@ -166,18 +166,18 @@ jobs:
           BASELINE_VERSION: ${{ steps.baseline.outputs.version }}
         run: ./desktop/test/pages-compatibility-run.ps1
 
-  # Sixteen one-worker shards on separate 4-vCPU runners, in parallel with build (Playwright's CI advice: shard, don't overload).
+  # Budget 20 standard jobs. Reserve two for build and unit, plus three for Desktop on app PRs.
   # Benchmarked 2026-10-25: 16x1 = 147-151 s, 8x1 = 175-182 s, 8x2 = 128-200 s with a load flake (docs/testing/test-performance.md).
   # Shards are balanced by recorded test durations (scripts/e2e-shard.mjs), not by Playwright's equal-count --shard slices.
   e2e:
-    name: e2e ${{ matrix.shard }}/16
+    name: e2e ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: pixiful
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]' || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]') }}
     defaults:
       run:
         working-directory: app
@@ -188,10 +188,12 @@ jobs:
       # Fails before any test runs unless every test has exactly one shard and Playwright selects exactly this one's tests.
       # The total comes from the matrix, so removing a shard entry reassigns its tests instead of dropping them.
       - name: e2e-shard
+        id: plan
         run: node scripts/e2e-shard.mjs ${{ matrix.shard }}/${{ strategy.job-total }} "$RUNNER_TEMP/e2e-shard.txt"
       # No --with-deps: the runner already has Chromium's libraries, and the apt mirror it used stalled shards for up to
       # 10 min. Fonts the app's stacks resolve to are identical either way (docs/testing/test-performance.md).
-      - run: npx playwright install chromium # native crash profiles use full Chromium; ordinary tests use the headless shell
+      # The native crash profile needs full Chromium. Default to both downloads if the plan output is missing.
+      - run: npx playwright install chromium ${{ steps.plan.outputs.shell_only == 'true' && '--only-shell' || '' }}
         timeout-minutes: 5 # usually under 15 s; a stalled download fails here instead of holding the job for 15 minutes
       - run: npm run e2e -- --test-list "$RUNNER_TEMP/e2e-shard.txt" # list + GitHub annotations for failures and flakes (playwright.config.ts)
         timeout-minutes: 10 # a step timeout fails the step (job timeouts cancel it), so traces still upload
