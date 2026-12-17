@@ -1592,6 +1592,8 @@ test('Try on makes several looks on one Pro Flash sheet or one Pro edit, never o
 	expect(full.calls).toHaveLength(1);
 	const { item } = await acceptItem(full, f.ctx, await evaluateItem(full, f.ctx));
 	expect(item.dressed?.south).toBe(await cellHash(studded));
+	// Every look kept from this request names its local receipt, which a backup keeps, so Spent counts the request once.
+	expect(item.provenance[0].lookRequest).toBe(receipt.id);
 
 	// Pro returns one frame per look; a receipt with any other frame count is not a look.
 	const pro = await planItemVariants(f.ctx, { ...input, count: 3, model: 'pro' }, 29);

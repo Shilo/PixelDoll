@@ -335,6 +335,9 @@ export interface Provenance {
 	seed: number;
 	requestHash: Sha256;
 	jobId?: string;
+	/** @internal The local receipt ID of the Try on request every look from it shares. A backup blanks the provider job ID
+	 *  of a look batch but keeps this, so looks kept before and after a restore still count as one purchase. */
+	lookRequest?: string;
 	usage?: { generations?: number; usd?: number };
 	createdAt: string;
 	produced: CellKey[];

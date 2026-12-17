@@ -592,6 +592,11 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 	).added;
 	const restoredBatch = restored(id).itemVariations!.complete;
 	expect(restoredBatch.plan.rigId).toBe(id);
+	// Looks kept from the restored copy name the same local receipt as looks kept before the backup.
+	expect(restoredBatch).toMatchObject({
+		receiptId: 'completed-receipt',
+		savedSource: { id: 'completed-receipt' }
+	});
 	expect(restoredBatch.finishes[candidate].draft).toMatchObject({
 		rigId: id,
 		variation: { plan: { rigId: id } }

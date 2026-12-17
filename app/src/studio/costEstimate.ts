@@ -37,6 +37,7 @@ import {
 	characterRecordedCost,
 	creationCall,
 	hasBundledArtwork,
+	paidRequest,
 	recordedCost,
 	type RecordedCost
 } from '../lib/store/generation.ts';
@@ -663,8 +664,7 @@ export function characterCost(
 		const gens = receipt?.usage?.generations;
 		// A receipt billed in USD reports no generations; price that design from its estimate instead.
 		if (!receipt || typeof gens !== 'number' || !Number.isFinite(gens) || gens <= 0) continue;
-		// Restored looks lose their job ID, so looks from one request are grouped by its request hash.
-		const jobId = receipt.jobId || receipt.requestHash;
+		const jobId = paidRequest(receipt) ?? item.id;
 		// One Pro Flash call draws exactly one image, so its receipt is the design's cost even for one saved look.
 		standingBatches.set(item.id, { gens, jobId, whole: receipt.endpoint !== '/edit-animation-v2' });
 		itemsPerJob.set(jobId, (itemsPerJob.get(jobId) ?? 0) + 1);
