@@ -150,7 +150,7 @@
 						entries: [
 							{
 								id: 'connect-ai-apps',
-								label: isDesktop() ? 'desktop.title' : 'aiApps.install',
+								label: isDesktop() ? 'desktop.title' : 'aiApps.getDesktop',
 								terms: isDesktop() ? [] : (['aiApps.browserTools'] satisfies WhisperKey[]),
 								names: isDesktop() ? ['MCP'] : ['MCP', 'WebMCP', 'Claude Code', 'Codex']
 							}
@@ -407,7 +407,12 @@
 				{
 					id: 'about',
 					label: 'settings.about',
-					terms: ['versionRow.openSource', 'versionRow.viewCommit'],
+					terms: [
+						'versionRow.openSource',
+						'versionRow.viewCommit',
+						'versionRow.privacy',
+						'versionRow.terms'
+					],
 					names: ['PixelDoll', __APP_VERSION__, __APP_COMMIT__]
 				}
 			]

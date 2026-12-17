@@ -2238,6 +2238,48 @@ describe('undo history', () => {
 		expect(s.doc.redo).toEqual([]);
 	});
 
+	test('one step for several items undoes and redoes only them, after their saves moved them, keeping other edits', async () => {
+		const { s, saved } = await opened('rig-a');
+		const before = structuredClone(saved.get('rig-a')),
+			after = structuredClone(before);
+		const look = (r: any, id: string) => itemIn(r, id).layers[0].sheets.walk;
+		for (const id of ['vest_leather', 'cape_red'])
+			itemIn(after, id).layers[0].sheets.walk = `cleaned/${id}.png`;
+		// Saving an item moves it to the end of the list.
+		const vest = after.manifest.items.findIndex((it: { id: string }) => it.id === 'vest_leather');
+		after.manifest.items.push(...after.manifest.items.splice(vest, 1));
+		saved.set('rig-a', structuredClone(after));
+		const step = (await s.prepareArtworkStep(
+			{
+				projectId: 'rig-a',
+				label: message('fixFrames.title'),
+				before,
+				after,
+				itemIds: ['vest_leather', 'cape_red']
+			},
+			new Map()
+		))!;
+		s.recordArtworkStep('rig-a', step);
+		// Another edit lands on an item outside the step.
+		const other = structuredClone(saved.get('rig-a'));
+		itemIn(other, 'hair_brown').layers[0].sheets.walk = 'repainted.png';
+		saved.set('rig-a', other);
+		await s.undo();
+		const undone = saved.get('rig-a');
+		expect(['vest_leather', 'cape_red', 'hair_brown'].map((id) => look(undone, id))).toEqual([
+			look(before, 'vest_leather'),
+			look(before, 'cape_red'),
+			'repainted.png'
+		]);
+		await s.redo();
+		const redone = saved.get('rig-a');
+		expect(['vest_leather', 'cape_red', 'hair_brown'].map((id) => look(redone, id))).toEqual([
+			'cleaned/vest_leather.png',
+			'cleaned/cape_red.png',
+			'repainted.png'
+		]);
+	});
+
 	test('a finished Redo always rejoins Undo; a finished Undo joins Redo unless a new action cleared it', async () => {
 		const { s, saved } = await opened('rig-a');
 		const before = structuredClone(saved.get('rig-a')),
@@ -3565,6 +3607,31 @@ describe('move queue', () => {
 		const keys = saved.map((r) => r.id);
 		expect(mocks.put.mock.calls.filter(([, id]) => keys.includes(id))).toEqual([]);
 		for (const record of saved) expect(records.get(record.id)).toEqual(record);
+	});
+
+	test('a running side-facing Create counts as running work, so Delete local work keeps it', async () => {
+		const records = storage();
+		mocks.create.mockReturnValue(new Promise(() => {}));
+		const s = await import('../../src/studio/state.svelte.ts');
+		const { runningFlow } = await vi.importActual<typeof import('../../src/lib/store/db.ts')>(
+			'../../src/lib/store/db.ts'
+		);
+		void s.startCreate({
+			description: 'body',
+			name: 'Side',
+			seed: 1,
+			size: 48,
+			view: 'side',
+			sideFacingAngle: 22.5,
+			directions: [{ id: 'east' }]
+		});
+		await vi.waitFor(() =>
+			expect([...records.keys()].some((id) => id.startsWith('studio-create:'))).toBe(true)
+		);
+		const saved = [...records.values()].find((r) => r.id?.startsWith('studio-create:'));
+		expect(saved).toMatchObject({ status: 'running', spec: { sideFacingAngle: 22.5 } });
+		// It was saved as REQUEST_TEXT + 1, which runningFlow never matched
+		expect(runningFlow(saved)).toBe(true);
 	});
 
 	test('a waiting Create starts independently after takeover restores the closed tab create', async () => {

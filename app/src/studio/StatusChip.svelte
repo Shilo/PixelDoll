@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	// One status in a small rounded chip: neutral, a warning or done, with its glyph (a spinner while busy).
-	import { CircleCheck, LoaderCircle, TriangleAlert } from './icons.ts';
+	import { CircleCheck, TriangleAlert } from './icons.ts';
 
 	let {
 		tone,
@@ -13,10 +14,9 @@
 	>{#if tone === 'warn'}<TriangleAlert
 			size={12}
 			aria-hidden="true"
-		/>{:else if tone === 'ok'}<CircleCheck
+		/>{:else if tone === 'ok'}<CircleCheck size={12} aria-hidden="true" />{:else if busy}<Ring
 			size={12}
-			aria-hidden="true"
-		/>{:else if busy}<LoaderCircle size={12} aria-hidden="true" />{/if}{label}</span
+		/>{/if}{label}</span
 >
 
 <style>

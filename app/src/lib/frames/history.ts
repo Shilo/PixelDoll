@@ -49,8 +49,14 @@ type LayerId = FrameEdit['layers'][number]['id'];
 /** Per edited frame, over its continuous history: the first record, the latest, each layer's original cell (null for a
  *  layer that had no row then), whether any record added coverage, the layers whose row it created, and the layers that
  *  had no row when the history began. */
+/** Id prefix of the edits Remove extra parts records (extra-parts.ts): Undo and Restore originals reverse them like any
+ *  edit, but a frame only they changed is not the user's work (health, appearance export). */
+export const EXTRA_PARTS_EDIT = 'extra-parts:';
+
 export interface FrameHistory {
 	anim: string;
+	/** Some record of the chain is the user's own edit, not Remove extra parts. */
+	byUser: boolean;
 	first: FrameEdit;
 	latest: FrameEdit;
 	original: Map<LayerId, FrameEdit['layers'][number]['before']>;
@@ -81,9 +87,11 @@ export function editedHistory(m: Manifest, item: Item): FrameHistory[] {
 					latest: f,
 					original: new Map(f.layers.map((l) => [l.id, l.before])),
 					added: false,
+					byUser: false,
 					created: [],
 					absent: []
 				};
+			h.byUser ||= !e.id.startsWith(EXTRA_PARTS_EDIT);
 			for (const l of f.layers)
 				if (!h.original.has(l.id)) {
 					h.original.set(l.id, null);
@@ -107,15 +115,20 @@ export function editedHistory(m: Manifest, item: Item): FrameHistory[] {
 }
 
 /** Distinct edited frames of one move, as `dir/cell`. */
-export const editedFrames = (m: Manifest, item: Item, anim: string) =>
+/** Frames of `anim` holding an edit; `byUserOnly` leaves out those only Remove extra parts changed. */
+export const editedFrames = (m: Manifest, item: Item, anim: string, byUserOnly = false) =>
 	new Set(
 		editedHistory(m, item)
-			.filter((h) => h.anim === anim)
+			.filter((h) => h.anim === anim && (!byUserOnly || h.byUser))
 			.map((h) => `${h.latest.dir}/${h.latest.cell}`)
 	);
 
 /** How many frames (any move) still hold the user's edit. */
 export const editedCount = (m: Manifest, item: Item) => editedHistory(m, item).length;
+
+/** Frames whose edit is the user's own, not only Remove extra parts. */
+export const userEdited = (m: Manifest, item: Item) =>
+	editedHistory(m, item).filter((h) => h.byUser);
 
 /** Standing views and replacement artwork from Default edits that owned the rest reference. */
 export function standingHistory(base: Item, dir: DirectionName) {

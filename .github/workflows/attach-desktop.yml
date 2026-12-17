@@ -1,0 +1,72 @@
+# Copies the current desktop installers to the latest weekly release, so the release page most people open has them. The
+# desktop-v<version> release stays the original: the site, the updater and this copy all read from it. It runs after either
+# release workflow, whatever its result, and only changes what is missing or out of date, so order, dry runs and reruns do
+# not matter. Earlier weekly releases keep the copies they had. Kept outside desktop/, where any change makes a new desktop version.
+name: Attach desktop to weekly release
+
+on:
+  workflow_run:
+    workflows: [Release, Desktop release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: attach-desktop
+  cancel-in-progress: false
+
+jobs:
+  attach:
+    if: github.repository == 'Shilo/PixelDoll' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Copy the installers to the latest weekly release
+        run: |
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          if ! [[ $latest =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "The latest release, $latest, is not a weekly one."; exit 0; fi
+          # The feed is written last, so a version there is fully published. Every platform must offer the same one.
+          version=$(gh api "repos/$GH_REPO/contents/releases/desktop.json?ref=main" -H 'Accept: application/vnd.github.raw' |
+            jq -r '[.platforms[].version] | unique | if length == 1 then .[0] else error("platforms offer different versions") end')
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Unexpected desktop version: $version"; exit 1; }
+
+          declare -A label=(
+            ["PixelDoll_${version}_x64-setup.exe"]="PixelDoll Desktop $version for Windows"
+            ["PixelDoll_${version}_universal.dmg"]="PixelDoll Desktop $version for Mac"
+            ["PixelDoll_${version}_amd64.deb"]="PixelDoll Desktop $version for Linux"
+            ["PixelDoll_${version}_SHA256SUMS.txt"]="PixelDoll Desktop $version checksums"
+          )
+          sums="PixelDoll_${version}_SHA256SUMS.txt"
+          cd "$(mktemp -d)"
+          gh release download "desktop-v$version" -p '*_x64-setup.exe' -p '*_universal.dmg' -p '*_amd64.deb' -p SHA256SUMS
+          # The original list also covers the Mac update payload, which is not copied.
+          grep -E '_(x64-setup\.exe|universal\.dmg|amd64\.deb)$' SHA256SUMS > "$sums"
+          [ "$(wc -l < "$sums")" -eq 3 ]
+          sha256sum --strict -c "$sums"
+
+          # name<TAB>digest of every finished upload on the weekly release.
+          attached() { gh api "repos/$GH_REPO/releases/tags/$latest" --jq '.assets[] | select(.state == "uploaded") | [.name, .digest] | @tsv'; }
+          before=$(attached)
+          for file in "${!label[@]}"; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            if grep -qxF "$file"$'\t'"$digest" <<< "$before"; then echo "$latest already has $file."; continue; fi
+            gh release upload "$latest" "$file#${label[$file]}" --clobber
+          done
+          after=$(attached)
+          for file in "${!label[@]}"; do
+            grep -qxF "$file"$'\t'"sha256:$(sha256sum "$file" | cut -d' ' -f1)" <<< "$after" || { echo "$file did not upload correctly."; exit 1; }
+          done
+          # Only now drop copies of an older desktop version from this release; their own release keeps the originals.
+          cut -f1 <<< "$after" | { grep -E '^PixelDoll_[0-9.]+_(x64-setup\.exe|universal\.dmg|amd64\.deb|SHA256SUMS\.txt)$' || true; } |
+            while read -r file; do
+              [ -n "${label[$file]:-}" ] || gh release delete-asset "$latest" "$file" --yes
+            done
+          echo "$latest has PixelDoll Desktop $version." | tee -a "$GITHUB_STEP_SUMMARY"

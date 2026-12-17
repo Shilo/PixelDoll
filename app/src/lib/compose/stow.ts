@@ -71,6 +71,13 @@ export const validStow = (stow: unknown): stow is ItemStow => {
 		value.layer.id === 'stow'
 	);
 };
+/** The item as loadProject opens it: without a damaged stowed look. A stored copy compared with an opened one goes through
+ *  this first, as the stored record keeps the damaged look. */
+export function withoutDamagedStow<T extends { stow?: unknown }>(item: T): T {
+	if (item.stow === undefined || validStow(item.stow)) return item;
+	const { stow: _stow, ...rest } = item;
+	return rest as T;
+}
 /** The held item's Standing cells, every layer, in facing `dir`: what its stowed look's sidecar reads there. */
 export const heldStanding = (m: Project['manifest'], item: Item, dir: DirectionName) => {
 	const standing = item.standing ?? standingMove(m, dir);

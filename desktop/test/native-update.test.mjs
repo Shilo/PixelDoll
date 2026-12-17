@@ -154,6 +154,8 @@ test('signed NSIS upgrade stages quietly, refuses busy restart and relaunches wi
 	// NSIS expects /D= last and unquoted, even if the installation directory contains spaces.
 	const setup = spawn(oldInstaller, ['/S', '/NS', `/D=${installPath}`], { windowsVerbatimArguments: true, env });
 	assert.deepEqual(await once(setup, 'exit'), [0, null], 'the first version installed');
+	for (const notice of ['LICENSE.txt', 'THIRD-PARTY-NOTICES-RUST.txt'])
+		assert.ok((await readFile(join(installPath, notice))).length, `${notice} is installed`);
 	const companionPath = join(installPath, 'pixeldoll-mcp.exe');
 	const originalCompanion = await readFile(companionPath);
 	const executable = join(installPath, 'pixeldoll.exe');

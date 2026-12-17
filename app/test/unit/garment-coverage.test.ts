@@ -337,4 +337,42 @@ test('footwear omissions require clip review without creating paid retry failure
 	expect(
 		dirGate(slotOf('torso_inner'), [cell], { south: robe() }, rig, { south: base }).warnings
 	).toContainEqual(expect.stringContaining('G12 walk/south/0'));
+	// Feet follow their observed ankles in actions too: the Dead Zone report lost one shoe in pistol, bow and hit moves.
+	rig.animations.push({
+		id: 'slash',
+		cells: 1,
+		sources: { south: { keypoints: [points] } }
+	} as never);
+	expect(
+		dirGate(slotOf('torso_inner'), [{ ...cell, key: 'slash/south/0' }], { south: robe() }, rig, {
+			south: base
+		}).warnings
+	).toContainEqual(expect.stringContaining('G12 slash/south/0'));
+	// A kick turns the shins sideways (knees level with the ankles): the same ankle sample that flags the slash above no
+	// longer holds the shoe, so the action is not judged there.
+	const ankle = (side: string) => points.find((p) => p.label === `${side} LEG`)!;
+	rig.animations.push({
+		id: 'kick',
+		cells: 1,
+		sources: {
+			south: {
+				keypoints: [
+					points.map((p) =>
+						p.label.endsWith(' KNEE')
+							? {
+									...p,
+									x: ankle(p.label.split(' ')[0]).x - 0.15,
+									y: ankle(p.label.split(' ')[0]).y
+								}
+							: p
+					)
+				]
+			}
+		}
+	} as never);
+	expect(
+		dirGate(slotOf('torso_inner'), [{ ...cell, key: 'kick/south/0' }], { south: robe() }, rig, {
+			south: base
+		}).warnings.filter((w) => w.startsWith('G12'))
+	).toEqual([]);
 });

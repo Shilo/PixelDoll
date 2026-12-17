@@ -788,10 +788,29 @@ test('character actions download and delete an unopened character without select
 	await row.locator('.character-row').focus();
 	await page.keyboard.press('Shift+F10');
 	await menu.getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
-	await page
-		.getByRole('alertdialog')
-		.getByRole('button', { name: 'Move to Trash', exact: true })
-		.click();
+	// A storage write still running holds the deletion, so repeated Escape lands on the busy alert. Nothing may run between
+	// the presses: Playwright's checks count as user activity, which stops Chromium from forcing a dialog closed.
+	const release = await page.evaluateHandle(async () => {
+		let held = true;
+		for (const { name } of await indexedDB.databases()) {
+			const opening = indexedDB.open(name!);
+			await new Promise((resolve) => (opening.onsuccess = resolve));
+			if (!opening.result.objectStoreNames.contains('projects')) continue;
+			const projects = opening.result.transaction('projects', 'readwrite').objectStore('projects');
+			const hold = () => {
+				if (held) projects.count().onsuccess = hold;
+				else opening.result.close();
+			};
+			hold();
+		}
+		return () => (held = false);
+	});
+	const deleting = page.getByRole('alertdialog');
+	await deleting.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+	await expect(deleting.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+	for (let press = 0; press < 4; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(deleting).toBeVisible();
+	await release.evaluate((done) => done());
 	await expect(row).toHaveCount(0);
 	await expect(selected).toContainText('Adventurer');
 	expect(
@@ -3355,6 +3374,9 @@ test('Character details edit and recover Standing joints on the drawn facing wit
 	await expect(recovery).toBeHidden();
 	await expect(badge).toBeHidden();
 	await expect(save).toHaveAccessibleDescription(/Draft saved\./);
+	// Unsaved joints hold the editor open however often Escape is pressed, with no check between presses to mask a close.
+	for (let press = 0; press < 4; press++) await page.keyboard.press('Escape', { delay: 50 });
+	await expect(host).toBeVisible();
 
 	await host.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(position).toHaveText('Nose. X 32 · Y 3.2 px');
@@ -3682,29 +3704,42 @@ test('saved garment issues wait for explicit acceptance, preserve their notes an
 		return { id: item.id, projectId: s.doc.id, item };
 	});
 	// A move stopped on another character never holds this free accept; a stopped move whose review involves the item does.
-	const stoppedMove = (projectId: string, items: string[]) =>
+	// A running items-only fit of another item never does either (Dead Zone report 3c).
+	const stoppedMove = (projectId: string, items: string[], running = false) =>
 		page.evaluate(
-			async ({ projectId, items }) => {
+			async ({ projectId, items, running }) => {
 				const statePath = '/src/studio/state.svelte.ts',
 					s = await import(statePath);
 				Object.assign(s.moving, {
 					spec:
 						items.length || projectId
-							? { id: 'cast', action: 'cast', frames: 8, items, seed: 1 }
+							? {
+									id: 'cast',
+									action: 'cast',
+									frames: 8,
+									items,
+									seed: 1,
+									...(running ? { itemsOnly: true } : {})
+								}
 							: null,
 					projectId,
-					error: projectId ? 'Cast stopped' : '',
+					error: projectId && !running ? 'Cast stopped' : '',
 					done: false
 				});
 			},
-			{ projectId, items }
+			{ projectId, items, running }
 		);
 	await openItemSection(pane, 'Quality');
 	const accept = pane.getByRole('button', { name: 'Accept as is', exact: true });
 	await stoppedMove('another-character', [before.id]);
 	await expect(accept).toBeEnabled();
+	await stoppedMove(before.projectId, ['another-item'], true);
+	await expect(accept).toBeEnabled();
 	await stoppedMove(before.projectId, [before.id]);
 	await expect(accept).toBeDisabled();
+	await expect(
+		pane.getByRole('status').filter({ hasText: 'The stopped Cast move still includes this item.' })
+	).toBeVisible();
 	await stoppedMove('', []);
 	await accept.click();
 	await expect(pane.locator('.window-status')).toHaveText('Accepted');
@@ -4471,7 +4506,7 @@ test('PixelLab library connection, pagination and direct import use only free re
 						id: 'studio-create:rig-fixture',
 						spec: { name: 'Pending fixture', projectId: 'rig-fixture', directions: [] },
 						status: 'running',
-						requestText: 5
+						requestText: 7
 					},
 					'studio-create:rig-fixture'
 				);

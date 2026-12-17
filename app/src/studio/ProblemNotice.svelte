@@ -7,7 +7,7 @@
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import { errorMessage, type Message } from '../lib/message.ts';
 	import ReportButton from './ReportButton.svelte';
-	import { problemKind, type ProblemKind } from './problemSummary.ts';
+	import { notSentByChoice, problemKind, type ProblemKind } from './problemSummary.ts';
 	import type { Problem } from './report.svelte.ts';
 
 	let {
@@ -79,7 +79,8 @@
 					<summary>{t('problem.details')}</summary>
 					<p>{shown}</p>
 				</details>{/if}
-			<ReportButton {...reported} {name} />
+			<!-- The person's own Cancel at the storage warning is not a problem to report. -->
+			{#if !notSentByChoice(error)}<ReportButton {...reported} {name} />{/if}
 		</div>
 	</div>
 </div>

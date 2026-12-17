@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { jobError } from '../../src/studio/automation/jobError.ts';
-import type { Message } from '../../src/lib/message.ts';
+import { LocalizedError, message, type Message } from '../../src/lib/message.ts';
 import { PaidStepError } from '../../src/lib/pixellab/paid-results.ts';
 
 test('quality and input failures say what an agent does next without a paid retry', () => {
@@ -87,4 +87,13 @@ test('provider text and unsafe step names never reach the agent', () => {
 	);
 	expect(leaked).toMatch(/^joints: Joint checks/);
 	expect(leaked).not.toMatch(/secret|https|body=/);
+});
+
+test('a Cancel at the storage warning tells an AI app the user declined, thrown or stored', () => {
+	const refused = new LocalizedError(
+		'Not sent. Set up Cloud Sync or back up your library first.',
+		'storageRisk.canceled'
+	);
+	expect(jobError(refused)).toMatch(/^declined: .*Do not try again unless the user asks/);
+	expect(jobError(message('storageRisk.canceled'))).toMatch(/^declined: /);
 });

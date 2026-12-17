@@ -82,11 +82,13 @@
 	},
 	"librarySettings": {
 		"title": "ライブラリ",
-		"scope": "保存したキャラクター、画像、アーカイブデータをバックアップします。設定、下書き、ジョブは含まれません。",
+		"scope": "保存済みのキャラクター、そのアートワーク、完了した試着ルック、アーカイブデータをバックアップします。まだ残していない結果、設定、アクティビティ履歴は含まれません。",
 		"backupWithDebug": "デバッグ情報を含む",
 		"debugDetails": "デバッグ情報を含める",
 		"debugDetailsHint": "問題を調べられるよう、エラーログ、リクエスト履歴、下書き、ジョブ、アプリの状態をすべてのバックアップに追加します。このタブのエラーが含まれ、今後は再読み込みや他のタブのエラーも保持されます。PixelLab キーは含まれません。",
 		"scopeDebug": "保存したキャラクター、アートワーク、アーカイブ済みデータ、デバッグ情報をバックアップします。",
+		"lastBackup": "この端末での最後のバックアップ：{date}",
+		"noBackup": "この端末ではまだバックアップしていません。",
 		"debugNotSaved": "ブラウザーがこの設定を保存できませんでした。",
 		"backup": "ライブラリをバックアップ",
 		"downloadBackup": "バックアップをダウンロード",
@@ -387,6 +389,10 @@
 		"notAnOfficialApp": "公式アプリではありません。"
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"other": "{count}個のアイテムから余分なパーツを取り除きました。"
+		},
+		"noExtraParts": "取り除く余分なパーツがある装着中のアイテムはありません。",
 		"costEstimate": "コストの見積もり…",
 		"adjustFrame": "フレームを調整…",
 		"directions": "向き…",
@@ -561,6 +567,15 @@
 		"restoreStandingHint": {
 			"other": "{directions}向きの保存済みデザインを使います。生成は不要です。"
 		},
+		"extraParts": "余分なパーツ",
+		"removeExtraParts": "余分なパーツを取り除く",
+		"removeExtraPartsDetail": {
+			"other": "{count}フレームで、保存済みデザインの外に描かれたブーツ、パンツ、武器を取り除きます。"
+		},
+		"extraPartsRemoved": {
+			"other": "{name}の{count}フレームから余分なパーツを取り除きました。"
+		},
+		"noExtraParts": "{name}に取り除く余分なパーツはありません。",
 		"hiddenByAnotherItem": "他のアイテムで隠れています",
 		"hiddenByItem": "{name} によって隠れています",
 		"layerHiddenHint": "レイヤー順を変えるには、このアイテムを表示してください。",
@@ -568,7 +583,9 @@
 		"acceptedAppearanceWarnings": "承認済みのデザイン警告",
 		"titleShowThisFrame": "ステージに表示",
 		"acceptAsIs": "このまま承認",
-		"pendingWorkBusy": "モーションまたはセットアップが操作をブロックしています。先に完了するか破棄してください。",
+		"waitsForMove": "モーション「{move}」がこのアイテムまたはキャラクターを変更するため、完了するまでこれらの操作は待機します。アクティビティで進行状況を確認できます。",
+		"waitsForSetup": "キャラクターのセットアップはすべてのアイテムを変更するため、完了するまでこれらの操作は待機します。アクティビティで進行状況を確認できます。",
+		"waitsForStoppedMove": "停止したモーション「{move}」にまだこのアイテムが含まれています。先にアクティビティで完了するか破棄してください。",
 		"acceptsTheCurrentArtworkWithoutSpendingCredits": "このアートワークを残します。警告は一覧に残ります。",
 		"keepWithoutMovesDetail": "{moves}の不完全なフレームを破棄します。生成するまで非表示のままです。",
 		"youAcceptedThisArtworkWithItsRecorded": "このアートワークを承認しました。メモは一覧に残ります。",
@@ -819,22 +836,25 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "更新の準備ができました。再読み込みしています…",
 		"readyToUpdate": "更新の準備ができました。",
+		"reloadToUpdate": "更新するには PixelDoll を再読み込みしてください。",
 		"downloadingUpdate": "更新をダウンロード中…"
 	},
 	"pwaRuntime": {
 		"stillDownloading": "アップデートはまだダウンロード中です。再接続して、準備ができてからもう一度お試しください。",
 		"automaticPaused": "自動アップデートを一時停止しました：{reason}",
-		"installationHelp": "インストールのヘルプ",
+		"webAppInstallHelp": "ウェブアプリのインストールのヘルプ",
 		"updatingPixelDoll": "PixelDollを更新中",
 		"updateReady": "更新の準備完了",
 		"updatePaused": "更新を一時停止中",
-		"yourBrowserIsReadyToInstallPixelDoll": "ブラウザーでこのデバイスにPixelDollをインストールできます。",
-		"installPixelDoll": "PixelDollをインストール",
-		"aBrowserInstallPromptIsnTAvailable": "このウィンドウではブラウザーのインストール画面を表示できません。PixelDollをインストール済みの場合は、アプリ一覧から開いてください。",
+		"yourBrowserIsReadyToInstallPixelDoll": "ブラウザーでこのデバイスにPixelDollのウェブアプリをインストールできます。",
+		"installWebApp": "ウェブアプリをインストール",
+		"webAppNotice": "専用のウィンドウで開きます。AIアプリにはPixelDoll Desktopが必要です。",
+		"aBrowserInstallPromptIsnTAvailable": "このウィンドウではブラウザーのインストール画面を表示できません。PixelDollのウェブアプリをインストール済みの場合は、アプリ一覧から開いてください。",
 		"onIPhoneOrIPadOpenPixelDollIn": "iPhoneまたはiPadでは、SafariでPixelDollを開き、［共有］をタップしてから［ホーム画面に追加］を選び、表示された場合は［Webアプリとして開く］をオンにしてください。",
 		"ifYourBrowserOffersInstallAppAdd": "ブラウザーに［アプリをインストール］、［Dockに追加］、［ホーム画面に追加］などのコマンドがあれば、それを使ってください。インストールに対応したブラウザーでPixelDollを開くこともできます。",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "アプリのファイルのダウンロードが終われば、保存済みキャラクター、着せ替え、色の変更、デバイスからのインポート、エクスポートはオフラインでも使えます。PixelLabでの生成、アカウント情報、ライブラリにはインターネット接続が必要です。",
 		"appFilesAreReadyForOfflineLaunches": "オフラインでも、アプリを英語で開けます。他の言語をオフラインで使うには、先にインターネットに接続した状態で、その言語でアプリを開いてください。",
+		"offlineLaunchNeedsConnection": "このブラウザで PixelDoll を開くにはインターネット接続が必要です。",
 		"offlineFilesAreNotReadyYetKeep": "オフライン用のファイルはまだ準備できていません。接続中はPixelDollを開いたままにしてください。",
 		"openTheUpdatedAppInANew": "作業中の画面はここに残したまま、更新されたアプリを新しいタブで開きます。",
 		"openUpdatedApp": "更新されたアプリを開く",
@@ -1891,6 +1911,7 @@
 			"fill": "一部のフレームでアイテムの中が抜け、輪郭だけになっています。形を確認してください",
 			"lowerClothing": "立ちポーズのデザインと比べて、下半身の服の一部が欠けています",
 			"footwear": "靴などが立ちポーズのデザインと異なります。足元を確認してください",
+			"extraParts": "一部のフレームで、立ちポーズのデザインにない部分を削除または残しました。アイテムを確認してください",
 			"bodyPixels": "モデルによって体のピクセルの一部が変更されました",
 			"missing": "一部のフレームでアイテムが欠けています",
 			"size": "フレーム間でアイテムのサイズが変わっています",
@@ -2749,6 +2770,7 @@
 			"appearanceHelp": "特徴を説明してから、下で外見のヒントを選んでください。これらの選択から、連動したプロンプトが作られます。髪、服、装備はあとで追加します。",
 			"promptHelp": "このテキストがそのまま選択したモデルに送信されます。「Kind: Elf」のような完全な行は外見の設定に反映されます。それ以外のテキストは詳細に残り、文章から特徴が推測されることはありません。",
 			"selectToCopy": "テキストを選択してコピーしてください。",
+			"pasteTrimmed": "入力できるのは最初の{max}文字までのため、貼り付けたテキストの末尾は省かれました。",
 			"settingsChanged": "設定が変更されました。入力したテキストは残しています。",
 			"noDetails": "PixelLabから詳細が返されませんでした。入力したテキストは残しています。",
 			"tooLong": "書き直したテキストが長すぎます。元の入力は残っています。",
@@ -3429,6 +3451,8 @@
 		"openSource": "ソースコード",
 		"description": "ピクセル単位でぴったり合う着せ替えで、2Dゲームのキャラクターを装飾できます。フレームごとに位置を合わせた交換可能な装備レイヤーを生成し、任意のゲームエンジンに書き出せます。",
 		"viewCommit": "コミットを表示",
+		"privacy": "プライバシー",
+		"terms": "利用規約",
 		"copyDetails": "詳細をコピー",
 		"copyFailed": "アプリの詳細をコピーできませんでした。",
 		"checkForUpdates": "アップデートを確認",
@@ -3484,7 +3508,8 @@
 			"enlarge": "拡大",
 			"open": "画像エディターで開く…",
 			"demoLocked": "デモの画像を変えるには編集できるコピーを作成してください",
-			"standingLocked": "立ちポーズは基準のポーズなので、ここでは変更できません",
+			"standingLocked": "立ちポーズは基準のポーズなので、ここでは変更できません。新しい動きに新しい見た目を使うには「新しい見た目でコピー」を使ってください",
+			"standingItemNote": "このアイテムがほかの動きにすでに持っているフレームは、それぞれの絵のままです。そちらの見た目も変えるには「新しい見た目でコピー」を使ってください",
 			"alignItem": "位置合わせを調整",
 			"editJoints": "関節を編集",
 			"importAndEdit": "インポートして編集",
@@ -3507,6 +3532,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "このフレームで計測された関節の位置を修正します。",
 			"draftConflict": "保存済みの編集の下書きが変更されました。",
+			"fittingUnchecked": "このキャラクターの装備フィットの記録を確認できなかったため、何も保存されませんでした。下書きは残っています。",
 			"draftLimit": "編集内容が大きすぎるため、自動で復元できません。",
 			"projectLimit": "このキャラクターは画像エディターで開くには大きすぎます。",
 			"unavailable": "この画像は編集できません。",
@@ -4001,6 +4027,7 @@
 			"other": "着用中のアイテム{n}個をあとで追加：約{gens}生成分。"
 		},
 		"noStandingDesign": "この動きに使える立ちポーズのデザインが保存されていません。",
+		"noDesign": "このアイテムには立ちポーズのデザインが保存されていないため、動きに合わせられません。",
 		"borrowed": "{from}の体用に描かれています。モーションに追加するには、このキャラクター用のコピーを作成してください。",
 		"reviewsInTurn": "全方向を一度に描き直すアイテムは最後に1つずつ実行されます。それぞれ確認が済むまで次は始まりません。",
 		"fromCharacter": "{name}（{from}から）",
@@ -4307,6 +4334,7 @@
 			"pro": "あらゆるキャラクターの装備",
 			"proDetail": "対応するすべてのキャラクターで使え、参考画像も手がかりにできます。",
 			"proLimit": "一度に作成できる見た目は1つです。",
+			"oneLookOnly": "一度に作成できる見た目は1つです。使うには「デザインの数」を1にしてください。",
 			"unavailable": "このアイテムでは Pro Flash を使えません。",
 			"categoryLimit": "Pro Flash はキャラクターが身につけるアイテムに使えます。",
 			"sizeLimit": "このフレームサイズでは Pro Flash を使えません。",
@@ -4323,7 +4351,7 @@
 		"price": {
 			"pending": "費用を確認中…",
 			"unavailable": "利用不可",
-			"unfit": "まだ価格なし",
+			"unfit": "この設定では使えません",
 			"connect": "接続して確認",
 			"varies": "ジョブにより異なる",
 			"none": "合わせるアイテムなし"
@@ -4442,13 +4470,16 @@
 		"title": "AI アプリ",
 		"desktop": "Claude CodeやCodexなどのAIアプリは、PixelDoll Desktopに接続します。インストールしたら、その「AIアプリ」設定で接続してください。",
 		"library": "Desktopには別のライブラリがあります。キャラクターはライブラリのバックアップで移せます。",
-		"install": "PixelDoll Desktopをインストール",
+		"getDesktop": "PixelDoll Desktop を入手",
 		"downloadWindows": "Windows版をダウンロード",
 		"downloadMac": "Mac版をダウンロード",
 		"downloadLinux": "Linux版をダウンロード（.deb）",
 		"open": "PixelDoll Desktopを開く",
 		"checking": "デスクトップ版のダウンロードを確認しています…",
 		"failed": "デスクトップ版のダウンロードを読み込めませんでした。",
+		"viewReleases": "GitHub でリリースを見る",
+		"notYet": "PixelDoll Desktop はまだダウンロードできません。",
+		"noInstaller": "このコンピューター向けの PixelDoll Desktop インストーラーはまだありません。",
 		"otherDownloads": "ほかのダウンロード",
 		"installHelp": "インストールのヘルプ",
 		"desktopOnly": "PixelDoll DesktopはWindows、Mac、Linuxのコンピューターで動作します。",
@@ -4549,14 +4580,14 @@
 			"forgetTab": "このタブの PixelLab 接続を解除します。このデバイスに保存されたキーは残ります。理由：{reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "「{what}」について、この端末のバージョンを残します。Cloud Sync がほかの端末のバージョンを置き換えます。",
+			"keepThis": "「{what}」について、この端末のバージョンを残します。クラウド同期がほかの端末のバージョンを置き換えます。",
 			"keepOther": "「{what}」について、ほかの端末のバージョンを残します。この端末のバージョンは置き換えられます。",
 			"keepDeletion": "「{what}」の削除を確定します。すべての端末から削除されます。",
-			"keepBoth": "「{what}」の両方のバージョンを残し、もう一方をコピーにします。Cloud Sync がほかの端末に送ります。",
+			"keepBoth": "「{what}」の両方のバージョンを残し、もう一方をコピーにします。クラウド同期がほかの端末に送ります。",
 			"restore": "チームライブラリを使う全員に対して、「{character}」を {date} のバージョンに戻します。現在のバージョンは履歴に残ります。",
-			"connect": "Cloud Sync を {provider} に接続します。ブラウザーでサインインページが開きます。",
-			"connectReload": "Cloud Sync を {provider} に接続します。このタブはサインインページに移動し、戻ると再読み込みされます。",
-			"disconnect": "このデバイスで {destination} の Cloud Sync を停止します。クラウドのコピーと他のデバイスはそのままです。再接続にはサインインが必要です。",
+			"connect": "クラウド同期を {provider} に接続します。ブラウザーでサインインページが開きます。",
+			"connectReload": "クラウド同期を {provider} に接続します。このタブはサインインページに移動し、戻ると再読み込みされます。",
+			"disconnect": "このデバイスで {destination} のクラウド同期を停止します。クラウドのコピーと他のデバイスはそのままです。再接続にはサインインが必要です。",
 			"rebuild": "見つからない {destination} のクラウドのコピーを、このデバイスのキャラクターから作り直します。以前のバージョンの一部は使えなくなる場合があります。",
 			"deleteCloud": "{destination} のクラウドのコピー全体を、以前のバージョンと削除したキャラクターも含めて削除し、接続を解除します。このデバイスの作業は残ります。",
 			"joinLibrary": "このデバイスを {destination} のチームライブラリに接続します。そのキャラクターがこのデバイスと同期されます。",
@@ -4804,6 +4835,11 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "オンラインにバックアップして、他の端末でもキャラクターを使えます。",
+			"claudeBrowser": "Claude の内蔵ブラウザーでは、Claude を再起動するとキャラクターが消えることがあります。クラウド同期をオンにするか、ライブラリをバックアップするか、普段のブラウザーで PixelDoll を開いてください。",
+			"claudeBrowserDesktop": "Claude の内蔵ブラウザは、Claude の再起動時にキャラクターを消してしまうことがあります。PixelDoll Desktop ならパソコンに保存されます。ここでライブラリをバックアップし、Desktop で復元してください。クラウド同期をオンにすることもできます。",
+			"claudeBrowserNewWork": "新しい結果はまだバックアップされていません。Claude の内蔵ブラウザーでは、Claude を再起動すると消えることがあります。ライブラリをバックアップするか、クラウド同期をオンにしてください。",
+			"claudeBrowserKeep": "アクティビティに、まだ残していない新しい結果があります。残すまではバックアップにもクラウド同期にも含まれず、Claude の内蔵ブラウザーでは Claude を再起動すると消えることがあります。必要な結果を残してから、ライブラリをバックアップしてください。",
+			"claudeBrowserLooks": "クラウド同期には試着ルックが含まれません。Claude の内蔵ブラウザーでは Claude を再起動すると消えることがあります。残すにはライブラリをバックアップしてください。",
 			"action": "クラウド同期",
 			"later": "後で通知する",
 			"stop": "今後表示しない",
@@ -4815,6 +4851,10 @@
 		"rebuildHint": "この端末のキャラクターをアップロードします。以前のバージョンの一部は利用できない場合があります。",
 		"title": "クラウド同期",
 		"intro": "キャラクターをバックアップし、デバイス間で同期します。バックアップはご自身のクラウドアカウントに保存されます。",
+		"keyNotRemembered": "サインインするとこのタブが再読み込みされます。PixelLab のキーが記憶されていないため、PixelLab を再接続する必要があります。接続を保つには、先にこのデバイスに記憶してください。",
+		"rememberKey": "PixelLab のキーを記憶する",
+		"keyRemembered": "PixelLab のキーをこのデバイスに記憶しました。",
+		"rememberKeyFailed": "このブラウザーはキーを記憶できませんでした。サインイン後に PixelLab を再接続してください。",
 		"connectGoogle": "Google Drive に接続",
 		"connectDropbox": "Dropbox に接続",
 		"notConfigured": "このバージョンの PixelDoll では、クラウドへのサインインがまだ設定されていません。",
@@ -4822,7 +4862,7 @@
 		"noDriveAccess": "PixelDoll が Google Drive にファイルを保存するには許可が必要です。もう一度接続し、その許可にチェックを入れたままにしてください。",
 		"dropboxSignInFailed": "Dropbox へのログインを完了できませんでした。後でもう一度お試しください。",
 		"signInContextMissing": "ここではログインを完了できませんでした。接続したいブラウザーのタブかホーム画面のアプリで、もう一度ログインしてください。",
-		"locksRequired": "Cloud Sync には Web Locks に対応したブラウザーが必要です。作業内容はこの端末に残ります。",
+		"locksRequired": "クラウド同期には Web Locks に対応したブラウザーが必要です。作業内容はこの端末に残ります。",
 		"attention": "クラウド同期の確認が必要です",
 		"status": {
 			"local": "このデバイスに保存済み",
@@ -4888,7 +4928,7 @@
 			"none": "新しいキャラクターは見つかりませんでした。",
 			"invalid": "これらのファイルはダウンロードした PixelDoll フォルダーではありません。"
 		},
-		"returnToDesktop": "サインインしました。PixelDoll Desktop に戻って Cloud Sync の接続を完了してください。",
+		"returnToDesktop": "サインインしました。PixelDoll Desktop に戻ってクラウド同期の接続を完了してください。",
 		"openDesktop": "PixelDoll を開く"
 	},
 	"drawing": {
@@ -4958,5 +4998,14 @@
 			"galleryFormat": "PixelLabギャラリーの応答をPixelDollが読み取れませんでした。",
 			"gallery": "PixelLabギャラリーが応答できませんでした: {error}"
 		}
+	},
+	"storageRisk": {
+		"title": "Claude のブラウザーでは消えることがあります",
+		"body": "Claude の内蔵ブラウザーは、Claude の再起動後に PixelDoll のデータを保持しない場合があります。新しい結果も、ここにあるすべてのキャラクターも失われるおそれがあります。先にクラウド同期を設定するか、ライブラリをバックアップしてください。普段のブラウザーに移るには、ここでバックアップし、そちらで復元してください。",
+		"cloudSync": "クラウド同期を設定",
+		"continue": "このまま続ける",
+		"canceled": "送信していません。先にクラウド同期を設定するか、ライブラリをバックアップしてください。",
+		"continueBackedUp": "続ける",
+		"desktop": "キャラクターをパソコンに保存する PixelDoll Desktop に移るには、ここでライブラリをバックアップし、Desktop で復元してください。"
 	}
 }

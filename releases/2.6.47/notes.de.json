@@ -1,0 +1,33 @@
+{
+	"headline": "Mehr Kontrolle über deine Kreationen",
+	"intro": "Dieses Update gibt dir nützliche Wahlmöglichkeiten an die Hand, egal ob du eine Figur aufpolierst oder entscheidest, wie PixelDoll auf deinem Computer läuft.",
+	"highlights": [
+		{
+			"title": "Grafik aus ihrer Pose neu generieren",
+			"text": "Du kannst gespeicherte Grafik jetzt aus ihrer vorhandenen Pose neu generieren und Grafik mit konsistenten Aktionen kopieren."
+		},
+		{
+			"title": "Web-App oder Desktop installieren",
+			"text": "Mehr listet jetzt PixelDoll Desktop holen und Web-App installieren als separate Zeilen. In den Einstellungen beginnt der Desktop-Download mit Herunterladen und Öffnen für deinen Computer."
+		},
+		{
+			"title": "Speichern unter auf macOS und Linux",
+			"text": "Auf macOS und Linux funktionieren Speichern unter und Projektordner jetzt über die nativen Dialoge deines Computers."
+		},
+		{
+			"title": "Private Details zu Berichten hinzufügen",
+			"text": "Problemberichte bieten jetzt private Details wie Prompts, Fehlertext und Eingabebilder, und nichts wird hinzugefügt, es sei denn, du harkst es an."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Behalten akzeptiert jetzt bearbeitete Kopien von Gegenständen und Gegenstände, die du gerade geöffnet hast."
+		},
+		{
+			"text": "Speichern im Bildeditor funktioniert jetzt, wenn eine Figur einen beschädigten abgelegten Look hat."
+		},
+		{
+			"text": "Behalten und Unverändert übernehmen warten nicht mehr darauf, dass die Anpassung eines anderen Gegenstands abgeschlossen ist."
+		}
+	]
+}

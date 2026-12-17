@@ -4,6 +4,7 @@
 // (private.ts); those still lose every secret. Kept free of Svelte and the locale catalog so it can be tested alone.
 import type { Message } from '../message.ts';
 import type { JobRec } from '../pixellab/queue.ts';
+import { isClaudeAppBrowser } from '../renderer.ts';
 import { repository } from '../repository.ts';
 import { DIRECTIONS } from '../rig/rig.ts';
 import { CREATION_MODEL_LABELS } from '../store/generation.ts';
@@ -117,6 +118,8 @@ export interface ReportEnvironment {
 	screenHeight: number;
 	viewportWidth: number;
 	viewportHeight: number;
+	/** The browser's answer to keeping PixelDoll's storage (db.ts askPersist), when it gave one. */
+	storagePersisted?: boolean;
 }
 
 export interface ReportContext {
@@ -666,7 +669,7 @@ export function screenClassOf(env: ReportEnvironment): string {
 }
 
 /** This browser's allow-listed environment. `locale` is the app's active language. */
-export function browserEnvironment(locale: string): ReportEnvironment {
+export function browserEnvironment(locale: string, storagePersisted?: boolean): ReportEnvironment {
 	const nav = navigator as Navigator & {
 		userAgentData?: { brands?: { brand: string; version: string }[] };
 	};
@@ -681,7 +684,8 @@ export function browserEnvironment(locale: string): ReportEnvironment {
 		screenWidth: screen.width,
 		screenHeight: screen.height,
 		viewportWidth: innerWidth,
-		viewportHeight: innerHeight
+		viewportHeight: innerHeight,
+		storagePersisted
 	};
 }
 
@@ -693,11 +697,15 @@ export function environmentLine(env: ReportEnvironment): string {
 	const commit = /^[a-f0-9]{7,12}$/i.test(env.commit) ? `, ${env.commit}` : '';
 	return [
 		`PixelDoll ${version} (${word(env.channel) ?? 'unknown'}${commit})`,
-		browserOf(env.userAgent, env.brands),
+		browserOf(env.userAgent, env.brands) +
+			(isClaudeAppBrowser(env.userAgent) ? ' in the Claude app' : ''),
 		osOf(env.userAgent),
 		deviceOf(env),
 		localeOf(env.locale),
-		`${screenClassOf(env)} screen`
+		`${screenClassOf(env)} screen`,
+		...(env.storagePersisted === undefined
+			? []
+			: [env.storagePersisted ? 'persistent storage' : 'storage persistence denied'])
 	].join(' · ');
 }
 

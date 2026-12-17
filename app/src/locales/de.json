@@ -86,11 +86,13 @@
 	},
 	"librarySettings": {
 		"title": "Bibliothek",
-		"scope": "Sichere gespeicherte Figuren, Grafiken und archivierte Daten. Einstellungen, Entwürfe und Aufträge sind nicht enthalten.",
+		"scope": "Sichert gespeicherte Figuren, ihre Grafiken, fertige Anprobe-Looks und archivierte Daten. Ergebnisse, die du noch nicht behalten hast, Einstellungen und der Aktivitätsverlauf sind nicht enthalten.",
 		"backupWithDebug": "Enthält Debugging-Details",
 		"debugDetails": "Debugging-Details einschließen",
 		"debugDetailsHint": "Fügt jeder Sicherung Fehlerprotokolle, Anfrageverlauf, Entwürfe, Aufträge und den App-Zustand hinzu, damit Probleme untersucht werden können. Fehler aus diesem Tab sind enthalten, und ab jetzt werden Fehler auch über Neuladen und Tabs hinweg aufbewahrt. Dein PixelLab-Schlüssel ist nie enthalten.",
 		"scopeDebug": "Gespeicherte Figuren, Grafiken, archivierte Daten und Debugging-Details sichern.",
+		"lastBackup": "Letzte Sicherung auf diesem Gerät: {date}",
+		"noBackup": "Auf diesem Gerät wurde noch keine Sicherung erstellt.",
 		"debugNotSaved": "Der Browser konnte diese Einstellung nicht speichern.",
 		"backup": "Bibliothek sichern",
 		"downloadBackup": "Backup herunterladen",
@@ -394,6 +396,11 @@
 		"notAnOfficialApp": "Keine offizielle App."
 	},
 	"characterActions": {
+		"extraPartsRemoved": {
+			"one": "Zusätzliche Teile aus {count} Gegenstand entfernt.",
+			"other": "Zusätzliche Teile aus {count} Gegenständen entfernt."
+		},
+		"noExtraParts": "Keine getragenen Gegenstände haben zusätzliche Teile zum Entfernen.",
 		"costEstimate": "Kostenschätzung…",
 		"adjustFrame": "Frame anpassen…",
 		"directions": "Blickrichtungen…",
@@ -572,6 +579,17 @@
 			"one": "Nutzt das gespeicherte Design für {directions}. Keine Generierung nötig.",
 			"other": "Nutzt die gespeicherten Designs für {directions}. Keine Generierung nötig."
 		},
+		"extraParts": "Zusätzliche Teile",
+		"removeExtraParts": "Zusätzliche Teile entfernen",
+		"removeExtraPartsDetail": {
+			"one": "Entfernt Stiefel, Hosen oder Waffen, die in {count} Frame über das gespeicherte Design hinaus gezeichnet wurden.",
+			"other": "Entfernt Stiefel, Hosen oder Waffen, die in {count} Frames über das gespeicherte Design hinaus gezeichnet wurden."
+		},
+		"extraPartsRemoved": {
+			"one": "Zusätzliche Teile aus {count} Frame von {name} entfernt.",
+			"other": "Zusätzliche Teile aus {count} Frames von {name} entfernt."
+		},
+		"noExtraParts": "{name} hat keine zusätzlichen Teile zum Entfernen.",
 		"hiddenByAnotherItem": "Von einem anderen Gegenstand verdeckt",
 		"hiddenByItem": "Verdeckt von {name}",
 		"layerHiddenHint": "Zeige diesen Gegenstand an, um die Ebenenreihenfolge zu ändern.",
@@ -579,7 +597,9 @@
 		"acceptedAppearanceWarnings": "Akzeptierte Design-Warnungen",
 		"titleShowThisFrame": "Auf der Bühne zeigen",
 		"acceptAsIs": "Unverändert übernehmen",
-		"pendingWorkBusy": "Eine Animation oder Einrichtung blockiert diese Aktionen. Schließe sie zuerst ab oder verwirf sie.",
+		"waitsForMove": "Diese Aktionen warten, bis die Animation {move} fertig ist, weil sie dieses Item oder die Figur ändert. Verfolge sie unter Aktivität.",
+		"waitsForSetup": "Diese Aktionen warten, bis die Einrichtung der Figur fertig ist, weil sie jedes Item ändert. Verfolge sie unter Aktivität.",
+		"waitsForStoppedMove": "Die angehaltene Animation {move} enthält dieses Item noch. Schließe sie zuerst unter Aktivität ab oder verwirf sie.",
 		"acceptsTheCurrentArtworkWithoutSpendingCredits": "Behält diese Grafik. Die Warnungen bleiben aufgelistet.",
 		"keepWithoutMovesDetail": "Verwirft die unvollständigen Frames in {moves}. Dort bleibt er ausgeblendet, bis du sie generierst.",
 		"youAcceptedThisArtworkWithItsRecorded": "Du hast diese Grafik akzeptiert. Die Hinweise bleiben aufgelistet.",
@@ -842,22 +862,25 @@
 	"pwaNotice": {
 		"readyToUpdateReloading": "Update bereit. Seite wird neu geladen…",
 		"readyToUpdate": "Update bereit.",
+		"reloadToUpdate": "PixelDoll neu laden, um zu aktualisieren.",
 		"downloadingUpdate": "Update wird heruntergeladen…"
 	},
 	"pwaRuntime": {
 		"stillDownloading": "Das Update wird noch heruntergeladen. Geh wieder online und versuche es erneut, sobald es bereit ist.",
 		"automaticPaused": "Automatisches Update pausiert: {reason}",
-		"installationHelp": "Installationshilfe",
+		"webAppInstallHelp": "Hilfe zur Web-App-Installation",
 		"updatingPixelDoll": "PixelDoll wird aktualisiert",
 		"updateReady": "Update bereit",
 		"updatePaused": "Update pausiert",
-		"yourBrowserIsReadyToInstallPixelDoll": "Dein Browser kann PixelDoll auf diesem Gerät installieren.",
-		"installPixelDoll": "PixelDoll installieren",
-		"aBrowserInstallPromptIsnTAvailable": "In diesem Fenster gibt es keinen Installationsdialog. Wenn PixelDoll schon installiert ist, öffne die App über deine App-Übersicht.",
+		"yourBrowserIsReadyToInstallPixelDoll": "Dein Browser kann die PixelDoll-Web-App auf diesem Gerät installieren.",
+		"installWebApp": "Web-App installieren",
+		"webAppNotice": "Läuft in einem eigenen Fenster. KI-Apps brauchen PixelDoll Desktop.",
+		"aBrowserInstallPromptIsnTAvailable": "In diesem Fenster gibt es keinen Installationsdialog. Wenn die PixelDoll-Web-App schon installiert ist, öffne sie über deine App-Übersicht.",
 		"onIPhoneOrIPadOpenPixelDollIn": "Öffne PixelDoll auf dem iPhone oder iPad in Safari. Tippe auf „Teilen“, dann auf „Zum Home-Bildschirm“ und, falls angeboten, auf „Als Web-App öffnen“.",
 		"ifYourBrowserOffersInstallAppAdd": "Wenn dein Browser „App installieren“, „Zum Dock hinzufügen“ oder „Zum Startbildschirm hinzufügen“ anbietet, verwende den entsprechenden Befehl. Du kannst PixelDoll auch in einem Browser öffnen, der die Installation unterstützt.",
 		"savedCharactersDressingRecoloringDeviceImportAnd": "Sobald alle App-Dateien geladen sind, kannst du offline auf gespeicherte Figuren zugreifen, sie ausstatten und umfärben sowie Dateien vom Gerät importieren und exportieren. Für Generierungen, Kontoinformationen und die PixelLab-Bibliothek brauchst du eine Verbindung.",
 		"appFilesAreReadyForOfflineLaunches": "Die App lässt sich offline auf Englisch öffnen. Wenn du eine andere Sprache offline verwenden möchtest, öffne die App zuerst mit Internetverbindung in dieser Sprache.",
+		"offlineLaunchNeedsConnection": "Dieser Browser braucht eine Verbindung, um PixelDoll zu öffnen.",
 		"offlineFilesAreNotReadyYetKeep": "Die Offline-Dateien sind noch nicht bereit. Lass PixelDoll geöffnet und bleib online.",
 		"openTheUpdatedAppInANew": "Öffne die aktualisierte App in einem neuen Tab, damit deine Arbeit hier geöffnet bleibt.",
 		"openUpdatedApp": "Aktualisierte App öffnen",
@@ -1946,6 +1969,7 @@
 			"fill": "Der Gegenstand ist in einigen Frames hohl, nur sein Umriss ist übrig; prüfe seine Form",
 			"lowerClothing": "Im Vergleich zur Standpose fehlen Teile der Beinbekleidung",
 			"footwear": "Das Schuhwerk weicht von der Standpose ab. Prüfe die Füße",
+			"extraParts": "In einigen Frames wurden Teile, die das Standdesign nicht hat, entfernt oder behalten. Prüfe das Item",
 			"bodyPixels": "Das Modell hat einige Pixel des Grundkörpers verändert",
 			"missing": "Der Gegenstand fehlt in einigen Frames",
 			"size": "Die Größe des Gegenstands ändert sich zwischen Frames",
@@ -2823,6 +2847,7 @@
 			"appearanceHelp": "Beschreibe auffällige Merkmale und wähle unten Vorgaben für das Aussehen. Daraus entsteht der verknüpfte Prompt. Haare, Kleidung und Ausrüstung fügst du später hinzu.",
 			"promptHelp": "Dieser Text wird unverändert an das ausgewählte Modell gesendet. Vollständige Zeilen wie Kind: Elf aktualisieren „Aussehen“. Anderer Text bleibt unter „Details“. Aus Freitext werden keine Merkmale abgeleitet.",
 			"selectToCopy": "Markiere den Text, um ihn zu kopieren.",
+			"pasteTrimmed": "Nur die ersten {max} Zeichen passen, daher wurde das Ende des eingefügten Texts weggelassen.",
 			"settingsChanged": "Die Einstellungen haben sich geändert. Dein Text bleibt erhalten.",
 			"noDetails": "PixelLab hat keine Details zurückgegeben. Dein Text bleibt erhalten.",
 			"tooLong": "Der überarbeitete Text ist zu lang. Dein Text bleibt erhalten.",
@@ -3515,6 +3540,8 @@
 		"openSource": "Quellcode",
 		"description": "Kleide deine 2D-Spielfiguren mit pixelgenauen Papierpuppen-Ebenen ein. Erstelle austauschbare, an den Einzelbildern ausgerichtete Ausrüstungsebenen und exportiere sie in jede Spiel-Engine.",
 		"viewCommit": "Commit ansehen",
+		"privacy": "Datenschutz",
+		"terms": "Nutzungsbedingungen",
 		"copyDetails": "Details kopieren",
 		"copyFailed": "App-Details konnten nicht kopiert werden.",
 		"checkForUpdates": "Nach Updates suchen",
@@ -3570,7 +3597,8 @@
 			"enlarge": "Vergrößern",
 			"open": "Im Bildeditor öffnen…",
 			"demoLocked": "Erstelle eine bearbeitbare Kopie, um die Grafik der Demo zu ändern",
-			"standingLocked": "Die Standpose ist die Referenzpose und kann hier nicht geändert werden",
+			"standingLocked": "Die Standpose ist die Referenzpose und kann hier nicht geändert werden. Um neuen Bewegungen einen neuen Look zu geben, nutze Kopie mit neuem Look",
+			"standingItemNote": "Bilder, die dieser Gegenstand schon in anderen Bewegungen hat, behalten ihre eigene Grafik: Um seinen Look auch dort zu ändern, nutze Kopie mit neuem Look",
 			"alignItem": "Ausrichtung anpassen",
 			"editJoints": "Gelenke bearbeiten",
 			"importAndEdit": "Importieren und bearbeiten",
@@ -3594,6 +3622,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Korrigiere die gemessenen Gelenkpositionen in diesem Frame.",
 			"draftConflict": "Der gespeicherte Editorentwurf wurde geändert.",
+			"fittingUnchecked": "Die Ausrüstungsanpassung dieser Figur konnte nicht geprüft werden, daher wurde nichts gespeichert. Dein Entwurf ist noch verfügbar.",
 			"draftLimit": "Diese Bearbeitung ist zu umfangreich für die automatische Wiederherstellung.",
 			"projectLimit": "Diese Figur ist zu groß für den Bildeditor.",
 			"unavailable": "Diese Grafik kann nicht bearbeitet werden.",
@@ -4113,6 +4142,7 @@
 			"other": "Deine {n} getragenen Gegenstände danach hinzufügen: ca. {gens} Gen."
 		},
 		"noStandingDesign": "Für diese Bewegung gibt es kein gespeichertes Design in Standpose.",
+		"noDesign": "Für diesen Gegenstand ist kein Design in Standpose gespeichert, daher kann er nicht an Bewegungen angepasst werden.",
 		"borrowed": "Für den Körper von {from} gezeichnet. Erstelle eine Kopie für diese Figur, um es zu Bewegungen hinzuzufügen.",
 		"reviewsInTurn": "Gegenstände, die in allen Richtungen auf einmal neu gezeichnet werden, laufen zuletzt und einzeln: Jeder wartet auf deine Prüfung, bevor der nächste startet.",
 		"fromCharacter": "{name} (von {from})",
@@ -4423,6 +4453,7 @@
 			"pro": "Ausrüstung für jede Figur",
 			"proDetail": "Funktioniert mit jeder unterstützten Figur und kann einem Referenzbild folgen.",
 			"proLimit": "Erstellt jeweils einen Look.",
+			"oneLookOnly": "Erstellt jeweils einen Look. Stelle „Wie viele Looks?“ auf 1, um es zu nutzen.",
 			"unavailable": "Pro Flash ist für diesen Gegenstand nicht verfügbar.",
 			"categoryLimit": "Nutze Pro Flash für Gegenstände, die die Figur trägt.",
 			"sizeLimit": "Pro Flash ist für diese Bildgröße nicht verfügbar.",
@@ -4439,7 +4470,7 @@
 		"price": {
 			"pending": "Kosten werden geprüft…",
 			"unavailable": "Nicht verfügbar",
-			"unfit": "Noch kein Preis",
+			"unfit": "Nicht für diese Einstellungen",
 			"connect": "Zum Prüfen verbinden",
 			"varies": "Je nach Auftrag",
 			"none": "Nichts anzupassen"
@@ -4558,13 +4589,16 @@
 		"title": "KI-Apps",
 		"desktop": "KI-Apps wie Claude Code und Codex verbinden sich mit PixelDoll Desktop. Installiere die App und richte sie dann in ihren Einstellungen unter KI-Apps ein.",
 		"library": "Desktop hat eine eigene Bibliothek. Übertrage Charaktere mit einer Bibliothekssicherung.",
-		"install": "PixelDoll Desktop installieren",
+		"getDesktop": "PixelDoll Desktop holen",
 		"downloadWindows": "Für Windows herunterladen",
 		"downloadMac": "Für Mac herunterladen",
 		"downloadLinux": "Für Linux herunterladen (.deb)",
 		"open": "PixelDoll Desktop öffnen",
 		"checking": "Desktop-Downloads werden geprüft …",
 		"failed": "PixelDoll konnte die Desktop-Downloads nicht laden.",
+		"viewReleases": "Releases auf GitHub ansehen",
+		"notYet": "PixelDoll Desktop kann noch nicht heruntergeladen werden.",
+		"noInstaller": "Für diesen Computer gibt es noch kein Installationsprogramm für PixelDoll Desktop.",
 		"otherDownloads": "Weitere Downloads",
 		"installHelp": "Installationshilfe",
 		"desktopOnly": "PixelDoll Desktop läuft auf Windows-, Mac- und Linux-Computern.",
@@ -4666,14 +4700,14 @@
 			"forgetTab": "PixelLab in diesem Tab trennen. Ein auf diesem Gerät gespeicherter Schlüssel bleibt erhalten. Angegebener Grund: {reason}"
 		},
 		"syncPurpose": {
-			"keepThis": "Die Version dieses Geräts von „{what}“ behalten. Cloud Sync ersetzt die andere Version auf deinen anderen Geräten.",
+			"keepThis": "Die Version dieses Geräts von „{what}“ behalten. Die Cloud-Synchronisierung ersetzt die andere Version auf deinen anderen Geräten.",
 			"keepOther": "Die Version des anderen Geräts von „{what}“ behalten. Die Version dieses Geräts wird ersetzt.",
 			"keepDeletion": "Das Löschen von „{what}“ übernehmen. Es wird von all deinen Geräten entfernt.",
-			"keepBoth": "Beide Versionen von „{what}“ behalten, die andere als Kopie. Cloud Sync überträgt das auf deine anderen Geräte.",
+			"keepBoth": "Beide Versionen von „{what}“ behalten, die andere als Kopie. Die Cloud-Synchronisierung überträgt das auf deine anderen Geräte.",
 			"restore": "„{character}“ für alle, die die Teambibliothek nutzen, auf die Version vom {date} zurücksetzen. Die aktuelle Version bleibt im Verlauf.",
-			"connect": "Cloud Sync mit {provider} verbinden. Dein Browser öffnet die Anmeldeseite.",
-			"connectReload": "Cloud Sync mit {provider} verbinden. Dieser Tab wechselt zur Anmeldeseite und lädt neu, wenn du zurückkommst.",
-			"disconnect": "Cloud Sync auf diesem Gerät für {destination} beenden. Die Cloud-Kopie und deine anderen Geräte bleiben; zum erneuten Verbinden musst du dich anmelden.",
+			"connect": "Die Cloud-Synchronisierung mit {provider} verbinden. Dein Browser öffnet die Anmeldeseite.",
+			"connectReload": "Die Cloud-Synchronisierung mit {provider} verbinden. Dieser Tab wechselt zur Anmeldeseite und lädt neu, wenn du zurückkommst.",
+			"disconnect": "Die Cloud-Synchronisierung auf diesem Gerät für {destination} beenden. Die Cloud-Kopie und deine anderen Geräte bleiben; zum erneuten Verbinden musst du dich anmelden.",
 			"rebuild": "Die fehlende Cloud-Kopie in {destination} aus den Charakteren auf diesem Gerät neu aufbauen. Manche früheren Versionen sind dann eventuell nicht verfügbar.",
 			"deleteCloud": "Die gesamte Cloud-Kopie in {destination} samt früheren Versionen und gelöschten Charakteren löschen und trennen. Deine Arbeit auf diesem Gerät bleibt.",
 			"joinLibrary": "Dieses Gerät mit der Teambibliothek in {destination} verbinden. Ihre Charaktere werden mit diesem Gerät synchronisiert.",
@@ -4931,6 +4965,11 @@
 	"cloudSync": {
 		"reminder": {
 			"body": "Sichere deine Figuren online und nutze sie auf anderen Geräten.",
+			"claudeBrowser": "Der integrierte Browser von Claude kann deine Figuren löschen, wenn Claude neu startet. Aktiviere die Cloud-Synchronisierung, sichere deine Bibliothek oder öffne PixelDoll in deinem normalen Browser.",
+			"claudeBrowserDesktop": "Claudes integrierter Browser kann deine Figuren löschen, wenn Claude neu startet. PixelDoll Desktop speichert sie auf deinem Computer: Sichere hier deine Bibliothek und stelle sie dort wieder her. Du kannst auch die Cloud-Synchronisierung aktivieren.",
+			"claudeBrowserNewWork": "Deine neuen Ergebnisse sind noch in keiner Sicherung. Der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Sichere deine Bibliothek oder aktiviere die Cloud-Synchronisierung.",
+			"claudeBrowserKeep": "Du hast unter Aktivität neue Ergebnisse, die du noch nicht behalten hast. Bis dahin sind sie weder in einer Sicherung noch in der Cloud-Synchronisierung, und der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Behalte die gewünschten und sichere dann deine Bibliothek.",
+			"claudeBrowserLooks": "Die Cloud-Synchronisierung enthält keine Anprobe-Looks. Der integrierte Browser von Claude kann sie löschen, wenn Claude neu startet. Sichere deine Bibliothek, um sie zu behalten.",
 			"action": "Cloud-Sync",
 			"later": "Später erinnern",
 			"stop": "Nicht erinnern",
@@ -4942,6 +4981,10 @@
 		"rebuildHint": "Lade die Charaktere auf diesem Gerät hoch. Einige frühere Versionen sind möglicherweise nicht verfügbar.",
 		"title": "Cloud-Synchronisierung",
 		"intro": "Sichere deine Figuren und halte sie auf allen Geräten synchron. Die Sicherung liegt in deinem eigenen Cloud-Konto.",
+		"keyNotRemembered": "Die Anmeldung lädt diesen Tab neu. Dein PixelLab-Schlüssel ist nicht gemerkt, also müsstest du PixelLab danach erneut verbinden. Merke ihn vorher auf diesem Gerät, um verbunden zu bleiben.",
+		"rememberKey": "PixelLab-Schlüssel merken",
+		"keyRemembered": "PixelLab-Schlüssel auf diesem Gerät gemerkt.",
+		"rememberKeyFailed": "Dieser Browser konnte den Schlüssel nicht merken. Verbinde PixelLab nach der Anmeldung erneut.",
 		"connectGoogle": "Google Drive verbinden",
 		"connectDropbox": "Dropbox verbinden",
 		"notConfigured": "In dieser Version von PixelDoll ist die Cloud-Anmeldung noch nicht eingerichtet.",
@@ -4949,7 +4992,7 @@
 		"noDriveAccess": "PixelDoll braucht die Berechtigung, seine Dateien in deinem Google Drive abzulegen. Verbinde erneut und lass diese Berechtigung aktiviert.",
 		"dropboxSignInFailed": "Die Dropbox-Anmeldung konnte nicht abgeschlossen werden. Versuche es später erneut.",
 		"signInContextMissing": "Die Anmeldung konnte hier nicht abgeschlossen werden. Starte sie erneut im Browser-Tab oder in der Home-Bildschirm-App, die du verbinden möchtest.",
-		"locksRequired": "Cloud Sync benötigt einen Browser mit Web Locks. Deine Arbeit bleibt auf diesem Gerät.",
+		"locksRequired": "Die Cloud-Synchronisierung benötigt einen Browser mit Web Locks. Deine Arbeit bleibt auf diesem Gerät.",
 		"attention": "Cloud-Synchronisierung braucht deine Aufmerksamkeit",
 		"status": {
 			"local": "Auf diesem Gerät gespeichert",
@@ -5016,7 +5059,7 @@
 			"none": "Keine neuen Figuren gefunden.",
 			"invalid": "Diese Dateien sind kein heruntergeladener PixelDoll-Ordner."
 		},
-		"returnToDesktop": "Du bist angemeldet. Kehre zu PixelDoll Desktop zurück, um Cloud Sync fertig zu verbinden.",
+		"returnToDesktop": "Du bist angemeldet. Kehre zu PixelDoll Desktop zurück, um die Cloud-Synchronisierung fertig zu verbinden.",
 		"openDesktop": "PixelDoll öffnen"
 	},
 	"drawing": {
@@ -5086,5 +5129,14 @@
 			"galleryFormat": "Die Antwort der PixelLab-Galerie kann PixelDoll nicht lesen.",
 			"gallery": "Die PixelLab-Galerie konnte nicht antworten: {error}"
 		}
+	},
+	"storageRisk": {
+		"title": "Der Browser von Claude kann das löschen",
+		"body": "Der integrierte Browser von Claude behält die Daten von PixelDoll nach einem Neustart von Claude möglicherweise nicht, daher könnten neue Ergebnisse und alle Figuren hier verloren gehen. Richte zuerst die Cloud-Synchronisierung ein oder sichere deine Bibliothek. Um in deinen normalen Browser zu wechseln, erstelle hier eine Sicherung und stelle sie dort wieder her.",
+		"cloudSync": "Cloud-Synchronisierung einrichten",
+		"continue": "Trotzdem fortfahren",
+		"canceled": "Nicht gesendet. Richte zuerst die Cloud-Synchronisierung ein oder sichere deine Bibliothek.",
+		"continueBackedUp": "Weiter",
+		"desktop": "Um zu PixelDoll Desktop zu wechseln, das Figuren auf deinem Computer speichert, sichere hier deine Bibliothek und stelle sie dort wieder her."
 	}
 }
