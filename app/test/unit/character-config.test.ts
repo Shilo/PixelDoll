@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
 	autoFrame,
+	draftFromSpec,
 	draftErrors,
 	facingErrors,
 	facingOf,
@@ -240,6 +241,46 @@ test('trying Four-legged and going back restores the humanoid choices, never ove
 	writeBodyType(d, 'humanoid', again);
 	expect(d).toMatchObject({ kind: 'Elf', skin: 'Pale' });
 	expect(isNudeBase(d)).toBe(false);
+});
+test('a saved creation fills the form again with everything but its seed', () => {
+	const d = newCharacterDraft();
+	d.name = 'Wolf';
+	setPreset(d, PRESETS[1].id);
+	writeBodyType(d, 'four-legged');
+	writeDetails(d, 'A calm wolf');
+	Object.assign(d, { body: 72, bodyPreset: null, auto: false, frame: 112, outline: 'lineless' });
+	const reference = { base64: 'pixels', width: 20, height: 30 };
+	const spec = {
+		name: 'Wolf',
+		description: d.prompt,
+		exactPrompt: true,
+		seed: 7,
+		size: 72,
+		frame: 112,
+		view: d.view,
+		directions: facingOf(d),
+		bodyType: 'four-legged' as const,
+		outline: 'lineless',
+		reference
+	};
+	const filled = draftFromSpec(spec);
+	// The creation lists its directions in the standard order, whatever order they were chosen in.
+	const selected = spec.directions.map(({ id }) => id);
+	expect(filled).toMatchObject({ ...d, selected, reference, seed: '' });
+	expect(facingOf(filled)).toEqual(spec.directions);
+	expect(spec.directions.some(({ mirrorOf }) => mirrorOf)).toBe(true);
+	expect(draftErrors(filled)).toEqual([]);
+	const plain = draftFromSpec({
+		name: 'Character',
+		unnamed: true,
+		description: 'A knight',
+		seed: 1,
+		size: 64,
+		directions: [{ id: 'south' }]
+	});
+	expect(plain).toMatchObject({ name: '', body: 64, bodyPreset: 64, frame: 80, auto: true });
+	expect(plain.prompt).toContain('A knight');
+	expect(plain.bodyType).toBeUndefined();
 });
 test('held equipment padding stays symmetric and within the 256 px API limit', () => {
 	for (const size of [64, 81, 160, 224, 225, 240, 255, 256]) {

@@ -1802,6 +1802,30 @@ test('the Adventurer rides the bundled Griffin, flies and lands, and can switch 
 	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
 });
 
+test('an early Griffin press wins over the character startup is opening', async ({ page }) => {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/fixtures/s2/fixture.json*', async (route) => {
+		await held;
+		await route.continue();
+	});
+	try {
+		await page.goto('/');
+		await page.locator('.character-row').filter({ hasText: 'Griffin' }).click();
+		const customize = page.locator('.customize-action');
+		await expect(customize).toHaveText('Customize Griffin');
+		const opened = page.waitForResponse('**/fixtures/s2/fixture.json*');
+		release();
+		await opened;
+		// Startup's own choice must not come back once its character arrives.
+		await expect(page.locator('.character-row[aria-pressed=true]')).toContainText('Griffin');
+		await page.waitForLoadState('networkidle');
+		await expect(customize).toHaveText('Customize Griffin');
+	} finally {
+		release();
+	}
+});
+
 test('the Griffin stays open after a reload and asks for a character to ride instead of the test saddle', async ({
 	page
 }) => {

@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
-import { keyForms, sanitize } from '../../src/lib/debug/sanitize.ts';
+import { keyForms, sanitize, storageArea } from '../../src/lib/debug/sanitize.ts';
+
+import { workspaceKeys } from '../../src/lib/store/workspace-mode.ts';
 
 const key = 'pl_test+key/with=signs';
 const forms = keyForms([key, '', null]);
@@ -20,6 +22,25 @@ test('a debugging backup never carries a PixelLab key in any spelling', () => {
 		authorization: '[redacted]',
 		apiKey: '[redacted]'
 	});
+});
+
+test('a debugging backup keeps PixelDoll settings, but not the unsent New character draft', () => {
+	const values = [
+		['pixeldoll.theme', 'dark'],
+		[workspaceKeys.creatorDraft, '{"prompt":"a private hero"}'],
+		['another-app', 'its secret']
+	];
+	const area = storageArea(
+		() =>
+			({
+				length: values.length,
+				key: (index: number) => values[index][0],
+				getItem: (name: string) => values.find(([key]) => key === name)![1]
+			}) as Storage
+	);
+	expect(area['pixeldoll.theme']).toBe('dark');
+	expect(area).toHaveProperty([workspaceKeys.creatorDraft]);
+	expect(JSON.stringify(area)).not.toMatch(/private hero|its secret/);
 });
 
 test('image data, binary data and signed URL queries are replaced, IDs and prompts are kept', () => {

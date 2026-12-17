@@ -2967,6 +2967,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} gén.",
 			"title": "Nouveau personnage",
+			"replaceDraft": {
+				"title": "Remplacer votre personnage non créé ?",
+				"body": "Le personnage que vous n’avez pas encore créé sera perdu. Les réglages de cette tentative s’ouvriront à sa place.",
+				"action": "Remplacer",
+				"newer": "Votre personnage non créé vient de changer. Remplacer la version la plus récente ?"
+			},
 			"nameTitle": "Nom dans la bibliothèque et à l’export ; ne fait pas partie du prompt",
 			"resultLabel": "Génération du personnage terminée",
 			"ready": "{name} est prêt",

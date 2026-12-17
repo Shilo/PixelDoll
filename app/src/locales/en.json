@@ -2967,6 +2967,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} gens",
 			"title": "New character",
+			"replaceDraft": {
+				"title": "Replace your unsent character?",
+				"body": "The character you haven’t created yet will be lost. This attempt’s setup opens in its place.",
+				"action": "Replace",
+				"newer": "Your unsent character just changed. Replace the newer one?"
+			},
 			"nameTitle": "Library and export name; not part of the prompt",
 			"resultLabel": "Completed character generation",
 			"ready": "{name} is ready",

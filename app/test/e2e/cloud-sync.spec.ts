@@ -671,6 +671,33 @@ test('a phone sign-in that returns to another storage context offers a safe retr
 	}
 });
 
+test('a sign-in interrupted by a reload asks to start again', async ({ browser }) => {
+	const context = await device(browser, new DropboxFake());
+	try {
+		const page = await context.newPage();
+		// The reload comes before Cloud Sync has loaded, so nothing used the code.
+		const client = /\/src\/lib\/sync\/client\.ts/;
+		await page.route(client, (route) => route.abort());
+		const blocked = page.waitForEvent('requestfailed', (request) => client.test(request.url()));
+		await page.goto('/?code=fake-code&state=slow-start');
+		await blocked;
+		expect(page.url()).not.toContain('code=');
+		expect(
+			await page.evaluate(() => JSON.stringify([history.state, { ...sessionStorage }]))
+		).not.toMatch(/fake-code|slow-start/);
+		await page.unroute(client);
+		await page.reload();
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await expect(settings.getByRole('alert')).toContainText('Sign-in couldn’t finish here.');
+		await expect(settings.getByRole('button', { name: 'Connect Dropbox' })).toBeVisible();
+		await page.reload();
+		await expect(page.locator('.customize-action').or(page.locator('.world-stage'))).toBeVisible();
+		await expect(settings).toHaveCount(0);
+	} finally {
+		await context.close();
+	}
+});
+
 test('Google Drive syncs a character and recovers it from Trash on a clean device', async ({
 	browser
 }) => {

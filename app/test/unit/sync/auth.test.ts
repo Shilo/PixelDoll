@@ -30,7 +30,45 @@ const CONFIG = {
 const REDIRECT = 'http://localhost:5199/';
 const DRIVE = 'https://www.googleapis.com/auth/drive.file';
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
+});
+
+test('a sign-in lost to a reload asks to start again once, and keeps no code', async () => {
+	const session = new Map<string, string>();
+	const page = async (href: string) => {
+		const address = { href };
+		vi.resetModules();
+		vi.stubGlobal('location', address);
+		vi.stubGlobal('history', {
+			state: null,
+			replaceState: (_state: unknown, _title: string, next: string) => (address.href = next)
+		});
+		vi.stubGlobal('sessionStorage', {
+			getItem: (key: string) => session.get(key) ?? null,
+			setItem: (key: string, value: string) => void session.set(key, value),
+			removeItem: (key: string) => void session.delete(key)
+		});
+		return import('../../../src/lib/sync/connection.ts');
+	};
+	const returned = 'https://pixeldoll.app/?code=one-use-code&state=secret-state';
+	expect((await page(returned)).takeInterruptedSignIn()).toBe(false);
+	expect(location.href).toBe('https://pixeldoll.app/');
+	expect(JSON.stringify([...session])).not.toMatch(/one-use-code|secret-state/);
+
+	// Reloaded before anything took the callback.
+	const reloaded = await page(location.href);
+	expect(reloaded.takeSignInCallback()).toBeUndefined();
+	expect(reloaded.takeInterruptedSignIn()).toBe(true);
+	expect((await page(location.href)).takeInterruptedSignIn()).toBe(false);
+
+	// One that was taken is not lost.
+	expect((await page(returned)).takeSignInCallback()?.searchParams.get('code')).toBe(
+		'one-use-code'
+	);
+	expect((await page(location.href)).takeInterruptedSignIn()).toBe(false);
+});
 
 function memoryKV() {
 	const map = new Map<string, unknown>();

@@ -272,6 +272,148 @@ test.describe('creation safety', () => {
 		await expect(name).toHaveValue('');
 	});
 
+	test('Edit setup opens the stopped attempt, and replaces an unsent draft only when told to', async ({
+		page
+	}) => {
+		const sheet = await open(page);
+		const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
+		await name.fill('Unsent hero');
+		await page.evaluate(async () => {
+			const statePath = '/src/studio/state.svelte.ts';
+			const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+			state.creates.push({
+				id: 'stopped',
+				spec: {
+					description: 'A calm wolf',
+					exactPrompt: true,
+					bodyType: 'four-legged',
+					name: 'Wolf',
+					seed: 1,
+					size: 72,
+					frame: 96,
+					directions: [{ id: 'south' }]
+				},
+				running: false,
+				projectId: '',
+				progress: null,
+				error: 'Stopped',
+				views: []
+			});
+			state.reviewFailedCreate('stopped');
+		});
+		const saved = () =>
+			page.evaluate(
+				() => JSON.parse(localStorage.getItem('pixeldoll.studio.creatorDraft') ?? 'null')?.name
+			);
+		const edit = sheet.getByRole('button', { name: /^Edit setup/ });
+		const question = page.getByRole('alertdialog', { name: 'Replace your unsent character?' });
+		await edit.click();
+		await question.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect(edit).toBeVisible();
+		expect(await saved()).toBe('Unsent hero');
+
+		// Another tab types a newer one while the question is open: it is asked about again.
+		await edit.click();
+		await page.evaluate(() => {
+			const key = 'pixeldoll.studio.creatorDraft';
+			const draft = JSON.parse(localStorage.getItem(key)!);
+			localStorage.setItem(key, JSON.stringify({ ...draft, name: 'Newer hero' }));
+		});
+		const replace = question.getByRole('button', { name: 'Replace', exact: true });
+		await replace.click();
+		await expect(question.getByRole('alert')).toBeVisible();
+		expect(await saved()).toBe('Newer hero');
+		await replace.click();
+		await expect(name).toHaveValue('Wolf');
+		await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
+			'A calm wolf'
+		);
+		await expect(sheet.getByRole('radio', { name: 'Four-legged', exact: true })).toBeChecked();
+		await expect.poll(saved).toBe('Wolf');
+
+		// With no room to save its setup, the stopped attempt stays.
+		await page.evaluate(async () => {
+			const statePath = '/src/studio/state.svelte.ts';
+			const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+			state.creates.push({
+				id: 'second',
+				spec: {
+					description: 'A calm bear',
+					exactPrompt: true,
+					name: 'Bear',
+					seed: 1,
+					size: 64,
+					directions: [{ id: 'south' }]
+				},
+				running: false,
+				projectId: '',
+				progress: null,
+				error: 'Stopped',
+				views: []
+			});
+			state.reviewFailedCreate('second');
+			const setItem = Storage.prototype.setItem;
+			Storage.prototype.setItem = function (key, value) {
+				if (key === 'pixeldoll.studio.creatorDraft')
+					throw new DOMException('full', 'QuotaExceededError');
+				setItem.call(this, key, value);
+			};
+		});
+		await edit.click();
+		await replace.click();
+		await expect(name).toHaveValue('Bear');
+		expect(
+			await page.evaluate(async () => {
+				const statePath = '/src/studio/state.svelte.ts';
+				return (await import(statePath)).creates.map(({ id }: { id: string }) => id);
+			})
+		).toEqual(['second']);
+	});
+
+	test('a missing reference image stops Create on a phone until it is added or given up', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const sheet = await open(page);
+		const sprite = makeImg(16, 16);
+		sprite.data.fill(255, 0, 512);
+		const image = {
+			name: 'hero.png',
+			mimeType: 'image/png',
+			buffer: Buffer.from(await encodePngBytes(sprite))
+		};
+		const create = sheet.getByRole('button', { name: 'Create character', exact: true });
+		const add = sheet.locator('.sheet-foot').getByRole('button', { name: 'Add image' });
+		const without = sheet.getByRole('button', { name: 'Continue without image', exact: true });
+		// Nothing typed: the image alone is worth a reminder.
+		await sheet.locator('.reference input[type=file]').setInputFiles(image);
+		await expect(create).toBeEnabled();
+		await page.reload();
+		await expect(create).toBeDisabled();
+		await expect(create).toHaveAccessibleDescription(/Choose your reference image again/);
+		await expect(add).toBeInViewport({ ratio: 1 });
+		await expect(without).toBeInViewport({ ratio: 1 });
+		const chooser = page.waitForEvent('filechooser');
+		await add.click();
+		await (await chooser).setFiles(image);
+		await expect(create).toBeEnabled();
+		await expect(without).toHaveCount(0);
+		await sheet.getByRole('button', { name: 'Remove reference', exact: true }).click();
+		// Taken out on purpose, so it is not missing.
+		await expect(without).toHaveCount(0);
+
+		await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm hero');
+		await sheet.locator('.reference input[type=file]').setInputFiles(image);
+		await expect(sheet.getByText('hero.png', { exact: true })).toBeVisible();
+		await page.reload();
+		await expect(create).toBeDisabled();
+		await without.click();
+		await expect(create).toBeEnabled();
+		await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
+			'A calm hero'
+		);
+	});
+
 	test('same seeded output creates separate projects and a resumed workflow preserves its identity', async ({
 		page,
 		context

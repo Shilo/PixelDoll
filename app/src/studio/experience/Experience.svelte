@@ -517,7 +517,8 @@
 	);
 	async function pick(id: string, activate = true, side?: number) {
 		resetWheel();
-		if (doc.loading) return;
+		// Before any character has opened, a pick replaces the one startup is opening.
+		if (doc.loading && (m || id === openingProjectId())) return;
 		if (id === doc.id) {
 			if (activate) customize();
 		} else {
@@ -1033,7 +1034,7 @@
 			)}
 		</div>{/if}
 	{#if restoringCharacter}
-		{@const sheetShown = g.sheet && panelShown && experience.screen === 'studio'}
+		{@const sheetShown = g.sheet && !g.panelOnly && panelShown && experience.screen === 'studio'}
 		<StageLoading area={{ l: 0, r: g.w, t: g.stage.t, b: sheetShown ? g.sheetTop : g.h }} />
 		{#if sheetShown}
 			<!-- The panel's surface, so a phone's stage does not end in an empty block. -->

@@ -2890,6 +2890,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} generasi",
 			"title": "Karakter baru",
+			"replaceDraft": {
+				"title": "Ganti karakter yang belum dibuat?",
+				"body": "Karakter yang belum Anda buat akan hilang. Pengaturan percobaan ini akan dibuka sebagai gantinya.",
+				"action": "Ganti",
+				"newer": "Karakter yang belum dibuat baru saja berubah. Ganti versi yang lebih baru?"
+			},
 			"nameTitle": "Nama di pustaka dan hasil ekspor, bukan bagian dari prompt",
 			"resultLabel": "Pembuatan karakter selesai",
 			"ready": "{name} siap",

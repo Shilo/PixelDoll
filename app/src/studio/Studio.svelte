@@ -64,6 +64,7 @@
 		generationPending,
 		refreshProjects,
 		openProject,
+		openingProjectId,
 		lastProject,
 		loadGens,
 		toast,
@@ -248,7 +249,8 @@
 					await restoreCharacter(githubExport.character);
 				if (doc.id === githubExport.character) ui.sheet = 'export';
 			}
-			if (!doc.id && !restoringCharacter) {
+			// A character picked from the list before any has opened stays the choice.
+			if (!doc.id && !openingProjectId() && !restoringCharacter) {
 				const initial = lastProject();
 				const project = store.projects.find((p) => p.id === initial);
 				const fallback =

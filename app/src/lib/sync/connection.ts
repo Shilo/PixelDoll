@@ -1,6 +1,7 @@
 // The only Cloud Sync code in the startup bundle: decide whether to load the rest (client.ts) at all, and clear Cloud
 // Sync's own data with Delete local work.
 import { isDesktop } from '../renderer.ts';
+import { workspaceCopy } from '../store/workspace-mode.ts';
 
 /** Sync's own IndexedDB database (core/store.ts). */
 export const SYNC_DATABASE = 'pixeldoll-sync';
@@ -47,10 +48,36 @@ export const returnedFromSignIn = signInCallback();
 // The address gives up the one-use code at once, so no history entry keeps it and leaving the screen cannot lose it.
 let callback = returnedFromSignIn ? new URL(location.href) : undefined;
 if (callback) history.replaceState(history.state, '', stripCallback(callback).href);
+/** Set while a returned sign-in waits to be completed, never with its code: a reload loses the code, and the next
+ *  startup then says to start again. Desktop's shell keeps its own sign-ins. */
+const RETURNING = 'pixeldoll.signInReturning';
+function noteReturning(waiting: boolean) {
+	if (workspaceCopy || isDesktop()) return;
+	try {
+		if (waiting) sessionStorage.setItem(RETURNING, '1');
+		else sessionStorage.removeItem(RETURNING);
+	} catch {
+		// Site storage is optional: the person can still start again from Settings.
+	}
+}
+if (callback) noteReturning(true);
+/** Whether a reload lost a returned sign-in. Asks once. */
+export function takeInterruptedSignIn() {
+	if (callback || workspaceCopy || isDesktop()) return false;
+	let lost = false;
+	try {
+		lost = sessionStorage.getItem(RETURNING) !== null;
+	} catch {
+		// Nothing was noted without site storage.
+	}
+	if (lost) noteReturning(false);
+	return lost;
+}
 /** The returned sign-in, once: client.ts completes it. */
 export function takeSignInCallback() {
 	const url = callback;
 	callback = undefined;
+	if (url) noteReturning(false);
 	return url;
 }
 
@@ -77,6 +104,8 @@ export function startCloudSync() {
 		followDesktopSignIn().catch((error: unknown) =>
 			console.error('Cloud Sync could not follow Desktop sign-ins', error)
 		);
+	if (takeInterruptedSignIn())
+		requestAnimationFrame(() => setTimeout(() => studioHooks.signInContextMissing()));
 	if (connectedHint() || returnedFromSignIn) {
 		loadCloudSync();
 		return;

@@ -2890,6 +2890,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} 次生成",
 			"title": "新建角色",
+			"replaceDraft": {
+				"title": "替换尚未创建的角色？",
+				"body": "尚未创建的角色将会丢失，并改为打开此次尝试的设置。",
+				"action": "替换",
+				"newer": "尚未创建的角色刚刚发生了更改。要替换较新的版本吗？"
+			},
 			"nameTitle": "角色库和导出名称；不属于提示词",
 			"resultLabel": "已完成角色生成",
 			"ready": "{name}已就绪",

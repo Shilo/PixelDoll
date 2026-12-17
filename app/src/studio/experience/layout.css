@@ -77,6 +77,15 @@
 	grid-auto-flow: column;
 	grid-auto-columns: 1fr;
 }
+/* Actions that wait for saved work look as unavailable as a disabled button. A quick start never flashes it. */
+.experience-header [inert] {
+	animation: header-waiting 0.15s 0.15s forwards;
+}
+@keyframes header-waiting {
+	to {
+		opacity: 0.42;
+	}
+}
 .header-start {
 	gap: 4px;
 	min-width: 0;

@@ -2967,6 +2967,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} üretim hakkı",
 			"title": "Yeni karakter",
+			"replaceDraft": {
+				"title": "Henüz oluşturulmamış karakter değiştirilsin mi?",
+				"body": "Henüz oluşturmadığınız karakter kaybolacak. Yerine bu denemenin ayarları açılacak.",
+				"action": "Değiştir",
+				"newer": "Henüz oluşturulmamış karakter az önce değişti. Yeni sürümün yerine geçilsin mi?"
+			},
 			"nameTitle": "Kitaplıkta ve dışa aktarımda kullanılan ad; isteme dahil edilmez",
 			"resultLabel": "Tamamlanan karakter üretimi",
 			"ready": "{name} hazır",

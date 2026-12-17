@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
-	draftTyped,
+	draftChanged,
 	isNudeBase,
 	newCharacterDraft,
 	writeBodyType,
@@ -42,14 +42,61 @@ test('a four-legged draft stays one, and going back to Humanoid still finds its 
 	writeTrait(draft, 'skin', 'Tan');
 	writeNudeBase(draft, true);
 	draft.humanoidChoices = writeBodyType(draft, 'four-legged');
-	// Nothing typed: the body type alone is worth keeping.
-	expect(draftTyped(draft)).toBe(true);
 	(await tab()).saveCreatorDraft(draft);
 	const restored = (await tab()).readCreatorDraft()!;
 	expect(restored).toEqual(draft);
 	writeBodyType(restored, 'humanoid', restored.humanoidChoices);
 	expect(restored.skin).toBe('Tan');
 	expect(isNudeBase(restored)).toBe(true);
+});
+
+test('a choice or an image alone is kept, the tab shown is not', () => {
+	const opening = newCharacterDraft();
+	expect(draftChanged({ ...opening, tab: 'prompt' }, opening)).toBe(false);
+	expect(draftChanged({ ...opening, body: 72 }, opening)).toBe(true);
+	expect(draftChanged({ ...opening, model: 'pro' }, opening)).toBe(true);
+	expect(draftChanged({ ...opening, selected: ['south'] }, opening)).toBe(true);
+	expect(draftChanged({ ...opening, reference: {} as never }, opening)).toBe(true);
+	expect(draftChanged({ ...opening, referenceMissing: true }, opening)).toBe(true);
+});
+
+test('showing a draft again never overwrites the one another tab saved since, editing it does', async () => {
+	const first = await tab(),
+		second = await tab();
+	const old = { ...newCharacterDraft(), name: 'Old' };
+	first.saveCreatorDraft(old);
+	second.saveCreatorDraft({ ...old, name: 'New' });
+	first.saveCreatorDraft(old); // back from Settings, nothing edited
+	first.saveCreatorDraft({ ...old, tab: 'prompt' }); // the other editor tab is no edit either
+	expect((await tab()).readCreatorDraft()?.name).toBe('New');
+	first.saveCreatorDraft({ ...old, name: 'Older' });
+	expect((await tab()).readCreatorDraft()?.name).toBe('Older');
+});
+
+test('a draft put in place of a waiting one can give way to it again, but not to one saved since', async () => {
+	const here = await tab(),
+		other = await tab();
+	other.saveCreatorDraft({ ...newCharacterDraft(), name: 'Waiting' });
+	const waiting = here.waitingCreatorDraft();
+	expect(waiting).toContain('Waiting');
+	const restore = here.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' })!;
+	expect((await tab()).readCreatorDraft()?.name).toBe('Attempt');
+	restore();
+	expect(here.waitingCreatorDraft()).toBe(waiting);
+	const late = here.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' })!;
+	other.saveCreatorDraft({ ...newCharacterDraft(), name: 'Newer' });
+	late();
+	expect((await tab()).readCreatorDraft()?.name).toBe('Newer');
+
+	// With no room to save it, the caller must keep what the draft was made from.
+	vi.stubGlobal('localStorage', {
+		...localStorage,
+		setItem: () => {
+			throw new DOMException('full', 'QuotaExceededError');
+		}
+	});
+	expect(here.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' })).toBeUndefined();
+	expect(here.waitingCreatorDraft()).toContain('Newer');
 });
 
 test.each([

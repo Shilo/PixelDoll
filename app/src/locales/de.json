@@ -2967,6 +2967,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} Generierungen",
 			"title": "Neue Figur",
+			"replaceDraft": {
+				"title": "Nicht erstellten Charakter ersetzen?",
+				"body": "Der Charakter, den du noch nicht erstellt hast, geht verloren. An seiner Stelle öffnet sich das Setup dieses Versuchs.",
+				"action": "Ersetzen",
+				"newer": "Dein nicht erstellter Charakter wurde gerade geändert. Die neuere Version ersetzen?"
+			},
 			"nameTitle": "Name in Bibliothek und Exporten, nicht Teil des Prompts",
 			"resultLabel": "Abgeschlossene Figurengenerierung",
 			"ready": "{name} ist fertig",

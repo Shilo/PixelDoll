@@ -112,6 +112,12 @@
 	const styleText = (keys: Record<string, WhisperKey>, value: string, fallback: string) =>
 		keys[value] ? t(keys[value]) : fallback;
 	let frameInput: HTMLInputElement;
+	let referenceArea: HTMLElement;
+	/** Opens the reference picker, for New character's footer. */
+	export function addReference() {
+		referenceArea.scrollIntoView({ block: 'center' });
+		referenceArea.querySelector('button')?.click();
+	}
 	let message = $state<Message | string>('');
 	let detailsField = $state<PromptField>();
 	let promptField = $state<PromptField>();
@@ -413,24 +419,16 @@
 					: undefined}
 			/>
 		</div>
-		<div data-create-reference>
-			{#if d.referenceMissing && !d.reference}<div
-					class="bu-notice"
-					data-size="compact"
-					data-tone="warning"
-				>
-					<p>{t('create.form.reference.chooseAgain')}</p>
-					<button
-						class="bu-action"
-						type="button"
-						data-variant="quiet"
-						data-trail="create.continueWithoutReference"
-						onclick={() => (d.referenceMissing = undefined)}
-						>{t('create.form.reference.continueWithout')}</button
-					>
-				</div>{/if}
+		<div data-create-reference bind:this={referenceArea}>
 			<ReferenceField
-				bind:value={d.reference}
+				bind:value={
+					() => d.reference,
+					(reference) => {
+						d.reference = reference;
+						// Found again: taking it out later is a choice, not a loss.
+						if (reference) d.referenceMissing = undefined;
+					}
+				}
 				bind:loading={referenceLoading}
 				label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
 				hint={t(characterReference[modelId].hint)}

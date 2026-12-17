@@ -13,12 +13,7 @@
 	import { stowView } from '../../lib/compose/stow.ts';
 	import type { Ground, RenderOptions } from './ground.ts';
 	import { MOTION, WORLDS, worldArt } from './config.ts';
-	import {
-		REFLECTION,
-		drawReflection,
-		reflectionCanvas,
-		reflectionStyle
-	} from './reflection.ts';
+	import { REFLECTION, drawReflection, reflectionCanvas, reflectionStyle } from './reflection.ts';
 	import {
 		EYE,
 		heroRoom,

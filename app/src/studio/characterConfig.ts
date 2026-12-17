@@ -2,7 +2,9 @@ import { DIRECTIONS, type DirectionName, type RigDirection, type Rig } from '../
 import { mirrorPartner } from '../lib/rig/mirror.ts';
 import { sideFacingAvailable, type SideFacingAngle } from '../lib/rig/sideFacing.ts';
 export { PAIRS } from '../lib/rig/mirror.ts';
-import { BASE_BODY, UNDERWEAR_BODY, isBaseBody } from './model.ts';
+import { BASE_BODY, UNDERWEAR_BODY, basePrompt, isBaseBody } from './model.ts';
+import type { CreateSpec } from './create.ts';
+import { stableStringify } from '../lib/image/hash.ts';
 import { LocalizedError, PreflightWarning, message, type Message } from '../lib/message.ts';
 import {
 	referenceSizeError,
@@ -261,6 +263,47 @@ export function draftTyped(
 ): boolean {
 	const text = (d: CharacterDraft) => [d.name, d.details, d.prompt, d.seed].join('\n');
 	return text(draft) !== text(opening);
+}
+
+/** Anything in the form differs from how it opened, so a reload must bring it back. The tab it shows is no change. */
+export function draftChanged(draft: CharacterDraft, opening: CharacterDraft): boolean {
+	const content = ({ tab: _tab, enhanceOnConnect: _, reference, ...rest }: CharacterDraft) =>
+		stableStringify({ ...rest, reference: !!reference });
+	return content(draft) !== content(opening);
+}
+
+/** The form a saved creation came from, as far as its request tells. The seed stays empty: the same one would only
+ *  bring back the same drawing. */
+export function draftFromSpec(spec: CreateSpec): CharacterDraft {
+	const d = newCharacterDraft();
+	const auto = autoFrame(spec.size),
+		frame = spec.frame ?? auto;
+	if (!spec.unnamed) d.name = spec.name;
+	if (spec.bodyType) d.bodyType = spec.bodyType;
+	readPrompt(
+		d,
+		spec.exactPrompt || spec.bodyType ? spec.description : basePrompt(spec.description)
+	);
+	return Object.assign(d, {
+		body: spec.size,
+		bodyPreset: BODY_SIZES.some((size) => size === spec.size) ? spec.size : null,
+		frame,
+		auto: frame === auto,
+		view: spec.view ?? d.view,
+		selected: spec.directions.map(({ id }) => id),
+		mirrors: Object.fromEntries(
+			spec.directions.flatMap(({ id, mirrorOf }) => (mirrorOf ? [[id, mirrorOf]] : []))
+		),
+		sideFacingAngle: spec.sideFacingAngle,
+		model: spec.model,
+		outline: spec.outline,
+		detail: spec.detail,
+		reference: spec.reference && {
+			...spec.reference,
+			name: 'reference.png',
+			previewBox: `0 0 ${spec.reference.width} ${spec.reference.height}`
+		}
+	});
 }
 
 export function newCharacterDraft(): CharacterDraft {

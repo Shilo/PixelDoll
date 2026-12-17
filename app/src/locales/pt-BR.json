@@ -2975,6 +2975,12 @@
 		"sheet": {
 			"gensRange": "{lo}–{hi} gerações",
 			"title": "Novo personagem",
+			"replaceDraft": {
+				"title": "Substituir o personagem ainda não criado?",
+				"body": "O personagem que você ainda não criou será perdido. A configuração desta tentativa será aberta no lugar dele.",
+				"action": "Substituir",
+				"newer": "O personagem ainda não criado acabou de mudar. Substituir a versão mais recente?"
+			},
 			"nameTitle": "Nome usado na biblioteca e nas exportações. Não faz parte do prompt.",
 			"resultLabel": "Geração do personagem concluída",
 			"ready": "{name}: pronto para usar",

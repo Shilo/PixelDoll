@@ -256,7 +256,10 @@ test('startup renders Characters, Customize and New character during a stalled l
 		});
 		await page.reload();
 		await paused();
+		// A window with room for only the panel must not cover it.
+		await page.setViewportSize({ width: 320, height: 300 });
 		await page.getByRole('button', { name: 'Reload', exact: true }).click({ timeout: 15_000 });
+		await page.setViewportSize({ width: 390, height: 844 });
 		await expect(page.locator('.world-loading.slow')).toHaveCount(0);
 		await paused();
 		await resume();
