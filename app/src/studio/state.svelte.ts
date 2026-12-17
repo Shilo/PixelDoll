@@ -104,6 +104,7 @@ import {
 	CURRENT_OUTFIT_ID,
 	savedCharacterExportId,
 	editIdentity,
+	itemContent,
 	editMoveIdentity,
 	editOutfitIdentity,
 	moveExportId,
@@ -4222,6 +4223,13 @@ export async function saveStowedLook(
 	const request = openRequest;
 	await flushSave();
 	await withItemStep(projectId, itemId, label, async (beforeWrite) => {
+		const version = (m: Manifest) => {
+			const entry = m.items.find(({ id }) => id === itemId);
+			return stableStringify([stowArtVersion(m, entry), entry && itemContent(entry)]);
+		};
+		// As stored: loadProject leaves out a stowed look it cannot read, which must not count as a change below.
+		const stored = await db.get<StoredProject>('projects', projectId);
+		const read = stored && version(stored.manifest);
 		const { rec } = await loadProject(projectId);
 		const item = rec.manifest.items.find((entry) => entry.id === itemId);
 		if (!item)
@@ -4229,17 +4237,14 @@ export async function saveStowedLook(
 				'This item or move no longer exists.',
 				'fixFrames.errors.targetGone'
 			);
-		// Only the held art it was drawn from must be as read; a rename, an exportId or a stowed look edit meanwhile is kept
-		// (a function merges the look with the saved one, read here).
+		// Only the held art it was drawn from must be as when ordered; any other edit meanwhile is kept, read here (a function
+		// merges the look with the saved one). The save then replaces the item, so nothing but its name may change until then.
 		if (drawnFrom !== undefined && stowArtVersion(rec.manifest, item) !== drawnFrom)
 			throw new LocalizedError(
 				'This item changed while its stowed look was drawing.',
 				'itemPane.stow.errors.artChanged',
 				{ name: item.name }
 			);
-		const version = (m: Manifest, entry: Item | undefined) =>
-			stableStringify([stowArtVersion(m, entry), entry?.stow]);
-		const read = version(rec.manifest, item);
 		const look = typeof stow === 'function' ? stow(item.stow) : stow;
 		const next: Item = { ...item };
 		if (look) next.stow = look;
@@ -4252,12 +4257,7 @@ export async function saveStowedLook(
 			images,
 			[],
 			(current) => {
-				if (
-					version(
-						current.manifest,
-						current.manifest.items.find((entry) => entry.id === itemId)
-					) !== read
-				)
+				if (version(current.manifest) !== read)
 					throw new LocalizedError(
 						'This item changed while saving. Try again.',
 						'itemPane.stow.errors.saveChanged'

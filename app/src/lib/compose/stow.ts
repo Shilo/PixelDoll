@@ -18,6 +18,7 @@ import type {
 	LayerRole,
 	Project,
 	Sha256,
+	StowCheck,
 	StowTargetId
 } from '../store/manifest.ts';
 import {
@@ -77,6 +78,9 @@ export const validStow = (stow: unknown): stow is ItemStow => {
 		value.layer.id === 'stow'
 	);
 };
+/** The flags of one facing this version knows: a look saved by an earlier version can hold others, which say nothing. */
+export const knownStowChecks = (checks: readonly StowCheck[] = []) =>
+	checks.filter((check) => ['detached', 'length', 'palette', 'frame'].includes(check));
 /** The item as loadProject opens it: without a damaged stowed look. A stored copy compared with an opened one goes through
  *  this first, as the stored record keeps the damaged look. */
 export function withoutDamagedStow<T extends { stow?: unknown }>(item: T): T {

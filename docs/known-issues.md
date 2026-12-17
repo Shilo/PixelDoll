@@ -329,6 +329,9 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
     flagged in item details and export notes. States without joints hide it.
   - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor.
   - Copying an item to another character drops its stowed look.
+  - Closing or reloading PixelDoll while a stowed look is drawing loses that look: the request is still charged, and
+    its raw result stays only in Activity.
+  - Placement improvements reach a saved look only when it is redrawn (paid), as only the placed art is stored.
   - By design, attacking never draws a stowed weapon (Studio Play and every runtime): the attack swings empty handed
     with the weapon on the back. A game that draws weapons to attack calls setStowed(false) first.
 - **Pixel edits stay on the frames they were made on.** The image editor and Fix frames change only the moves and

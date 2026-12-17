@@ -9,7 +9,7 @@
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
 	import { followView } from '../lib/compose/follow.ts';
-	import { stowGaps, stowStale, stowView } from '../lib/compose/stow.ts';
+	import { knownStowChecks, stowGaps, stowStale, stowView } from '../lib/compose/stow.ts';
 	import { standingMove } from '../lib/equipment/refit.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { app } from '../lib/app.svelte.ts';
@@ -50,9 +50,6 @@
 		palette: 'itemPane.stow.checks.palette',
 		frame: 'itemPane.stow.checks.frame'
 	};
-	/** The flags a facing shows. A look saved by an earlier version can hold a flag this one no longer knows. */
-	const known = (checks: readonly StowCheck[] = []) =>
-		checks.filter((check) => Object.hasOwn(CHECKS, check));
 	const stow = $derived(item.stow);
 	const drawing = $derived(stowDrawing(doc.id, item.id));
 	const busy = $derived(stowBusy(doc.id, item.id));
@@ -97,7 +94,9 @@
 		return !!stow && !!store.project && stowStale(store.project.manifest, item);
 	});
 	const blocked = $derived(tierDecision(app.balance, { required: tier }).kind === 'required');
-	const flagged = $derived(Object.values(stow?.checks ?? {}).some((list) => known(list).length));
+	const flagged = $derived(
+		Object.values(stow?.checks ?? {}).some((list) => knownStowChecks(list).length)
+	);
 	/** Each facing: the character's Standing with the look, as Play shows it stowed, or nothing when it is missing. */
 	const facings = $derived.by(() => {
 		void doc.rev;
@@ -113,7 +112,7 @@
 				const drawn = !!standing && !!stow.layer.cells?.[standing]?.[direction.id]?.[0];
 				return {
 					direction,
-					checks: known(stow.checks?.[direction.id]),
+					checks: knownStowChecks(stow.checks?.[direction.id]),
 					image:
 						drawn && standing
 							? composeCell(shown, { [item.slot]: item.id }, standing, direction.id, 0, frame, true)
@@ -224,6 +223,7 @@
 			{#if unsaved}<p class="bu-notice" data-size="compact" data-tone="warning">
 					{t('itemPane.stow.unsaved')}
 				</p>{/if}
+			{#if stow}<p class="faint small">{t('itemPane.stow.redrawHelp')}</p>{/if}
 			<div class="stow-actions">
 				{#if stow}<button
 						class="bu-action btn"

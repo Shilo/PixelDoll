@@ -33,6 +33,11 @@ export const STOW_BAKE = {
 	lean: 30,
 	/** Width of the edge-on (profile) view: this share of the item's length, at least 3 px. */
 	edge: 0.12,
+	/** A wide item from the side: its edge is this share of its length and sits just outside the body's back edge, so a
+	 *  thin item strapped under it stays visible beside it. */
+	wideEdge: 0.16,
+	/** Diagonal views: a wide item sits this share of its width toward the back, away from the way the body faces. */
+	turn: 0.08,
 	/** Back joint: this share of the way from NECK to the hip midpoint (follow.ts BACK_SHARE). */
 	back: 0.35,
 	/** Joint-less rigs: the shoulders' and back joint's height below the top of the body, as a share of its height. */
@@ -255,7 +260,10 @@ export function bakeStow(
 		: 0;
 	const centered = wide || leans;
 	const back = tilt ? rotsprite(master, hand === 'right' ? tilt : -tilt) : master;
-	const edge = edgeView(master, Math.max(3, Math.round(STOW_BAKE.edge * length)));
+	const edge = edgeView(
+		master,
+		Math.max(3, Math.round((wide ? STOW_BAKE.wideEdge : STOW_BAKE.edge) * length))
+	);
 	const profile = tilt ? resize(edge, edge.w, Math.max(1, Math.round(back.h))) : edge;
 	const out: Partial<Record<DirectionName, BakedFacing>> = {};
 	for (const [k, [dir, { body }]] of entries.entries()) {
@@ -264,20 +272,25 @@ export function bakeStow(
 		const { backPt, shoulder, shoulderY } = place;
 		let sprite: Img, at: Point;
 		if (isProfile(dir)) {
-			// Centered on the back's edge at the back joint's row: east faces right, so its back is the left edge.
+			// At the back's edge in the back joint's row (east faces right, so its back is the left edge): a thin item centered
+			// on it, a wide one just outside it, where no other stowed item covers it.
 			sprite = dir === 'east' ? profile : flipH(profile);
 			const edgeSpan = rowSpan(body, backPt.y);
 			const cx = edgeSpan ? (dir === 'east' ? edgeSpan[0] : edgeSpan[1] + 1) : backPt.x;
 			at = {
-				x: Math.round(cx - sprite.w / 2),
+				x: Math.round(wide ? (dir === 'east' ? cx - sprite.w : cx) : cx - sprite.w / 2),
 				y: Math.round(centered ? backPt.y - sprite.h / 2 : shoulderY - up)
 			};
 		} else {
 			// Seen from behind the item shows as drawn; from the front its far side shows, mirrored.
 			sprite = isBack(dir) ? back : flipH(back);
-			if (centered)
-				at = { x: Math.round(backPt.x - sprite.w / 2), y: Math.round(backPt.y - sprite.h / 2) };
-			else {
+			if (centered) {
+				const away = dir.endsWith('-east') ? -1 : dir.endsWith('-west') ? 1 : 0;
+				at = {
+					x: Math.round(backPt.x - sprite.w / 2 + (wide ? away * STOW_BAKE.turn * sprite.w : 0)),
+					y: Math.round(backPt.y - sprite.h / 2)
+				};
+			} else {
 				// The hand-side shoulder: its keypoint, else the body's edge on that side at shoulder height (from the front a
 				// right shoulder is on the viewer's left).
 				const onLeft = (hand === 'right') !== isBack(dir);
@@ -310,9 +323,9 @@ export function overhang(
 	return Math.max(0, Math.ceil(n));
 }
 
-/** The master's parts: drop any part PixelLab left unchanged from the input (the reference panel kept as it was) and,
- *  when anything was drawn outside the reference art's box, every part mostly inside it (the reference panel kept but
- *  lightly repainted, which is usually the largest part). Then keep the largest part and every part within `gap` px of it,
+/** The master's parts: drop any part PixelLab left unchanged from the input (the reference panel kept as it was) and
+ *  every part mostly inside the reference art's box (the reference panel lightly repainted, usually the largest part).
+ *  A result with nothing else has no master: the held art is not an upright look, and would replace a good one. Then keep the largest part and every part within `gap` px of it,
  *  so a pommel just off the grip stays and stray specks go. */
 export function masterParts(out: Img, input: Img, gap = 4): Img {
 	const mask = new Uint8Array(out.w * out.h);
@@ -338,8 +351,7 @@ export function masterParts(out: Img, input: Img, gap = 4): Img {
 		}).length >=
 			0.5 * part.length;
 	const changed = components(mask, out.w, out.h).filter((part) => kept(part) < 0.8 * part.length);
-	const outside = changed.filter((part) => !inRef(part));
-	const parts = (outside.length ? outside : changed).sort((a, b) => b.length - a.length);
+	const parts = changed.filter((part) => !inRef(part)).sort((a, b) => b.length - a.length);
 	const o = makeImg(out.w, out.h);
 	if (!parts.length) return o;
 	const chosen = [parts[0]];

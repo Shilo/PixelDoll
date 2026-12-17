@@ -17,7 +17,9 @@ import {
 	stowUnsaved
 } from '../../stowLook.svelte.ts';
 import { stowArtVersion, stowOffer } from '../../stowOffer.ts';
+import { notSentByChoice } from '../../problemSummary.ts';
 import { AgentError, notOpenCharacter, type Json } from '../contract.ts';
+import { jobError } from '../jobError.ts';
 import { stowReachView, stowStop } from '../stowFacts.ts';
 import { heldItem, STOW_CALL } from '../stowWords.ts';
 import type { Outcome } from './ledger.ts';
@@ -46,6 +48,7 @@ function stopped(error: unknown, drawnUnsaved: boolean) {
 			'busy'
 		);
 	if (error instanceof AgentError) return error;
+	if (notSentByChoice(error)) return new AgentError(jobError(error)!, 'canceled');
 	const key = error instanceof LocalizedError ? error.translation.key : undefined;
 	if (key === 'itemPane.stow.errors.nothingDrawn')
 		return new AgentError(
@@ -186,6 +189,7 @@ export async function stowPlan(args: Args): Promise<Planned> {
 				characterId,
 				itemId,
 				drawnFrom: await sha256(drawnFrom),
+				savedLook: await sha256(savedLook),
 				directions,
 				generations
 			},

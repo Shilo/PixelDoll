@@ -448,6 +448,29 @@ test('an approved first draw buys nothing when Studio saved a look while it wait
 	expect(fixture.run).not.toHaveBeenCalled();
 });
 
+test('a redraw priced before the saved look was edited needs a new price', async () => {
+	const quote = async () =>
+		((await pose({ dryRun: true, fix: 'redraw' })).data as { quote: string }).quote;
+	fixture.offer.mockImplementation(() => offered(all));
+	fixture.store.project = character(look());
+	const first = await quote();
+	expect(await quote()).toBe(first);
+	const edited = { ...look(), checks: { south: ['detached'] } };
+	fixture.store.project = character(edited);
+	expect(await quote()).not.toBe(first);
+});
+
+test('a request the user declined at the storage warning says not to try again', async () => {
+	await approve();
+	fixture.run.mockRejectedValue(new LocalizedError('Not sent', 'storageRisk.canceled'));
+	const { activityId } = (await pose()).data as { activityId: string };
+	await vi.waitFor(async () =>
+		expect(await work(activityId)).toEqual([
+			expect.objectContaining({ error: expect.stringMatching(/Do not try again unless/) })
+		])
+	);
+});
+
 test('an earlier unsaved look does not turn a start stopped before sending into a charged one', async () => {
 	await approve();
 	// A look another run kept is still there, and this start is refused before it sends anything.

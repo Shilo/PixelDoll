@@ -186,18 +186,23 @@ describe('bake', () => {
 		}
 	});
 
-	test('a shield is wide: centered on the back joint in every facing, edge-on in profile', async () => {
+	test('a shield is wide: centered on the back joint from front and behind, its edge outside the back in profile', async () => {
 		const facings = await facingsOf('B'),
 			master = shield(27);
 		expect(isWide(master)).toBe(true);
 		const baked = bakeStow(master, 'left', facings);
 		for (const dir of ['south', 'south-east', 'north-east', 'north'] as const) {
 			const joint = backJoint(facings[dir]!.points!);
-			expect(Math.abs(center(baked[dir]!).x - joint.x)).toBeLessThanOrEqual(1);
+			// in a diagonal it sits toward the back: the viewer's left when the body faces right
+			const turn = dir.endsWith('-east') ? STOW_BAKE.turn * 27 : 0;
+			expect(Math.abs(center(baked[dir]!).x + turn - joint.x)).toBeLessThanOrEqual(1);
 			expect(Math.abs(center(baked[dir]!).y - joint.y)).toBeLessThanOrEqual(1);
 		}
-		expect(baked.east!.sprite.w).toBeLessThanOrEqual(Math.max(3, Math.round(STOW_BAKE.edge * 27)));
+		expect(baked.east!.sprite.w).toBe(Math.round(STOW_BAKE.wideEdge * 27));
 		expect(baked.east!.sprite.h).toBe(27);
+		// a sword stowed too, centered on the back's edge, leaves the shield's rim in sight (west mirrors east)
+		const blade = bakeStow(drawSword(makeImg(2, 34), 0, 0, 34), 'right', facings).east!;
+		expect(blade.at.x - baked.east!.at.x).toBeGreaterThanOrEqual(2);
 	});
 
 	test('an item longer than the long share of the body leans until it fits, centered on the back joint', async () => {
@@ -408,6 +413,12 @@ describe('result', () => {
 		expect(extractMaster(plan, off)!.h).toBeGreaterThanOrEqual(33);
 		// nothing drawn: no master
 		expect(extractMaster(plan, stowCanvas(plan))).toBeUndefined();
+		// only the reference panel repainted: the held art is not taken for an upright look
+		const canvas = stowCanvas(plan),
+			ref = opaqueBox(canvas)!,
+			repainted = makeImg(canvas.w, canvas.h);
+		drawSword(repainted, ref.x0, ref.y0, ref.y1 - ref.y0 + 1, 6);
+		expect(extractMaster(plan, repainted)).toBeUndefined();
 		// a part kept close to the item stays
 		const out = makeImg(10, 10);
 		drawSword(out, 2, 0, 8);
