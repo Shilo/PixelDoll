@@ -6,3 +6,10 @@
 export interface MountLink {
 	character: string;
 }
+
+/** The link a file that travels may carry: one to a bundled demo, which every PixelDoll has. A library ID means nothing in
+ *  another library, or names the wrong character there, and stays private. */
+export const portableMount = (link: MountLink | undefined) =>
+	typeof link?.character === 'string' && link.character.startsWith('fixture:')
+		? { character: link.character }
+		: undefined;

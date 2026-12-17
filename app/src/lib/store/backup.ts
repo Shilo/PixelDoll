@@ -15,7 +15,7 @@ import { supportedFormat } from './manifest.ts';
 import { itemsWithValidMirrorOwnership } from './import.ts';
 import type { RestoredFrom, StoredProject } from './project.ts';
 import {
-	rebindCharacterStandingRevisions,
+	rebindCopiedCharacter,
 	rebindStandingRevisions,
 	validateStandingRevisions
 } from './standing-archive.ts';
@@ -292,6 +292,10 @@ function canonical(
 	for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete content[field];
 	const canonicalManifest = (manifest: StoredProject['manifest']) => ({
 		...manifest,
+		// Riding itself is the same content whatever its ID.
+		...(manifest.rig.mount?.character === record.id && {
+			rig: { ...manifest.rig, mount: { character: '' } }
+		}),
 		items: itemsWithValidMirrorOwnership(manifest).map(
 			({ frameEdits: _frameEdits, paletteRepairs: _paletteRepairs, ...item }) => item
 		)
@@ -502,7 +506,7 @@ export async function restoreCharacters(
 			opaque.set(pack.id, pack);
 		}
 	if (!writes.length && !opaque.size) return { added: [] };
-	// Hash each copy's final manifest. The transaction below checks that this exact library is still current.
+	// Each record is finished and hashed first. The transaction below checks that this exact library is still current.
 	// Export IDs stay unique in the library: an added character keeps its own unless another saved character holds it, and
 	// is then saved under a new one like a copy (keeping its name), so restoring the same file again still skips it.
 	const taken = new Set(basis.exportIds);
@@ -514,66 +518,66 @@ export async function restoreCharacters(
 		if (taken.has(alias)) renamed.add(id);
 		else taken.add(alias);
 	}
-	const copies = new Map<string, { name: string; exportId: string; copyFingerprint: string }>();
-	for (const { id, action } of writes) {
-		if (action !== 'copy' && !renamed.has(id)) continue;
-		const record = source.characters.get(id)!;
-		const name =
-			action === 'copy'
-				? (options?.copyName(record.manifest.name) ?? record.manifest.name)
-				: record.manifest.name;
-		const exportId = defaultCharacterExportId(name, taken);
-		taken.add(exportId);
-		const copyFingerprint = await characterFingerprint({
+	// Where each character of the file lives once restored, so a rider keeps the mount it came with, not a local character
+	// that only shares its ID.
+	const restoredIds = new Map<string, string>();
+	for (const { id, action, match } of plan.entries)
+		if (action === 'copy') {
+			let copy: string;
+			do copy = `rig-${crypto.randomUUID()}`;
+			while (basis.records.has(copy));
+			restoredIds.set(id, copy);
+		} else if (action === 'skip') restoredIds.set(id, match!);
+		else if (action === 'add') restoredIds.set(id, id);
+	const at = new Date().toISOString();
+	const records: StoredProject[] = [];
+	for (const { id: from, fingerprint, action } of writes) {
+		const id = restoredIds.get(from)!;
+		const record = structuredClone(source.characters.get(from)!);
+		record.id = id;
+		if (id !== from) rebindCopiedCharacter(record, from, id);
+		retargetShopBatches(record, id);
+		const { manifest } = record;
+		const ridden = manifest.rig.mount && restoredIds.get(manifest.rig.mount.character);
+		const relinked = !!ridden && ridden !== manifest.rig.mount!.character;
+		if (relinked) manifest.rig.mount = { character: ridden };
+		const named = action === 'copy' || renamed.has(from);
+		if (named) {
+			if (action === 'copy') manifest.name = options?.copyName(manifest.name) ?? manifest.name;
+			manifest.exportId = defaultCharacterExportId(manifest.name, taken);
+			taken.add(manifest.exportId);
+		}
+		for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
+		records.push({
 			...record,
-			manifest: { ...record.manifest, name, exportId }
+			savedAt: at,
+			origin: 'studio',
+			restoredFrom: {
+				id: from,
+				fingerprint,
+				at,
+				build: source.build,
+				...((named || relinked) && { copyFingerprint: await characterFingerprint(record) })
+			}
 		});
-		copies.set(id, { name, exportId, copyFingerprint });
 	}
 	const hashes = [...new Set(writes.flatMap(({ id }) => basis.refs.get(id)!))];
-	const at = new Date().toISOString();
 	const stale = new Error('The saved characters changed since the restore plan.');
-	const added: RestoreResult['added'] = [];
+
 	try {
 		await db.addCharacters(
 			hashes,
-			({ records, stored, jobs }) => {
+			({ records: current, stored, jobs }) => {
 				if (
-					records.size !== basis.records.size ||
-					[...records].some(([id, record]) => basis.records.get(id) !== stateKey(record, jobs)) ||
+					current.size !== basis.records.size ||
+					[...current].some(([id, record]) => basis.records.get(id) !== stateKey(record, jobs)) ||
 					hashes.some((hash) => !source.blobs.has(hash) && !stored.has(hash))
 				)
 					throw stale;
-				const out = { records: new Map<string, unknown>(), blobs: new Map<string, Blob>() };
-				for (const { id: from, fingerprint, action } of writes) {
-					let id = from;
-					if (action === 'copy')
-						do id = `rig-${crypto.randomUUID()}`;
-						while (records.has(id) || out.records.has(id));
-					const record = structuredClone(source.characters.get(from)!);
-					if (id !== from) rebindCharacterStandingRevisions(record, id);
-					retargetShopBatches(record, id);
-					const copy = copies.get(from);
-					if (copy) {
-						record.manifest.name = copy.name;
-						record.manifest.exportId = copy.exportId;
-					}
-					for (const field of DEVICE_LOCAL_CHARACTER_FIELDS) delete record[field];
-					out.records.set(id, {
-						...record,
-						id,
-						savedAt: at,
-						origin: 'studio',
-						restoredFrom: {
-							id: from,
-							fingerprint,
-							at,
-							build: source.build,
-							...(copy && { copyFingerprint: copy.copyFingerprint })
-						}
-					} satisfies StoredProject);
-					added.push({ from, id });
-				}
+				const out = {
+					records: new Map<string, unknown>(records.map((record) => [record.id, record])),
+					blobs: new Map<string, Blob>()
+				};
 				for (const hash of hashes) {
 					const blob = source.blobs.get(hash);
 					if (blob && !stored.has(hash)) out.blobs.set(hash, blob);
@@ -589,5 +593,5 @@ export async function restoreCharacters(
 		throw error;
 	}
 	db.askPersist();
-	return { added };
+	return { added: writes.map(({ id }) => ({ from: id, id: restoredIds.get(id)! })) };
 }

@@ -6656,12 +6656,15 @@ export const savedCopyId = (m: Manifest) => `rig-${m.rig.baseHash.slice(7, 19)}`
 export async function saveCopy(
 	p: { manifest: Manifest; images: Map<string, Img> },
 	name: string,
-	standingSource?: string
+	standingSource?: string,
+	/** The copied character's ID: one that rides itself rides itself as a copy too. */
+	from?: string
 ): Promise<string> {
 	const m: Manifest = structuredClone(p.manifest);
 	m.name = name;
 	const id = savedCopyId(m);
 	delete m.exportId;
+	if (from && m.rig.mount?.character === from) m.rig.mount = { character: id };
 	if (await db.get('projects', id)) return id;
 	const images = new Map(p.images);
 	// The bundled demo explicitly supplies its standing source; imported characters never guess a move by name.

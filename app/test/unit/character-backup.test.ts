@@ -643,6 +643,47 @@ test('a restore copies a character whose ID holds different content, and explain
 	expect((await planRestore(source)).entries).toMatchObject([{ action: 'skip', match: third }]);
 });
 
+test('a restored rider keeps the mount it came with: itself, a copy restored with it, or one already here', async () => {
+	const rides = (id: string, mount: string) => {
+		const record = { ...structuredClone(character), id };
+		record.manifest.rig.mount = { character: mount };
+		record.manifest.exportId = id.replace('-', '_');
+		return record;
+	};
+	const ridden = (id: string) => restored(id).manifest.rig.mount?.character;
+	saved.projects.set('rig-a', rides('rig-a', 'rig-a'));
+	saved.projects.set('rig-b', rides('rig-b', 'rig-a'));
+	saved.projects.set('rig-c', rides('rig-c', 'rig-elsewhere'));
+	const source = await readRestoreSource(await backup());
+	const skipped = { action: 'skip' };
+	expect((await planRestore(source)).entries).toMatchObject([skipped, skipped, skipped]);
+
+	// The mount's ID holds another character here, so it comes back as a copy; its rider is gone and returns as itself.
+	const other = rides('rig-a', 'rig-a');
+	other.manifest.name = 'Another character';
+	saved.projects.set('rig-a', other);
+	saved.projects.delete('rig-b');
+	const { added } = await restoreCharacters(await planRestore(source));
+	expect(added.map(({ from }) => from)).toEqual(['rig-a', 'rig-b']);
+	const copy = added[0].id;
+	expect(copy).not.toBe('rig-a');
+	expect(ridden(copy)).toBe(copy);
+	expect(ridden('rig-b')).toBe(copy);
+	expect(ridden('rig-a')).toBe('rig-a');
+	expect((await planRestore(source)).entries).toMatchObject([
+		{ action: 'skip', match: copy },
+		{ action: 'skip', match: 'rig-b' },
+		skipped
+	]);
+
+	// Choosing another mount since is an edit, so the file's rider comes back beside it, on the copy already here.
+	restored('rig-b').manifest.rig.mount = { character: 'rig-c' };
+	const [again] = (await restoreCharacters(await planRestore(source))).added;
+	expect(again).toMatchObject({ from: 'rig-b' });
+	expect(again.id).not.toBe('rig-b');
+	expect(ridden(again.id)).toBe(copy);
+});
+
 test('archive downloads can be retained and re-exported byte for byte', async () => {
 	saved.projects.set('rig-old', {
 		...character,
