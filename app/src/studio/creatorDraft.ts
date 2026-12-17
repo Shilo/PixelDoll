@@ -40,14 +40,17 @@ export function readCreatorDraft(): CharacterDraft | undefined {
 	}
 }
 
+/** Names the draft this tab saved, so a submitted one can be cleared later without touching a newer one. */
+export const savedCreatorDraft = () => own;
+
 /** After Discard, or once Create has saved the attempt. */
-export function clearCreatorDraft() {
+export function clearCreatorDraft(saved = own) {
 	try {
-		if (own !== null && localStorage.getItem(key) === own) localStorage.removeItem(key);
+		if (saved !== null && localStorage.getItem(key) === saved) localStorage.removeItem(key);
 	} catch {
 		// Nothing was saved without site storage.
 	}
-	own = null;
+	if (own === saved) own = null;
 }
 
 /** Delete local work removes it whichever tab saved it. */

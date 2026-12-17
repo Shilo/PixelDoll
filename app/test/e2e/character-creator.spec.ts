@@ -249,20 +249,25 @@ test.describe('creation safety', () => {
 				)) as typeof import('../../src/studio/state.svelte.ts');
 				state.ui.sheet = 'create';
 			});
+		// Closing also steps back in the browser's history, which would close a screen opened before it lands.
+		const closed = async () => {
+			await expect(sheet).toHaveCount(0);
+			await expect.poll(() => page.evaluate(() => history.state?.creator)).toBeUndefined();
+		};
 		await name.fill('Unsent hero');
 		// Over the open form, then over nothing, as its notice and Activity do.
 		for (let opened = 0; opened < 2; opened++) {
 			await showAttempt();
-			await expect(sheet.getByRole('button', { name: 'Edit setup', exact: true })).toBeVisible();
+			await expect(sheet.getByRole('button', { name: /^Edit setup/ })).toBeVisible();
 			await sheet.getByRole('button', { name: 'Back', exact: true }).click();
-			await expect(sheet).toHaveCount(0);
+			await closed();
 		}
 		await reopen();
 		await expect(name).toHaveValue('Unsent hero');
 		// Discarding the form itself does clear it.
 		await sheet.getByRole('button', { name: 'Back', exact: true }).click();
 		await page.getByRole('button', { name: 'Discard', exact: true }).click();
-		await expect(sheet).toHaveCount(0);
+		await closed();
 		await reopen();
 		await expect(name).toHaveValue('');
 	});

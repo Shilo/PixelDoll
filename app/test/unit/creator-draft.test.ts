@@ -52,3 +52,14 @@ test("discarding in one tab keeps another tab's newer draft", async () => {
 	second.clearCreatorDraft();
 	expect(second.readCreatorDraft()).toBeUndefined();
 });
+
+test('a submitted draft is cleared once its attempt is saved, but not one typed since', async () => {
+	const { saveCreatorDraft, savedCreatorDraft, clearCreatorDraft, readCreatorDraft } = await tab();
+	saveCreatorDraft({ ...newCharacterDraft(), name: 'Sent' });
+	const sent = savedCreatorDraft();
+	saveCreatorDraft({ ...newCharacterDraft(), name: 'Next' });
+	clearCreatorDraft(sent);
+	expect(readCreatorDraft()?.name).toBe('Next');
+	clearCreatorDraft(savedCreatorDraft());
+	expect(readCreatorDraft()).toBeUndefined();
+});

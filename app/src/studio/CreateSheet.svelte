@@ -11,7 +11,12 @@
 	import { characterEnhanceInput } from './enhanceCharacter.ts';
 	import { createPlan } from './apiPlans.ts';
 	import { formDrafts } from './formDrafts.ts';
-	import { clearCreatorDraft, readCreatorDraft, saveCreatorDraft } from './creatorDraft.ts';
+	import {
+		clearCreatorDraft,
+		readCreatorDraft,
+		saveCreatorDraft,
+		savedCreatorDraft
+	} from './creatorDraft.ts';
 	import { characterDraftWithDefaults, openingCreationSettings } from './creationSettings.ts';
 	import Sprite from './Sprite.svelte';
 	import { composeCell } from '../lib/compose/compose.ts';
@@ -39,7 +44,8 @@
 		newCharacterDraft,
 		draftTyped,
 		sideFacingAngleOf,
-		styleOf
+		styleOf,
+		type CharacterDraft
 	} from './characterConfig.ts';
 	import { bodyQualityNote as plain } from './model.ts';
 	import {
@@ -81,6 +87,8 @@
 	let form = false;
 	/** The text belongs to the attempt that shows, not to an unsent draft. */
 	let sent = false;
+	/** What the attempt behind Edit setup was made from. */
+	let setup: CharacterDraft | undefined;
 	// Discarding an attempt shows the form for a moment before the sheet closes.
 	let discardingAttempt = false;
 	// The draft is saved as it is typed, since closing the window leaves no time. startCreate clears it once the attempt
@@ -91,7 +99,7 @@
 		sent = false;
 		if (behindAttempt) {
 			behindAttempt = false;
-			d = formDrafts.character ?? readCreatorDraft() ?? d;
+			d = formDrafts.character ?? readCreatorDraft() ?? setup ?? d;
 		}
 		formDrafts.character = undefined;
 		if (typed) saveCreatorDraft($state.snapshot(d));
@@ -99,13 +107,12 @@
 	});
 	// A sheet opened over this screen (More, Connect, Activity) steps back to it with the draft intact; its X leaves
 	// both and the draft waits for the next New character, as it does after canceling Connect. So does a draft behind an
-	// attempt. Closing the form itself discards it.
+	// attempt, but never the text that attempt was made from. Closing the form itself discards it.
 	$effect(() => () => {
 		if (form) {
 			formDrafts.character = leavingCreatorForSheet() ? $state.snapshot(d) : undefined;
 			if (!formDrafts.character) clearCreatorDraft();
-		} else if (typed && (!sent || leavingCreatorForSheet()))
-			formDrafts.character ??= $state.snapshot(d);
+		} else if (typed && !sent) formDrafts.character ??= $state.snapshot(d);
 	});
 	let characterActions = $state<CharacterActions>();
 	let enhancing = $state(false);
@@ -270,6 +277,14 @@
 	});
 	const k = $derived(Math.max(1, Math.floor(ui.dpr * (ui.size === 'compact' ? 1.25 : 2))));
 
+	/** Create from the form as it was submitted; the attempt keeps it for Edit setup. */
+	function submit(spec: CreateSpec, draft: NonNullable<(typeof creates)[number]['draft']>) {
+		formDrafts.character = undefined;
+		sent = true;
+		void startCreate(spec, true);
+		const run = creates.find((attempt) => attempt.id === createPresentation.id);
+		if (run) run.draft = draft;
+	}
 	function go() {
 		if (createPresentation.id || errors.length || enhancing || referenceLoading || tierBlocked)
 			return;
@@ -278,18 +293,11 @@
 			seed: d.seed ? Number(d.seed) : freshSeed(),
 			...(accepted.length ? { acceptedWarnings: [...accepted] } : {})
 		};
-		withKey(
-			() => {
-				formDrafts.character = undefined;
-				sent = true;
-				void startCreate(spec, true);
-			},
-			createMinimumTier(spec),
-			{
-				name: spec.name,
-				estimate: cost
-			}
-		);
+		const draft = { setup: $state.snapshot(d), saved: savedCreatorDraft() };
+		withKey(() => submit(spec, draft), createMinimumTier(spec), {
+			name: spec.name,
+			estimate: cost
+		});
 	}
 	const gensRange = $derived(displayMessage(cost));
 	async function open() {
@@ -512,8 +520,11 @@
 						data-variant="outline"
 						disabled={creating.running}
 						data-trail="create.editSetup"
-						onclick={() => creating && discardCreate(creating.id)}
-						>{t('create.sheet.editSetup')}</button
+						onclick={() => {
+							if (!creating) return;
+							setup = $state.snapshot(creating.draft?.setup);
+							void discardCreate(creating.id);
+						}}>{t('create.sheet.editSetup')}</button
 					>
 					<span class="api-action"
 						><button

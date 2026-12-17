@@ -247,7 +247,7 @@ import {
 	type FrameChange
 } from '../lib/rig/reframe.ts';
 import { forgetRidingPose, syncRiderPose } from './experience/riderPose.ts';
-import { freshSeed } from './characterConfig.ts';
+import { freshSeed, type CharacterDraft } from './characterConfig.ts';
 import { moveLooks } from './appearanceDescription.ts';
 import { forgetLiveChoices } from './experience/liveViews.ts';
 import { clearDebugLog, recordDebug } from '../lib/debug/log.ts';
@@ -7702,6 +7702,8 @@ interface CreateAttempt {
 	progress: Progress | null;
 	error: string | LocalizedError;
 	views: { id: DirectionName; img: Img }[];
+	/** The New character form this came from, for Edit setup, and its saved draft (creatorDraft.ts). Until a reload. */
+	draft?: { setup: CharacterDraft; saved: string | null };
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
@@ -7776,8 +7778,8 @@ export async function startCreate(
 			status: 'running',
 			requestText: REQUEST_TEXT
 		});
-		// Sent from New character's form, whose draft now lives in the saved attempt.
-		if (present && !attemptId) clearCreatorDraft();
+		// The form's draft now lives in the saved attempt.
+		if (run.draft) clearCreatorDraft(run.draft.saved);
 		const flow = await createFlow();
 		if (!current()) return;
 		const id = await flow.createCharacter(
@@ -7893,6 +7895,8 @@ export async function discardCreate(id: string) {
 	run.running = true;
 	try {
 		await db.del('projects', createDraftKey(id));
+		// Still saved when the attempt itself never was.
+		if (run.draft) clearCreatorDraft(run.draft.saved);
 		removeCreate(run);
 		return true;
 	} catch (error) {
