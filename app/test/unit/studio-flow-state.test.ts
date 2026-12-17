@@ -250,6 +250,16 @@ test('an open drawing blocks a PixelDoll reload until it closes', async () => {
 	expect(s.updateBlocked()).toBe('');
 });
 
+test('art brought in is named after its source, not the way it faces', async () => {
+	const { artName } = await import('../../src/studio/drawing.svelte.ts');
+	const file = (name: string) => new File([], name);
+	expect(artName([file('east.png')], 'red health potion in round glass')).toBe('Red health potion');
+	expect(artName([file('gallery.png')], '')).toBe('');
+	expect(artName([file('iron_pot.png')])).toBe('Iron pot');
+	expect(artName([file('south-east.png')])).toBe('');
+	expect(artName([file('a.png'), file('b.png')])).toBe('');
+});
+
 test('an image editor opened directly from the stage blocks a PixelDoll reload', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const { launchUnifiedEditor } = await import('../../src/studio/unifiedEditorLaunch.svelte.ts');

@@ -199,13 +199,13 @@ browser's storage only; export character ZIPs to keep backups or move characters
 
 **New item**, **New move**, **New state** and **Try on → New looks** have a **Your art** menu at the top: **From file…** imports your files, and **Draw…** opens Pixiful with your character underneath, free and without a PixelLab connection. For a character, choose **Add character… → Draw…**:
 
-- **Item:** draw it over the character in each facing. **Save** adds it to the Wardrobe and puts it on.
+- **Item:** draw it over the character in each facing. **Save** adds it to the Wardrobe and puts it on, and says where it does not show: facings left blank, and moves when it has no joint to follow.
 - **Move or State:** every frame starts as Standing; change the frames in any facing (a move can have 1 to 16 frames). Facings you leave as Standing are left out. **Save** adds it like an imported move.
 - **Character:** draw it standing on the floor line in each facing. The size and facings come from your New character settings. **Save** opens the import review to name and keep it.
 
 Closing without saving discards the drawing and returns to the window you came from. Mirrored facings follow the facing they mirror.
 
-The Import pages of New item, New move and New state, and **From file…** in **Try on → New looks**, also take plain images. They open in the same drawing surface, already placed on the character, so you can line them up before saving. An item takes one image per facing (named after it, like `east.png`, or one image for the facing shown); a move takes one image per frame, in file-name order. Each image can be up to 8 MB and its artwork must fit the character's frame.
+The Import pages of New item, New move and New state, and **From file…** in **Try on → New looks**, also take plain images. They open in the same drawing surface, already placed on the character, so you can line them up before saving. An item takes one image per facing (named after it, like `east.png`, or one image for the facing shown); a move takes one image per frame, in file-name order. Each image can be up to 8 MB and its artwork must fit the character's frame. An animated GIF brings its first frame only.
 
 For an item, **New item** and **Try on → New looks** also offer **From PixelLab…**: connect your account, then pick one of your finished **Objects** from PixelLab's Object Creator or an image from your **Gallery** on pixellab.ai. It opens in the same drawing surface, already placed: an object brings one image per facing it shares with your character (a single-direction object lands on the facing shown), and a gallery image brings its first frame for the facing shown. This only reads your existing artwork and spends nothing.
 

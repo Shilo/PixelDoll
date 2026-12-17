@@ -5091,6 +5091,9 @@
 		"characterHint": "Draw your character standing on the floor line in each facing, then Save to review it.",
 		"protected": "{layer} is a guide and is not saved. Draw on {art}.",
 		"itemAdded": "Added {name} and put it on.",
+		"placeHint": "Move the picture into place, then Save.",
+		"blankFacings": "No artwork yet for: {facings}.",
+		"standingOnly": "It shows in Standing only, not in moves.",
 		"error": {
 			"frames": "The frame count couldn’t be changed.",
 			"empty": "Draw something first.",
@@ -5102,6 +5105,7 @@
 			"noCharacter": "Open one of your characters with a Standing pose to draw on first.",
 			"noFacing": "There is no {facing} view to draw on. Rename the image after one of the character’s facings.",
 			"tooLarge": "This image is larger than the {width}×{height} frame. Choose a smaller image.",
+			"tooManyPixels": "Choose an image up to {max}×{max} px.",
 			"tooManyFrames": "Choose up to {n} images, one for each frame.",
 			"oneImage": "Choose one image.",
 			"nameFacings": "Name each image after the way it faces, like south.png and east.png.",

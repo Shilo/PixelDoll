@@ -5091,6 +5091,9 @@
 		"characterHint": "Karakterinizi her yönde zemin çizgisinin üzerinde ayakta çizin, ardından incelemek için kaydedin.",
 		"protected": "Bu katman bir kılavuzdur ve kaydedilmez: {layer}. Şu katmana çizin: {art}.",
 		"itemAdded": "Eklendi ve giydirildi: {name}.",
+		"placeHint": "Görseli yerine taşıyın, ardından kaydedin.",
+		"blankFacings": "Henüz çizimi olmayan yönler: {facings}.",
+		"standingOnly": "Yalnızca Ayakta görünür, animasyonlarda görünmez.",
 		"error": {
 			"frames": "Kare sayısı değiştirilemedi.",
 			"empty": "Önce bir şey çizin.",
@@ -5102,6 +5105,7 @@
 			"noCharacter": "Önce üzerine çizmek için Ayakta pozu olan karakterlerinizden birini açın.",
 			"noFacing": "Çizilecek bir yön görünümü yok: {facing}. Görseli karakterin yönlerinden birinin adıyla yeniden adlandırın.",
 			"tooLarge": "Bu görsel {width}×{height} kareden büyük. Daha küçük bir görsel seçin.",
+			"tooManyPixels": "En fazla {max}×{max} px boyutunda bir görsel seçin.",
 			"tooManyFrames": "Kare başına bir tane olmak üzere en fazla {n} görsel seçin.",
 			"oneImage": "Bir görsel seçin.",
 			"nameFacings": "Her görseli baktığı yönün adıyla adlandırın, örneğin south.png ve east.png.",

@@ -8,6 +8,10 @@ export const STUDIO_ONLY: readonly { text: string; kinds: readonly Kind[] }[] = 
 		kinds: []
 	},
 	{
+		text: 'Drawing art by hand, and bringing in plain images or PixelLab objects and Creator gallery images, is only in Studio (Your art in New item, New move, New state and Try on).',
+		kinds: []
+	},
+	{
 		text: 'The user grants AI app access and signs in to GitHub in Studio; open_studio shows them where. connect_pixellab and connect_cloud_sync only start a sign-in the user finishes.',
 		kinds: []
 	},

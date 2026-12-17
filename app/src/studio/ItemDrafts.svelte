@@ -23,7 +23,7 @@
 	import DrawImportMenu from './DrawImportMenu.svelte';
 	import PixelLabArtSheet from './PixelLabArtSheet.svelte';
 	import { ART_TYPES } from './artFile.ts';
-	import { canDraw, drawItem } from './drawing.svelte.ts';
+	import { artName, canDraw, drawItem } from './drawing.svelte.ts';
 	import ItemTileFrame, { openTileMenu } from './ItemTileFrame.svelte';
 	import ItemTileProgress from './ItemTileProgress.svelte';
 	import {
@@ -335,8 +335,9 @@
 	const suggestedName = $derived(itemNameFrom(form.prompt) || label);
 	// Drawn or imported instead of previewed: a real item for this slot, worn at once.
 	let artInput = $state<HTMLInputElement>();
-	function draw(files: readonly File[] = []) {
-		void drawItem(slot, form.name.trim() || suggestedName, files);
+	function draw(files: readonly File[] = [], source?: string) {
+		const named = form.name.trim() || itemNameFrom(form.prompt);
+		void drawItem(slot, named || artName(files, source) || label, files);
 	}
 	// From PixelLab: its picker, after connecting when needed.
 	let pickingArt = $state(false);
@@ -1108,9 +1109,9 @@
 		/>
 		{#if pickingArt}<PixelLabArtSheet
 				onclose={() => (pickingArt = false)}
-				onpick={(files) => {
+				onpick={(files, source) => {
 					pickingArt = false;
-					draw(files);
+					draw(files, source);
 				}}
 			/>{/if}
 	{/if}

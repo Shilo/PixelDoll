@@ -6902,6 +6902,8 @@ test('New item’s Your art menu opens Import or the drawing surface, and each r
 	await newItem(page, 'Head');
 	const sheet = page.getByRole('dialog', { name: 'New item', exact: true });
 	const opener = sheet.getByRole('button', { name: 'Your art', exact: true });
+	const prompt = sheet.getByRole('textbox', { name: 'What is it?', exact: true });
+	await prompt.fill('a straw hat');
 	await opener.click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
@@ -6910,10 +6912,11 @@ test('New item’s Your art menu opens Import or the drawing surface, and each r
 	await expect(opener).toBeFocused();
 	await opener.click();
 	await page.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
-	const drawing = page.getByRole('dialog', { name: 'Draw Head', exact: true });
+	const drawing = page.getByRole('dialog', { name: 'Draw Straw hat', exact: true });
 	await expect(drawing.getByRole('application')).toBeVisible();
 	await drawing.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 	await expect(sheet).toBeVisible();
+	await expect(prompt).toHaveValue('a straw hat');
 });
 
 test('New item’s From PixelLab opens a finished object in the drawing surface, without sending the token to its images', async ({
@@ -6988,15 +6991,24 @@ test('New item’s From PixelLab opens a finished object in the drawing surface,
 	await editableCopy(page);
 	await newItem(page, 'Head');
 	const sheet = page.getByRole('dialog', { name: 'New item', exact: true });
-	await sheet.getByRole('button', { name: 'Your art', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	const openPicker = async () => {
+		await sheet.getByRole('button', { name: 'Your art', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	};
+	await openPicker();
 	const picker = page.getByRole('dialog', { name: 'Art from PixelLab', exact: true });
+	const pot = picker.getByRole('button', { name: 'Iron pot 4 directions · 4×4 px', exact: true });
 	await expect(picker.getByRole('radio', { name: 'Objects', exact: true })).toBeChecked();
 	// Only finished objects are offered.
 	await expect(picker.getByRole('button', { name: /Still drawing/ })).toHaveCount(0);
-	await picker.getByRole('button', { name: 'Iron pot 4 directions', exact: true }).click();
-	const drawing = page.getByRole('dialog', { name: 'Draw Head', exact: true });
+	await pot.click();
+	// It takes the object's name and opens ready to be moved into place.
+	const drawing = page.getByRole('dialog', { name: 'Draw Iron pot', exact: true });
 	await expect(drawing.getByRole('application')).toBeVisible();
+	await expect(drawing.getByRole('button', { name: 'Move', exact: true })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
 	await expect(picker).toHaveCount(0);
 	expect(requests).toContain(`GET api.pixellab.ai/v2/objects/${OBJECT}`);
 	// A picture per facing the character draws.
@@ -7011,6 +7023,13 @@ test('New item’s From PixelLab opens a finished object in the drawing surface,
 		.click();
 	await expect(sheet).toBeVisible();
 	await expect(picker).toHaveCount(0);
+	// Saving closes both windows on the new item, worn.
+	await openPicker();
+	await pot.click();
+	await drawing.getByRole('button', { name: 'Add Iron pot', exact: true }).click();
+	await expect(drawing).toHaveCount(0);
+	await expect(sheet).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Head: Iron pot', exact: true })).toBeVisible();
 });
 
 test('Changing a drawn move’s frame count is one Undo step that keeps the drawing', async ({

@@ -4,12 +4,14 @@
 // paths as imports: an item is published like an imported one, a move or State through the same-body move import, a
 // character through the character import's preview.
 import type { Snippet } from 'svelte';
-import { formatNumber, t } from 'whisper-i18n/svelte';
+import { intl } from 'whisper-i18n';
+import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 import { composeCell } from '../lib/compose/compose.ts';
+import { showsInMoves } from '../lib/compose/follow.ts';
 import type { Img } from '../lib/image/png.ts';
 import { lazy } from '../lib/lazy.ts';
-import { errorMessage, LocalizedError, message } from '../lib/message.ts';
-import { DEFAULT_MOVE, type DirectionName, type RigDirection } from '../lib/rig/rig.ts';
+import { errorMessage, LocalizedError, message, type Message } from '../lib/message.ts';
+import { DEFAULT_MOVE, DIRECTIONS, type DirectionName, type RigDirection } from '../lib/rig/rig.ts';
 import {
 	drawingFits,
 	drawnFacings,
@@ -22,13 +24,15 @@ import { hasPixels } from '../lib/rig/normalize.ts';
 import { readArtFile } from './artFile.ts';
 import type { DrawnClip } from '../lib/handmade/clip.ts';
 import * as db from '../lib/store/db.ts';
+import type { Item } from '../lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import { clipNameId } from './clipName.ts';
-import { displayDirectionInSentence } from './displayDirection.ts';
+import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 import { displayMove } from './displayMove.ts';
 import { planZipMoves } from './moveImporter.svelte.ts';
 import { facingOf, type CharacterDraft } from './characterConfig.ts';
 import { formDrafts } from './formDrafts.ts';
+import { itemNameFrom } from './model.ts';
 import { ImagePlus, Import } from './icons.ts';
 import { characterDraftWithDefaults, openingCreationSettings } from './creationSettings.ts';
 import {
@@ -37,6 +41,8 @@ import {
 	flushSave,
 	importMoves,
 	isDemo,
+	moveImportBlocked,
+	moveImportHeld,
 	store,
 	toast,
 	ui
@@ -76,23 +82,23 @@ export interface DrawingRequest {
 }
 
 export const drawing = $state<{ request?: DrawingRequest }>({});
-let returnSheet: typeof ui.sheet = null;
+let openedFrom: typeof ui.sheet = null;
 /** How many frames a drawn move can have. */
 const MOVE_FRAMES = { min: 1, max: 16 };
 
+/** Opens over the sheet it was asked from, which stays as it was: its form, or its Import page. */
 function openDrawing(request: DrawingRequest) {
-	returnSheet = ui.sheet;
-	ui.sheet = null;
+	openedFrom = ui.sheet;
 	ui.drawing = true;
 	drawing.request = request;
 }
 
-/** Saved: the surface closes on the result. Closed without saving: back to the sheet it was opened from. */
+/** Saved: the surface closes with the sheet it was opened from, onto the result. Closed without saving: back to that sheet. */
 export function closeDrawing(saved: boolean) {
 	drawing.request = undefined;
 	ui.drawing = false;
-	if (!saved && returnSheet && !ui.sheet) ui.sheet = returnSheet;
-	returnSheet = null;
+	if (saved && openedFrom && ui.sheet === openedFrom) ui.sheet = null;
+	openedFrom = null;
 }
 
 /** The launch is still wanted: reading a picture takes a moment, in which its sheet can close or the character change. */
@@ -101,7 +107,8 @@ function stillOpen(projectId: string, sheet: typeof ui.sheet) {
 }
 
 /** Refuses the first Save after the body it was drawn on changed (another tab); saving again keeps the drawing anyway,
- *  unless the frame or a facing it was drawn in is gone, which would drop part of it. */
+ *  unless the frame or a facing it was drawn in is gone, which would drop part of it. Returns the Standing art the save
+ *  is for, which the write compares again: another tab can still change it in between. */
 function basisCheck(projectId: string, manifest: StoredProject['manifest']) {
 	let basis = standingArt(manifest);
 	return async () => {
@@ -110,7 +117,7 @@ function basisCheck(projectId: string, manifest: StoredProject['manifest']) {
 		if (!saved) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
 		if (!drawingFits(manifest, saved.manifest)) throw noLongerFits();
 		const now = standingArt(saved.manifest);
-		if (now === basis) return;
+		if (now === basis) return now;
 		basis = now;
 		throw characterChanged();
 	};
@@ -193,15 +200,45 @@ async function openItemDrawing(slot: string, name: string, files: readonly File[
 		},
 		imported: placed.size > 0,
 		async save(art) {
-			await checkBasis();
-			const { item, notes } = await addHandItem(projectId, {
-				name,
-				slot,
-				art: new Map([...art].map(([at, [image]]) => [at, image]))
+			const standing = await checkBasis();
+			const { item, notes } = await addHandItem(
+				projectId,
+				{ name, slot, art: new Map([...art].map(([at, [image]]) => [at, image])) },
+				standing
+			);
+			toast([message('drawing.itemAdded', { name: item.name }), ...notes, ...itemGaps(item, art)], {
+				tone: 'success'
 			});
-			toast([message('drawing.itemAdded', { name: item.name }), ...notes], { tone: 'success' });
 		}
 	});
+}
+
+/** Where a new item does not show: facings left blank, and moves when it has no joint to follow there. */
+function itemGaps(item: Item, art: ReadonlyMap<DirectionName, Img[]>): Message[] {
+	const gaps: Message[] = [];
+	const blank = [...art].flatMap(([at, [image]]) =>
+		hasPixels(image) ? [] : [displayDirection(at)]
+	);
+	if (blank.length)
+		gaps.push(
+			message('drawing.blankFacings', {
+				facings: intl('ListFormat', undefined, getLocale()).format(blank)
+			})
+		);
+	const m = store.project?.manifest;
+	if (m?.rig.animations.some(({ kind }) => kind !== 'state') && !showsInMoves(m, item))
+		gaps.push(message('drawing.standingOnly'));
+	return gaps;
+}
+
+/** What to call art brought in: its own name from PixelLab (`given`, empty when it has none), else its file's, unless that
+ *  only says which way it faces. */
+export function artName(files: readonly File[], given?: string) {
+	if (given !== undefined) return itemNameFrom(given);
+	if (files.length !== 1) return '';
+	const words = files[0].name.replace(/\.[^.]+$/, '').replace(/[\s_-]+/g, ' ');
+	const facing = words.toLowerCase().replace(' ', '-') as DirectionName;
+	return DIRECTIONS.includes(facing) ? '' : itemNameFrom(words);
 }
 
 /** Pictures of an item or character, one per facing: named after it ("east.png"), or a single one on `single`. */
@@ -233,7 +270,14 @@ async function placeFacings(
 export const drawClip = (kind: DrawnClip['kind'], name: string, files: readonly File[] = []) =>
 	opening(() => openClipDrawing(kind, name, files));
 async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: readonly File[]) {
+	const sheet = ui.sheet;
 	const { project, projectId, facings } = openCharacter();
+	// What would refuse the Save says so now, before anything is drawn that could then only be discarded.
+	const blocked = moveImportBlocked(projectId);
+	if (blocked) throw blocked;
+	const saved = await db.get<StoredProject>('projects', projectId);
+	const held = saved && moveImportHeld(saved);
+	if (held) throw held;
 	const { rig } = project.manifest;
 	const body = project.manifest.items.find(({ id }) => id === rig.baseItem)?.layers[0];
 	const standing = (at: DirectionName) => {
@@ -253,12 +297,10 @@ async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: rea
 	const ordered = [...files].sort((a, b) =>
 		a.name.localeCompare(b.name, undefined, { numeric: true })
 	);
-	const sheet = ui.sheet;
-	const placed = await Promise.all(
-		ordered.map(async (file) =>
-			placeImage(await readArtFile(file), rig.cell.w, rig.cell.h, 'floor')
-		)
-	);
+	const placed: Img[] = [];
+	// One at a time: a full-size picture each would fill the tab's memory.
+	for (const file of ordered)
+		placed.push(placeImage(await readArtFile(file), rig.cell.w, rig.cell.h, 'floor'));
 	if (!stillOpen(projectId, sheet)) return;
 	const checkBasis = basisCheck(projectId, project.manifest);
 	const frames = placed.length || (kind === 'state' ? 1 : 4);
@@ -286,13 +328,12 @@ async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: rea
 					'Change the drawing in at least one facing first.',
 					'drawing.error.unchanged'
 				);
-			await checkBasis();
-			const id = await addDrawnClip(projectId, {
-				id: clipNameId(name) || kind,
-				name,
-				kind,
-				frames: kept
-			});
+			const basis = await checkBasis();
+			const id = await addDrawnClip(
+				projectId,
+				{ id: clipNameId(name) || kind, name, kind, frames: kept },
+				basis
+			);
 			ui.anim = id;
 			toast(
 				message('moveImport.imported', {
@@ -305,7 +346,7 @@ async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: rea
 }
 
 /** Adds a drawn clip through the same-body move import, onto the character as saved now. Returns its id there. */
-async function addDrawnClip(projectId: string, clip: DrawnClip) {
+async function addDrawnClip(projectId: string, clip: DrawnClip, basis: string) {
 	const { withDrawnClip } = await lazy(() => import('../lib/handmade/clip.ts'));
 	await flushSave();
 	const { rec, project } = await loadProject(projectId);
@@ -313,6 +354,7 @@ async function addDrawnClip(projectId: string, clip: DrawnClip) {
 	const { plan, rec: planned } = await planZipMoves(projectId, drawn);
 	// The plan reads the character again and leaves out facings it no longer draws.
 	if (!drawingFits(rec.manifest, planned.manifest)) throw noLongerFits();
+	if (standingArt(planned.manifest) !== basis) throw characterChanged();
 	const row = plan.rows.find(
 		({ id, action }) => id === drawn.clipId && (action === 'add' || action === 'copy')
 	);
@@ -372,7 +414,7 @@ let characterImport: { files: File[]; directions?: RigDirection[] } | undefined;
 /** Opens the character import on these files, choosing these facings when they fit. */
 export function openCharacterImport(files: File[], directions?: RigDirection[]) {
 	characterImport = { files, directions };
-	returnSheet = null;
+	openedFrom = null;
 	ui.sheet = 'importZip';
 }
 /** The files the character import was opened with, once. */

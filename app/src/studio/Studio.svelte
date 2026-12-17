@@ -312,7 +312,7 @@
 	// History entries can outlive a reload, including entries created before the editor was renamed.
 	const imageEditorHistoryKey = 'frameEditor';
 	let restoreRequest = 0;
-	const sheetOpen = () => !!ui.sheet || ui.settingsOverlay || ui.releaseOverlay;
+	const sheetOpen = () => !!ui.sheet || ui.artPicker || ui.settingsOverlay || ui.releaseOverlay;
 	const historyView = () => ({
 		historySession,
 		viewEntry,

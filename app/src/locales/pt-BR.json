@@ -5099,6 +5099,9 @@
 		"characterHint": "Desenhe o seu personagem em pé sobre a linha do chão em cada direção e depois salve para revisar.",
 		"protected": "{layer} é um guia e não é salvo. Desenhe em {art}.",
 		"itemAdded": "{name} adicionado e vestido.",
+		"placeHint": "Mova a imagem para o lugar e depois salve.",
+		"blankFacings": "Ainda sem desenho para: {facings}.",
+		"standingOnly": "Aparece só Em pé, não nas animações.",
 		"error": {
 			"frames": "Não foi possível alterar o número de quadros.",
 			"empty": "Desenhe algo primeiro.",
@@ -5110,6 +5113,7 @@
 			"noCharacter": "Primeiro abra um dos seus personagens com pose Em pé para desenhar sobre ele.",
 			"noFacing": "Não há uma vista {facing} para desenhar. Renomeie a imagem com uma das direções do personagem.",
 			"tooLarge": "Esta imagem é maior que o quadro de {width}×{height}. Escolha uma imagem menor.",
+			"tooManyPixels": "Escolha uma imagem de até {max}×{max} px.",
 			"tooManyFrames": "Escolha até {n} imagens, uma por quadro.",
 			"oneImage": "Escolha uma imagem.",
 			"nameFacings": "Dê a cada imagem o nome da direção dela, como south.png e east.png.",

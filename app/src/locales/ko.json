@@ -4960,6 +4960,9 @@
 		"characterHint": "각 방향에서 바닥 선 위에 서 있는 캐릭터를 그린 다음 저장해서 확인하세요.",
 		"protected": "이 레이어는 가이드라서 저장되지 않아요: {layer}. 여기에 그리세요: {art}",
 		"itemAdded": "추가하고 착용했어요: {name}",
+		"placeHint": "이미지를 제자리로 옮긴 다음 저장하세요.",
+		"blankFacings": "아직 그림이 없는 방향: {facings}.",
+		"standingOnly": "서 있기에서만 보이고 동작에서는 보이지 않아요.",
 		"error": {
 			"frames": "프레임 수를 변경할 수 없습니다.",
 			"empty": "먼저 무언가를 그리세요.",
@@ -4971,6 +4974,7 @@
 			"noCharacter": "먼저 서 있기 포즈가 있는 내 캐릭터를 여세요.",
 			"noFacing": "그릴 수 있는 방향 보기가 없어요: {facing}. 이미지 이름을 캐릭터의 방향 중 하나로 바꾸세요.",
 			"tooLarge": "이 이미지는 {width}×{height} 프레임보다 커요. 더 작은 이미지를 선택하세요.",
+			"tooManyPixels": "{max}×{max} px 이하의 이미지를 선택하세요.",
 			"tooManyFrames": "프레임당 한 장씩, 최대 {n}장의 이미지를 선택하세요.",
 			"oneImage": "이미지를 한 장 선택하세요.",
 			"nameFacings": "south.png, east.png처럼 각 이미지에 방향 이름을 붙이세요.",

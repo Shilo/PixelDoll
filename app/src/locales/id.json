@@ -4960,6 +4960,9 @@
 		"characterHint": "Gambar karakter Anda berdiri di garis lantai di setiap arah, lalu simpan untuk meninjaunya.",
 		"protected": "{layer} adalah panduan dan tidak disimpan. Gambar di {art}.",
 		"itemAdded": "{name} ditambahkan dan dipakai.",
+		"placeHint": "Pindahkan gambar ke tempatnya, lalu simpan.",
+		"blankFacings": "Belum ada gambar untuk: {facings}.",
+		"standingOnly": "Hanya terlihat saat Berdiri, tidak dalam animasi.",
 		"error": {
 			"frames": "Jumlah frame tidak dapat diubah.",
 			"empty": "Gambar sesuatu terlebih dahulu.",
@@ -4971,6 +4974,7 @@
 			"noCharacter": "Buka dulu salah satu karakter Anda yang punya pose Berdiri untuk digambar.",
 			"noFacing": "Tidak ada tampilan {facing} untuk digambar. Ganti nama gambar sesuai salah satu arah karakter.",
 			"tooLarge": "Gambar ini lebih besar dari frame {width}×{height}. Pilih gambar yang lebih kecil.",
+			"tooManyPixels": "Pilih gambar berukuran maksimal {max}×{max} px.",
 			"tooManyFrames": "Pilih hingga {n} gambar, satu per frame.",
 			"oneImage": "Pilih satu gambar.",
 			"nameFacings": "Beri nama setiap gambar sesuai arahnya, seperti south.png dan east.png.",

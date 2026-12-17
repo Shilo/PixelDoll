@@ -4960,6 +4960,9 @@
 		"characterHint": "在每个朝向画出站在地面线上的角色，然后保存以检查。",
 		"protected": "{layer}是参考，不会保存。请在{art}上绘制。",
 		"itemAdded": "已添加并穿上{name}。",
+		"placeHint": "将图片移到合适的位置，然后保存。",
+		"blankFacings": "以下朝向还没有图像：{facings}。",
+		"standingOnly": "仅在站立时显示，在动作中不显示。",
 		"error": {
 			"frames": "无法更改帧数。",
 			"empty": "请先画点什么。",
@@ -4971,6 +4974,7 @@
 			"noCharacter": "请先打开一个带有站立姿势的自己的角色。",
 			"noFacing": "没有可供绘制的{facing}视图。请按角色的某个朝向重命名图片。",
 			"tooLarge": "此图片大于 {width}×{height} 的画框。请选择更小的图片。",
+			"tooManyPixels": "请选择不超过 {max}×{max} px 的图片。",
 			"tooManyFrames": "最多选择 {n} 张图片，每帧一张。",
 			"oneImage": "请选择一张图片。",
 			"nameFacings": "请按朝向为每张图片命名，例如 south.png 和 east.png。",

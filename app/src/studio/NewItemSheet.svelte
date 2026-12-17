@@ -68,7 +68,7 @@
 		resumeArtPicker,
 		takeArtPickerResume
 	} from './PixelLabArtSheet.svelte';
-	import { canDraw, drawItem, drawOrImportOpener } from './drawing.svelte.ts';
+	import { artName, canDraw, drawItem, drawOrImportOpener } from './drawing.svelte.ts';
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
 	import type { SharedItem } from '../lib/equipment/shared.ts';
 	import { freeItemName } from '../lib/equipment/copy.ts';
@@ -342,9 +342,9 @@ ${name}` !== typedAtStart || reference !== openedReference
 	const opening = variation ? undefined : takeImport('items');
 	let importing = $state(!!opening);
 	// Pictures of the item open in the drawing surface, to line up on the character before it is added.
-	const importer = new ItemImporter(draw);
-	function draw(files: readonly File[] = []) {
-		void drawItem(slot, suggestedName || slotLabel(m, group), files);
+	const importer = new ItemImporter((files) => draw(files));
+	function draw(files: readonly File[] = [], source?: string) {
+		void drawItem(slot, suggestedName || artName(files, source) || slotLabel(m, group), files);
 	}
 	if (opening?.files) void importer.read(opening.files);
 	// From PixelLab: its picker over this sheet. Connecting first replaces the sheet, which then opens again on it.
@@ -838,9 +838,9 @@ ${name}` !== typedAtStart || reference !== openedReference
 {#if pickingArt}<PixelLabArtSheet
 		overlay
 		onclose={() => (pickingArt = false)}
-		onpick={(files) => {
+		onpick={(files, source) => {
 			pickingArt = false;
-			draw(files);
+			draw(files, source);
 		}}
 	/>{/if}
 

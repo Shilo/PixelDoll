@@ -125,7 +125,7 @@ import type {
 import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
 import { insertSlotInLadder, slotLadder } from '../lib/items/slots.ts';
-import { handItem, type HandItemInput } from '../lib/handmade/item.ts';
+import { handItem, standingArt, type HandItemInput } from '../lib/handmade/item.ts';
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 import type { NewItemInput } from './itemRoute.ts';
@@ -430,6 +430,7 @@ export const ui = $state({
 		back?: 'item' | 'setup';
 	} | null,
 	drawing: false, // the drawing surface is open (drawing.svelte.ts)
+	artPicker: false, // Art from PixelLab is open straight from the stage (PixelLabArtSheet.svelte)
 	redrawMove: '',
 	copyMove: '',
 	moveFormOpen: false,
@@ -2626,6 +2627,15 @@ export function moveImportBlocked(id: string): LocalizedError | '' {
 			: '')
 	);
 }
+/** Why a saved character takes no imported moves until a review of its own is settled, if it does not. */
+export function moveImportHeld(rec: StoredProject): LocalizedError | undefined {
+	if (Object.keys(rec.appearanceEdits ?? {}).length) return appearanceReviewHold();
+	if (rec.bodyFitting)
+		return new LocalizedError(
+			'This change would invalidate the saved body fitting review.',
+			'imageEditor.fittingChangeBlocked'
+		);
+}
 /** Import moves and States from a reviewed ZIP plan (lib/rig/moveImport.ts), free, onto the version the review showed. */
 export async function importMoves(
 	id: string,
@@ -2640,7 +2650,8 @@ export async function importMoves(
 	blocked();
 	await flushSave();
 	const { rec, project } = await loadProject(id);
-	if (Object.keys(rec.appearanceEdits ?? {}).length) throw appearanceReviewHold();
+	const held = moveImportHeld(rec);
+	if (held) throw held;
 	if (stableStringify(expect) !== stableStringify(rec))
 		throw new LocalizedError(
 			'This character changed. Choose the ZIP again to review the latest version.',
@@ -5503,7 +5514,9 @@ export async function importItems(
 /** A hand-drawn item (lib/handmade/item.ts), added free to the character and put on, like an imported one. */
 export async function addHandItem(
 	projectId: string,
-	input: Omit<HandItemInput, 'id'>
+	input: Omit<HandItemInput, 'id'>,
+	/** The Standing art it was drawn on (standingArt). */
+	standing: string
 ): Promise<{ item: Item; notes: Message[] }> {
 	if (shared.adding) throw new LocalizedError('Wait for the item being added.', 'itemImport.busy');
 	shared.adding = 'draw';
@@ -5519,7 +5532,10 @@ export async function addHandItem(
 		item = made.item;
 		await db.updateCharacter<StoredProject>(projectId, await pngBlobs(made.images), (rec) => {
 			if (!rec) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
-			if (stableStringify(rec.manifest.rig) !== stableStringify(saved.manifest.rig))
+			if (
+				stableStringify(rec.manifest.rig) !== stableStringify(saved.manifest.rig) ||
+				standingArt(rec.manifest) !== standing
+			)
 				throw new LocalizedError(
 					'This character changed while you were drawing. Nothing was added; draw it again.',
 					'drawing.error.changed'
@@ -5535,6 +5551,7 @@ export async function addHandItem(
 	} finally {
 		shared.adding = '';
 	}
+	notifyLibraryChanged(projectId);
 	const notes: Message[] = [];
 	forgetFits();
 	await openProject(projectId, { quiet: true });

@@ -616,7 +616,7 @@
 			);
 	});
 	$effect(() => {
-		if (unifiedEditorLaunch.intent) untrack(stop);
+		if (unifiedEditorLaunch.intent || ui.drawing) untrack(stop);
 		else if (ui.sheet) {
 			// Held movement keys carry on under the sheet (elsewhereKey); presses and stick input end.
 			release();
@@ -2144,7 +2144,7 @@
 			raf = requestAnimationFrame(animate);
 		};
 		$effect(() => {
-			if (unifiedEditorLaunch.intent) return;
+			if (unifiedEditorLaunch.intent || ui.drawing) return;
 			last = performance.now();
 			raf = requestAnimationFrame(animate);
 			return () => cancelAnimationFrame(raf);

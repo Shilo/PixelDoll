@@ -5091,6 +5091,9 @@
 		"characterHint": "Dessinez votre personnage debout sur la ligne du sol dans chaque direction, puis enregistrez pour le vérifier.",
 		"protected": "{layer} est un repère et n’est pas enregistré. Dessinez sur {art}.",
 		"itemAdded": "{name} ajouté et équipé.",
+		"placeHint": "Déplacez l’image à sa place, puis enregistrez.",
+		"blankFacings": "Pas encore de dessin pour : {facings}.",
+		"standingOnly": "Visible uniquement en pose Debout, pas dans les animations.",
 		"error": {
 			"frames": "Impossible de modifier le nombre d’images.",
 			"empty": "Dessinez d’abord quelque chose.",
@@ -5102,6 +5105,7 @@
 			"noCharacter": "Ouvrez d’abord l’un de vos personnages avec une pose Debout pour dessiner dessus.",
 			"noFacing": "Il n’y a pas de vue {facing} sur laquelle dessiner. Renommez l’image d’après l’une des directions du personnage.",
 			"tooLarge": "Cette image est plus grande que l’image de {width}×{height}. Choisissez une image plus petite.",
+			"tooManyPixels": "Choisissez une image de {max}×{max} px maximum.",
 			"tooManyFrames": "Choisissez jusqu’à {n} images, une par image d’animation.",
 			"oneImage": "Choisissez une image.",
 			"nameFacings": "Nommez chaque image d’après sa direction, comme south.png et east.png.",

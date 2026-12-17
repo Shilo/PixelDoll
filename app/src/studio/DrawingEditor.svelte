@@ -43,7 +43,7 @@
 		| undefined;
 	let facing = $state(untrack(() => request.facing));
 	let frames = $state(untrack(() => request.frames));
-	let edited = $state(untrack(() => !!request.imported));
+	let edited = $state(false);
 	let dirty = $state(false);
 	let busy = $state(false);
 	let error = $state('');
@@ -102,7 +102,10 @@
 				? { text: error, tone: 'error' }
 				: edited
 					? undefined
-					: { text: request.hint, tone: 'info' }
+					: {
+							text: request.imported ? t('drawing.placeHint') : request.hint,
+							tone: 'info'
+						}
 		};
 	});
 	$effect(() => controller?.setHostChrome(chrome));
@@ -209,7 +212,8 @@
 					}))
 				);
 				c.setActiveClip(at, occurrence);
-				c.setTool('pencil');
+				// An imported picture is lined up first.
+				c.setTool(target.imported ? 'move' : 'pencil');
 			}
 
 			/** Each facing's frames in order, as the clips stand now: Undo and Redo change them too. */

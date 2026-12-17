@@ -5091,6 +5091,9 @@
 		"characterHint": "Dibuja tu personaje de pie sobre la línea del suelo en cada dirección y luego guarda para revisarlo.",
 		"protected": "{layer} es una guía y no se guarda. Dibuja en {art}.",
 		"itemAdded": "Se añadió {name} y se equipó.",
+		"placeHint": "Mueve la imagen a su sitio y luego guarda.",
+		"blankFacings": "Todavía sin dibujo para: {facings}.",
+		"standingOnly": "Solo se ve De pie, no en las animaciones.",
 		"error": {
 			"frames": "No se pudo cambiar el número de fotogramas.",
 			"empty": "Primero dibuja algo.",
@@ -5102,6 +5105,7 @@
 			"noCharacter": "Primero abre uno de tus personajes con pose De pie para dibujar sobre él.",
 			"noFacing": "No hay una vista {facing} sobre la que dibujar. Cambia el nombre de la imagen por una de las direcciones del personaje.",
 			"tooLarge": "Esta imagen es más grande que el fotograma de {width}×{height}. Elige una imagen más pequeña.",
+			"tooManyPixels": "Elige una imagen de hasta {max}×{max} px.",
 			"tooManyFrames": "Elige hasta {n} imágenes, una por fotograma.",
 			"oneImage": "Elige una imagen.",
 			"nameFacings": "Nombra cada imagen según su dirección, como south.png y east.png.",

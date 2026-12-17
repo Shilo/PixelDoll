@@ -5091,6 +5091,9 @@
 		"characterHint": "Zeichne deine Figur in jeder Blickrichtung auf der Bodenlinie stehend und speichere dann, um sie zu prüfen.",
 		"protected": "{layer} ist eine Hilfe und wird nicht gespeichert. Zeichne auf {art}.",
 		"itemAdded": "{name} hinzugefügt und angezogen.",
+		"placeHint": "Schiebe das Bild an seinen Platz und speichere dann.",
+		"blankFacings": "Noch kein Bild für: {facings}.",
+		"standingOnly": "Zu sehen nur in der Standpose, nicht in Animationen.",
 		"error": {
 			"frames": "Die Anzahl der Frames konnte nicht geändert werden.",
 			"empty": "Zeichne zuerst etwas.",
@@ -5102,6 +5105,7 @@
 			"noCharacter": "Öffne zuerst eine deiner Figuren mit Standpose zum Zeichnen.",
 			"noFacing": "Es gibt keine Ansicht {facing} zum Zeichnen. Benenne das Bild nach einer Blickrichtung der Figur.",
 			"tooLarge": "Dieses Bild ist größer als der Frame mit {width}×{height}. Wähle ein kleineres Bild.",
+			"tooManyPixels": "Wähle ein Bild mit höchstens {max}×{max} px.",
 			"tooManyFrames": "Wähle bis zu {n} Bilder, eines pro Frame.",
 			"oneImage": "Wähle ein Bild.",
 			"nameFacings": "Benenne jedes Bild nach seiner Blickrichtung, etwa south.png und east.png.",

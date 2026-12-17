@@ -1,10 +1,12 @@
 // Pictures the Import pages and Try on read as artwork, to line up and draw on in the drawing surface.
-import { decodePng, type Img } from '../lib/image/png.ts';
+import { decodePng, pngSize, type Img } from '../lib/image/png.ts';
 import { LocalizedError } from '../lib/message.ts';
 
 export const ART_TYPES = ['image/png', 'image/gif', 'image/webp', 'image/jpeg'];
 export const isArtFile = (file: File) => ART_TYPES.includes(file.type);
 const ART_MAX_MB = 8;
+/** Far past any character frame; a small file can still unpack to more pixels than a tab has memory for. */
+const ART_MAX_SIDE = 4096;
 
 /** A chosen picture's pixels, unscaled. */
 export async function readArtFile(file: File): Promise<Img> {
@@ -21,16 +23,27 @@ export async function readArtFile(file: File): Promise<Img> {
 			'This image could not be opened. Choose a different file.',
 			'reference.unreadable'
 		);
-	if (file.type === 'image/png')
+	const checkSize = (size: { w: number; h: number } | null) => {
+		if (size && Math.max(size.w, size.h) > ART_MAX_SIDE)
+			throw new LocalizedError(
+				`Choose an image up to ${ART_MAX_SIDE}×${ART_MAX_SIDE} px.`,
+				'drawing.error.tooManyPixels',
+				{ max: ART_MAX_SIDE }
+			);
+	};
+	if (file.type === 'image/png') {
+		checkSize(pngSize(new Uint8Array(await file.slice(0, 24).arrayBuffer())));
 		return decodePng(file).catch(() => {
 			throw unreadable();
 		});
+	}
 	const bitmap = await createImageBitmap(file, {
 		premultiplyAlpha: 'none',
 		colorSpaceConversion: 'none'
 	}).catch(() => {
 		throw unreadable();
 	});
+	checkSize({ w: bitmap.width, h: bitmap.height });
 	const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
 	const context = canvas.getContext('2d', { willReadFrequently: true })!;
 	context.drawImage(bitmap, 0, 0);

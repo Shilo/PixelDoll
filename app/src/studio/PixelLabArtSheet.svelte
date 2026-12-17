@@ -40,7 +40,7 @@
 		listGallery,
 		type GalleryImage
 	} from '../lib/pixellab/gallery.ts';
-	import { store } from './state.svelte.ts';
+	import { store, ui } from './state.svelte.ts';
 
 	let {
 		overlay = false,
@@ -50,12 +50,13 @@
 		/** Opened over a sheet (New item), which keeps the screen's busy state. */
 		overlay?: boolean;
 		/** The chosen art's pictures, named after their facing ("east.png") or one unnamed picture. */
-		onpick: (files: File[]) => void;
+		onpick: (files: File[], name: string) => void;
 		onclose: () => void;
 	} = $props();
 
 	type Source = 'objects' | 'gallery';
-	type Entry = { id: string; name: string; detail: string; preview?: string };
+	/** `given`: the art's own name, empty when it has none. */
+	type Entry = { id: string; name: string; given: string; detail: string; preview?: string };
 	let source = $state<Source>('objects');
 	let entries = $state.raw<Entry[]>([]),
 		total = $state(0),
@@ -76,6 +77,12 @@
 	$effect(() => {
 		if (app.key !== key) onclose();
 	});
+	// Opened straight from the stage (Try on) it is the open sheet, so browser Back closes it.
+	$effect(() => {
+		if (overlay) return;
+		ui.artPicker = true;
+		return () => (ui.artPicker = false);
+	});
 	const reads = new AbortController();
 	onDestroy(() => reads.abort());
 	const activityScope = `pixellab-art:${crypto.randomUUID()}`;
@@ -83,18 +90,29 @@
 
 	// PixelLab lists objects still being made, failed or waiting for review too; only finished ones have pictures to
 	// bring in, so a page can show fewer than it read. Without a status, an object is taken as finished.
-	const objectEntry = (object: LibraryObject): Entry => ({
-		id: object.id,
-		name: object.name?.trim() || object.prompt.trim() || t('pixelLabArt.untitledObject'),
-		detail: t('export.count.directions', { count: object.directions }),
-		...(object.preview_url ? { preview: object.preview_url } : {})
-	});
-	const galleryEntry = (image: GalleryImage): Entry => ({
-		id: image.id,
-		name: image.description.trim() || t('pixelLabArt.untitledImage'),
-		detail:
-			image.width && image.height ? t('moves.bodySize', { w: image.width, h: image.height }) : ''
-	});
+	const objectEntry = (object: LibraryObject): Entry => {
+		const given = object.name?.trim() || object.prompt.trim();
+		return {
+			id: object.id,
+			name: given || t('pixelLabArt.untitledObject'),
+			given,
+			detail: [
+				t('export.count.directions', { count: object.directions }),
+				t('moves.bodySize', { w: object.size.width, h: object.size.height })
+			].join(' · '),
+			...(object.preview_url ? { preview: object.preview_url } : {})
+		};
+	};
+	const galleryEntry = (image: GalleryImage): Entry => {
+		const given = image.description.trim();
+		return {
+			id: image.id,
+			name: given || t('pixelLabArt.untitledImage'),
+			given,
+			detail:
+				image.width && image.height ? t('moves.bodySize', { w: image.width, h: image.height }) : ''
+		};
+	};
 
 	async function load(next: number) {
 		const mine = ++request,
@@ -158,7 +176,7 @@
 				const frame = await galleryFrame(key, entry.id, reads.signal, { activityScope });
 				files = [new File([frame], 'gallery.png', { type: frame.type })];
 			}
-			if (!reads.signal.aborted && app.key === key) onpick(files);
+			if (!reads.signal.aborted && app.key === key) onpick(files, entry.given);
 		} catch (e) {
 			if (reads.signal.aborted) return;
 			pickError = errorMessage(e);
