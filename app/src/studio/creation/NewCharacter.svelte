@@ -313,8 +313,13 @@
 	const accepted = $derived(warnings.map((issue) => (issue as PreflightWarning).id));
 	const errors = $derived(issues.filter((issue) => !(issue instanceof PreflightWarning)));
 	const reference = $derived(d.reference);
+	const lookIdeas = $derived(promptSuggestions('character.look'));
+	// An idea describes a look, so its words name nobody ("freckles across the nose").
+	const describesWho = $derived(
+		!!d.details.trim() && !lookIdeas.some((idea) => idea.prompt.trim() === d.details.trim())
+	);
 	const suggestedName = $derived(
-		d.details.trim() ? nameFrom(d.details) : t('creationSettings.character')
+		describesWho ? nameFrom(d.details) : t('creationSettings.character')
 	);
 	const formSpec = $derived<CreateSpec>({
 		description: d.prompt,
@@ -328,7 +333,7 @@
 				}
 			: {}),
 		name: d.name.trim() || suggestedName,
-		...(!d.name.trim() && !d.details.trim() && { unnamed: true }),
+		...(!d.name.trim() && !describesWho && { unnamed: true }),
 		seed: d.seed ? Number(d.seed) : 0,
 		size: d.body || 0,
 		frame,
@@ -389,7 +394,7 @@
 				section: 'describe',
 				field: () => document.querySelector(`#${CSS.escape(formId)}-reference button`)
 			};
-		return { text, section: 'describe', field: firstFacing };
+		return { text, section: 'game', field: firstFacing };
 	});
 	/** Brings a control into view and focus, opening Advanced first when it is there, so it exists to be found. */
 	async function show(section: string, field: () => HTMLElement | null) {
@@ -405,9 +410,7 @@
 	}
 	/** A recap value leads to its checked choice, or to the custom facings. */
 	const showChoice = (target: RecapTarget) =>
-		target === 'facings'
-			? show('describe', firstFacing)
-			: show(target === 'directions' ? 'describe' : 'game', () => checked(target));
+		target === 'facings' ? show('game', firstFacing) : show('game', () => checked(target));
 	/** A choice group's checked control, else its first: where a recap value or a blocker moves focus. */
 	function checked(group: string) {
 		const scope = `#${CSS.escape(formId)}-${group}`;
@@ -573,12 +576,15 @@
 		)
 	);
 	const sections = $derived<CreationSection[]>([
-		{ id: 'describe', label: t('creation.describe'), changed: presetOf(d) !== presetOf(defaults) },
+		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
 		{
 			id: 'game',
 			label: t('creation.gameView'),
 			changed:
-				d.view !== defaults.view || d.body !== defaults.body || (d.sideFacingAngle ?? 0) !== 0
+				presetOf(d) !== presetOf(defaults) ||
+				d.view !== defaults.view ||
+				d.body !== defaults.body ||
+				(d.sideFacingAngle ?? 0) !== 0
 		},
 		{
 			id: 'body',
@@ -768,7 +774,87 @@
 
 {#snippet section(sectionId: string)}
 	{#if sectionId === 'describe'}
-		<div class="field" hidden={focusing}>
+		<div
+			class="field"
+			onfocusin={() => (describing = true)}
+			onfocusout={(event) => {
+				if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
+					describing = false;
+			}}
+		>
+			<div class="field-head">
+				<label class="label" for="{formId}-details">{t('create.form.describeCharacter')}</label>
+				<Help
+					iconOnly
+					title={t('create.form.appearanceHelpTitle')}
+					text={t('create.form.appearanceHelp')}
+				/>
+			</div>
+			<PromptField
+				bind:this={detailsField}
+				bind:busy={enhancing}
+				id="{formId}-details"
+				class="details-input"
+				copyLabel={t('create.form.copyDetails')}
+				value={d.details}
+				onvalue={details}
+				save={() => d.prompt}
+				restore={(saved) => {
+					edited();
+					readPrompt(d, saved);
+				}}
+				spec={detailsSpec}
+				accept={(enhanced) => enhancedDetails(d, enhanced)}
+				activity={{ scope: `${enhanceScope}:details`, label: 'Enhance character prompt' }}
+				maxOutput={2000}
+				enhanceDisabled={enhanceBlocked}
+				onconnect={() => connectEnhance('details')}
+				onmessage={(next) => (note = next)}
+				maxlength={2000}
+				rows={2}
+				onkeydown={(event) => {
+					if (!isSubmitShortcut(event)) return;
+					event.preventDefault();
+					if (blocker) void showBlocker();
+					else press();
+				}}
+				keyshortcuts="Control+Enter Meta+Enter"
+				describedby="{formId}-submit-hint"
+				placeholder={t('create.form.detailsPlaceholder')}
+			/>
+			<PromptSuggestions
+				label={t('create.form.lookIdeas')}
+				value={d.details}
+				suggestions={lookIdeas}
+				onpick={(idea) => details(idea.prompt)}
+			/>
+		</div>
+		{#if note}<p class="creator-message" role="status">{displayMessage(note)}</p>{/if}
+		<p class="bu-sr" id="{formId}-submit-hint">{t('creation.characterShortcut')}</p>
+		<!-- The next Tab after the prompt controls must still reach Name and Reference. -->
+		<div class="describe-more">
+			<CreationName
+				label={t('import.characterName')}
+				title={t('create.sheet.nameTitle')}
+				bind:value={d.name}
+				placeholder={suggestedName}
+				maxlength={80}
+			/>
+			<div data-create-reference id="{formId}-reference">
+				<ReferenceField
+					bind:value={d.reference}
+					bind:loading={referenceLoading}
+					sideBySide="compact"
+					label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
+					hint={t(characterReference[modelId].hint)}
+					max={{ width: referenceMax, height: referenceMax }}
+					issue={displayError(characterReferenceIssue(d.reference, d.model, frame, d.body) ?? '')}
+					disabled={enhancing}
+				/>
+			</div>
+		</div>
+	{:else if sectionId === 'game'}
+		<div class="field">
 			<Help title={t('common.directions')} text={t('create.form.directionsHelp')} />
 			<div
 				id="{formId}-directions"
@@ -840,86 +926,6 @@
 				</div>
 			{/if}
 		</div>
-		<div
-			class="field"
-			onfocusin={() => (describing = true)}
-			onfocusout={(event) => {
-				if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
-					describing = false;
-			}}
-		>
-			<div class="field-head">
-				<label class="label" for="{formId}-details">{t('create.form.describeCharacter')}</label>
-				<Help
-					iconOnly
-					title={t('create.form.appearanceHelpTitle')}
-					text={t('create.form.appearanceHelp')}
-				/>
-			</div>
-			<PromptField
-				bind:this={detailsField}
-				bind:busy={enhancing}
-				id="{formId}-details"
-				class="details-input"
-				copyLabel={t('create.form.copyDetails')}
-				value={d.details}
-				onvalue={details}
-				save={() => d.prompt}
-				restore={(saved) => {
-					edited();
-					readPrompt(d, saved);
-				}}
-				spec={detailsSpec}
-				accept={(enhanced) => enhancedDetails(d, enhanced)}
-				activity={{ scope: `${enhanceScope}:details`, label: 'Enhance character prompt' }}
-				maxOutput={2000}
-				enhanceDisabled={enhanceBlocked}
-				onconnect={() => connectEnhance('details')}
-				onmessage={(next) => (note = next)}
-				maxlength={2000}
-				rows={2}
-				onkeydown={(event) => {
-					if (!isSubmitShortcut(event)) return;
-					event.preventDefault();
-					if (blocker) void showBlocker();
-					else press();
-				}}
-				keyshortcuts="Control+Enter Meta+Enter"
-				describedby="{formId}-submit-hint"
-				placeholder={t('create.form.detailsPlaceholder')}
-			/>
-			<PromptSuggestions
-				label={t('create.form.lookIdeas')}
-				value={d.details}
-				suggestions={promptSuggestions('character.look')}
-				onpick={(idea) => details(idea.prompt)}
-			/>
-		</div>
-		{#if note}<p class="creator-message" role="status">{displayMessage(note)}</p>{/if}
-		<p class="bu-sr" id="{formId}-submit-hint">{t('creation.characterShortcut')}</p>
-		<!-- The next Tab after the prompt controls must still reach Name and Reference. -->
-		<div class="describe-more">
-			<CreationName
-				label={t('import.characterName')}
-				title={t('create.sheet.nameTitle')}
-				bind:value={d.name}
-				placeholder={suggestedName}
-				maxlength={80}
-			/>
-			<div data-create-reference id="{formId}-reference">
-				<ReferenceField
-					bind:value={d.reference}
-					bind:loading={referenceLoading}
-					sideBySide="compact"
-					label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
-					hint={t(characterReference[modelId].hint)}
-					max={{ width: referenceMax, height: referenceMax }}
-					issue={displayError(characterReferenceIssue(d.reference, d.model, frame, d.body) ?? '')}
-					disabled={enhancing}
-				/>
-			</div>
-		</div>
-	{:else if sectionId === 'game'}
 		{#if sideFacing}
 			{@const group = `${formId}-facing-angle`}
 			<div class="field">

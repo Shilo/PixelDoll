@@ -846,7 +846,7 @@ test('all direction presets, reverse mirrors and source promotion keep a valid p
 	const sheet = await open(page);
 	const custom = customPreset(sheet, 'Direction presets');
 	const compass = sheet
-		.locator('#creation-describe')
+		.locator('#creation-game')
 		.getByRole('group', { name: 'Facing directions', exact: true });
 	for (const [preset, unique, selected] of [
 		['Top-down 8', 5, 8],

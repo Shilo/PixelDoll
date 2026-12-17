@@ -37,6 +37,7 @@
 	import {
 		automaticMoveEnd,
 		defaultMoveFrameCount,
+		describesMove,
 		moveTemplatePrompt,
 		moveReferenceEnd,
 		moveFrameCounts,
@@ -1423,6 +1424,11 @@
 	function inputMotion(value: string) {
 		// Typing detaches the opening suggestion. Only choosing a different template resets inputs.
 		if (!templatePicked && !replacing && action) action = '';
+		// Words that share nothing with the picked template describe another move, so they name it too.
+		if (templatePicked && !replacing && action && value.trim() && !describesMove(value, action)) {
+			action = '';
+			templatePicked = false;
+		}
 		text = value;
 	}
 	function chooseModel(next: MoveAnimationModel) {
@@ -1692,9 +1698,7 @@
 	const moveScope = $derived([
 		...(model === creationDefaults.moves.model && !customFrames ? [] : [advancedNote]),
 		...(replacing && targetDirs.length ? [displayDirectionList(targetDirs)] : []),
-		...(!needsConnection && est && totalGens !== undefined
-			? [t('moveSheet.checkpoint.noItemsIncluded')]
-			: []),
+		t('moveSheet.checkpoint.noItemsIncluded'),
 		...(!needsConnection && laterFit ? [laterFit] : [])
 	]);
 	const startChecksId = $derived(
@@ -1779,18 +1783,6 @@
 				</label>
 				<p class="faint small">{t('moveSheet.copyMotionHint', { move: nice(copyOf) })}</p>
 			{/if}
-			<!-- A redraw keeps its saved move, so it offers no templates. -->
-			{#if !replacing}
-				<PromptSuggestions
-					label={t('moveSheet.templates')}
-					value={text}
-					active={action}
-					described={suggestionRoute === 'described'}
-					hint={suggestionHint}
-					suggestions={shownSuggestions}
-					onpick={pickSuggestion}
-				/>
-			{/if}
 			<label class="label bu-focus" tabindex="-1" data-reveal-focus for="move-description"
 				>{replacing ? t('moveSheet.describeReplacement') : t('moveSheet.describeMotion')}</label
 			>
@@ -1813,6 +1805,18 @@
 				keyshortcuts="Control+Enter Meta+Enter"
 				maxlength={900}
 			/>
+			<!-- A redraw keeps its saved move, so it offers no templates. -->
+			{#if !replacing}
+				<PromptSuggestions
+					label={t('moveSheet.templates')}
+					value={text}
+					active={action}
+					described={suggestionRoute === 'described'}
+					hint={suggestionHint}
+					suggestions={shownSuggestions}
+					onpick={pickSuggestion}
+				/>
+			{/if}
 			{#if exampleAction}
 				{#key exampleAction}
 					<MotionExample action={exampleAction} name={nice(exampleAction)} />

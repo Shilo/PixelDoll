@@ -94,7 +94,7 @@
 	// Every category of this character is offered; Not shown ones come last and are shown once an item starts there.
 	const all = $derived(m ? categories(m) : []);
 	const shown = $derived(m ? shownCategories(m, busySlots(m)) : []);
-	const requested = saved?.group ?? opened.group;
+	const requested = saved?.slot ?? opened.group;
 	let group = $state(
 		untrack(() => (all.some((c) => c.key === requested) ? requested : (shown[0]?.key ?? 'head')))
 	);
@@ -155,7 +155,6 @@
 			sourcePrompt: opened.prompt,
 			...(opened.supersedes ? { sourceItem: opened.supersedes.id } : {}),
 			...(opened.referenceItemId ? { referenceItemId: opened.referenceItemId } : {}),
-			group,
 			slot,
 			prompt,
 			color,
@@ -468,13 +467,13 @@
 	}
 
 	const sections = $derived<CreationSection[]>([
+		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
 		{
 			id: 'slot',
 			label: t('creation.slot'),
 			value: slotName(slot),
 			changed: group !== opened.group
 		},
-		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
 		{
 			id: 'color',
 			label: t('creation.color'),

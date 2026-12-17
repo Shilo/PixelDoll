@@ -26,7 +26,6 @@ export const formDrafts: {
 		sourcePrompt: string;
 		sourceItem?: string;
 		referenceItemId?: string;
-		group: string;
 		slot: string;
 		prompt: string;
 		color: string;

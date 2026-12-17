@@ -4595,6 +4595,11 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	const emptySources = emptyCapture.getByRole('radiogroup', { name: 'Starting pose', exact: true });
 	await expect(emptySources.getByRole('radio')).toHaveText(['Standing']);
 	await expect(emptySources.getByRole('radio', { name: 'Standing', exact: true })).toBeChecked();
+	// It opens on the description; keeping the pose as it is stays one press away.
+	await expect(
+		emptyCapture.getByRole('radio', { name: 'Make a new pose', exact: true })
+	).toBeChecked();
+	await emptyCapture.getByRole('radio', { name: 'Keep this pose', exact: true }).click();
 	await expect(page.getByText(/^Frame \d+ of \d+$/)).toHaveCount(0);
 	await expect(
 		emptyCapture.getByRole('button', { name: 'Create state', exact: true })
@@ -4782,7 +4787,7 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	const createButton = createState.getByRole('button', { name: 'Create state', exact: true });
 	await expect(createButton.locator('.creation-estimate')).toHaveText('· Free');
 	await expect(createButton).toHaveAccessibleDescription(
-		/Free\. Nothing is sent to PixelLab\..*Idle, frame 3.*Equipment isn’t copied\./
+		/Free\. Nothing is sent to PixelLab\..*Idle, frame 3.*Body only\. Your items are safe\./
 	);
 	await stateName.fill('Standing');
 	await expect(createButton).toBeDisabled();

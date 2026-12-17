@@ -5672,14 +5672,15 @@ test('canceling Connect preserves generation drafts and discards the pending act
 		.getByRole('dialog', { name: 'Connect PixelLab' })
 		.getByRole('button', { name: 'Close', exact: true })
 		.click();
-	// Left and opened again from the same slot, New item has its input back.
+	// Left and opened again from the same category, New item has its input back.
 	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(item).toHaveCount(0);
 	await newItem(page, 'Head');
 	await expect(item.getByRole('textbox', { name: 'Describe the item', exact: true })).toHaveValue(
 		'a silver sword'
 	);
-	await expect(slots.getByRole('radio', { name: 'Main hand', exact: true })).toBeChecked();
+	// The pressed category decides the slot, even when the kept input had moved to another.
+	await expect(slots.getByRole('radio', { name: 'Head', exact: true })).toBeChecked();
 	await expect(item.getByRole('radio', { name: 'azure', exact: true })).toHaveAttribute(
 		'aria-checked',
 		'true'
@@ -9927,7 +9928,7 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await expect(replace).toContainText('Connect PixelLab');
 	const sword = sheet.getByRole('checkbox', { name: /Steel longsword/ });
 	await expect(sword).toHaveCount(0);
-	await expect(sheet).not.toContainText('No items included');
+	await expect(sheet).toContainText('Body only. Your items are safe.');
 	const directions = sheet.getByRole('group', { name: 'Directions to redraw' });
 	const west = directions.getByRole('button', { name: 'West direction', exact: true });
 	const east = directions.getByRole('button', { name: 'East direction', exact: true });
@@ -9951,7 +9952,7 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
 	const model = modelPicker(sheet);
 	await expect(model).toHaveAttribute('value', 'v3');
-	await expect(sheet).toContainText('No items included');
+	await expect(sheet).toContainText('Body only. Your items are safe.');
 	await east.click();
 	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await expect(sheet.getByRole('textbox', { name: 'Describe the replacement' })).toHaveValue(

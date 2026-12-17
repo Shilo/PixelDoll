@@ -162,7 +162,9 @@
 				)
 			: undefined);
 	let customName = $state(saved?.name ?? '');
-	let editing = $state(copy || !!saved?.editing);
+	// Opened on a move's frame, saving that frame as it is leads. Otherwise the description does, like the other screens.
+	const startsEditing = copy || (saved?.editing ?? !untrack(() => ui.stateCaptureMove));
+	let editing = $state(startsEditing);
 	let description = $state(saved?.description ?? '');
 	// The Riding idea stays pressed through edits, like a move template, until it is pressed again, another pose is
 	// picked or the instructions are cleared. The instructions stay editable and are sent as shown.
@@ -592,16 +594,16 @@
 
 	const sections = $derived<CreationSection[]>([
 		{
+			id: 'change',
+			label: t('creation.change'),
+			value: compact ? undefined : t(editing ? 'creation.editValue' : 'creation.keepValue'),
+			changed: editing !== startsEditing || !!customName.trim()
+		},
+		{
 			id: 'pose',
 			label: t('creation.pose'),
 			value: poseValue(),
 			changed: clip !== start.clip || frame !== start.frame
-		},
-		{
-			id: 'change',
-			label: t('creation.change'),
-			value: compact ? undefined : t(editing ? 'creation.editValue' : 'creation.keepValue'),
-			changed: editing || !!customName.trim()
 		}
 	]);
 	function poseValue() {

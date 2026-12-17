@@ -104,17 +104,17 @@ Already have artwork? Use **Import character** in the top bar to choose a file o
 The same position offers **Import items** in New item and New try on, **Import moves** in New move and
 **Import states** in New state. On phones, look for the arrow pointing into a tray. Cancel to return to your draft.
 
-1. Choose the directions your game needs. **Top-down 8** is the default. **Top-down 4**, **Diagonal 4**, **Side-scroller 2**
-   and **Unique 8** set the camera and views together. Mirroring swaps hands and other asymmetric details. Choose
-   **Unique 8** for eight independent drawings. Choose **Custom** to adjust individual directions and mirrors below
-   the presets. Turning off a source makes its mirrored partner independent.
-2. In **Describe**, fill in **Describe the character** or pick an idea. The empty **Character name** field previews the library name
+1. Fill in **Describe the character** or pick an idea. The empty **Character name** field previews the library name
    from your description. Type your own to override it. Clear the field to follow the prompt again. Your name stays
    out of the prompt. Drop an image on **Reference** or choose **Add image**. V3 starts from a front-facing sprite sized
    for the Frame. Pro draws from a sketch or design. Pro Flash uses artwork as a style guide sized for the Body.
    Oversized images are downscaled proportionally with a notice. A reference lets you use just the default body line.
    An empty prompt still needs text.
-3. Check **Game view** before spending credits. Check **Camera** or **Facing angle** where offered. Choose a **Body size**
+2. In **Game view**, choose the directions your game needs. **Top-down 8** is the default. **Top-down 4**, **Diagonal 4**, **Side-scroller 2**
+   and **Unique 8** set the camera and views together. Mirroring swaps hands and other asymmetric details. Choose
+   **Unique 8** for eight independent drawings. Choose **Custom** to adjust individual directions and mirrors below
+   the presets. Turning off a source makes its mirrored partner independent.
+3. Check **Camera** or **Facing angle** where offered. Choose a **Body size**
    preset (32, 48, 64, 96 or 128 px) or select **Custom** to enter a size in 4 px increments.
    The default is 64 px. Sizes start at 32 px and go up to 128 with Standard, 168 with Pro, or 256 with V3 and Pro Flash.
    This sets the source canvas. The drawing can occupy less space. A different size later requires a paid copy.
@@ -398,7 +398,7 @@ on edited frames, so the item shows **Edited by you**. This runs locally and mak
 
 Choose **⋮ → Make copy with new motion…** on a saved Move to start with its motion prompt and its saved starting frame when available. Give the copy a name, adjust the motion, and review the generation before saving it as a separate Move. To replace directions on the original, open **View and edit… → Frames & quality → Redraw**.
 
-Open **Moves → New move…**. Pick a motion above the description or type your own, such as "jumping in place".
+Open **Moves → New move…**. Describe a motion, such as "jumping in place", or pick an idea below the description.
 When **Motion example** appears, press Play to see a sample. The stage shows the starting pose. Check the frame count
 and whether it loops in **Timing**. Your animation becomes available for review after generation.
 
@@ -434,8 +434,8 @@ Visual warnings don't stop you from saving or replacing a move. Missing frames o
 Choose **⋮ → Make copy with new pose…** on a saved State to use that pose as the source for a new one. Leave the description and reference empty to redraw the same pose, or describe a new one. Check the estimate, generate, and review the result before saving. For Standing artwork, use the character's **Make copy with new look…** action.
 
 Choose **States → New state**, or use **Create state from…** in a Move's menu to start with that Move.
-Pick a **Starting pose** and, for a Move, choose a frame by thumbnail or use the stage arrows on wide screens. Check the facings
-and select **Keep or change**. The optional **State name** previews an available name based on the source,
+**New state** opens on **Make a new pose**; **Create state from…** opens on **Keep this pose**. Switch between them at the top.
+Pick a **Starting pose** and, for a Move, choose a frame by thumbnail or use the stage arrows on wide screens. Check the facings. The optional **State name** previews an available name based on the source,
 pose idea or description. Enter a different unique name to override it.
 
 - **Keep this pose** saves the selected body frame locally with **Create state**. This is free. Studio switches to

@@ -2,6 +2,7 @@
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
 import type { Snippet } from 'svelte';
+import { formDrafts } from './formDrafts.ts';
 import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import {
@@ -7339,6 +7340,8 @@ export function openNewItem(
 		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {}),
 		...(prefill?.variation ? { variation: prefill.variation } : {})
 	};
+	// The pressed category decides the slot; kept input moves with it. A failed start reopens without coming here.
+	if (formDrafts.item) formDrafts.item.slot = group;
 	// Finishing a look is a sheet over the Wardrobe; New item is a creation screen, and every sheet closes for it.
 	if (prefill?.variation) ui.sheet = 'finishLook';
 	else {

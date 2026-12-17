@@ -161,8 +161,8 @@
 
 	const slotName = $derived(displayMessage(slotLabelMessage(manifest, slot)));
 	const sections = $derived<CreationSection[]>([
-		{ id: 'slot', label: t('creation.slot'), value: slotName, changed: slot !== defaultSlot?.key },
 		{ id: 'describe', label: t('creation.describe'), hideHeading: true },
+		{ id: 'slot', label: t('creation.slot'), value: slotName, changed: slot !== defaultSlot?.key },
 		{
 			id: 'looks',
 			label: t('itemDrafts.previews'),
