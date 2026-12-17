@@ -611,10 +611,13 @@ test('Connect asks for purchase confirmation when a Trial account may use USD cr
 	await connectPurchase();
 	trialStatus = 401;
 	await dialog.locator('[data-trail="connect.refresh"]').click();
-	await expect(keyField).toBeFocused();
+	// The sheet is named Reconnect only while the key is rejected; the next check names it Connect again.
+	const reconnect = page.getByRole('dialog', { name: 'Reconnect PixelLab', exact: true });
+	const rejectedKeyField = reconnect.getByLabel('Paste your Secret API key', { exact: true });
+	await expect(rejectedKeyField).toBeFocused();
 	trialStatus = 400;
-	await keyField.fill(key);
-	await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+	await rejectedKeyField.fill(key);
+	await reconnect.getByRole('button', { name: 'Connect', exact: true }).click();
 	await expect(dialog.getByRole('status')).toContainText('Couldn’t reach PixelLab');
 	await expect(keyField).toBeVisible();
 	await expect(resumed).toHaveCount(0);
