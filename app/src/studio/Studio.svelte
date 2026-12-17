@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { ownTabTitle, trackTabGuidance } from './tabGuidance.svelte.ts';
-	import { message } from '../lib/message.ts';
+	import { errorMessage, message } from '../lib/message.ts';
 	import { studioHooks } from '../lib/sync/connection.ts';
 	import { t } from 'whisper-i18n/svelte';
 	import './studio.css';
@@ -251,6 +251,9 @@
 			if (!listed)
 				return startupFailed(new Error('Your saved characters could not be read.'), true);
 			startupResumed();
+			void lazy(() => import('./stowLook.svelte.ts'))
+				.then(({ recoverStowedLooks }) => recoverStowedLooks())
+				.catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }));
 			cloudReminderReady = true;
 			// Once startup is done, fetch the on-demand code so it keeps working if the connection drops or a deploy replaces its
 			// files. Production only: the dev server would transform every module on each page load. lazy() logs failures.

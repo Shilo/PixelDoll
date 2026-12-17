@@ -44,7 +44,13 @@ import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
 import { projectBodyFittingForExport } from './body-fitting.ts';
 import { followInfo, materializeFollow } from '../compose/follow.ts';
-import { materializeStow, stowGaps, stowInfo, stowStale } from '../compose/stow.ts';
+import {
+	knownStowChecks,
+	materializeStow,
+	stowGaps,
+	stowInfo,
+	stowStale
+} from '../compose/stow.ts';
 
 import {
 	actionSheets,
@@ -413,7 +419,9 @@ export async function exportFiles(
 				`${item.name}: The stowed look was drawn from earlier art of the item.`,
 				message('export.gaps.stowStale', { item: item.name })
 			);
-		const facings = Object.keys(item.stow?.checks ?? {}) as DirectionName[];
+		const facings = (Object.keys(item.stow?.checks ?? {}) as DirectionName[]).filter(
+			(dir) => knownStowChecks(item.stow!.checks![dir]).length
+		);
 		if (facings.length)
 			stowNote(
 				`${item.name}: Check the stowed look facing ${facings.join(', ')}.`,

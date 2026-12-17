@@ -213,7 +213,7 @@ export interface Slot {
   promptTemplate?: string; // project only: optional creative hint, not extraction instructions
 }
 export interface ZOverride {
-  layer: "fg" | "bg" | "stow_back"; // stow_back: derived for held slots with a stowed variant (invariant 13)
+  layer: "fg" | "bg" | "stow_back" | "stow_back_outer"; // stow roles: derived for held slots with a stowed variant (invariant 13)
   z: number;
   dir?: DirectionName; // omitted = all
   anim?: string; // omitted = all
@@ -236,7 +236,7 @@ export interface Item {
   materials: string[]; // recolor regions present in this item's pixels
   regions?: "shirt-shorts"; // base only (B15): garment grays carry their region in the blue LSB (even = shirt, odd = shorts)
   prompt: string; // the user's item description
-  layers: Layer[]; // 1 layer ("main", role fg) or 2 ("fg" + "bg"); a stowed variant: 1 ("main", role stow_back)
+  layers: Layer[]; // 1 layer ("main", role fg) or 2 ("fg" + "bg"); a stowed variant: 1 ("main", a stow role)
   baseHash: Sha256; // base the layers were extracted against
   route?: "skeleton-pose" | "inpaint-grid" | "ea2-anchor" | "diff"; // architecture §4; absent on the base
   key?: "green" | "magenta" | "blue" | "azure"; // chroma key used (all routes except diff); blue for green + pink/red, azure for green + purple
@@ -253,6 +253,8 @@ export interface Item {
   stow?: {
     target: "back";
     layer: Layer;
+    outer?: true; // wide look (a shield): its variant has role stow_back_outer and hangs outside the others
+    from?: { dir: DirectionName; cells: (Sha256 | null)[] }; // held Standing art it was drawn from (flags a stale look)
     checks?: Partial<Record<DirectionName, string[]>>;
     provenance: Provenance[];
   };
@@ -269,7 +271,7 @@ export interface RefitNote {
 }
 export interface Layer {
   id: "main" | "fg" | "bg";
-  role: "fg" | "bg" | "stow_back"; // stow_back only on a stowed variant's layer
+  role: "fg" | "bg" | "stow_back" | "stow_back_outer"; // stow roles only on a stowed variant's layer
   z: number; // resolved static z (slot ladder or item override)
   cells?: Record<string, Partial<Record<DirectionName, (Sha256 | null)[]>>>; // project.json; null = transparent cell
   sheets?: Record<string, string>; // manifest.json; anim id -> path of the sheet PNG
@@ -509,7 +511,7 @@ the body's first material `base_1`. Materials use `<item>_<n>`.
 3. Every `frames[].cell < cells`. Every `frames[].ms` is a positive integer.
 4. `item.baseHash === rig.baseHash` for exported items (stale items are excluded with a warning).
 5. Material IDs are globally unique. Ramps are pairwise disjoint within an owner; `variants[*].length === ramp.length`. Source and variant colors use six-digit `#RRGGBB` values.
-6. Exactly one item is in the base slot (the slot of class `base`); it is `rig.baseItem` and has public ID `base` in the export. Every item has either one `main` layer with role `fg`, or an `fg`/`bg` pair with matching roles; a stowed variant (invariant 13) has one `main` layer with a stow role (`stow_back`). Import and export reject other layouts because native playback uses the foreground body as its clock.
+6. Exactly one item is in the base slot (the slot of class `base`); it is `rig.baseItem` and has public ID `base` in the export. Every item has either one `main` layer with role `fg`, or an `fg`/`bg` pair with matching roles; a stowed variant (invariant 13) has one `main` layer with a stow role (`stow_back`, or `stow_back_outer` for a wide look). Import and export reject other layouts because native playback uses the foreground body as its clock.
 7. Draw order: ascending resolved z; ties broken by `slots` order, then `role` (bg, then fg, then any other role), then item id. Slot, layer and override depths must be signed 32-bit integers; native consumers store integer depths.
 8. Resolved z for a cell = the most specific matching `zOverride` (cell > anim > dir > none; on equal specificity the later entry
    wins), else `layer.z`.
@@ -537,7 +539,7 @@ the body's first material `base_1`. Materials use `<item>_<n>`.
     Studio hides both sets; a runtime draws one baked body, so export warns.
     Like `hides`, an equipped item cuts even while another item hides it (every runtime swaps by what is equipped).
 13. Stowed looks: a held item may ship a variant `"<item>@stowed"` (`variantOf: <item>`, `stowed: true`, no `under`, the
-    owner's slot and materials, one `main` layer with the target's role, `stow_back` for the back). Its cells exist for every
+    owner's slot and materials, one `main` layer with the target's role: `stow_back` for the back, `stow_back_outer` for a wide look such as a shield). Its cells exist for every
     clip and facing where the look can show: one drawn Standing cell per facing moved with the derived back joint (neck plus
     0.35 of the way to the hip midpoint, `docs/architecture/joint-follow.md`), or drawn cells where they exist. Where a clip
     has no joints the variant has no cells and `export.omissions` lists it, except on a rig with no joint at all in that
@@ -546,8 +548,9 @@ the body's first material `base_1`. Materials use `<item>_<n>`.
     runtime draws, for each equipped item in a held slot, its stowed variant instead of the item, or nothing when it has none;
     hides, two-handed rules and tucks keep reading equipment. A stowed variant has no covers, so the tuck rule (invariant 11)
     never selects it. Its depth comes from slot `zOverrides` on its role, which exports derive per facing for each held slot
-    that has a stowed variant (back: z 95 in north, north-east and north-west, over the body and a cape; z 5 elsewhere,
-    under the body). Runtimes without the rule simply never draw the variant. Baked outfits, RPG Maker sheets and the first
+    that has a stowed variant (back: z 95 in north, north-east and north-west, over the body and a cape; z 6 elsewhere,
+    under the body; `stow_back_outer` uses z 96 and z 5, outside the others). Each role has its own overrides, so a look's
+    depth never depends on the other items in its slot. Runtimes without the rule simply never draw the variant. Baked outfits, RPG Maker sheets and the first
     `.aseprite` outfit show the hand look.
 
 Export `pixelsPerUnit`, when supplied, must be positive and finite; fractional values are supported.

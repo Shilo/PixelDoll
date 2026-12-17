@@ -993,3 +993,30 @@ experience-parity -g "Stow"` 2 passed (a first run failed on a new assertion of 
 - Live walkthrough with a real generation: walkthrough/r5/README.md. One edit-image-pro-flash job, $0.0317 of credits.
   The local API (PIXELLAB_SECRET_DEV) could not be used: the CSP replace in vite.config.ts looks for
   `connect-src 'self'`, but index.html now starts the directive with `ipc: http://ipc.localhost 'self'`.
+
+## Upright stowed look (phase 2)
+
+- Replaced on-body generation with the isolated whole-item route: one Pro Flash text edit draws the held item alone and
+  upright beside its Standing art, and a free bake (`app/src/lib/items/stow-bake.ts`) places it in every facing. Design:
+  [upright/design.md](upright/design.md); challenge settled with evidence in [upright/phase2.md](upright/phase2.md).
+- Gone: the on-body chroma canvas, `splitStow`, packed per-facing calls, frame-height and width limits, the `side` and
+  `small` checks and "Draw missing views". New checks: `detached`, `length`, `palette`, `frame`. A redraw replaces the
+  whole look; earlier receipts stay, marked `replaced`.
+- Wide items are saved with `ItemStow.outer` and draw one step outside thin ones (z 5 under, 96 over; thin items moved
+  from 5 to 6 under). The first build collected `outer` in `stowView` but never used it; fixed in `compose/stow.ts`, and
+  the unified editor projection uses the same depth.
+- Runtime types gained `outer`, so the Phaser, Phaser AE and JavaScript runtime revisions were bumped.
+- `vite.config.ts`: the agent key plugin's CSP rewrite matched `connect-src 'self'`, which the page's CSP no longer
+  starts with, so a local `PIXELLAB_API_BASE` was blocked. It now inserts the origin after `connect-src`.
+- Live Studio check: [upright/live-studio/README.md](upright/live-studio/README.md).
+
+## Merged main (2026-12-14)
+
+- Main's Stow work since the branch point stays: Stow saved like the mount, R on selection, attacking keeps Stow, the
+  `bodyDrawn` guard, and the AI app tools. Those tools were written for the on-body route, so they now follow this one:
+  one request for the whole look, no "missing views only" price, and `fix: "redraw"` for any saved look, also one that
+  lacks a view, because a redraw replaces every view. `stowViews` is gone from receipts (a run draws every view or none).
+- `runStowedLook` and `saveUnsavedStowedLook` return whether a look was saved. A request that cannot be queued throws.
+- Runtime revisions: both sides had used JavaScript 14 and Phaser and Phaser AE 21 for other bytes, and main went on to
+  15 and 22, so the combined runtime is JavaScript 16, Phaser 23 and Phaser AE 23.
+- The details ignore flags a look from main's route can hold (`side`, `small`), which have no text here.

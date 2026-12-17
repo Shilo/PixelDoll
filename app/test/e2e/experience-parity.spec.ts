@@ -2151,6 +2151,51 @@ test('movement keys steer through clicks on controls, from focused controls and 
 	await expect(world(page)).toHaveAttribute('data-sprint', '');
 	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
 	await expect(exportButton).toBeFocused();
+	// Wardrobe tiles reached with the keyboard keep their arrows, at the collection's edge too, and never walk.
+	const tiles = page
+		.getByRole('group', { name: 'Head items', exact: true })
+		.locator('button.item-tile');
+	await tiles.first().focus();
+	const still = await x();
+	await page.keyboard.press('ArrowRight');
+	await expect(tiles.nth(1)).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(tiles.first()).toBeFocused();
+	await page.keyboard.down('ArrowLeft');
+	await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+	await page.keyboard.up('ArrowLeft');
+	expect(await x()).toBe(still);
+	await expect(tiles.first()).toBeFocused();
+	// Other movement keys still steer from a tile, and a clicked tile passes its arrows to the character.
+	await page.keyboard.down('a');
+	await expect.poll(x).toBeLessThan(still - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await tiles.nth(1).click();
+	// The stage notes the clicked control one frame after the click.
+	await page.evaluate(
+		() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+	);
+	const fromTile = await x();
+	await page.keyboard.down('ArrowRight');
+	await expect.poll(x).toBeGreaterThan(fromTile + 10);
+	await page.keyboard.up('ArrowRight');
+	await stopped();
+	await expect(tiles.nth(1)).toBeFocused();
+	// Home and End use the keyboard on the interface, so coming back to the clicked tile browses again.
+	await page.keyboard.press('Home');
+	await page.keyboard.press('ArrowRight');
+	await expect(tiles.nth(1)).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(tiles.first()).toBeFocused();
+	// A tile's More button does not browse, so its arrows still steer.
+	const more = page.getByRole('button', { name: 'More options for Steel helmet', exact: true });
+	await more.focus();
+	const fromMore = await x();
+	await page.keyboard.down('ArrowLeft');
+	await expect.poll(x).toBeLessThan(fromMore - 10);
+	await page.keyboard.up('ArrowLeft');
+	await expect(more).toBeFocused();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({
@@ -4398,7 +4443,7 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	const equipped = page.locator('.equipped-section');
 	const equippedTab = equipped.getByRole('tab', { name: 'Equipped', exact: true });
 	const equippedMore = equipped.getByRole('button', { name: 'More actions for Equipped' });
-	const slotGrid = equipped.getByRole('list', { name: 'Equipped', exact: true });
+	const slotGrid = equipped.getByRole('grid', { name: 'Equipped', exact: true });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
 	const states = tabs.getByRole('tab', { name: 'States', exact: true });
 	const tryOn = page.getByRole('tab', { name: 'Try on', exact: true });

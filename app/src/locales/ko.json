@@ -764,11 +764,17 @@
 			"hiddenHelp": "납도 모습이 없으면 아이템을 넣어 둘 때 이 아이템이 사라져요.",
 			"add": "납도 모습 추가",
 			"redraw": "다시 그리기",
-			"drawMissing": "빠진 방향 그리기",
 			"retrySave": "다시 저장",
-			"unsaved": "이 납도 모습은 그려졌지만 저장되지 않았어요. PixelDoll을 닫을 때까지 여기에 남아 있고, 다시 저장하는 것은 무료예요.",
+			"unsaved": "이 납도 모습은 그려졌지만 저장되지 않았어요. 다시 저장하는 것은 무료예요. 버리면 되돌릴 수 없어요.",
+			"conflict": "새 납도 모습을 그렸지만, 주문한 뒤에 아이템이나 납도 모습이 바뀌었어요: {name}. 새 그림을 쓰는 것은 무료이고 실행 취소할 수 있어요. 지금 것을 유지하면 새 그림은 완전히 버려져요.",
+			"notSaved": "저장되지 않음",
+			"notWaiting": "이 그림은 더 이상 저장을 기다리지 않아요.",
+			"useNew": "새 그림 사용",
+			"keepMine": "지금 것 유지",
+			"discard": "버리기",
 			"remove": "삭제",
 			"drawing": "그리는 중",
+			"redrawHelp": "다시 그리면 직접 편집한 방향까지 모든 방향이 바뀌어요. 실행 취소로 이전 모습을 되돌릴 수 있어요.",
 			"drawingHelp": "납도 모습을 그리는 중이에요. 활동에서 요청을 볼 수 있어요.",
 			"needsLook": "확인 필요",
 			"stale": "이전 그림으로 그려짐",
@@ -781,22 +787,17 @@
 			"preview": "{name} 납도, {direction} 방향",
 			"edit": "납도 모습 편집, {direction} 방향",
 			"purchase": "{name} 납도 모습",
-			"partial": "일부 방향을 그리지 못했어요: {directions}. 그 방향에서는 납도하면 아이템이 숨겨져요. 다시 시도하려면 빠진 방향 그리기를 사용하세요.",
-			"keptEarlier": "일부 방향을 다시 그리지 못했어요: {directions}. 이전 그림을 그대로 두었어요.",
 			"historyAdd": "{name}에 납도 모습 추가",
 			"historyRedraw": "{name}의 납도 모습 다시 그리기",
 			"historyRemove": "{name}에서 납도 모습 제거",
 			"checks": {
-				"side": "반대쪽 어깨",
 				"detached": "떨어진 부분",
-				"small": "매우 작음",
 				"length": "길이가 다름",
-				"palette": "색이 다름"
+				"palette": "색이 다름",
+				"frame": "프레임 가장자리에서 잘림"
 			},
 			"errors": {
 				"notHeld": "손에 드는 아이템만 넣어 둘 수 있어요.",
-				"frameHeight": "납도 모습에는 최대 256 px의 프레임 높이가 필요해요. 현재 {size} px이에요.",
-				"tooWide": "이 캐릭터는 납도 모습을 넣기에 너무 넓어요.",
 				"noArt": "{name}에 납도 모습을 넣으려면 먼저 서기 그림이 필요해요.",
 				"unfitted": "{name}은(는) 다른 캐릭터용으로 그려진 그대로 착용 중이라 여기서는 납도 모습을 넣을 수 없어요.",
 				"stale": "{name}은(는) 다른 몸에 맞게 만들어졌어요. 먼저 맞춤을 확인하세요.",
@@ -804,7 +805,10 @@
 				"nothingDrawn": "PixelLab에서 쓸 수 있는 납도 모습을 돌려주지 않았어요. 저장된 것이 없어요.",
 				"saveChanged": "저장하는 동안 이 아이템이 바뀌었습니다. 다시 시도하세요.",
 				"missing": "이 아이템은 더 이상 없습니다.",
-				"artChanged": "납도 모습을 그리는 동안 {name}이(가) 바뀌어서 저장하지 않았어요. 아이템을 확인한 뒤 다시 저장하거나 다시 그리세요.",
+				"artChanged": "아이템이나 납도 모습이 바뀌어서 아무것도 저장하지 않았어요: {name}. 아이템 세부 정보에서 확인한 뒤 다시 선택하세요.",
+				"locksRequired": "납도 모습을 그리거나 아직 저장되지 않은 것을 마무리하려면 Web Locks를 지원하는 브라우저가 필요해요. 저장된 모습은 여기서도 계속 쓸 수 있어요.",
+				"unfinished": "이 아이템의 이전 그림은 결제되었지만 아직 저장되지 않았어요. 새로 보낸 것은 없어요.",
+				"unconfirmed": "PixelDoll이 이 그림을 확인하지 못해서 아무것도 저장하지 않았어요. 요금이 청구되었을 수 있으니 다시 그리기 전에 활동을 확인하세요.",
 				"characterChanged": "그리기 전에 열린 캐릭터가 바뀌었습니다. 비용은 들지 않았습니다. 아이템을 다시 열어 가격을 확인하세요."
 			}
 		}
@@ -1139,6 +1143,7 @@
 		"generationProgress": "{percent}, {status}",
 		"itemDrawing": "{move}용으로 그리는 중, {percent}",
 		"itemQueued": "{move}용으로 대기 중",
+		"tileKeyboard": "방향키로 타일을 탐색하세요. Enter 키로 선택하세요.",
 		"equippedTitle": "착용 중",
 		"wornCount": {
 			"other": "아이템 {n}개 착용 중"
@@ -2375,7 +2380,7 @@
 		"titleItemViews": {
 			"other": "{item}: {move}, 뷰 {count}개"
 		},
-		"titleStowCall": "{name} 집어넣은 모습: 요청 {index}/{total}"
+		"titleStowCall": "{name} 집어넣은 모습"
 	},
 	"genCard": {
 		"retryKey": "다시 생성에는 이 디자인의 색상에서 측정한 {color} 배경을 사용해요",
