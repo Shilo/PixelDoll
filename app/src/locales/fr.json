@@ -3624,7 +3624,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Corrigez la position mesurée des articulations dans cette image.",
 			"draftConflict": "Le brouillon enregistré dans l’éditeur a changé.",
-			"fittingUnchecked": "L’ajustement de l’équipement de ce personnage n’a pas pu être vérifié, donc rien n’a été enregistré. Ton brouillon reste disponible.",
+			"fittingUnchecked": "L’ajustement de l’équipement de ce personnage n’a pas pu être vérifié, donc rien n’a été enregistré. Votre brouillon reste disponible.",
 			"draftLimit": "Cette modification est trop volumineuse pour être récupérée automatiquement.",
 			"projectLimit": "Ce personnage est trop volumineux pour l’éditeur d’images.",
 			"unavailable": "Ce dessin ne peut pas être modifié.",
@@ -3695,7 +3695,7 @@
 			"leftEar": "Oreille gauche"
 		},
 		"draftSaved": "Brouillon enregistré.",
-		"conflict": "Ces images ont changé après l’ouverture de l’éditeur. Ton brouillon reste disponible.",
+		"conflict": "Ces images ont changé après l’ouverture de l’éditeur. Votre brouillon reste disponible.",
 		"open": "Modifier l’image {n} pour {dir}",
 		"loading": "Ouverture de l’image…",
 		"unavailable": "Cette image de l’équipement ne peut pas être modifiée.",
