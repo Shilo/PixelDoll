@@ -3532,6 +3532,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Koreksi posisi sendi yang terukur pada frame ini.",
 			"draftConflict": "Draf edit yang tersimpan telah berubah.",
+			"fittingUnchecked": "Catatan penyesuaian perlengkapan karakter ini tidak bisa diperiksa, jadi tidak ada yang disimpan. Drafmu masih tersedia.",
 			"draftLimit": "Edit ini terlalu besar untuk dipulihkan secara otomatis.",
 			"projectLimit": "Karakter ini terlalu besar untuk editor gambar.",
 			"unavailable": "Gambar ini tidak dapat diedit.",

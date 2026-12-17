@@ -2981,6 +2981,7 @@
     "imageEditor.unified.jointPosition": "fe25d315",
     "imageEditor.unified.jointHelp": "7615a9e2",
     "imageEditor.unified.draftConflict": "3b77a683",
+    "imageEditor.unified.fittingUnchecked": "c54f0d03",
     "imageEditor.unified.draftLimit": "a1ef490a",
     "imageEditor.unified.projectLimit": "9b74cf93",
     "imageEditor.unified.unavailable": "87ae605f",

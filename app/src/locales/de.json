@@ -3622,6 +3622,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Korrigiere die gemessenen Gelenkpositionen in diesem Frame.",
 			"draftConflict": "Der gespeicherte Editorentwurf wurde geändert.",
+			"fittingUnchecked": "Die Ausrüstungsanpassung dieser Figur konnte nicht geprüft werden, daher wurde nichts gespeichert. Dein Entwurf ist noch verfügbar.",
 			"draftLimit": "Diese Bearbeitung ist zu umfangreich für die automatische Wiederherstellung.",
 			"projectLimit": "Diese Figur ist zu groß für den Bildeditor.",
 			"unavailable": "Diese Grafik kann nicht bearbeitet werden.",

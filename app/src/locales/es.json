@@ -3622,6 +3622,7 @@
 			"jointPosition": "X {x} · Y {y} px",
 			"jointHelp": "Corrige la posición medida de las articulaciones en este fotograma.",
 			"draftConflict": "El borrador guardado en el editor ha cambiado.",
+			"fittingUnchecked": "No se pudo comprobar el registro de ajuste del equipo de este personaje, así que no se guardó nada. Tu borrador sigue disponible.",
 			"draftLimit": "Esta edición es demasiado grande para recuperarla automáticamente.",
 			"projectLimit": "Este personaje es demasiado grande para el editor de imágenes.",
 			"unavailable": "Este dibujo no está disponible para editarlo.",

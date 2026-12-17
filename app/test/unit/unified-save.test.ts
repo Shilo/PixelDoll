@@ -217,6 +217,15 @@ test('publishes mixed native cells in one durable revision with replayable fitti
 			images: new Map([...images, ...saved.images])
 		})
 	).toEqual(fitting);
+	// Evidence recorded without its start replays the whole body history.
+	expect(fitting.start).toBe(body.frameEdits![0].id);
+	const { start: _start, ...whole } = fitting;
+	expect(
+		await validateBodyFitting(whole, {
+			manifest: current.manifest,
+			images: new Map([...images, ...saved.images])
+		})
+	).toEqual(whole);
 	expect(await db.get('projects', key)).toEqual({ ...side, drafts: [peer], receipt: 'mixed-save' });
 
 	expect(
