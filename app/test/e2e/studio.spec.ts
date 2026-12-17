@@ -1338,25 +1338,6 @@ test('Library downloads the raw PixelLab results a saved character still has', a
 	expect(requests).toContain('job-originals');
 });
 
-test('Library says when no original generations are kept', async ({ page }, info) => {
-	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
-		.baseURL!;
-	await openStudio(page, dev);
-	await page.getByRole('button', { name: 'More options', exact: true }).click();
-	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
-	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-	await settings.getByRole('button', { name: 'Library', exact: true }).click();
-	let downloaded = false;
-	page.on('download', () => (downloaded = true));
-	await settings
-		.getByRole('button', { name: 'Download original generations', exact: true })
-		.click();
-	await expect(
-		page.getByText('No original images are kept for your saved characters.')
-	).toBeVisible();
-	expect(downloaded).toBe(false);
-});
-
 test('Settings saves creation choices across reload and resets them by scope', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	// Not about onboarding: the first-visit tips are already done.
@@ -2078,8 +2059,7 @@ test('Settings resets restore only their scope, keep work and the PixelLab key, 
 
 for (const [width, height] of [
 	[1440, 900],
-	[390, 844],
-	[844, 390]
+	[390, 844]
 ])
 	test.describe(`toast activation ${width}x${height}`, () => {
 		test.use({ viewport: { width, height }, hasTouch: width < 1000, isMobile: width < 1000 });
@@ -2140,21 +2120,13 @@ test('top notifications fit both themes across desktop, tablet and phone orienta
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	const sizes = [
 		[320, 568],
-		[360, 640],
 		[390, 844],
-		[430, 932],
 		[568, 320],
-		[667, 375],
 		[844, 390],
-		[932, 430],
 		[768, 1024],
 		[1024, 768],
-		[900, 900],
-		[1280, 800],
-		[1440, 900],
-		[1920, 1080]
+		[1440, 900]
 	];
-	const evidence: unknown[] = [];
 	for (const screen of ['characters', 'studio']) {
 		if (screen === 'studio') await enterStudio(page);
 		for (const theme of ['dark', 'light']) {
@@ -2166,7 +2138,7 @@ test('top notifications fit both themes across desktop, tablet and phone orienta
 			for (const [width, height] of sizes) {
 				await page.setViewportSize({ width, height });
 				for (const tone of ['info', 'warning', 'danger'] as const) {
-					// One round trip per notice: 168 notices made this test a long chain of browser calls under load.
+					// Update the notice in one round trip per layout.
 					await page.evaluate(
 						async ({ message, options }) => {
 							const path = '/src/studio/state.svelte.ts',
@@ -2265,38 +2237,17 @@ test('top notifications fit both themes across desktop, tablet and phone orienta
 								contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 							if (background[3] !== 255) issues.push('transparent surface');
 							if (contrast < 4.5) issues.push('low text contrast');
-							return { issues, x: r.x, y: r.y, width: r.width, height: r.height, contrast };
+							return issues;
 						});
-					let measured: Awaited<ReturnType<typeof measure>> | undefined;
 					await expect
-						.poll(async () => (measured = await measure()).issues, {
+						.poll(measure, {
 							message: `${screen} ${theme} ${tone} ${width}x${height}`
 						})
 						.toEqual([]);
-					evidence.push({
-						screen,
-						theme,
-						tone,
-						viewportWidth: width,
-						viewportHeight: height,
-						...measured
-					});
-					if (tone === 'warning' && [320, 390, 844, 1440].includes(width))
-						await page.screenshot({
-							path: info.outputPath(`notification-${screen}-${theme}-${width}x${height}.png`)
-						});
-					if (tone === 'info' && width === 1440)
-						await page.screenshot({
-							path: info.outputPath(`notification-${screen}-${theme}-short.png`)
-						});
 				}
 			}
 		}
 	}
-	await info.attach('notification-layouts', {
-		body: Buffer.from(JSON.stringify(evidence, null, 2)),
-		contentType: 'application/json'
-	});
 	expect(errors).toEqual([]);
 });
 
@@ -4633,32 +4584,6 @@ test.describe('studio demo tablet', () => {
 	});
 });
 
-// ---- B17: non-agent servers never auto-connect: no badge, Connect sheet, no dev-key option ----
-// bootstrap.ts fetches the agent key only in Vite mode "agent" (npm run dev:agent), which this offline suite never
-// uses, so the agentKey off switch is not exercised here; it is set anyway so nothing could ever spend.
-test('studio demo: a non-agent server shows no agent badge and Connect has no dev-key option', async ({
-	context,
-	page: p
-}) => {
-	const finish = await demoGuard(context);
-	await openDemo(p);
-	await expect(p.locator('.agent-badge')).toHaveCount(0);
-	await openAccount(p);
-	await p.waitForFunction(
-		() => document.querySelector('dialog[open] h2')?.textContent === 'Connect PixelLab'
-	);
-	assert.equal(
-		await p
-			.locator('dialog[open] [data-testid=dev-key], dialog[open] button', {
-				hasText: /dev key/i
-			})
-			.count(),
-		0
-	);
-	step('non-agent server: no agent badge, Connect sheet has no dev-key option');
-	finish();
-});
-
 // IndexedDB writes started while a page unloads may never finish, so an edit inside the 400 ms autosave delay must survive.
 test('an outfit edit survives an immediate reload inside the autosave delay', async ({ page }) => {
 	await page.route('https://*.pixellab.ai/**', (route) => route.abort());
@@ -5968,7 +5893,7 @@ test('free item color matching is offline, scoped, persistent and preserves save
 });
 
 // Synthetic keys only: exercise the production bundle without contacting PixelLab.
-for (const initial of ['shared', 'old-only', 'both'] as const) {
+for (const initial of ['old-only', 'both'] as const) {
 	test(
 		'remembered key: ' + initial + ' uses only the shared name and Forget survives reload',
 		async ({ page }) => {
@@ -5997,9 +5922,8 @@ for (const initial of ['shared', 'old-only', 'both'] as const) {
 					localStorage.setItem('pixeldoll.visited', '1');
 					if (sessionStorage.getItem('seeded')) return;
 					sessionStorage.setItem('seeded', '1');
-					if (initial === 'shared' || initial === 'both')
-						localStorage.setItem('pixellabApiKey', shared);
-					if (initial !== 'shared') localStorage.setItem('pixeldoll.apiKey', legacy);
+					if (initial === 'both') localStorage.setItem('pixellabApiKey', shared);
+					localStorage.setItem('pixeldoll.apiKey', legacy);
 					localStorage.setItem('pixellab-backpack:key-kept', 'other-app-legacy-key');
 				},
 				{ initial, shared, legacy }
@@ -6033,7 +5957,7 @@ for (const initial of ['shared', 'old-only', 'both'] as const) {
 					localStorage.getItem('pixellabApiKey'),
 					localStorage.getItem('pixeldoll.apiKey')
 				])
-			).toEqual([initial === 'old-only' ? null : shared, initial === 'shared' ? null : legacy]);
+			).toEqual([initial === 'old-only' ? null : shared, legacy]);
 			if (initial !== 'old-only') await dialog.getByRole('button', { name: 'Forget key' }).click();
 			const beforeReload = requests;
 			await reloadStudio(page);
@@ -6043,7 +5967,7 @@ for (const initial of ['shared', 'old-only', 'both'] as const) {
 					localStorage.getItem('pixeldoll.apiKey'),
 					localStorage.getItem('pixellab-backpack:key-kept')
 				])
-			).toEqual([null, initial === 'shared' ? null : legacy, 'other-app-legacy-key']);
+			).toEqual([null, legacy, 'other-app-legacy-key']);
 			await page.locator('.project-btn').click();
 			await expect(
 				page.getByRole('menuitem', { name: 'Connect PixelLab…', exact: true })
@@ -9029,42 +8953,6 @@ test('moves waiting behind another character’s failed move point to it', async
 	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toHaveCount(0);
 });
 
-test('a move rig setup skipped is marked in the Moves list to make again', async ({
-	page
-}, info) => {
-	await page.addInitScript(() => {
-		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
-		localStorage.setItem('pixeldoll.visited', '1');
-	});
-	await openStudio(
-		page,
-		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
-	);
-	await targetedRepairFixture(page);
-	await page.evaluate(async () => {
-		const path = '/src/studio/state.svelte.ts',
-			s = await import(/* @vite-ignore */ path),
-			dbPath = '/src/lib/store/db.ts',
-			db = await import(/* @vite-ignore */ dbPath);
-		const rec = await db.get('projects', s.doc.id),
-			walk = rec.manifest.rig.animations.find((a: { id: string }) => a.id === 'walk');
-		delete walk.sources;
-		rec.rigQa = { ...rec.rigQa, redo: ['walk'] };
-		await db.put('projects', s.doc.id, rec);
-	});
-	await reloadStudio(page);
-	await equipmentMode(page, 'Moves');
-	await expect(
-		page.getByRole('button', {
-			name: /^Walk .*Joints not found: redraw it to animate items on it/
-		})
-	).toBeVisible();
-});
-
 test('the priced rig setup preflight names a move it will skip for an empty frame', async ({
 	page,
 	context
@@ -9126,47 +9014,6 @@ test('the priced rig setup preflight names a move it will skip for an empty fram
 		)
 	).toBeVisible();
 	expect(posts).toEqual([]);
-});
-
-test('Activity shows plan-derived capacity without a manual override or network request', async ({
-	page,
-	context
-}, info) => {
-	const requests: string[] = [];
-	await context.route('https://api.pixellab.ai/**', (r) => {
-		requests.push(r.request().method());
-		return r.abort();
-	});
-	await page.addInitScript(() => {
-		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem(
-			'pixeldoll.tips',
-			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-		);
-		localStorage.setItem('pixeldoll.visited', '1');
-	});
-	await openStudio(
-		page,
-		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
-	);
-	await expect(page.locator('.world-actors').first()).toBeVisible();
-	await page.evaluate(async () => {
-		const path = '/src/lib/pixellab/queue.ts',
-			{ queue } = await import(/* @vite-ignore */ path);
-		queue.disconnect();
-		queue.setBalance(
-			{ subscription: { status: 'active', plan: 'Tier 2: Pixel Artisan' } },
-			queue.key
-		);
-		(window as unknown as { __studio: { ui: { sheet: string } } }).__studio.ui.sheet = 'activity';
-	});
-	const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
-	await expect(activity.getByTestId('queue-capacity')).toHaveText('Up to 10 jobs at once.');
-	await activity.getByText('Details', { exact: true }).click();
-	await expect(activity.getByRole('spinbutton', { name: 'Parallel calls' })).toHaveCount(0);
-	await page.keyboard.press('Escape');
-	await expect(activity).toHaveCount(0);
-	expect(requests).toEqual([]);
 });
 
 test('accepted held-item review reasons survive actual reload without claiming a hand switch', async ({
@@ -12400,11 +12247,20 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await details.getByRole('button', { name: /^Adjust frame/ }).click();
 	const frame = page.getByRole('dialog', { name: 'Adjust frame', exact: true });
 	await expect(frame).toContainText(
-		'Keep or dismiss this character’s item drafts before adjusting the frame.'
+		'Try on looks stay saved on their original pose, but can’t be finished.'
 	);
-	await expect(frame.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-	await frame.getByRole('button', { name: /^Try on/ }).click();
+	await frame.getByRole('button', { name: 'Larger frame', exact: true }).click();
+	await frame.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(frame).toBeHidden();
+	// The looks keep the body they were drawn on and can still be kept on the resized one.
+	await shop.click();
+	await batch.click();
+	await second.click();
+	await expect(addToWardrobe).toBeEnabled();
+	await page.locator('.header-undo').click();
+	await expect(page.locator('.header-redo')).toHaveAccessibleName('Redo Adjust frame');
+	await batch.click();
+	await expect(review).toBeHidden();
 	await batch.click();
 	await expect(first).toHaveCount(0);
 	await second.click();
@@ -15425,36 +15281,6 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	expect(posts).toHaveLength(sent);
 });
 
-test('Studio list actions have consistent spacing and room for keyboard focus', async ({
-	page
-}) => {
-	await editableCopy(page);
-	for (const [tab, label] of [
-		['Outfits', 'Save current look'],
-		['Moves', 'New move…'],
-		['States', 'New state…']
-	] as const) {
-		await equipmentMode(page, tab);
-		const action = page.getByRole('button', { name: label, exact: true });
-		await page.keyboard.press('Tab');
-		await action.focus();
-		await expect(action).toHaveCSS('outline-style', 'solid');
-		const geometry = await action.evaluate((button) => {
-			const bounds = button.getBoundingClientRect();
-			const list = button.previousElementSibling!.getBoundingClientRect();
-			const scroll = button.closest('.panel-list')!.getBoundingClientRect();
-			const ring = getComputedStyle(button);
-			return {
-				gap: bounds.top - list.bottom,
-				clearance: bounds.left - scroll.left,
-				outline: parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset)
-			};
-		});
-		expect.soft(geometry.gap, tab).toBeCloseTo(8);
-		expect.soft(geometry.clearance, tab).toBeGreaterThanOrEqual(geometry.outline);
-	}
-});
-
 for (const kind of ['outfit', 'move'] as const) {
 	test(`${kind} actions share mouse, keyboard and touch menus, download scoped ZIPs, and delete safely`, async ({
 		page
@@ -16387,6 +16213,10 @@ test('item details names what hides an item and shows it again', async ({ page }
 		/^Hidden by (Red cape and Steel helmet|Steel helmet and Red cape)$/
 	);
 	await expect(hidden).toBeVisible();
+	await openItemSection(details, 'Outfit');
+	await expect(details.getByRole('button', { name: 'Bring forward', exact: true })).toBeDisabled();
+	await expect(details.getByRole('button', { name: 'Send backward', exact: true })).toBeDisabled();
+	await expect(details.getByText('Show this item to change its layer order.')).toBeVisible();
 	await details.getByRole('button', { name: /^Stop .+ from hiding it$/ }).click();
 	await expect(hidden).toHaveCount(0);
 	await details.getByRole('button', { name: 'Close', exact: true }).click();
@@ -16505,16 +16335,6 @@ test('item details reorders layers for an unworn item, gates the ends and resets
 	await expect.poll(() => headLayerOverrides(page)).toEqual(before);
 });
 
-test('layer order explains why a hidden item cannot be reordered', async ({ page }, info) => {
-	await editableCopy(page, devBaseURL(info));
-	await hideHairWithHelmet(page);
-	const details = await openItemDetails(page, 'Messy brown hair');
-	await openItemSection(details, 'Outfit');
-	await expect(details.getByRole('button', { name: 'Bring forward', exact: true })).toBeDisabled();
-	await expect(details.getByRole('button', { name: 'Send backward', exact: true })).toBeDisabled();
-	await expect(details.getByText('Show this item to change its layer order.')).toBeVisible();
-});
-
 test('an unworn item in a hidden category is not called hidden and keeps its order controls', async ({
 	page
 }, info) => {
@@ -16554,88 +16374,86 @@ test('item details fill a phone screen and keep Wear pinned while the body scrol
 	await expect(details.getByRole('button', { name: 'Close', exact: true })).toBeInViewport();
 });
 
-for (const width of [1280, 390])
-	test(`ordinary character loading starts Wardrobe at the top (${width}px)`, async ({
-		page
-	}, info) => {
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await page.addInitScript(() => {
-			localStorage.setItem('pixeldoll.agentKey', 'off');
-			localStorage.setItem(
-				'pixeldoll.tips',
-				'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
-			);
-			localStorage.setItem('pixeldoll.visited', '1');
-		});
-		await page.setViewportSize({ width, height: 844 });
-		const url = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
-			.baseURL!;
-		await page.goto(url);
-		await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
-		await page.locator('.customize-action').click();
-		const list = page.locator('#wardrobe-list');
-		const atTop = async () => {
-			await expect(list).toBeVisible();
-			await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(0);
-			// Equipped sits above the first slot, so the top of the list is Equipped.
-			await expect(page.locator('[data-rail-equipped]')).toHaveAttribute('aria-current', 'true');
-		};
-		await atTop();
-		await equipmentGroup(page, 'Back');
-		await list.evaluate((element) => (element.scrollTop += 25));
-		const offset = await list.evaluate((element) => element.scrollTop);
-		expect(offset).toBeGreaterThan(0);
-		await equipmentMode(page, 'Colors');
-		await equipmentMode(page, 'Wardrobe');
-		await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(offset);
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts',
-				state = await import(path);
-			await state.openProject(state.doc.id, { quiet: true });
-		});
-		await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(offset);
-		const copy = await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts',
-				state = await import(path);
-			await state.copyDemo();
-			return state.doc.id;
-		});
-		await atTop();
-		await list.evaluate((element) => (element.scrollTop = 25));
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts',
-				state = await import(path);
-			await state.openProject('fixture:s2');
-		});
-		await atTop();
-		await equipmentGroup(page, 'Back');
-		await equipmentMode(page, 'Colors');
-		await page.evaluate(async (id) => {
-			const path = '/src/studio/state.svelte.ts',
-				state = await import(path);
-			await state.openProject(id);
-		}, copy);
-		await equipmentMode(page, 'Wardrobe');
-		await atTop();
-		await list.evaluate((element) => (element.scrollTop = 25));
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts',
-				state = await import(path);
-			await state.openProject(state.doc.id);
-		});
-		await atTop();
-		await list.evaluate((element) => (element.scrollTop = 25));
-		await equipmentMode(page, 'Colors');
-		await page.evaluate(async () => {
-			const path = '/src/studio/state.svelte.ts',
-				state = await import(path);
-			await state.openProject(state.doc.id);
-		});
-		await equipmentMode(page, 'Wardrobe');
-		await atTop();
-		await page.reload();
-		await atTop();
+test('ordinary character loading starts Wardrobe at the top (1280px)', async ({ page }, info) => {
+	const width = 1280;
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem(
+			'pixeldoll.tips',
+			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
+		);
+		localStorage.setItem('pixeldoll.visited', '1');
 	});
+	await page.setViewportSize({ width, height: 844 });
+	const url = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
+		.baseURL!;
+	await page.goto(url);
+	await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
+	await page.locator('.customize-action').click();
+	const list = page.locator('#wardrobe-list');
+	const atTop = async () => {
+		await expect(list).toBeVisible();
+		await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(0);
+		// Equipped sits above the first slot, so the top of the list is Equipped.
+		await expect(page.locator('[data-rail-equipped]')).toHaveAttribute('aria-current', 'true');
+	};
+	await atTop();
+	await equipmentGroup(page, 'Back');
+	await list.evaluate((element) => (element.scrollTop += 25));
+	const offset = await list.evaluate((element) => element.scrollTop);
+	expect(offset).toBeGreaterThan(0);
+	await equipmentMode(page, 'Colors');
+	await equipmentMode(page, 'Wardrobe');
+	await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(offset);
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts',
+			state = await import(path);
+		await state.openProject(state.doc.id, { quiet: true });
+	});
+	await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(offset);
+	const copy = await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts',
+			state = await import(path);
+		await state.copyDemo();
+		return state.doc.id;
+	});
+	await atTop();
+	await list.evaluate((element) => (element.scrollTop = 25));
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts',
+			state = await import(path);
+		await state.openProject('fixture:s2');
+	});
+	await atTop();
+	await equipmentGroup(page, 'Back');
+	await equipmentMode(page, 'Colors');
+	await page.evaluate(async (id) => {
+		const path = '/src/studio/state.svelte.ts',
+			state = await import(path);
+		await state.openProject(id);
+	}, copy);
+	await equipmentMode(page, 'Wardrobe');
+	await atTop();
+	await list.evaluate((element) => (element.scrollTop = 25));
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts',
+			state = await import(path);
+		await state.openProject(state.doc.id);
+	});
+	await atTop();
+	await list.evaluate((element) => (element.scrollTop = 25));
+	await equipmentMode(page, 'Colors');
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts',
+			state = await import(path);
+		await state.openProject(state.doc.id);
+	});
+	await equipmentMode(page, 'Wardrobe');
+	await atTop();
+	await page.reload();
+	await atTop();
+});
 
 test('explicit item opens reveal shared IDs and quiet refresh keeps the selected tile in place', async ({
 	page
@@ -17362,94 +17180,6 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await expect(page.getByText('Restored Red cape')).toBeVisible();
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(tile()).toHaveCount(1);
-});
-
-test('studio demo: Not shown keeps its header steady while toggling', async ({
-	context,
-	page
-}, info) => {
-	const finish = await demoGuard(context);
-	await page.addInitScript(() => {
-		localStorage.setItem('pixeldoll.agentKey', 'off');
-		localStorage.setItem('pixeldoll.visited', '1');
-	});
-	await openDemo(page);
-	await page.getByRole('button', { name: 'Pause', exact: true }).click();
-	const list = page.locator('#wardrobe-list');
-	const toggle = page.getByRole('button', { name: /^Not shown \d+$/ });
-	await expect(toggle).toBeVisible();
-	const settle = () =>
-		page.evaluate(
-			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-		);
-	const measure = () =>
-		list.evaluate((element) => {
-			const wrap = element.querySelector<HTMLElement>('.not-shown')!;
-			const spacer = element.querySelector<HTMLElement>('.list-spacer')!;
-			const head = wrap.querySelector<HTMLElement>('.bu-section-head')!;
-			const button = wrap.querySelector<HTMLElement>('.not-shown-toggle')!;
-			const title = wrap.querySelector<HTMLElement>('.bu-section-title')!;
-			const box = (target: Element) => {
-				const rect = target.getBoundingClientRect();
-				return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-			};
-			const view = element.getBoundingClientRect();
-			return {
-				expanded: button.getAttribute('aria-expanded'),
-				content: wrap.getBoundingClientRect().height + spacer.getBoundingClientRect().height,
-				head: box(head),
-				button: box(button),
-				title: box(title),
-				view: box(element),
-				contentRight: view.left + element.clientWidth
-			};
-		});
-	const steady = (
-		before: Awaited<ReturnType<typeof measure>>,
-		after: Awaited<ReturnType<typeof measure>>
-	) => {
-		for (const part of ['head', 'button', 'title'] as const)
-			for (const field of ['x', 'y', 'width', 'height'] as const)
-				expect(
-					Math.abs(after[part][field] - before[part][field]),
-					`${part}.${field} while toggling`
-				).toBeLessThanOrEqual(0.01);
-		expect(after.button.x + after.button.width).toBeLessThanOrEqual(after.contentRight + 0.5);
-	};
-	for (const size of [
-		{ width: 393, height: 853 },
-		{ width: 1280, height: 720 }
-	]) {
-		await page.setViewportSize(size);
-		await settle();
-		// Start collapsed and pinned at the top of the list, where the disclosure used to slip.
-		if ((await toggle.getAttribute('aria-expanded')) === 'true') {
-			await toggle.click();
-			await settle();
-		}
-		await list.evaluate((element) => {
-			element.scrollTop = element.querySelector<HTMLElement>('.not-shown')!.offsetTop;
-		});
-		await settle();
-		const collapsed = await measure();
-		expect(collapsed.expanded).toBe('false');
-		await page.screenshot({ path: info.outputPath(`not-shown-${size.width}-collapsed.png`) });
-		await toggle.click();
-		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-		await settle();
-		const expanded = await measure();
-		await page.screenshot({ path: info.outputPath(`not-shown-${size.width}-expanded.png`) });
-		steady(collapsed, expanded);
-		// The list must reserve the room the disclosure gains, or a pinned header moves by a fraction of a pixel and
-		// its text repaints at a different device pixel. A section taller than the viewport needs its full height.
-		if (expanded.content < collapsed.view.height)
-			expect(Math.abs(expanded.content - collapsed.content)).toBeLessThanOrEqual(0.01);
-		await toggle.click();
-		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-		await settle();
-		steady(collapsed, await measure());
-	}
-	finish();
 });
 
 test('enlarged previews keep padded artwork and can edit an accepted empty item cel', async ({

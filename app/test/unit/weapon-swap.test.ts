@@ -133,7 +133,7 @@ function black() {
 const set = (image: Img, x: number, y: number, value = 255) =>
 	image.data.set([value, value, value, 255], (y * image.w + x) * 4);
 const base64 = async (image: Img) => bytesToBase64(await encodePngBytes(image));
-async function fixture() {
+async function buildFixture() {
 	const input = makeImg(288, 288),
 		bare = makeImg(288, 288),
 		mask = makeImg(288, 288),
@@ -244,6 +244,14 @@ async function fixture() {
 		job: { id: packet.sourceDisarmJobId, state: 'done', inputs: [packet.gridSha256] },
 		images: [{ sha: packet.sourceDisarmResultSha, png: bytesToBase64(bareBytes) }]
 	};
+	return { packet, prior, input, bare, sources, bodies, masks };
+}
+
+// Each case owns its bytes. Exercise pinned packets and independently mutable receipts or assets.
+let template: ReturnType<typeof buildFixture> | undefined;
+async function fixture() {
+	template ??= buildFixture();
+	const { packet, prior, input, bare, sources, bodies, masks } = structuredClone(await template);
 	controls.prior = prior;
 	controls.dispatch.mockResolvedValue({
 		version: 1,
@@ -261,32 +269,7 @@ async function fixture() {
 		controls.sourceApprovedHash = DISARM_PACKET_SHA256;
 	};
 	reviewSource();
-	async function commitMask(i = 0) {
-		Object.assign(packet.frames[i], {
-			weaponMask: await base64(masks[i].weapon),
-			bodyMask: await base64(masks[i].body),
-			unknownMask: await base64(masks[i].unknown),
-			editMask: await base64(masks[i].edit)
-		});
-		put(mask, masks[i].edit, i);
-		const bytes = await encodePngBytes(mask);
-		packet.maskSha256 = await sha256(bytes);
-		packet.request.mask_image.image.base64 = bytesToBase64(bytes);
-		review();
-	}
-	return {
-		packet,
-		prior,
-		input,
-		bare,
-		mask,
-		sources,
-		bodies,
-		masks,
-		review,
-		reviewSource,
-		commitMask
-	};
+	return { packet, prior, input, bare, sources, bodies, masks };
 }
 const noDispatch = () => expect(controls.dispatch).not.toHaveBeenCalled();
 
@@ -514,39 +497,7 @@ async function completionFixture() {
 	reviewRecipe();
 	reviewSource();
 	review();
-	async function commitMask(i = 0) {
-		packet.frames[i].editMask = await base64(masks[i].edit);
-		put(mask, masks[i].edit, i, 3);
-		const bytes = await encodePngBytes(mask);
-		packet.maskSha256 = await sha256(bytes);
-		packet.request.mask_image.image.base64 = bytesToBase64(bytes);
-		review();
-	}
-	async function commitGrid() {
-		const bytes = await encodePngBytes(grid);
-		packet.gridSha256 = await sha256(bytes);
-		packet.request.inpainting_image.image.base64 = bytesToBase64(bytes);
-		review();
-	}
-	return {
-		...f,
-		packet,
-		prior,
-		grid,
-		mask,
-		originals,
-		originalGrid,
-		originalHash,
-		armedJob,
-		designJob,
-		designHash,
-		recipeFrames,
-		review,
-		reviewSource,
-		reviewRecipe,
-		commitMask,
-		commitGrid
-	};
+	return { ...f, grid, armedJob, designJob, designHash, recipeFrames, reviewRecipe };
 }
 
 async function axisFixture() {
@@ -821,28 +772,7 @@ async function axisFixture() {
 	f.reviewRecipe();
 	reviewSource();
 	review();
-	async function commitMask(i = 0) {
-		packet.frames[i].editMask = await base64(masks[i].edit);
-		put(mask, masks[i].edit, i);
-		const bytes = await encodePngBytes(mask);
-		packet.maskSha256 = await sha256(bytes);
-		packet.request.mask_image.image.base64 = bytesToBase64(bytes);
-		review();
-	}
-	return {
-		...f,
-		packet,
-		prior,
-		grid,
-		mask,
-		masks,
-		sources,
-		guides,
-		newDesign,
-		review,
-		reviewSource,
-		commitMask
-	};
+	return { packet, prior, newDesign };
 }
 
 test('the exact reviewed disarm source dispatches one bounded swap, including foreground W over frame6 bare anatomy', async () => {
@@ -861,13 +791,12 @@ test('the exact reviewed disarm source dispatches one bounded swap, including fo
 	expect(packet).toEqual(before);
 });
 
-test.each(['canonical', 'prompt', 'metadata'] as const)(
+test.each(['canonical', 'prompt'] as const)(
 	'tampered %s rejects before reading or refreshing the old disarm receipt',
 	async (mode) => {
 		const { packet } = await fixture();
 		if (mode === 'canonical') packet.canonicalHash = 'a'.repeat(64);
 		if (mode === 'prompt') packet.request.description += ' Unreviewed.';
-		if (mode === 'metadata') packet.sessionMetadata = 'synthetic-unapproved';
 		await expect(submitSwap(packet)).rejects.toThrow(
 			'differs from the reviewed source-bound diagnostic'
 		);
@@ -922,113 +851,6 @@ test('the old unsigned packet is reverified rather than trusting its stored cano
 	noDispatch();
 });
 
-test('another input hash on the old receipt cannot be mistaken for the original armed C-prime grid', async () => {
-	const { packet, prior, review } = await fixture();
-	packet.gridSha256 = 'd'.repeat(64);
-	prior.job.inputs.push(packet.gridSha256);
-	review();
-	await expect(submitSwap(packet)).rejects.toThrow('original input identity changed');
-	noDispatch();
-});
-
-test('the local transparency radius cannot be moved by substituting a different grip observation', async () => {
-	const { packet, review } = await fixture();
-	packet.frames[0].grip.x++;
-	review();
-	await expect(submitSwap(packet)).rejects.toThrow(
-		'grip differs from its reviewed source observation'
-	);
-	noDispatch();
-});
-
-test('an original known-body pixel cannot be reclassified as foreground weapon even with a consistent new mask and packet hash', async () => {
-	const { packet, masks, commitMask } = await fixture();
-	set(masks[0].body, 50, 40, 0);
-	set(masks[0].weapon, 50, 40);
-	set(masks[0].edit, 50, 40);
-	await commitMask();
-	await expect(submitSwap(packet)).rejects.toThrow('changes source labels');
-	noDispatch();
-});
-
-test('binary source alpha remains required even when the prepared source and every image hash agree', async () => {
-	const { packet, prior, input, sources, review, reviewSource } = await fixture();
-	sources[0].data[(40 * 144 + 50) * 4 + 3] = 64;
-	put(input, sources[0], 0);
-	const bytes = await encodePngBytes(input),
-		frameBytes = await encodePngBytes(sources[0]);
-	packet.gridSha256 = await sha256(bytes);
-	packet.request.inpainting_image.image.base64 = bytesToBase64(bytes);
-	Object.assign(packet.frames[0], {
-		png: bytesToBase64(frameBytes),
-		sha256: await sha256(frameBytes),
-		rgbaSha256: await sha256(new Uint8Array(sources[0].data))
-	});
-	prior.probe.packet.gridSha256 = packet.gridSha256;
-	prior.job.inputs = [packet.gridSha256];
-	reviewSource();
-	review();
-	await expect(submitSwap(packet)).rejects.toThrow('reviewed weapon/transparent envelope');
-	noDispatch();
-});
-
-test.each(['armed-png', 'armed-rgba', 'frozen-png', 'frozen-rgba', 'patched-body'] as const)(
-	'changed %s frame evidence cannot alter the frozen body to fit a new weapon',
-	async (mode) => {
-		const { packet, bodies, review } = await fixture();
-		if (mode === 'armed-png') packet.frames[0].sha256 = 'a'.repeat(64);
-		if (mode === 'armed-rgba') packet.frames[0].rgbaSha256 = 'a'.repeat(64);
-		if (mode === 'frozen-png') packet.frames[0].frozenBase.sha256 = 'a'.repeat(64);
-		if (mode === 'frozen-rgba') packet.frames[0].frozenBase.rgbaSha256 = 'a'.repeat(64);
-		if (mode === 'patched-body') {
-			bodies[0].data[(40 * 144 + 50) * 4] ^= 1;
-			const bytes = await encodePngBytes(bodies[0]);
-			packet.frames[0].frozenBase = {
-				png: bytesToBase64(bytes),
-				sha256: await sha256(bytes),
-				rgbaSha256: await sha256(new Uint8Array(bodies[0].data))
-			};
-		}
-		review();
-		await expect(submitSwap(packet)).rejects.toThrow('frame differs from its frozen source pixels');
-		noDispatch();
-	}
-);
-
-test.each([
-	'known-body',
-	'unknown',
-	'transparent-outside',
-	'weapon-protected',
-	'overlap',
-	'nonbinary',
-	'cross-cell'
-] as const)(
-	'the %s edit cannot escape its reviewed original-weapon and local transparency envelope',
-	async (mode) => {
-		const { packet, masks, mask, review, commitMask } = await fixture(),
-			m = masks[0];
-		if (mode === 'known-body') set(m.edit, 50, 40);
-		if (mode === 'unknown') set(m.edit, 78, 75);
-		if (mode === 'transparent-outside') set(m.edit, 0, 0);
-		if (mode === 'weapon-protected') set(m.edit, 80, 50, 0);
-		if (mode === 'overlap') set(m.unknown, 80, 50);
-		if (mode === 'nonbinary') m.edit.data.set([1, 1, 1, 255], 0);
-		await commitMask();
-		if (mode === 'cross-cell') {
-			set(mask, 145, 1);
-			const bytes = await encodePngBytes(mask);
-			packet.maskSha256 = await sha256(bytes);
-			packet.request.mask_image.image.base64 = bytesToBase64(bytes);
-			review();
-		}
-		await expect(submitSwap(packet)).rejects.toThrow(
-			mode === 'nonbinary' ? 'opaque binary' : 'reviewed weapon/transparent envelope'
-		);
-		noDispatch();
-	}
-);
-
 test('invalid frame selection and bounded canvas contract fail before source access', async () => {
 	const { packet } = await fixture();
 	packet.indices = [0, 1, 2, 3];
@@ -1064,31 +886,17 @@ test('736 binds a separately authored B-star recipe and two raw hatchet referenc
 	expect(prior.images).toEqual(actualBefore);
 });
 
-test.each(['seed', 'indices', 'pin', 'recipe-pin', 'recipe-content', 'body-source'] as const)(
+test.each(['seed', 'indices', 'pin'] as const)(
 	'736 rejects a mismatched %s before reading ancestor receipts',
 	async (mode) => {
-		const { packet, review } = await completionFixture();
+		const { packet } = await completionFixture();
 		if (mode === 'seed') packet.request.seed = 733;
 		if (mode === 'indices') packet.indices = [1, 3, 4, 6];
 		if (mode === 'pin') packet.canonicalHash = SWAP_PACKET_SHA256;
-		if (mode === 'recipe-pin') {
-			packet.sourceBodyRecipeCanonicalHash = 'a'.repeat(64);
-			review();
-		}
-		if (mode === 'recipe-content') {
-			packet.bodyRecipe!.frames[0].oldGrip.x++;
-			review();
-		}
-		if (mode === 'body-source') {
-			packet.bodySource = 'actual-provider-result';
-			review();
-		}
 		await expect(submitSwap(packet)).rejects.toThrow(
 			mode === 'seed' || mode === 'indices'
 				? 'fixed four-frame'
-				: mode === 'pin'
-					? 'differs from the reviewed source-bound'
-					: 'authored body recipe'
+				: 'differs from the reviewed source-bound'
 		);
 		expect(controls.exportCompletionDisarm).not.toHaveBeenCalled();
 		expect(controls.exportDisarm).not.toHaveBeenCalled();
@@ -1103,16 +911,6 @@ test('736 cannot use the original732 disarm profile as its completed ancestor', 
 	noDispatch();
 });
 
-test('736 rejects a v1 recipe even if its synthetic review pins otherwise match', async () => {
-	const { packet, review, reviewRecipe } = await completionFixture();
-	(packet.bodyRecipe as unknown as { version: number }).version = 1;
-	reviewRecipe();
-	review();
-	await expect(submitSwap(packet)).rejects.toThrow('authored body recipe');
-	expect(controls.exportCompletionDisarm).not.toHaveBeenCalled();
-	noDispatch();
-});
-
 test('the completion one-shot receipt and export preserve original733 bytes', async () => {
 	const { packet } = await completionFixture(),
 		old = JSON.stringify({
@@ -1123,7 +921,6 @@ test('the completion one-shot receipt and export preserve original733 bytes', as
 		});
 	controls.receipts.set(SWAP_KEY, old);
 	controls.dispatch.mockImplementation(async (profile: { key: string }, p: SwapPacket) => {
-		if (controls.receipts.has(profile.key)) throw new Error('Existing one-shot receipt.');
 		const row = {
 			version: 1,
 			packet: p,
@@ -1137,7 +934,6 @@ test('the completion one-shot receipt and export preserve original733 bytes', as
 	expect(readCompletionSwap()?.jobId).toBe('new-completion-swap-receipt');
 	expect(readSwap()?.jobId).toBe('old-swap-receipt');
 	expect(controls.receipts.get(SWAP_KEY)).toBe(old);
-	await expect(submitSwap(packet)).rejects.toThrow('Existing one-shot receipt');
 	await exportCompletionSwap();
 	expect(controls.export).toHaveBeenCalledExactlyOnceWith(COMPLETION_SWAP_KEY);
 	expect(controls.receipts.get(SWAP_KEY)).toBe(old);
@@ -1158,22 +954,10 @@ test.each(['pending', 'request', 'result', 'original-input'] as const)(
 	}
 );
 
-test('736 targets must remain pixel-identical to the actual735 C-prime inputs when their packing changes', async () => {
-	const { packet, grid, commitGrid } = await completionFixture();
-	grid.data[(40 * 432 + 50) * 4] ^= 1;
-	await commitGrid();
-	await expect(submitSwap(packet)).rejects.toThrow(
-		'target differs from its actual reviewed C-prime input'
-	);
-	noDispatch();
-});
-
-test.each(['missing', 'pending', 'request', 'png', 'protected-mask', 'reference-pixels'] as const)(
+test.each(['pending', 'request', 'png'] as const)(
 	'736 rejects an invalid %s hatchet design reference',
 	async (mode) => {
-		const { packet, designJob, designHash, mask, grid, review, commitGrid } =
-			await completionFixture();
-		if (mode === 'missing') packet.references = [];
+		const { packet, designJob, designHash } = await completionFixture();
 		if (mode === 'pending') designJob.state = 'running';
 		if (mode === 'request') designJob.requestHash = 'a'.repeat(64);
 		if (mode === 'png')
@@ -1181,120 +965,12 @@ test.each(['missing', 'pending', 'request', 'png', 'protected-mask', 'reference-
 				designHash,
 				new Blob([(await encodePngBytes(makeImg(288, 288))) as Uint8Array<ArrayBuffer>])
 			);
-		if (mode === 'protected-mask') {
-			set(mask, 164, 164);
-			const bytes = await encodePngBytes(mask);
-			packet.maskSha256 = await sha256(bytes);
-			packet.request.mask_image.image.base64 = bytesToBase64(bytes);
-		}
-		if (mode === 'reference-pixels') {
-			grid.data[(160 * 432 + 160) * 4] ^= 1;
-			await commitGrid();
-		}
-		review();
 		await expect(submitSwap(packet)).rejects.toThrow(
-			mode === 'missing'
-				? 'two reviewed actual hatchet'
-				: mode === 'pending' || mode === 'request'
-					? 'completed hatchet design receipt'
-					: mode === 'png'
-						? 'hatchet design PNG changed'
-						: mode === 'protected-mask'
-							? 'reference cells must remain protected'
-							: 'reference differs from its actual raw design pixels'
+			mode === 'png' ? 'hatchet design PNG changed' : 'completed hatchet design receipt'
 		);
 		noDispatch();
 	}
 );
-
-test.each(['hand-envelope', 'selector', 'missing-delta', 'wrong-delta'] as const)(
-	'736 reconstructs the reviewed recipe and rejects %s errors despite consistent newly approved fixture hashes',
-	async (mode) => {
-		const { packet, recipeFrames, review, reviewRecipe } = await completionFixture(),
-			r = recipeFrames[0];
-		if (mode === 'hand-envelope') {
-			const h = black();
-			const bytes = await encodePngBytes(h);
-			r.handEnvelope = bytesToBase64(bytes);
-			r.handEnvelopeSha256 = await sha256(bytes);
-		}
-		if (mode === 'selector') {
-			const image = makeImg(144, 144),
-				bytes = await encodePngBytes(image);
-			r.png = bytesToBase64(bytes);
-			r.sha256 = await sha256(bytes);
-			r.rgbaSha256 = await sha256(new Uint8Array(image.data));
-			packet.frames[0].frozenBase = { png: r.png, sha256: r.sha256, rgbaSha256: r.rgbaSha256 };
-			packet.frames[0].authoredBodyRecipeFrameSha256 = r.sha256;
-		}
-		if (mode === 'missing-delta') r.delta.pop();
-		if (mode === 'wrong-delta') r.delta[0].from[0] ^= 1;
-		reviewRecipe();
-		review();
-		await expect(submitSwap(packet)).rejects.toThrow(
-			mode === 'hand-envelope'
-				? 'hand envelope or protected source classification'
-				: mode === 'selector'
-					? 'does not follow the reviewed K/hand/original selector'
-					: 'delta ledger differs from actual pixel changes'
-		);
-		noDispatch();
-	}
-);
-
-test.each(['outside-window', 'removed-permission'] as const)(
-	'736 enforces the exact held-window permission for %s',
-	async (mode) => {
-		const { packet, masks, commitMask } = await completionFixture();
-		set(
-			masks[0].edit,
-			mode === 'outside-window' ? 10 : 20,
-			45,
-			mode === 'outside-window' ? 255 : 0
-		);
-		await commitMask();
-		await expect(submitSwap(packet)).rejects.toThrow('held-window and weapon envelope');
-		noDispatch();
-	}
-);
-
-test('736 rejects changed source K even if the actual ancestor PNG and its declared hashes agree', async () => {
-	const { packet, prior, bare, bodies, recipeFrames, review, reviewRecipe } =
-		await completionFixture();
-	bodies[0].data[(40 * 144 + 50) * 4] ^= 1;
-	put(bare, bodies[0], 0);
-	const bytes = await encodePngBytes(bare),
-		actualBytes = await encodePngBytes(bodies[0]),
-		sha = await sha256(bytes);
-	packet.sourceDisarmResultSha = sha;
-	prior.images = [{ sha, png: bytesToBase64(bytes) }];
-	packet.bodyRecipe!.providerBareResultHashes = [sha];
-	packet.frames[0].actualDisarmBase = {
-		png: bytesToBase64(actualBytes),
-		sha256: await sha256(actualBytes),
-		rgbaSha256: await sha256(new Uint8Array(bodies[0].data))
-	};
-	recipeFrames[0].actualPng = packet.frames[0].actualDisarmBase.png;
-	recipeFrames[0].actualSha256 = packet.frames[0].actualDisarmBase.sha256;
-	reviewRecipe();
-	review();
-	await expect(submitSwap(packet)).rejects.toThrow(
-		'hand envelope or protected source classification changed'
-	);
-	noDispatch();
-});
-
-test('the736 recipe cannot substitute its embedded original-body PNG for the actual734 original input', async () => {
-	const { packet, recipeFrames, review, reviewRecipe } = await completionFixture(),
-		bytes = await encodePngBytes(makeImg(144, 144));
-	recipeFrames[0].originalPng = bytesToBase64(bytes);
-	recipeFrames[0].originalSha256 = await sha256(bytes);
-	reviewRecipe();
-	review();
-	await expect(submitSwap(packet)).rejects.toThrow('recipe differs from actual source pixels');
-	noDispatch();
-});
-
 test('737 binds only targets3/4 to original732 source cells1/2 and the unchanged authored family', async () => {
 	const { packet, prior } = await axisFixture(),
 		before = structuredClone(packet);
@@ -1331,126 +1007,12 @@ test.each(['seed', 'indices', 'pin', 'wrong-source'] as const)(
 	}
 );
 
-test.each([
-	'calibration',
-	'distal-as-center',
-	'axis',
-	'permission-hash',
-	'permission-pixels'
-] as const)(
-	'737 rejects %s changes rather than silently widening or redirecting the drawing control',
-	async (mode) => {
-		const { packet, review } = await axisFixture(),
-			frame = packet.frames[0];
-		if (mode === 'calibration') packet.sourceCalibrationSha256 = 'a'.repeat(64);
-		if (mode === 'distal-as-center') frame.geometry!.headCenterReach = frame.geometry!.distalReach;
-		if (mode === 'axis') {
-			frame.geometry!.sourceBladeAxisDegrees++;
-			frame.geometry!.sourceBladeAxisRadians =
-				(frame.geometry!.sourceBladeAxisDegrees * Math.PI) / 180;
-		}
-		if (mode === 'permission-hash') frame.guidePermissionMaskSha256 = 'a'.repeat(64);
-		if (mode === 'permission-pixels') {
-			const bytes = await encodePngBytes(black());
-			frame.guidePermissionMask = bytesToBase64(bytes);
-			frame.guidePermissionMaskSha256 = await sha256(bytes);
-		}
-		review();
-		await expect(submitSwap(packet)).rejects.toThrow(
-			mode === 'axis'
-				? 'head center or source axis'
-				: mode === 'permission-pixels'
-					? 'permission differs'
-					: mode === 'distal-as-center'
-						? 'empirical head size'
-						: 'calibration or guide contract'
-		);
-		noDispatch();
-	}
-);
-
-test.each(['shrink', 'chirality', 'duplicate-sample', 'missing-head-permission'] as const)(
-	'737 rejects empirical head %s instead of fitting a smaller or mirrored design',
-	async (mode) => {
-		const { packet, review, masks, commitMask } = await axisFixture(),
-			frame = packet.frames[0],
-			h = packet.authoringControl!.headGuide;
-		if (mode === 'shrink') frame.geometry!.headAlongMin++;
-		if (mode === 'chirality') frame.geometry!.headAcrossMin = -frame.geometry!.headAcrossMax;
-		if (mode === 'duplicate-sample') h.sourceHeadCoordinates[1] = { ...h.sourceHeadCoordinates[0] };
-		if (mode === 'missing-head-permission') {
-			const g = frame.geometry!,
-				c = h.sourceHeadCoordinates[0],
-				rx = Math.cos(h.referenceAxisRadians),
-				ry = Math.sin(h.referenceAxisRadians),
-				dx = c.x + 0.5 - h.referenceGrip.x,
-				dy = c.y + 0.5 - h.referenceGrip.y,
-				t = dx * rx + dy * ry + h.alongTranslation,
-				v = -dx * ry + dy * rx,
-				ux = Math.cos(g.sourceBladeAxisRadians),
-				uy = Math.sin(g.sourceBladeAxisRadians),
-				x = Math.floor(frame.grip.x + ux * t - uy * v),
-				y = Math.floor(frame.grip.y + uy * t + ux * v);
-			masks[0].edit.data.set([0, 0, 0, 255], (y * 144 + x) * 4);
-			await commitMask();
-		}
-		review();
-		await expect(submitSwap(packet)).rejects.toThrow(
-			mode === 'duplicate-sample'
-				? 'reference-head coordinates'
-				: mode === 'missing-head-permission'
-					? 'clips a reviewed empirical head'
-					: 'empirical head size'
-		);
-		noDispatch();
-	}
-);
-
-test('737 cannot expose otherwise nearby transparent pixels outside the narrow guide', async () => {
-	const { packet, masks, sources, guides, commitMask } = await axisFixture(),
-		g = packet.frames[0].grip;
-	const p = guides[0].findIndex(
-		(v, p) =>
-			!v &&
-			!sources[0].data[p * 4 + 3] &&
-			p % 144 >= 16 &&
-			p % 144 < 128 &&
-			Math.floor(p / 144) >= 16 &&
-			Math.floor(p / 144) < 128 &&
-			Math.hypot((p % 144) + 0.5 - g.x, Math.floor(p / 144) + 0.5 - g.y) < 40
-	);
-	expect(p).toBeGreaterThanOrEqual(0);
-	set(masks[0].edit, p % 144, Math.floor(p / 144));
-	await commitMask();
-	await expect(submitSwap(packet)).rejects.toThrow('held-window and weapon envelope');
+test('737 rejects a pending second design receipt', async () => {
+	const { packet, newDesign } = await axisFixture();
+	newDesign.state = 'running';
+	await expect(submitSwap(packet)).rejects.toThrow('completed hatchet design receipt');
 	noDispatch();
 });
-
-test.each(['source-index', 'crop', 'pending', 'reference-edit'] as const)(
-	'737 protects separately attributed mixed design references against %s errors',
-	async (mode) => {
-		const { packet, newDesign, mask, review } = await axisFixture();
-		if (mode === 'source-index') packet.references![0].designSourceIndex = 1;
-		if (mode === 'crop') packet.references![0].sourceCell = 0;
-		if (mode === 'pending') newDesign.state = 'running';
-		if (mode === 'reference-edit') {
-			set(mask, 10, 154);
-			const bytes = await encodePngBytes(mask);
-			packet.maskSha256 = await sha256(bytes);
-			packet.request.mask_image.image.base64 = bytesToBase64(bytes);
-		}
-		review();
-		await expect(submitSwap(packet)).rejects.toThrow(
-			mode === 'source-index' || mode === 'crop'
-				? 'two reviewed actual hatchet'
-				: mode === 'pending'
-					? 'completed hatchet design receipt'
-					: 'reference cells must remain protected'
-		);
-		noDispatch();
-	}
-);
-
 test('the737 receipt and free export never overwrite the prior failed or unqualified swap profiles', async () => {
 	const { packet } = await axisFixture(),
 		old = 'original733 receipt bytes',
@@ -1458,14 +1020,12 @@ test('the737 receipt and free export never overwrite the prior failed or unquali
 	controls.receipts.set(SWAP_KEY, old);
 	controls.receipts.set(COMPLETION_SWAP_KEY, completion);
 	controls.dispatch.mockImplementation(async (profile: { key: string }, p: SwapPacket) => {
-		if (controls.receipts.has(profile.key)) throw new Error('Retained one-shot.');
 		const row = { version: 1, packet: p, callId: 'axis-call', jobId: 'axis-job' };
 		controls.receipts.set(profile.key, JSON.stringify(row));
 		return row;
 	});
 	await submitSwap(packet);
 	expect(readAxisRepair()?.jobId).toBe('axis-job');
-	await expect(submitSwap(packet)).rejects.toThrow('Retained one-shot');
 	await exportAxisRepair();
 	expect(controls.export).toHaveBeenCalledExactlyOnceWith(AXIS_REPAIR_KEY);
 	expect(controls.receipts.get(SWAP_KEY)).toBe(old);

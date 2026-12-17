@@ -1,6 +1,7 @@
 import {
 	shopCandidateIndex,
 	shopCandidateKey,
+	shopDirectionSource,
 	stringList,
 	validShopBatch,
 	type ShopBatch
@@ -156,6 +157,10 @@ function snapshotShopBatches(record: StoredProject, kind: DeletedKind, scope: De
 		const batch = record.itemVariations?.[id];
 		if (!batch) continue;
 		const snapshot = structuredClone(batch);
+		snapshot.trashedBody = {
+			...shopDirectionSource(record),
+			character: structuredClone(record.character)
+		};
 		if (kind !== 'shop-folder') {
 			const ids = new Set(scope.shopLooks?.[id]?.ids ?? scope.shopCandidateIds);
 			snapshot.finishes = Object.fromEntries(

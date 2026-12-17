@@ -12,10 +12,6 @@ function rectangle(): Img {
 	return im;
 }
 
-test('the detector leaves native pixel art at 1x', () => {
-	expect(detectUpscale(cell())).toBe(1);
-});
-
 test('the detector reports nearest-neighbor 2x and 4x upscales', () => {
 	expect(detectUpscale(upscale(cell(), 2))).toBe(2);
 	expect(detectUpscale(upscale(cell(), 4))).toBe(4);

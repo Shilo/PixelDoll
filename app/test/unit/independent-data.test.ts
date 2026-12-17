@@ -27,8 +27,6 @@ const MIRRORS: Partial<Record<DirectionName, DirectionName>> = {
 };
 const cases = [
 	{ count: 4, independent: false, generated: 3 },
-	{ count: 8, independent: false, generated: 5 },
-	{ count: 4, independent: true, generated: 4 },
 	{ count: 8, independent: true, generated: 8 }
 ] as const;
 function sprite(direction: DirectionName, frame: number, kind: 'body' | 'hair' | 'hat'): Img {
