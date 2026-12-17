@@ -8,7 +8,7 @@ The current masking is an interim Studio preview. It handles seat adjustments an
 
 - The mount frame supplies a ground point and a saddle point in its own pixel grid. The mount follows travel facing and plays its own gait. The rider can face an attack while seated on a mount facing elsewhere.
 - The rider supplies a contact point in its displayed frame. Studio prefers the reviewed contact when it matches the art and uses the hip anchor, measured joints, or a standing-height estimate when needed. For an animated move, the contact comes from the first displayed timeline cell so the rider retains the motion of the other cells.
-- **Seat position** adds a signed offset per displayed mount facing. X moves right and Y moves down. **Automatic** uses `(0, 0)`. The offset translates the rider and the marker together. The mount artwork and ground point stay fixed, and the same integer placement applies to the rider’s front and back pixels.
+- **Seat position** adds a signed offset per facing the rider travels in. A character mount with fewer facings can draw one view for several of them, and each keeps its own offset. X moves right and Y moves down. **Automatic** uses `(0, 0)`. The offset translates the rider and the marker together. The mount artwork and ground point stay fixed, and the same integer placement applies to the rider’s front and back pixels.
 - The seat editor previews unsaved adjustments per facing. Save applies them, Cancel discards the draft, and the settings can be edited with the rider hidden. Saved mount offsets and reviewed rider contacts have separate [manifest fields](../manifest-spec.md#rider-seat-contact).
 
 ## Rider pixels
@@ -49,7 +49,7 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
   own art is never blocked.
 - **Clips.** The mount walks while the pair moves and idles otherwise, from its Idle and Walk Play choices among clips
   that do not name flight. Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
-  air clips; one naming hovering or idling holds still in the air. A mount with air clips offers **Flying** in Mount
+  air clips, unless they also name an attack or jump; one naming hovering or idling holds still in the air. A mount with air clips offers **Flying** in Mount
   settings, and Jump (Space or the on-screen button) becomes **Fly**/**Land** while riding it in the live views.
 - **Seat.** The seat is the middle of the top edge a worn Saddle-like item (saddle, seat, howdah or pillion in its name,
   prompt or category) adds to each frame, so a dressed saddle moves the rider with it. Without one it is the
@@ -60,13 +60,16 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
 - **Occlusion.** A flat character has no part labels, so facings toward the viewer draw the whole mount over the rider
   (its head and chest hide the lap behind them); other facings draw the whole mount behind the rider, and Hide leg works
   as on the schematic mount.
-- **Flight.** Flying lifts the pair a third of the mount's standing height off its ground point. The shadow ring stays
-  on the ground.
+- **Flight.** Flying lifts the pair a third of the mount's standing body height off its ground point: one height for
+  every facing, never the empty room in its frame. The shadow ring stays on the ground.
 - **Facings.** The mount turns to the nearest facing it has art for. A mount whose moves lack West should mirror it
   from East in Directions, as the bundled Griffin does.
 - **Export.** A rider with a linked character exports `mount.json` (`lib/export/mount-pair.ts`): per facing and mode
   (`idle`, `walk`, `flyIdle`, `fly`) the mount's clip and facing, its offset from the ground point, the rider's riding
-  clip, whether the mount draws over the rider (`mountInFront`), and per mount frame the rider's pivot offset.
+  clip, whether the mount draws over the rider (`mountInFront`), and per mount frame the rider's pivot offset. Seat
+  offsets are already in those numbers. A `cell` beside either clip means Studio holds that cell there instead of playing
+  the clip, as for a character without a riding or idle clip. `mount` gives the mount's name and the export ID its own
+  manifest carries; a bundled demo has none.
   The mount exports separately as an ordinary character; engines play the pair themselves. Leg hiding is Studio-only.
   A single-move or single-item ZIP has no `mount.json`, because it lacks the riding clips the file names.
 

@@ -420,7 +420,7 @@ and the Play mode preview shows the same items hidden. Gaps an item fills by fol
 ### Rider seat contact
 
 The optional `rig.mountSeatOffsets` map stores the **Seat position** values from Studio in signed
-sprite pixels by mount facing. Positive x moves the seat right and positive y moves it down.
+sprite pixels by the facing the pair travels in (a mount with fewer views may draw a nearby one). Positive x moves the seat right and positive y moves it down.
 Studio allows whole-pixel corrections from −32 to 32 on each axis. Applying Automatic removes
 that facing’s entry. A missing entry is equivalent to `{x: 0, y: 0}`, and both keep automatic
 placement: the correction is relative to the contact, not a body coordinate.

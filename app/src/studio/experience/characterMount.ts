@@ -7,14 +7,16 @@ import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import type { Preset, Project, RigAnimation } from '../../lib/store/manifest.ts';
 import { stableStringify } from '../../lib/image/hash.ts';
-import { liveClips, type LiveRoleChoices } from './liveRoles.ts';
+import { characterBodySize } from './bounds.ts';
+import { liveClips, namesAction, type LiveRoleChoices } from './liveRoles.ts';
 import type { MountFrame, MountView, MountViewResult } from './mounts.ts';
 import { directionInfo } from './movement.ts';
 import {
 	buildPresentation,
 	renderPresentation,
 	resolveLive,
-	type PresentationAvailability
+	type PresentationAvailability,
+	type PresentationOptions
 } from './presentation.ts';
 
 /** A loaded mount: the character as its own Studio shows it (recolored, current outfit). */
@@ -23,6 +25,8 @@ export interface MountCharacter {
 	name: string;
 	project: Project;
 	items: Preset['items'];
+	/** Its saved body fitting, which its own Studio draws it with. */
+	bodyFitting?: PresentationOptions['bodyFitting'];
 	/** Its own Play clips (set in its Play settings); absent picks them automatically. */
 	roles?: LiveRoleChoices;
 }
@@ -52,14 +56,17 @@ const flies = (clip: RigAnimation) => clipWords(clip).some(matches(FLY_WORDS));
 /**
  * The clips a mount plays on the ground and in the air. Ground clips are its ordinary Idle and Walk (liveRoles.ts) chosen
  * among clips that do not name flight. Air clips are those that do: one naming hovering or idling holds still, any other
- * flies; either stands in for the other. Null `air` means the character cannot fly.
+ * flies; either stands in for the other. A clip that also names an attack or jump is neither: a wing attack is no way to
+ * travel. Null `air` means the character cannot fly.
  */
 export function mountClips(animations: readonly RigAnimation[], roles?: LiveRoleChoices) {
 	const ground = liveClips(
 		animations.filter((clip) => !flies(clip)),
 		roles
 	);
-	const air = animations.filter((clip) => clip.id !== DEFAULT_MOVE && flies(clip));
+	const air = animations.filter(
+		(clip) => clip.id !== DEFAULT_MOVE && flies(clip) && !clipWords(clip).some(namesAction)
+	);
 	const hover = air.find((clip) => clipWords(clip).some(matches(HOVER_WORDS))) ?? air[0];
 	const fly = air.find((clip) => clip !== hover && clip.kind !== 'state') ?? hover;
 	return {
@@ -165,7 +172,8 @@ const median = (values: number[]) => values.sort((a, b) => a - b)[values.length 
 export const mountInFront = (direction: DirectionName) =>
 	(directionInfo(direction)?.vector.y ?? 0) < -0.5;
 
-/** Rows a flying mount rises off its ground: its standing height over three, so the pair reads as airborne. */
+/** Rows a flying mount rises off its ground: its standing body over three, so the pair reads as airborne. One height for
+ *  every facing (characterBodySize), so turning never bobs it, and never its frame, whose empty room varies. */
 export const flightLift = (height: number) => Math.max(4, Math.round(height / 3));
 
 const views = new WeakMap<Project, Map<string, MountViewResult>>();
@@ -196,7 +204,11 @@ function buildView(
 	{ moving, flying }: MountMotion
 ): MountViewResult {
 	let assets = availability.get(mount.project);
-	if (!assets) availability.set(mount.project, (assets = buildPresentation(mount.project)));
+	if (!assets)
+		availability.set(
+			mount.project,
+			(assets = buildPresentation(mount.project, { bodyFitting: mount.bodyFitting }))
+		);
 	const clips = mountClips(mount.project.manifest.rig.animations, mount.roles);
 	const air = flying ? clips.air : null;
 	const pose = (direction: DirectionName, moves: boolean) =>
@@ -236,7 +248,9 @@ function buildView(
 	const saddle = saddleItem(mount.project, mount.items);
 	const bare = saddle ? { ...mount.items, [saddle.slot]: null } : null;
 	const frames: MountFrame[] = [];
-	const lift = air ? flightLift(assets.project.manifest.rig.cell.h) : 0;
+	const lift = air
+		? flightLift(characterBodySize(mount.project)?.h ?? mount.project.manifest.rig.cell.h)
+		: 0;
 	const inFront = mountInFront(p.direction);
 	// Every timeline entry keeps its place, even an empty one: games step these frames with the mount's clip.
 	for (const { cell, ms } of timelineOf(p)) {
@@ -267,6 +281,7 @@ function buildView(
 		direction: p.direction,
 		frames,
 		clip: p.clip,
+		...(p.kind === 'still' && { cell: p.cell }),
 		lift
 	};
 	return { ok: true, view };

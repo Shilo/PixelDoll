@@ -1,5 +1,5 @@
 // Where a presented rider sits on the test mount, shared by the stage and the Mount settings preview.
-import { bakedFrame } from '../../lib/compose/compose.ts';
+import { bakedFrame, type Frame } from '../../lib/compose/compose.ts';
 import { mountSeatOffset, reviewedSeatPoint } from '../../lib/rig/riderSeat.ts';
 import type { MountSeatOffset } from '../../lib/rig/rig.ts';
 import type { DirectionName, Project } from '../../lib/store/manifest.ts';
@@ -27,10 +27,33 @@ export function offsetMountSeat(view: MountView, { x, y }: MountSeatOffset): Mou
 	};
 }
 
+type Point = { x: number; y: number };
+/** A placement's points in the pixels of the rider image drawn in `frame` (RenderedPresentation.frame): both share the
+ *  pivot, so only the frames' origins differ. */
+export function placementIn<
+	P extends { frame: Pick<Frame, 'x' | 'y'>; ground: Point; riderGround: Point; contact: Point }
+>(place: P, frame: Pick<Frame, 'x' | 'y'>): P {
+	const x = frame.x - place.frame.x,
+		y = frame.y - place.frame.y;
+	if (!x && !y) return place;
+	const moved = <T extends Point>(point: T): T => ({ ...point, x: point.x + x, y: point.y + y });
+	return {
+		...place,
+		frame,
+		ground: moved(place.ground),
+		riderGround: moved(place.riderGround),
+		contact: moved(place.contact)
+	};
+}
+
 /** Why a linked mount does not show: its character was deleted or could not be read. */
 export const MOUNT_MISSING_REASON = 'The linked mount is no longer available';
 
-/** The mount view, the rider's standing ground and seat contact in rider-image pixels, or why the mount is hidden. */
+/**
+ * The mount view, the rider's standing ground and seat contact, or why the mount is hidden. The points are pixels of an
+ * image framed by `frame`, the character's own frame. A drawn image can have another one (a stowed look's larger canvas),
+ * so a host that draws moves them with placementIn first.
+ */
 export function mountPlacement(
 	project: Project,
 	mountFacing: DirectionName | null,
@@ -88,6 +111,7 @@ export function mountPlacement(
 				rider?.standingHeight ?? body.h
 			);
 	return {
+		frame,
 		view: offsetMountSeat(result.view, offset ?? mountSeatOffset(rig, mountFacing)),
 		ground,
 		riderGround,

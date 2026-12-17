@@ -34,6 +34,8 @@ export interface MountView {
 	frames: MountFrame[];
 	/** A linked character's clip and how far it rises off the ground while flying, for its export (mountExport.ts). */
 	clip?: string;
+	/** The one cell of `clip` it holds, when it has no moving artwork for this facing. */
+	cell?: number;
 	lift?: number;
 }
 export type MountViewResult =

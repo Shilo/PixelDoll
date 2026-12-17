@@ -1,6 +1,8 @@
 // render_play_sequence runs the Play step the stage runs (playStep.ts). These checks hold a scripted run equal to driving
 // the step frame by frame as the stage does, pin what the script does, and check the tool's refusals and output.
 import { beforeAll, expect, test, vi } from 'vitest';
+import { makeImg } from '../../src/lib/image/png.ts';
+import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
 import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
@@ -177,6 +179,63 @@ test('a script Play cannot run is refused before drawing', () => {
 		'within 20000 ms'
 	);
 	expect(checkScript([{ action: 'attackUp', durationMs: 100 }], true)).toBe(100);
+});
+
+test('a wide stowed look never moves a mounted rider off the saddle, worn in the hands or not', async () => {
+	const wide = await folderExportFixture();
+	// A body tall enough for the test saddle.
+	const [drawn] = wide.manifest.items[0].layers[0].cells!.rest.south!;
+	const body = wide.images.get(drawn!)!;
+	for (let y = 10; y < 56; y++) body.data.set([180, 120, 90, 255], (y * 64 + 30) * 4);
+	const canvas = makeImg(104, 96);
+	canvas.data.set([9, 9, 9, 255], (40 * 104 + 50) * 4);
+	const look = await cellHash(canvas);
+	wide.images.set(look, canvas);
+	wide.manifest.slots.find(({ id }) => id === 'head')!.class = 'held';
+	const hat = wide.manifest.items.find(({ id }) => id === 'hat')!;
+	const narrow = structuredClone(wide.manifest);
+	hat.stow = {
+		target: 'back',
+		layer: {
+			id: 'stow',
+			role: 'fg',
+			z: 0,
+			cell: { w: 104, h: 96 },
+			pivot: { x: 60, y: 72 },
+			cells: { rest: { south: [look], north: [look], east: [look], west: [look] } }
+		}
+	};
+	const ride = (project: Project, stowed = false) =>
+		runScript(
+			project,
+			{
+				...scene,
+				availability: withDerivedClips(buildPresentation(project), scene.roles),
+				mounted: true
+			},
+			[{ action: 'idle', durationMs: 200 }],
+			50,
+			new PlayStep(),
+			stowed
+		);
+	// Painted pixels from the ground point, which every host draws at the mount's feet.
+	const painted = ({ image, ground }: ReturnType<typeof runScript>[number]) => {
+		const out: string[] = [];
+		for (let y = 0; y < image!.h; y++)
+			for (let x = 0; x < image!.w; x++) {
+				const i = (y * image!.w + x) * 4;
+				if (image!.data[i + 3])
+					out.push(`${x - ground.x},${y - ground.y}:${image!.data.slice(i, i + 4)}`);
+			}
+		return out.sort();
+	};
+	const expected = ride({ ...wide, manifest: narrow }).map(painted);
+	expect(expected[0]?.length).toBeGreaterThan(500); // the saddle is drawn
+	expect(ride(wide).map(painted)).toEqual(expected);
+	// Stowed, the saddle and the body stay exactly where they were.
+	const bare = ride({ ...wide, manifest: narrow }, true).map(painted);
+	for (const [index, shot] of ride(wide, true).entries())
+		expect(painted(shot)).toEqual(expect.arrayContaining(bare[index]));
 });
 
 test('render_play_sequence returns labeled frames with each step reported', async () => {

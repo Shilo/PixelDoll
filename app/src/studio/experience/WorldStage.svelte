@@ -80,7 +80,7 @@
 	import { JUMP, jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
 	import { displayMove } from '../displayMove.ts';
-	import { mountPlacement } from './mountPlacement.ts';
+	import { mountPlacement, placementIn } from './mountPlacement.ts';
 	import { imageCanvas } from './imageCanvas.ts';
 	// The floor ring: about a third of the body's width each way from the feet, flattened as the floor is there
 	// (rows below the horizon over the world's focal length), and kept this far above the playback bar.
@@ -1320,7 +1320,11 @@
 					});
 				}
 			}
-			return { mounted, source: legs ? mountCanvas(legs.image) : source, legs };
+			return {
+				mounted: mounted?.view ? placementIn(mounted, result.frame) : mounted,
+				source: legs ? mountCanvas(legs.image) : source,
+				legs
+			};
 		};
 		let paintedFitting: typeof fitting;
 		let paintedProject: Project | undefined;

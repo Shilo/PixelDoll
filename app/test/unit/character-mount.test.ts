@@ -40,6 +40,18 @@ describe('mountClips', () => {
 		});
 	});
 
+	it('never travels on a flying attack or jump, nor counts one as flight', () => {
+		const attack = clip('wing-attack'),
+			kick = clip('move-2', { name: 'Flying kick' });
+		expect(mountClips([clip('default'), attack, kick, clip('glide')]).air).toEqual({
+			idle: ['glide', 'glide'],
+			walk: ['glide', 'glide']
+		});
+		const grounded = mountClips([clip('default'), attack, kick]);
+		expect(grounded.air).toBeNull();
+		expect(grounded.ground.idle).not.toContain('wing-attack');
+	});
+
 	it('walks with the clip chosen in the mount’s own Play settings', () => {
 		const animations = [clip('default'), clip('walk'), clip('trot')];
 		expect(mountClips(animations, { walk: 'trot' }).ground.walk[0]).toBe('trot');
@@ -136,8 +148,24 @@ describe('mount layering and flight', () => {
 			expect(seats(dressed, facing)).toEqual(seats({}, facing));
 	});
 
-	it('lifts a flying mount by a third of its height', () => {
+	it('lifts a flying mount by a third of its standing height in every facing, however large its frame', async () => {
 		expect(flightLift(120)).toBe(40);
 		expect(flightLift(6)).toBe(4);
+		const project = await loadFixture((path) =>
+			readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
+		);
+		const mount = {
+			id: 'griffin',
+			name: 'Griffin',
+			project,
+			items: { body: project.manifest.rig.baseItem }
+		};
+		const lifts = (['south', 'east', 'north', 'west'] as const).map((facing) => {
+			const result = characterMountView(mount, facing, { moving: true, flying: true });
+			if (!result.ok) throw new Error(result.reason);
+			return result.view.lift;
+		});
+		// It stands 56 px tall in a 152 px frame.
+		expect(lifts).toEqual([19, 19, 19, 19]);
 	});
 });

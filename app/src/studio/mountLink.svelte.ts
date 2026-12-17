@@ -34,7 +34,8 @@ function read(id: string, revision: string) {
 					id,
 					name,
 					project: recolor(r.project, outfit?.variants ?? {}),
-					items: outfit?.items ?? {}
+					items: outfit?.items ?? {},
+					bodyFitting: r.record?.bodyFitting
 				}
 			});
 			counter.loads++;

@@ -9,7 +9,7 @@ import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts
 import { characterFacts } from '../model.ts';
 import { characterBodySize, previewBounds, standingFrame } from './bounds.ts';
 import { splitMountedRider } from './mountLegs.ts';
-import { mountPlacement } from './mountPlacement.ts';
+import { mountPlacement, placementIn } from './mountPlacement.ts';
 import { mountLoads } from './mountSource.ts';
 import { mountedLayers, placeRider, type MountView } from './mounts.ts';
 import {
@@ -90,13 +90,14 @@ export function mountedRider(
  *  `ground` is the standing ground in the image. */
 export function rideImage(
 	project: Project,
-	place: { view: MountView; ground: { x: number; y: number }; contact: { x: number; y: number } },
+	placed: Extract<NonNullable<ReturnType<typeof mountPlacement>>, { view: MountView }>,
 	result: RenderedPresentation,
 	image: Img,
 	clip: string,
 	direction: DirectionName,
 	pose: number
 ) {
+	const place = placementIn(placed, result.frame);
 	const legs = legsKept(project.manifest, clip) ? 'none' : experience.mountLegs;
 	const rider = splitMountedRider(
 		project,
