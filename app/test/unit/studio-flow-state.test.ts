@@ -2465,6 +2465,18 @@ describe('undo history', () => {
 			expect(s.doc.items.head).toBe('hat_wizard');
 			await s.saveMountLink('rig-a', null);
 			expect(channel.postMessage).toHaveBeenCalledWith({ mountLink: true, projectId: 'rig-a' });
+
+			// With the list unread, a mount's saves still reach its riders, and so does the next read of the list.
+			const reads = s.projectListReads();
+			mocks.all.mockRejectedValueOnce(new Error('IndexedDB unavailable'));
+			expect(await s.refreshProjects()).toBe(false);
+			expect(s.projectListReads()).toBeGreaterThan(reads);
+			expect(s.savedRevision('rig-horse')).toBeUndefined();
+			const before = s.contentRevision('rig-horse');
+			channel.onmessage(
+				new MessageEvent('message', { data: { contentSaved: true, projectId: 'rig-horse' } })
+			);
+			expect(s.contentRevision('rig-horse')).toBeGreaterThan(before);
 		} finally {
 			dispose();
 		}
@@ -3628,6 +3640,73 @@ describe('move queue', () => {
 		await expect(stopped.prepareForUpdate()).resolves.toBeUndefined();
 		ledger.jobs = [];
 	});
+
+	test.each([
+		['finishes its own', false],
+		['sends nothing for a different', true]
+	])(
+		'a connected reload %s published character when its results were cleared and its draft was not',
+		async (_name, differs) => {
+			const { createCharacter } = await vi.importActual<
+				typeof import('../../src/studio/create.ts')
+			>('../../src/studio/create.ts');
+			const { sha256, stableStringify } = await vi.importActual<
+				typeof import('../../src/lib/image/hash.ts')
+			>('../../src/lib/image/hash.ts');
+			const records = storage();
+			mocks.all.mockImplementation(async () =>
+				[...records.values()].map((r) => structuredClone(r))
+			);
+			const { projectId, ...spec } = {
+				...specA,
+				bodyType: 'four-legged' as const,
+				activityScope: 'create:1:a'
+			};
+			const key = 'studio-create:rig-a';
+			mockAccount.key = mockQueueKey.current = 'synthetic-queue-key';
+			const s = await import('../../src/studio/state.svelte.ts');
+			records.set(key, {
+				id: key,
+				projectId,
+				spec,
+				status: 'running',
+				requestText: s.requestTextOf(spec)
+			});
+			// What createCharacter publishes, and the receipt it finds again.
+			const receipt = await sha256(stableStringify({ ...spec, activityScope: undefined }));
+			const published = {
+				id: projectId,
+				creationSpec: differs ? 'another creation' : receipt,
+				savedAt: '',
+				manifest: { name: 'A' }
+			};
+			records.set(projectId, published);
+			ledger.jobs = [];
+			const enqueue = vi.fn();
+			const { queue } = await import('../../src/lib/pixellab/queue.ts');
+			Object.assign(queue, { enqueue });
+			mocks.create.mockImplementation(createCharacter as never);
+			await s.resumeCreate();
+			await vi.waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+			expect(mocks.create.mock.calls[0][4]).toBe(true); // published only: nothing may be requested
+			if (differs) {
+				await vi.waitFor(() =>
+					expect(s.creates[0].error).toMatchObject({
+						translation: message('create.errors.creationIdentityBelongsAnother')
+					})
+				);
+				// Trying the same creation again is refused the same way.
+				await s.startCreate(s.creates[0].spec);
+				expect(mocks.create).toHaveBeenCalledTimes(2);
+				expect(records.get(key)).toMatchObject({ status: 'failed' });
+			} else {
+				await vi.waitFor(() => expect(records.has(key)).toBe(false));
+				expect(s.creates).toHaveLength(0);
+			}
+			expect(enqueue).not.toHaveBeenCalled();
+			expect(records.get(projectId)).toEqual(published);
+		}
+	);
 
 	test('a waiting Create starts independently after takeover restores the closed tab create', async () => {
 		const records = storage();

@@ -65,13 +65,13 @@
 		{ value: 'both', label: t('toolbar.bothLegs') }
 	] as const);
 
-	const characters = $derived(mountChoices());
 	// The project is raw state that a saved link changes in place, so doc.rev marks the change.
 	const linkedId = $derived.by(() => {
 		void doc.rev;
 		return manifest?.rig.mount?.character ?? '';
 	});
 	const linked = $derived(view.project ? resolveMount(view.project) : null);
+	const characters = $derived(mountChoices(linked));
 	const canFly = $derived(linked?.kind === 'character' && mountCanFly(linked.mount.project));
 	const saddle = $derived(!view.project || fitsTestSaddle(view.project));
 	// The row stays enabled while a choice saves: disabling it would drop the focus the closing menu just returned to it.

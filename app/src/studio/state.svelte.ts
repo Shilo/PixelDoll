@@ -1302,6 +1302,12 @@ export function savedRevision(id: string) {
 	const ref = store.projects.find((entry) => entry.id === id);
 	return ref && `${contentSaves[id] ?? 0} ${ref.name} ${ref.look}`;
 }
+/** Changes (reactively) with every save of a character, listed or not: the list read can fail while it is still saved. */
+export const contentRevision = (id: string) => contentSaves[id] ?? 0;
+let listReads = $state(0);
+/** Changes (reactively) with every read of the character list, finished or failed. What was found out about a character
+ *  missing from it holds only until the next one. */
+export const projectListReads = () => listReads;
 /** Keep one listed character in step with its saved record after a save reloaded it: its name, facts, saved time and
  *  thumbnail look, without reading the whole list again. */
 function syncProjectRef(p: StoredProject) {
@@ -1323,7 +1329,10 @@ export async function syncStoredProject(id: string) {
 		console.error('saved character summary', error);
 		return undefined;
 	});
-	if (record?.manifest) syncProjectRef(record);
+	if (!record?.manifest) return;
+	// Missing from a list that could not be read, it has no look to compare, so its riders read it again.
+	if (savedRevision(id) === undefined) announceContentSave(id);
+	else syncProjectRef(record);
 }
 
 /** False when the saved characters could not be read (already reported). */
@@ -1353,6 +1362,7 @@ export async function refreshProjects(): Promise<boolean> {
 		})),
 		...own.map(savedProjectRef)
 	];
+	listReads++;
 	// Items of a character created, renamed or deleted here or in another tab.
 	void refreshShared();
 	// Drop unload snapshots and thumbnails of characters deleted here or in another tab (only when the listing is known to
@@ -7913,8 +7923,8 @@ async function readCreateDrafts() {
 		.filter((record) => !!record.spec?.projectId);
 }
 /** A tab from before four-legged bodies does not see this create, so its Clear finished can remove results already paid
- *  for. Resuming by itself would then buy them again: without its base drawing on record it waits for the person, whose
- *  review reads what is left and prices the rest. */
+ *  for. Resuming by itself would then buy them again: without its base drawing on record it waits for the person. Nothing
+ *  is left to recover then, and Generate again is a new attempt at its full price. */
 const createResultsCleared = ({ spec }: CreateDraft) =>
 	!!spec.bodyType &&
 	!queue
@@ -8068,12 +8078,15 @@ export async function resumeCreate() {
 			const id = record.id.slice(db.CREATE_DRAFT_PREFIX.length);
 			if (creates.some((run) => run.id === id)) continue;
 			if (!halted(record)) {
-				const projectId = queue.role === 'leader' && !queue.key ? record.spec.projectId : undefined;
-				// The Create pipeline checks the exact publication receipt before it can request anything.
+				const cleared = createResultsCleared(record);
+				const projectId =
+					cleared || (queue.role === 'leader' && !queue.key) ? record.spec.projectId : undefined;
+				// The Create pipeline checks the exact publication receipt before it can request anything, and requests nothing
+				// for one that differs.
 				const published =
 					projectId && (await db.get<StoredProject>('projects', projectId))?.creationSpec;
 				if (!canDriveCreate()) return;
-				if (!published && createResultsCleared(record))
+				if (!published && cleared)
 					// Saved as stopped first, so an update or another reload finds it waiting too.
 					addCreate(id, record.spec).error = await persistFlowFailure(
 						record.id,
@@ -8095,6 +8108,9 @@ export async function resumeCreate() {
 				run.error = restoredFlowError(record, STOPPED);
 			}
 		}
+	} catch (error) {
+		createResumed = false; // a creation that could not be read is looked up again by the next resume
+		throw error;
 	} finally {
 		createRestoring = false;
 	}

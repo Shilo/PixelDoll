@@ -13,7 +13,7 @@ import {
 	type MountView,
 	type MountViewResult
 } from './mounts.ts';
-import { mountMotion, resolveMount } from './mountSource.ts';
+import { mountMotion, resolveMount, type MountResolution } from './mountSource.ts';
 import type { Presentation } from './presentation.ts';
 
 /** The same adjusted saddle is used for the marker, rider, bounds and selection thumbnails. */
@@ -70,14 +70,16 @@ export function mountPlacement(
 	/** A Mount settings draft also supplies zero when previewing Automatic. */
 	offset?: MountSeatOffset,
 	/** A linked character walks while the rider moves, and always in Preview, like the test saddle's gait. */
-	motion: MountMotion = mountMotion(p.moving)
+	motion: MountMotion = mountMotion(p.moving),
+	/** A mount already loaded for this drawing (mountLink.svelte.ts loadedMount). */
+	source: MountResolution = resolveMount(project)
 ) {
 	if (!mountFacing || p.kind === 'unavailable' || !p.direction || !p.clip) return null;
 	const frame = bakedFrame(project.manifest),
 		body = grounding?.body ?? paintedFrame(project, {});
 	const mount = grounding?.facings.get(mountFacing);
 	const rider = grounding?.facings.get(p.direction);
-	const source = resolveMount(project);
+
 	if (source.kind === 'loading') return null;
 	const unavailable =
 		source.kind === 'missing'

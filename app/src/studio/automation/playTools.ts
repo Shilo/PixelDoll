@@ -74,11 +74,10 @@ export async function renderMounted(
 		import('../experience/castMount.ts'),
 		import('../mountLink.svelte.ts')
 	]);
-	// A linked character loads on demand; the drawing below reads it synchronously.
-	await loadedMount(p);
+	const mount = await loadedMount(p);
 	const riders = dirs.map((facing) => ({
 		facing,
-		rider: mountedRider(id, p, outfit, { facing, stowed })
+		rider: mountedRider(id, p, outfit, { facing, stowed, mount })
 	}));
 	const drawn = riders.flatMap(({ rider }) => (rider && typeof rider !== 'string' ? [rider] : []));
 	if (!drawn.length)

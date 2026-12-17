@@ -10,7 +10,7 @@ import { previewBounds } from '../experience/bounds.ts';
 import { rideImage } from '../experience/castMount.ts';
 import { currentLiveClips, currentLiveLayering } from '../experience/liveViews.ts';
 import { mountPlacement } from '../experience/mountPlacement.ts';
-import { mountMotion } from '../experience/mountSource.ts';
+import { mountMotion, type MountResolution } from '../experience/mountSource.ts';
 import { sampleMountFrame } from '../experience/mounts.ts';
 import { directionInfo, unit, type Vector } from '../experience/movement.ts';
 import { mountFacing, PlayStep, type PlayScene } from '../experience/playStep.ts';
@@ -97,7 +97,9 @@ export function runScript(
 	steps: PlayScriptStep[],
 	frameMs: number,
 	play = new PlayStep(),
-	stowed = false
+	stowed = false,
+	/** The linked mount already loaded for this script. */
+	mount?: MountResolution
 ): PlayShot[] {
 	const a = scene.availability,
 		bounds = previewBounds(project),
@@ -151,7 +153,8 @@ export function runScript(
 						p,
 						bounds,
 						undefined,
-						{ ...mountMotion(p.moving), stowed }
+						{ ...mountMotion(p.moving), stowed },
+						mount
 					)
 				: null;
 			if (place?.view) mountElapsed += frame.mountDelta;
@@ -279,10 +282,11 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		layering: currentLiveLayering(c.id),
 		facing: c.open ? ui.dir : undefined
 	};
-	// A linked mount loads on demand; the script below reads it synchronously.
-	if (mounted) await (await import('../mountLink.svelte.ts')).loadedMount(project);
+	const mount = mounted
+		? await (await import('../mountLink.svelte.ts')).loadedMount(project)
+		: undefined;
 	checkAbort(signal);
-	const shots = runScript(project, scene, steps, frameMs, undefined, stowed);
+	const shots = runScript(project, scene, steps, frameMs, undefined, stowed, mount);
 	const images = stage(shots);
 	const summary = steps.map((step, i) => {
 		const own = shots.filter((shot) => shot.step === i);

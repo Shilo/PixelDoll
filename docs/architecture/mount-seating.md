@@ -46,9 +46,10 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
 
 - **Loading.** `mountLink.svelte.ts` reads the linked character as its own Studio shows it (current outfit and colors)
   and reloads it when its saved look changes. A deleted or unreadable link hides the mount: the notice for a deleted one
-  asks for another mount, and for an unreadable one to reload, since the failure may pass. The rider's own art is never
-  blocked. A four-legged rider does not fit the test saddle, so without a link it rides nothing and the notice asks for a
-  character.
+  asks for another mount, and for an unreadable one to reload, since the failure may pass. Only reading the character
+  itself tells the two apart: one missing from the character list may just mean the list could not be read. Exports and AI
+  app renders load the mount first and draw from that one answer. The rider's own art is never blocked. A four-legged
+  rider does not fit the test saddle, so without a link it rides nothing and the notice asks for a character.
 - **The link.** It saves only over the link this tab shows, so a choice another tab made meanwhile is shown instead of
   overwritten, and tabs showing the character follow it without touching their unsaved outfit. Restoring a Library
   backup points riders at the characters restored with them, and a character riding itself keeps riding itself under a
@@ -96,4 +97,6 @@ Creating a four-legged character uses PixelLab's quadruped template; see the Cha
 through the anchor item route, and the test saddle is not offered to it. An unfinished one is saved with its character ID
 beside the spec (`createDraftSpec` in `state.svelte.ts`), so a tab from before this body cannot finish it as a humanoid.
 Such a tab does not see it at all, and its Clear finished can remove the results already paid for. The create then waits
-for the person instead of resuming, and Try again reads what is left and prices the rest.
+for the person instead of resuming. With its base drawing gone nothing can be recovered, so **Generate again** is a new
+attempt at its full price. If its character was already published, the create finishes from that receipt and requests
+nothing.
