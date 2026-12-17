@@ -80,7 +80,13 @@
 	import { JUMP, jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
 	import { displayMove } from '../displayMove.ts';
-	import { mountPlacement, placementIn } from './mountPlacement.ts';
+	import {
+		MOUNT_MISSING_REASON,
+		MOUNT_NEEDED_REASON,
+		MOUNT_UNREADABLE_REASON,
+		mountPlacement,
+		placementIn
+	} from './mountPlacement.ts';
 	import { imageCanvas } from './imageCanvas.ts';
 	// The floor ring: about a third of the body's width each way from the feet, flattened as the floor is there
 	// (rows below the horizon over the world's focal length), and kept this far above the playback bar.
@@ -338,9 +344,17 @@
 				direction: facing ? displayDirection(facing.id) : direction
 			});
 		}
-		return failure.reason === MOUNT_HEIGHT_REASON
-			? t('worldStage.notice.mountHeight')
-			: failure.reason;
+		switch (failure.reason) {
+			case MOUNT_HEIGHT_REASON:
+				return t('worldStage.notice.mountHeight');
+			case MOUNT_MISSING_REASON:
+			case MOUNT_UNREADABLE_REASON:
+				return t('toolbar.mountGone');
+			case MOUNT_NEEDED_REASON:
+				return t('toolbar.mountNeeded');
+			default:
+				return failure.reason;
+		}
 	}
 	function mountedPresentation(direction: DirectionName | null, p: Presentation) {
 		const project = view.project;
@@ -509,6 +523,7 @@
 	function letGo() {
 		actions.letGo();
 		jumpKeys.clear();
+		flightPresses.clear();
 		liftJumping = false;
 		mouse = { left: false, right: false };
 		mouseOwned = false;

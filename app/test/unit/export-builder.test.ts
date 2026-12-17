@@ -141,6 +141,15 @@ test('only a ZIP with every riding clip carries mount.json', async () => {
 		);
 	expect(await hasMount()).toBe(true);
 	expect(await hasMount({ moveId: 'idle' })).toBe(false);
+	// A mount left out says so, but only where its file would have been.
+	const warned = async (more: Partial<Parameters<typeof buildExport>[1]> = {}) =>
+		[
+			...((await buildExport(source, { ...options, mount: 'unreadable', ...more }))
+				.warningMessages ?? [])
+		].some(([text]) => text.startsWith('The linked mount could not be read'));
+	expect(await warned()).toBe(true);
+	expect(await warned({ scope: { moveId: 'idle' } })).toBe(false);
+	expect(await warned({ engine: 'rpg-maker' })).toBe(false);
 });
 
 test('Character ZIP keeps frame edit PNGs for Restore originals beside identical engine files', async () => {

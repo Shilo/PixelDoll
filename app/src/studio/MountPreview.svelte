@@ -313,7 +313,9 @@
 				: null;
 		const bounds = envelope(placed);
 		const fixed = envelope(savedPlacement) ?? bounds;
-		const alone = placed?.view ? null : mountView(TEST_MOUNT, direction, height);
+		// Nothing can carry the character (no mount it fits, a deleted one, no view for this facing): it stands alone.
+		const unmounted = !!placed && !placed.view;
+		const alone = placed ? null : mountView(TEST_MOUNT, direction, height);
 		const view = placed?.view ?? (alone?.ok ? offsetMountSeat(alone.view, seatOffset) : null);
 		const g = target.getContext('2d')!;
 		if (current?.id !== clockRider) {
@@ -338,12 +340,12 @@
 				chosenFacing = turning[(turning.indexOf(direction) + 1) % turning.length];
 				return;
 			}
-			if (mounted && a && current && p) {
+			if ((mounted || unmounted) && a && current && p) {
 				clock = advancePlayback(p, clock, dt);
 				const key = JSON.stringify([p.clip, p.direction, clock.cell]);
-				if (composed?.key !== key && placed?.view && p.clip && p.direction) {
+				if (composed?.key !== key && placed && p.clip && p.direction) {
 					const result = renderPresentation(a, current.items, p, clock.cell);
-					const mode = legsKept(current.project.manifest, p.clip) ? 'none' : legs;
+					const mode = unmounted || legsKept(current.project.manifest, p.clip) ? 'none' : legs;
 					composed = result.image
 						? {
 								key,
@@ -365,7 +367,7 @@
 			const origin = { x: 0, y: 0 };
 			const place = placed?.view && composed ? placementIn(placed, composed.frame) : placed;
 			const at = gait && place?.view ? placeRider(place.ground, place.contact, gait) : null;
-			const shownRider = mounted && at ? composed?.rider : undefined;
+			const shownRider = (mounted && at) || unmounted ? composed?.rider : undefined;
 			const layers = gait
 				? mountedLayers(
 						gait,
@@ -373,7 +375,9 @@
 						shownRider?.image ?? null,
 						shownRider?.behind
 					)
-				: [];
+				: shownRider
+					? [{ ...origin, image: shownRider.image }]
+					: [];
 			const contact = gait
 				? { x: (at?.mount.x ?? 0) + gait.seat.x, y: (at?.mount.y ?? 0) + gait.seat.y }
 				: undefined;

@@ -1052,6 +1052,7 @@
 		"mountItself": "{name} (itself)",
 		"mountMissing": "Unavailable character",
 		"mountGone": "The linked mount was deleted or could not be read. Choose another mount.",
+		"mountNeeded": "The test saddle doesn’t fit this character. Choose a character to ride.",
 		"flying": "Flying",
 		"flyingUnavailable": "{name} has no flying moves. Add a move or State named Fly or Hover.",
 		"riderPose": "Riding pose",
@@ -1676,6 +1677,9 @@
 			"itemReferences": "{item}: Missing reference images were left out of the editable copy.",
 			"stowDropped": "{item}: A damaged stowed look was left out.",
 			"skippedSources": "Some source images could not be included.",
+			"mountMissing": "The linked mount was deleted, so mount.json was left out. Choose another mount in Mount settings.",
+			"mountUnreadable": "The linked mount could not be read, so mount.json was left out. Export again to include it.",
+			"mountNoArt": "The linked mount has no artwork to ride, so mount.json was left out.",
 			"rpgNoWalk": "RPG Maker: no walk move, so the sheets stand still. Add a walk move to animate them.",
 			"rpgWalkViews": {
 				"one": "RPG Maker: the walk has no {directions} view, so that row stands still.",

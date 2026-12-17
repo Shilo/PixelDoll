@@ -2,6 +2,7 @@
 // a single item on the base body. Pure; the Studio supplies the project, look and settings.
 import { CURRENT_OUTFIT_ID, projectItemExportIds } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
+import type { MountGap } from './mount-pair.ts';
 import type { ActionSheetOptions } from './sheets.ts';
 import { exportZip, type ExportOptions, type ExportResult, type NoteTerm } from './export.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
@@ -92,7 +93,8 @@ async function requestedExport(
 		rpgWalk?: string;
 		actionLayering?: ActionSheetOptions;
 		roles?: ExportOptions['roles'];
-		mount?: ExportOptions['mount'];
+		/** The linked mount's placement, or why it is left out (a note says so). */
+		mount?: ExportOptions['mount'] | MountGap;
 		/** A fixed manifest timestamp, so a project folder republish of an unchanged character writes identical files. */
 		exportedAt?: string;
 		filesOnly?: boolean;
@@ -339,6 +341,13 @@ async function requestedExport(
 			);
 		projectData = { ...projectData, bodyFitting: fitting };
 	}
+	// One item or move ships without the riding clips mount.json names, and RPG Maker has nothing to read it.
+	const rpg = o.engine === 'rpg-maker' || o.engine === 'rpg-maker-xp';
+	const mount = rpg || (o.scope && !('outfitId' in o.scope)) ? undefined : o.mount;
+	if (typeof mount === 'string') {
+		const [text, key] = MOUNT_GAPS[mount];
+		note(text, message(key));
+	}
 	return exportZip(
 		{ manifest, images },
 		{
@@ -355,8 +364,7 @@ async function requestedExport(
 			rpgWalk: o.rpgWalk,
 			actionLayering: o.actionLayering,
 			roles: o.roles,
-			// One item or move ships without the riding clips mount.json names.
-			mount: o.scope && !('outfitId' in o.scope) ? undefined : o.mount,
+			mount: typeof mount === 'string' ? undefined : mount,
 			exportedAt: o.exportedAt,
 			filesOnly: o.filesOnly,
 			layout: o.layout,
@@ -367,6 +375,20 @@ async function requestedExport(
 	);
 }
 
+const MOUNT_GAPS = {
+	missing: [
+		'The linked mount was deleted, so mount.json was left out. Choose another mount in Mount settings.',
+		'export.warnings.mountMissing'
+	],
+	unreadable: [
+		'The linked mount could not be read, so mount.json was left out. Export again to include it.',
+		'export.warnings.mountUnreadable'
+	],
+	'no-art': [
+		'The linked mount has no artwork to ride, so mount.json was left out.',
+		'export.warnings.mountNoArt'
+	]
+} as const satisfies Record<MountGap, readonly [string, string]>;
 const SKIPPED_SOURCES = 'Some source images could not be included.';
 
 function withoutUnusedOutfitItems(project: Project, look: Look): Project {

@@ -132,6 +132,7 @@ export function forgetRidingPose(projectId: string, clip?: string) {
 export const mountAtDefaults = (projectId: string) =>
 	experience.testMount === MOUNT_DEFAULTS.show &&
 	experience.mountLegs === MOUNT_DEFAULTS.legs &&
+	experience.flying === MOUNT_DEFAULTS.flying &&
 	!experience.ridingPoses[projectId];
 export const ridingPosesSaved = () => Object.keys(experience.ridingPoses).length > 0;
 export function resetMount(projectId: string | null) {

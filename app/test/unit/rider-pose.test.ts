@@ -139,6 +139,11 @@ describe('rider pose', () => {
 		expect(mountAtDefaults('a')).toBe(false);
 		resetMount(null);
 		expect(mountAtDefaults('a')).toBe(true);
+		// Flying alone also counts, since Reset turns it off.
+		setFlying(true);
+		expect(mountAtDefaults('a')).toBe(false);
+		resetMount('a');
+		expect(mountAtDefaults('a')).toBe(true);
 		expect(readMountPreferences()).toEqual({
 			show: false,
 			legs: 'far',

@@ -34,6 +34,9 @@ export interface MountPair {
 	facings: Partial<Record<DirectionName, Partial<Record<MountPairModeName, MountPairMode>>>>;
 }
 
+/** Why a linked mount is left out of an export: deleted, not readable now, or without art to ride. */
+export type MountGap = 'missing' | 'unreadable' | 'no-art';
+
 export const mountPairFile = (pair: MountPair): OutFile => ({
 	name: MOUNT_PAIR_FILE,
 	data: JSON.stringify(pair, null, '\t') + '\n'

@@ -6,7 +6,10 @@ import type { MountCharacter, MountMotion } from './characterMount.ts';
 export type MountResolution =
 	| { kind: 'saddle' }
 	| { kind: 'loading' }
+	/** Deleted: nothing here will bring it back but another choice. */
 	| { kind: 'missing' }
+	/** Still saved, but it could not be read this time. */
+	| { kind: 'unreadable' }
 	| { kind: 'character'; mount: MountCharacter };
 
 let resolve: (rider: Project) => MountResolution = () => ({ kind: 'saddle' });

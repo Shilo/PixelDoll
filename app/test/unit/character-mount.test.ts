@@ -10,6 +10,15 @@ import {
 	mountClips,
 	saddleSeat
 } from '../../src/studio/experience/characterMount.ts';
+import { previewBounds } from '../../src/studio/experience/bounds.ts';
+import {
+	MOUNT_MISSING_REASON,
+	MOUNT_NEEDED_REASON,
+	MOUNT_UNREADABLE_REASON,
+	mountPlacement
+} from '../../src/studio/experience/mountPlacement.ts';
+import { setMountResolver } from '../../src/studio/experience/mountSource.ts';
+import { buildPresentation, resolveLive } from '../../src/studio/experience/presentation.ts';
 
 const clip = (id: string, extra: Partial<RigAnimation> = {}): RigAnimation => ({
 	id,
@@ -168,4 +177,39 @@ describe('mount layering and flight', () => {
 		// It stands 56 px tall in a 152 px frame.
 		expect(lifts).toEqual([19, 19, 19, 19]);
 	});
+});
+
+it('says why nothing carries the rider: a saddle it does not fit, or a mount that is gone or unreadable', async () => {
+	const griffin = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
+	);
+	const live = resolveLive(buildPresentation(griffin), {
+		velocity: { x: 0, y: 0 },
+		riding: true,
+		defaultDirection: 'south',
+		items: {}
+	});
+	const reason = () => {
+		const place = mountPlacement(griffin, 'south', live, previewBounds(griffin));
+		return place && !place.view && place.failure.reason;
+	};
+	expect(reason()).toBe(MOUNT_NEEDED_REASON);
+	griffin.manifest.rig.mount = { character: 'horse' };
+	try {
+		for (const [kind, text] of [
+			['missing', MOUNT_MISSING_REASON],
+			['unreadable', MOUNT_UNREADABLE_REASON]
+		] as const) {
+			setMountResolver(
+				() => ({ kind }),
+				() => 0
+			);
+			expect(reason()).toBe(text);
+		}
+	} finally {
+		setMountResolver(
+			() => ({ kind: 'saddle' }),
+			() => 0
+		);
+	}
 });

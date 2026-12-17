@@ -12,7 +12,7 @@
 		selected,
 		characters,
 		ownId,
-		disabled = false,
+		saddle,
 		onselect
 	}: {
 		/** The linked character's ID, or '' for the test saddle. */
@@ -20,7 +20,8 @@
 		characters: readonly { id: string; name: string }[];
 		/** The open character: listed first, as riding itself. */
 		ownId: string;
-		disabled?: boolean;
+		/** Whether the open character can ride the test saddle; without a mount, one that cannot rides nothing. */
+		saddle: boolean;
 		onselect: (id: string) => void;
 	} = $props();
 
@@ -31,11 +32,12 @@
 		...characters.filter((entry) => entry.id === ownId),
 		...characters.filter((entry) => entry.id !== ownId)
 	]);
-	const nameOf = (id: string) =>
-		id
-			? (characters.find((entry) => entry.id === id)?.name ?? t('toolbar.mountMissing'))
-			: t('toolbar.testSaddle');
-	const value = $derived(nameOf(selected));
+	const unlinked = $derived(saddle ? t('toolbar.testSaddle') : t('common.none'));
+	const value = $derived(
+		selected
+			? (characters.find((entry) => entry.id === selected)?.name ?? t('toolbar.mountMissing'))
+			: unlinked
+	);
 </script>
 
 <SettingsItemButton
@@ -46,7 +48,6 @@
 	aria-haspopup="menu"
 	aria-expanded={expanded}
 	popovertarget={menuId}
-	{disabled}
 	onkeydown={(event) => {
 		if (!expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
 			event.preventDefault();
@@ -82,7 +83,7 @@
 >
 	<PopoverArrow />
 	<div class="menu-surface bu-popover-surface bu-floating">
-		{@render option('', t('toolbar.testSaddle'))}
+		{@render option('', unlinked)}
 		{#if ordered.length}
 			<hr class="bu-separator" />
 			<div role="group" aria-label={t('experience.yourCharacters')}>
@@ -114,7 +115,7 @@
 		}}
 	>
 		<span class="mount-art" aria-hidden="true">
-			{#if id && expanded}<CharacterThumb {id} {name} size={32} />{:else if !id}<PawPrint
+			{#if id && expanded}<CharacterThumb {id} {name} size={32} />{:else if !id && saddle}<PawPrint
 					size={18}
 				/>{/if}
 		</span>

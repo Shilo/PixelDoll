@@ -3,6 +3,7 @@ import { bakedFrame, type Frame } from '../../lib/compose/compose.ts';
 import { mountSeatOffset, reviewedSeatPoint } from '../../lib/rig/riderSeat.ts';
 import type { MountSeatOffset } from '../../lib/rig/rig.ts';
 import type { DirectionName, Project } from '../../lib/store/manifest.ts';
+import { humanoidBody } from '../movePricing.ts';
 import { paintedFrame, type previewBounds } from './bounds.ts';
 import { characterMountView, mountCanFly, type MountMotion } from './characterMount.ts';
 import {
@@ -46,8 +47,14 @@ export function placementIn<
 	};
 }
 
-/** Why a linked mount does not show: its character was deleted or could not be read. */
+/** Why a mount does not show: the linked character was deleted or could not be read, or none is linked by a character the
+ *  test saddle, sized for a humanoid, does not fit. The Studio localizes these; agents read them as they are. */
 export const MOUNT_MISSING_REASON = 'The linked mount is no longer available';
+export const MOUNT_UNREADABLE_REASON = 'The linked mount could not be read';
+export const MOUNT_NEEDED_REASON =
+	'The test saddle does not fit this character. Choose a character to ride';
+/** Whether the test saddle fits: a four-legged character rides only a character it links. */
+export const fitsTestSaddle = (project: Project) => humanoidBody(project.manifest.rig);
 
 /**
  * The mount view, the rider's standing ground and seat contact, or why the mount is hidden. The points are pixels of an
@@ -71,21 +78,23 @@ export function mountPlacement(
 	const mount = grounding?.facings.get(mountFacing);
 	const rider = grounding?.facings.get(p.direction);
 	const source = resolveMount(project);
-	// The test saddle is sized for a humanoid; a four-legged character rides only a character it links.
-	const { template } = project.manifest.rig;
-	if (
-		source.kind === 'loading' ||
-		(source.kind === 'saddle' && template && template !== 'mannequin')
-	)
-		return null;
+	if (source.kind === 'loading') return null;
+	const unavailable =
+		source.kind === 'missing'
+			? MOUNT_MISSING_REASON
+			: source.kind === 'unreadable'
+				? MOUNT_UNREADABLE_REASON
+				: source.kind === 'saddle' && !fitsTestSaddle(project)
+					? MOUNT_NEEDED_REASON
+					: null;
 	const result: MountViewResult =
 		source.kind === 'character'
 			? characterMountView(source.mount, mountFacing, {
 					moving: motion.moving,
 					flying: motion.flying && mountCanFly(source.mount.project)
 				})
-			: source.kind === 'missing'
-				? { ok: false, reason: MOUNT_MISSING_REASON, missingView: false }
+			: unavailable
+				? { ok: false, reason: unavailable, missingView: false }
 				: mountView(TEST_MOUNT, mountFacing, mount?.standingHeight ?? body.h);
 	if (!result.ok) return { view: null, failure: result, direction: mountFacing } as const;
 	const ground = { x: frame.x + (mount?.x ?? 0), y: frame.y + (mount?.y ?? 0) };

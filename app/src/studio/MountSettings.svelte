@@ -21,6 +21,7 @@
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import { Bird, Footprints, PawPrint, TriangleAlert } from './icons.ts';
 	import { mountCanFly } from './experience/characterMount.ts';
+	import { fitsTestSaddle } from './experience/mountPlacement.ts';
 	import { resolveMount } from './experience/mountSource.ts';
 	import MountPicker from './MountPicker.svelte';
 	import { mountChoices } from './mountLink.svelte.ts';
@@ -72,9 +73,11 @@
 	});
 	const linked = $derived(view.project ? resolveMount(view.project) : null);
 	const canFly = $derived(linked?.kind === 'character' && mountCanFly(linked.mount.project));
-	let linking = $state(false);
+	const saddle = $derived(!view.project || fitsTestSaddle(view.project));
+	// The row stays enabled while a choice saves: disabling it would drop the focus the closing menu just returned to it.
+	let linking = false;
 	function chooseMount(id: string) {
-		if (!doc.id) return;
+		if (!doc.id || linking) return;
 		linking = true;
 		saveMountLink(doc.id, id ? { character: id } : null)
 			.then(() => {
@@ -116,7 +119,7 @@
 				selected={linkedId}
 				{characters}
 				ownId={doc.id}
-				disabled={linking}
+				{saddle}
 				onselect={chooseMount}
 			/>
 		{/if}
@@ -131,10 +134,12 @@
 			</SettingsItemToggle>
 		{:else if linked?.kind === 'character'}
 			<p class="bu-muted small">{t('toolbar.flyingUnavailable', { name: linked.mount.name })}</p>
-		{:else if linked?.kind === 'missing'}
+		{:else if linked?.kind === 'missing' || linked?.kind === 'unreadable'}
 			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				<TriangleAlert size={14} aria-hidden="true" />{t('toolbar.mountGone')}
 			</p>
+		{:else if linked?.kind === 'saddle' && !saddle}
+			<p class="bu-muted small">{t('toolbar.mountNeeded')}</p>
 		{/if}
 	{/snippet}
 	{#snippet poseControls(automaticClip: string | null)}
