@@ -796,32 +796,41 @@ export function followView(authored: Project): Project {
 				);
 				if (!placed) continue;
 				const plans = missing.map((i, n) => ({ i, pair: placed.pairs[n] }));
-				// Both halves keep their stored Standing split where a mirrored facing reads only one of them.
-				const asStored =
+				const joined = item.layers.map((layer) => cellImg(project, layer, standing, dir, 0));
+				let stored: typeof joined | undefined;
+				const mirroredHalf =
 					bgOf >= 0 && halfMirrored(rig, item.layers[fgOf], item.layers[bgOf], clip.id, dir);
-				const sources = asStored
-					? authored.manifest.items[at].layers.map((l) => cellImg(authored, l, standing, dir, 0))
-					: item.layers.map((layer) => cellImg(project, layer, standing, dir, 0));
 				for (const { i, pair } of plans) {
 					const { source, target } = pair!;
 					const turn = mode === 'turn' ? followAngle(source.bone, target.bone) : { angle: 0 };
 					const dx = Math.round(target.at.x - source.at.x),
 						dy = Math.round(target.at.y - source.at.y);
 					const key: CellKey = `${clip.id}/${dir}/${i}`;
+					// A layer with its own reviewed art here keeps it: only the layers missing this frame follow.
+					const kept = item.layers.map((layer) => {
+						const own = read(layer, clip.id, dir, i);
+						return (
+							own.valid &&
+							(!coverage ||
+								coverage.has(key) ||
+								(!!own.source && coverage.has(`${clip.id}/${own.source}/${i}`)))
+						);
+					});
+					// Where this frame or a mirrored facing reads only one followed half, both halves keep their stored Standing
+					// split: a pixel joined to the other half would be lost or doubled.
+					const asStored = mirroredHalf || (bgOf >= 0 && kept[fgOf] !== kept[bgOf]);
+					const sources = asStored
+						? (stored ??= authored.manifest.items[at].layers.map((layer) =>
+								cellImg(authored, layer, standing, dir, 0)
+							))
+						: joined;
 					const recipes: (() => { image: Img; clipped: number } | null)[] = [];
 					const made: (
 						{ make: () => { image: Img; clipped: number }; hash: string } | undefined
 					)[] = [];
 					const cellRows: (Sha256 | null)[][] = [];
 					item.layers.forEach((layer, n) => {
-						// A layer with its own reviewed art here keeps it: only the layers missing this frame follow.
-						const own = read(layer, clip.id, dir, i);
-						if (
-							own.valid &&
-							(!coverage ||
-								coverage.has(key) ||
-								(!!own.source && coverage.has(`${clip.id}/${own.source}/${i}`)))
-						) {
+						if (kept[n]) {
 							recipes[n] = () => null;
 							return;
 						}

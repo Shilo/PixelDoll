@@ -14,7 +14,7 @@ import {
 import { cellImg, composeCell, layerCell, missingCells } from '../../src/lib/runtime/paperdoll.js';
 import { coverageGaps } from '../../src/studio/automation/coverageGaps.ts';
 import { coverageOf } from '../../src/studio/automation/evidence.ts';
-import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { decodePng, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash, DEFAULT_MOVE, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
@@ -24,6 +24,7 @@ import {
 	type DirectionName,
 	type Item,
 	type Layer,
+	type Manifest,
 	type Project,
 	type Sha256
 } from '../../src/lib/store/manifest.ts';
@@ -696,8 +697,14 @@ function halfMirrored(own: 0 | 1, withGuard: boolean) {
 	fill(drawn, 40, 20, 2, 1, GUARD);
 	p.images.set(h('w'), drawn);
 	p.manifest.items[1].layers[own].cells!.walk = { west: [h('w'), h('w')] };
+	p.manifest.items[1].coverage!.push('walk/west/0', 'walk/west/1');
 	return p;
 }
+/** The frames of a walk facing that Play mode would leave the sword out of. */
+const missingWalk = (p: Project, dir: DirectionName) =>
+	missingCells(p.manifest, p.manifest.items[1], 'walk', dir, [0, 1], (layer, clip, facing, i) =>
+		layerCell(p, layer, clip, facing, i)
+	);
 const row38 = (x: number, n: number) => Array.from({ length: n }, (_, i) => `${x + i},38`);
 
 test.each([
@@ -713,11 +720,59 @@ test.each([
 		const { layers } = view.manifest.items[1];
 		const read = cellImg(view, layers[1 - own], 'walk', 'west', 1);
 		expect(opaque(read ?? makeImg(64, 64))).toEqual(reads);
+		expect(missingWalk(view, 'west')).toEqual([]);
 		// No facing mirrors south, so its blade still comes forward.
 		const south = layerCell(view, layers[0], 'walk', 'south', 1).image!;
 		expect(opaque(south)).toEqual(row38(23, withGuard ? 9 : 6));
 	}
 );
+
+/** The split sword with walk south frame 0 kept in one half only (`own`: 0 front, 1 back), as drawn art or left empty. */
+function halfDrawn(own: 0 | 1, art: Sha256 | null) {
+	const front = makeImg(64, 64),
+		back = makeImg(64, 64);
+	fill(front, 26, 36, 3, 1, GUARD);
+	fill(back, 20, 36, 6, 1, BLADE);
+	const p = split(front, back, { follow: 'move' });
+	const drawn = makeImg(64, 64);
+	fill(drawn, 40, 20, 2, 1, GUARD);
+	p.images.set(h('w'), drawn);
+	p.manifest.items[1].layers[own].cells!.walk = { south: [art, null] };
+	p.manifest.items[1].coverage!.push('walk/south/0');
+	return p;
+}
+const pixelsOf = (view: Project, layer: 0 | 1, i: number) =>
+	opaque(
+		cellImg(view, view.manifest.items[1].layers[layer], 'walk', 'south', i) ?? makeImg(64, 64)
+	);
+
+test.each([
+	{ own: 0, art: h('w'), kept: ['40,20', '41,20'], x: 20, count: 6 },
+	{ own: 0, art: null, kept: [], x: 20, count: 6 },
+	{ own: 1, art: h('w'), kept: ['40,20', '41,20'], x: 26, count: 3 },
+	{ own: 1, art: null, kept: [], x: 26, count: 3 }
+] as const)(
+	'a frame that keeps one half follows the other as Standing stores it (layer $own, art $art)',
+	({ own, art, kept, x, count }) => {
+		const view = followView(halfDrawn(own, art));
+		expect(pixelsOf(view, own, 0)).toEqual(kept);
+		expect(pixelsOf(view, own === 0 ? 1 : 0, 0)).toEqual(
+			Array.from({ length: count }, (_, n) => `${x + n},36`)
+		);
+		// The next frame has an empty cell outside the coverage, so both halves follow there as one piece.
+		expect(pixelsOf(view, 0, 1)).toEqual(row38(23, 9));
+		expect(pixelsOf(view, 1, 1)).toEqual([]);
+		expect(missingWalk(view, 'south')).toEqual([]);
+	}
+);
+
+test('an empty half of an item without a coverage record is kept, and the other follows as stored', () => {
+	const p = halfDrawn(0, null);
+	delete p.manifest.items[1].coverage;
+	const view = followView(p);
+	expect([0, 1].map((i) => pixelsOf(view, 0, i))).toEqual([[], []]);
+	expect(pixelsOf(view, 1, 1)).toEqual(row38(23, 6));
+});
 
 test('a move with a half-drawn facing shares no image with another move at the same joint', () => {
 	const p = halfMirrored(0, true);
@@ -849,6 +904,12 @@ async function saved(p: Project): Promise<Project> {
 	};
 }
 
+/** The clip facings an exported manifest leaves an item out of. */
+const omitted = (manifest: Manifest, id: string) =>
+	(manifest.export?.omissions ?? [])
+		.filter((row) => row.items.includes(id))
+		.map((row) => `${row.clip}/${row.direction}`);
+
 test('exports bake the followed frames into ordinary cells, note them, and drop the setting', async () => {
 	const p = await saved(character({ follow: 'turn' }));
 	Object.assign(p.manifest, { format: CURRENT_FORMAT, name: 'Hero', app: 'test' });
@@ -866,9 +927,7 @@ test('exports bake the followed frames into ordinary cells, note them, and drop 
 	const sword = manifest.items.find((item: Item) => item.name === 'Sword');
 	expect(sword.follow).toBeUndefined();
 	expect(sword.layers[0].sheets.walk).toBeTruthy();
-	expect(manifest.export?.omissions ?? []).not.toContainEqual(
-		expect.objectContaining({ item: sword.id })
-	);
+	expect(omitted(manifest, sword.id)).toEqual([]);
 	// The source project keeps the setting and no derived cells.
 	expect(p.manifest.items[1].layers[0].cells!.walk).toBeUndefined();
 });
@@ -891,14 +950,20 @@ test('an item whose followed half is empty still exports its drawn half and its 
 		{ id: 'default', name: 'Default', items: { body: 'base', main_hand: 'sword' }, variants: {} }
 	];
 	const stored = await saved(p);
-	// Complete, as Play mode reads it: an item missing one half of a frame is left out of that frame.
-	const baked = await materializeFollow(stored);
-	const item = baked.manifest.items[1];
-	const read = (layer: Layer, clip: string, dir: DirectionName, i: number) =>
-		layerCell(baked, layer, clip, dir, i);
-	expect(missingCells(baked.manifest, item, 'walk', 'south', [0, 1], read)).toEqual([]);
 	const result = await exportFiles(stored, { engines: ['phaser'], baked: false });
 	expect(result.errors).toEqual([]);
+	const file = (end: string) => result.entries.find(({ name }) => name.endsWith(end))!.data;
+	const manifest = JSON.parse(new TextDecoder().decode(file('manifest.json')));
+	const item = manifest.items.find((it: Item) => it.name === 'Sword');
+	expect(omitted(manifest, item.id)).toEqual([]);
+	// The delivered front sheet: south and east rows, both frames, hold the drawn sword.
+	const front = item.layers.find((layer: Layer) => layer.role === 'fg');
+	const sheet = await decodePng(file(front.sheets.walk));
+	const art = opaque(p.images.get(h('s'))!).map((at) => at.split(',').map(Number));
+	for (const [x, y] of art)
+		for (const column of [0, 1])
+			for (const row of [0, 1])
+				expect(px(sheet, x + 64 * column, y + 64 * row)).toEqual(px(p.images.get(h('s'))!, x, y));
 	expect(result.warnings).toContain('Sword: Follows its joint in walk (approximate frames).');
 });
 

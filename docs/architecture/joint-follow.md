@@ -106,7 +106,8 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    in body space, so the two canvases may differ). A pixel that belongs in front but does not fit the front canvas stays
    behind and flags the cell `clipped`. Where a mirrored facing has its own row in only one half of that clip, both halves
    of its source facing follow as stored, with nothing brought forward: the mirrored facing reads the other half, which
-   would lose or double the moved pixels, so there the body can still cut the item. Body contact
+   would lose or double the moved pixels, so there the body can still cut the item. A frame that keeps its own art (or
+   reviewed empty cell) in one half follows the other half as stored too, for the same reason. Body contact
    (`body`) is scored before promotion, which moves pixels between layers but not across the frame. Accepted limits:
    a held item is always drawn over the body where it crosses it (an item in the far hand too); a frame whose front
    layer has its own art keeps its split as drawn (the view first reads stored held cells with whole pieces in front,
