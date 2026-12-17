@@ -11575,8 +11575,11 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		}
 		const prompt = form.getByRole('textbox', { name: 'Describe the item', exact: true });
 		const ideas = form.getByRole('group', { name: 'Ideas', exact: true });
-		await ideas.getByRole('button').first().click();
-		await expect(prompt).not.toHaveValue('');
+		// Ideas step aside for typed text, which the second visit still holds.
+		if (rememberedCount === '16') {
+			await ideas.getByRole('button').first().click();
+			await expect(prompt).not.toHaveValue('');
+		}
 		await prompt.fill(batchName);
 		await expect(ideas).toHaveCount(0);
 		if (rememberedCount === '16') {
