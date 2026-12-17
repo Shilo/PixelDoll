@@ -5691,6 +5691,7 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	const markerOffset = (32 * 64 + 32) * 4;
 	const markerOf = (index: number) => [233, 17 + index * 40, 151, 255];
 	let releaseFirst = false;
+	let trial = false;
 	let firstPolled!: () => void;
 	const polled = new Promise<void>((resolve) => (firstPolled = resolve));
 	page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -5700,10 +5701,15 @@ test('a State interrupted after its first batch sends only the unqueued views af
 		const path = new URL(request.url()).pathname;
 		if (path.endsWith('/balance'))
 			return route.fulfill({
-				json: {
-					credits: { type: 'usd', usd: 0 },
-					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
-				}
+				json: trial
+					? {
+							credits: { type: 'usd', usd: 2 },
+							subscription: { type: 'generations', status: 'trial', generations: 0, total: 40 }
+						}
+					: {
+							credits: { type: 'usd', usd: 0 },
+							subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+						}
 			});
 		if (path.endsWith('/pro-flash/capabilities'))
 			return route.fulfill({
@@ -5813,13 +5819,61 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	expect(interrupted.attempt!.continuation?.unqueued).toEqual(
 		Array.from({ length: batches - 1 }, (_, index) => index + 1)
 	);
+	// Another State was saved, but its tab closed before any batch was sent, so it has no views to keep.
+	await page.evaluate(async (projectId) => {
+		const dbPath = '/src/lib/store/db.ts',
+			hashPath = '/src/lib/image/hash.ts';
+		const db = await import(dbPath),
+			{ sha256 } = await import(hashPath);
+		const token = 'never-sent-state';
+		const credential = await sha256(`${token}:${localStorage.getItem('pixellabApiKey')}`);
+		await db.update('projects', projectId, (record: StoredProject) => {
+			const [attempt] = Object.values(record.stateGenerations!);
+			const unsent = structuredClone(attempt);
+			Object.assign(unsent, { token, id: 'shield-up' });
+			delete unsent.measureJoints;
+			Object.assign(unsent.continuation!, {
+				credential,
+				unqueued: attempt.plan.batches.map((_, index) => index)
+			});
+			record.stateGenerations![token] = unsent;
+			return record;
+		});
+	}, projectId);
 	// The tab closes while batch 0 runs: later batches stay durably unqueued, batch 0 resumes polling.
+	// The account is a Trial with only USD credits left when the user comes back.
+	trial = true;
 	await reloadStudio(page);
 	releaseFirst = true;
 	await expect
 		.poll(async () => (await stored()).jobs.map(({ state }) => state), { timeout: 30_000 })
 		.toEqual(['done']);
 	await equipmentMode(page, 'States');
+	const usdFunding =
+		'PixelLab may use USD credits if your generation allowance cannot cover this request.';
+	// Both ways to buy the views never sent name their price and the possible USD charge on the button itself.
+	async function expectRemainingQuote(review: Locator, views: number) {
+		await review.getByRole('button', { name: 'Check remaining cost', exact: true }).click();
+		const generate = review.getByRole('button', { name: 'Generate remaining views', exact: true });
+		await expect(generate).toBeEnabled();
+		await expect(review.getByText(usdFunding)).toBeVisible();
+		await expect(generate).toHaveAccessibleDescription(
+			new RegExp(`\\b${views * 3} gens\\b.*${usdFunding.replaceAll('.', '\\.')}`)
+		);
+	}
+	const unsent = page.getByRole('dialog', { name: 'Shield up', exact: true });
+	await page
+		.getByRole('tabpanel', { name: 'States', exact: true })
+		.getByRole('button', { name: /^Shield up/ })
+		.click();
+	await expectRemainingQuote(unsent, batches);
+	await expect(
+		unsent.getByText(`Views kept: 0. Views to generate: ${batches}.`, { exact: true })
+	).toBeVisible();
+	await unsent.getByRole('button', { name: 'Discard', exact: true }).click();
+	await unsent.getByRole('button', { name: 'Confirm discard', exact: true }).click();
+	await expect(unsent).toBeHidden();
+	expect(flashPosts()).toHaveLength(1);
 	// The finished batch is a free review; the views never sent are a separately priced choice from it.
 	await expect(row).toContainText('Ready to review');
 	await row.click();
@@ -5829,7 +5883,7 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	await expect(
 		review.getByRole('button', { name: 'Save without them', exact: true })
 	).toBeVisible();
-	await review.getByRole('button', { name: 'Check remaining cost', exact: true }).click();
+	await expectRemainingQuote(review, batches - 1);
 	await expect(
 		review.getByText(`Views kept: 1. Views to generate: ${batches - 1}.`, { exact: true })
 	).toBeVisible();
