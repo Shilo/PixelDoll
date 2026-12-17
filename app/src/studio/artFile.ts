@@ -8,6 +8,21 @@ const ART_MAX_MB = 8;
 /** Far past any character frame; a small file can still unpack to more pixels than a tab has memory for. */
 const ART_MAX_SIDE = 1024;
 
+/** A picture's size from an image element, which reads only the header until it is shown. Null when unreadable. */
+async function headerSize(file: File) {
+	const url = URL.createObjectURL(file);
+	const image = new Image();
+	try {
+		return await new Promise<{ w: number; h: number } | null>((resolve) => {
+			image.onload = () => resolve({ w: image.naturalWidth, h: image.naturalHeight });
+			image.onerror = () => resolve(null);
+			image.src = url;
+		});
+	} finally {
+		URL.revokeObjectURL(url);
+	}
+}
+
 /** A chosen picture's pixels, unscaled. */
 export async function readArtFile(file: File): Promise<Img> {
 	if (!isArtFile(file))
@@ -37,18 +52,13 @@ export async function readArtFile(file: File): Promise<Img> {
 			throw unreadable();
 		});
 	}
+	checkSize(await headerSize(file));
 	const bitmap = await createImageBitmap(file, {
 		premultiplyAlpha: 'none',
 		colorSpaceConversion: 'none'
 	}).catch(() => {
 		throw unreadable();
 	});
-	try {
-		checkSize({ w: bitmap.width, h: bitmap.height });
-	} catch (error) {
-		bitmap.close();
-		throw error;
-	}
 	const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
 	const context = canvas.getContext('2d', { willReadFrequently: true })!;
 	context.drawImage(bitmap, 0, 0);

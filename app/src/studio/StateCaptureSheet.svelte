@@ -44,7 +44,7 @@
 	import { ChevronRight } from './icons.ts';
 	import ImportMovesPane from './ImportMovesPane.svelte';
 	import DrawImportMenu from './DrawImportMenu.svelte';
-	import { canDraw, drawClip, drawOrImportOpener } from './drawing.svelte.ts';
+	import { canDraw, cancelLaunch, drawClip, drawOrImportOpener } from './drawing.svelte.ts';
 	import ImportFoot from './ImportFoot.svelte';
 	import { MoveImporter } from './moveImporter.svelte.ts';
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
@@ -561,6 +561,7 @@
 		importer.gone = true;
 	});
 	function page(inner: boolean) {
+		cancelLaunch();
 		if (inner) leaveSheetForm();
 		importing = inner;
 		void showSheetPage(inner);

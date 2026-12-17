@@ -89,9 +89,9 @@ let trigger: HTMLElement | null = null;
 const MOVE_FRAMES = { min: 1, max: 16 };
 
 /** Opens over the sheet it was asked from, which stays as it was: its form, or its Import page. */
-function openDrawing(request: DrawingRequest) {
+function openDrawing(request: DrawingRequest, opener = openingTrigger()) {
 	openedFrom = ui.sheet;
-	trigger = openingTrigger();
+	trigger = opener;
 	ui.drawing = true;
 	drawing.request = request;
 }
@@ -107,13 +107,30 @@ export function closeDrawing(saved: boolean) {
 }
 
 let launches = 0;
-/** Checks a launch is still wanted: reading a picture takes a moment, in which its sheet can close, the character change,
- *  or another picture be chosen. Never over an open drawing, which it would replace. */
-function launching(projectId: string) {
+interface Launch {
+	/** Still wanted: reading a picture takes a moment, in which its sheet can close, the character change, or another
+	 *  picture be chosen. Never over an open drawing, which it would replace. */
+	wanted: () => boolean;
+	/** What focus returns to when the drawing closes, whatever is pressed while the picture is read. */
+	trigger: HTMLElement | null;
+}
+function launching(): Launch {
 	const launch = ++launches,
+		projectId = doc.id,
 		sheet = ui.sheet;
-	return () =>
-		launch === launches && !drawing.request && doc.id === projectId && ui.sheet === sheet;
+	return {
+		wanted: () =>
+			launch === launches &&
+			!drawing.request &&
+			!doc.loading &&
+			doc.id === projectId &&
+			ui.sheet === sheet,
+		trigger: openingTrigger()
+	};
+}
+/** Drops a picture still being read: its Import page was left. */
+export function cancelLaunch() {
+	launches++;
 }
 
 /** Refuses the first Save after the body it was drawn on changed (another tab); saving again keeps the drawing anyway,
@@ -145,12 +162,13 @@ function shownFacing(facings: readonly DirectionName[]) {
 	return facings.includes(source) ? source : facings[0];
 }
 
-/** A picture that cannot be read or placed says why, and nothing opens. */
-async function opening(open: () => Promise<void>) {
+/** A picture that cannot be read or placed says why, and nothing opens. One no longer wanted says nothing. */
+async function opening(open: (launch: Launch) => Promise<void>) {
+	const launch = launching();
 	try {
-		await open();
+		await open(launch);
 	} catch (error) {
-		toast(errorMessage(error), { tone: 'danger', error });
+		if (launch.wanted()) toast(errorMessage(error), { tone: 'danger', error });
 	}
 }
 
@@ -181,52 +199,57 @@ function openCharacter() {
 
 /** Draw an item for `slot` on the open character, or line up an imported picture of one. */
 export const drawItem = (slot: string, name: string, files: readonly File[] = []) =>
-	opening(() => openItemDrawing(slot, name, files));
-async function openItemDrawing(slot: string, name: string, files: readonly File[]) {
+	opening((launch) => openItemDrawing(launch, slot, name, files));
+async function openItemDrawing(launch: Launch, slot: string, name: string, files: readonly File[]) {
 	const { project, projectId, facings } = openCharacter();
 	const { cell } = project.manifest.rig;
 	const shown = shownFacing(facings);
-	const wanted = launching(projectId);
 	const placed = await placeFacings(files, facings, shown, cell);
-	if (!wanted()) return;
+	if (!launch.wanted()) return;
 	const checkBasis = basisCheck(projectId, project.manifest);
 	const facing = placed.has(shown) ? shown : (placed.keys().next().value ?? shown);
 	// The character as dressed now, without what this slot wears, which the new item takes the place of.
 	const outfit = { ...doc.items, [slot]: null };
-	openDrawing({
-		title: t('drawing.itemTitle', { name }),
-		saveLabel: t('drawing.add', { name }),
-		hint: t('drawing.itemHint', { name }),
-		width: cell.w,
-		height: cell.h,
-		facings,
-		facing,
-		frames: 1,
-		frameMs: 100,
-		art: { name, image: (at) => placed.get(at) },
-		under: {
-			name: t('drawing.character'),
-			image: (at) => composeCell(project, outfit, DEFAULT_MOVE, at, 0)
+	openDrawing(
+		{
+			title: t('drawing.itemTitle', { name }),
+			saveLabel: t('drawing.add', { name }),
+			hint: t('drawing.itemHint', { name }),
+			width: cell.w,
+			height: cell.h,
+			facings,
+			facing,
+			frames: 1,
+			frameMs: 100,
+			art: { name, image: (at) => placed.get(at) },
+			under: {
+				name: t('drawing.character'),
+				image: (at) => composeCell(project, outfit, DEFAULT_MOVE, at, 0)
+			},
+			imported: placed.size > 0,
+			async save(art) {
+				const standing = await checkBasis();
+				const { item, notes } = await addHandItem(
+					projectId,
+					{ name, slot, art: new Map([...art].map(([at, [image]]) => [at, image])) },
+					standing
+				);
+				toast(
+					[message('drawing.itemAdded', { name: item.name }), ...notes, ...itemGaps(item, art)],
+					{
+						tone: 'success'
+					}
+				);
+			}
 		},
-		imported: placed.size > 0,
-		async save(art) {
-			const standing = await checkBasis();
-			const { item, notes } = await addHandItem(
-				projectId,
-				{ name, slot, art: new Map([...art].map(([at, [image]]) => [at, image])) },
-				standing
-			);
-			toast([message('drawing.itemAdded', { name: item.name }), ...notes, ...itemGaps(item, art)], {
-				tone: 'success'
-			});
-		}
-	});
+		launch.trigger
+	);
 }
 
 /** Whether any move shows an item, from its own frames or following a joint there. True without moves. */
 function showsInMoves(project: Project, itemId: string) {
 	const { rig, items } = followView(project).manifest;
-	const moves = rig.animations.filter(({ kind }) => kind !== 'state');
+	const moves = rig.animations.filter(({ id, kind }) => id !== DEFAULT_MOVE && kind !== 'state');
 	const layers = items.find(({ id }) => id === itemId)?.layers ?? [];
 	return (
 		!moves.length ||
@@ -292,10 +315,14 @@ async function placeFacings(
 
 /** Draw a move or State on the open character, starting every frame from Standing, or line up imported frames of one. */
 export const drawClip = (kind: DrawnClip['kind'], name: string, files: readonly File[] = []) =>
-	opening(() => openClipDrawing(kind, name, files));
-async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: readonly File[]) {
+	opening((launch) => openClipDrawing(launch, kind, name, files));
+async function openClipDrawing(
+	launch: Launch,
+	kind: DrawnClip['kind'],
+	name: string,
+	files: readonly File[]
+) {
 	const { project, projectId, facings } = openCharacter();
-	const wanted = launching(projectId);
 	// What would refuse the Save says so now, before anything is drawn that could then only be discarded.
 	const blocked = moveImportBlocked(projectId);
 	if (blocked) throw blocked;
@@ -325,48 +352,51 @@ async function openClipDrawing(kind: DrawnClip['kind'], name: string, files: rea
 	// One at a time: a full-size picture each would fill the tab's memory.
 	for (const file of ordered)
 		placed.push(placeImage(await readArtFile(file), rig.cell.w, rig.cell.h, 'floor'));
-	if (!wanted()) return;
+	if (!launch.wanted()) return;
 	const checkBasis = basisCheck(projectId, project.manifest);
 	const frames = placed.length || (kind === 'state' ? 1 : 4);
-	openDrawing({
-		title: t(kind === 'state' ? 'drawing.stateTitle' : 'drawing.moveTitle', { name }),
-		saveLabel: t('drawing.add', { name }),
-		hint: t(kind === 'state' ? 'drawing.stateHint' : 'drawing.moveHint'),
-		width: rig.cell.w,
-		height: rig.cell.h,
-		facings,
-		facing,
-		frames,
-		...(kind === 'move' ? { framesRange: MOVE_FRAMES } : {}),
-		frameMs: kind === 'move' ? 100 : 150,
-		art: {
-			name,
-			image: (at, frame) => (at === facing && placed[frame]) || standing(at)
-		},
-		imported: placed.length > 0,
-		async save(art) {
-			const { changedFacings } = await lazy(() => import('../lib/handmade/clip.ts'));
-			const kept = changedFacings(art, standing);
-			if (!kept.size)
-				throw new LocalizedError(
-					'Change the drawing in at least one facing first.',
-					'drawing.error.unchanged'
+	openDrawing(
+		{
+			title: t(kind === 'state' ? 'drawing.stateTitle' : 'drawing.moveTitle', { name }),
+			saveLabel: t('drawing.add', { name }),
+			hint: t(kind === 'state' ? 'drawing.stateHint' : 'drawing.moveHint'),
+			width: rig.cell.w,
+			height: rig.cell.h,
+			facings,
+			facing,
+			frames,
+			...(kind === 'move' ? { framesRange: MOVE_FRAMES } : {}),
+			frameMs: kind === 'move' ? 100 : 150,
+			art: {
+				name,
+				image: (at, frame) => (at === facing && placed[frame]) || standing(at)
+			},
+			imported: placed.length > 0,
+			async save(art) {
+				const { changedFacings } = await lazy(() => import('../lib/handmade/clip.ts'));
+				const kept = changedFacings(art, standing);
+				if (!kept.size)
+					throw new LocalizedError(
+						'Change the drawing in at least one facing first.',
+						'drawing.error.unchanged'
+					);
+				const basis = await checkBasis();
+				const id = await addDrawnClip(
+					projectId,
+					{ id: clipNameId(name) || kind, name, kind, frames: kept },
+					basis
 				);
-			const basis = await checkBasis();
-			const id = await addDrawnClip(
-				projectId,
-				{ id: clipNameId(name) || kind, name, kind, frames: kept },
-				basis
-			);
-			ui.anim = id;
-			toast(
-				message('moveImport.imported', {
-					names: displayMove(id, store.project?.manifest.rig.animations ?? [])
-				}),
-				{ tone: 'success' }
-			);
-		}
-	});
+				ui.anim = id;
+				toast(
+					message('moveImport.imported', {
+						names: displayMove(id, store.project?.manifest.rig.animations ?? [])
+					}),
+					{ tone: 'success' }
+				);
+			}
+		},
+		launch.trigger
+	);
 }
 
 /** Adds a drawn clip through the same-body move import, onto the character as saved now. Returns its id there. */

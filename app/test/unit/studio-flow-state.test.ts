@@ -8,6 +8,7 @@ import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Gen } from '../../src/studio/state.svelte.ts';
 import { message } from '../../src/lib/message.ts';
+import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { characterFacts } from '../../src/studio/model.ts';
 import { readFileSync } from 'node:fs';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -248,6 +249,66 @@ test('an open drawing blocks a PixelDoll reload until it closes', async () => {
 	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
 	closeDrawing(false);
 	expect(s.updateBlocked()).toBe('');
+});
+
+test('a picture still being read opens no drawing once it is no longer wanted', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { cancelLaunch, closeDrawing, drawing, drawItem } =
+		await import('../../src/studio/drawing.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	s.doc.id = 'mine';
+	s.store.project = {
+		manifest: {
+			rig: {
+				cell: { w: 8, h: 8 },
+				baseItem: 'base',
+				directions: [{ id: 'south' }],
+				animations: [{ id: 'default', cells: 1 }]
+			},
+			items: [],
+			slots: []
+		},
+		images: new Map()
+	} as unknown as NonNullable<typeof s.store.project>;
+	const bytes = await encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray([1, 2, 3, 255]) });
+	/** A picture whose reading ends when `read` is called. */
+	const slow = (content: Uint8Array) => {
+		const file = new File([content as Uint8Array<ArrayBuffer>], 'hat.png', { type: 'image/png' });
+		let read = () => {};
+		const gate = new Promise<void>((resolve) => (read = resolve));
+		const slice = file.slice.bind(file);
+		file.slice = (...range) => {
+			const part = slice(...range);
+			const whole = part.arrayBuffer.bind(part);
+			part.arrayBuffer = () => gate.then(whole);
+			return part;
+		};
+		return { file, read: () => read() };
+	};
+	const launch = async (during: () => void, content = bytes) => {
+		const { file, read } = slow(content);
+		const opened = drawItem('head', 'Late hat', [file]);
+		during();
+		read();
+		await opened;
+		return drawing.request?.art.name;
+	};
+	const { toast } = s.ui;
+
+	expect(await launch(() => undefined)).toBe('Late hat');
+	closeDrawing(false);
+	// Its Import page was left, or another character is loading.
+	expect(await launch(cancelLaunch)).toBeUndefined();
+	expect(await launch(() => (s.doc.loading = true))).toBeUndefined();
+	s.doc.loading = false;
+	// A newer launch opened first: its drawing stays, and a failed older picture says nothing over it.
+	const newer = () => void drawItem('head', 'New hat');
+	expect(await launch(newer)).toBe('New hat');
+	closeDrawing(false);
+	expect(await launch(newer, bytes.slice(0, 30))).toBe('New hat');
+	closeDrawing(false);
+	expect(s.ui.toast).toBe(toast);
 });
 
 test('art brought in is named after its source, not the way it faces', async () => {

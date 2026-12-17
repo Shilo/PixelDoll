@@ -68,7 +68,13 @@
 		resumeArtPicker,
 		takeArtPickerResume
 	} from './PixelLabArtSheet.svelte';
-	import { artName, canDraw, drawItem, drawOrImportOpener } from './drawing.svelte.ts';
+	import {
+		artName,
+		canDraw,
+		cancelLaunch,
+		drawItem,
+		drawOrImportOpener
+	} from './drawing.svelte.ts';
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
 	import type { SharedItem } from '../lib/equipment/shared.ts';
 	import { freeItemName } from '../lib/equipment/copy.ts';
@@ -363,6 +369,7 @@ ${name}` !== typedAtStart || reference !== openedReference
 		importer.gone = true;
 	});
 	function page(inner: boolean) {
+		cancelLaunch();
 		if (inner) leaveSheetForm();
 		importing = inner;
 		void showSheetPage(inner);
