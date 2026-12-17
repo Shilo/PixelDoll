@@ -15149,7 +15149,7 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
 	await section.locator('summary').click();
 	await expect(section.locator('summary')).toContainText('Drawing');
-	drawing.drawn = true;
+	await drawing.finish();
 	await expect(section.locator('.facing-strip canvas').first()).toBeVisible();
 	// One call draws the item; every facing is baked from it.
 	expect(drawing.posts).toEqual(['/v2/edit-image-pro-flash']);

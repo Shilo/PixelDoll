@@ -648,7 +648,7 @@ test('Stow in two tabs: a stale tab never buys a look again, and one drawn for a
 
 	// Bought and saved here; the other tab still offers it.
 	await add(here).click();
-	drawing.drawn = true;
+	await drawing.finish();
 	await expect(here.locator('.facing-strip canvas').first()).toBeVisible();
 	await expect(here.getByRole('button', { name: /^Redraw/ })).toBeEnabled();
 	await add(there).click();
@@ -662,7 +662,7 @@ test('Stow in two tabs: a stale tab never buys a look again, and one drawn for a
 	await expect.poll(() => drawing.polls).toBeGreaterThan(0);
 	await here.getByRole('button', { name: 'Remove', exact: true }).click();
 	await expect(add(here)).toBeVisible();
-	drawing.drawn = true;
+	await drawing.finish();
 	const use = there.getByRole('button', { name: 'Use new drawing', exact: true });
 	await expect(use).toBeVisible();
 	await expect(there.getByRole('button', { name: 'Keep mine', exact: true })).toBeVisible();

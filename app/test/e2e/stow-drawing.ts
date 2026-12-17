@@ -15,10 +15,22 @@ export async function openItemDetails(page: Page, name: string) {
 }
 
 /** PixelLab drawing stowed looks, in every tab of `context`: nothing leaves the machine. A drawing stays in progress until
- *  `drawn`; `posts` lists every request sent and `polls` how often an unfinished one was asked for. */
+ *  `finish`, which resolves once the app has been given the result: after an unfinished answer it asks again only a poll
+ *  interval later, which is as long as a CI assertion waits. `posts` lists every request sent and `polls` how often an
+ *  unfinished one was asked for. */
 export async function mockStowDrawing(context: BrowserContext) {
 	type Image = { type: 'base64'; base64: string };
-	const state = { posts: [] as string[], drawn: false, polls: 0 };
+	let delivered = () => {};
+	const state = {
+		posts: [] as string[],
+		drawn: false,
+		polls: 0,
+		finish: () =>
+			new Promise<void>((resolve) => {
+				delivered = resolve;
+				state.drawn = true;
+			})
+	};
 	const results = new Map<string, Image>();
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request();
@@ -55,8 +67,8 @@ export async function mockStowDrawing(context: BrowserContext) {
 			state.polls++;
 			return route.fulfill({ json: { id: job, status: 'processing', created_at: '' } });
 		}
-		if (result)
-			return route.fulfill({
+		if (result) {
+			await route.fulfill({
 				json: {
 					id: job,
 					status: 'completed',
@@ -65,6 +77,8 @@ export async function mockStowDrawing(context: BrowserContext) {
 					last_response: { images: [result] }
 				}
 			});
+			return delivered();
+		}
 		return route.abort();
 	});
 	await context.addInitScript(() => {
