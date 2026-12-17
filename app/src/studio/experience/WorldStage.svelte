@@ -6,6 +6,7 @@
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
 	import StageToasts from './StageToasts.svelte';
 	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
+	import { message } from '../../lib/message.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
 	import { followView } from '../../lib/compose/follow.ts';
@@ -68,7 +69,10 @@
 	import type { Img } from '../../lib/image/png.ts';
 	import { addMockupLayer } from '../variationMockup.svelte.ts';
 	import { splitMountedRider } from './mountLegs.ts';
-	import { activeRiderPose, legsKept } from './riderPose.ts';
+	import { activeRiderPose, legsKept, setFlying } from './riderPose.ts';
+	import { mountCanFly } from './characterMount.ts';
+	import { pairHoldsItem } from './castMount.ts';
+	import { mountMotion, resolveMount } from './mountSource.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { setStowed, showMount } from '../mountPreview.ts';
@@ -77,7 +81,13 @@
 	import { JUMP, jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
 	import { displayMove } from '../displayMove.ts';
-	import { mountPlacement } from './mountPlacement.ts';
+	import {
+		MOUNT_MISSING_REASON,
+		MOUNT_NEEDED_REASON,
+		MOUNT_UNREADABLE_REASON,
+		mountPlacement,
+		placementIn
+	} from './mountPlacement.ts';
 	import { imageCanvas } from './imageCanvas.ts';
 	// The floor ring: about a third of the body's width each way from the feet, flattened as the floor is there
 	// (rows below the horizon over the world's focal length), and kept this far above the playback bar.
@@ -88,7 +98,6 @@
 		resolvePreview,
 		withDerivedClips,
 		renderPresentation,
-		holdsItem,
 		RIDE_MOVE,
 		RIDING_STATE,
 		type Presentation
@@ -153,11 +162,11 @@
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
 	const previewItems = $derived(emptySlot ? { ...view.items, [emptySlot]: null } : view.items);
-	/** The Stow toggle shows only while a held item is equipped, and not while trying on (a Preview comparison or a live
-	 *  Try on look), which always composes the hand look; the flag itself stays (experience.stowed). */
+	/** The Stow toggle shows only while the character or its mount holds an item, and not while trying on (a Preview
+	 *  comparison or a live Try on look), which always composes the hand look; the flag itself stays (experience.stowed). */
 	const stowable = $derived(
 		!!view.project &&
-			holdsItem(view.project.manifest, view.items) &&
+			pairHoldsItem(view.project, view.items) &&
 			!(fitting && 'project' in fitting) &&
 			!tryOn
 	);
@@ -335,14 +344,26 @@
 				direction: facing ? displayDirection(facing.id) : direction
 			});
 		}
-		return failure.reason === MOUNT_HEIGHT_REASON
-			? t('worldStage.notice.mountHeight')
-			: failure.reason;
+		switch (failure.reason) {
+			case MOUNT_HEIGHT_REASON:
+				return t('worldStage.notice.mountHeight');
+			case MOUNT_MISSING_REASON:
+				return t('toolbar.mountGone');
+			case MOUNT_UNREADABLE_REASON:
+				return t('toolbar.mountUnread');
+			case MOUNT_NEEDED_REASON:
+				return t('toolbar.mountNeeded');
+			default:
+				return failure.reason;
+		}
 	}
 	function mountedPresentation(direction: DirectionName | null, p: Presentation) {
 		const project = view.project;
 		if (!mountVisible || !project) return null;
-		return mountPlacement(project, direction, p, grounding);
+		return mountPlacement(project, direction, p, grounding, undefined, {
+			...mountMotion(p.moving),
+			stowed: stowShown
+		});
 	}
 	// How far any of the character's gear can reach: Preview's lineup sizes and spaces its facings by it.
 	const reach = $derived.by(() => {
@@ -506,6 +527,7 @@
 	function letGo() {
 		actions.letGo();
 		jumpKeys.clear();
+		flightPresses.clear();
 		liftJumping = false;
 		mouse = { left: false, right: false };
 		mouseOwned = false;
@@ -643,7 +665,7 @@
 		if (jumpKeys.delete(e.code)) {
 			// The jump had this key: a focused button must not take its release as a click (Space).
 			e.preventDefault();
-			if (!jumpKeys.size) actions.releaseJump('key');
+			if (!jumpKeys.size) releaseJump('key');
 		}
 		previewFacing();
 	}
@@ -654,9 +676,32 @@
 	const jumpKey = (k: string) =>
 		experience.mode !== 'preview' &&
 		(k === ' ' || (experience.mode === 'side' && (k === 'w' || k === 'arrowup')));
+	/** Whether the shown mount is a character that can fly: its flight state, else null. */
+	const flier = $derived.by(() => {
+		const project = view.project;
+		if (!mountVisible || !project) return null;
+		const source = resolveMount(project);
+		return source.kind === 'character' && mountCanFly(source.mount.project)
+			? experience.flying
+			: null;
+	});
+	const flightPresses = new Set<string>();
+	function releaseJump(source: 'key' | 'button' | 'stick') {
+		flightPresses.delete(source);
+		actions.releaseJump(source);
+	}
 	/** Jumps now and on every landing while the source (a jump key, the Jump button, the Move stick's lift) is held. */
 	function jump(source: 'key' | 'button' | 'stick') {
 		if (!playing()) return;
+		// Riding a mount that can fly, Jump takes off and lands instead (once per press).
+		if (flier !== null) {
+			if (flightPresses.has(source)) return;
+			flightPresses.add(source);
+			if (!setFlying(!experience.flying))
+				toast(message('settings.mountNotSaved'), { tone: 'warning' });
+			playAudioCue('press');
+			return;
+		}
 		actions.holdJump(source);
 		if (source !== 'key') playAudioCue('press');
 	}
@@ -666,7 +711,7 @@
 		if (next.lifted !== liftJumping) {
 			liftJumping = next.lifted;
 			if (next.lifted) jump('stick');
-			else actions.releaseJump('stick');
+			else releaseJump('stick');
 		}
 		stick = next;
 	}
@@ -1294,7 +1339,11 @@
 					});
 				}
 			}
-			return { mounted, source: legs ? mountCanvas(legs.image) : source, legs };
+			return {
+				mounted: mounted?.view ? placementIn(mounted, result.frame) : mounted,
+				source: legs ? mountCanvas(legs.image) : source,
+				legs
+			};
 		};
 		let paintedFitting: typeof fitting;
 		let paintedProject: Project | undefined;
@@ -1830,14 +1879,7 @@
 					live && p.clip
 						? [...new Set((result?.hiddenItems ?? []).map((item) => item.variantOf ?? item.id))]
 						: [];
-				const stowedAway = [...new Set((result?.stowHidden ?? []).map((item) => item.name))];
-				const nextStowNote = stowedAway.length
-					? t('worldStage.notice.hiddenWhileStowed', {
-							count: stowedAway.length,
-							names: formatList(stowedAway)
-						})
-					: '';
-				if (nextStowNote !== stowNote) stowNote = nextStowNote;
+
 				const hidden = nextLiveHidden(liveHidden, {
 					live,
 					moving: !!loco,
@@ -1877,6 +1919,21 @@
 				const mounted = mountedPresentation(mountDirection, p);
 				mountIssue =
 					mounted && !mounted.view ? displayMountIssue(mounted.failure, mounted.direction) : '';
+				// One Stow choice covers the pair, so one notice names what it hides on either.
+				const stowedAway = [
+					...new Set(
+						[...(result?.stowHidden ?? []), ...(mounted?.view?.stowHidden ?? [])].map(
+							(item) => item.name
+						)
+					)
+				];
+				const nextStowNote = stowedAway.length
+					? t('worldStage.notice.hiddenWhileStowed', {
+							count: stowedAway.length,
+							names: formatList(stowedAway)
+						})
+					: '';
+				if (nextStowNote !== stowNote) stowNote = nextStowNote;
 				if (mounted?.view && (live || !ui.sheet) && !document.hidden)
 					mountElapsed += step ? step.mountDelta : ui.playing ? dt : 0;
 				delete host.dataset.mountLegs;
@@ -2229,7 +2286,7 @@
 		shifts.clear();
 		jumpKeys.clear();
 		actions.release('key');
-		actions.releaseJump('key');
+		releaseJump('key');
 	}}
 	onpointerdown={down}
 	oncontextmenu={openActorMenu}
@@ -2286,7 +2343,8 @@
 			onattackrelease={() => actions.release('button')}
 			onstick={attackStick}
 			onjump={() => jump('button')}
-			onjumprelease={() => actions.releaseJump('button')}
+			onjumprelease={() => releaseJump('button')}
+			{flier}
 			onsprint={() => {
 				sprintOn = !sprintOn;
 				playAudioCue('press');

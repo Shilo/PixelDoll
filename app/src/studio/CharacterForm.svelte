@@ -25,6 +25,7 @@
 		BODY_SIZES,
 		BODY_STEP,
 		bodyErrors,
+		HUMANOID_TRAITS,
 		characterReference,
 		characterReferenceIssue,
 		DETAILS,
@@ -42,11 +43,14 @@
 		TRAIT_KEYS,
 		UNSET,
 		validBodySize,
+		writeBodyType,
 		writeDetails,
 		writeNudeBase,
 		writeTrait,
+		type BodyType,
 		type CharacterDraft,
 		type CharacterModel,
+		type HumanoidChoices,
 		type Trait
 	} from './characterConfig.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
@@ -108,6 +112,8 @@
 	};
 	const styleText = (keys: Record<string, WhisperKey>, value: string, fallback: string) =>
 		keys[value] ? t(keys[value]) : fallback;
+	// What Four-legged left out of the prompt, so trying it and going back loses nothing.
+	let humanoidChoices: HumanoidChoices | undefined;
 	let frameInput: HTMLInputElement;
 	let message = $state<Message | string>('');
 	let detailsField = $state<PromptField>();
@@ -299,7 +305,11 @@
 						onconnect={() => onconnect('details')}
 						onmessage={(note) => (message = note)}
 						maxlength={2000}
-						placeholder={t('create.form.detailsPlaceholder')}
+						placeholder={t(
+							d.bodyType
+								? 'create.form.detailsPlaceholderCreature'
+								: 'create.form.detailsPlaceholder'
+						)}
 					/>
 					<PromptSuggestions
 						label={t('create.form.lookIdeas')}
@@ -308,23 +318,41 @@
 						onpick={(idea) => details(idea.prompt)}
 					/>
 				</div>
-				<div class="base-clothing compact-segments">
-					<Help title={t('create.form.baseClothing')} text={t('create.form.baseClothingHelp')} />
+				<div class="body-type compact-segments">
+					<Help title={t('create.form.bodyType.label')} text={t('create.form.bodyType.help')} />
 					<SegmentedControl
-						label={t('create.form.baseClothing')}
+						label={t('create.form.bodyType.label')}
 						options={[
-							{ value: 'underwear', label: t('create.form.underwear') },
-							{ value: 'none', label: t('create.form.nothingWorn') }
+							{ value: 'humanoid', label: t('create.form.bodyType.humanoid') },
+							{ value: 'four-legged', label: t('create.form.bodyType.fourLegged') }
 						]}
-						value={isNudeBase(d) ? 'none' : 'underwear'}
+						value={d.bodyType ?? 'humanoid'}
 						onchange={(selection) => {
 							edited();
 							detailsField?.clearUndo();
-							writeNudeBase(d, selection === 'none');
+							humanoidChoices = writeBodyType(d, selection as BodyType, humanoidChoices);
 						}}
 					/>
 				</div>
-				{#each TRAIT_KEYS as key (key)}
+				{#if !d.bodyType}
+					<div class="base-clothing compact-segments">
+						<Help title={t('create.form.baseClothing')} text={t('create.form.baseClothingHelp')} />
+						<SegmentedControl
+							label={t('create.form.baseClothing')}
+							options={[
+								{ value: 'underwear', label: t('create.form.underwear') },
+								{ value: 'none', label: t('create.form.nothingWorn') }
+							]}
+							value={isNudeBase(d) ? 'none' : 'underwear'}
+							onchange={(selection) => {
+								edited();
+								detailsField?.clearUndo();
+								writeNudeBase(d, selection === 'none');
+							}}
+						/>
+					</div>
+				{/if}
+				{#each TRAIT_KEYS.filter((key) => !d.bodyType || !HUMANOID_TRAITS.includes(key)) as key (key)}
 					<div class="trait-row">
 						<Help title={t(TRAIT_TEXT[key].label)} text={t(TRAIT_TEXT[key].help)} /><select
 							class="bu-input input"
@@ -372,6 +400,7 @@
 			<SizePreview
 				body={d.body || 0}
 				frame={frame || 0}
+				fourLegged={d.bodyType === 'four-legged'}
 				side={sideFacing === 'east' || sideFacing === 'west'
 					? {
 							direction: sideFacing,
@@ -673,11 +702,13 @@
 	.trait-row :global(.help-title) {
 		align-self: center;
 	}
-	.base-clothing {
+	.base-clothing,
+	.body-type {
 		display: grid;
 		gap: 4px;
 	}
-	.base-clothing :global(.help-title) {
+	.base-clothing :global(.help-title),
+	.body-type :global(.help-title) {
 		justify-self: start;
 	}
 	.input {

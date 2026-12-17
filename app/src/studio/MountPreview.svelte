@@ -7,7 +7,7 @@
 	import Armchair from '@lucide/svelte/icons/armchair';
 	import Crosshair from '@lucide/svelte/icons/crosshair';
 	import LocateFixed from '@lucide/svelte/icons/locate-fixed';
-	import { bakedFrame } from '../lib/compose/compose.ts';
+	import { bakedFrame, type Frame } from '../lib/compose/compose.ts';
 	import { openFixture } from '../lib/dress/project.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import type { Img } from '../lib/image/png.ts';
@@ -23,7 +23,7 @@
 	import { previewBounds } from './experience/bounds.ts';
 	import { splitMountedRider } from './experience/mountLegs.ts';
 	import { imageCanvas } from './experience/imageCanvas.ts';
-	import { mountPlacement, offsetMountSeat } from './experience/mountPlacement.ts';
+	import { mountPlacement, offsetMountSeat, placementIn } from './experience/mountPlacement.ts';
 	import {
 		mountedFrame,
 		mountView,
@@ -290,9 +290,10 @@
 			direction = facing,
 			mounted = riding,
 			p = presentation,
-			place = draftPlacement,
+			placed = draftPlacement,
 			savedPlacement = editing ? placement : null,
 			legs = experience.mountLegs,
+			stowed = experience.stowed,
 			height = standingHeight,
 			running = previewPlaying,
 			turning = facings,
@@ -301,7 +302,7 @@
 		if (!target) return;
 		// Fit the full gait envelope, not a single bob frame. A stationary edit keeps its saved framing
 		// unless the draft needs more room.
-		const envelope = (placement: typeof place) =>
+		const envelope = (placement: typeof placed) =>
 			placement?.view && bodyFrame
 				? mountedFrame(
 						{ ...bodyFrame, ...placement.riderGround },
@@ -311,17 +312,23 @@
 						placement.riderGround
 					)
 				: null;
-		const bounds = envelope(place);
+		const bounds = envelope(placed);
 		const fixed = envelope(savedPlacement) ?? bounds;
-		const alone = place?.view ? null : mountView(TEST_MOUNT, direction, height);
-		const view = place?.view ?? (alone?.ok ? offsetMountSeat(alone.view, seatOffset) : null);
+		// Nothing can carry the character (no mount it fits, a deleted one, no view for this facing): it stands alone.
+		const unmounted = !!placed && !placed.view;
+		const alone = placed ? null : mountView(TEST_MOUNT, direction, height);
+		const view = placed?.view ?? (alone?.ok ? offsetMountSeat(alone.view, seatOffset) : null);
 		const g = target.getContext('2d')!;
 		if (current?.id !== clockRider) {
 			clock = undefined;
 			clockRider = current?.id ?? '';
 		}
 		// The rider is composed only when its clip, facing or frame changes, not on every animation frame.
-		let composed: { key: string; rider: ReturnType<typeof splitMountedRider> } | null = null,
+		let composed: {
+				key: string;
+				rider: ReturnType<typeof splitMountedRider>;
+				frame: Frame;
+			} | null = null,
 			last = performance.now(),
 			frameId = 0;
 		const draw = (now: number) => {
@@ -334,15 +341,24 @@
 				chosenFacing = turning[(turning.indexOf(direction) + 1) % turning.length];
 				return;
 			}
-			if (mounted && a && current && p) {
+			if ((mounted || unmounted) && a && current && p) {
 				clock = advancePlayback(p, clock, dt);
 				const key = JSON.stringify([p.clip, p.direction, clock.cell]);
-				if (composed?.key !== key && place?.view && p.clip && p.direction) {
-					const result = renderPresentation(a, current.items, p, clock.cell);
-					const mode = legsKept(current.project.manifest, p.clip) ? 'none' : legs;
+				if (composed?.key !== key && placed && p.clip && p.direction) {
+					const result = renderPresentation(
+						a,
+						current.items,
+						p,
+						clock.cell,
+						undefined,
+						undefined,
+						stowed
+					);
+					const mode = unmounted || legsKept(current.project.manifest, p.clip) ? 'none' : legs;
 					composed = result.image
 						? {
 								key,
+								frame: result.frame,
 								rider: splitMountedRider(
 									current.project,
 									result.image,
@@ -358,8 +374,9 @@
 			}
 			const gait = view?.frames[sampleMountFrame(view, elapsed)];
 			const origin = { x: 0, y: 0 };
+			const place = placed?.view && composed ? placementIn(placed, composed.frame) : placed;
 			const at = gait && place?.view ? placeRider(place.ground, place.contact, gait) : null;
-			const shownRider = mounted && at ? composed?.rider : undefined;
+			const shownRider = (mounted && at) || unmounted ? composed?.rider : undefined;
 			const layers = gait
 				? mountedLayers(
 						gait,
@@ -367,7 +384,9 @@
 						shownRider?.image ?? null,
 						shownRider?.behind
 					)
-				: [];
+				: shownRider
+					? [{ ...origin, image: shownRider.image }]
+					: [];
 			const contact = gait
 				? { x: (at?.mount.x ?? 0) + gait.seat.x, y: (at?.mount.y ?? 0) + gait.seat.y }
 				: undefined;

@@ -1,6 +1,7 @@
 // Rig contract (manifest-spec §2 `Rig`), per-cell hashes, baseHash and validation.
 import { sha256, stableStringify } from '../image/hash.ts';
 import type { Img } from '../image/png.ts';
+import type { MountLink } from './mount-link.ts';
 import type { Layer } from '../store/manifest.ts';
 
 export type DirectionName =
@@ -143,6 +144,8 @@ export interface Rig {
 	directions: RigDirection[];
 	animations: RigAnimation[];
 	mountSeatOffsets?: MountSeatOffsets;
+	/** @internal Studio-only; exports drop it and write mount.json. */
+	mount?: MountLink;
 	baseItem: string;
 	baseHash: Sha256;
 	pad?: { x: number; y: number }; // translation applied at freeze (48 px base padded to 64: x 8, y 12)
@@ -235,7 +238,11 @@ const ID = /^[a-z0-9][a-z0-9_-]*$/;
 export const validAnimationId = (id: string): boolean => ID.test(id);
 
 /** The rig without move names and export IDs, which never change artwork or fitting. */
-export const rigContent = ({ mountSeatOffsets: _mountSeatOffsets, ...rig }: Rig): Rig => ({
+export const rigContent = ({
+	mountSeatOffsets: _mountSeatOffsets,
+	mount: _mount,
+	...rig
+}: Rig): Rig => ({
 	...rig,
 	animations: rig.animations.map(
 		({ name: _name, exportId: _exportId, seatPoints: _seatPoints, ...animation }) => animation
@@ -244,7 +251,7 @@ export const rigContent = ({ mountSeatOffsets: _mountSeatOffsets, ...rig }: Rig)
 
 /** Playback preferences, move names and appearance descriptions do not change paid artwork inputs. */
 export const rigArtworkVersion = (
-	{ mountSeatOffsets: _mountSeatOffsets, ...rig }: Rig,
+	{ mountSeatOffsets: _mountSeatOffsets, mount: _mount, ...rig }: Rig,
 	character: unknown
 ): string =>
 	stableStringify({

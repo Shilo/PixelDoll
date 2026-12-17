@@ -37,10 +37,13 @@ import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
 import { moveLooks } from '../../appearanceDescription.ts';
 import {
 	autoFrame,
+	BODY_TYPES,
+	bodyTypeOf,
 	characterReference,
 	draftErrors,
 	facingOf,
 	freshSeed,
+	HUMANOID_TRAITS,
 	MODEL_IDS,
 	newCharacterDraft,
 	type CharacterDraft,
@@ -50,6 +53,7 @@ import {
 	styleOf,
 	TRAITS,
 	TRAIT_KEYS,
+	writeBodyType,
 	writeDetails,
 	writeNudeBase,
 	writeTrait
@@ -96,6 +100,7 @@ import {
 	moveFrames,
 	moveTemplate,
 	partialMoveTemplateIssue,
+	moveModelFitsBody,
 	redrawModelFitsSource,
 	retainedTemplateRoutes
 } from '../../movePricing.ts';
@@ -313,10 +318,18 @@ export function characterDraft(args: Args, details: string) {
 	}
 	if (typeof args.seed === 'number') draft.seed = String(args.seed);
 	if (typeof args.bodySize === 'number') draft.body = args.bodySize;
+	if (args.body !== undefined && !BODY_TYPES.some((type) => type === args.body))
+		throw new AgentError(`Choose a body: ${BODY_TYPES.join(', ')}.`);
+	const fourLegged = args.body === 'four-legged';
+	if (fourLegged && args.underwear !== undefined)
+		throw new AgentError('underwear applies to a humanoid body only.');
 	if (args.underwear === false) writeNudeBase(draft, true);
+	if (fourLegged) writeBodyType(draft, 'four-legged');
 	for (const [trait, value] of Object.entries(args.traits ?? {})) {
 		const key = TRAIT_KEYS.find((key) => key === trait);
 		if (!key) throw new AgentError(`Unknown character trait "${trait}".`);
+		if (fourLegged && HUMANOID_TRAITS.includes(key))
+			throw new AgentError(`The "${trait}" trait applies to a humanoid body only.`);
 		const option = TRAITS[key].options.find(
 			(option) => option.toLowerCase() === text(value).toLowerCase()
 		);
@@ -362,6 +375,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 			directions: facingOf(draft),
 			seed: seed ?? freshSeed(),
 			acceptedWarnings: warnings.map(({ id }) => id),
+			...bodyTypeOf(draft),
 			...styleOf({ model: option })
 		};
 		if (reference) {
@@ -423,6 +437,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 		directions: spec.directions.map(({ id }) => id),
 		frame,
 		camera: draft.view,
+		...(spec.bodyType && { body: spec.bodyType }),
 		generations: quote.gens,
 		maxGenerations: quote.maxGens,
 		minutes: quote.minutes,
@@ -943,19 +958,28 @@ export async function movePlan(
 	const keptFrames = prior && dirs.length < drawn.length ? prior.cells : undefined;
 	const priorModels = dirs.flatMap((dir) => {
 		const route = moveModels.find((option) => option === prior?.sources?.[dir]?.route);
-		return route ? [route] : [];
+		return route && moveModelFitsBody(route, manifest.rig) ? [route] : [];
 	});
 	if (args.model !== undefined && !moveModels.some((option) => option === args.model))
 		throw new AgentError(`Choose a Move model: ${moveModels.join(', ')}.`);
 	const explicitModel = moveModels.find((option) => option === args.model);
-	let defaultModel = priorModels[0] ?? preferences.model;
-	let defaultSource: DefaultSource = priorModels.length ? 'retained' : 'settings';
+	const keepsFrames = (option: MoveAnimationModel) =>
+		keptFrames === undefined || moveFrameCounts(option, manifest.rig.cell.w).includes(keptFrames);
+	const settingsFit = moveModelFitsBody(preferences.model, manifest.rig);
+	let defaultModel =
+		priorModels[0] ?? (settingsFit ? preferences.model : keepsFrames('v3') ? 'v3' : 'pixminimax');
+	let defaultSource: DefaultSource = priorModels.length
+		? 'retained'
+		: settingsFit
+			? 'settings'
+			: 'bodyFallback';
 	if (selectedSource && prior) {
 		const targetFrames =
 			keptFrames ?? moveFrames(manifest, { action: motionAction, frames: prior.cells });
 		defaultModel =
 			[...priorModels, 'skeleton-v3' as const, ...moveModels].find(
 				(option) =>
+					moveModelFitsBody(option, manifest.rig) &&
 					redrawModelFitsSource(option, true, motionAction) &&
 					moveFrameCounts(option, manifest.rig.cell.w).includes(targetFrames)
 			) ?? 'pixminimax';
@@ -964,6 +988,8 @@ export async function movePlan(
 	const model = explicitModel ?? defaultModel;
 	const linkedFor = (option: MoveAnimationModel) =>
 		option === 'skeleton-v3' &&
+		// Refused below for a body it cannot pose, without asking PixelLab first.
+		moveModelFitsBody(option, manifest.rig) &&
 		!startFrom &&
 		!startImages &&
 		manifest.rig.sideFacingAngle !== 22.5 &&

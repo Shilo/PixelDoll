@@ -102,8 +102,25 @@ export const PRESETS = [
 
 export type DirectionPreset = (typeof PRESETS)[number];
 
+export const BODY_TYPES = ['humanoid', 'four-legged'] as const;
+export type BodyType = (typeof BODY_TYPES)[number];
+/** PixelLab's creation template per body type: it picks the 3D skeleton fitted to the drawn views, so it must match the
+ *  body. Lion is PixelLab's general quadruped (also bear, cat, dog and horse); imported lion characters already dress. */
+export const BODY_TEMPLATES = {
+	humanoid: 'mannequin',
+	'four-legged': 'lion'
+} as const satisfies Record<BodyType, string>;
+export const bodyTemplate = (type?: BodyType) => BODY_TEMPLATES[type ?? 'humanoid'];
+/** Traits that only describe a humanoid, so a four-legged body leaves them out. */
+export const HUMANOID_TRAITS: readonly Trait[] = ['kind', 'skin'];
+/** The body type as a CreateSpec field; humanoid is left out, so a default creation keeps its request identity. */
+export const bodyTypeOf = (d: Pick<CharacterDraft, 'bodyType'>): { bodyType?: 'four-legged' } =>
+	d.bodyType === 'four-legged' ? { bodyType: d.bodyType } : {};
+
 export interface CharacterDraft {
 	reference?: PickedReference;
+	/** Absent: humanoid. */
+	bodyType?: BodyType;
 	name: string;
 	details: string;
 	kind: string;
@@ -302,11 +319,42 @@ export function isNudeBase(d: Pick<CharacterDraft, 'prompt'>): boolean {
 	return bodies.length === 1 && bodies[0].trim() === BASE_BODY;
 }
 export function writeNudeBase(d: CharacterDraft, nude: boolean): void {
-	const lines = d.prompt.split('\n');
+	const lines = d.prompt ? d.prompt.split('\n') : [];
 	const first = lines.findIndex(isBaseBody);
 	const next = lines.filter((line) => !isBaseBody(line));
 	next.splice(first < 0 ? next.length : first, 0, nude ? BASE_BODY : UNDERWEAR_BODY);
 	readPrompt(d, next.join('\n'));
+}
+/** The humanoid choices a four-legged body leaves out. */
+export type HumanoidChoices = { nude: boolean; traits: Partial<Record<Trait, string>> };
+/** A four-legged body drops the humanoid base body line and traits and returns them. Humanoid takes them back as `left`
+ *  (else the default base body line), except where the prompt has said something else since. */
+export function writeBodyType(
+	d: CharacterDraft,
+	type: BodyType,
+	left?: HumanoidChoices
+): HumanoidChoices | undefined {
+	if (type === 'humanoid') {
+		delete d.bodyType;
+		if (!d.prompt.split('\n').some(isBaseBody)) writeNudeBase(d, left?.nude ?? false);
+		for (const key of HUMANOID_TRAITS)
+			if (d[key] === UNSET) writeTrait(d, key, left?.traits[key] ?? UNSET);
+		return;
+	}
+	const dropped = {
+		nude: isNudeBase(d),
+		traits: Object.fromEntries(HUMANOID_TRAITS.map((key) => [key, d[key]]))
+	};
+	d.bodyType = type;
+	for (const key of HUMANOID_TRAITS) writeTrait(d, key, UNSET);
+	readPrompt(
+		d,
+		d.prompt
+			.split('\n')
+			.filter((line) => !isBaseBody(line))
+			.join('\n')
+	);
+	return dropped;
 }
 export function writeTrait(d: CharacterDraft, key: Trait, value: string): void {
 	const lines = d.prompt.split('\n'),

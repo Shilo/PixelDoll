@@ -21,6 +21,7 @@ import { errorTranslation, message, type Message } from '../lib/message.ts';
 import type { DownloadAction, DownloadStep } from '../lib/report/report.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import { exportPlayRoles } from './experience/liveViews.ts';
+import { exportMountPair } from './mountExportPair.ts';
 import { exportActionLayering } from './exportLayering.ts';
 
 /** The saved record's rig data, so the ZIP imports back as an editable character (the demo has none). `build` names the app
@@ -166,6 +167,13 @@ async function zipOf(
 		? { ...saved, playOnce: [...new Set(zipOptions.playOnce)].sort() }
 		: saved;
 	mark('build');
+	// The rider's pose and seat follow the outfit this ZIP holds; one item or move ships without a mount.
+	const outfitId = scope && 'outfitId' in scope ? scope.outfitId : undefined;
+	const riding = outfitId
+		? project.manifest.presets.find((preset) => preset.id === outfitId)?.items
+		: scope
+			? undefined
+			: look.items;
 	const r = await buildExport(project, {
 		engine: engine ?? 'generic',
 		baked: zipOptions?.dressedCharacterSheets ?? false,
@@ -177,6 +185,7 @@ async function zipOf(
 		projectData: editableData(record),
 		readFrameArtwork: record && readStoredImage,
 		roles: exportPlayRoles(id, project),
+		mount: riding && (await exportMountPair(id, project, riding)),
 		rpgWalk: zipOptions?.rpgMakerWalk,
 		actionLayering: exportActionLayering(
 			id,

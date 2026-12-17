@@ -1332,7 +1332,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { saveCopy, savedCopyId } = await import('../create.ts');
 		const reused = !!(await get('projects', savedCopyId(demo.project.manifest)));
 		checkAbort(signal);
-		const id = await saveCopy(demo.project, 'Adventurer copy', 'walk');
+		const id = await saveCopy(demo.project, 'Adventurer copy', 'walk', DEMO);
 		const refreshed = await refreshProjects();
 		return {
 			data: {
@@ -1487,7 +1487,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { id, project } = editing(args.characterId);
 		const { setPlayRole } = await import('./playTools.ts');
 		checkAbort(signal);
-		return { data: setPlayRole(id, project, args) };
+		return { data: await setPlayRole(id, project, args) };
 	},
 	async set_item_handedness(args, signal) {
 		await ready(signal);

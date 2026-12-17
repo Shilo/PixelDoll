@@ -80,6 +80,7 @@ function apply(preferences: MountPreferences) {
 	experience.mountLegs = preferences.legs;
 	experience.ridingPoses = preferences.poses;
 	experience.stowed = preferences.stowed;
+	experience.flying = preferences.flying;
 }
 // After a refused save, this tab's choices are newer than storage, so later changes build on them instead.
 let unsaved = false;
@@ -92,7 +93,8 @@ function update(change: (current: MountPreferences) => MountPreferences) {
 					show: experience.testMount,
 					legs: experience.mountLegs,
 					poses: { ...experience.ridingPoses },
-					stowed: experience.stowed
+					stowed: experience.stowed,
+					flying: experience.flying
 				}
 			: undefined
 	);
@@ -103,6 +105,7 @@ function update(change: (current: MountPreferences) => MountPreferences) {
 export const setShowMount = (show: boolean) => update((current) => ({ ...current, show }));
 export const setStowedPreference = (stowed: boolean) =>
 	update((current) => ({ ...current, stowed }));
+export const setFlying = (flying: boolean) => update((current) => ({ ...current, flying }));
 export const setMountLegs = (legs: MountLegMode) => update((current) => ({ ...current, legs }));
 export function setRidingPose(projectId: string, clip: string) {
 	return update((current) => {
@@ -129,6 +132,7 @@ export function forgetRidingPose(projectId: string, clip?: string) {
 export const mountAtDefaults = (projectId: string) =>
 	experience.testMount === MOUNT_DEFAULTS.show &&
 	experience.mountLegs === MOUNT_DEFAULTS.legs &&
+	experience.flying === MOUNT_DEFAULTS.flying &&
 	!experience.ridingPoses[projectId];
 export const ridingPosesSaved = () => Object.keys(experience.ridingPoses).length > 0;
 export function resetMount(projectId: string | null) {
@@ -147,7 +151,8 @@ export function watchMountPreferences(changed: (previous: MountPreferences) => v
 			show: experience.testMount,
 			legs: experience.mountLegs,
 			poses: experience.ridingPoses,
-			stowed: experience.stowed
+			stowed: experience.stowed,
+			flying: experience.flying
 		};
 		apply(readMountPreferences());
 		unsaved = false;

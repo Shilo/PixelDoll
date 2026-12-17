@@ -24,6 +24,8 @@ export const experience = $state({
 	 *  browser preference saved with the mount's (riderPose.ts setStowedPreference), never undone, synced or put in outfits
 	 *  or thumbnails; it stays on while no held item is equipped and across characters, like the mount. */
 	stowed: saved.stowed,
+	/** A flying linked mount carries the rider in the air (Mount settings, the live views' Fly action). */
+	flying: saved.flying,
 	mountLegs: saved.legs as MountLegMode,
 	/** The Riding pose per character ID; a character without one rides with Ride or Standing. */
 	ridingPoses: saved.poses,

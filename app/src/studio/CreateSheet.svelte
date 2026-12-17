@@ -32,6 +32,7 @@
 	import {
 		CREATE_STEPS,
 		autoFrame,
+		bodyTypeOf,
 		draftErrors,
 		facingOf,
 		freshSeed,
@@ -134,6 +135,7 @@
 		directions: facingOf(d),
 		sideFacingAngle: sideFacingAngleOf(d),
 		exactPrompt: true,
+		...bodyTypeOf(d),
 		...styleOf(d)
 	});
 	const minimumTier = $derived(createMinimumTier(creating?.spec ?? formSpec));

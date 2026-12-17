@@ -226,14 +226,14 @@ async function seedIndependentCharacter(page: Page, name: string) {
 		const dbPath = '/src/lib/store/db.ts';
 		const standingPath = '/src/lib/store/standing-archive.ts';
 		const db = await import(dbPath);
-		const { rebindCharacterStandingRevisions } = await import(standingPath);
+		const { rebindCopiedCharacter } = await import(standingPath);
 		const record = (await db.all('projects')).find(
 			(value: { manifest?: { name?: string } }) => value?.manifest?.name === name
 		);
 		if (!record) throw new Error('Missing independent character fixture');
 		const original = record.id;
 		record.id = `rig-${crypto.randomUUID()}`;
-		rebindCharacterStandingRevisions(record, record.id);
+		rebindCopiedCharacter(record, original, record.id);
 		await db.put('projects', record.id, record);
 		await db.del('projects', original);
 	}, name);
