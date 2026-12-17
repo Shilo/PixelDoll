@@ -2893,16 +2893,15 @@ async function verifyHaltedFlows() {
 	if (!before.length) return;
 	const verified = await Promise.all(
 		before.map(async ({ key, value, fallback }) => {
-			const saved = await db.get<
+			let record = await db.get<
 				FlowDraft<unknown> & {
 					projectId?: string;
 					queued?: QueuedMove[];
 					repairReview?: RepairReview;
 				}
 			>('projects', key);
-			const record = key.startsWith(db.CREATE_DRAFT_PREFIX)
-				? saved && readCreateDraft(saved as CreateDraft)
-				: saved;
+			if (record && key.startsWith(db.CREATE_DRAFT_PREFIX))
+				record = readCreateDraft(record as typeof record & FlowDraft<CreateSpec>);
 			return (
 				record?.spec &&
 				halted(record) &&
