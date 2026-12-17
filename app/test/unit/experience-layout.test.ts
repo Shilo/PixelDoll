@@ -119,6 +119,20 @@ describe('scene geometry', () => {
 			}
 		});
 
+	test('a wrapped playback bar on a phone keeps the feet on the floor below the still horizon', () => {
+		for (const [w, h] of [
+			[320, 568],
+			[360, 640],
+			[375, 553],
+			[375, 667],
+			[390, 844]
+		])
+			for (const bar of [54, 100, 146]) {
+				const g = layout(w, h, 'studio', bar);
+				expect(g.feet.y - g.world.eye, `${w}×${h}, ${bar} px bar`).toBeGreaterThanOrEqual(24);
+			}
+	});
+
 	test('unmeasured controls and hidden Preview controls use the single-row baseline', () => {
 		expect(layout(500, 700, 'studio', 0)).toEqual(layout(500, 700, 'studio'));
 		expect(layout(500, 700, 'characters', 146)).toEqual(layout(500, 700, 'characters'));

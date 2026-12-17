@@ -68,6 +68,8 @@ export const EYE = 0.86;
 /** The still world's horizon, as a share of the way from the header down to the floor line: the eye line of a typical
  * character there. */
 const HORIZON = 0.64;
+/** The playback bar in three rows, as eight directions wrap it on narrow phones. */
+const WRAPPED_PLAYBACK = 146;
 
 export function ringRadius(bodyWidth: number, scale: number, magnification = 1): number {
 	return Math.max(12, bodyWidth * scale * magnification * 0.35) / magnification;
@@ -187,6 +189,11 @@ export function layout(
 				(tight ? 10 : 14)
 		)
 	);
+	// A wrapped bar lifts a phone's feet after the character loads, so its horizon already leaves room for them.
+	const horizon = Math.min(
+		headerBottom + HORIZON * (worldFloor - headerBottom),
+		sheet ? Math.max(stage.t + 16, openSheetTop - 10 - WRAPPED_PLAYBACK - 14) - 24 : Infinity
+	);
 	const feetX = Math.round((stage.l + stage.r) / 2);
 	const column = sheet || short ? { l: 0, r: w } : { l: stage.l, r: stage.r };
 	return {
@@ -217,7 +224,7 @@ export function layout(
 		world:
 			studio && panelOpen && panelSide === 'right' && playbackHeight === PLAYBACK_HEIGHT
 				? {
-						eye: headerBottom + HORIZON * (worldFloor - headerBottom),
+						eye: horizon,
 						floor: worldFloor,
 						reach: Math.max(feetX, w - feetX)
 					}
