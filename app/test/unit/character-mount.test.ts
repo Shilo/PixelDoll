@@ -114,6 +114,28 @@ describe('mount layering and flight', () => {
 		}
 	});
 
+	it('keeps the seat where it was when a mount wears gear', async () => {
+		const project = await loadFixture((path) =>
+			readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
+		);
+		const { rig, items } = project.manifest;
+		const body = { body: rig.baseItem };
+		const dressed = Object.fromEntries(
+			items.filter(({ variantOf }) => !variantOf).map(({ slot, id }) => [slot, id])
+		);
+		const seats = (worn: Record<string, string>, facing: 'south' | 'east' | 'north') => {
+			const result = characterMountView(
+				{ id: 'rider', name: 'Adventurer', project, items: { ...worn, ...body } },
+				facing,
+				{ moving: true, flying: false }
+			);
+			if (!result.ok) throw new Error(result.reason);
+			return result.view.frames.map(({ seat }) => seat);
+		};
+		for (const facing of ['south', 'east', 'north'] as const)
+			expect(seats(dressed, facing)).toEqual(seats({}, facing));
+	});
+
 	it('lifts a flying mount by a third of its height', () => {
 		expect(flightLift(120)).toBe(40);
 		expect(flightLift(6)).toBe(4);
