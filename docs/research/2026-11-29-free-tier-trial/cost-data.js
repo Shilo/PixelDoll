@@ -5,14 +5,14 @@ const trialCosts = {
 		"character": {
 			"label": "Create a character",
 			"scope": "One text-only V3 character · 48 px draw · 64 px Studio canvas · South kept",
-			"estimate": "2.25–2.35 gens",
-			"basis": "2 gens for the eight-view draw + 0.25 for padded V3 registration + up to 0.1 for a missing South joint check. The raw draw worked on Trial on Nov. 17. The full Studio sequence still needs Trial-only verification."
+			"estimate": "2 gens",
+			"basis": "2 gens for the eight-view draw. Creation does not measure joints or register the character, so later actions quote that work when they need it. The raw draw worked on Trial on Nov. 17. The full Studio sequence still needs Trial-only verification."
 		},
 		"authored": {
 			"label": "Generate authored Idle",
-			"scope": "Ready 64 px rig · South · 3 frames · Skeleton V3 · Standing start · body only",
-			"estimate": "2.3 gens",
-			"basis": "2 gens for the body render + 0.3 for three output joint checks. Trial evidence covers the raw render at 48 px. The complete Studio flow at 64 px still needs Trial-only verification."
+			"scope": "First move on a new 64 px character · South · 3 frames · Skeleton V3 · Standing start · body only",
+			"estimate": "2.4 gens",
+			"basis": "2 gens for the body render + 0.3 for three output joint checks + 0.1 to check the South Standing joints. It is 2.3 gens once those joints are saved. Trial evidence covers the raw render at 48 px. The complete Studio flow at 64 px still needs Trial-only verification."
 		},
 		"native": {
 			"label": "Generate native Idle draft",
@@ -42,11 +42,8 @@ const trialCosts = {
 			"label": "Generate a managed Pro State",
 			"scope": "Pro · Standing frame · text only, up to 1,000 characters · exact 64 px parent with eight remote views · South kept",
 			"estimate": "10 gens",
-			"basis": "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. If the parent cannot be verified, the local Pro route has its own quote. The separate 64 px local Pro State edit reported 10 generation units with an unconfirmed charge source. Joint fitting has its own quote."
+			"basis": "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. A new character has no PixelLab parent until it is registered. If the parent cannot be verified, the local Pro route has its own quote. The separate 64 px local Pro State edit reported 10 generation units with an unconfirmed charge source. Joint fitting has its own quote."
 		}
 	},
-	"budget": [
-		4.55,
-		4.65
-	]
+	"budget": 4.4
 };

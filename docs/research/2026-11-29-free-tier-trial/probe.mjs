@@ -32,6 +32,18 @@ const project = {
   items: [],
 };
 
+// A new character has South artwork but no measured joints, so its first Skeleton V3 move also checks the start.
+const standing = "0".repeat(64);
+const newCharacter = {
+  rig: {
+    ...project.rig,
+    animations: [{ id: "default", cells: 1, loop: true, frames: [] }],
+  },
+  items: [
+    { id: "base", layers: [{ cells: { default: { south: [standing] } } }] },
+  ],
+};
+
 const creation = estimate({ size: bodySize, directions });
 const idle = {
   id: "idle",
@@ -42,8 +54,21 @@ const idle = {
   animation: { model: "skeleton-v3", frameCount: 3 },
 };
 assert.equal(fixedPoses(idle), true, "Idle must use authored joints");
-const authored = moveEstimate(project, idle);
-const native = moveEstimate(project, {
+const authoredReady = moveEstimate(project, idle);
+const authored = moveEstimate(newCharacter, idle);
+const startChecks = authored.checks - authoredReady.checks;
+assert.equal(startChecks, 1, "A new character needs one South start check");
+assert.equal(
+  +(authored.gens - authoredReady.gens).toFixed(2),
+  startChecks * EST,
+);
+const authoredFour = moveEstimate(newCharacter, {
+  ...idle,
+  frames: 4,
+  animation: { model: "skeleton-v3", frameCount: 4 },
+});
+assert.equal(authoredFour.gens, 3.5);
+const native = moveEstimate(newCharacter, {
   id: "idle",
   frames: 4,
   items: [],
@@ -114,7 +139,8 @@ assert.equal(draw.usage.type, "generations");
 const rawDraw = draw.usage.generations;
 assert.equal(rawDraw, 2);
 assert.equal(draw.before - draw.after, rawDraw);
-const registration = +(creation.gens - rawDraw).toFixed(2);
+// Creation buys only the draw. Registration is a separate, later step.
+assert.equal(creation.gens, rawDraw);
 const pixenFit = +(pixen.cost.minGenerations + EST).toFixed(2);
 const managedPrice = managedStateCost(managed.cellSize);
 const managedGens = managedPrice.minGenerations;
@@ -125,13 +151,14 @@ assert.deepEqual(
     creation.gens,
     creation.maxGens,
     authored.gens,
+    authoredReady.gens,
     native.gens,
     dressGens,
     dressTier,
     pixenFit,
     managedGens,
   ],
-  [2.25, 2.35, 2.3, 1.4, 10, 1, 1.1, 10],
+  [2, 2, 2.4, 2.3, 1.4, 10, 1, 1.1, 10],
 );
 assert.deepEqual(
   [repair.w, repair.h, repair.gens, repair.tier],
@@ -142,15 +169,15 @@ const quotes = {
   character: {
     label: "Create a character",
     scope: `One text-only V3 character · ${bodySize} px draw · ${frameSize} px Studio canvas · South kept`,
-    estimate: `${creation.gens}–${creation.maxGens} gens`,
-    basis: `${rawDraw} gens for the eight-view draw + ${registration} for padded V3 registration + up to ${EST} for a missing South joint check. The raw draw worked on Trial on Nov. 17. The full Studio sequence still needs Trial-only verification.`,
+    estimate: `${creation.gens} gens`,
+    basis: `${rawDraw} gens for the eight-view draw. Creation does not measure joints or register the character, so later actions quote that work when they need it. The raw draw worked on Trial on Nov. 17. The full Studio sequence still needs Trial-only verification.`,
   },
   authored: {
     label: "Generate authored Idle",
     scope:
-      "Ready 64 px rig · South · 3 frames · Skeleton V3 · Standing start · body only",
+      "First move on a new 64 px character · South · 3 frames · Skeleton V3 · Standing start · body only",
     estimate: `${authored.gens} gens`,
-    basis: `${poseCallGens(3)} gens for the body render + ${round(3 * EST)} for three output joint checks. Trial evidence covers the raw render at 48 px. The complete Studio flow at 64 px still needs Trial-only verification.`,
+    basis: `${poseCallGens(3)} gens for the body render + ${round(3 * EST)} for three output joint checks + ${round(startChecks * EST)} to check the South Standing joints. It is ${authoredReady.gens} gens once those joints are saved. Trial evidence covers the raw render at 48 px. The complete Studio flow at 64 px still needs Trial-only verification.`,
   },
   native: {
     label: "Generate native Idle draft",
@@ -184,14 +211,11 @@ const quotes = {
       "Pro · Standing frame · text only, up to 1,000 characters · exact 64 px parent with eight remote views · South kept",
     estimate: `${managedGens} gens`,
     basis:
-      "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. If the parent cannot be verified, the local Pro route has its own quote. The separate 64 px local Pro State edit reported 10 generation units with an unconfirmed charge source. Joint fitting has its own quote.",
+      "One managed request for the whole parent. An older 48 px Trial request produced eight views and the balance fell by 10 gens. Current 64 px Trial charging remains unverified. A new character has no PixelLab parent until it is registered. If the parent cannot be verified, the local Pro route has its own quote. The separate 64 px local Pro State edit reported 10 generation units with an unconfirmed charge source. Joint fitting has its own quote.",
   },
 };
 
-const budget = [
-  round(creation.gens + authored.gens),
-  round(creation.maxGens + authored.gens),
-];
+const budget = round(creation.gens + authored.gens);
 const data = `// Generated by probe.mjs from the current planners.\n// prettier-ignore\nconst trialCosts = ${JSON.stringify({ quotes, budget }, null, "\t")};\n`;
 const snapshot = new URL("./cost-data.js", import.meta.url);
 if (process.argv.includes("--write")) writeFileSync(snapshot, data);
@@ -202,5 +226,5 @@ console.table(
   ),
 );
 console.log(
-  `Create character + authored Idle: ${budget.join("–")} gens (one attempt per planned request).`,
+  `Create character + authored Idle: ${budget} gens (one attempt per planned request).`,
 );

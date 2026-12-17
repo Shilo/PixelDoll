@@ -30,7 +30,7 @@ updateSprite();
 document.querySelector(".sample-controls").hidden = false;
 
 const { quotes, budget } = trialCosts;
-document.querySelector("#budget").textContent = `${budget.join("–")} gens`;
+document.querySelector("#budget").textContent = `${budget} gens`;
 document.querySelector("#budget-line").hidden = false;
 const quote = document.querySelector("#quote");
 const quoteDetails = document.querySelector("#quote-details");
