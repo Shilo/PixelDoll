@@ -5,7 +5,7 @@ import { bakedFrame } from '../../lib/compose/compose.ts';
 import { playbackClips } from '../../lib/runtime/timeline.js';
 import type { Preset, Project, RigAnimation } from '../../lib/store/manifest.ts';
 import { previewBounds } from './bounds.ts';
-import { frontRows, mountCanFly, type MountMotion } from './characterMount.ts';
+import { mountCanFly, mountInFront, type MountMotion } from './characterMount.ts';
 import { currentLiveClips } from './liveViews.ts';
 import { mountPlacement } from './mountPlacement.ts';
 import { placeRider } from './mounts.ts';
@@ -57,7 +57,6 @@ export function mountPair(
 			const { view } = place,
 				clip = view.clip;
 			if (!clip) continue;
-			const front = frontRows(view.direction) !== 'none';
 			modes[name] = {
 				mount: {
 					clip: mountIds.get(clip) ?? clip,
@@ -65,15 +64,16 @@ export function mountPair(
 					offset: { x: 0, y: -(view.lift ?? 0) }
 				},
 				rider: { clip: riderIds.get(p.clip) ?? p.clip, direction: p.direction },
+				mountInFront: mountInFront(view.direction),
 				frames: view.frames.map((frame) => {
 					const at = placeRider(place.ground, place.contact, frame);
+					// From the mount's own drawn ground point: the stage's ground can lie between pixels.
 					return {
 						ms: frame.ms,
 						rider: {
-							x: pivot.x + at.rider.x - place.ground.x,
-							y: pivot.y + at.rider.y - place.ground.y
-						},
-						frontFromY: front ? at.mount.y + Math.ceil(frame.seat.y) - place.ground.y : null
+							x: pivot.x + at.rider.x - at.mount.x - frame.ground.x,
+							y: pivot.y + at.rider.y - at.mount.y - frame.ground.y
+						}
 					};
 				})
 			};

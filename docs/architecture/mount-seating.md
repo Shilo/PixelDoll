@@ -52,18 +52,21 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
   air clips; one naming hovering or idling holds still in the air. A mount with air clips offers **Flying** in Mount
   settings, and Jump (Space or the on-screen button) becomes **Fly**/**Land** while riding it in the live views.
 - **Seat.** The seat is the middle of the top edge a worn Saddle-like item (saddle, seat, howdah or pillion in its name,
-  prompt or category) adds to each frame, so a dressed saddle moves the rider with it. Without one it is the top of the
-  back over the middle columns of the body, which ignores a raised head, wing tip or tail. Seat offsets still apply.
-- **Occlusion.** A flat character has no part labels, so facings toward the viewer draw the mount's rows below the seat
-  over the rider (a chest or neck in front of the lap); other facings draw the whole mount behind the rider, and Hide leg
-  works as on the schematic mount.
+  prompt or category) adds to each frame, so a dressed saddle moves the rider with it. Without one it is the
+  top of the back at the mount's pivot column, measured once per facing above the mount's lowest drawn row: while
+  standing for the ground clips, across the flight clip in the air. The front and rear views, where the head
+  hides the back, sit at most a fifth higher than the side view. A head, wing or tail crossing the back therefore
+  never lifts the rider, and the rider still follows the body as it bobs or flaps. Seat offsets still apply.
+- **Occlusion.** A flat character has no part labels, so facings toward the viewer draw the whole mount over the rider
+  (its head and chest hide the lap behind them); other facings draw the whole mount behind the rider, and Hide leg works
+  as on the schematic mount.
 - **Flight.** Flying lifts the pair a third of the mount's standing height off its ground point. The shadow ring stays
   on the ground.
 - **Facings.** The mount turns to the nearest facing it has art for. A mount whose moves lack West should mirror it
   from East in Directions, as the bundled Griffin does.
 - **Export.** A rider with a linked character exports `mount.json` (`lib/export/mount-pair.ts`): per facing and mode
   (`idle`, `walk`, `flyIdle`, `fly`) the mount's clip and facing, its offset from the ground point, the rider's riding
-  clip, and per mount frame the rider's pivot offset and the first row (`frontFromY`) of the mount drawn over the rider.
+  clip, whether the mount draws over the rider (`mountInFront`), and per mount frame the rider's pivot offset.
   The mount exports separately as an ordinary character; engines play the pair themselves. Leg hiding is Studio-only.
   A single-move or single-item ZIP has no `mount.json`, because it lacks the riding clips the file names.
 

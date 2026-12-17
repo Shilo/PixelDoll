@@ -123,47 +123,47 @@ export function saddleSeat(points: readonly Point[]): Point | null {
 	return { x: Math.round(center), y: top + 1 };
 }
 
-/** Without a saddle: the top of the back over the middle of the body, the lowest top among the middle columns so a
- *  raised head, wing tip or tail never counts as the back. */
-export function backSeat(image: Img): Point | null {
+/** Without a saddle: how far the top of the back sits above the mount's lowest drawn row, at the pivot column `x` (the
+ *  middle of the drawing when nothing is drawn there). The lowest top among the middle columns, so a raised head, wing
+ *  tip or tail never counts as the back. */
+export function backSeat(image: Img, x: number): { x: number; height: number } | null {
+	const bottom = lowestRow(image);
+	if (bottom === null) return null;
 	let left = Infinity,
 		right = -Infinity;
 	for (let y = 0; y < image.h; y++)
-		for (let x = 0; x < image.w; x++)
-			if (opaque(image, x, y)) {
-				left = Math.min(left, x);
-				right = Math.max(right, x);
+		for (let column = 0; column < image.w; column++)
+			if (opaque(image, column, y)) {
+				left = Math.min(left, column);
+				right = Math.max(right, column);
 			}
-	if (left > right) return null;
-	const center = Math.round((left + right + 1) / 2),
-		half = Math.max(1, Math.round((right - left + 1) / 10));
-	let best: Point | null = null;
-	for (let x = center - half; x <= center + half; x++) {
-		let y = 0;
-		while (y < image.h && !opaque(image, x, y)) y++;
-		if (y < image.h && (!best || y > best.y)) best = { x, y };
+	const half = Math.max(1, Math.round((right - left + 1) / 10));
+	for (const center of [Math.round(x), Math.round((left + right + 1) / 2)]) {
+		let back = -1;
+		for (let column = center - half; column <= center + half; column++) {
+			let y = 0;
+			while (y < image.h && !opaque(image, column, y)) y++;
+			if (y < image.h) back = Math.max(back, y);
+		}
+		if (back >= 0) return { x: center, height: bottom - back - 1 };
 	}
-	return best && { x: center, y: best.y + 1 };
+	return null;
 }
+/** The edge below the lowest drawn row. It follows the body as a mount bobs, climbs or flaps. */
+function lowestRow(image: Img) {
+	for (let i = image.data.length - 1; i >= 0; i -= 4)
+		if (image.data[i]) return Math.floor(i / 4 / image.w) + 1;
+	return null;
+}
+/** How much higher the back may sit in the front and rear views than in the side view: those look along it, so its far end
+ *  is drawn a little higher. Anything above that is the head. */
+const AXIAL_BACK = 1.2;
+const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1];
 
-/** Which mount pixels draw over the rider in each facing. A flat character has no part labels, so the split is a row: in
- *  facings toward the viewer the creature's front (below the seat) passes in front of the rider's lap; elsewhere the
- *  whole mount is behind and only the hidden leg goes under it. */
-export function frontRows(direction: DirectionName): 'below-seat' | 'none' {
-	return (directionInfo(direction)?.vector.y ?? 0) < -0.5 ? 'below-seat' : 'none';
-}
-function splitFront(image: Img, seatY: number, rule: ReturnType<typeof frontRows>) {
-	const front = makeImg(image.w, image.h);
-	if (rule === 'none') return { back: image, front };
-	const back = { w: image.w, h: image.h, data: image.data.slice() };
-	for (let y = Math.max(0, Math.ceil(seatY)); y < image.h; y++) {
-		const start = y * image.w * 4,
-			end = start + image.w * 4;
-		front.data.set(image.data.subarray(start, end), start);
-		back.data.fill(0, start, end);
-	}
-	return { back, front };
-}
+/** Whether the mount draws over its rider: a flat character has no part labels, so in facings toward the viewer its head
+ *  and chest hide the rider behind them, and elsewhere the whole mount is behind and only the hidden leg goes under it. */
+export const mountInFront = (direction: DirectionName) =>
+	(directionInfo(direction)?.vector.y ?? 0) < -0.5;
 
 /** Rows a flying mount rises off its ground: its standing height over three, so the pair reads as airborne. */
 export const flightLift = (height: number) => Math.max(4, Math.round(height / 3));
@@ -199,42 +199,57 @@ function buildView(
 	if (!assets) availability.set(mount.project, (assets = buildPresentation(mount.project)));
 	const clips = mountClips(mount.project.manifest.rig.animations, mount.roles);
 	const air = flying ? clips.air : null;
-	const vector = directionInfo(facing)?.vector ?? { x: 0, y: 1 };
-	const p = resolveLive(assets, {
-		velocity: moving ? vector : { x: 0, y: 0 },
-		defaultDirection: facing,
-		clips: air ?? clips.ground,
-		items: mount.items
-	});
+	const pose = (direction: DirectionName, moves: boolean) =>
+		resolveLive(assets, {
+			velocity: (moves && directionInfo(direction)?.vector) || { x: 0, y: 0 },
+			defaultDirection: direction,
+			clips: air ?? clips.ground,
+			items: mount.items
+		});
+	const p = pose(facing, moving);
 	if (p.kind === 'unavailable' || !p.direction || !p.clip)
 		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
-	const timeline = p.sequence?.frames ?? [{ cell: p.cell, ms: 1000 }];
+	const timelineOf = (of: typeof p) => of.sequence?.frames ?? [{ cell: of.cell, ms: 1000 }];
+	const backOf = (of: typeof p) => {
+		const backs = timelineOf(of).flatMap(({ cell }) => {
+			const { image, frame } = renderPresentation(assets, mount.items, of, cell);
+			return (image && backSeat(image, frame.x)) ?? [];
+		});
+		return backs.length
+			? { x: backs[0].x, height: median(backs.map(({ height }) => height)) }
+			: null;
+	};
+	// A walk keeps the standing back height, so a head or tail crossing the back never lifts the rider.
+	const stood = air ? p : pose(facing, false);
+	const back = backOf(stood.direction === p.direction ? stood : p);
+	if (!back)
+		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
+	// Seen from the front or behind, the head hides the back. The side view shows how high it really is.
+	const side = backOf(pose('east', !!air && moving));
+	const height = Math.min(back.height, Math.round((side?.height ?? Infinity) * AXIAL_BACK));
 	const saddle = saddleItem(mount.project, mount.items);
 	const bare = saddle ? { ...mount.items, [saddle.slot]: null } : null;
 	const frames: MountFrame[] = [];
 	const lift = air ? flightLift(assets.project.manifest.rig.cell.h) : 0;
-	let fallbackSeat: Point | null = null;
-	for (const { cell, ms } of timeline) {
+	const inFront = mountInFront(p.direction);
+	// Every timeline entry keeps its place, even an empty one: games step these frames with the mount's clip.
+	for (const { cell, ms } of timelineOf(p)) {
 		const drawn = renderPresentation(assets, mount.items, p, cell);
-		if (!drawn.image) continue;
+		const image = drawn.image ?? makeImg(drawn.frame.w, drawn.frame.h);
 		const without = bare && renderPresentation(assets, bare, p, cell).image;
-		const seat: Point | null =
-			(without && saddleSeat(addedPixels(drawn.image, without))) ??
-			backSeat(drawn.image) ??
-			fallbackSeat;
-		if (!seat) continue;
-		fallbackSeat = seat;
-		const { back, front } = splitFront(drawn.image, seat.y, frontRows(p.direction));
+		const seat: Point = (without && saddleSeat(addedPixels(image, without))) ?? {
+			x: back.x,
+			y: (lowestRow(image) ?? drawn.frame.y) - height
+		};
+		const none = makeImg(image.w, image.h);
 		frames.push({
-			back,
-			front,
+			back: inFront ? none : image,
+			front: inFront ? image : none,
 			ground: { x: drawn.frame.x, y: drawn.frame.y + lift },
 			seat,
 			ms: Math.max(1, ms)
 		});
 	}
-	if (!frames.length)
-		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
 	const view: MountView = {
 		fixture: 'character',
 		direction: p.direction,

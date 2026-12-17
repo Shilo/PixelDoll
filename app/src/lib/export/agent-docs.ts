@@ -103,7 +103,7 @@ the way Play mode does. Prefer them over hard-coded clip ids whenever the game h
 - When the action has nothing to play, the JavaScript-family runtimes throw before changing anything; Godot returns {}
   and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first. Play mode then
   holds the current pose: through the flight for a jump, for an attack's length (280 to 360 ms) for an attack.
-- Not exported: Play mode's run speed, jump timing and mounts.
+- Not exported: Play mode's run speed, jump timing, hidden legs and the test saddle. A character that rides another exports mount.json.
 - An export made without Play mode data has no export.roles: play clips by id with play().
 
 ## Do not
@@ -434,7 +434,7 @@ export function packageReadme(
 			contents.push('.lower.png and .upper.png are precut action fragments for the runtime.');
 		if (files.some(({ name }) => name === MOUNT_PAIR_FILE))
 			contents.push(
-				`${MOUNT_PAIR_FILE} seats this character on the character it rides, which exports separately. Per facing and mode it names both clips; draw the mount at the ground point plus mount.offset, then this character with its pivot at each frame's rider offset, then the mount's rows from frontFromY down again over it.`
+				`${MOUNT_PAIR_FILE} seats this character on the character it rides, which exports separately. Per facing and mode it names both clips; draw the mount with its pivot at the ground point plus mount.offset, and this character with its pivot at the ground point plus rider from the mount clip's current frame. Draw the mount over this character when mountInFront is true, else behind it.`
 			);
 		if (has('outfits/'))
 			contents.push(

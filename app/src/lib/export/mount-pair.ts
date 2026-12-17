@@ -11,9 +11,10 @@ export interface MountPairMode {
 	mount: { clip: string; direction: DirectionName; offset: { x: number; y: number } };
 	/** The rider's riding clip and facing; its frames follow its own timing. */
 	rider: { clip: string; direction: DirectionName };
-	/** Per mount frame: where the rider's pivot goes, and the first row (from the pair's ground point) of the mount that
-	 *  draws over the rider, or null when the whole mount is behind it. */
-	frames: { ms: number; rider: { x: number; y: number }; frontFromY: number | null }[];
+	/** Draw the mount over the rider (facings toward the viewer), or behind it. */
+	mountInFront: boolean;
+	/** Per frame of the mount's clip: where the rider's pivot goes. */
+	frames: { ms: number; rider: { x: number; y: number } }[];
 }
 export type MountPairModeName = 'idle' | 'walk' | 'flyIdle' | 'fly';
 

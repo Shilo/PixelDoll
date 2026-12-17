@@ -67,12 +67,15 @@ test('mount.json places the rider’s own pivot, not the facing’s grounding po
 		flying: false
 	})!;
 	if (!place.view) throw new Error(place.failure.reason);
-	// Where Studio draws the rider image, plus the pivot's place inside that image.
-	const image = placeRider(place.ground, place.contact, place.view.frames[0]).rider;
+	// Where Studio draws the rider image from the mount's drawn ground point, plus the pivot's place inside that image.
+	const frame = place.view.frames[0];
+	const { rider: image, mount } = placeRider(place.ground, place.contact, frame);
+	const ground = { x: mount.x + frame.ground.x, y: mount.y + frame.ground.y };
 	const { x, y } = bakedFrame(rider.manifest);
 	expect(place.riderGround).not.toEqual({ x, y });
 	expect(pair.facings.south!.idle!.frames[0].rider).toEqual({
-		x: image.x + x - place.ground.x,
-		y: image.y + y - place.ground.y
+		x: image.x + x - ground.x,
+		y: image.y + y - ground.y
 	});
+	expect(pair.facings.south!.idle!.mountInFront).toBe(true);
 });

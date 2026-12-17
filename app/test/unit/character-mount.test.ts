@@ -1,10 +1,12 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import type { RigAnimation } from '../../src/lib/rig/rig.ts';
 import {
 	backSeat,
+	characterMountView,
 	flightLift,
-	frontRows,
 	mountClips,
 	saddleSeat
 } from '../../src/studio/experience/characterMount.ts';
@@ -67,16 +69,49 @@ describe('mount seat', () => {
 		fill(body, 5, 20, 35, 32); // torso
 		fill(body, 30, 6, 36, 20); // head
 		fill(body, 4, 10, 6, 20); // tail
-		expect(backSeat(body)).toEqual({ x: 20, y: 21 });
-		expect(backSeat(makeImg(4, 4))).toBeNull();
+		expect(backSeat(body, 20)).toEqual({ x: 20, height: 32 - 21 });
+		// a pivot beside the drawing still finds the back
+		expect(backSeat(body, 60)).toEqual({ x: 20, height: 32 - 21 });
+		expect(backSeat(makeImg(4, 4), 2)).toBeNull();
 	});
 });
 
 describe('mount layering and flight', () => {
-	it('puts the mount front over the rider only when facing the viewer', () => {
-		expect(frontRows('south')).toBe('below-seat');
-		expect(frontRows('north')).toBe('none');
-		expect(frontRows('east')).toBe('none');
+	it('seats the rider steadily on the bundled Griffin, behind its head only when it faces the viewer', async () => {
+		const project = await loadFixture((path) =>
+			readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
+		);
+		const mount = {
+			id: 'griffin',
+			name: 'Griffin',
+			project,
+			items: { body: project.manifest.rig.baseItem }
+		};
+		const drawn = (image: Img) => image.data.some((value) => value > 0);
+		for (const facing of ['south', 'east', 'north', 'west'] as const) {
+			const seats = (moving: boolean, flying: boolean) => {
+				const result = characterMountView(mount, facing, { moving, flying });
+				if (!result.ok) throw new Error(result.reason);
+				for (const { back, front } of result.view.frames) {
+					expect(drawn(front)).toBe(facing === 'south');
+					expect(drawn(back)).toBe(facing !== 'south');
+				}
+				return result.view.frames.map(({ seat }) => seat);
+			};
+			const [stood] = seats(false, false);
+			// From behind, the head stands above the back: the rider sits on the back, not on the head (63).
+			expect(stood.y).toBeGreaterThanOrEqual(78);
+			// The head and tail cross the back while it walks north; the seat once followed them 28 px up.
+			for (const { x, y } of seats(true, false)) {
+				expect(x).toBe(stood.x);
+				expect(Math.abs(y - stood.y)).toBeLessThanOrEqual(6);
+			}
+			// In the air it follows the body, never jumping between frames.
+			const air = seats(true, true);
+			air.forEach(({ y }, i) =>
+				expect(Math.abs(y - air[(i + 1) % air.length].y)).toBeLessThanOrEqual(17)
+			);
+		}
 	});
 
 	it('lifts a flying mount by a third of its height', () => {
