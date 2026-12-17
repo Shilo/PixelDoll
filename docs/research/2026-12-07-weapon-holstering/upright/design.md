@@ -25,6 +25,9 @@ a body in the canvas, so the stored art is the whole item.
 - **Extraction.** A result of another size than the canvas sent is scaled to it (never discarded). Parts PixelLab left
   unchanged from the input (the reference panel) are dropped, and so are parts mostly inside the reference art's box (a
   re-shaded reference panel). The largest part and parts within 4 px of it are kept; alpha is made binary.
+- **Speck or part beside the reference.** What was drawn there is the master only with at least 0.6 of the held art's
+  length and 0.5 of its opaque area (every stored whole item: at least 0.98 of both). Anything less would be enlarged into
+  a block by the size correction, so it counts as nothing.
 - **Nothing beside the reference.** PixelLab sometimes draws the item over the reference panel and leaves the right one
   empty (two of the four live looks on 2026-12-16, the longsword and the bow, and phase 1's greatsword). An item there is
   the master when it is upright, at least 0.9 of the held length, has no empty row (cut where the hand hid it), and either

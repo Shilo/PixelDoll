@@ -500,6 +500,34 @@ describe('result', () => {
 		expect(Math.abs(extractMaster(scaled, stowCanvas(scaled))!.h - 200)).toBeLessThanOrEqual(2);
 	});
 
+	test('a speck or half an item beside the reference is never the master', () => {
+		const at = (art: Img) => {
+			const plan = { layout: masterLayout(art), art };
+			return { plan, out: stowCanvas(plan), x: plan.layout.w - Math.round(plan.layout.h / 2) };
+		};
+		// undrawn plus a speck: a shield keeps its held art, a slanted sword has no look
+		const face = shield(26),
+			round = at(face);
+		set(round.out, round.plan.layout.w - 2, 1, BLADE);
+		expect([...extractMaster(round.plan, round.out)!.data]).toEqual([...face.data]);
+		const slanted = rotsprite(drawSword(makeImg(2, 34), 0, 0, 34), 45),
+			blade = at(slanted);
+		set(blade.out, blade.x, 5, BLADE);
+		expect(extractMaster(blade.plan, blade.out)).toBeUndefined();
+		// half the sword
+		const half = at(slanted);
+		drawSword(half.out, half.x, 3, 17);
+		expect(extractMaster(half.plan, half.out)).toBeUndefined();
+		// a whole item drawn over the reference wins over a speck beside it
+		const over = at(slanted),
+			ref = opaqueBox(over.out)!;
+		over.out.data.fill(0);
+		drawSword(over.out, (ref.x0 + ref.x1) >> 1, 3, 34, 4);
+		set(over.out, over.plan.layout.w - 2, 1, BLADE);
+		const master = extractMaster(over.plan, over.out)!;
+		expect([master.w, master.h]).toEqual([2, 34]);
+	});
+
 	test('a reference panel kept but lightly repainted is not taken for the master', async () => {
 		const p = await project(held),
 			plan = planStow(stowSource(p, 'blade'));
