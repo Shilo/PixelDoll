@@ -1,0 +1,33 @@
+{
+	"headline": "Çalışmalarınız üzerinde daha fazla kontrol",
+	"intro": "Bu güncelleme, bir karakteri son rötuşlarken de PixelDoll’u bilgisayarınızda nasıl çalıştıracağınıza karar verirken de kullanışlı seçenekleri elinize verir.",
+	"highlights": [
+		{
+			"title": "Çizimi pozundan yeniden oluşturun",
+			"text": "Artık kayıtlı çizimleri mevcut pozlarından yeniden oluşturabilir ve çizimleri tutarlı işlemlerle kopyalayabilirsiniz."
+		},
+		{
+			"title": "Web uygulamasını veya PixelDoll Desktop’ı kurun",
+			"text": "Daha fazla artık PixelDoll Desktop’ı edinin ve Web uygulamasını kur öğelerini ayrı satırlarda gösteriyor. Ayarlar bölümünde masaüstü indirmesi, bilgisayarınız için İndir ve Aç seçenekleriyle başlıyor."
+		},
+		{
+			"title": "macOS ve Linux’ta Farklı Kaydet",
+			"text": "macOS ve Linux’ta Farklı Kaydet ve proje klasörleri artık bilgisayarınızın yerel iletişim pencereleri üzerinden çalışıyor."
+		},
+		{
+			"title": "Raporlara özel ayrıntılar ekleyin",
+			"text": "Sorun raporları artık istemler, hata metni ve giriş görselleri gibi özel ayrıntılar sunuyor; siz işaretlemedikçe hiçbir şey eklenmez."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Üretime devam edin artık düzenlenmiş eşya kopyalarını ve yeni açtığınız eşyaları kabul ediyor."
+		},
+		{
+			"text": "Görsel düzenleyicide kaydetme, bir karakterin hasarlı bir saklı görünümü olduğunda artık çalışıyor."
+		},
+		{
+			"text": "Üretime devam edin ve Olduğu gibi kabul edin artık başka bir eşyanın uyumunun tamamlanmasını beklemiyor."
+		}
+	]
+}

@@ -18,6 +18,7 @@ import {
 	type RestorePlan
 } from '../../lib/store/backup.ts';
 import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
+import { noteLibraryBackup } from '../lastBackup.svelte.ts';
 import { prepareWorkspaceExport, refreshRestoredLibrary } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, UUID_V4, type Json, type ToolHandler } from './contract.ts';
@@ -294,6 +295,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 	desktopSession(session);
 	const requestId = args.requestId as string | undefined;
 	const archive = args.archive as number | undefined;
+	const readAt = Date.now();
 	const build = () =>
 		archive === undefined ? buildLibraryBackup(signal) : buildArchivedPack(archive, signal);
 	if (args.delivery === 'folder') {
@@ -329,6 +331,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 				{ characters: backup.characters, hasOmissions: backup.hasOmissions }
 			);
 		}
+		if (archive === undefined) noteLibraryBackup(readAt);
 		const forms = keyForms([...credentials, ...keys()]);
 		return {
 			data: {
@@ -348,6 +351,7 @@ export const exportLibraryBackup: ToolHandler = async (args, signal, session, cl
 	const picker = savePicker();
 	const { artifact, characters, hasOmissions, credentials } = await build();
 	const saved = await saveArtifact(picker, artifact, signal, clientName);
+	if (archive === undefined) noteLibraryBackup(readAt);
 	return {
 		data: {
 			result: 'saved',

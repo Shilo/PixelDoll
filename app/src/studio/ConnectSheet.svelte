@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { closeSettingsAccount, settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { t, type WhisperKey } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
@@ -282,7 +283,11 @@
 						data-trail="connect.refresh"
 						title={refreshLabel}
 						onclick={refresh}
-						aria-disabled={refreshing}><RefreshCw size={17} aria-hidden="true" /></button
+						aria-disabled={refreshing}
+						>{#if refreshing}<Ring size={17} />{:else}<RefreshCw
+								size={17}
+								aria-hidden="true"
+							/>{/if}</button
 					>
 				</span>
 			{/snippet}

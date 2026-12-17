@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { formatPercent, t } from 'whisper-i18n/svelte';
 
 	let { name, pct, status }: { name: string; pct: number; status: string } = $props();
@@ -6,7 +7,7 @@
 </script>
 
 <span class="tile-progress" aria-hidden="true">
-	<span class="bu-ring ring generation-ring" style:--p={pct}></span>
+	<Ring size={24} value={pct} class="generation-ring" />
 	<span class="generation-percent bu-muted small num">{percent}</span>
 </span>
 <span
@@ -31,7 +32,7 @@
 		pointer-events: none;
 		text-align: center;
 	}
-	.tile-progress > .generation-ring {
+	.tile-progress > :global(.generation-ring) {
 		inset: max(calc(7px + 1.2 * var(--percent-size)), calc(50% - var(--ring-size) / 2)) 0 auto;
 		width: var(--ring-size);
 		height: var(--ring-size);

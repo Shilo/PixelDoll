@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { onMount } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
 	import { ExternalLink, RefreshCw } from '../../studio/icons.ts';
@@ -114,13 +115,13 @@
 		>{t('desktop.desktopUpdateAvailable', { version: ready })}</span
 	>
 	<SettingsItemButton aria-disabled={restarting || undefined} onclick={restart}>
-		<RefreshCw size={18} aria-hidden="true" />
+		{#if restarting}<Ring size={18} />{:else}<RefreshCw size={18} aria-hidden="true" />{/if}
 		{t(restarting ? 'desktop.desktopRestarting' : 'desktop.desktopRestartToUpdate')}
 	</SettingsItemButton>
 	{#if restartFailed}<span role="alert">{t('desktop.desktopRestartFailed')}</span>{/if}
 {:else}
 	<SettingsItemButton aria-disabled={checking || undefined} onclick={() => check()}>
-		<RefreshCw size={18} aria-hidden="true" />
+		{#if checking}<Ring size={18} />{:else}<RefreshCw size={18} aria-hidden="true" />{/if}
 		{t(checking ? 'desktop.desktopCheckingForUpdates' : 'desktop.desktopCheckForUpdates')}
 	</SettingsItemButton>
 	<span role="status" class={['bu-muted', { sr: !update && !status }]}>

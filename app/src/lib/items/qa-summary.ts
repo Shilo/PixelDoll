@@ -96,6 +96,7 @@ export function mergeQa(item: Item, next: ItemQa, cells: Record<CellKey, CellQa>
 			| 'missingLowerFrames'
 			| 'footwearReviewFrames'
 			| 'waistReviewFrames'
+			| 'extraPartsReviewFrames'
 			| 'facingReviewFrames'
 			| 'jointReviewFrames'
 			| 'detailReviewFrames'
@@ -144,6 +145,9 @@ export function mergeQa(item: Item, next: ItemQa, cells: Record<CellKey, CellQa>
 		...(missingLowerFrames ? { missingLowerFrames } : {}),
 		...(footwearReviewFrames ? { footwearReviewFrames } : {}),
 		...(waistReviewFrames ? { waistReviewFrames } : {}),
+		...(sum('extraPartsReviewFrames')
+			? { extraPartsReviewFrames: sum('extraPartsReviewFrames') }
+			: {}),
 		...(facingReviewFrames ? { facingReviewFrames } : {}),
 		...(sum('jointReviewFrames') ? { jointReviewFrames: sum('jointReviewFrames') } : {}),
 		...(sum('detailReviewFrames') ? { detailReviewFrames: sum('detailReviewFrames') } : {}),

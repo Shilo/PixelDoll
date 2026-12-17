@@ -19,6 +19,8 @@ import { workspaceCopy } from './store/workspace-mode.ts';
 export { errorMessage } from './message.ts';
 
 let ready: Promise<void> | undefined;
+// The choice is stored here rather than with init({ persistKey }): a workspace copy reads it but never
+// writes it, a failed save is reported in Settings, and the offline cache needs the language before it loads.
 const localeKey = 'pixeldoll.locale';
 const preference = writable<string | undefined>(undefined);
 export const languagePreference = readonly(preference);

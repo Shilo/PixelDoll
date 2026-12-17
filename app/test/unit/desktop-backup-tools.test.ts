@@ -45,6 +45,7 @@ vi.mock('../../src/desktop/artifactSave.ts', () => ({
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: { key: 'test-connected-key' } }));
 vi.mock('../../src/lib/store/workspace-mode.ts', () => ({ workspaceCopy: true }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
+vi.mock('../../src/studio/lastBackup.svelte.ts', () => ({ noteLibraryBackup: vi.fn() }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	prepareWorkspaceExport: mocks.prepareWorkspaceExport,
 	refreshRestoredLibrary: mocks.refreshRestoredLibrary

@@ -383,9 +383,6 @@
 	justify-content: center;
 	translate: 0 -50%;
 }
-.world-loading .spin {
-	animation: spin 1.2s linear infinite;
-}
 .world-loading-label {
 	position: absolute;
 	clip-path: inset(50%);
@@ -1156,7 +1153,9 @@
 	width: 12px;
 	height: 12px;
 }
-.generation-ring {
+.bu-ring.generation-ring {
+	/* It sits on item art, where the translucent track would disappear. */
+	--bu-ring-track: var(--bu-border);
 	position: absolute;
 	inset: 0;
 	margin: auto;

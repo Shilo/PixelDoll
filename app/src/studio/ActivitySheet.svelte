@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 	import { onMount } from 'svelte';
 	import {
@@ -519,8 +520,7 @@
 					{#each running as r (r.id)}
 						{@const waiting = !r.jobs.some((s) => !!s.id)}
 						<li>
-							<span class="bu-ring ring" class:spin={waiting} style:--p={pct(r)} aria-hidden="true"
-							></span><span class="act-main"
+							<Ring size={18} value={waiting ? undefined : pct(r)} /><span class="act-main"
 								><span class="api-action"><b>{nice(r)}</b></span>{@render modelNote(r)}<span
 									class="muted small"
 									>{[
@@ -562,7 +562,7 @@
 				<ul>
 					{#each queued as r (r.id)}
 						<li>
-							<span class="bu-ring ring"></span><span class="act-main"
+							<Ring size={18} value={0} /><span class="act-main"
 								><b>{nice(r)}</b>{@render modelNote(r)}<span class="muted small"
 									>{r.waitingForPlan
 										? planWait(r.waitingForPlan)

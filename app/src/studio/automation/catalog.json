@@ -3950,7 +3950,7 @@
 	{
 		"name": "export_library_backup",
 		"title": "Save a library backup",
-		"description": "Save a private library backup ZIP. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the save picker where supported. Treat it as complete only when delivery is \"verified\". A call still waiting for the user after 2 seconds returns outcome pending and an activityId. get_activity reports its result. Manage the saved file at its destination. Picker delivery requires user approval in the save dialog.",
+		"description": "Save a private library backup ZIP of saved characters, their artwork and finished Try on looks. Results still waiting to be kept or saved (item drafts, move, state and appearance reviews, unfinished creations) are not included: keep them first. Use folder with a fresh UUID v4 requestId to save to the separately approved Backup folder. Repeat the request to verify and recover its original ZIP, even if the library has changed. Omit both arguments to use the save picker where supported. Treat it as complete only when delivery is \"verified\". A call still waiting for the user after 2 seconds returns outcome pending and an activityId. get_activity reports its result. Manage the saved file at its destination. Picker delivery requires user approval in the save dialog.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -6399,7 +6399,7 @@
 	{
 		"name": "restore_frames",
 		"title": "Restore original frames",
-		"description": "Restore the original frames of the body or an item before any hand edits. Recorded in Studio Undo.",
+		"description": "Restore the original frames of the body or an item before any hand edits, or with extraParts remove the body parts (boots, pants, guns) items drew past their standing design in saved moves. Recorded in Studio Undo.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -6411,9 +6411,13 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Omit for the body.",
+					"description": "Omit for the body, or with extraParts for every item.",
 					"minLength": 1,
 					"maxLength": 200
+				},
+				"extraParts": {
+					"type": "boolean",
+					"description": "Free cleanup of items made before extraction trimmed parts past the design, plus stray white px. Skips hand-edited frames."
 				}
 			},
 			"additionalProperties": false

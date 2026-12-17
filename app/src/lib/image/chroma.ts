@@ -580,22 +580,59 @@ export function chromaLayer(
  * Share of base-opaque, non-item px still key-colored (G2) and erased (alpha < 128). The 1-px cell border is skipped:
  * PixelLab drops the outermost row, and the padded 48 -> 64 rig puts walk feet on row 63 (12 erased px ≈ 3 % of a cell, M3).
  */
-export function keyKept(B: Img, C: Img, key: Key, mask: Uint8Array, kT = KT, tol = 0) {
+export function keyKept(
+	B: Img,
+	C: Img,
+	key: Key,
+	mask: Uint8Array,
+	kT = KT,
+	tol = 0,
+	/** Posed frames: px next to the item. A thin lost strip elsewhere is the stand-in's own render drifting off the stored
+	 *  body, which the frame never shows, so it counts only here. Thick loss counts anywhere: every lost px within 1 px of a
+	 *  hole (a lost px whose 8 neighbors are lost too, judged on the skipped frame border as well). */
+	nearItem?: Uint8Array
+) {
 	let n = 0,
 		body = 0,
 		kept = 0,
 		gone = 0;
-	const { w, h } = B;
+	const { w, h } = B,
+		lostAt = nearItem && new Uint8Array(mask.length);
 	for (let p = 0; p < mask.length; p++) {
 		if (!B.data[p * 4 + 3]) continue;
 		const x = p % w,
 			y = (p / w) | 0;
-		if (!x || !y || x === w - 1 || y === h - 1) continue;
-		body++;
+		const border = !x || !y || x === w - 1 || y === h - 1;
+		if (border && !lostAt) continue;
+		if (!border) body++;
 		if (mask[p]) continue;
+		const isKept = tol ? near(w, h, x, y, tol, (q) => isKey(C, q, key, kT)) : isKey(C, p, key, kT);
+		if (lostAt && !isKept) lostAt[p] = 1;
+		// border px only tell the hole test below whether loss reaches the frame edge; they are never scored
+		if (border) continue;
 		n++;
-		if (tol ? near(w, h, x, y, tol, (q) => isKey(C, q, key, kT)) : isKey(C, p, key, kT)) kept++;
+		if (isKept) kept++;
 		else if (C.data[p * 4 + 3] < 128) gone++;
+	}
+	if (lostAt) {
+		const at = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && lostAt[y * w + x],
+			hole = (x: number, y: number) => {
+				if (!at(x, y)) return false;
+				for (let dy = -1; dy <= 1; dy++)
+					for (let dx = -1; dx <= 1; dx++) if (!at(x + dx, y + dy)) return false;
+				return true;
+			};
+		for (let p = 0; p < lostAt.length; p++) {
+			const x = p % w,
+				y = (p / w) | 0;
+			if (!lostAt[p] || nearItem![p] || !x || !y || x === w - 1 || y === h - 1) continue;
+			let thick = false;
+			for (let dy = -1; dy <= 1 && !thick; dy++)
+				for (let dx = -1; dx <= 1 && !thick; dx++) thick = hole(x + dx, y + dy);
+			if (thick) continue;
+			kept++;
+			if (C.data[p * 4 + 3] < 128) gone--;
+		}
 	}
 	// checked: the share of the body G2 could look at; near 0 its pass is vacuous (the whole body read as item)
 	return {

@@ -38,6 +38,7 @@ const s = vi.hoisted(() => ({
 	projects: [{ id: 'rig-a', name: 'Knight' }] as { id: string; name: string; demo?: boolean }[]
 }));
 
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: { key: '', remembered: false } }));
 vi.mock('whisper-i18n/svelte', () => ({
 	t: (key: string, vars?: { name?: string }) => vars?.name ?? key
 }));
@@ -137,7 +138,7 @@ const preview = (overwritten: { path: string; found: string }[] = []) => ({
 beforeEach(() => {
 	s.configured = true;
 	s.github = true;
-	s.state = { provider: 'google', email: EMAIL, status: 'synced', conflicts: 0 };
+	s.state = { provider: 'google', account: '1', email: EMAIL, status: 'synced', conflicts: 0 };
 	s.session = { accountId: '1', login: 'octo', token: SECRET };
 	s.prepareCloudDeletion.mockReturnValue(s.remove);
 	s.api = {
@@ -178,7 +179,7 @@ test('manage_or_delete_cloud_copy disconnects only after the user approves a pro
 
 test('manage_or_delete_cloud_copy refuses when the connection changed while the user was asked', async () => {
 	prompts(true, () => {
-		s.state = { ...s.state, email: `${String(s.state.email)}.changed` };
+		s.state = { ...s.state, account: `${String(s.state.account)}.changed` };
 	});
 	for (const action of ['disconnect', 'delete'])
 		await expect(
