@@ -35,6 +35,7 @@ import {
 export function castKey(id: string) {
 	const mount = experience.testMount && [
 		experience.mountLegs,
+		experience.flying,
 		experience.ridingPoses[id] ?? '',
 		experience.liveRoles[id]?.idle ?? '',
 		mountLoads()
