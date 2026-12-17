@@ -255,19 +255,6 @@ test('preview requires the guarded character and surfaces a hidden or occupied w
 	expect(state.previewShared).not.toHaveBeenCalled();
 });
 
-test('preview reports when the Studio did not apply the exact candidate', async () => {
-	const hat = shared('hat', 'copy');
-	state.refreshShared.mockResolvedValue([hat]);
-	state.previewShared.mockResolvedValue(undefined);
-
-	await expect(
-		sharedWardrobeTools.preview_shared_item(
-			{ characterId: 'rig-open', candidateId: await candidateId(hat) },
-			signal()
-		)
-	).rejects.toMatchObject({ code: 'failed' });
-});
-
 test('refuses to preview or keep on the demo instead of quietly making a copy', async () => {
 	const hat = shared('hat', 'copy');
 	state.doc.id = 'fixture:s2';

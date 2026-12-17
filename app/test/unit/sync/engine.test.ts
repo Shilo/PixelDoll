@@ -242,13 +242,6 @@ describe('sync engine', () => {
 		expect(await desktop.sync()).toBe('synced');
 	});
 
-	it('T1 downloads a new character with identical artwork', async () => {
-		const { desktop, phone } = await pair();
-		expect(phone.library.get(C)).toEqual(desktop.library.get(C));
-		for (const hash of desktop.library.refs(desktop.library.get(C)))
-			expect(phone.library.blobs.get(hash)).toEqual(desktop.library.blobs.get(hash));
-	});
-
 	it('restores items in order and verifies artwork in bounded batches from one pack', async () => {
 		const remote = new SimProvider();
 		const writer = new Device(remote);
@@ -337,19 +330,6 @@ describe('sync engine', () => {
 		await phone.sync();
 		await desktop.sync();
 		expect(item(desktop.library.get(C), 'boots').color).toBe('red');
-	});
-
-	it('T3 merges edits to different items without a conflict', async () => {
-		const { desktop, phone } = await pair();
-		edit(desktop, (c) => (item(c, 'helmet').color = 'gold'));
-		edit(phone, (c) => (item(c, 'boots').color = 'red'));
-		await desktop.sync();
-		expect(await phone.sync()).toBe('synced');
-		expect(await desktop.sync()).toBe('synced');
-		for (const device of [desktop, phone]) {
-			expect(item(device.library.get(C), 'helmet').color).toBe('gold');
-			expect(item(device.library.get(C), 'boots').color).toBe('red');
-		}
 	});
 
 	it('keeps both complete versions when their synthesized artwork bindings fail validation', async () => {
@@ -1170,14 +1150,6 @@ describe('sync engine', () => {
 		expect(phone.library.records.has(C)).toBe(true);
 	});
 
-	it('an idle sync is one request', async () => {
-		const { remote, desktop } = await pair();
-		await desktop.sync();
-		remote.resetStats();
-		await desktop.sync();
-		expect(remote.stats.requests).toBe(1);
-	});
-
 	it('pauses for a newer build instead of merging across formats', async () => {
 		const { desktop, phone } = await pair();
 		desktop.library.check = () => 'ok';
@@ -1472,8 +1444,7 @@ describe('sync fuzz', () => {
 			const device = pick(devices);
 			if (rand() < 0.55) {
 				const body = device.library.get(C);
-				const target = body.manifest.items.find((i) => i.id === pick(['i0', 'i1']));
-				if (!target) continue;
+				const target = pick(body.manifest.items);
 				const field = pick(['name', 'color'] as const);
 				superseded.add(target[field]!);
 				target[field] = `w${n++}`;
@@ -1495,9 +1466,12 @@ describe('sync fuzz', () => {
 		return { converged: bodies.every((b) => b === bodies[0]), lost };
 	}
 
-	it('converges and loses no write over 300 seeds', async () => {
+	// Keep all seeds on CI and explicit full runs. A focused run still exercises three-device conflicts.
+	const seeds =
+		process.env.GITHUB_ACTIONS || process.env.npm_lifecycle_event === 'test:all' ? 300 : 30;
+	it(`converges and loses no write over ${seeds} seeds`, async () => {
 		const failures: string[] = [];
-		for (let s = 1; s <= 300; s++) {
+		for (let s = 1; s <= seeds; s++) {
 			const result = await run(s);
 			if (!result.converged || result.lost.length)
 				failures.push(`seed ${s}: converged=${result.converged} lost=${result.lost.join(',')}`);

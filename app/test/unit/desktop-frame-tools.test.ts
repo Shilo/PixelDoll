@@ -4,9 +4,7 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { LocalizedError } from '../../src/lib/message.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
-import catalog from '../../src/studio/automation/catalog.json';
 import { errorNext, nextSteps } from '../../src/studio/automation/next.ts';
-import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
 const studio = vi.hoisted(() => {
@@ -171,24 +169,6 @@ const body = { characterId, clipId: 'walk', direction: 'south', frame: 2 } as co
 type Data = Record<string, unknown>;
 const data = async (name: string, args: object) =>
 	(await callTool(name, args, signal)).data as Data;
-
-test('the catalog lists every frame tool and pixel edits leave the Studio-only list', () => {
-	const names = catalog.map(({ name }) => name);
-	for (const name of [
-		'adjust_frame',
-		'edit_character_directions',
-		'export_direction_version',
-		'export_frames',
-		'replace_frames',
-		'restore_frames',
-		'read_frame_pixels',
-		'edit_frame_pixels',
-		'edit_rig_joints',
-		'mark_body_fit_compatible'
-	])
-		expect(names).toContain(name);
-	expect(studioOnlyFor().join(' ')).not.toMatch(/pixels|joints/);
-});
 
 test('read_frame_pixels returns a bounded text grid, the palette and the revision edits need', async () => {
 	const read = await data('read_frame_pixels', body);

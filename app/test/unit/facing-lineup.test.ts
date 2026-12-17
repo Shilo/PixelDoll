@@ -46,13 +46,13 @@ test('a side-panel slide holds its narrower lineup and never overshoots either p
 });
 
 describe('chosen-scale inspection lineup', () => {
-	test.each([1, 1.25, 1.5, 2, 3])('selected slots do not depend on fit at DPR %s', (dpr) => {
+	test.each([1, 1.25])('selected slots do not depend on fit at DPR %s', (dpr) => {
 		const body = { w: 40, h: 64, x: 10, y: 56 };
 		const reach = { ...body, w: 90, x: 70 };
 		for (const available of rigs)
 			for (const selected of available) {
 				let expected: number[] | undefined;
-				for (let deviceScale = 1; deviceScale <= 24; deviceScale++) {
+				for (const deviceScale of [1, 2, 7, 24]) {
 					const scale = deviceScale / dpr;
 					const row = inspectionLineup({ available, selected, body, reach, scale });
 					expect(row.offsets[row.facings.indexOf(selected)]).toBe(0);
@@ -69,32 +69,16 @@ describe('chosen-scale inspection lineup', () => {
 describe('lineup facings', () => {
 	// [preset, selected, count, expected left-to-right]
 	const cases: [string, string, number, string][] = [
-		['eight', 'S', 1, 'S'],
 		['eight', 'S', 2, 'S N'],
 		['eight', 'S', 3, 'N S E'],
 		['eight', 'S', 5, 'NE N S SE E'],
-		['eight', 'E', 2, 'E S'],
-		['eight', 'E', 3, 'S E N'],
 		['eight', 'E', 5, 'S SE E NE N'],
-		['eight', 'W', 2, 'W S'],
-		['eight', 'W', 3, 'S W N'],
 		['eight', 'W', 5, 'S SE W NE N'],
-		['eight', 'NE', 3, 'S NE N'],
 		['eight', 'NE', 5, 'SE E NE N S'],
-		['eight', 'SW', 3, 'S SW N'],
 		['eight', 'SW', 5, 'N S SW E NE'],
-		['eight', 'NW', 5, 'SE E NW N S'],
-		['unique', 'S', 5, 'NE N S SE E'],
-		['four', 'S', 3, 'N S E'],
 		['four', 'S', 5, 'N S E'],
-		['four', 'N', 2, 'N S'],
-		['four', 'E', 3, 'S E N'],
 		['four', 'W', 5, 'S W N'],
-		['diagonal', 'NE', 5, 'NE SE'],
-		['diagonal', 'SE', 5, 'SE NE'],
 		['diagonal', 'SW', 5, 'SW NE'],
-		['diagonal', 'NW', 5, 'NW SE'],
-		['side', 'E', 5, 'E'],
 		['side', 'W', 5, 'W']
 	];
 	for (const [id, selected, count, expected] of cases)

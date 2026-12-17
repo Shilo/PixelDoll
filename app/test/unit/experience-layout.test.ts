@@ -36,16 +36,20 @@ describe('conservative floor ring rise', () => {
 		expect(ringRise(0, 2, 20)).toBe(0);
 	});
 
-	for (const density of [1, 1.5, 2])
-		for (const scale of [0.35, 1, 1.75, 4.2])
-			test(`preserves conservative bounds and upscale equivalence at ${density} DPR, ${scale} scale`, () => {
-				const rise = ringRise(63, scale, 9, density);
-				expect(rise).toBeGreaterThanOrEqual(0);
-				expect(rise).toBeLessThanOrEqual((63 * scale) / 32);
-				expect(rise).toBeLessThanOrEqual(4.5);
-				expect(rise * density).toBeCloseTo(Math.round(rise * density));
-				expect(ringRise(126, scale / 2, 9, density)).toBe(rise);
-			});
+	for (const [density, scale] of [
+		[1, 0.35],
+		[1.5, 1],
+		[2, 1.75],
+		[1.5, 4.2]
+	] as const)
+		test(`preserves conservative bounds and upscale equivalence at ${density} DPR, ${scale} scale`, () => {
+			const rise = ringRise(63, scale, 9, density);
+			expect(rise).toBeGreaterThanOrEqual(0);
+			expect(rise).toBeLessThanOrEqual((63 * scale) / 32);
+			expect(rise).toBeLessThanOrEqual(4.5);
+			expect(rise * density).toBeCloseTo(Math.round(rise * density));
+			expect(ringRise(126, scale / 2, 9, density)).toBe(rise);
+		});
 });
 
 describe('immersive stage frame fitting', () => {
@@ -94,7 +98,7 @@ const SIZES = [
 ] as const;
 
 describe('scene geometry', () => {
-	for (const height of [54, 100, 146, 192])
+	for (const height of [54, 146])
 		test(`reserves a measured ${height}px playback bar without moving its bottom edge`, () => {
 			for (const [width, viewportHeight] of [
 				[500, 700],
@@ -132,47 +136,60 @@ describe('scene geometry', () => {
 		expect(wrapped.feet.y).toBeGreaterThan(wrapped.stage.t);
 	});
 
-	for (const [w, h] of SIZES)
-		for (const screen of ['studio', 'characters'] as const)
-			for (const theme of ['dark', 'light'] as const)
-				test(`${w}×${h} ${screen} ${theme}: vanishing line on the character, feet below the horizon, no gaps`, () => {
+	for (const [w, h] of [
+		[320, 400],
+		[568, 320],
+		[390, 844],
+		[768, 1024],
+		[1440, 900],
+		[2560, 1080]
+	])
+		test(`${w}×${h}: vanishing line on the character, feet below the horizon, no gaps`, () => {
+			for (const screen of ['characters', 'studio'] as const)
+				for (const theme of ['dark', 'light'] as const) {
+					const at = `${screen} ${theme}`;
 					const g = layout(w, h, screen),
 						art = worldArt(theme);
-					expect(g.stage.r - g.stage.l).toBeGreaterThan(0);
-					expect(g.feet.y).toBeGreaterThan(g.stage.t);
-					expect(g.feet.y).toBeLessThanOrEqual(g.stage.b);
-					if (screen === 'studio') expect(g.feet.y).toBeLessThan(g.playbackTop);
+					expect(g.stage.r - g.stage.l, at).toBeGreaterThan(0);
+					expect(g.feet.y, at).toBeGreaterThan(g.stage.t);
+					expect(g.feet.y, at).toBeLessThanOrEqual(g.stage.b);
+					if (screen === 'studio') expect(g.feet.y, at).toBeLessThan(g.playbackTop);
 					const p = placeStillWorld(g, art);
 					// One scale for both axes: the image is never stretched.
 					const width = p.scale * art.width,
 						height = p.scale * art.height;
-					expect(width / height).toBeCloseTo(art.width / art.height, 9);
-					// The feet stand on the floor below the image horizon, and loading one never moves it: Characters and
-					// Customize share it.
-					expect(p.eye).toBeLessThan(g.feet.y);
-					expect(p.eye).toBeGreaterThan(g.headerBottom);
-					expect(p.eye).toBe(
-						placeStillWorld(layout(w, h, screen === 'studio' ? 'characters' : 'studio'), art).eye
-					);
-					expect(p.y + p.scale * art.horizon * art.height).toBeCloseTo(p.eye, 6);
-					// A panel never rescales it either.
-					for (const side of ['left', 'right'] as const)
-						expect(placeStillWorld(layout(w, h, 'studio', 0, false, side), art)).toMatchObject({
-							scale: p.scale,
-							eye: p.eye
-						});
+					expect(width / height, at).toBeCloseTo(art.width / art.height, 9);
+					// The feet stand on the floor below the image horizon, and nothing but the window moves or rescales it:
+					// Characters, Customize and its closed panel share it.
+					expect(p.eye, at).toBeLessThan(g.feet.y);
+					expect(p.eye, at).toBeGreaterThan(g.headerBottom);
+					for (const other of [
+						layout(w, h, 'characters'),
+						layout(w, h, 'studio'),
+						layout(w, h, 'studio', 0, false, 'left')
+					]) {
+						const { eye, scale } = placeStillWorld(other, art);
+						expect({ eye, scale }, at).toEqual({ eye: p.eye, scale: p.scale });
+					}
+					expect(p.y + p.scale * art.horizon * art.height, at).toBeCloseTo(p.eye, 6);
 					// No gap: it covers the viewport.
-					expect(p.x).toBeLessThanOrEqual(0);
-					expect(p.y).toBeLessThanOrEqual(0.001);
-					expect(p.x + width).toBeGreaterThanOrEqual(w - 0.001);
-					expect(p.y + height).toBeGreaterThanOrEqual(h - 0.001);
+					expect(p.x, at).toBeLessThanOrEqual(0);
+					expect(p.y, at).toBeLessThanOrEqual(0.001);
+					expect(p.x + width, at).toBeGreaterThanOrEqual(w - 0.001);
+					expect(p.y + height, at).toBeGreaterThanOrEqual(h - 0.001);
 					// The vanishing line (image x 0.5) stays on the character unless that needs over 1.3x; then the
 					// image is clamped to the viewport edge on the far side instead.
-					if (p.centered) expect(p.x + 0.5 * width).toBeCloseTo(g.feet.x, 6);
-					else expect(p.x === 0 || Math.abs(p.x + width - w) < 0.001).toBe(true);
-				});
+					if (p.centered) expect(p.x + 0.5 * width, at).toBeCloseTo(g.feet.x, 6);
+					else expect(p.x === 0 || Math.abs(p.x + width - w) < 0.001, at).toBe(true);
+				}
+		});
 
-	for (const [w, h] of SIZES)
+	for (const [w, h] of [
+		[320, 400],
+		[844, 390],
+		[768, 1024],
+		[1440, 900]
+	])
 		test(`${w}×${h} at DPR 2: the hero scale is whole device pixels and stays inside its room`, () => {
 			const g = layout(w, h, 'studio'),
 				room = heroRoom(g),

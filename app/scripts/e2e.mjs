@@ -1,6 +1,6 @@
 // `npm run e2e`: build, then run Playwright with any extra arguments.
 // On a workstation (anywhere but GitHub Actions, so a local CI=1 run too) a run also:
-// - needs a scope: spec names, or --all for the full suite, which CI already runs on every push;
+// - needs a scope: spec names, or --all for the full suite, which CI already runs on PRs and main;
 // - waits its turn: one run at a time on this machine, across every checkout and agent session, because overlapping runs
 //   saturate the CPU and fail each other's tests on timeouts (docs/testing/test-performance.md);
 // - runs below normal priority, so the desktop stays responsive (the build, servers and browsers inherit it).
@@ -10,9 +10,11 @@ import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import net from 'node:net';
-import os from 'node:os';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { e2ePorts } from '../e2e-ports.ts';
+import { e2ePorts, localBrowserWorkers } from '../e2e-ports.ts';
+import { estimate } from './e2e-shard.mjs';
+import { yieldToDesktop } from './workstation.ts';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
@@ -44,10 +46,10 @@ const scoped = args.some(
 if (workstation && !scoped) {
 	console.error(
 		[
-			'npm run e2e needs spec names here: the full suite takes minutes of heavy CPU, and CI runs it on every push.',
+			'npm run e2e needs spec names here: the full suite takes minutes of heavy CPU, and CI runs it on PRs and main.',
 			'  npm run e2e -- <spec names> [-g "<title>"]   the specs that cover your change (AGENTS.md "Testing")',
 			'  npm run e2e -- <spec names> --last-failed    of those specs, only what failed in the last run',
-			'  npm run e2e -- --all                         the full suite: cross-cutting changes, or when asked'
+			'  npm run e2e -- --all                         full suite for runner changes, unbounded impact or on request'
 		].join('\n')
 	);
 	process.exit(2);
@@ -78,10 +80,14 @@ if (all >= 0) args.splice(all, 1);
 // The queue is a loopback TCP port: the system frees it the moment its holder exits, however that happens, so a killed
 // run never leaves a stale lock behind. The holder answers a connection with what it is running.
 const QUEUE_PORT = 5397;
-const running = JSON.stringify({ pixeldollE2e: { checkout: app, args, since: Date.now() } });
 const claim = () =>
 	new Promise((resolve, reject) => {
-		const server = net.createServer((socket) => socket.on('error', () => {}).end(running)); // a waiter may vanish
+		const since = Date.now();
+		const server = net.createServer((socket) =>
+			socket
+				.on('error', () => {})
+				.end(JSON.stringify({ pixeldollE2e: { checkout: app, args, since } }))
+		); // a waiter may vanish
 		server.once('error', (error) => (error.code === 'EADDRINUSE' ? resolve(null) : reject(error)));
 		server.listen(QUEUE_PORT, '127.0.0.1', () => resolve(server));
 	});
@@ -105,21 +111,30 @@ const holder = () =>
 		socket.once('error', () => {}); // 'close' follows and settles
 	});
 async function turn() {
-	for (let seconds = 0, strangers = 0; ; seconds++) {
+	const started = Date.now();
+	let report = 0,
+		strangers = 0;
+	for (;;) {
 		const server = await claim();
 		if (server) return server;
-		if (seconds % 30 === 0) {
+		const elapsed = Date.now() - started;
+		if (elapsed >= report) {
+			report = elapsed + 30_000;
 			const other = await holder();
 			// One silent check can be a holder that was just leaving; a second, 30 s later, is not a PixelDoll run.
-			if (!other && ++strangers > 1)
+			if (other) strangers = 0;
+			else if (++strangers > 1)
 				throw new Error(`Port ${QUEUE_PORT} (the e2e queue) is held by another program.`);
 			if (other)
 				console.log(
-					`Waiting for the e2e run in ${other.checkout} (started ${Math.round((Date.now() - other.since) / 60000)} min ago): ` +
+					`Waiting ${Math.floor(elapsed / 1000)} s for the e2e run in ${other.checkout} (started ${Math.round((Date.now() - other.since) / 60000)} min ago): ` +
 						'one runs at a time on this machine. Keep waiting; do not start another run.'
 				);
 		}
-		await new Promise((resolve) => setTimeout(resolve, 1000));
+		// Give older waiters more chances at the next opening, including beside older checkouts.
+		// The port is still the only lock, so an interrupted waiter leaves nothing behind.
+		const delay = Math.max(100, 1000 / (1 + elapsed / 60_000));
+		await new Promise((resolve) => setTimeout(resolve, delay));
 	}
 }
 
@@ -188,13 +203,64 @@ const run = (cmd, cmdArgs) =>
 		child.once('exit', (code) => resolve(code ?? 1));
 	});
 
+let devOnly = false;
 if (workstation) {
-	const below = os.constants.priority.PRIORITY_BELOW_NORMAL;
-	if (os.getPriority() < below) os.setPriority(below); // never raise a run that was started lower
-	await turn();
+	yieldToDesktop();
+	let config;
+	for (const [i, arg] of args.entries()) {
+		const [flag, inline] = arg.split('=', 2);
+		const value = inline ?? args[i + 1];
+		if (flag === '--workers' || flag.startsWith('-j')) {
+			const count = flag.startsWith('-j') && flag.length > 2 ? flag.slice(2) : value;
+			if (!/^[1-9]\d*$/.test(count) || Number(count) > localBrowserWorkers)
+				fail(
+					'Use an integer --workers value from 1 to ' +
+						localBrowserWorkers +
+						' on this workstation.'
+				);
+		}
+		if (flag === '--config' || flag === '-c') config = resolve(value ?? '');
+		if (
+			all < 0 &&
+			((flag === '--repeat-each' && Number(value) > 1) ||
+				(flag === '--retries' && Number(value) > 0))
+		)
+			fail('Repeats and retries multiply the selection. Append --all for a deliberate repeat.');
+	}
+	// An active run can replace .last-run.json while we wait. Only read it with the queue held.
+	const lastFailed = args.includes('--last-failed');
+	if (lastFailed) await turn();
+	// These dedicated configurations define their own matrix. A default config or --test-list still needs the ordinary estimate.
+	const dedicated = ['playwright.stress.config.ts', 'playwright.cloud-sync.config.ts'].some(
+		(name) => config === resolve(name)
+	);
+	const interactive = args.some((arg) => /^--(?:ui(?:-host|-port)?|debug)(?:=|$)/.test(arg));
+	if (!dedicated && !interactive) {
+		let scope;
+		try {
+			scope = estimate(args);
+		} catch (error) {
+			fail(error.message);
+		}
+		const { count, seconds } = scope;
+		if (!count) fail('No matching tests. Check the selection with npx playwright test --list.');
+		console.log(`Selected ${count} tests (about ${seconds} s of serial CI work).`);
+		if (all < 0 && seconds > 90)
+			fail(
+				'Narrow with -g "<title>" or append --all to confirm the entire selection. No build or browser started.'
+			);
+		devOnly = scope.devOnly && !config && !process.env.BASE && !own;
+		if (devOnly) {
+			// BASE omits the preview server. Leave the default origin pointing at the unused preview port
+			// so an accidental dependency on a production page cannot silently pass against dev.
+			env.BASE = `http://127.0.0.1:${e2ePorts().preview}`;
+			console.log('Dev server only. Skipping the production build and preview.');
+		}
+	}
+	if (!lastFailed) await turn();
 	await stopLeftServers();
 }
-let status = await run('npm', ['run', 'build']);
+let status = devOnly ? 0 : await run('npm', ['run', 'build']);
 if (status === 0) {
 	const cli = createRequire(import.meta.url).resolve('@playwright/test/cli');
 	status = await run(process.execPath, [cli, 'test', ...args]);

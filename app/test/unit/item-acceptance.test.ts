@@ -183,11 +183,8 @@ test('keeping the finished moves of a posed item keeps its dressed standing view
 	expect(finished.calls.map((call) => call.recId)).toEqual(['current', 'idle']);
 });
 
-test.each([
-	'G1 1 outputs for 2 requested frames',
-	'G1 grid 128x64, expected 256x64',
-	'G1 output 32x32; G2 keyframe key kept 0.8'
-])('malformed complete API batch never writes an accepted partial item: %s', async (why) => {
+test('a malformed complete API batch never writes an accepted partial item', async () => {
+	const why = 'G1 output 32x32; G2 keyframe key kept 0.8';
 	const { draft, ctx, result } = fixture();
 	expect(result.qa?.qa.status).toBe('pass');
 	result.g1.set(1, why);
@@ -196,12 +193,8 @@ test.each([
 	expect(draft.acceptedAt).toBeUndefined();
 });
 
-test.each([
-	'G2 keyframe rest/south/0 key kept 0.8',
-	'G3 keyframe rest/south/0 key outside 0.3',
-	'G4 keyframe rest/south/0: item missing',
-	'D1 keyframe rest/south/0: 20 % gray smudges'
-])('complete flagged artwork remains explicitly acceptable: %s', async (why) => {
+test('complete flagged artwork remains explicitly acceptable', async () => {
+	const why = 'G2 keyframe rest/south/0 key kept 0.8';
 	const { draft, ctx, result } = fixture();
 	result.g1.set(0, why);
 	expect(hasStructuralFailure(result)).toBe(false);

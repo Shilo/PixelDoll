@@ -176,7 +176,7 @@ are never bundled or deployed. Node's `--env-file` parses rather than expands re
 ```
 
 ### CI (`.github/workflows/pages.yml`)
-Runs on every push and PR that changes `app/` or the workflow: `npm ci` → `check` → `selftest` → `build` (which ends with the **dist guard**). Pushes to `main`
+Runs on pushes to main and PRs that change `app/`, `services/` or the workflow. It runs the static checks, unit and browser suites, and build with the **dist guard**. Pushes to `main`
 also deploy to GitHub Pages. No secrets, no env for the token.
 ```json
 "build": "vite build && node scripts/dist-guard.mjs"

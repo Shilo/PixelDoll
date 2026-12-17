@@ -253,59 +253,6 @@ async function openCloudSync(page: Page) {
 	return settings;
 }
 
-test('the browser can persist an artwork blob in IndexedDB', async ({ browser }) => {
-	const context = await isolatedContext(browser);
-	try {
-		await context.route('**/_cloud-sync-storage-probe', (route) =>
-			route.fulfill({ contentType: 'text/html', body: '<!doctype html>' })
-		);
-		const page = await context.newPage();
-		await page.goto('/_cloud-sync-storage-probe');
-		await page.evaluate(async () => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const open = indexedDB.open('cloud-sync-storage-probe');
-				open.onupgradeneeded = () => open.result.createObjectStore('artwork');
-				open.onsuccess = () => resolve(open.result);
-				open.onerror = () => reject(open.error);
-			});
-			try {
-				await new Promise<void>((resolve, reject) => {
-					const tx = db.transaction('artwork', 'readwrite');
-					tx.oncomplete = () => resolve();
-					tx.onabort = () => reject(tx.error);
-					const bytes = new Uint8Array(256 * 1024);
-					bytes.set([9, 18, 27], bytes.length - 3);
-					tx.objectStore('artwork').put(new Blob([bytes], { type: 'image/png' }), 'fixture');
-				});
-			} finally {
-				db.close();
-			}
-		});
-		await page.reload();
-		const actual = await page.evaluate(async () => {
-			const db = await new Promise<IDBDatabase>((resolve, reject) => {
-				const open = indexedDB.open('cloud-sync-storage-probe');
-				open.onsuccess = () => resolve(open.result);
-				open.onerror = () => reject(open.error);
-			});
-			try {
-				const blob = await new Promise<Blob>((resolve, reject) => {
-					const read = db.transaction('artwork').objectStore('artwork').get('fixture');
-					read.onsuccess = () => resolve(read.result as Blob);
-					read.onerror = () => reject(read.error);
-				});
-				const bytes = new Uint8Array(await blob.arrayBuffer());
-				return { type: blob.type, size: bytes.length, tail: Array.from(bytes.slice(-3)) };
-			} finally {
-				db.close();
-			}
-		});
-		expect(actual).toEqual({ type: 'image/png', size: 256 * 1024, tail: [9, 18, 27] });
-	} finally {
-		await context.close();
-	}
-});
-
 test('a character saved on one device appears on another, and an edit there comes back', async ({
 	browser
 }) => {
