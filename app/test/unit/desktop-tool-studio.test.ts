@@ -1,7 +1,6 @@
-import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mcpResult } from '../../src/desktop/mcp-result.ts';
-import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { demoFixture } from './demo-fixture.ts';
 import { deriveMaterials } from '../../src/lib/dress/dress.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Item, Project } from '../../src/lib/store/manifest.ts';
@@ -225,8 +224,7 @@ afterEach(() => {
 });
 
 async function openDemoFixture() {
-	const fixture = new URL('../../public/fixtures/s2/', import.meta.url);
-	const project = await loadFixture((file) => readFile(new URL(file, fixture)));
+	const project = await demoFixture();
 	view.project = project;
 	view.items = { body: project.manifest.rig.baseItem };
 	return project;

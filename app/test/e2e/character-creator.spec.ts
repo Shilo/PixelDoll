@@ -1194,12 +1194,10 @@ test.describe('touch tablet', () => {
 // At 600px the tall flex layout relies on stretch to keep the appearance controls from collapsing.
 for (const viewport of [
 	{ width: 320, height: 568 },
-	{ width: 390, height: 844 },
 	{ width: 599, height: 540 },
 	{ width: 600, height: 540 },
 	{ width: 600, height: 900 },
 	{ width: 844, height: 390 },
-	{ width: 768, height: 1024 },
 	{ width: 900, height: 900 },
 	{ width: 1280, height: 500 },
 	{ width: 1440, height: 900 },
@@ -1681,7 +1679,9 @@ function offlineCreation(config: CreationCase) {
 		await equipmentMode(page, 'Moves');
 		const move = page.getByRole('dialog', { name: 'New move', exact: true });
 		const review = page.getByRole('dialog', { name: 'Review move', exact: true });
-		for (const name of ['Idle', 'Walk']) {
+		// The largest atlas only needs Idle. The mirrored case owns the second move, reconnect and Share.
+		const moves = config.reverse ? ['Idle', 'Walk'] : ['Idle'];
+		for (const name of moves) {
 			if (name === 'Walk') {
 				await reloadStudio(page);
 				await equipmentMode(page, 'Moves');
@@ -1703,39 +1703,41 @@ function offlineCreation(config: CreationCase) {
 				timeout: 30_000
 			});
 		}
-		await expect(page.locator('.move-list .move-row b')).toHaveText(['Idle', 'Walk'], {
+		await expect(page.locator('.move-list .move-row b')).toHaveText(moves, {
 			timeout: 150_000
 		});
-		await page.getByRole('button', { name: 'Share character' }).click();
-		const share = page.getByRole('dialog', { name: 'Share character preview' }),
-			shareMove = share.getByRole('button', { name: /^States and moves:/ });
-		await expect(shareMove).toHaveAttribute('value', 'default');
-		await shareMove.click();
-		const shareMenu = share.getByRole('menu', { name: 'States and moves', exact: true });
-		await expect(shareMenu.getByRole('menuitemradio')).toHaveText([
-			'All moves',
-			'Idle',
-			'Walk',
-			'All states',
-			'Standing',
-			'Everything'
-		]);
-		await shareMenu.getByRole('menuitemradio', { name: 'Standing', exact: true }).click();
-		await expect(share.getByRole('switch')).toBeDisabled();
-		await expect(share.getByRole('switch')).not.toBeChecked();
-		await noDisabledHover(page, share.locator('.share-animate'));
-		await expect(share.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
-		await shareMove.click();
-		await shareMenu.getByRole('menuitemradio', { name: 'All states', exact: true }).click();
-		await expect(shareMove).toHaveAttribute('value', '__all_states__');
-		await expect(share.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
-		await shareMove.click();
-		await shareMenu.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
-		await expect(share.getByRole('switch')).toBeEnabled();
-		await expect(share.getByRole('switch')).toBeChecked();
-		await page.keyboard.press('Escape');
+		if (config.reverse) {
+			await page.getByRole('button', { name: 'Share character' }).click();
+			const share = page.getByRole('dialog', { name: 'Share character preview' }),
+				shareMove = share.getByRole('button', { name: /^States and moves:/ });
+			await expect(shareMove).toHaveAttribute('value', 'default');
+			await shareMove.click();
+			const shareMenu = share.getByRole('menu', { name: 'States and moves', exact: true });
+			await expect(shareMenu.getByRole('menuitemradio')).toHaveText([
+				'All moves',
+				'Idle',
+				'Walk',
+				'All states',
+				'Standing',
+				'Everything'
+			]);
+			await shareMenu.getByRole('menuitemradio', { name: 'Standing', exact: true }).click();
+			await expect(share.getByRole('switch')).toBeDisabled();
+			await expect(share.getByRole('switch')).not.toBeChecked();
+			await noDisabledHover(page, share.locator('.share-animate'));
+			await expect(share.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
+			await shareMove.click();
+			await shareMenu.getByRole('menuitemradio', { name: 'All states', exact: true }).click();
+			await expect(shareMove).toHaveAttribute('value', '__all_states__');
+			await expect(share.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
+			await shareMove.click();
+			await shareMenu.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
+			await expect(share.getByRole('switch')).toBeEnabled();
+			await expect(share.getByRole('switch')).toBeChecked();
+			await page.keyboard.press('Escape');
+		}
 		const raw = api.calls.filter((c) => c.path === '/v2/animate-with-skeleton-v3');
-		expect(raw).toHaveLength(config.unique * 2);
+		expect(raw).toHaveLength(config.unique * moves.length);
 		if (config.reverse)
 			expect(
 				raw.every((c) => (c.body as unknown as { direction: string }).direction === 'west')

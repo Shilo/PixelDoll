@@ -13,8 +13,8 @@ export function expectPixels(
 }
 
 export function expectBytes(
-	actual: Uint8ClampedArray,
-	expected: Uint8ClampedArray,
+	actual: Uint8ClampedArray | Uint8Array,
+	expected: Uint8ClampedArray | Uint8Array,
 	label = 'bytes'
 ) {
 	expect(actual.constructor, `${label} array type`).toBe(expected.constructor);

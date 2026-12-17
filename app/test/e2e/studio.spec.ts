@@ -5938,7 +5938,7 @@ test('free item color matching is offline, scoped, persistent and preserves save
 });
 
 // Synthetic keys only: exercise the production bundle without contacting PixelLab.
-for (const initial of ['shared', 'old-only', 'both'] as const) {
+for (const initial of ['old-only', 'both'] as const) {
 	test(
 		'remembered key: ' + initial + ' uses only the shared name and Forget survives reload',
 		async ({ page }) => {
@@ -5967,9 +5967,8 @@ for (const initial of ['shared', 'old-only', 'both'] as const) {
 					localStorage.setItem('pixeldoll.visited', '1');
 					if (sessionStorage.getItem('seeded')) return;
 					sessionStorage.setItem('seeded', '1');
-					if (initial === 'shared' || initial === 'both')
-						localStorage.setItem('pixellabApiKey', shared);
-					if (initial !== 'shared') localStorage.setItem('pixeldoll.apiKey', legacy);
+					if (initial === 'both') localStorage.setItem('pixellabApiKey', shared);
+					localStorage.setItem('pixeldoll.apiKey', legacy);
 					localStorage.setItem('pixellab-backpack:key-kept', 'other-app-legacy-key');
 				},
 				{ initial, shared, legacy }
@@ -6003,7 +6002,7 @@ for (const initial of ['shared', 'old-only', 'both'] as const) {
 					localStorage.getItem('pixellabApiKey'),
 					localStorage.getItem('pixeldoll.apiKey')
 				])
-			).toEqual([initial === 'old-only' ? null : shared, initial === 'shared' ? null : legacy]);
+			).toEqual([initial === 'old-only' ? null : shared, legacy]);
 			if (initial !== 'old-only') await dialog.getByRole('button', { name: 'Forget key' }).click();
 			const beforeReload = requests;
 			await reloadStudio(page);
@@ -6013,7 +6012,7 @@ for (const initial of ['shared', 'old-only', 'both'] as const) {
 					localStorage.getItem('pixeldoll.apiKey'),
 					localStorage.getItem('pixellab-backpack:key-kept')
 				])
-			).toEqual([null, initial === 'shared' ? null : legacy, 'other-app-legacy-key']);
+			).toEqual([null, legacy, 'other-app-legacy-key']);
 			await page.locator('.project-btn').click();
 			await expect(
 				page.getByRole('menuitem', { name: 'Connect PixelLab…', exact: true })

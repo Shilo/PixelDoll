@@ -180,10 +180,8 @@ test('one detached trunk, face or limb joint cannot make a walk an action (2026-
 				for (let x = 0.025; x < 1; x += 0.05)
 					for (let y = 0.025; y < 1; y += 0.05) {
 						src.measured = [base[1].map((p) => (p.label === label ? { ...p, x, y } : p))];
-						expect(
-							decisiveAction(rig, 'walk', dir),
-							`${b} ${dir} ${label} (${x.toFixed(3)}, ${y.toFixed(3)})`
-						).toBe(false);
+						if (decisiveAction(rig, 'walk', dir) !== false)
+							expect.fail(`${b} ${dir} ${label} (${x.toFixed(3)}, ${y.toFixed(3)})`);
 					}
 			}
 			src.measured = base === src.keypoints ? undefined : base;
@@ -529,14 +527,14 @@ test('one wrong hip estimate cannot make a leaning, striding run an action (2026
 	for (const label of ['RIGHT HIP', 'LEFT HIP'])
 		for (let x = 0.01; x < 1; x += 0.02)
 			for (let y = 0.01; y < 1; y += 0.02)
-				expect(
+				if (
 					decisiveAction(
 						run(stride.map((p) => (p.label === label ? { ...p, x, y } : p))),
 						'run',
 						'south'
-					),
-					`${label} (${x.toFixed(2)}, ${y.toFixed(2)})`
-				).toBe(false);
+					) !== false
+				)
+					expect.fail(`${label} (${x.toFixed(2)}, ${y.toFixed(2)})`);
 	// so G9 still fails a torch reversed against the hand in that frame, and passes one that turns with it
 	const measured = [stick, stick, thrown, stick];
 	expect(g9('run', poses, measured, [0, 0, 210, 0])).toEqual([

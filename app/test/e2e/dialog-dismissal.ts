@@ -37,6 +37,7 @@ async function openExport(page: Page) {
 		.click();
 }
 
+// Exercise a mouse and both touch layouts (bottom sheet and landscape drawer).
 for (const [width, height, touch] of [
 	[1440, 900, false],
 	[390, 844, true],

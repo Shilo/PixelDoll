@@ -49,11 +49,11 @@ npm test -- carousel.test.ts     # affected Vitest file, add other files on the 
 npm run test:all                # all unit files
 ```
 
-On a workstation, `npm test` needs a file filter. A title by itself still collects the entire suite. Use `npm run test:all` (also `npm run selftest`) for an intentional full run. GitHub Actions still runs the complete suite.
+On a workstation, `npm test` needs a file filter. A title by itself still collects the entire suite. Use `npm run test:all` (also `npm run selftest`) for an intentional full run. Local runs share a worker budget across checkouts. GitHub Actions still runs the complete suite.
 
 For the local verification rules and spec map, see [Testing](../AGENTS.md#testing). For the tradeoffs, examples and CI timing data, see [test performance](testing/test-performance.md).
 
-**Browser regression tests** use `@playwright/test` **1.65.0** with managed Chromium. They build the app, start their own local servers, exercise Studio workflows against the production build and run browser-only PNG/IndexedDB self-tests against the dev harness. Tests use the bundled demo, isolated storage and blocked PixelLab API requests: no key or credits are needed.
+**Browser regression tests** use `@playwright/test` **1.65.0** with managed Chromium. They start their own local servers, skip the production build for known dev-only selections, exercise Studio workflows against the production build and run browser-only PNG/IndexedDB self-tests against the dev harness. Tests use the bundled demo, isolated storage and blocked PixelLab API requests: no key or credits are needed.
 
 ```sh
 npx playwright install chromium   # first time only; a bare Linux machine may also need --with-deps
@@ -70,7 +70,7 @@ See [toolchain validation](testing/toolchain-standardization-2026-10-22.md).
 
 ## CI and deploy to GitHub Pages
 
-[.github/workflows/pages.yml](../.github/workflows/pages.yml) runs on every push and pull request that changes `app/`, `services/` or the workflow: `npm ci`, `npm run check`,
+[.github/workflows/pages.yml](../.github/workflows/pages.yml) runs on each push to main and each pull request that changes `app/`, `services/` or the workflow: `npm ci`, `npm run check`,
 `npm test` and `npm run e2e` in `app/`; the browser command includes a build and a **dist guard** that fails the run if `app/dist` contains `__dev`,
 `pixellab-key`, `PIXELLAB_API_KEY_AGENT_DEV`, agent-mode code, any `.env*` file or any source map. On a push to `main` it also deploys
 `app/dist` to GitHub Pages. A manual run performs the checks and can also deploy from `main` with the `deploy` input. The workflow

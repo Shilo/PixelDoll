@@ -69,9 +69,28 @@ function weights(keys) {
 
 // Ask Playwright itself so path patterns, helper registrations and grep match the real command.
 export function estimate(args) {
-	const keys = listTests(args).map((t) => t.key);
+	const tests = listTests(args);
+	// These specs override baseURL or open contexts explicitly on Vite. Mixed and unknown specs need preview.
+	const devOnly = tests.every(
+		({ project, specFile, titles }) =>
+			project === 'browser-selftests' ||
+			(specFile === 'experience-parity.spec.ts' &&
+				['selected cast centering', 'Preview facing lineup'].includes(titles[0])) ||
+			(specFile === 'character-creator.spec.ts' && titles[0] === 'creation safety') ||
+			[
+				'scene-zoom.spec.ts',
+				'creator-request-matrix.spec.ts',
+				'project-folder.spec.ts',
+				'cloud-sync.spec.ts'
+			].includes(specFile)
+	);
+	const keys = tests.map((t) => t.key);
 	const { weight } = weights(keys);
-	return { count: keys.length, seconds: Math.round(keys.reduce((sum, k) => sum + weight(k), 0)) };
+	return {
+		devOnly,
+		count: keys.length,
+		seconds: Math.round(keys.reduce((sum, k) => sum + weight(k), 0))
+	};
 }
 
 function plan(total) {

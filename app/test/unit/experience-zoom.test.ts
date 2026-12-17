@@ -372,26 +372,26 @@ describe('finite scene camera', () => {
 		}
 	);
 
-	for (const theme of ['dark', 'light'] as const)
-		for (const screen of ['characters', 'studio'] as const)
-			for (const [width, height] of [
-				[320, 568],
-				[568, 320],
-				[390, 844],
-				[844, 390],
-				[768, 1024],
-				[1024, 768],
-				[1280, 720],
-				[900, 1440],
-				[1440, 900],
-				[574, 951],
-				[951, 574],
-				[1920, 951],
-				[1920, 1080],
-				[2560, 1080],
-				[1080, 2560]
-			]) {
-				test(`${theme} ${screen} ${width}x${height} never reveals a plate edge`, () => {
+	for (const [width, height] of [
+		[320, 568],
+		[568, 320],
+		[390, 844],
+		[844, 390],
+		[768, 1024],
+		[1024, 768],
+		[1280, 720],
+		[900, 1440],
+		[1440, 900],
+		[574, 951],
+		[951, 574],
+		[1920, 951],
+		[1920, 1080],
+		[2560, 1080],
+		[1080, 2560]
+	] as const) {
+		test(`${width}x${height} never reveals a plate edge on either screen or plate`, () => {
+			for (const screen of ['characters', 'studio'] as const)
+				for (const theme of ['dark', 'light'] as const) {
 					const geometry = layout(width, height, screen);
 					const plate = worldArt(theme);
 					const base = placeWorld(geometry, plate, geometry.feet, 50 * heroScale(geometry, 50, 48));
@@ -418,16 +418,21 @@ describe('finite scene camera', () => {
 								viewport: { l: 0, t: 0, r: width, b: base.coverBottom }
 							});
 							const result = camera.backdrop;
-							expect(result.x).toBeLessThanOrEqual(1e-9);
-							expect(result.y).toBeLessThanOrEqual(1e-9);
-							expect(result.x + result.scale * plate.width).toBeGreaterThanOrEqual(width - 1e-9);
-							expect(result.y + result.scale * plate.height).toBeGreaterThanOrEqual(
+							const label = `${theme} ${screen} ${value}× shift ${shift}`;
+
+							expect(result.x, label).toBeLessThanOrEqual(1e-9);
+							expect(result.y, label).toBeLessThanOrEqual(1e-9);
+							expect(result.x + result.scale * plate.width, label).toBeGreaterThanOrEqual(
+								width - 1e-9
+							);
+							expect(result.y + result.scale * plate.height, label).toBeGreaterThanOrEqual(
 								base.coverBottom - 1e-9
 							);
 						}
 					}
-				});
-			}
+				}
+		});
+	}
 });
 
 describe('absolute zoom', () => {

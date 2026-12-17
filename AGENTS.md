@@ -68,28 +68,28 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 - Pixiful always tracks main: keep `#main` in package.json and package-lock.json, never a commit, tag or version; npm run pixiful:install installs current main.
 - When app tools need missing or stale dependencies, run npm ci without asking. Do not interrupt an active install, server, or test using that checkout’s dependencies.
 - Format only files you changed (npx prettier --write <files>); npm run check fails on unformatted files.
-- Unit tests: npm test -- <file.test.ts> [more files] [-t "<name>"]. Local npm test needs files. Use npm run test:all for the full suite.
-- End-to-end tests: npm run e2e -- <spec names> [-g "<title>"] [--last-failed, which reads this checkout's last run, whoever started it]; it builds and starts its own servers. Large selections can stop before queuing. Narrow with -g, or append --all to confirm a necessary selection. Alone, --all runs everything. When it prints "Waiting", keep waiting.
+- Unit tests: npm test -- <file.test.ts> [more files] [-t "<name>"]. Name affected files. Broad filters can stop before collection. Use npm run test:all for the full suite.
+- End-to-end tests: npm run e2e -- <spec names> [-g "<title>"] [--last-failed, which reads this checkout's last run, whoever started it]; it starts the required servers. Narrow oversized selections with -g. Append --all only when each selected flow is needed. Alone, --all runs everything. When it prints "Waiting", keep waiting.
 - Start it in the background or with your longest command timeout and wait for it to exit: a killed run loses its place. Never start a second run or call Playwright directly (--list is fine).
 - Leave E2E_PREVIEW_PORT, E2E_DEV_PORT and TEST_OUTPUT_DIR unset, and add no logs or output folders to app/ (they slow npm run check for everyone).
 - After pushing to main, wait for its CI run in the background (gh run list --branch main --limit 1, then gh run watch <id> --exit-status) and fix a failure at once: while main is red, nothing deploys. If main is already red, push only its fix.
 
 ## Testing
 
-- CI gates Pages on check, all units and all browser tests for app/, services/ and the Pages workflow. Run npm run check once at the end. For docs only, run just the tests that read the changed files, if any.
+- PRs and main pushes covering app/, services/ or the Pages workflow run check, every unit and every browser test. Other branches can dispatch the workflow manually. Run npm run check once at the end. For docs only, run just the tests that read the changed files, if any.
 - Start with the failure to prevent. Search test/unit for the import path and filename to catch file reads too. Iterate on the closest case. At the end run affected unit files together, including changed tests and callers. Use npm run test:all for unit runner changes, unbounded impact, explicit requirements or on request.
-- Use the browser only for affected UI flows or browser APIs. Batch relevant titles in one queued run per change. Keep working on independent tasks while queued. Narrow large specs with -g. Check uncertain filters with npx playwright test --list <spec> -g "<title>". Confirm the intended tests actually ran.
+- Use the browser only for affected UI flows or browser APIs. Start with one title per affected behavior and batch them in one queued run. Keep working on independent tasks while queued. Narrow large specs with -g. Check uncertain filters with npx playwright test --list <spec> -g "<title>". Confirm the intended tests actually ran.
 - For shared code (state, queue, storage, Sheet, Toast, layout, fixtures), cover affected consumers and risky boundaries such as paid consent, reload or a second tab. A filename alone does not trigger --all. Use npm run e2e -- --all for suite-wide runner changes, unbounded browser impact or on request.
 - Count passing runs toward completion. Rerun only after relevant edits or to investigate flakiness. Rerun an unexplained failure once in isolation and report a suspected flake if it passes.
 - If another agent started you, run no checks, tests, builds or servers unless your brief names the exact command; "verify" or "make sure it works" names none. Coordinators: name the exact commands in a brief or say "run nothing", then verify the combined result once.
 - Extend the nearest test. Add one only for a distinct failure that would otherwise escape. Prove a bug with a failing regression first. Refactors, copy and styling need no new cases unless fixing a regression.
-- Use units for logic and boundaries, browser self-tests for browser APIs and a representative end-to-end flow for wiring. Add variants only for a different failure path. When cutting coverage name the surviving check and preserve distinct safety checks.
+- Use units for logic and boundaries, browser self-tests for browser APIs and a representative end-to-end flow for wiring. Keep matrices in units. Add a browser variant only for a distinct browser failure. Reuse expensive setup only when each case still owns its inputs. When cutting coverage name the surviving check and preserve distinct safety checks.
 - Find cases in app/test/e2e/ by area. These mappings identify the specs to search:
   - studio covers dressing, outfits, drafts, Activity, review, repair and recolor; it is the largest spec, so narrow it with -g
   - Export uses export-picker, plus crash-recovery for preference durability. Runtime and engine exports also follow their required checks (docs/architecture/javascript-runtime.md)
   - Preview lineup, floor rings, joystick and wheel run experience-parity; zoom and pinch run scene-zoom
   - Activity, tabs and capacity use concurrency and studio (first tab, busy tab, Activity). PixelLab request wiring uses api-peek
-  - for queue or scope changes (scripts/e2e.mjs), check refusal and one small accepted selection
+  - for queue or scope changes (scripts/e2e.mjs), check refusal and one small accepted selection. Check both dev and production selections if server choice changes
   - tests in helper files run through their spec: studio -g "dialog dismissal", studio -g "thumbnail|draft item artwork", characters -g "rig setup"
   - credential changes cover auth plus the remembered key and Connect cases in studio
   - early theme (app/public/appearance.js) uses experience-parity -g "saved light appearance"

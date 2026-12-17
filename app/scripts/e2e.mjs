@@ -1,6 +1,6 @@
 // `npm run e2e`: build, then run Playwright with any extra arguments.
 // On a workstation (anywhere but GitHub Actions, so a local CI=1 run too) a run also:
-// - needs a scope: spec names, or --all for the full suite, which CI already runs on every push;
+// - needs a scope: spec names, or --all for the full suite, which CI already runs on PRs and main;
 // - waits its turn: one run at a time on this machine, across every checkout and agent session, because overlapping runs
 //   saturate the CPU and fail each other's tests on timeouts (docs/testing/test-performance.md);
 // - runs below normal priority, so the desktop stays responsive (the build, servers and browsers inherit it).
@@ -45,7 +45,7 @@ const scoped = args.some(
 if (workstation && !scoped) {
 	console.error(
 		[
-			'npm run e2e needs spec names here: the full suite takes minutes of heavy CPU, and CI runs it on every push.',
+			'npm run e2e needs spec names here: the full suite takes minutes of heavy CPU, and CI runs it on PRs and main.',
 			'  npm run e2e -- <spec names> [-g "<title>"]   the specs that cover your change (AGENTS.md "Testing")',
 			'  npm run e2e -- <spec names> --last-failed    of those specs, only what failed in the last run',
 			'  npm run e2e -- --all                         full suite for runner changes, unbounded impact or on request'
@@ -202,14 +202,17 @@ const run = (cmd, cmdArgs) =>
 		child.once('exit', (code) => resolve(code ?? 1));
 	});
 
+let devOnly = false;
 if (workstation) {
 	const below = os.constants.priority.PRIORITY_BELOW_NORMAL;
 	if (os.getPriority() < below) os.setPriority(below); // never raise a run that was started lower
-	// Check the actual selection before claiming the shared slot, even for a grep or missing last-run file.
+	// An active run can replace .last-run.json while we wait. Only read it with the queue held.
+	const lastFailed = args.includes('--last-failed');
+	if (lastFailed) await turn();
 	const custom = args.some((arg) =>
 		/^(?:--ui(?:-host|-port)?|--debug|--config|-c|--test-list)(?:=|$)/.test(arg)
 	);
-	if (all < 0 && !custom) {
+	if (!custom) {
 		let scope;
 		try {
 			scope = estimate(args);
@@ -219,15 +222,22 @@ if (workstation) {
 		const { count, seconds } = scope;
 		if (!count) fail('No matching tests. Check the selection with npx playwright test --list.');
 		console.log(`Selected ${count} tests (about ${seconds} s of serial CI work).`);
-		if (seconds > 300)
+		if (all < 0 && seconds > 90)
 			fail(
-				'Narrow with -g "<title>" or append --all to confirm the entire selection. Nothing was queued.'
+				'Narrow with -g "<title>" or append --all to confirm the entire selection. No build or browser started.'
 			);
+		devOnly = scope.devOnly && !process.env.BASE && !own;
+		if (devOnly) {
+			// BASE omits the preview server. Leave the default origin pointing at the unused preview port
+			// so an accidental dependency on a production page cannot silently pass against dev.
+			env.BASE = `http://127.0.0.1:${e2ePorts().preview}`;
+			console.log('Dev server only. Skipping the production build and preview.');
+		}
 	}
-	await turn();
+	if (!lastFailed) await turn();
 	await stopLeftServers();
 }
-let status = await run('npm', ['run', 'build']);
+let status = devOnly ? 0 : await run('npm', ['run', 'build']);
 if (status === 0) {
 	const cli = createRequire(import.meta.url).resolve('@playwright/test/cli');
 	status = await run(process.execPath, [cli, 'test', ...args]);

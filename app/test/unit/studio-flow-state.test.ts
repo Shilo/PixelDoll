@@ -1097,58 +1097,49 @@ test('explicit joint-check recovery preserves the body identity and persists one
 	expect(reloaded.moving.spec).toEqual(stored.spec);
 });
 
-test.each([
-	'recordIds',
-	'rigVersion',
-	'checks',
-	'checkHashes',
-	'rawHashes',
-	'gens',
-	'usd',
-	'palette',
-	'empty',
-	'unavailable'
-] as const)(
-	'joint recovery rejects changed %s without clearing the failed operation or writing consent',
-	async (field) => {
-		const changes = {
-			recordIds: ['another-record'],
-			rigVersion: 'changed-rig',
-			checks: 3,
-			checkHashes: ['c'.repeat(64), 'd'.repeat(64)],
-			rawHashes: ['changed-art'],
-			gens: 0.9,
-			usd: 0.99,
-			palette: {
-				directions: ['west'],
-				changedPixels: 4,
-				rawOutliers: 4,
-				remainingOutliers: 0,
-				changedFrames: 1
-			}
-		};
+test('joint recovery rejects a changed plan without clearing the failure or writing consent', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	Object.assign(s.moving, {
+		projectId: 'project',
+		spec: structuredClone(recoverySpec),
+		error: 'Original failure',
+		done: false
+	});
+	const changes = {
+		recordIds: ['another-record'],
+		rigVersion: 'changed-rig',
+		checks: 3,
+		checkHashes: ['c'.repeat(64), 'd'.repeat(64)],
+		rawHashes: ['changed-art'],
+		gens: 0.9,
+		usd: 0.99,
+		palette: {
+			directions: ['west'],
+			changedPixels: 4,
+			rawOutliers: 4,
+			remainingOutliers: 0,
+			changedFrames: 1
+		},
+		empty: null,
+		unavailable: undefined
+	};
+	for (const [field, value] of Object.entries(changes)) {
 		mocks.recovery.mockResolvedValue(
-			field === 'unavailable'
+			value === undefined
 				? undefined
-				: field === 'empty'
+				: value === null
 					? { ...recoveryPlan, recordIds: [], checks: 0 }
-					: { ...recoveryPlan, [field]: changes[field] }
+					: { ...recoveryPlan, [field]: value }
 		);
-		const s = await import('../../src/studio/state.svelte.ts');
-		Object.assign(s.moving, {
-			projectId: 'project',
-			spec: structuredClone(recoverySpec),
-			error: 'Original failure',
-			done: false
-		});
 		await expect(
-			s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan)
+			s.retryMoveMeasurements('project', structuredClone(recoverySpec), recoveryPlan),
+			field
 		).rejects.toThrow('Review their cost again');
-		expect(s.moving.error).toBe('Original failure');
-		expect(mocks.move).not.toHaveBeenCalled();
-		expect(mocks.put).not.toHaveBeenCalled();
+		expect(s.moving.error, field).toBe('Original failure');
+		expect(mocks.move, field).not.toHaveBeenCalled();
+		expect(mocks.put, field).not.toHaveBeenCalled();
 	}
-);
+});
 
 test.each([false, true])(
 	'fresh recovery consent replaces the stale rig version only after durable review (palette=%s)',
@@ -1550,25 +1541,7 @@ test('explicit cached reuse replaces missing old palette hash authorization with
 	expect(mocks.move.mock.calls[0][1]).toEqual(stored);
 });
 
-test.each([
-	'rawHashes',
-	'checkHashes',
-	'rigVersion',
-	'changedPixels',
-	'checks',
-	'itemGens'
-] as const)('body color consent rejects changed %s without paid work', async (field) => {
-	mocks.palette.mockResolvedValue({
-		...palettePlan,
-		[field]:
-			field === 'rawHashes'
-				? ['different-body']
-				: field === 'checkHashes'
-					? ['e'.repeat(64)]
-					: field === 'rigVersion'
-						? 'changed-rig'
-						: 999
-	});
+test('body color consent rejects changed fields without paid work', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	Object.assign(s.moving, {
 		projectId: 'project',
@@ -1576,12 +1549,24 @@ test.each([
 		error: 'Palette fit failed',
 		done: false
 	});
-	await expect(
-		s.matchMoveBodyColors('project', structuredClone(paletteSpec), palettePlan)
-	).rejects.toThrow('Review their cost again');
-	expect(mocks.put).not.toHaveBeenCalled();
-	expect(mocks.move).not.toHaveBeenCalled();
-	expect(s.moving.error).toBe('Palette fit failed');
+
+	for (const [field, value] of Object.entries({
+		rawHashes: ['different-body'],
+		checkHashes: ['e'.repeat(64)],
+		rigVersion: 'changed-rig',
+		changedPixels: 999,
+		checks: 999,
+		itemGens: 999
+	})) {
+		mocks.palette.mockResolvedValue({ ...palettePlan, [field]: value });
+		await expect(
+			s.matchMoveBodyColors('project', structuredClone(paletteSpec), palettePlan),
+			field
+		).rejects.toThrow('Review their cost again');
+		expect(mocks.put, field).not.toHaveBeenCalled();
+		expect(mocks.move, field).not.toHaveBeenCalled();
+		expect(s.moving.error, field).toBe('Palette fit failed');
+	}
 });
 
 test('existing body color intent cannot be applied twice and interrupted resume retains its identity', async () => {

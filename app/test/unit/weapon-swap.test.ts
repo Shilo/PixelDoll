@@ -133,7 +133,7 @@ function black() {
 const set = (image: Img, x: number, y: number, value = 255) =>
 	image.data.set([value, value, value, 255], (y * image.w + x) * 4);
 const base64 = async (image: Img) => bytesToBase64(await encodePngBytes(image));
-async function fixture() {
+async function buildFixture() {
 	const input = makeImg(288, 288),
 		bare = makeImg(288, 288),
 		mask = makeImg(288, 288),
@@ -244,6 +244,16 @@ async function fixture() {
 		job: { id: packet.sourceDisarmJobId, state: 'done', inputs: [packet.gridSha256] },
 		images: [{ sha: packet.sourceDisarmResultSha, png: bytesToBase64(bareBytes) }]
 	};
+	return { packet, prior, input, bare, mask, sources, bodies, masks };
+}
+
+// Construct the synthetic PNGs once. Each case owns the bytes and the review callbacks that close over them.
+let template: ReturnType<typeof buildFixture> | undefined;
+async function fixture() {
+	template ??= buildFixture();
+	const { packet, prior, input, bare, mask, sources, bodies, masks } = structuredClone(
+		await template
+	);
 	controls.prior = prior;
 	controls.dispatch.mockResolvedValue({
 		version: 1,

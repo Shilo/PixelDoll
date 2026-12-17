@@ -1472,8 +1472,7 @@ describe('sync fuzz', () => {
 			const device = pick(devices);
 			if (rand() < 0.55) {
 				const body = device.library.get(C);
-				const target = body.manifest.items.find((i) => i.id === pick(['i0', 'i1']));
-				if (!target) continue;
+				const target = pick(body.manifest.items);
 				const field = pick(['name', 'color'] as const);
 				superseded.add(target[field]!);
 				target[field] = `w${n++}`;
@@ -1495,9 +1494,12 @@ describe('sync fuzz', () => {
 		return { converged: bodies.every((b) => b === bodies[0]), lost };
 	}
 
-	it('converges and loses no write over 300 seeds', async () => {
+	// Keep all seeds on CI and explicit full runs. A focused run still exercises three-device conflicts.
+	const seeds =
+		process.env.GITHUB_ACTIONS || process.env.npm_lifecycle_event === 'test:all' ? 300 : 30;
+	it(`converges and loses no write over ${seeds} seeds`, async () => {
 		const failures: string[] = [];
-		for (let s = 1; s <= 300; s++) {
+		for (let s = 1; s <= seeds; s++) {
 			const result = await run(s);
 			if (!result.converged || result.lost.length)
 				failures.push(`seed ${s}: converged=${result.converged} lost=${result.lost.join(',')}`);
