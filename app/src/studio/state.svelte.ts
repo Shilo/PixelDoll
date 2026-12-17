@@ -590,7 +590,7 @@ export function initUi() {
 				if (Array.isArray(data.projectIds)) refreshSyncedDrafts(data.projectIds);
 				return;
 			}
-			if (data?.dressSaved === true) {
+			if (data?.contentSaved === true) {
 				if (typeof data.projectId === 'string') noteContentSave(data.projectId);
 				return;
 			}
@@ -1270,9 +1270,14 @@ function savedProjectRef(p: StoredProject): ProjectRef {
 		facts: p.manifest.rig?.cell ? characterFacts(p.manifest) : undefined
 	};
 }
-/** Outfit and name saves that leave a listed look as it was: an autosave skips the list, a rename is no look change. */
+/** Saves that leave a listed look as it was: an autosave or artwork edit skips the list, a rename is no look change. */
 const contentSaves = $state<Record<string, number>>({});
 const noteContentSave = (id: string) => (contentSaves[id] = (contentSaves[id] ?? 0) + 1);
+/** Riders of this character reload it, here and in other tabs. */
+function announceContentSave(id: string) {
+	noteContentSave(id);
+	identityChannel?.postMessage({ contentSaved: true, projectId: id });
+}
 /** Changes (reactively) with everything another character's view or export reads of a saved one: artwork, outfit, colors,
  *  names and export IDs, saved here or in another tab. Undefined when it is not in the library. */
 export function savedRevision(id: string) {
@@ -2039,6 +2044,7 @@ export async function prepareArtworkStep(
 					current.savedAt = new Date().toISOString();
 					return current;
 				});
+			announceContentSave(projectId);
 			await refreshCharacterDirections(projectId);
 		}
 	};
@@ -2180,8 +2186,7 @@ function save() {
 		storeVariants(manifest, cur.variants);
 		try {
 			await saveSlotsAndDress(id, manifest, cur);
-			noteContentSave(id);
-			identityChannel?.postMessage({ dressSaved: true, projectId: id });
+			announceContentSave(id);
 			doc.saved = Date.now();
 			if (n === edits) {
 				savedEdits = n;
@@ -4095,6 +4100,7 @@ export function resetLayer(itemId: string, ladder: ZOverride[]) {
 let itemPaletteRefresh = 0;
 /** Show what a free local edit just saved, keeping the open outfit and inspector selection. */
 async function refreshSaved(projectId: string, request: number) {
+	announceContentSave(projectId);
 	if (doc.id !== projectId || request !== openRequest) return;
 	const refresh = ++itemPaletteRefresh;
 	for (;;) {

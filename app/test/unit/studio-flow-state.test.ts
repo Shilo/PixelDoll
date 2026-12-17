@@ -2414,7 +2414,13 @@ describe('undo history', () => {
 			await beforeWrite({ before, after }, new Map([[matched, new Blob(['png'])]]));
 			saved.set('rig-a', structuredClone(after));
 		});
+		mocks.all.mockResolvedValue([saved.get('rig-a')]);
+		await s.refreshProjects();
+		const revision = s.savedRevision('rig-a');
+		expect(revision).toBeDefined();
 		await s.matchItemPalette('rig-a', 'hat_wizard', 'walk', 'south', itemColorPlan);
+		// Characters riding this one reload its new artwork.
+		expect(s.savedRevision('rig-a')).not.toBe(revision);
 		expect(s.doc.undo.map((step) => step.label)).toEqual([message('itemPane.matchItemColors')]);
 		// Changes since to other items and to this item's name stay.
 		itemIn(saved.get('rig-a'), 'hat_wizard').name = 'Pointy hat';
