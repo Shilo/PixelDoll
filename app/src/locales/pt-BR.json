@@ -789,7 +789,7 @@
 			"add": "Adicionar visual embainhado",
 			"redraw": "Redesenhar",
 			"retrySave": "Tentar salvar de novo",
-			"unsaved": "Este visual embainhado foi desenhado, mas não foi salvo. Ele fica aqui até você fechar o PixelDoll, e salvar de novo é grátis.",
+			"unsaved": "Este visual embainhado foi desenhado, mas não foi salvo. Salvar de novo é grátis.",
 			"remove": "Remover",
 			"drawing": "Desenhando",
 			"redrawHelp": "Redesenhar substitui todas as vistas, inclusive as que você editou. Desfazer traz as anteriores de volta.",

@@ -39,7 +39,7 @@ const reasonOf = (error: unknown, unknown = 'PixelDoll could not save it.') =>
 function stopped(error: unknown, drawnUnsaved: boolean) {
 	if (drawnUnsaved)
 		return new AgentError(
-			`The look was drawn and charged but not saved: ${reasonOf(error)} It is kept until PixelDoll closes. ${SAVE_FREE}.`,
+			`The look was drawn and charged but not saved: ${reasonOf(error)} It is kept until it is saved. ${SAVE_FREE}.`,
 			'busy'
 		);
 	if (error instanceof StowBusyError)
@@ -109,7 +109,7 @@ export async function stowPlan(args: Args): Promise<Planned> {
 		if (args.dryRun === true)
 			return blocked({
 				unsaved: true,
-				reason: `A look drawn earlier, by an AI app or in Studio, was not saved. ${SAVE_FREE} as one undo step; nothing new is drawn. It is kept until PixelDoll closes.`
+				reason: `A look drawn earlier, by an AI app or in Studio, was not saved. ${SAVE_FREE} as one undo step; nothing new is drawn. It is kept until it is saved.`
 			});
 		let saved: boolean;
 		try {
@@ -117,7 +117,7 @@ export async function stowPlan(args: Args): Promise<Planned> {
 		} catch (error) {
 			if (error instanceof LocalizedError)
 				throw new AgentError(
-					`The drawn look is still not saved: ${error.message} It is kept until PixelDoll closes, and saving it again is free.`,
+					`The drawn look is still not saved: ${error.message} It is kept, and saving it again is free.`,
 					'busy'
 				);
 			throw error;
@@ -222,10 +222,10 @@ export async function stowPlan(args: Args): Promise<Planned> {
 
 /** What became of a paid stowed look, from the saved item: saved once its look holds art recorded by this start's
  *  requests. Settled requests without one failed when none finished, were canceled when all were, and stopped when a
- *  finished one was never saved (Studio keeps that look for a free save until it closes). Nothing sent at all, once the
+ *  finished one was never saved (Studio keeps that look for a free save). Nothing sent at all, once the
  *  start has ended, failed before spending. Undefined while it runs or when a request was lost: the shared rules decide. */
 export function stowOutcome(
-	record: Pick<StoredProject, 'manifest'> | null | undefined,
+	record: Pick<StoredProject, 'id' | 'manifest'> | null | undefined,
 	itemId: string | undefined,
 	jobs: readonly JobRec[],
 	running: boolean,
@@ -234,7 +234,8 @@ export function stowOutcome(
 ): Outcome | undefined {
 	const look = record?.manifest?.items.find((item) => item.id === itemId)?.stow;
 	if (look?.provenance.some((source) => !source.replaced && recorded(source))) return 'saved';
-	if (running) return undefined;
+	// After a reload Studio itself finishes a drawing sent earlier (recoverStowedLooks).
+	if (running || (record && itemId && stowBusy(record.id, itemId))) return undefined;
 	if (!jobs.length) return ended ? 'failed' : undefined;
 	const settled = ['done', 'failed', 'canceled'];
 	if (!jobs.every((job) => settled.includes(job.state))) return undefined;

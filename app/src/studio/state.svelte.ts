@@ -192,6 +192,7 @@ import {
 } from './generationStatus.ts';
 import { copyPreferences, workspaceCopy, workspaceKeys as K } from '../lib/store/workspace-mode.ts';
 import { deleteLocalWork } from '../lib/store/local-work.ts';
+import { STOW_RUNS_KEY, stowRunsIn } from '../lib/store/stow-runs.ts';
 import { deleteSyncData, studioHooks } from '../lib/sync/connection.ts';
 import {
 	holdCharacterView,
@@ -7235,6 +7236,8 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 					for (const id of call.old) refs.add(id);
 				}
 		}
+	// A stowed look that is not saved yet is finished from its record.
+	const stowHashes = stowRunsIn(projects.find((r) => idOf(r) === STOW_RUNS_KEY));
 	const cutoff = now - maxAge;
 	const stateScopes = new Set(
 		projects.flatMap((value) =>
@@ -7263,6 +7266,7 @@ export async function cleanUp(maxAge = 0, sweep = true): Promise<{ jobs: number;
 		(r) =>
 			!candidates.has(r.id) ||
 			refs.has(r.id) ||
+			Object.hasOwn(stowHashes, r.requestHash) ||
 			(r.tag === 'studio-state' && !!r.activityScope && stateScopes.has(r.activityScope)) ||
 			((r.tag === 'studio-state' || r.tag === 'studio-appearance') &&
 				batchHashes.has(r.requestHash)) ||

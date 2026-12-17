@@ -1,13 +1,24 @@
 // Drawing and removing a held item's stowed look from its item details. Drawing is paid: the button shows the estimate,
 // withKey carries it through a connection step, and the calls run once through the queue (Activity lists them). The
-// result and a removal are ordinary undoable item edits (saveStowedLook). A drawn look that fails to save stays here for
-// the session, so saving it again is free and a new paid request is never the only way to keep it.
+// result and a removal are ordinary undoable item edits (saveStowedLook). A drawing is recorded before it is sent and until
+// its look is saved (stow-runs.ts), so a reload finishes it from the job ledger (recoverStowedLooks) and a look that
+// failed to save can be saved again: a new paid request is never the only way to keep it.
 import { t } from 'whisper-i18n/svelte';
 import type { Img } from '../lib/image/png.ts';
-import { generateStow, planStow, stowSource } from '../lib/items/stow-generate.ts';
+import {
+	finishSentStow,
+	generateStow,
+	planStow,
+	stowSource,
+	type StowResult
+} from '../lib/items/stow-generate.ts';
 import { LocalizedError, errorMessage, message, type Message } from '../lib/message.ts';
 import { STANDING_ITEM_FLASH_MINIMUM_TIER } from '../lib/pixellab/plans.ts';
-import type { ItemStow, Sha256 } from '../lib/store/manifest.ts';
+import { queue, type JobRec } from '../lib/pixellab/queue.ts';
+import * as db from '../lib/store/db.ts';
+import type { Item, ItemStow, Project, Sha256 } from '../lib/store/manifest.ts';
+import { loadProject, ProjectNotFoundError } from '../lib/store/project.ts';
+import { dropStowRun, keepStowRun, loadStowRuns, type StowRun } from '../lib/store/stow-runs.ts';
 import { doc, generationPurchase, saveStowedLook, store, toast, withKey } from './state.svelte.ts';
 import { mergeStow, stowArtVersion, stowErrorMessage } from './stowOffer.ts';
 
@@ -20,6 +31,8 @@ interface Unsaved {
 	fresh: ItemStow;
 	images: Map<Sha256, Img>;
 	label: Message;
+	/** Its stored run, dropped once it is saved. */
+	requestHash: string;
 }
 let unsaved = $state.raw<Record<string, Unsaved>>({});
 const runKey = (projectId: string, itemId: string) => `${projectId}/${itemId}`;
@@ -46,6 +59,16 @@ export function drawStowedLook(itemId: string, gens: number) {
 		STANDING_ITEM_FLASH_MINIMUM_TIER,
 		generationPurchase(t('itemPane.stow.purchase', { name: item.name }), gens)
 	);
+}
+
+/** Run `work` as the only drawing of this item in any tab, or return undefined when one is under way. The lock goes with
+ *  its page, so after a reload the stored run is free to be finished. */
+function onlyRun<T>(key: string, work: () => Promise<T>): Promise<T | undefined> {
+	return navigator.locks
+		? navigator.locks.request(`pixeldoll-stow:${key}`, { ifAvailable: true }, async (lock) =>
+				lock ? work() : undefined
+			)
+		: work();
 }
 
 /** runStowedLook was asked for an item whose look is being drawn or saved (stowBusy): nothing was sent. */
@@ -79,45 +102,134 @@ export async function runStowedLook(
 			'itemPane.stow.errors.characterChanged'
 		);
 	runs[key] = 'draw';
-	let drawn: Unsaved | undefined;
 	try {
-		// The price shown is the price sent: a character changed meanwhile (here or after connecting) asks again.
-		const item = project.manifest.items.find((entry) => entry.id === itemId);
-		if (
-			!item ||
-			stowArtVersion(project.manifest, item) !== drawnFrom ||
-			planStow(stowSource(project, itemId)).gens !== approved
-		)
-			throw new LocalizedError(
-				'This item or character changed. Check the price again.',
-				'itemPane.stow.errors.changed'
-			);
-		const result = await generateStow(project, itemId, o);
-		// A canceled run still returns what landed (a sent call is paid); with nothing landed it has nothing to report.
-		if (!result.stow && result.canceled) return false;
-		if (!result.stow)
-			throw new LocalizedError(
-				'PixelLab returned no usable stowed look. Nothing was saved.',
-				'itemPane.stow.errors.nothingDrawn'
-			);
-		drawn = {
-			fresh: result.stow,
-			images: result.images,
-			label: message(item.stow ? 'itemPane.stow.historyRedraw' : 'itemPane.stow.historyAdd', {
-				name: item.name
-			})
-		};
-		unsaved = withoutKey(key);
-		runs[key] = 'save';
-		await save(projectId, itemId, drawn, drawnFrom);
-		return true;
-	} catch (error) {
-		// Paid art that did not save is kept for a free retry (the error says why it failed).
-		if (drawn) unsaved = { ...unsaved, [key]: drawn };
-		throw error;
+		const saved = await onlyRun(key, () =>
+			drawAndSave(project, projectId, itemId, approved, drawnFrom, o)
+		);
+		if (saved === undefined) throw new StowBusyError();
+		return saved;
 	} finally {
 		delete runs[key];
 	}
+}
+
+async function drawAndSave(
+	project: Project,
+	projectId: string,
+	itemId: string,
+	approved: number,
+	drawnFrom: string,
+	o: { activityScope?: string; signal?: AbortSignal }
+): Promise<boolean> {
+	let requestHash = '';
+	// The price shown is the price sent: a character changed meanwhile (here or after connecting) asks again.
+	const item = project.manifest.items.find((entry) => entry.id === itemId);
+	if (
+		!item ||
+		stowArtVersion(project.manifest, item) !== drawnFrom ||
+		planStow(stowSource(project, itemId)).gens !== approved
+	)
+		throw new LocalizedError(
+			'This item or character changed. Check the price again.',
+			'itemPane.stow.errors.changed'
+		);
+	const result = await generateStow(project, itemId, {
+		...o,
+		keep: async (ticket) => {
+			await keepStowRun({ projectId, itemId, drawnFrom, ticket });
+			requestHash = ticket.requestHash;
+		}
+	});
+	return saveDrawn({ projectId, itemId, drawnFrom, requestHash }, item, result);
+}
+
+/** Save what a settled request drew for `item`; false when it was canceled with nothing drawn. Throws when nothing usable
+ *  came back, or when the save failed: that look and its stored run are kept, so saving it stays free. */
+async function saveDrawn(
+	run: Omit<StowRun, 'ticket'> & { requestHash: string },
+	item: Item,
+	result: StowResult & { canceled?: true }
+): Promise<boolean> {
+	const { projectId, itemId, requestHash } = run,
+		key = runKey(projectId, itemId);
+	if (!result.stow) {
+		await dropStowRun(requestHash);
+		// A canceled run still returns what landed (a sent call is paid); with nothing landed it has nothing to report.
+		if (result.canceled) return false;
+		throw new LocalizedError(
+			'PixelLab returned no usable stowed look. Nothing was saved.',
+			'itemPane.stow.errors.nothingDrawn'
+		);
+	}
+	const drawn: Unsaved = {
+		fresh: result.stow,
+		images: result.images,
+		label: message(item.stow ? 'itemPane.stow.historyRedraw' : 'itemPane.stow.historyAdd', {
+			name: item.name
+		}),
+		requestHash
+	};
+	// A newer drawing replaces one kept after a failed save.
+	const older = unsaved[key];
+	if (older) await dropStowRun(older.requestHash);
+	unsaved = withoutKey(key);
+	runs[key] = 'save';
+	try {
+		await save(projectId, itemId, drawn, run.drawnFrom);
+		return true;
+	} catch (error) {
+		// Paid art that did not save is kept for a free retry (the error says why it failed).
+		unsaved = { ...unsaved, [key]: drawn };
+		throw error;
+	}
+}
+
+/** Finish the drawings an earlier page sent and did not save (a reload or a closed tab): each waits for its request in the
+ *  ledger and saves the look as the run would have. Nothing is ever sent. A run another tab still owns is left to it. */
+export async function recoverStowedLooks() {
+	for (const run of Object.values(await loadStowRuns()))
+		void recover(run).catch((error: unknown) =>
+			toast(errorMessage(error), { tone: 'danger', error })
+		);
+}
+async function recover(run: StowRun) {
+	const { projectId, itemId, ticket } = run,
+		{ requestHash } = ticket,
+		key = runKey(projectId, itemId);
+	if (runs[key]) return;
+	await onlyRun(key, async () => {
+		// Another tab may have finished it before the lock was free.
+		if (!(await loadStowRuns())[requestHash]) return;
+		// The stored ledger, not this tab's copy of it, which may still be loading.
+		const job = (await db.all<JobRec>('jobs')).find((entry) => entry.requestHash === requestHash);
+		// Closed before the request was queued, or cleared since: nothing to finish.
+		if (!job) return void (await dropStowRun(requestHash));
+		runs[key] = 'draw';
+		try {
+			const settled = await queue.settled(job.id);
+			const { project } = await loadProject(projectId);
+			const item = project.manifest.items.find((entry) => entry.id === itemId);
+			const saved = item?.stow?.provenance.some(
+				(receipt) => receipt.requestHash === `sha256:${requestHash}`
+			);
+			// The item is gone, or the page closed right after saving the look.
+			if (!item || saved) return void (await dropStowRun(requestHash));
+			try {
+				const result = await finishSentStow(project, itemId, ticket, settled);
+				await saveDrawn({ ...run, requestHash }, item, {
+					...result,
+					...(settled.state === 'canceled' ? { canceled: true as const } : {})
+				});
+			} catch (error) {
+				toast(stowErrorMessage(project, itemId, error), { tone: 'danger', error });
+			}
+		} catch (error) {
+			if (!(error instanceof ProjectNotFoundError)) throw error;
+			await dropStowRun(requestHash); // its character is gone
+		} finally {
+			delete runs[key];
+		}
+	});
 }
 
 /** Studio's button: runStowedLook with a failure said in a toast. */
@@ -128,6 +240,8 @@ async function draw(projectId: string, itemId: string, approved: number, drawnFr
 	try {
 		await runStowedLook(projectId, itemId, approved, drawnFrom);
 	} catch (error) {
+		// Another tab is drawing it: nothing was sent here.
+		if (error instanceof StowBusyError) return toast(message('itemPane.stow.drawingHelp'));
 		const changed =
 			error instanceof LocalizedError &&
 			error.translation.key === 'itemPane.stow.errors.characterChanged';
@@ -147,6 +261,8 @@ async function save(projectId: string, itemId: string, look: Unsaved, drawnFrom?
 		look.label,
 		drawnFrom
 	);
+	// Saved: a run left behind is dropped by the next start, which finds its look saved.
+	await dropStowRun(look.requestHash).catch((error: unknown) => console.error('stow', error));
 }
 
 const withoutKey = (key: string) =>
@@ -161,7 +277,8 @@ export async function saveUnsavedStowedLook(projectId: string, itemId: string): 
 	if (!look || runs[key]) return false;
 	runs[key] = 'save';
 	try {
-		await save(projectId, itemId, look);
+		// Another tab that started meanwhile may have saved it.
+		if ((await loadStowRuns())[look.requestHash]) await save(projectId, itemId, look);
 		unsaved = withoutKey(key);
 		return true;
 	} finally {

@@ -789,7 +789,7 @@
 			"add": "Sırttaki görünümü ekle",
 			"redraw": "Yeniden çiz",
 			"retrySave": "Yeniden kaydetmeyi dene",
-			"unsaved": "Bu sırttaki görünüm çizildi ama kaydedilmedi. PixelDoll'u kapatana kadar burada kalır ve yeniden kaydetmek ücretsizdir.",
+			"unsaved": "Bu sırttaki görünüm çizildi ama kaydedilmedi. Yeniden kaydetmek ücretsizdir.",
 			"remove": "Kaldır",
 			"drawing": "Çiziliyor",
 			"redrawHelp": "Yeniden çizmek, düzenledikleriniz dahil tüm görünümleri değiştirir. Eskilerine dönmek için geri alın.",

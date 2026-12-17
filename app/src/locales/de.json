@@ -789,7 +789,7 @@
 			"add": "Rückenansicht hinzufügen",
 			"redraw": "Neu zeichnen",
 			"retrySave": "Erneut speichern",
-			"unsaved": "Diese Rückenansicht wurde gezeichnet, aber nicht gespeichert. Sie bleibt hier, bis du PixelDoll schließt, und erneutes Speichern ist kostenlos.",
+			"unsaved": "Diese Rückenansicht wurde gezeichnet, aber nicht gespeichert. Erneutes Speichern ist kostenlos.",
 			"remove": "Entfernen",
 			"drawing": "Wird gezeichnet",
 			"redrawHelp": "Neu zeichnen ersetzt alle Ansichten, auch von dir bearbeitete. Rückgängig holt die alten zurück.",

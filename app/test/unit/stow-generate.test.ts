@@ -4,6 +4,7 @@ import {
 	axisExtent,
 	detachedPx,
 	extractMaster,
+	finishSentStow,
 	finishStow,
 	generateStow,
 	heldPalette,
@@ -16,7 +17,8 @@ import {
 	stowRequest,
 	stowSource,
 	type StowPlan,
-	type StowSource
+	type StowSource,
+	type StowTicket
 } from '../../src/lib/items/stow-generate.ts';
 import {
 	bakeStow,
@@ -677,6 +679,40 @@ describe('source and run', () => {
 		expect(settled).toHaveBeenCalledWith('r0');
 		expect(r.canceled).toBe(true);
 		expect(r.stow).toBeDefined();
+	});
+
+	test('a drawing sent before a reload is finished from its ledger record, whatever the item is now', async () => {
+		const p = await project(held);
+		const plan = planStow(stowSource(p, 'blade'));
+		const { enqueue, settled } = mockQueue(plan);
+		let ticket: StowTicket | undefined;
+		const live = await generateStow(p, 'blade', {
+			seed: 5,
+			keep: async (kept) => {
+				expect(enqueue).not.toHaveBeenCalled();
+				ticket = kept;
+			}
+		});
+		const rec = { ...(await settled('r0')), inputs: ['input'] };
+		const result = vi.mocked(db.getBlob).getMockImplementation()!;
+		const canvas = new Blob([(await encodePngBytes(stowCanvas(plan))) as Uint8Array<ArrayBuffer>]);
+		vi.mocked(db.getBlob).mockImplementation(async (sha) =>
+			sha === 'input' ? canvas : result(sha)
+		);
+		expect((await finishSentStow(p, 'blade', ticket!, rec)).stow).toEqual(live.stow);
+		// The held art changed meanwhile: the look still comes from the canvas that was sent, and is flagged by `from`.
+		const art = p.manifest.items[1].layers[0].cells!.default.south!,
+			full = p.images.get(art[0]!)!,
+			shorter = { ...full, data: full.data.slice() };
+		shorter.data.fill(0, 0, (full.h >> 1) * full.w * 4);
+		const hash = await cellHash(shorter);
+		p.images.set(hash, shorter);
+		p.manifest.items[1].layers[0].cells!.default.south = [hash];
+		expect(planStow(stowSource(p, 'blade')).layout).not.toEqual(plan.layout);
+		const late = await finishSentStow(p, 'blade', ticket!, rec);
+		expect(late.stow!.from).toEqual(live.stow!.from);
+		expect(late.stow!.layer.cells).toEqual(live.stow!.layer.cells);
+		expect(enqueue).toHaveBeenCalledTimes(1);
 	});
 
 	test('a result missing from storage gives no stowed look, and nothing is resent', async () => {

@@ -13,7 +13,7 @@ import { bytesToBase64, decodePng, makeImg, type Img } from '../image/png.ts';
 import { colorCounts } from '../dress/palette.ts';
 import { message } from '../message.ts';
 import { getBlob } from '../store/db.ts';
-import { queue } from '../pixellab/queue.ts';
+import { queue, requestIdentity, type JobRec } from '../pixellab/queue.ts';
 import { reportedUsage } from '../pixellab/activity.ts';
 import { STANDING_ITEM_FLASH_MINIMUM_TIER } from '../pixellab/plans.ts';
 import { frameOrder, png, proFlashImageGens, routes, type Req } from '../pixellab/routes.ts';
@@ -216,7 +216,10 @@ export function planStow(src: StowSource): StowPlan {
 }
 export const stowPrompt = (src: Pick<StowSource, 'item'>) =>
 	masterPrompt(src.item.prompt.trim() || src.item.name);
-export const stowCanvas = (plan: StowPlan) => masterCanvas(plan.art, plan.layout);
+/** The canvas a plan sends, or sent: a drawing finished after a reload reads it back from the request. */
+type SentCanvas = Pick<StowPlan, 'layout'> & ({ art: Img } | { canvas: Img });
+export const stowCanvas = (plan: SentCanvas) =>
+	'canvas' in plan ? plan.canvas : masterCanvas(plan.art, plan.layout);
 export async function stowRequest(src: StowSource, plan: StowPlan, seed: number): Promise<Req> {
 	return routes.editImageProFlash({
 		image: png(bytesToBase64(await encodePngBytes(stowCanvas(plan)))),
@@ -383,7 +386,7 @@ export interface StowResult {
 /** The item alone from the call's result: what PixelLab drew in the empty panel (the reference panel ignored), cut to
  *  its box at the held art's scale. A result of another size is scaled to the canvas sent (a paid call is never thrown
  *  away for a pixel); the length check still flags one drawn off-size. Undefined when nothing usable came back. */
-export function extractMaster(plan: StowPlan, result: Img): Img | undefined {
+export function extractMaster(plan: SentCanvas, result: Img): Img | undefined {
 	const { w, h } = plan.layout;
 	const out = result.w === w && result.h === h ? result : resize(result, w, h);
 	const master = trim(masterParts(out, stowCanvas(plan)));
@@ -396,7 +399,7 @@ export function extractMaster(plan: StowPlan, result: Img): Img | undefined {
 /** Turn the call's result into the stowed look: extract and snap the master, bake it into every facing, check them. */
 export async function finishStow(
 	src: StowSource,
-	plan: StowPlan,
+	plan: SentCanvas,
 	result: StowCallResult
 ): Promise<StowResult> {
 	const facingDirs = Object.keys(src.facings) as DirectionName[];
@@ -509,19 +512,43 @@ export function recheckStow(
 
 // ---------- run ----------
 const newSeed = () => 1 + Math.floor(Math.random() * 2_000_000);
+/** What finishing a sent drawing needs beyond its ledger record, kept by the caller from before the request is queued, so
+ *  a reload loses nothing that was paid for (finishSentStow). */
+export interface StowTicket {
+	/** Names the request's ledger record. */
+	requestHash: string;
+	layout: MasterCanvas;
+	/** What it is drawn from, so a later change to the held art flags it (stowStale). */
+	from: NonNullable<ItemStow['from']>;
+}
 /** Send the call once through the queue (Activity lists it), wait for it and build the stowed look. Nothing is ever
  *  resent automatically. Canceled before it was queued, it throws; once queued, a canceled flow still waits for the result
  *  (a sent call is paid) and returns it with `canceled`, so the caller saves what landed. The caller has shown the estimate
- *  and collected consent, then saves `stow` and `images` on the item as an undoable edit. */
+ *  and collected consent, stores the ticket in `keep` (a failure there stops before anything is sent), then saves `stow`
+ *  and `images` on the item as an undoable edit. */
 export async function generateStow(
 	p: Project,
 	itemId: string,
-	o: { signal?: AbortSignal; seed?: number; activityScope?: string } = {}
+	o: {
+		signal?: AbortSignal;
+		seed?: number;
+		activityScope?: string;
+		keep?: (ticket: StowTicket) => Promise<unknown>;
+	} = {}
 ): Promise<StowResult & { plan: StowPlan; canceled?: true }> {
 	const src = stowSource(p, itemId),
 		plan = planStow(src);
-	const seed = o.seed ?? newSeed();
-	const req = await stowRequest(src, plan, seed);
+	const req = await stowRequest(src, plan, o.seed ?? newSeed());
+	const item = p.manifest.items.find((entry) => entry.id === itemId)!;
+	const from = {
+		dir: plan.reference,
+		cells: heldStanding(p.manifest, item, plan.reference)
+	};
+	await o.keep?.({
+		requestHash: (await requestIdentity(req)).requestHash,
+		layout: plan.layout,
+		from
+	});
 	const rec = await queue.enqueue(req, {
 		signal: o.signal,
 		label: `stow ${itemId}`,
@@ -531,7 +558,32 @@ export async function generateStow(
 		bindSubmitCredential: true
 	});
 	// no signal: a canceled flow still waits for what it queued, so a paid result is never thrown away
-	const r = await queue.settled(rec.id);
+	const finished = await settledStow(src, plan, from, await queue.settled(rec.id));
+	return { ...finished, plan, ...(o.signal?.aborted ? { canceled: true as const } : {}) };
+}
+/** Build the look a drawing sent earlier bought, from its settled ledger record `r`: no request is ever made here. `p` is
+ *  the character as saved now. */
+export async function finishSentStow(
+	p: Project,
+	itemId: string,
+	ticket: StowTicket,
+	r: JobRec
+): Promise<StowResult> {
+	const input = r.inputs[0] ? await getBlob(r.inputs[0]) : undefined;
+	if (!input) throw new Error('The stowed look request has no saved input image.');
+	return settledStow(
+		stowSource(p, itemId),
+		{ layout: ticket.layout, canvas: await decodePng(input) },
+		ticket.from,
+		r
+	);
+}
+async function settledStow(
+	src: StowSource,
+	sent: SentCanvas,
+	from: StowTicket['from'],
+	r: JobRec
+): Promise<StowResult> {
 	const sha =
 		r.state === 'done' ? [...(r.jobs[0]?.results ?? [])].sort(frameOrder)[0]?.sha : undefined;
 	const blob = sha ? await getBlob(sha) : undefined;
@@ -539,21 +591,16 @@ export async function generateStow(
 	const cells = Object.entries(src.facings).map(([dir, f]) =>
 		cellKey(f!.standing, dir as DirectionName, 0)
 	);
+	const seed = (r.params as { seed: number }).seed;
 	// a failed call that PixelLab billed still counts in the recorded cost
 	const provenance =
 		r.state === 'done' || reportedUsage(r)
 			? toProv(r, { cells, seed, rerolls: 0, old: [] })
 			: undefined;
-	const finished = await finishStow(src, plan, {
+	const finished = await finishStow(src, sent, {
 		...(blob ? { image: await decodePng(blob) } : {}),
 		...(provenance ? { provenance } : {})
 	});
-	// What it was drawn from, so a later change to the held art flags it (stowStale).
-	const item = p.manifest.items.find((entry) => entry.id === itemId)!;
-	if (finished.stow)
-		finished.stow.from = {
-			dir: plan.reference,
-			cells: heldStanding(p.manifest, item, plan.reference)
-		};
-	return { ...finished, plan, ...(o.signal?.aborted ? { canceled: true as const } : {}) };
+	if (finished.stow) finished.stow.from = from;
+	return finished;
 }

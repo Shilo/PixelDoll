@@ -15131,6 +15131,8 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	type Image = { type: 'base64'; base64: string };
 	const posts: string[] = [];
 	const results = new Map<string, Image>();
+	let drawn = false,
+		polls = 0;
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request();
 		const path = new URL(request.url()).pathname;
@@ -15162,6 +15164,10 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 		}
 		const job = path.split('/background-jobs/')[1];
 		const result = job && results.get(job);
+		if (result && !drawn) {
+			polls++;
+			return route.fulfill({ json: { id: job, status: 'processing', created_at: '' } });
+		}
 		if (result)
 			return route.fulfill({
 				json: {
@@ -15200,6 +15206,14 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	await expect(add).toContainText(/~\d+ gens/);
 	expect(posts).toEqual([]);
 	await add.click();
+	// Reloading while PixelLab draws loses nothing: the look is finished from the same request.
+	await expect.poll(() => polls).toBeGreaterThan(0);
+	await reloadStudio(page);
+	details = await openItemDetails(page, 'Steel longsword');
+	section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
+	await section.locator('summary').click();
+	await expect(section.locator('summary')).toContainText('Drawing');
+	drawn = true;
 	await expect(section.locator('.facing-strip canvas').first()).toBeVisible();
 	// One call draws the item; every facing is baked from it.
 	expect(posts).toEqual(['/v2/edit-image-pro-flash']);
@@ -15233,12 +15247,12 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	await close.click();
 	await tile.click();
 	await expect(facingPicker).toHaveValue(/"south"]$/);
-	const drawn = await readTarget();
-	expect(drawn.layer).toBe('Steel longsword · Stowed look · Behind Body');
+	const original = await readTarget();
+	expect(original.layer).toBe('Steel longsword · Stowed look · Behind Body');
 	const canvas = editor.getByRole('application');
 	await canvas.press('Enter');
 	await canvas.press('Enter');
-	await expect.poll(async () => (await readTarget()).data).not.toBe(drawn.data);
+	await expect.poll(async () => (await readTarget()).data).not.toBe(original.data);
 	const painted = await readTarget();
 	const save = editor.getByRole('button', { name: 'Save', exact: true });
 	await save.click();
@@ -15253,7 +15267,7 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	section = details.locator('details.window-section').filter({ hasText: 'Stowed look' });
 	await section.locator('summary').click();
 	await tile.click();
-	await expect.poll(readTarget).toEqual(drawn);
+	await expect.poll(readTarget).toEqual(original);
 	await close.click();
 	await expect(section.getByRole('button', { name: /^Redraw/ })).toContainText(/~\d+ gens/);
 	await section.getByRole('button', { name: 'Remove', exact: true }).click();

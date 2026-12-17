@@ -789,7 +789,7 @@
 			"add": "Ajouter un aspect rengainé",
 			"redraw": "Redessiner",
 			"retrySave": "Réessayer d’enregistrer",
-			"unsaved": "Cet aspect rengainé a été dessiné mais pas enregistré. Il reste ici jusqu’à la fermeture de PixelDoll, et l’enregistrer à nouveau est gratuit.",
+			"unsaved": "Cet aspect rengainé a été dessiné mais pas enregistré. L’enregistrer à nouveau est gratuit.",
 			"remove": "Retirer",
 			"drawing": "En cours",
 			"redrawHelp": "Redessiner remplace toutes les vues, y compris celles que vous avez modifiées. Annuler rétablit les précédentes.",
