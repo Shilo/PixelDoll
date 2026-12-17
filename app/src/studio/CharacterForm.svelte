@@ -400,6 +400,7 @@
 			<SizePreview
 				body={d.body || 0}
 				frame={frame || 0}
+				fourLegged={d.bodyType === 'four-legged'}
 				side={sideFacing === 'east' || sideFacing === 'west'
 					? {
 							direction: sideFacing,
