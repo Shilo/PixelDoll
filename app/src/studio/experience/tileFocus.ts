@@ -56,7 +56,23 @@ function visualTiles(group: HTMLElement) {
 	});
 }
 
-/** Arrow navigation owns only primary tiles in this collection. Enter, Space, Tab and context menus stay native. */
+/** Enter pressed in `root` acts once. It often moves focus (into a menu, a picker or a sheet), and while held it would
+ *  repeat as a click on whatever button focus lands on or returns to, priced ones included. A field keeps its repeats. */
+export function singleEnter(root: HTMLElement) {
+	let pressed: EventTarget | null = null;
+	function keydown(event: KeyboardEvent) {
+		if (event.key !== 'Enter') return;
+		if (!event.repeat)
+			pressed = event.target instanceof Node && root.contains(event.target) ? event.target : null;
+		else if (pressed && (event.target !== pressed || pressed instanceof HTMLButtonElement))
+			event.preventDefault();
+	}
+	window.addEventListener('keydown', keydown, true);
+	return () => window.removeEventListener('keydown', keydown, true);
+}
+
+/** Arrow navigation owns only primary tiles in this collection. Enter (see singleEnter), Space, Tab and context menus
+ *  stay native. */
 export function tileFocus(group: HTMLElement) {
 	function focusin(event: FocusEvent) {
 		const target = event.target;
@@ -78,11 +94,6 @@ export function tileFocus(group: HTMLElement) {
 			event.target.closest(collection) !== group
 		)
 			return;
-		// A held Enter that opened a folder can repeat on the look that just received focus.
-		if (key === 'Enter' && event.repeat) {
-			event.preventDefault();
-			return;
-		}
 		if (
 			event.altKey ||
 			event.metaKey ||

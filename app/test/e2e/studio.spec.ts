@@ -3672,7 +3672,10 @@ test('Wardrobe keyboard navigation browses without edits and uses one Tab stop f
 	await expect(hat).toBeFocused();
 	await expect(helmet).toHaveAttribute('aria-pressed', 'true');
 	await expect(undo).toBeHidden();
-	await page.keyboard.press('Enter');
+	// Held, Enter wears it once and does not take it off again.
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
 	await expect(hat).toHaveAttribute('aria-pressed', 'true');
 	await page.keyboard.press('Space');
 	await expect(category.getByRole('button', { name: 'Empty head' })).toHaveAttribute(
@@ -3680,6 +3683,45 @@ test('Wardrobe keyboard navigation browses without edits and uses one Tab stop f
 		'true'
 	);
 	await expect(hat).toBeFocused();
+
+	// The rail's Enter lands on Try on's first action, which must wait for its own press.
+	await page.getByRole('tab', { name: 'Try on', exact: true }).click();
+	const firstAction = page
+		.getByRole('tabpanel', { name: 'Try on', exact: true })
+		.getByRole('button')
+		.first();
+	await page.locator('[data-rail-equipped]').focus();
+	await page.keyboard.down('Enter');
+	await expect(firstAction).toBeFocused();
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(firstAction).toBeFocused();
+	await expect(page.locator('.project-btn')).toContainText('(demo)');
+	await page.getByRole('tab', { name: 'Equipped', exact: true }).click();
+
+	// Resizing moves this slot to another row while its picker is open. The picker stays, and focus returns to the slot.
+	const mainHand = cell('main_hand');
+	const weapons = page.locator('#equipped-picker');
+	const sword = weapons.getByRole('button', { name: 'Steel longsword', exact: true });
+	await mainHand.focus();
+	await page.keyboard.press('Enter');
+	await expect(sword).toBeFocused();
+	await page.setViewportSize({ width: 900, height: 800 });
+	await expect(grid.getByRole('row')).toHaveCount(3);
+	await expect(sword).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(weapons).toBeHidden();
+	await expect(mainHand).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(sword).toBeFocused();
+	await page.setViewportSize(viewport);
+	await expect(grid.getByRole('row')).toHaveCount(2);
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('Enter');
+	await expect(weapons).toBeHidden();
+	await expect(mainHand).toHaveAccessibleName('Main hand: empty');
+	await expect(mainHand).toBeFocused();
 	await finish();
 });
 
@@ -13898,10 +13940,18 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	await expect(bulkEdit).toContainText('0 selected');
 	await expect(tile).toHaveRole('checkbox');
 	await bulkEdit.getByRole('button', { name: 'Done', exact: true }).click();
-	await tile.click();
 	const generateFor = choice.getByRole('menuitem', { name: /^Reuse the design · Custom walk/ });
+	// The Enter that opens the menu repeats on its priced first row while held. Only a fresh press may ask to pay.
+	await tile.focus();
+	await page.keyboard.down('Enter');
+	await expect(generateFor).toBeFocused();
 	await expect(generateFor).toContainText('~12 gens');
-	await generateFor.click();
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await page.keyboard.up('Enter');
+	await expect(generateFor).toBeFocused();
+	await expect(pickerSubmit).toHaveCount(0);
+	await page.keyboard.press('Enter');
 	await expect(pickerSubmit).toContainText('~12 gens');
 	await expect(pickerSubmit).toHaveAccessibleDescription(
 		new RegExp(`${fixture.itemName} · Custom walk.*12 gens`)

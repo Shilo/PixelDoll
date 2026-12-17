@@ -121,8 +121,19 @@
 	import { TileSelection } from './tileSelection.svelte.ts';
 	import ListSearch from './ListSearch.svelte';
 	import ItemShop from './ItemShop.svelte';
-	import { itemSuccessor, popoverFocus, visibleInViewport } from './experience/focus.ts';
-	import { focusTile, revealTile, tileButtons, tileFocus } from './experience/tileFocus.ts';
+	import {
+		itemSuccessor,
+		popoverFocus,
+		replaceOpeners,
+		visibleInViewport
+	} from './experience/focus.ts';
+	import {
+		focusTile,
+		revealTile,
+		singleEnter,
+		tileButtons,
+		tileFocus
+	} from './experience/tileFocus.ts';
 	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import {
 		ArrowDown,
@@ -619,6 +630,19 @@
 					.closest('section')
 					?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
 					?.focus();
+		});
+	});
+	$effect(() => {
+		void equippedRows;
+		const grid = equippedGrid;
+		if (!grid) return;
+		// The slot picker and a dimmed item's menu hang from a slot, which may now be another element.
+		replaceOpeners((opener) => {
+			const slot = opener.dataset.equippedSlot;
+			const cell =
+				slot && grid.querySelector<HTMLElement>(`[data-equipped-slot="${CSS.escape(slot)}"]`);
+			if (cell) revealTile(cell);
+			return cell || null;
 		});
 	});
 	let picker = $state<HTMLElement>();
@@ -2092,6 +2116,7 @@
 		data-favorites-only={favoritesOnly || undefined}
 		style:--wardrobe-art-size="{artSize}px"
 		onfocusin={hintOnKeyboardFocus}
+		{@attach singleEnter}
 	>
 		<ListSearch
 			bind:value={() => query, setQuery}
