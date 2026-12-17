@@ -188,4 +188,13 @@ test('a Cancel at the storage warning is a cancellation, thrown or stored', () =
 		false
 	);
 	expect(notSentByChoice(new Error('Not sent'))).toBe(false);
+	// A request canceled for the user (automatically or from another tab) stays a cancellation for the audio cue, but its
+	// failure toast still shows: only the storage-warning Cancel was the user's own choice here.
+	const stopped = new LocalizedError(
+		'Review the character before continuing. No request was sent.',
+		'create.errors.requestStoppedResume',
+		{ state: message('activity.state.canceled'), error: '' }
+	);
+	expect(isGenerationCancellation(stopped)).toBe(true);
+	expect(notSentByChoice(stopped)).toBe(false);
 });
