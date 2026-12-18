@@ -7,7 +7,9 @@ import {
 	openPlaybackPicker,
 	playbackPicker,
 	selectPlaybackClip,
-	skipTips
+	DEMO_COUNT,
+	skipTips,
+	unlinkDemoMount
 } from './immersive-helpers.ts';
 import { layout } from '../../src/studio/experience/geometry.ts';
 import { focalSlot, pickFacings } from '../../src/studio/experience/lineup.ts';
@@ -201,6 +203,9 @@ const selection = (page: Page) => page.getByRole('application', { name: /^Charac
 const modes = (page: Page) => page.getByRole('group', { name: 'Character view', exact: true });
 
 async function landing(page: Page, url = '/') {
+	// These checks start on Characters. A new visit would otherwise reopen Customize.
+	if (page.url().startsWith('http'))
+		await page.evaluate(() => localStorage.removeItem('pixeldoll.studio.destination'));
 	await page.goto(url);
 	// Loading the current address again is a refresh, which reopens a tab's Customize.
 	const customizeAction = page.locator('.customize-action');
@@ -344,7 +349,7 @@ test('refresh falls back to Characters when the open character was deleted', asy
 	await page.reload();
 	await expect(selection(page)).toBeVisible();
 	await expect(page.locator('.customize-action')).toBeEnabled();
-	await expect(page.locator('.character-row')).toHaveCount(1);
+	await expect(page.locator('.character-row')).toHaveCount(DEMO_COUNT);
 	await expect(page.getByText(/could not open that character/i)).toHaveCount(0);
 	await page.goBack();
 	await expect(selection(page)).toBeVisible();
@@ -510,7 +515,7 @@ test('character list thumbnails stay left-aligned and sizes fit', async ({ page 
 				theme
 			);
 			const rows = page.locator('.character-rows .character-row');
-			await expect(rows).toHaveCount(1);
+			await expect(rows).toHaveCount(DEMO_COUNT);
 			await expect(rows.first().locator('.character-thumbnail canvas')).toHaveCSS(
 				'object-fit',
 				'contain'
@@ -985,10 +990,10 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 	const last = menu.getByRole('menuitem', { name: 'Character selection', exact: true });
 	await expect(current).toBeFocused();
 	// The open character's Rename, copy and Trash are in its own ⋮ (where the demo's locked Trash keeps its reason), so
-	// the next command is Connect.
-	await page.keyboard.press('ArrowDown');
+	// the next command after the other demos is Connect.
+	for (let step = 0; step < DEMO_COUNT; step++) await page.keyboard.press('ArrowDown');
 	await expect(connect).toBeFocused();
-	await page.keyboard.press('ArrowUp');
+	for (let step = 0; step < DEMO_COUNT; step++) await page.keyboard.press('ArrowUp');
 	await expect(current).toBeFocused();
 	// That menu is a key away, like any row's: the demo's locked Trash keeps its reason there.
 	await page.keyboard.press('Shift+F10');
@@ -1141,9 +1146,8 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	page
 }) => {
 	await page.setViewportSize({ width: 1920, height: 900 });
-	await page.route('**/fixtures/s2/fixture.json*', async (route) => {
-		const response = await route.fetch();
-		const fixture = await response.json();
+	// This test covers the test saddle; the bundled Griffin link has its own test.
+	await unlinkDemoMount(page, (fixture) => {
 		const animation = fixture.rig.animations.find((entry: { id: string }) => entry.id === 'walk');
 		const points = ['LEFT', 'RIGHT'].flatMap((side, index) =>
 			['HIP', 'KNEE', 'LEG'].map((joint, row) => ({
@@ -1175,7 +1179,6 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 		});
 		const base = fixture.items.find((item: { id: string }) => item.id === fixture.rig.baseItem);
 		base.layers[0].sheets.riding = base.layers[0].sheets.walk;
-		await route.fulfill({ response, json: fixture });
 	});
 	await landing(page);
 	// Character selection has no mount button; F shows and hides the mount its cast rides.
@@ -1544,7 +1547,8 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await shown.check();
 	await page.reload();
 	await expect(world(page)).toBeVisible();
-	await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle /);
+	// Like the injected State, the unlinked response is gone after a reload: the stock demo rides its linked Griffin.
+	await expect(world(page)).toHaveAttribute('data-mount', /^character /);
 	await toggle.click();
 	await mountMenu.getByRole('button', { name: 'Reset this page' }).first().click();
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Reset this page' }).click();
@@ -1552,7 +1556,13 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(legMode('Far leg')).toBeChecked();
 	// After reload the bundled demo can fall back to its Walk artwork without the injected State.
 	await expect(riderPose).toHaveAccessibleName('Riding pose: Automatic: Walk');
-	expect(await savedMount()).toEqual({ show: false, legs: 'far', poses: {}, stowed: false });
+	expect(await savedMount()).toEqual({
+		show: false,
+		legs: 'far',
+		poses: {},
+		stowed: false,
+		flying: false
+	});
 	// The bundled demo keeps its own seat edit even though its source artwork is read-only.
 	const facing = mountMenu.getByRole('combobox', { name: 'Seat direction', exact: true });
 	const adjust = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
@@ -1579,6 +1589,8 @@ touchTest(
 		const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
 			.baseURL!;
 		await page.setViewportSize({ width: 390, height: 844 });
+		// The seat point here is the test saddle's; a copy that keeps the Griffin link shows its picker in between.
+		await unlinkDemoMount(page);
 		await landing(page, dev);
 		await page.evaluate(async () => {
 			const { openSource } = await import(String('/src/lib/dress/project.ts'));
@@ -1630,8 +1642,11 @@ touchTest(
 		const adjustSeat = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
 		const shown = mountMenu.getByRole('switch', { name: 'Show character mounted', exact: true });
 		await expect(shown).not.toBeChecked();
+		// The seat follows the visibility controls: Show mounted, then the mount picker and its menu.
 		await expect(
-			mountMenu.locator('[data-setting="show-mount"] + [data-setting="rider-seat"]')
+			mountMenu.locator(
+				'[data-setting="show-mount"] + [data-setting="mount-character"] + .mount-menu + [data-setting="rider-seat"]'
+			)
 		).toBeVisible();
 		await expect(riderPose).toContainText('Automatic');
 		const left = mountMenu.getByRole('button', { name: 'Move seat left', exact: true });
@@ -1797,6 +1812,127 @@ touchTest(
 		await expect(seat).toHaveText('x 0, y 0');
 	}
 );
+
+test('the Adventurer rides the bundled Griffin, flies and lands, and can switch to the test saddle', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1920, height: 900 });
+	await landing(page);
+	await page.keyboard.press('Enter');
+	await pause(page);
+	const toggle = page.locator('.test-mount-toggle');
+	const mountMenu = page.getByRole('dialog', { name: 'Settings' });
+	await toggle.click();
+	await mountMenu.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
+	// The demo links the bundled Griffin, which has flying moves.
+	const picker = mountMenu.getByRole('button', { name: 'Mount: Griffin (demo)', exact: true });
+	await expect(picker).toBeVisible();
+	const flying = mountMenu.getByRole('switch', { name: 'Flying', exact: true });
+	await expect(flying).not.toBeChecked();
+	await page.keyboard.press('Escape');
+	await expect(world(page)).toHaveAttribute('data-mount', /^character south \d+$/);
+	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	const actions = page.getByRole('group', { name: 'Game actions', exact: true });
+	await expect(actions.getByRole('button', { name: 'Fly', exact: true })).toBeVisible();
+	await world(page).focus();
+	await page.keyboard.press('Space');
+	await expect(actions.getByRole('button', { name: 'Land', exact: true })).toBeVisible();
+	await expect(world(page)).toHaveAttribute('data-mount', /^character south \d+$/);
+	await page.keyboard.press('Space');
+	await expect(actions.getByRole('button', { name: 'Fly', exact: true })).toBeVisible();
+	// Choosing the test saddle unlinks the Griffin, and Jump jumps again.
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await toggle.click();
+	await picker.focus();
+	await page.keyboard.press('ArrowDown');
+	await expect(
+		page.getByRole('menuitemradio', { name: 'Griffin (demo)', exact: true })
+	).toBeFocused();
+	await page.keyboard.press('Home');
+	await page.keyboard.press('Enter');
+	// The row keeps the keyboard where it was once the choice has saved.
+	await expect(
+		mountMenu.getByRole('button', { name: 'Mount: Test saddle', exact: true })
+	).toBeFocused();
+	await expect(flying).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
+	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
+});
+
+test('an early Griffin press wins over the character startup is opening', async ({ page }) => {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route('**/fixtures/s2/fixture.json*', async (route) => {
+		await held;
+		await route.continue();
+	});
+	try {
+		await page.goto('/');
+		await page.locator('.character-row').filter({ hasText: 'Griffin' }).click();
+		const customize = page.locator('.customize-action');
+		await expect(customize).toHaveText('Customize Griffin');
+		const opened = page.waitForResponse('**/fixtures/s2/fixture.json*');
+		release();
+		await opened;
+		// Startup's own choice must not come back once its character arrives.
+		await expect(page.locator('.character-row[aria-pressed=true]')).toContainText('Griffin');
+		await page.waitForLoadState('networkidle');
+		await expect(customize).toHaveText('Customize Griffin');
+	} finally {
+		release();
+	}
+});
+
+test('the Griffin stays open after a reload and asks for a character to ride instead of the test saddle', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await landing(page);
+	await page.locator('.character-row').filter({ hasText: 'Griffin' }).click();
+	await page.locator('.customize-action').click();
+	await expect(page.locator('.project-btn')).toContainText('Griffin');
+	await page.reload();
+	await expect(page.locator('.project-btn')).toContainText('Griffin');
+	await page.locator('.test-mount-toggle').click();
+	const settings = page.getByRole('dialog', { name: 'Settings' });
+	await settings.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
+	const needed = 'The test saddle doesn’t fit this character. Choose a character to ride.';
+	await expect(settings.getByText(needed, { exact: true })).toBeVisible();
+	await settings.getByRole('button', { name: 'Mount: None', exact: true }).click();
+	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
+	await expect(settings.getByText(needed, { exact: true })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(world(page)).toHaveAttribute('data-mount', /^character south \d+$/);
+});
+
+test('recoloring a mount updates the character riding it', async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await landing(page);
+	await page.keyboard.press('f');
+	const row = page.locator('.character-row').filter({ hasText: 'Griffin' });
+	await row.click();
+	// Neither demo's art has blue, so blue on the rider is the recolored mount under it.
+	const blue = () =>
+		page
+			.locator('.cast-character:not(.chosen) canvas.sprite')
+			.evaluate((canvas: HTMLCanvasElement) => {
+				const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+				let count = 0;
+				for (let i = 0; i < data.length; i += 4)
+					if (data[i + 3] && data[i + 2] > 120 && data[i + 2] > data[i] + 60) count++;
+				return count;
+			});
+	await expect.poll(blue).toBe(0);
+	await page.locator('.customize-action').click();
+	await page.getByRole('tab', { name: 'Colors', exact: true }).click();
+	await page.getByRole('button', { name: 'Character: Skin', exact: true }).click();
+	await page.getByRole('radio', { name: 'azure', exact: true }).click();
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	await expect.poll(blue, { timeout: 15_000 }).toBeGreaterThan(50);
+});
 
 test('imported move names remain readable, distinct and contained in Preview and Inspect at every screen size', async ({
 	page
@@ -2129,6 +2265,51 @@ test('movement keys steer through clicks on controls, from focused controls and 
 	await expect(world(page)).toHaveAttribute('data-sprint', '');
 	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
 	await expect(exportButton).toBeFocused();
+	// Wardrobe tiles reached with the keyboard keep their arrows, at the collection's edge too, and never walk.
+	const tiles = page
+		.getByRole('group', { name: 'Head items', exact: true })
+		.locator('button.item-tile');
+	await tiles.first().focus();
+	const still = await x();
+	await page.keyboard.press('ArrowRight');
+	await expect(tiles.nth(1)).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(tiles.first()).toBeFocused();
+	await page.keyboard.down('ArrowLeft');
+	await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+	await page.keyboard.up('ArrowLeft');
+	expect(await x()).toBe(still);
+	await expect(tiles.first()).toBeFocused();
+	// Other movement keys still steer from a tile, and a clicked tile passes its arrows to the character.
+	await page.keyboard.down('a');
+	await expect.poll(x).toBeLessThan(still - 10);
+	await page.keyboard.up('a');
+	await stopped();
+	await tiles.nth(1).click();
+	// The stage notes the clicked control one frame after the click.
+	await page.evaluate(
+		() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+	);
+	const fromTile = await x();
+	await page.keyboard.down('ArrowRight');
+	await expect.poll(x).toBeGreaterThan(fromTile + 10);
+	await page.keyboard.up('ArrowRight');
+	await stopped();
+	await expect(tiles.nth(1)).toBeFocused();
+	// Home and End use the keyboard on the interface, so coming back to the clicked tile browses again.
+	await page.keyboard.press('Home');
+	await page.keyboard.press('ArrowRight');
+	await expect(tiles.nth(1)).toBeFocused();
+	await page.keyboard.press('ArrowLeft');
+	await expect(tiles.first()).toBeFocused();
+	// A tile's More button does not browse, so its arrows still steer.
+	const more = page.getByRole('button', { name: 'More options for Steel helmet', exact: true });
+	await more.focus();
+	const fromMore = await x();
+	await page.keyboard.down('ArrowLeft');
+	await expect.poll(x).toBeLessThan(fromMore - 10);
+	await page.keyboard.up('ArrowLeft');
+	await expect(more).toBeFocused();
 });
 
 test('a lone character ignores wheel navigation and keyboard steps without reopening', async ({
@@ -2138,6 +2319,9 @@ test('a lone character ignores wheel navigation and keyboard steps without reope
 		.baseURL!;
 	await page.goto(dev);
 	await expect(page.locator('.customize-action')).toBeEnabled();
+	await expect(page.locator('.character-row')).toHaveCount(DEMO_COUNT);
+	// Every demo is always listed, so a search narrows the list to one character.
+	await (await revealCharacterSearch(page)).fill('Adventurer');
 	await expect(page.locator('.character-row')).toHaveCount(1);
 	const result = await page.evaluate(async () => {
 		const { doc, store } = await import(/* @vite-ignore */ String('/src/studio/state.svelte.ts'));
@@ -2194,7 +2378,7 @@ test('character carousel retargets real animations, keeps canvases, and settles 
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await page.goto(dev);
 	await expect(page.locator('.customize-action')).toHaveAttribute('aria-busy', 'false');
-	const ids = await page.evaluate(async () => {
+	const all = await page.evaluate(async () => {
 		const { openSource } = await import(/* @vite-ignore */ String('/src/lib/dress/project.ts'));
 		const { saveImportedCharacter } = await import(
 			/* @vite-ignore */ String('/src/lib/store/import.ts')
@@ -2214,8 +2398,10 @@ test('character carousel retargets real animations, keeps canvases, and settles 
 			);
 		await refreshProjects();
 		await openProject(store.projects[0].id);
-		return store.projects.map((project: { id: string }) => project.id);
+		return store.projects.map((project: { id: string }) => project.id) as string[];
 	});
+	// From the last demo on, so ids[1] onward are the saved copies whose loads the test holds.
+	const ids = all.slice(DEMO_COUNT - 1);
 	const chosen = page.locator('.cast-character.chosen');
 	await page.evaluate(async (id) => {
 		const { openProject } = await import(/* @vite-ignore */ String('/src/studio/state.svelte.ts'));
@@ -2400,7 +2586,8 @@ test('character carousel retargets real animations, keeps canvases, and settles 
 	await finish();
 	await page.getByRole('button', { name: 'Next character', exact: true }).click();
 	await expect(chosen).toHaveAttribute('data-character-id', ids[1]);
-	const firstExit = page.locator(`.cast-character[data-character-id="${ids.at(-1)}"]`);
+	// The character before ids[0] leaves first.
+	const firstExit = page.locator(`.cast-character[data-character-id="${all.at(DEMO_COUNT - 2)}"]`);
 	await firstExit.evaluate((node) => {
 		for (const animation of node.getAnimations()) animation.currentTime = 80;
 	});
@@ -2422,7 +2609,7 @@ test('character carousel retargets real animations, keeps canvases, and settles 
 	).toBeLessThan(0);
 	await finish();
 	const open = async (id: string) => {
-		await page.locator('.character-row').nth(ids.indexOf(id)).click();
+		await page.locator('.character-row').nth(all.indexOf(id)).click();
 		await expect(chosen).toHaveAttribute('data-character-id', id);
 	};
 	await open(ids[0]);
@@ -2636,7 +2823,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 		.baseURL!;
 	await page.goto(dev);
 	await expect(page.locator('.customize-action')).toBeEnabled();
-	const ids = await page.evaluate(async () => {
+	const all = await page.evaluate(async (demos) => {
 		const { openSource } = await import(/* @vite-ignore */ String('/src/lib/dress/project.ts'));
 		const { saveImportedCharacter } = await import(
 			/* @vite-ignore */ String('/src/lib/store/import.ts')
@@ -2657,13 +2844,16 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 				`Wheel test ${copy}${copy === 1 ? ' with an exceptionally long character name' : ''}`
 			);
 		await refreshProjects();
-		await openProject(store.projects[0].id);
-		return store.projects.map((project: { id: string }) => project.id);
-	});
+		await openProject(store.projects[demos - 1].id);
+		return store.projects.map((project: { id: string }) => project.id) as string[];
+	}, DEMO_COUNT);
+	// From the last demo on, so ids[1] onward are the saved copies whose loads the test holds.
+	const ids = all.slice(DEMO_COUNT - 1);
 	const rows = page.locator('.character-row');
-	await expect(rows).toHaveCount(7);
-	await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');
-	await expect(rows.locator('canvas')).toHaveCount(7);
+	const row = (index: number) => rows.nth(all.indexOf(ids[index]));
+	await expect(rows).toHaveCount(all.length);
+	await expect(row(0)).toHaveAttribute('aria-pressed', 'true');
+	await expect(rows.locator('canvas')).toHaveCount(all.length);
 	const customizeButton = page.locator('.customize-action');
 	await customizeButton.evaluate((button) => {
 		(window as unknown as { customizeButton: Element }).customizeButton = button;
@@ -2680,8 +2870,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 	const readyAppearance = await customizeAppearance();
 	// The first steps turn the wheel while Control is really held; the rest hold Cmd, which needs no key tracking.
 	await page.keyboard.down('Control');
-	await page.evaluate(async () => {
-		const { store } = await import(/* @vite-ignore */ String('/src/studio/state.svelte.ts'));
+	await page.evaluate(async (first) => {
 		const state = window as unknown as {
 			wheelReads: string[];
 			wheelBlocks: string[];
@@ -2690,7 +2879,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 			wheelFailures?: string[];
 		};
 		state.wheelReads = [];
-		state.wheelBlocks = [store.projects[1].id];
+		state.wheelBlocks = [first];
 		state.wheelReleases = {};
 		performance.now = () => 0;
 		const original = IDBObjectStore.prototype.get;
@@ -2717,7 +2906,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 			return request;
 		};
 		window.dispatchEvent(new WheelEvent('wheel', { deltaY: 200, ctrlKey: true, cancelable: true }));
-	});
+	}, ids[1]);
 	await expect(customizeButton).toHaveAttribute('aria-busy', 'true');
 	expect(await customizeAppearance()).toEqual(readyAppearance);
 	await expect
@@ -2738,11 +2927,11 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 		await page.evaluate(() => (window as unknown as { wheelReads: string[] }).wheelReads)
 	).toEqual([ids[1]]);
 	await expect(customizeButton).toHaveAttribute('aria-busy', 'true');
-	await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');
+	await expect(row(0)).toHaveAttribute('aria-pressed', 'true');
 	await page.evaluate(() =>
 		(window as unknown as { releaseWheelRead: () => void }).releaseWheelRead()
 	);
-	await expect(rows.nth(3)).toHaveAttribute('aria-pressed', 'true');
+	await expect(row(3)).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	expect(await customizeAppearance()).toEqual(readyAppearance);
 	const reads = await page.evaluate(
@@ -2755,7 +2944,11 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 			new WheelEvent('wheel', { deltaY: -1000, ctrlKey: true, cancelable: true })
 		);
 	});
-	await expect(rows.nth(5)).toHaveAttribute('aria-pressed', 'true');
+	// Five steps back from ids[3] wrap around the whole list.
+	await expect(rows.nth((all.indexOf(ids[3]) - 5 + all.length) % all.length)).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await page.keyboard.up('Control');
 	const send = (deltas: number[], time: number) =>
@@ -2778,14 +2971,14 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 		(window as unknown as { wheelReads: string[] }).wheelReads = [];
 	});
 	await send([200, 200, 200], 600);
-	await expect(rows.nth(1)).toHaveAttribute('aria-pressed', 'true');
+	await expect(row(1)).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	expect(await readIds()).toEqual([ids[1]]);
 	await send([500], 900);
-	await expect(rows.nth(3)).toHaveAttribute('aria-pressed', 'true');
+	await expect(row(3)).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await send([100], 910);
-	await expect(rows.nth(4)).toHaveAttribute('aria-pressed', 'true');
+	await expect(row(4)).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	// Wheels that never step clear the pending distance: Shift and Alt belong to the page and browser, a Ctrl pinch or
 	// a horizontal swipe zooms the scene.
@@ -2804,7 +2997,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 		);
 		await send([60], 1210 + turn * 600);
 		expect(await readIds()).toEqual(before);
-		await expect(rows.nth(4)).toHaveAttribute('aria-pressed', 'true');
+		await expect(row(4)).toHaveAttribute('aria-pressed', 'true');
 	}
 	// A Cmd wheel is a navigation wheel, so it keeps the pending distance instead of clearing it: 140 + 60 px still
 	// crosses one step, and the reverse wheel brings the same character straight back.
@@ -2813,12 +3006,12 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 		window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, metaKey: true, cancelable: true }))
 	);
 	await send([60], 4210);
-	await expect(rows.nth(5)).toHaveAttribute('aria-pressed', 'true');
+	await expect(row(5)).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await page.evaluate(() =>
 		window.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, metaKey: true, cancelable: true }))
 	);
-	await expect(rows.nth(4)).toHaveAttribute('aria-pressed', 'true');
+	await expect(row(4)).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await page.evaluate(async (ids) => {
 		// A trackpad pinch: the scene zooms it and any pending step is dropped.
@@ -2878,7 +3071,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 			})
 		)
 		.toEqual({ id: ids[6], loading: false, reads: [ids[6], ids[4], ids[6]] });
-	await expect(rows.nth(6)).toHaveAttribute('aria-pressed', 'true');
+	await expect(row(6)).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	expect(await readIds()).toEqual([ids[6], ids[4], ids[6]]);
 	for (const cancel of ['popover', 'filter', 'row', 'modifier']) {
@@ -2907,7 +3100,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 		if (cancel === 'popover')
 			await page.getByRole('button', { name: 'More options', exact: true }).click();
 		if (cancel === 'filter') await search.fill('Wheel test 3');
-		if (cancel === 'row') await rows.nth(4).click();
+		if (cancel === 'row') await row(4).click();
 		if (cancel === 'modifier')
 			// A pinch in the middle of a step cancels it.
 			await page.evaluate(() =>
@@ -2925,7 +3118,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 			expect(await readIds()).toEqual([ids[1], ids[4]]);
 			await search.fill('');
 		} else {
-			await expect(rows.nth(1)).toHaveAttribute('aria-pressed', 'true');
+			await expect(row(1)).toHaveAttribute('aria-pressed', 'true');
 			expect(await readIds()).toEqual([ids[1]]);
 		}
 		if (cancel === 'popover') await page.keyboard.press('Escape');
@@ -2981,7 +3174,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 		}
 		await release(ids[1]);
 		if (scenario !== 3) {
-			await expect(rows.nth(6)).toHaveAttribute('aria-pressed', 'true');
+			await expect(row(6)).toHaveAttribute('aria-pressed', 'true');
 			await expect(customizeButton).toHaveAttribute('aria-busy', 'false');
 			expect(await customizeAppearance()).toEqual(appearance);
 			await expect(customizeButton).toHaveAccessibleName(/Customize Wheel test 1 with/);
@@ -3028,7 +3221,7 @@ test('fast wheel input skips intermediate loads and keeps the latest selection w
 			{ ids, fails }
 		);
 		if (source === 'wheel') await send([200], 4000);
-		else await rows.nth(1).click();
+		else await row(1).click();
 		await held(ids[1]);
 		await customizeButton.click();
 		await release(ids[1]);
@@ -3087,7 +3280,8 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 	}
 	await page.getByRole('button', { name: 'Characters', exact: true }).click();
 	const rows = page.locator('.character-row');
-	await expect(rows).toHaveCount(3);
+	const count = 2 + DEMO_COUNT;
+	await expect(rows).toHaveCount(count);
 	const selected = () =>
 		rows.evaluateAll((elements) =>
 			elements.findIndex((element) => element.getAttribute('aria-pressed') === 'true')
@@ -3142,7 +3336,7 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 			{ t, deltaY, deltaMode }
 		);
 	const step = async (delta: number) => {
-		index = (index + delta + 3) % 3;
+		index = (index + delta + count) % count;
 		await expect.poll(selected).toBe(index);
 		await expect(page.locator('.customize-action')).toBeEnabled();
 	};
@@ -3181,7 +3375,8 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 	await at(3320, 200);
 	await step(1);
 	await at(3900, 1, 2);
-	await step(2);
+	// One page is several steps, held to one short of a full lap.
+	await step(count - 1);
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	// Even a Cmd wheel drops its pending step while a popover is open.
 	expect(await wheel(120, { metaKey: true })).toBe(false);
@@ -3247,7 +3442,7 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 	}
 	await page.locator('.selected-name').click();
 	const menuThumbs = page.locator('#project-menu .character-thumbnail canvas');
-	await expect(menuThumbs).toHaveCount(3);
+	await expect(menuThumbs).toHaveCount(count);
 	// Each menu thumbnail is drawn from the shared still at once, not blank while it loads.
 	expect(
 		await menuThumbs.evaluateAll((canvases) =>
@@ -3258,7 +3453,7 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 					.data.some((v, i) => i % 4 === 3 && v > 0)
 			)
 		)
-	).toEqual([true, true, true]);
+	).toEqual(Array.from({ length: count }, () => true));
 	await page.keyboard.press('Escape');
 	expect(await reads()).toBeLessThanOrEqual(3);
 	expect(await frameReads()).toBe(0);
@@ -3426,13 +3621,13 @@ test('selection search shows an honest zero-result state and preserves native ed
 	await expect(page.locator('.identity img')).toHaveAttribute('alt', 'PixelDoll');
 	const identityTitle = await page.locator('.identity').getAttribute('title');
 	expect(identityTitle).toMatch(/^v\d+\.\d+\.\d+\nAbout$/);
-	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
+	await expect(search).toHaveAttribute('placeholder', `Search (${DEMO_COUNT})`);
 	await search.fill('There is no such saved character');
 	await expect(page.locator('.character-row')).toHaveCount(0);
 	await expect(page.locator('.cast-character')).toHaveCount(0);
 	await expect(page.locator('.selected-caption')).toContainText('No matching characters');
 	await expect(page.locator('.cast-library')).not.toContainText('No matching characters');
-	await expect(search).toHaveAttribute('placeholder', 'Search (1)');
+	await expect(search).toHaveAttribute('placeholder', `Search (${DEMO_COUNT})`);
 	await expect(page.locator('.customize-action')).toBeDisabled();
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('Enter');
@@ -3540,7 +3735,7 @@ test.describe('selected cast centering', () => {
 			for (const [query, count] of [
 				['Adventurer', 1],
 				['Center pair', 2],
-				['', 3]
+				['', 2 + DEMO_COUNT]
 			] as const) {
 				await search.fill(query);
 				await expect(page.locator('.character-row')).toHaveCount(count);
@@ -3551,7 +3746,8 @@ test.describe('selected cast centering', () => {
 					if ((await row.getAttribute('aria-pressed')) !== 'true') await row.click();
 					await expect(row).toHaveAttribute('aria-pressed', 'true');
 					await expect(page.locator('.customize-action')).toBeEnabled();
-					await expect(page.locator('.cast-character')).toHaveCount(count);
+					// The cast shows the selection and at most one neighbor on each side.
+					await expect(page.locator('.cast-character')).toHaveCount(Math.min(count, 3));
 					await expect
 						.poll(
 							() =>
@@ -3644,7 +3840,7 @@ test.describe('selected cast centering', () => {
 			await refreshProjects();
 			await openProject(store.projects[0].id);
 		});
-		await expect(page.locator('.character-row')).toHaveCount(3);
+		await expect(page.locator('.character-row')).toHaveCount(2 + DEMO_COUNT);
 		await expect(page.locator('.cast-character')).toHaveCount(3);
 		const settled = () =>
 			expect
@@ -3758,9 +3954,7 @@ test('saved light appearance applies before the application module initializes',
 		await expect.poll(() => blocked).toBeGreaterThan(0);
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
 		expect(await page.evaluate(() => document.documentElement.style.colorScheme)).toBe('light');
-		await expect(page.locator('#startup-message').getByRole('status')).toHaveText(
-			'Opening your workspace…'
-		);
+		await expect(page.locator('#startup-message')).toBeHidden();
 		await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toHaveCount(0);
 	} finally {
 		release();
@@ -4163,6 +4357,12 @@ test('category menu Random is one named undo step and Equipped keeps Random look
 	await page.keyboard.press('Escape');
 });
 
+const worldPlacement = (page: Page) =>
+	page.locator('.scene-backdrop').evaluate((el) => {
+		const { backgroundSize, backgroundPosition } = getComputedStyle(el);
+		return { backgroundSize, backgroundPosition };
+	});
+
 /** Issues with the world image: element short of the screen, a gap or a stretched image. */
 const worldIssues = (page: Page) =>
 	page.locator('.scene-backdrop').evaluate((el) => {
@@ -4191,6 +4391,7 @@ for (const viewport of [
 	}) => {
 		await page.setViewportSize(viewport);
 		await landing(page);
+		const characters = await worldPlacement(page);
 		// Characters: the world image covers the whole screen, uniformly scaled.
 		expect(await worldIssues(page)).toEqual([]);
 		expect(
@@ -4201,12 +4402,9 @@ for (const viewport of [
 		await expect(page.getByRole('tablist', { name: 'Customization panels' })).toBeVisible();
 		await pause(page);
 		const g = layout(viewport.width, viewport.height, 'studio');
-		// Customize: covered down to just under the sheet (or the whole screen beside a rail), never stretched.
+		// Customize: the same still world, behind a sheet too.
 		expect(await worldIssues(page)).toEqual([]);
-		expect((await page.locator('.scene-backdrop').boundingBox())!.height).toBeCloseTo(
-			g.sheet ? g.sheetTop + 24 : viewport.height,
-			0
-		);
+		expect(await worldPlacement(page)).toEqual(characters);
 		const rail = (await page.locator('.equipment-rail').boundingBox())!;
 		if (g.sheet) expect(rail.height).toBeCloseTo(g.sheetHeight, 0);
 		// Beside the stage, the panel and its slot rail run to the window's bottom edge (the lists pad their own margin).
@@ -4377,7 +4575,7 @@ test('Moves stays in place, disabled with its reason, in the live views', async 
 	const equipped = page.locator('.equipped-section');
 	const equippedTab = equipped.getByRole('tab', { name: 'Equipped', exact: true });
 	const equippedMore = equipped.getByRole('button', { name: 'More actions for Equipped' });
-	const slotGrid = equipped.getByRole('list', { name: 'Equipped', exact: true });
+	const slotGrid = equipped.getByRole('grid', { name: 'Equipped', exact: true });
 	const moves = tabs.getByRole('tab', { name: 'Moves', exact: true });
 	const states = tabs.getByRole('tab', { name: 'States', exact: true });
 	const tryOn = page.getByRole('tab', { name: 'Try on', exact: true });
@@ -6287,9 +6485,10 @@ test.describe('live views actions', () => {
 		const later = await along();
 		await expect.poll(along).toBeGreaterThan(later + 150);
 		await page.mouse.up();
+		// The demo rides its linked Griffin, a character mount.
 		await mount.click();
 		await page.keyboard.down('d');
-		await expect(host).toHaveAttribute('data-mount', /^narrow-saddle east \d+$/);
+		await expect(host).toHaveAttribute('data-mount', /^character east \d+$/);
 		await expect(host).toHaveAttribute('data-mount-facing', 'east');
 		const [mx, my] = (await host.getAttribute('data-scene-anchor'))!.split(',').map(Number);
 		await attacked(page, 'south', () => page.mouse.click(mx, my + 56, { button: 'right' }));
@@ -6299,7 +6498,7 @@ test.describe('live views actions', () => {
 		expect(mountedAttack.length).toBeGreaterThan(0);
 		for (const frame of mountedAttack) {
 			expect(frame.facing).toBe('south');
-			expect(frame.mount).toMatch(/^narrow-saddle east \d+$/);
+			expect(frame.mount).toMatch(/^character east \d+$/);
 		}
 		await mount.click();
 		// A right click attacks toward the cursor, not the facing, and opens no menu. The walk faced east.
@@ -6917,6 +7116,8 @@ test.describe('live view framing', () => {
 			page
 		}) => {
 			await page.setViewportSize({ width: screen.width, height: screen.height });
+			// A mounted jump needs the test saddle: on the demo's linked Griffin, Space flies instead.
+			await unlinkDemoMount(page);
 			await customize(page);
 			const host = world(page);
 			const frame = () =>

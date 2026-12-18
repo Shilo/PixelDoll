@@ -71,7 +71,7 @@ import {
 	sharedItemsHiddenForCharacter
 } from '../wardrobeVisibility.svelte.ts';
 import type { MountLegMode } from '../experience/mountLegs.ts';
-import { setMountLegs, setShowMount } from '../experience/riderPose.ts';
+import { setFlying, setMountLegs, setShowMount } from '../experience/riderPose.ts';
 import {
 	customize,
 	experience,
@@ -217,6 +217,10 @@ const PREFERENCES: Record<string, Preference> = {
 		read: () => experience.mountLegs,
 		write: (value) =>
 			setMountLegs(oneOf('mount.legs', value, ['none', 'far', 'both']) as MountLegMode)
+	},
+	'mount.flying': {
+		read: () => experience.flying,
+		write: (value) => setFlying(flag('mount.flying', value))
 	},
 	'general.theme': {
 		read: () => ui.theme,

@@ -57,7 +57,7 @@ Open **More options → Connect PixelLab**, or the account entry in the characte
 
 ## What "gens" cost
 
-A gen is one PixelLab generation from your account's monthly allowance. Creation and item actions show an estimated price beside or inside their button. Enhance uses about 0.05 gens per request. Typical prices:
+A gen is one unit of PixelLab generation usage. Creation and item actions show an estimated price beside or inside their button. Enhance uses about 0.05 gens per request. Typical prices:
 
 | Action                                                       | About                                                                                                           |
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -68,8 +68,9 @@ A gen is one PixelLab generation from your account's monthly allowance. Creation
 | Try again on an item                                         | shown on the button                                                                                             |
 | Dress up, recolor, outfits, export                           | free                                                                                                            |
 
-The price is an estimate. Empty body output or a wrong frame count may retry once. Body pose estimates, silhouette movement, color differences and border contact are review notes and do not trigger paid redraws. Equipment fitting keeps its separate automatic checks and retry budget.
-PixelLab may bill some calls in dollars. Automatic quality retries and fallbacks cost extra; queue and generation time vary.
+The price is an estimate. Empty body output or a wrong frame count stops the attempt. Review Activity before requesting another attempt. Body pose estimates, silhouette movement, color differences and border contact are review notes. Equipment fitting runs its quality checks and asks you to review any issues before requesting another paid attempt.
+PixelLab may bill some calls in dollars. A quote in gens does not identify the payment source or show a dollar price.
+Additional attempts cost extra. Queue and generation time vary.
 **Activity** shows reported job usage in gens and dollars, plus your balance. Usage can arrive after a job finishes; an unknown
 request may still have run or charged. Estimates are not spending caps.
 
@@ -204,11 +205,25 @@ characters too, but its original wins when both are listed. Deleting a character
 only stops its items from appearing; copies already added to other characters stay. Items are shared within this
 browser's storage only; export character ZIPs to keep backups or move characters to another device.
 
+## Draw it yourself
+
+**New item**, **New move**, **New state** and **Try on → New looks** have a **Your art** menu at the top: **From file…** imports your files, and **Draw…** opens Pixiful with your character underneath, free and without a PixelLab connection. For a character, choose **Add character… → Draw…**:
+
+- **Item:** draw it over the character in each facing. **Save** adds it to the Wardrobe and puts it on, and says where it does not show: facings left blank, and moves when it has no joint to follow.
+- **Move or State:** every frame starts as Standing; change the frames in any facing (a move can have 1 to 16 frames). Facings you leave as Standing are left out. **Save** adds it like an imported move. A drawn move or State has no joints, and drawing never buys them, so most worn items don't show in it; the editor says so.
+- **Character:** draw it standing on the floor line in each facing. The size, facings and camera view come from your New character form, including what it kept from before a reload, else from your New character settings. A size or facings the form holds that can't be drawn are taken from the settings instead. **Save** opens the import review to name and keep it.
+
+Closing without saving discards the drawing and returns to the window you came from. Mirrored facings follow the facing they mirror.
+
+The Import pages of New item, New move and New state, and **From file…** in **Try on → New looks**, also take plain images. They open in the same drawing surface, already placed on the character, so you can line them up before saving. An item takes one image per facing (named after it, like `east.png`, or one image for the facing shown); a move takes one image per frame, in file-name order. Each image can be up to 8 MB and 1024×1024 px, and its artwork must fit the character's frame. An animated GIF brings its first frame only.
+
+For an item, **New item** and **Try on → New looks** also offer **From PixelLab…**: connect your account, then pick one of your finished **Objects** from PixelLab's Object Creator or an image from your **Gallery** on pixellab.ai. It opens in the same drawing surface, already placed: an object brings one image per facing it shares with your character (a single-direction object lands on the facing shown), and a gallery image brings its first frame for the facing shown. This only reads your existing artwork and spends nothing.
+
 ## Import an existing character
 
 Press **Import** on the Characters screen or choose the character menu → **Import character…**. Importing is free and saves a new copy on this device.
 
-- **From this device:** drop a PixelLab character ZIP (individual rotation and animation frames) or a PixelDoll export ZIP into the import window, or press **Choose ZIP**, up to 64 MB. Preview it, give it a name, then press **Import character**.
+- **From this device:** drop a PixelLab character ZIP (individual rotation and animation frames) or a PixelDoll export ZIP into the import window, or press **Choose files**, up to 64 MB. Preview it, give it a name, then press **Import character**. Plain images (PNG, GIF, WebP or JPEG) work too: one per facing, named after it (`south.png`, `east.png`), or a single image for South, each up to 8 MB.
 - **From PixelLab:** connect your account to browse the characters returned by its library API, 20 per page. Use **Next** and **Previous** to reach the full account list; this is not a public catalog of everybody's characters. You can also paste a character ID or creator link without connecting. Select a character, review its preview, then import. This reads existing artwork; it does not generate or change anything in PixelLab.
 
 Supported ZIP layouts:
@@ -235,7 +250,7 @@ After import or creation, open the character's **⋯ → Directions…** to use 
 
 Artwork uses a shared square canvas, at least 64 px and up to 256 px. Larger transparent padding can be cropped only when no visible pixels are lost; artwork is never rescaled. Existing clothes and hair in a PixelLab character are part of its base and cannot be removed as separate items, because PixelLab's character API and its character ZIP only contain composited artwork.
 
-When you are connected, a character picked in **Import from PixelLab** also brings the equipment of every State it imports: PixelDoll downloads it free with your token and adds every item as a separate layer, on the standing views, State poses and every move it was drawn on. The standing State's outfit is worn as on PixelLab. PixelLab draws each State's gear separately: a piece with the same slot and the same name in two States becomes one item with each State's drawing; any other piece comes in as an item of its own, not worn, with the State's name added if its name is taken. A move only the equipment has comes in too. If that download fails, the character still comes in without its items, and **Try again** fetches them. If only another State's download fails or doesn't fit, only that State's items are left out, with a note. Without a connection, or for a character another PixelLab account made (PixelLab shares equipment only with its maker), only the body comes in. A paper doll's equipment ZIP (the website's **Export → Equipment spritesheets (ZIP)** or the API's equipment export) also imports on its own from this device, or adds its items to a character with **Import items**. Its base body becomes the character, and every slot variant becomes a wearable item in a matching category, drawn in PixelLab's order. The **Outfit** preset wears what the download shows the character wearing, and a headwear that PixelLab draws over whole hair (a crown) comes in with **Show all of Hair under it** turned on; **Base** shows the bare body. Only the base pose is imported, and a variant without artwork in the download is left out with a note. Standalone PNGs are not supported because they do not describe the direction and animation layout.
+When you are connected, a character picked in **Import from PixelLab** also brings the equipment of every State it imports: PixelDoll downloads it free with your token and adds every item as a separate layer, on the standing views, State poses and every move it was drawn on. The standing State's outfit is worn as on PixelLab. PixelLab draws each State's gear separately: a piece with the same slot and the same name in two States becomes one item with each State's drawing; any other piece comes in as an item of its own, not worn, with the State's name added if its name is taken. A move only the equipment has comes in too. If that download fails, the character still comes in without its items, and **Try again** fetches them. If only another State's download fails or doesn't fit, only that State's items are left out, with a note. Without a connection, or for a character another PixelLab account made (PixelLab shares equipment only with its maker), only the body comes in. A paper doll's equipment ZIP (the website's **Export → Equipment spritesheets (ZIP)** or the API's equipment export) also imports on its own from this device, or adds its items to a character with **Import items**. Its base body becomes the character, and every slot variant becomes a wearable item in a matching category, drawn in PixelLab's order. The **Outfit** preset wears what the download shows the character wearing, and a headwear that PixelLab draws over whole hair (a crown) comes in with **Show all of Hair under it** turned on; **Base** shows the bare body. Only the base pose is imported, and a variant without artwork in the download is left out with a note. Standalone images import as a standing character only (see above); moves come from a ZIP or are added afterward.
 
 If a move has different frame counts by direction, those direction groups appear as separate moves so no frames are dropped or repeated. Missing directions stay unavailable. PixelLab ZIPs do not provide playback speed, so imported animation frames default to 100 ms. Move names display spaces instead of underscores or hyphens; distinct moves remain separate even when their readable names match.
 
@@ -303,9 +318,11 @@ Reopen **New try on** for the same character to resume your draft before you rel
 1. In **Appearance**, describe the item and optionally attach a reference image. Then pick a **Slot**.
    **Item name** follows the description unless you type your own. A batch numbers its individual looks.
 2. Scroll to **Looks** or select its section link. Use the slider to choose how many previews to make.
-   A 64 × 64 character starts with 16 looks for about 10 gens without a reference.
-3. Check the direction beside **Create looks** and the estimate on the button. All previews use that standing
-   direction, even if you turn the character on the stage. Finishing a favorite in other directions can cost extra.
+   A 64 × 64 character starts with 16 looks for about 10 gens without a reference. **Advanced** lets you choose the AI
+   model: Pro and Pro Flash make up to 9 looks in one request, fewer with a reference picture or a large character.
+3. Check the model, look count and direction beside **Create looks** and the estimate on the button. All previews use
+   that standing direction, even if you turn the character on the stage. Finishing a favorite in other directions can
+   cost extra.
 
 The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
 or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.
@@ -396,16 +413,28 @@ on edited frames, so the item shows **Edited by you**. This runs locally and mak
 
 ## Add a move
 
-Choose **⋮ → Make copy with new motion…** on a saved Move to start with its motion prompt and its saved starting frame when available. Give the copy a name, adjust the motion, and review the generation before saving it as a separate Move. To replace directions on the original, open **View and edit… → Frames & quality → Redraw**.
+Open **Moves → New move…**. Describe a motion, such as "jumping in place", or choose a ready-made **Action** below the
+description. Ready-made actions such as **Walk**, **Jump** or **High kick** are grouped by type and show their frame count;
+the list depends on the character's body. They use PixelLab's own motion and starting pose, so there is nothing to set up
+first. An action the character already has is redrawn. **Use as custom action** turns the chosen action into text you can
+edit. **Advanced** has the AI model and, for some actions, optional extra wording.
 
-Open **Moves → New move…**. Describe a motion, such as "jumping in place", or pick an idea below the description.
+Some attack actions can paint effects or distort limbs. The form says so before you generate, and you review every move
+before saving it.
+
 When **Motion example** appears, press Play to see a sample. The stage shows the starting pose. Check the frame count
 and whether it loops in **Timing**. Your animation becomes available for review after generation.
+
+Choose **⋮ → Make copy with new motion…** on a saved Move to start with its motion prompt and its saved starting frame when available. Give the copy a name, adjust the motion, and review the generation before saving it as a separate Move. To replace directions on the original, open **View and edit… → Frames & quality → Redraw**.
+
+The starting frame settings below apply to custom actions.
 
 **Start from** normally uses Standing. Pick a State to use its still, or a Move to use its last saved playback frame.
 Select a thumbnail to change frames. On a wide screen, select the source on the stage to return to the picker. The selected frame
 needs artwork and measured joints in every requested facing. PixelLab may change the pose slightly in the first
 generated frame. Redraw keeps the saved source views unless you select another source.
+
+When a description opens in a pose, such as "While seated, wave", New move may suggest a saved State with that pose, or ask which pose to start in. The suggestion is free, changes nothing until you choose it, and reads common English opening phrases only. In another language, or with other wording, pick the State under **Start from** yourself.
 
 For a newly generated State with no joint measurements, select it under **Start from** in New move. Choose **Check joint fitting cost**, then **Measure joints** if you want to proceed. Check the marks on each view before choosing **Save joints**. This is a separate charge from generating the Move. Saving joints doesn't change the State's artwork or fit equipment.
 
@@ -721,8 +750,12 @@ with **Include PixelDoll project**.
   fallback of 3. Activity shows a short “jobs at once” footnote; there is no setting to change.
   If PixelLab is busy with work from its website, Aseprite or another app, your requests stay queued and retry after a
   wait. Accepted generations keep running; unknown outcomes are not automatically resent, to avoid duplicate charges.
-- A Free/Trial key is valid. PixelDoll shows a plan requirement before you start a workflow that needs an upgrade.
-  You can keep using available generation tools and all local dressing, recoloring and export features.
+- A Free/Trial key is valid. You can create characters and body moves with Animations V3 or the built-in Skeleton V3 motions, subject to
+  generation limits and availability. With sufficient balance, you can also use reviewed Pro edits for local States
+  and appearance, item sheets for existing equipment, and **Redraw item**. New equipment, outfit transfer, masked inpainting and
+  standalone PixMiniMax (including described Skeleton V3 motions that use it) need Tier 1 or higher. Described motion
+  that PixelLab runs on a registered character is not limited by that PixMiniMax rule. Dressing with existing artwork, recoloring and exporting work locally. A workflow that requires a
+  higher tier is blocked before its first paid request.
 - Keys: Space play/pause · 1–4 face south/east/north/west (1–8 on 8-direction characters, in the order of the direction
   buttons) · 0 all directions · , and . step one frame.
 - **Offline?** The offline banner pauses new submissions and polling until the connection returns. Requests already sent

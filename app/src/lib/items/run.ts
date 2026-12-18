@@ -579,10 +579,12 @@ export function identifiedOutputs(d: Draft, k: number, r: JobRec) {
 			index >= plan.count
 		)
 			return undefined;
+		// Pro edits return one frame per look after the reference frame, and at least the endpoint's minimum.
+		const refs = Number(!!plan.referenceCell);
 		const output =
 			plan.layout || plan.endpoint === '/edit-image-pro-flash'
 				? indexedOutputs(r, 1)?.[0]
-				: indexedOutputs(r, EDIT_MIN_FRAMES)?.[index + Number(!!plan.referenceCell)];
+				: indexedOutputs(r, Math.max(EDIT_MIN_FRAMES, plan.count + refs))?.[index + refs];
 		return output ? [output] : undefined;
 	}
 	const anchor = Number(hasAnchor(k, c));
@@ -640,7 +642,9 @@ function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img)
 	const looks = Array.from({ length: plan.count }, (_, look) =>
 		cutGridCell(image, look + offset, w, h, layout.cols)
 	);
-	if (plan.spec.key !== 'none') dropRepeatedWhite(looks, plan.spec.key);
+	// Only Inpaint V3 grids showed this artifact. On other sheets a repeated white px can be the design's own.
+	if (plan.endpoint === '/inpaint-v3' && plan.spec.key !== 'none')
+		dropRepeatedWhite(looks, plan.spec.key);
 	return looks[index];
 }
 
@@ -2338,6 +2342,7 @@ function draftProvenance(d: Draft): { provenance: Provenance[]; index: Map<numbe
 		if (r?.state !== 'done') return [];
 		index.set(k, index.size);
 		const provenance = toProv(r, c);
+		if (d.variation) provenance.lookRequest = r.id;
 		if (d.variation)
 			for (const { from, to } of d.variation.standingAliases ?? d.variation.plan.aliases)
 				if (c.cells.includes(from) && inItemScope(d.spec, to)) provenance.produced.push(to);
@@ -3938,7 +3943,8 @@ async function gridItemClip(
 		n = cells.length;
 	// Reattaching a finished grid needs no plan check: nothing is sent.
 	const req = prepared?.request ?? (await gridRepairRequest(ctx, item, anim, dir, seed, cells)),
-		blocked = savedOnly ? null : queue.planBlocks(req, 1);
+		minimumTier = prepared?.tier ?? 1,
+		blocked = savedOnly ? null : queue.planBlocks(req, minimumTier);
 	if (blocked) return { blocked };
 	const w = rig.cell.w + 2 * pad,
 		h = rig.cell.h + 2 * pad;
@@ -3956,7 +3962,7 @@ async function gridItemClip(
 			...(title ? { title: title(anim, dir) } : {}),
 			tag: 'studio-move',
 			activityScope,
-			minimumTier: prepared?.tier ?? 1,
+			minimumTier,
 			...(review ? { standingReview: review } : {})
 		},
 		savedOnly
@@ -4383,7 +4389,7 @@ export async function sheetItemMove(
 	const standingReview = itemFitStandingReview(ctx.rec, item, dirs, 'rest');
 	const { req, sent, plan } = await itemSheetRequest(ctx, item, anim, dirs, seed, cell);
 	if (!options.savedOnly) {
-		const blocked = queue.planBlocks(req, 1);
+		const blocked = queue.planBlocks(req);
 		if (blocked) throw localizedPlanRestriction(blocked) ?? new Error(blocked);
 	}
 	const rec = await submitOrSaved(
@@ -4393,7 +4399,6 @@ export async function sheetItemMove(
 			...(options.title ? { title: options.title } : {}),
 			tag: 'studio-move',
 			activityScope: options.activityScope,
-			minimumTier: 1,
 			...(standingReview ? { standingReview } : {})
 		},
 		options.savedOnly

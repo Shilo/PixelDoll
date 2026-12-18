@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import catalog from '../../src/studio/automation/catalog.json';
+import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
 import { AgentError } from '../../src/studio/automation/contract.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
 import { characterCost, newCharacter, seedInputs } from '../../src/studio/costEstimate.ts';
@@ -20,6 +21,7 @@ const s = vi.hoisted(() => ({
 	ui: { theme: 'dark', anim: 'walk', dir: 'south', frame: 0, playing: true, all: true },
 	doc: { id: 'rig-a' },
 	store: { project: null as unknown },
+	saveMountLink: vi.fn(async () => {}),
 	experience: {
 		screen: 'studio',
 		mode: 'preview',
@@ -43,7 +45,9 @@ const s = vi.hoisted(() => ({
 	openSettingsAccount: vi.fn(),
 	chooseLiveRole: vi.fn(() => true),
 	chooseLiveLayering: vi.fn(() => true),
+	loadedMount: vi.fn(async (): Promise<MountResolution> => ({ kind: 'saddle' })),
 	setRidingPose: vi.fn(() => true),
+	setShowMount: vi.fn(() => true),
 	playRoles: {} as Record<string, { clip: string; directions: string[] }[]>,
 	jobs: [] as Record<string, unknown>[],
 	selectLanguage: vi.fn(async () => true),
@@ -94,6 +98,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	ui: s.ui,
 	isDemo: () => false,
 	refreshShared: vi.fn(),
+	saveMountLink: s.saveMountLink,
 	setTheme: s.setTheme,
 	showFrame: s.showFrame
 }));
@@ -189,7 +194,12 @@ vi.mock('../../src/studio/experience/riderPose.ts', () => ({
 	],
 	setMountLegs: () => true,
 	setRidingPose: s.setRidingPose,
-	setShowMount: () => true
+	setShowMount: s.setShowMount,
+	setFlying: () => true
+}));
+vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
+	mountChoices: () => [{ id: 'rig-horse', name: 'Horse' }],
+	loadedMount: s.loadedMount
 }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
@@ -544,19 +554,54 @@ const project = {
 	manifest: { rig: { animations: [{ id: 'walk' }, { id: 'sit' }] } }
 } as never;
 
-test('set_play_role sets the Riding pose and layering, and reads them with no change', () => {
-	expect(() => setPlayRole('rig-a', project, { role: 'walk' })).toThrow('together');
-	expect(() => setPlayRole('rig-a', project, { ridingPose: 'jump' })).toThrow('No Riding pose');
-	expect(() => setPlayRole('rig-a', project, { ridingPose: 'walk' })).toThrow('north');
-	const read = setPlayRole('rig-a', project, {});
-	expect(read).toMatchObject({ ridingPoseChoices: ['sit'], walkWhileAttacking: true, waist: 0 });
+test('set_play_role sets the Riding pose, layering and mount, and reads them with no change', async () => {
+	await expect(setPlayRole('rig-a', project, { role: 'walk' })).rejects.toThrow('together');
+	await expect(setPlayRole('rig-a', project, { ridingPose: 'jump' })).rejects.toThrow(
+		'No Riding pose'
+	);
+	await expect(setPlayRole('rig-a', project, { ridingPose: 'walk' })).rejects.toThrow('north');
+	await expect(setPlayRole('rig-a', project, { mount: 'rig-gone' })).rejects.toThrow(
+		'list_characters'
+	);
+	const read = await setPlayRole('rig-a', project, {});
+	expect(read).toMatchObject({
+		ridingPoseChoices: ['sit'],
+		walkWhileAttacking: true,
+		waist: 0,
+		mount: null
+	});
 	expect(s.setRidingPose).not.toHaveBeenCalled();
-	setPlayRole('rig-a', project, { ridingPose: 'sit', waist: -2 });
+	expect(s.saveMountLink).not.toHaveBeenCalled();
+	await setPlayRole('rig-a', project, { ridingPose: 'sit', waist: -2, mount: 'rig-horse' });
+	expect(s.saveMountLink).toHaveBeenCalledWith('rig-a', { character: 'rig-horse' });
 	expect(s.setRidingPose).toHaveBeenCalledWith('rig-a', 'sit');
 	expect(s.chooseLiveLayering).toHaveBeenCalledWith('rig-a', { on: true, waist: -2 });
 	expect(
 		nextSteps('set_play_role', { characterId: 'rig-a', role: 'attack' }, read, () => true)[0]
 	).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a', playRole: 'attack' } });
+});
+
+test('set_play_role changes nothing when refused, and reports any choice the browser did not save', async () => {
+	const all = { role: 'walk', clipId: 'walk', ridingPose: 'sit', waist: -2, mount: 'rig-horse' };
+	const writes = [s.chooseLiveRole, s.setRidingPose, s.chooseLiveLayering, s.setShowMount];
+	for (const write of [...writes, s.saveMountLink]) write.mockClear();
+	for (const wrong of [{ clipId: 'gone' }, { ridingPose: 'walk' }, { mount: 'rig-gone' }])
+		await expect(setPlayRole('rig-a', project, { ...all, ...wrong })).rejects.toThrow();
+	expect(s.saveMountLink).not.toHaveBeenCalled();
+	s.saveMountLink.mockRejectedValueOnce(new Error('changed in another tab'));
+	await expect(setPlayRole('rig-a', project, all)).rejects.toThrow('another tab');
+	for (const write of writes) expect(write).not.toHaveBeenCalled();
+
+	// One refused save still applies the rest, and the last one counts as much as the first.
+	for (const write of [s.chooseLiveRole, s.setShowMount]) {
+		write.mockReturnValueOnce(false);
+		expect(await setPlayRole('rig-a', project, all)).toMatchObject({
+			saved: false,
+			mount: 'rig-horse'
+		});
+	}
+	for (const write of writes) expect(write).toHaveBeenCalledTimes(2);
+	expect(await setPlayRole('rig-a', project, all)).toMatchObject({ saved: true, warning: null });
 });
 
 test('playClip shows the clip each facing plays and names one made from another clip', () => {
@@ -579,7 +624,23 @@ test('render_frames mounted shows each facing on the test mount', async () => {
 		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
 	);
 	const outfit = { body: fixture.manifest.rig.baseItem };
+	const { setMountResolver } = await import('../../src/studio/experience/mountSource.ts');
+	// A linked mount has to finish loading first: the drawing reads it synchronously.
+	let source: MountResolution = { kind: 'loading' };
+	setMountResolver(
+		() => source,
+		() => 0
+	);
+	s.loadedMount.mockImplementationOnce(async () => {
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		source = {
+			kind: 'character',
+			mount: { id: 'rig-horse', name: 'Horse', project: fixture, items: outfit }
+		};
+		return source;
+	});
 	const { data, images } = await renderMounted('fixture:s2', fixture, outfit, ['south', 'east'], 2);
+	expect(s.loadedMount).toHaveBeenCalledWith(fixture);
 	expect(data).toMatchObject({
 		mounted: [
 			{ direction: 'south', clipId: expect.any(String) },

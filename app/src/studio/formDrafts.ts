@@ -14,7 +14,8 @@ export interface NewLooksDraft {
 	referenceLoading: boolean;
 }
 
-// In-memory form values survive switching Studio tabs or opening Connect. Never persisted or exported.
+// In-memory form values survive switching Studio tabs or opening Connect. Never persisted or exported; New character
+// also saves its own text and choices (creatorDraft.ts).
 export const formDrafts: {
 	/** Try on keeps a draft for each character, including a pending purchase's original form. */
 	newLooks: Map<string, NewLooksDraft>;
@@ -74,7 +75,15 @@ export const formDrafts: {
 		redraw: string;
 		copyOf?: string;
 		copyName?: string;
+		copyBack?: boolean;
+		/** The saved move whose starting artwork another attempt at its copy keeps. */
+		startFromMove?: string;
 		advancedOpen?: boolean;
+		picker?: string;
+		/** A saved move to redraw whose ready-made action is restored once the character's body is known. */
+		restoreOnBody?: string;
+		modelChoice?: import('./moveAnimationOptions.ts').MoveAnimationModel;
+		modelPreference?: import('./moveAnimationOptions.ts').MoveAnimationModel;
 		savedCustomFrames?: number;
 		frameChoice?: number | null;
 		regeneration?: { id: string; seed: number; activityScope?: string };

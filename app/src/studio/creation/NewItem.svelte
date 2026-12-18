@@ -11,6 +11,8 @@
 	import CreationName from './CreationName.svelte';
 	import PaidAction from './PaidAction.svelte';
 	import { itemImportShortcut, setupItemStage } from './itemStage.svelte.ts';
+	import PixelLabArtSheet from '../PixelLabArtSheet.svelte';
+	import { artName, drawItem } from '../drawing.svelte.ts';
 	import type { CreationSection } from './creationPanel.ts';
 	import { afterRiskAnswer } from '../storageRisk.svelte.ts';
 	import PromptField from '../PromptField.svelte';
@@ -498,6 +500,17 @@
 	let panel = $state<CreationPanel>();
 	const checkedSlot = () =>
 		document.querySelector<HTMLElement>(`#${CSS.escape(formId)}-slots [aria-checked=true]`);
+	// Drawn or brought in instead of generated: a real item for this slot, worn at once. `current`: art from PixelLab
+	// still belongs to the connection it was read with.
+	let pickingArt = $state(false);
+	function drawArt(files: readonly File[] = [], source?: string, current?: () => boolean) {
+		void drawItem(
+			group,
+			name.trim() || artName(files, source) || itemNameFrom(prompt) || slotName(group),
+			files,
+			current
+		);
+	}
 	const checkedColor = () =>
 		document.querySelector<HTMLElement>(`#${CSS.escape(formId)}-colors [aria-checked=true]`);
 </script>
@@ -507,7 +520,7 @@
 {:else}
 	<CreationPanel
 		oninspect={() => void panel?.jump('slot', checkedSlot())}
-		importShortcut={() => itemImportShortcut(group, busy)}
+		importShortcut={() => itemImportShortcut(group, busy, drawArt, () => (pickingArt = true))}
 		bind:this={panel}
 		{sections}
 		{section}
@@ -515,6 +528,13 @@
 		{compact}
 	/>
 {/if}
+{#if pickingArt}<PixelLabArtSheet
+		onclose={() => (pickingArt = false)}
+		onpick={(files, source, current) => {
+			pickingArt = false;
+			drawArt(files, source, current);
+		}}
+	/>{/if}
 
 {#snippet demoGate()}
 	<div class="bu-notice" data-size="compact" data-tone="neutral">

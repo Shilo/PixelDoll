@@ -9,6 +9,15 @@ import {
 	stateId,
 	suggestedStateName
 } from '../../src/studio/moveActions.svelte.ts';
+import {
+	groupMoveActions,
+	moveActions,
+	savedClipAction,
+	savedClipsBody,
+	savedMoveAction
+} from '../../src/studio/moveActions.ts';
+import type { Provenance } from '../../src/lib/store/manifest.ts';
+import type { RigAnimation } from '../../src/lib/rig/rig.ts';
 import { moveLabel } from '../../src/studio/model.ts';
 import { errorText, LocalizedError } from '../../src/lib/message.ts';
 import {
@@ -224,4 +233,92 @@ test('move deletion rechecks blockers and refuses concurrent record edits withou
 	expect(record.manifest.name).toBe('Newer name');
 	expect(record.manifest.rig.animations).toHaveLength(2);
 	expect(openProject).not.toHaveBeenCalled();
+});
+
+test('the picker lists every action once, with variations and saved moves apart', () => {
+	for (const body of ['mannequin', 'cat', 'horse']) {
+		const actions = moveActions(body);
+		const groups = groupMoveActions(actions, new Set(['walk']));
+		const listed = groups.flatMap(({ entries }) => entries.map(({ id }) => id));
+		expect(listed.toSorted()).toEqual(actions.map(({ id }) => id).toSorted());
+		expect(groups.at(-1)).toMatchObject({ group: 'redraw', entries: [{ id: 'walk' }] });
+	}
+	const groups = groupMoveActions(moveActions('mannequin'), new Set());
+	const ids = (name: string) =>
+		groups.find(({ group }) => group === name)!.entries.map(({ id }) => id);
+	expect(ids('movement').slice(0, 3)).toEqual(['walk', 'run', 'sprint']);
+	expect(ids('rests')).toContain('fight-stance-idle-8-frames');
+	const variations = ids('variations');
+	expect(variations).toContain('high-kick-7-frames');
+	expect(variations.indexOf('walking-2')).toBeLessThan(variations.indexOf('walking-10'));
+});
+
+test('a rig without Skeleton V3 offers native actions only, and an animal clip matches only its own link', () => {
+	const native = moveActions('lion', false);
+	expect(native.map(({ id }) => id)).toContain('walk');
+	expect(native.every((action) => action.native && !action.skeleton && !action.authored)).toBe(
+		true
+	);
+
+	const graze = {
+		id: 'graze',
+		cells: 7,
+		loop: false,
+		frames: [],
+		sources: {
+			south: {
+				route: 'skeleton-v3',
+				reference: 'sha256:start',
+				motion: 'managed-template:eating',
+				provenance: [0]
+			}
+		}
+	} as unknown as RigAnimation;
+	const provenance = [{ params: { character_id: 'drawn-by' } }] as unknown as Provenance[];
+	const lion = moveActions('lion');
+	expect(savedMoveAction(lion, graze, { link: 'drawn-by', provenance })?.id).toBe('eating');
+	expect(savedMoveAction(lion, graze, { link: 'relinked', provenance })).toBeUndefined();
+	// An animal clip never restores as the mannequin clip of the same name.
+	const drink = (mode: string) =>
+		({
+			...graze,
+			sources: { south: { ...graze.sources!.south!, motion: `managed-${mode}:drinking` } }
+		}) as RigAnimation;
+	const mannequin = moveActions('mannequin');
+	expect(savedMoveAction(mannequin, drink('template'))).toBeUndefined();
+	expect(savedMoveAction(mannequin, drink('skeleton-v3'))?.id).toBe('drinking');
+
+	// Saved clips prove a body only when one body has them all, and only through the current link.
+	const imported = {
+		...graze,
+		sources: {},
+		source: { endpoint: '', template_animation_id: 'walking-8-frames' }
+	};
+	expect(savedClipsBody([imported as RigAnimation])).toBe('mannequin');
+	expect(savedClipsBody([graze])).toBeUndefined();
+	expect(savedClipsBody([drink('skeleton-v3')], { link: 'relinked', provenance })).toBeUndefined();
+	expect(savedClipsBody([drink('skeleton-v3')], { link: 'drawn-by', provenance })).toBe(
+		'mannequin'
+	);
+
+	// A copy starts from the action a clip was made with, whatever the current link or body can redraw.
+	expect(savedClipAction(graze)?.id).toBe('eating');
+	const animalDrink = savedClipAction(drink('template'))?.skeleton;
+	expect(animalDrink?.clip).toBe('drinking');
+	expect(animalDrink?.body).not.toBe('mannequin');
+	expect(savedClipAction(drink('skeleton-v3'))?.skeleton?.body).toBe('mannequin');
+	const backflip = {
+		...graze,
+		sources: {},
+		source: { endpoint: '', mode: 'skeleton-v3', template_animation_id: 'backflip' }
+	} as RigAnimation;
+	expect(savedClipAction(backflip)?.id).toBe('backflip');
+	// An import may name no mode: an animal-only clip is still that animal action.
+	const howl = {
+		...graze,
+		id: 'howl',
+		sources: {},
+		source: { endpoint: '', template_animation_id: 'bark' }
+	} as RigAnimation;
+	expect(savedClipAction(howl)?.skeleton).toEqual({ body: 'dog', clip: 'bark' });
 });

@@ -11,12 +11,24 @@
 	import { freeItemName } from '../lib/equipment/copy.ts';
 	import type { SharedItem } from '../lib/equipment/shared.ts';
 	import { openNewItem, store, takeImport, ui } from './state.svelte.ts';
+	import { artName, canDraw, cancelLaunch, drawItem } from './drawing.svelte.ts';
+	import { displayMessage } from '../lib/i18n.ts';
+	import { slotLabelMessage } from './slots.ts';
 
 	const opening = takeImport('items');
-	const importer = new ItemImporter();
+	// Pictures of the item open in the drawing surface, to line up on the character before it is added.
+	const slot = opening?.group ?? ui.group;
+	const importer = new ItemImporter((files) =>
+		drawItem(
+			slot,
+			artName(files) || displayMessage(slotLabelMessage(store.project?.manifest, slot)),
+			files
+		)
+	);
 	if (opening?.files) void importer.read(opening.files);
 	$effect(() => () => {
 		importer.gone = true;
+		cancelLaunch();
 	});
 	const origin = experience.creation?.flow;
 	/** An item of another body, made new here: New item, filled in from it (a name in use as "Name 2"), in its own
@@ -43,7 +55,11 @@
 	backTo={t(origin === 'looks' ? 'itemDrafts.newPreviews' : 'newItem.title')}
 	footer={importer.ready ? importFoot : undefined}
 >
-	<ImportItemsPane {importer} onmake={makeFrom} />
+	<ImportItemsPane
+		{importer}
+		art={canDraw() ? t('drawing.itemArt') : undefined}
+		onmake={makeFrom}
+	/>
 </Sheet>
 
 {#snippet importFoot()}

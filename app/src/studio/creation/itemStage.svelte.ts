@@ -4,15 +4,23 @@ import { displayMessage } from '../../lib/i18n.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { slotLabelMessage } from '../slots.ts';
-import { isDemo, openImport, store, ui } from '../state.svelte.ts';
+import { isDemo, openImport, store, ui, withKey } from '../state.svelte.ts';
 
-/** Both item forms import equipment, with the selected slot as the fallback for Make new. */
-export function itemImportShortcut(slot: string, disabled: boolean) {
+/** Both item forms import equipment, with the selected slot as the fallback for Make new. Where the character can be
+ *  drawn on, they also draw the item (`draw`) or bring an image of it from PixelLab (`pixellab`, after connecting). */
+export function itemImportShortcut(
+	slot: string,
+	disabled: boolean,
+	draw: () => void,
+	pixellab: () => void
+) {
 	if (!slot || isDemo()) return;
 	return {
 		label: t('itemImport.title'),
 		disabled,
-		open: () => openImport('items', undefined, slot)
+		open: () => openImport('items', undefined, slot),
+		draw,
+		pixellab: () => withKey(pixellab)
 	};
 }
 

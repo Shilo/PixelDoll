@@ -28,7 +28,8 @@
 	import { RIDING_STATE } from '../experience/presentation.ts';
 	import { closeCreation, experience } from '../experience/state.svelte.ts';
 	import type { EnhanceSpec } from '../promptEnhance.ts';
-	import { app, getKeyRevision } from '../../lib/app.svelte.ts';
+	import { app, getKeyRevision, showUsdFunding } from '../../lib/app.svelte.ts';
+	import { drawClip } from '../drawing.svelte.ts';
 	import { cellImg } from '../../lib/compose/compose.ts';
 	import { playbackClips } from '../../lib/runtime/timeline.js';
 	import { displayError, displayNestedMessage } from '../../lib/i18n.ts';
@@ -659,7 +660,8 @@
 			: {
 					label: t('moveImport.importStates'),
 					disabled: !!busy,
-					open: () => openImport('states')
+					open: () => openImport('states'),
+					draw: () => void drawClip('state', name.trim() || t('drawing.stateName'))
 				}}
 	bind:this={panel}
 	{sections}
@@ -881,6 +883,8 @@
 		<span>{t('stateGeneration.quoting')}</span>
 	{:else if editing && !connected}
 		<span>{t('stateGeneration.costFirst')}</span>
+	{:else if editing && quote && showUsdFunding()}
+		<span>{t('tierNotice.usdFunding')}</span>
 	{/if}
 {/snippet}
 

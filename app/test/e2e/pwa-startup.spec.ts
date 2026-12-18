@@ -307,6 +307,8 @@ FetchEvent.prototype.respondWith = function (response) {
 		fresh = await context.newPage();
 		await fresh.bringToFront();
 		await pauseDownloadClock(fresh);
+		// A new tab opens where the existing tab is, New character. This launch checks Characters.
+		await fresh.addInitScript(() => localStorage.removeItem('pixeldoll.studio.destination'));
 		await fresh.goto(server.url);
 		await expectControlledNavigation(fresh);
 		await expect(fresh.locator('.customize-action')).toBeVisible();

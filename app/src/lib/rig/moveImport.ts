@@ -9,6 +9,7 @@ import { LocalizedError } from '../message.ts';
 import type { ImportedCharacter } from '../store/import.ts';
 import type { Item, Manifest, Provenance, RigAnimation } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
+import { configureImportedDirections } from './directions.ts';
 import { restoreMove, retainItemMoves, retainMoveMetadata } from './moves.ts';
 import { opaqueBox } from './normalize.ts';
 import { hasAll } from './poses.ts';
@@ -123,8 +124,29 @@ async function align(
 	const tm = target.record.manifest;
 	let record = source.record,
 		images = source.images;
-	if (stableStringify(tm.rig.directions) !== stableStringify(record.manifest.rig.directions))
-		return { fit: { same: false, reason: 'directions' } };
+	const directions = { fit: { same: false, reason: 'directions' } } as const;
+	if (stableStringify(tm.rig.directions) !== stableStringify(record.manifest.rig.directions)) {
+		// A ZIP drawn in more facings than this character keeps (every PixelLab ZIP draws all of them) is reshaped to
+		// this layout, mirroring what the character mirrors, as importing it as a character does.
+		try {
+			const {
+				manifest,
+				images: kept,
+				metadata
+			} = await configureImportedDirections(
+				{ manifest: record.manifest, images: new Map(images) },
+				structuredClone(tm.rig.directions),
+				record
+			);
+			record = { ...record, ...metadata, manifest };
+			images = kept;
+		} catch (error) {
+			if (error instanceof LocalizedError) return directions;
+			throw error;
+		}
+		if (stableStringify(tm.rig.directions) !== stableStringify(record.manifest.rig.directions))
+			return directions;
+	}
 	const dirs = drawn(tm),
 		body = { fit: { same: false, reason: 'body' } } as const;
 	const ref = dirs[0] && reference(tm, record.manifest, dirs[0]);
@@ -340,8 +362,22 @@ export async function planMoveImport(
 		}
 	};
 	const rows: MoveImportRow[] = [];
-	for (const clip of sm.rig.animations) {
-		if (clip.id === DEFAULT_MOVE) continue;
+	// Listed from the ZIP as read: a clip with no artwork in this character's facings stays listed, as unavailable.
+	for (const original of source.record.manifest.rig.animations) {
+		if (original.id === DEFAULT_MOVE) continue;
+		const clip = sm.rig.animations.find(({ id }) => id === original.id);
+		if (!clip) {
+			rows.push({
+				id: original.id,
+				kind: original.kind === 'state' ? 'state' : 'move',
+				cells: original.cells,
+				action: 'unavailable',
+				targetId: original.id,
+				items: [],
+				left: []
+			});
+			continue;
+		}
 		const label = options.label(clip.id, sm.rig.animations),
 			kind = clip.kind === 'state' ? 'state' : 'move';
 		const holders = sm.items.filter((item) => item.id !== sm.rig.baseItem && owns(item, clip.id));

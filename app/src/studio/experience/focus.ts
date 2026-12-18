@@ -271,6 +271,26 @@ export function popoverFocus(
 	}
 }
 
+/** A re-render can replace the control an open popover hangs from (a resize moves an Equipped slot to another row).
+ *  Hang it from the replacement, so it stays open in place and focus still returns there. */
+export function replaceOpeners(
+	replacement: (opener: HTMLElement) => HTMLElement | null | undefined
+) {
+	for (const menu of document.querySelectorAll<HTMLElement>(':popover-open')) {
+		const opener = openers.get(menu);
+		const next = opener && !opener.isConnected && replacement(opener);
+		if (!next) continue;
+		if (visibleInViewport(next))
+			popoverFocus({ currentTarget: menu, newState: 'open', source: next }, false);
+		else {
+			// As when its opener scrolls out of view.
+			openers.set(menu, next);
+			menu.dataset.scrolledAway = '';
+			menu.hidePopover();
+		}
+	}
+}
+
 /** Controls whose arrow keys move between their options or rows (Studio.svelte's T2 handler). */
 export const ARROW_GROUPS =
 	'[role=tablist], [role=radiogroup], .seg[role=group], [role=menu], [data-arrows]';

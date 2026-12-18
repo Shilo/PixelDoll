@@ -84,6 +84,15 @@
         ],
         "createdAt": "2026-12-04T12:58:01.125Z",
         "reason": "agent: follow.ts is a TypeScript module with no <img> tags; the match is the Img image type"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "app/src/studio/artFile.ts"
+        ],
+        "createdAt": "2026-12-10T06:24:51.260Z",
+        "reason": "agent triage: artFile.ts is a TypeScript module with no img markup; the flagged line declares readArtFile"
       }
     ]
   }

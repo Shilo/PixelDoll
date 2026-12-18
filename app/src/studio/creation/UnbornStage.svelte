@@ -64,7 +64,8 @@
 				subject.view,
 				direction,
 				subject.side?.angle ?? 0,
-				getComputedStyle(document.documentElement).getPropertyValue('--bu-text')
+				getComputedStyle(document.documentElement).getPropertyValue('--bu-text'),
+				subject.fourLegged
 			);
 	});
 	const label = $derived(

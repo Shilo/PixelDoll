@@ -27,7 +27,7 @@ import { DEFAULT_MOVE, type Sha256 } from '../rig/rig.ts';
 import { dollPixels, equipped as wornItems, hiddenSlots } from '../runtime/paperdoll.js';
 import type { DirectionName, Item, Layer, Preset, Project } from '../store/manifest.ts';
 import { bodyEditorFrame, bodyEditorUnavailable } from './body-editor.ts';
-import { STOW_TARGETS } from '../compose/stow.ts';
+import { isStowTarget, stowZ } from '../compose/stow.ts';
 import { itemArtLayers } from '../store/artwork.ts';
 import {
 	canEditEquipmentFrame,
@@ -137,7 +137,7 @@ const budgetExceeded = () =>
 		'imageEditor.unified.projectLimit'
 	);
 /** Put distinct source shades first so the visible strip spans the artwork's palette. */
-function paintSwatches(colors: readonly number[]) {
+export function paintSwatches(colors: readonly number[]) {
 	const remaining = colors.map((color) => ({ color, lab: lab(color), distance: Infinity }));
 	const leading: number[] = [];
 	while (leading.length < 10 && remaining.length) {
@@ -156,7 +156,7 @@ function paintSwatches(colors: readonly number[]) {
 	return [...leading, ...remaining.map(({ color }) => color)].map(toHex);
 }
 
-const colorAt = (data: Uint8ClampedArray, i: number) =>
+export const colorAt = (data: Uint8ClampedArray, i: number) =>
 	(data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
 
 /** Project a saved character into one fixed-structure editor session. */
@@ -269,12 +269,10 @@ export function projectUnifiedEditor(
 			if (source.linkedFacing && !writable) continue;
 			for (const { layer, geo, image } of natives) {
 				if (image === undefined) continue;
-				const stow = layer === item.stow?.layer && STOW_TARGETS[item.stow.target];
+				const stow = layer === item.stow?.layer && isStowTarget(item.stow.target) && item.stow;
 				// A stowed look draws at its target's depth in this facing, as Play shows it (stowView).
 				const z = stow
-					? stow.depth.over.includes(source.facing)
-						? stow.depth.overZ
-						: stow.depth.underZ
+					? stowZ(stow, source.facing)
 					: resolveZ(slots.get(item.slot), layer, source.clip, source.facing, source.cell);
 				// The package's layer order is global. Each cel occupies only its resolved depth row.
 				const row = key(item.id, layer.id, z);

@@ -10,7 +10,6 @@ import {
 	invalidateSignIn,
 	PENDING_LIFE_MS,
 	signInUrl,
-	stripCallback,
 	tokenSource
 } from './auth/auth.ts';
 import type { AuthStore, Credentials, OAuthProvider } from './auth/auth.ts';
@@ -31,8 +30,14 @@ import { isDesktop } from '../renderer.ts';
 import { libraryCharacterExportIds, projectWrites, readCharacters } from '../store/db.ts';
 import { addedCharacterExportId } from '../store/identity.ts';
 import type { StoredProject } from '../store/project.ts';
-import { rebindCharacterStandingRevisions } from '../store/standing-archive.ts';
-import { CLOUD_SYNC_USED, CONNECTED_HINT, studioHooks } from './connection.ts';
+import { rebindCopiedCharacter } from '../store/standing-archive.ts';
+import {
+	CLOUD_SYNC_USED,
+	CONNECTED_HINT,
+	signInFinished,
+	studioHooks,
+	takeSignInCallback
+} from './connection.ts';
 import { folderOf, parseTeamFolder, TEAM_FOLDER, type TeamConnection } from './team-folder.ts';
 
 export const SYNC_LOCKS_REQUIRED =
@@ -531,16 +536,16 @@ function signInEnded(outcome: SignInOutcome) {
 }
 
 async function finishSignIn() {
-	const url = new URL(location.href);
-	if (!url.searchParams.has('state')) return;
-	history.replaceState(history.state, '', stripCallback(url).href);
-	// A sign-in Desktop started came back to the system browser, which lacks its verifier: hand it to the app instead.
-	const handoff = isDesktop() ? undefined : desktopHandoff(url);
-	if (handoff) {
-		studioHooks.returnToDesktop(handoff);
-		return;
+	const url = takeSignInCallback();
+	if (!url) return;
+	try {
+		// A sign-in Desktop started came back to the system browser, which lacks its verifier: hand it to the app instead.
+		const handoff = isDesktop() ? undefined : desktopHandoff(url);
+		if (handoff) studioHooks.returnToDesktop(handoff);
+		else await completeCallback(url);
+	} finally {
+		signInFinished();
 	}
-	await completeCallback(url);
 }
 
 /** Desktop: completes the sign-in the shell received through pixeldoll://oauth, then connects this app. */
@@ -566,6 +571,8 @@ async function completeCallback(url: URL): Promise<boolean> {
 			if ((await credentials())?.provider === 'github') channel?.postMessage({ connected: true });
 			return false;
 		}
+		// Noted before anything else, so a reload before the connection is read still finds it.
+		hint(true);
 		channel?.postMessage({ connected: true });
 		return true;
 	} catch (error) {
@@ -580,7 +587,7 @@ async function completeCallback(url: URL): Promise<boolean> {
 			return false;
 		}
 		if (errorKey(error) === 'cloudSync.signInContextMissing') {
-			studioHooks.signInContextMissing();
+			studioHooks.signInUnfinished('elsewhere');
 			return false;
 		}
 		publish(
@@ -783,7 +790,7 @@ export async function keepBothCharacters(record: string, note: ConflictNote) {
 	return resolve(record, note, {
 		copy(body, id): StoredProject {
 			const copy = { ...(body as StoredProject), id };
-			rebindCharacterStandingRevisions(copy, id);
+			rebindCopiedCharacter(copy, (body as StoredProject).id, id);
 			const { name, exportId } = copy.manifest;
 			copy.manifest = {
 				...copy.manifest,
@@ -881,11 +888,11 @@ export function openCloudRecovery() {
 										kind: 'copy',
 										apply: (before, id) => {
 											const copy = before as StoredProject;
+											rebindCopiedCharacter(copy, copy.id, id);
 											copy.id = id;
 											copy.manifest.name = choice.copyName;
 											delete copy.restoredFrom;
 											delete copy.manifest.exportId;
-											rebindCharacterStandingRevisions(copy, id);
 											return copy;
 										}
 									}

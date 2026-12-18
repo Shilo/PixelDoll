@@ -7,6 +7,7 @@ import {
 	acceptItemVariation,
 	currentDirectionFit,
 	directionFits,
+	FINISH_SENT_BEFORE_BACKUP,
 	itemVariationBatches,
 	itemVariationFinishQuote,
 	itemVariationReviewPoses,
@@ -30,7 +31,7 @@ type Batch = ReturnType<typeof itemVariationBatches>[number];
 type Candidate = Batch['candidates'][number];
 /** What the priced finish of a candidate would cost now, or why it cannot start. */
 type FinishReadiness =
-	| { ready: true; generations: number; frames: number; minimumTier: number }
+	| { ready: true; generations: number; frames: number; minimumTier: number; warning?: string }
 	| { ready: false; reason: string };
 
 const CANDIDATE_LIMIT = 50;
@@ -93,7 +94,8 @@ async function finishReadiness(batch: Batch, candidate: Candidate): Promise<Fini
 					ready: true,
 					generations: offer.gens,
 					frames: offer.frames,
-					minimumTier: offer.tier
+					minimumTier: offer.tier,
+					...(offer.sentBeforeBackup && { warning: FINISH_SENT_BEFORE_BACKUP })
 				}
 			: { ready: false, reason: 'The finish cost is not available yet. Check get_activity.' };
 	} catch (error) {

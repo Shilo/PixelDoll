@@ -517,6 +517,143 @@ test('Forget in Reconnect discards the action waiting for a key', async ({ page 
 	await expect(page.locator('[data-resumed-generation]')).toHaveCount(0);
 });
 
+test('Connect asks for purchase confirmation when a Trial account may use USD credits', async ({
+	page,
+	context
+}, info) => {
+	let holdTrialBalance: Promise<void> | undefined;
+	let trialStatus = 200;
+	await context.route('https://api.pixellab.ai/v2/balance', async (route) => {
+		const trial = route.request().headers().authorization === `Bearer ${key}`;
+		if (trial) await holdTrialBalance;
+		if (trial && trialStatus !== 200) return route.fulfill({ status: trialStatus, json: {} });
+		return route.fulfill({
+			json: {
+				subscription: trial
+					? { type: 'generations', status: 'trial', generations: 0, total: 40 }
+					: { type: 'generations', status: 'active', generations: 50, total: 2000 },
+				credits: { type: 'usd', usd: 2 }
+			}
+		});
+	});
+	await openStudio(
+		page,
+		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
+	);
+	const dialog = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	const resumed = page.locator('[data-resumed-generation]');
+	const keyField = dialog.getByLabel('Paste your Secret API key', { exact: true });
+	async function openPurchase() {
+		await page.evaluate(async () => {
+			const appPath = '/src/lib/app.svelte.ts';
+			const studioPath = '/src/studio/state.svelte.ts';
+			const { forgetKey } = await import(appPath);
+			const { withKey, generationPurchase } = await import(studioPath);
+			forgetKey();
+			withKey(
+				() => document.body.setAttribute('data-resumed-generation', ''),
+				0,
+				generationPurchase('Steel helmet · Walk', 10)
+			);
+		});
+		await keyField.fill(key);
+	}
+	async function submitPurchase() {
+		await openPurchase();
+		await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+	}
+	const confirm = dialog.getByRole('button', { name: /^Confirm generation.*~10 gens$/ });
+	async function connectPurchase() {
+		await submitPurchase();
+		await expect(confirm).toBeFocused();
+		await expect(confirm).toHaveAccessibleDescription(/Steel helmet · Walk.*USD credits/);
+		await expect(resumed).toHaveCount(0);
+	}
+	async function replaceConnectedKey() {
+		await page.evaluate(async () => {
+			const appPath = '/src/lib/app.svelte.ts';
+			const { setKey } = await import(appPath);
+			await setKey('synthetic-replacement', false);
+		});
+	}
+	const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+	await connectPurchase();
+	await cancel.click();
+	await expect(dialog).toBeHidden();
+	await expect(resumed).toHaveCount(0);
+	await connectPurchase();
+	await replaceConnectedKey();
+	await expect(dialog.getByRole('status')).toContainText('The connection changed while checking');
+	await expect(confirm).toHaveCount(0);
+	await expect(resumed).toHaveCount(0);
+	await cancel.click();
+
+	let release!: () => void;
+	holdTrialBalance = new Promise<void>((resolve) => (release = resolve));
+	try {
+		const trialRequest = page.waitForRequest(
+			(request) =>
+				request.url() === 'https://api.pixellab.ai/v2/balance' &&
+				request.headers().authorization === `Bearer ${key}`
+		);
+		await submitPurchase();
+		await trialRequest;
+		await replaceConnectedKey();
+	} finally {
+		release();
+		holdTrialBalance = undefined;
+	}
+	await expect(dialog.getByRole('status')).toContainText('The connection changed while checking');
+	await expect(resumed).toHaveCount(0);
+	await cancel.click();
+
+	// A key rejected at the confirmation asks for another, and a failed check of that one keeps the form to try again.
+	await connectPurchase();
+	trialStatus = 401;
+	await dialog.locator('[data-trail="connect.refresh"]').click();
+	// The sheet is named Reconnect only while the key is rejected; the next check names it Connect again.
+	const reconnect = page.getByRole('dialog', { name: 'Reconnect PixelLab', exact: true });
+	const rejectedKeyField = reconnect.getByLabel('Paste your Secret API key', { exact: true });
+	await expect(rejectedKeyField).toBeFocused();
+	trialStatus = 400;
+	await rejectedKeyField.fill(key);
+	await reconnect.getByRole('button', { name: 'Connect', exact: true }).click();
+	await expect(dialog.getByRole('status')).toContainText('Couldn’t reach PixelLab');
+	await expect(keyField).toBeVisible();
+	await expect(resumed).toHaveCount(0);
+	trialStatus = 200;
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+
+	// Forgetting a key rejected at the confirmation drops the purchase and leaves an empty form for another key.
+	await connectPurchase();
+	trialStatus = 401;
+	await dialog.locator('[data-trail="connect.refresh"]').click();
+	await reconnect.getByRole('button', { name: 'Forget key', exact: true }).click();
+	await expect(keyField).toBeFocused();
+	await expect(keyField).toHaveValue('');
+	await expect(dialog.getByText('The connection changed while checking')).toHaveCount(0);
+	await expect(dialog.getByText('Steel helmet · Walk')).toHaveCount(0);
+	await expect(resumed).toHaveCount(0);
+	trialStatus = 200;
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+
+	// Enter still held from the key field repeats on the confirmation it lands on; only a fresh press confirms.
+	await openPurchase();
+	await keyField.focus();
+	await page.keyboard.down('Enter');
+	await expect(confirm).toBeFocused();
+	await page.keyboard.down('Enter');
+	await page.keyboard.down('Enter');
+	await expect(confirm).toBeFocused();
+	await expect(resumed).toHaveCount(0);
+	await page.keyboard.up('Enter');
+	await expect(resumed).toHaveCount(0);
+	await page.keyboard.press('Enter');
+	await expect(resumed).toHaveCount(1);
+});
+
 for (const remembered of [true, false]) {
 	test(`shared token: another app forgets a ${remembered ? 'remembered' : 'session-only'} connection${remembered ? '' : ' without BroadcastChannel'}`, async ({
 		page,

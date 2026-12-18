@@ -11,7 +11,8 @@ export function workspaceUrl(copy: boolean): string {
 
 export const workspaceKeys = {
 	theme: 'pixeldoll.theme',
-	last: 'pixeldoll.studio.project'
+	last: 'pixeldoll.studio.project',
+	creatorDraft: 'pixeldoll.studio.creatorDraft'
 };
 export const copyPreferences = new Map<string, string>();
 import type { CopyArchive } from './workspace.ts';

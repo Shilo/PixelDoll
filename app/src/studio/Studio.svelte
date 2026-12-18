@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { ownTabTitle, trackTabGuidance } from './tabGuidance.svelte.ts';
-	import { message } from '../lib/message.ts';
+	import { errorMessage, message } from '../lib/message.ts';
 	import { studioHooks } from '../lib/sync/connection.ts';
 	import { t } from 'whisper-i18n/svelte';
 	import './studio.css';
+	// Riders draw the characters they link as mounts (Rig.mount).
+	import './mountLink.svelte.ts';
 	import './share.css';
 	import './experience/theme.css';
 	import './experience/layout.css';
@@ -27,14 +29,25 @@
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { queue, setPostAdmission } from '../lib/pixellab/queue.ts';
 	import Lazy from './Lazy.svelte';
+	import {
+		readDestination,
+		rememberDestination,
+		replaceDestination
+	} from './startupDestination.ts';
 	import { closeUnifiedEditor, unifiedEditorLaunch } from './unifiedEditorLaunch.svelte.ts';
+	import { closeDrawing, drawing, takeCharacterImport } from './drawing.svelte.ts';
 	import RenameSheet from './RenameSheet.svelte';
 	import DeleteSheet from './DeleteSheet.svelte';
 	import DirectionsSheet from './DirectionsSheet.svelte';
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { expectAppTraversal } from '../lib/startup-update.ts';
-	import { characters, customize, experience } from './experience/state.svelte.ts';
+	import {
+		characters,
+		creatingCharacter,
+		customize,
+		experience
+	} from './experience/state.svelte.ts';
 	import { installTrail } from './trail.svelte.ts';
 	import {
 		ui,
@@ -49,10 +62,13 @@
 		reviewFailedCreate,
 		settingUp,
 		initUi,
+		watchSize,
+		openCreator,
 		claimFirstVisit,
 		generationPending,
 		refreshProjects,
 		openProject,
+		openingProjectId,
 		lastProject,
 		loadGens,
 		toast,
@@ -67,10 +83,12 @@
 		undo,
 		redo,
 		stepPreviewFrame,
-		leaveCreation
+		leaveCreation,
+		openNewCharacter
 	} from './state.svelte.ts';
 	import { lazy } from '../lib/lazy.ts';
 	import { loadExportBuild } from './download.svelte.ts';
+	import { loadMountExport } from './mountExportPair.ts';
 	import { WifiOff } from './icons.ts';
 	import Toast from './Toast.svelte';
 	import {
@@ -98,6 +116,11 @@
 	import { offerReleaseNews, releaseNews, startReleaseNews } from './releaseNews.svelte.ts';
 	import TipsHost from './tips/TipsHost.svelte';
 	import { cacheImageEditorForOffline, prepareImageEditorImport } from '../lib/pwa.ts';
+
+	let { connection }: { connection: Promise<void> } = $props();
+	// Actions wait for saved work to open, not for characters to load: a slow or stalled character read must not lock the
+	// header, whose update control is the way to recover.
+	let connected = $state(false);
 
 	let imageEditorLoaded = false;
 
@@ -138,14 +161,23 @@
 		projectFolder: () => import('./ProjectFolderAuto.svelte')
 	};
 
-	// Studio prefetches the sheets above. The editor waits for an edit request.
-	async function loadImageEditor() {
+	const editorOpen = () => !!unifiedEditorLaunch.intent || !!drawing.request;
+	// A drawn character is handed to the character import it opened. Leaving that sheet before it took the files drops them,
+	// so a later From file never opens on them.
+	$effect(() => {
+		if (ui.sheet !== 'importZip') takeCharacterImport();
+	});
+
+	// Studio prefetches the sheets above. The Pixiful editors wait for an edit or drawing request.
+	async function loadEditor<T>(load: () => Promise<T>) {
 		if (!imageEditorLoaded) await prepareImageEditorImport();
-		const editor = await import('./UnifiedImageEditor.svelte');
+		const editor = await load();
 		imageEditorLoaded = true;
 		cacheImageEditorForOffline();
 		return editor;
 	}
+	const loadImageEditor = () => loadEditor(() => import('./UnifiedImageEditor.svelte'));
+	const loadDrawingEditor = () => loadEditor(() => import('./DrawingEditor.svelte'));
 
 	$effect(() => {
 		if (ui.sheet === 'gen' && (!genOf(ui.selected) || genOf(ui.selected)?.phase === 'running'))
@@ -185,9 +217,9 @@
 				reviewFailedCreate,
 				loadGens
 			};
-		const previousSignInContextMissing = studioHooks.signInContextMissing;
-		studioHooks.signInContextMissing = () => {
-			showCloudSignInRecovery();
+		const previousSignInUnfinished = studioHooks.signInUnfinished;
+		studioHooks.signInUnfinished = (reason) => {
+			showCloudSignInRecovery(reason);
 			openSettings('cloud', 'cloud-sync');
 		};
 		const previousReturnToDesktop = studioHooks.returnToDesktop;
@@ -203,33 +235,56 @@
 		};
 		const previousDropboxSignInFailed = studioHooks.dropboxSignInFailed;
 		studioHooks.dropboxSignInFailed = () => openSettings('cloud', 'cloud-sync');
-		const off = initUi();
-		const stopTabGuidance = trackTabGuidance();
-		const stopTrail = installTrail();
-		const firstVisit = claimFirstVisit();
-		const stopReleaseNews = !workspaceCopy ? startReleaseNews(firstVisit) : undefined;
+		const stopWatchingSize = watchSize();
+		let mounted = true;
+		let disconnect = () => {};
 		void (async () => {
-			if (returningProject) await restoreCharacter(returningProject);
+			// bootstrap explains a failed connection and takes this component down.
+			if (
+				!(await connection.then(
+					() => mounted,
+					() => false
+				))
+			)
+				return;
+			const off = initUi();
+			const stopTabGuidance = trackTabGuidance();
+			const stopTrail = installTrail();
+			const stopReleaseNews = !workspaceCopy ? startReleaseNews(claimFirstVisit()) : undefined;
+			disconnect = () => {
+				stopReleaseNews?.();
+				stopTabGuidance?.();
+				off();
+				stopTrail();
+			};
+			connected = true;
+			if (browserForgetsLibrary()) void readStoredResults().then(noteStoredAtStartup);
+			// Back may have left the destination while saved work opened.
+			const returning = experience.screen === 'studio' ? returningProject : '';
+			if (returning) await restoreCharacter(returning);
+			else restoringCharacter = false;
 			const listed = await refreshProjects();
 			// Back from a GitHub sign-in that Export started: reopen Export for the same character.
 			const githubExport = workspaceCopy ? undefined : pendingGitHubExport();
 			if (githubExport && store.projects.some((p) => p.id === githubExport.character)) {
-				await restoreCharacter(githubExport.character);
+				if (doc.id !== githubExport.character || experience.screen !== 'studio' || doc.error)
+					await restoreCharacter(githubExport.character);
 				if (doc.id === githubExport.character) ui.sheet = 'export';
 			}
-			if (!doc.id && !restoringCharacter) {
+			// A character picked from the list before any has opened stays the choice.
+			if (!doc.id && !openingProjectId() && !restoringCharacter) {
 				const initial = lastProject();
 				const project = store.projects.find((p) => p.id === initial);
 				const fallback =
-					initial === returningProject ||
+					initial === returning ||
 					(!project && (listed || workspaceCopy)) ||
 					(project?.dev && !localDeveloperToolsEnabled());
 				const selected = !fallback
 					? initial
-					: returningProject === DEMO
+					: returning === DEMO
 						? (store.projects.find((p) => !p.demo && !p.dev)?.id ?? DEMO)
 						: DEMO;
-				if (selected !== returningProject) await openProject(selected);
+				if (selected !== returning) await openProject(selected);
 			}
 			if (workspaceCopy) {
 				ui.playing = false;
@@ -244,6 +299,7 @@
 			});
 			try {
 				await resumeCreate();
+				settleCreator();
 				await resumeMove();
 				await resumeSetup();
 			} catch (e) {
@@ -256,6 +312,9 @@
 			if (!listed)
 				return startupFailed(new Error('Your saved characters could not be read.'), true);
 			startupResumed();
+			void lazy(() => import('./stowLook.svelte.ts'))
+				.then(({ recoverStowedLooks }) => recoverStowedLooks())
+				.catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }));
 			cloudReminderReady = true;
 			// Once startup is done, fetch the on-demand code so it keeps working if the connection drops or a deploy replaces its
 			// files. Production only: the dev server would transform every module on each page load. lazy() logs failures.
@@ -263,22 +322,26 @@
 				void Promise.allSettled([
 					...Object.values(parts).map((load) => lazy<unknown>(load)),
 					prefetchFlows(),
-					loadExportBuild()
+					loadExportBuild(),
+					loadMountExport()
 				]);
-		})().catch(startupFailed);
+		})()
+			.catch(startupFailed)
+			.finally(() => {
+				if (mounted) settleCreator();
+			});
 		return () => {
-			stopReleaseNews?.();
-			stopTabGuidance?.();
-			studioHooks.signInContextMissing = previousSignInContextMissing;
+			mounted = false;
+			stopWatchingSize();
+			disconnect();
+			studioHooks.signInUnfinished = previousSignInUnfinished;
 			studioHooks.dropboxSignInFailed = previousDropboxSignInFailed;
 			studioHooks.returnToDesktop = previousReturnToDesktop;
-			off();
-			stopTrail();
 			delete document.documentElement.dataset.app;
 		};
 	});
 
-	$effect(() => (!workspaceCopy ? offerReleaseNews() : undefined));
+	$effect(() => (!workspaceCopy && connected ? offerReleaseNews() : undefined));
 	$effect(() => {
 		if (ui.releaseOverlay && releaseNews.blocked) releaseNews.close();
 	});
@@ -286,7 +349,7 @@
 	// one playback clock for every visible sprite (D1 §3.6 rule 5)
 	$effect(() => {
 		const a = view.anim;
-		if (!a || !ui.playing || unifiedEditorLaunch.intent || activeItemVariationComparison()) return;
+		if (!a || !ui.playing || editorOpen() || activeItemVariationComparison()) return;
 		const t = setTimeout(() => ui.frame++, a.frames[ui.frame % a.frames.length].ms);
 		return () => clearTimeout(t);
 	});
@@ -299,12 +362,57 @@
 		typeof savedView?.historySession === 'string' &&
 		typeof savedView.viewEntry?.studio === 'boolean' &&
 		typeof savedView.viewEntry.sheet === 'boolean';
-	const returningProject =
-		hasSavedView && savedView.viewEntry?.studio === true && typeof savedView.projectId === 'string'
-			? savedView.projectId
-			: '';
+	// A refresh returns to this tab's own view. A new tab or launch has none and opens where PixelDoll was last used.
+	const destination = hasSavedView
+		? {
+				project:
+					savedView.viewEntry.studio && typeof savedView.projectId === 'string'
+						? (savedView.projectId as string)
+						: '',
+				creator:
+					savedView.viewEntry.creation && typeof savedView.creator === 'string'
+						? (savedView.creator as string)
+						: undefined
+			}
+		: readDestination();
+	const returningProject = destination.project;
 	let restoringCharacter = $state(!!returningProject);
+	// The character Customize shows or is opening, so leaving or closing a sheet counts before it has loaded.
+	let restoringProject = $state(returningProject);
+	const openProjectId = () => (restoringCharacter ? restoringProject : doc.id);
 	if (returningProject) customize();
+	// New character opens at once; its attempt shows when startup has read it.
+	let restoringCreator = $state(!!destination.creator);
+	const openedInCreator = destination.creator !== undefined;
+	if (openedInCreator) {
+		openNewCharacter();
+		createPresentation.id = destination.creator!;
+	}
+	const currentScreen = () => ({
+		project: experience.screen === 'studio' ? openProjectId() : '',
+		creator: openCreator()
+	});
+	// The next new tab or launch opens on the screen the person last moved to. Arriving writes nothing: it must not replace
+	// another tab's newer move.
+	let remembered = JSON.stringify(destination);
+	/** The remembered screen cannot be shown: the next launch opens on the one shown instead. */
+	function giveWay(certain = true) {
+		const next = currentScreen();
+		if (!workspaceCopy && certain) replaceDestination(remembered, next);
+		remembered = JSON.stringify(next);
+	}
+	/** An attempt that is not here to show (finished, or running in another tab) gives way to the screen behind it: an
+	 *  empty form would read as lost work. */
+	function settleCreator() {
+		if (!restoringCreator) return;
+		restoringCreator = false;
+		const id = createPresentation.id;
+		if (creatingCharacter() && id && !creates.some((run) => run.id === id)) {
+			leaveCreation();
+			// A following tab does not read attempts, so it cannot tell that one is gone.
+			giveWay(queue.role !== 'follower');
+		}
+	}
 	const historySession = hasSavedView ? savedView.historySession : crypto.randomUUID();
 	const charactersEntry: ViewEntry = { studio: false, sheet: false };
 	let viewEntry: ViewEntry =
@@ -319,6 +427,7 @@
 	// The storage warning counts too, as does any alert over a creation screen: Back answers it and must not leave the screen.
 	const sheetOpen = () =>
 		!!ui.sheet ||
+		ui.artPicker ||
 		ui.settingsOverlay ||
 		ui.releaseOverlay ||
 		requestWaitingForRiskAnswer() ||
@@ -326,12 +435,26 @@
 	const historyView = () => ({
 		historySession,
 		viewEntry,
-		projectId: viewEntry.studio && !workspaceCopy ? doc.id : ''
+		projectId: viewEntry.studio && !workspaceCopy ? openProjectId() || returningProject : '',
+		creator: viewEntry.creation && !workspaceCopy ? openCreator() : undefined
 	});
-	if (!hasSavedView && !workspaceCopy) history.replaceState(historyView(), '');
+	if (!hasSavedView && !workspaceCopy) {
+		history.replaceState(historyView(), '');
+		// The screens a launch opens over Characters get the entries that reaching them by hand would have made, so Back
+		// steps through them instead of leaving. Before the first click or key, a browser may still skip them.
+		if (returningProject) {
+			viewEntry = { studio: true, sheet: false };
+			history.pushState(historyView(), '');
+		}
+		if (openedInCreator) {
+			viewEntry = { studio: !!returningProject, creation: true, sheet: false };
+			history.pushState(historyView(), '');
+		}
+	}
 
 	function returnToCharacters() {
 		characters();
+		giveWay();
 		viewEntry = charactersEntry;
 		history.replaceState(historyView(), '');
 	}
@@ -339,6 +462,7 @@
 	async function restoreCharacter(id: string) {
 		const request = ++restoreRequest;
 		if (experience.screen !== 'studio') customize();
+		restoringProject = id;
 		restoringCharacter = true;
 		try {
 			await openProject(id, { restore: true });
@@ -351,7 +475,6 @@
 	}
 
 	function syncViewHistory() {
-		if (restoringCharacter) return;
 		const creation = experience.screen === 'creation';
 		// New character opened from Characters stands over Characters; every other creation screen over the Studio.
 		const studio =
@@ -359,10 +482,11 @@
 			(creation &&
 				(experience.creation?.flow !== 'character' || experience.creation.returnTo === 'studio'));
 		const sheet = sheetOpen();
-		const imageEditor = !!unifiedEditorLaunch.intent;
+		const imageEditor = editorOpen();
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
 		// closed must still reach the entry a refresh reopens.
-		const id = doc.id;
+		const id = openProjectId();
+		const creator = openCreator();
 		if (returningToView) return;
 		if (imageEditorEntry) {
 			if (!imageEditor) {
@@ -400,7 +524,11 @@
 			viewEntry = { studio, creation, sheet: true };
 			history.pushState(historyView(), '');
 		}
-		if (studio && !workspaceCopy && id !== history.state?.projectId)
+		if (
+			!workspaceCopy &&
+			((studio && id !== history.state?.projectId) ||
+				(viewEntry.creation && creator !== history.state?.creator))
+		)
 			history.replaceState(historyView(), '');
 		if (imageEditor) {
 			imageEditorEntry = true;
@@ -408,6 +536,14 @@
 		}
 	}
 	$effect(syncViewHistory);
+	$effect(() => {
+		if (workspaceCopy || (experience.screen === 'studio' && !openProjectId())) return;
+		const next = currentScreen();
+		const value = JSON.stringify(next);
+		if (value === remembered) return;
+		remembered = value;
+		rememberDestination(next);
+	});
 	// Closing Connect cancels its spending action, also when the sheet closes before its code loaded (ConnectSheet never mounted).
 	$effect(() => {
 		if (ui.sheet !== 'connect') {
@@ -466,7 +602,7 @@
 	function onpop(event: PopStateEvent) {
 		if (
 			!imageEditorEntry &&
-			!unifiedEditorLaunch.intent &&
+			!editorOpen() &&
 			event.state?.historySession === historySession &&
 			event.state[imageEditorHistoryKey] === true
 		) {
@@ -476,13 +612,11 @@
 			history.back();
 			return;
 		}
-		if (
-			imageEditorEntry &&
-			unifiedEditorLaunch.intent &&
-			event.state?.[imageEditorHistoryKey] !== true
-		) {
+		if (imageEditorEntry && editorOpen() && event.state?.[imageEditorHistoryKey] !== true) {
 			imageEditorEntry = false;
-			if (document.querySelector('dialog.unified-image-editor:modal')) sheetBrowserBack();
+			if (document.querySelector('dialog:is(.unified-image-editor, .drawing-editor):modal'))
+				sheetBrowserBack();
+			else if (drawing.request) closeDrawing(false);
 			else closeUnifiedEditor();
 			syncViewHistory();
 			return;
@@ -514,6 +648,7 @@
 	const settled = $derived($queue.counts.done + $queue.counts.failed);
 	let observedFinished = new Set<string>();
 	$effect(() => {
+		if (!connected) return;
 		void settled;
 		// One balance read may serve several jobs that finished together. Link it to all their peeks.
 		const fresh = untrack(() => {
@@ -548,7 +683,6 @@
 				return { unkept: true, looksAt: Date.now() };
 			}
 		);
-	if (browserForgetsLibrary()) void readStoredResults().then(noteStoredAtStartup);
 	$effect(() => {
 		if (!browserForgetsLibrary()) return;
 		const { jobs, counts } = $queue;
@@ -603,7 +737,7 @@
 	});
 
 	function onkey(e: KeyboardEvent) {
-		if (unifiedEditorLaunch.intent) return;
+		if (!connected || editorOpen()) return;
 		// Like other apps, the settings shortcut works from anywhere, including text fields and other sheets.
 		if (isSettingsShortcut(e)) {
 			e.preventDefault();
@@ -642,6 +776,7 @@
 		if (
 			ui.settingsOverlay ||
 			ui.releaseOverlay ||
+			ui.artPicker ||
 			(ui.sheet && ui.sheet !== 'inspect') ||
 			// A creation screen has no Undo, Redo or Inspect.
 			experience.screen === 'creation' ||
@@ -708,16 +843,18 @@
 		? `${offlineBannerHeight + 8}px`
 		: undefined}
 >
-	{#if studioPwaAvailable && !workspaceCopy}<PwaRuntime />{/if}
+	{#if studioPwaAvailable && !workspaceCopy && connected}<PwaRuntime />{/if}
 	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. Desktop shells may
 	 grant folders natively, which the component checks itself. -->
-	{#if !workspaceCopy && ('showDirectoryPicker' in window || isDesktop())}<Lazy
+	{#if !workspaceCopy && connected && ('showDirectoryPicker' in window || isDesktop())}<Lazy
 			load={parts.projectFolder}
 			sheet={false}
 			onLoadError={() => {}}
 		/>{/if}
 	<Experience
+		preparing={!connected}
 		{restoringCharacter}
+		creationReady={connected && !(restoringCreator && createPresentation.id)}
 		creationFlows={{
 			state: parts.newState,
 			item: parts.newItem,
@@ -726,7 +863,7 @@
 			character: parts.newCharacter
 		}}
 	/>
-	<TipsHost />
+	{#if connected}<TipsHost />{/if}
 	{#if offlineBanner}<div
 			class="offline-banner"
 			role="status"
@@ -793,6 +930,17 @@
 			close={closeUnifiedEditor}
 			onLoadError={closeUnifiedEditor}
 		/>
+	{/if}
+	{#if drawing.request}
+		{#key drawing.request}
+			<Lazy
+				load={loadDrawingEditor}
+				sheet={false}
+				request={drawing.request}
+				close={closeDrawing}
+				onLoadError={() => closeDrawing(false)}
+			/>
+		{/key}
 	{/if}
 	{#if reportDialog.open}{#key reportDialog.open}<ReportDialog {...reportDialog.open} />{/key}{/if}
 	{#if requestWaitingForRiskAnswer()}<StorageRiskDialog />{/if}

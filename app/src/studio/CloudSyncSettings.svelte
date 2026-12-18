@@ -353,7 +353,11 @@
 		<p class="notice warn small" role="alert">
 			<TriangleAlert size={14} aria-hidden="true" />
 			{t(
-				cloudSignInRecovery() ? 'cloudSync.signInContextMissing' : 'cloudSync.dropboxSignInFailed'
+				cloudSignInRecovery() === 'interrupted'
+					? 'cloudSync.signInInterrupted'
+					: cloudSignInRecovery()
+						? 'cloudSync.signInContextMissing'
+						: 'cloudSync.dropboxSignInFailed'
 			)}
 		</p>
 	{/if}

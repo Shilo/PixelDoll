@@ -38,9 +38,19 @@
 	import type { EnhanceSpec } from '../promptEnhance.ts';
 	import { createPlan } from '../apiPlans.ts';
 	import { formDrafts } from '../formDrafts.ts';
+	import {
+		clearCreatorDraft,
+		readCreatorDraft,
+		replaceCreatorDraft,
+		saveCreatorDraft,
+		savedCreatorDraft,
+		showCreatorDraft,
+		waitingCreatorDraft
+	} from '../creatorDraft.ts';
+	import ConfirmDialog from '../ConfirmDialog.svelte';
 	import { characterDraftWithDefaults, openingCreationSettings } from '../creationSettings.ts';
 	import { GENERATION_RECOMMENDATION, tierDecision } from '../../lib/pixellab/plans.ts';
-	import { app } from '../../lib/app.svelte.ts';
+	import { app, showUsdFunding } from '../../lib/app.svelte.ts';
 	import { routes } from '../../lib/pixellab/routes.ts';
 	import { queue } from '../../lib/pixellab/queue.ts';
 	import { composeCell } from '../../lib/compose/compose.ts';
@@ -63,13 +73,17 @@
 		BODY_SIZES,
 		BODY_STEP,
 		bodyErrors,
+		bodyTypeOf,
 		CREATE_STEPS,
 		characterReference,
 		characterReferenceIssue,
 		DETAILS,
+		draftChanged,
 		draftErrors,
+		draftFromSpec,
 		facingOf,
 		freshSeed,
+		HUMANOID_TRAITS,
 		isNudeBase,
 		MODEL_IDS,
 		modelOf,
@@ -86,9 +100,11 @@
 		TRAIT_KEYS,
 		UNSET,
 		validBodySize,
+		writeBodyType,
 		writeDetails,
 		writeNudeBase,
 		writeTrait,
+		type BodyType,
 		type CharacterDraft,
 		type CharacterModel,
 		type Trait
@@ -127,23 +143,99 @@
 	const formId = $props.id();
 	// The saved starting choices (Settings > Creation), not the newest character's: what an untouched draft holds.
 	const defaults = characterDraftWithDefaults(openingCreationSettings('characters'));
-	// A parked draft comes back only into the form; an attempt shown on opening keeps it parked.
-	const parked = untrack(() => (createPresentation.id ? undefined : formDrafts.character));
-	if (parked) formDrafts.character = undefined;
+	// A parked draft, else the one saved on this device (creatorDraft.ts), comes back only into the form; an attempt shown on
+	// opening keeps it waiting, untouched, until the form shows.
+	let behindAttempt = untrack(() => !!createPresentation.id);
+	/** The draft kept for this session, else the one saved on this device. */
+	function restoreDraft() {
+		const kept = formDrafts.character;
+		if (!kept) return readCreatorDraft();
+		showCreatorDraft(kept);
+		return kept;
+	}
+	const parked = behindAttempt ? undefined : restoreDraft();
+	if (!behindAttempt) formDrafts.character = undefined;
 	let d = $state<CharacterDraft>(parked ?? structuredClone(defaults));
 	const creating = $derived(creates.find((run) => run.id === createPresentation.id));
+	// Text, choices or an image worth keeping. Only a drawing of its own is lost by a reload (creatorDraft.ts).
+	const changed = $derived(draftChanged(d, defaults));
 
 	let closed = false;
+	/** The text belongs to the attempt that shows, not to an unsent draft. */
 	let submitted = false;
+	/** The form shows, not an attempt. */
+	let form = false;
+	/** The form Edit setup opens: what the attempt was made from. */
+	let setup: CharacterDraft | undefined;
+	// Discarding an attempt shows the form for a moment before the screen leaves.
+	let discardingAttempt = false;
+	// The draft is saved as it is typed, since closing the window leaves no time. startCreate clears it once the attempt
+	// itself is saved, so the form never invites buying the same character twice.
+	$effect(() => {
+		form = !creating && !discardingAttempt;
+		if (!form) return;
+		submitted = false;
+		if (setup) d = setup;
+		else if (behindAttempt) d = restoreDraft() ?? d;
+		if (setup || behindAttempt) customDirections = !presetOf(d);
+		setup = undefined;
+		behindAttempt = false;
+		formDrafts.character = undefined;
+		if (changed) saveCreatorDraft($state.snapshot(d));
+		else clearCreatorDraft();
+	});
 	onDestroy(() => {
 		closed = true;
-		// Kept silently for this session, as every creation screen's input is, unless an attempt took it.
-		if (!submitted) {
-			const draft = $state.snapshot(d);
-			if (JSON.stringify(draft) !== JSON.stringify(defaults)) formDrafts.character = draft;
-		}
+		// Kept for this session, as every creation screen's input is, unless an attempt took it. The copy saved on this device
+		// is for a reload or a closed window while the screen is open, so after leaving, a reload opens the saved starting
+		// choices again. Behind an attempt, an unsent draft waits untouched.
+		if (form && !submitted) {
+			if (changed) formDrafts.character = $state.snapshot(d);
+			clearCreatorDraft();
+		} else if (!form && changed && !submitted) formDrafts.character ??= $state.snapshot(d);
 		endCreatePresentation();
 	});
+	/** The unsent draft that opening an attempt's setup would replace ('' is none), here or in another tab. */
+	function waitingDraft() {
+		const here = changed && !submitted ? $state.snapshot(d) : formDrafts.character;
+		const saved = waitingCreatorDraft();
+		return here || (saved && saved !== creating?.draft?.saved) ? JSON.stringify([here, saved]) : '';
+	}
+	/** Edit setup's question about the draft it names. */
+	let replacing = $state<{ draft: string; newer: boolean }>();
+	async function editSetup() {
+		if (!creating) return;
+		const run = creating,
+			waiting = waitingDraft();
+		if (waiting && waiting !== replacing?.draft) {
+			replacing = { draft: waiting, newer: !!replacing };
+			return;
+		}
+		replacing = undefined;
+		const made = run.draft;
+		const next = $state.snapshot(made?.setup) ?? draftFromSpec($state.snapshot(run.spec));
+		// The setup is saved before its attempt goes, so a failure or a closed window leaves at least one of them.
+		const restore = replaceCreatorDraft(next);
+		setup = next;
+		if (!restore) {
+			// No room to save it: the form still opens, and the stopped attempt stays in Activity.
+			createPresentation.id = '';
+			return;
+		}
+		// The draft it replaced goes at once: closing during the deletion must not bring it back over what is saved by then.
+		const replaced = { parked: formDrafts.character, submitted };
+		formDrafts.character = undefined;
+		submitted = true;
+		// Discarding also clears the draft an attempt was made from, which may equal the one just saved.
+		run.draft = undefined;
+		if (await discardCreate(run.id)) return;
+		run.draft = made;
+		setup = undefined;
+		restore();
+		if (closed) return;
+		formDrafts.character = replaced.parked;
+		submitted = replaced.submitted;
+	}
 	// With a mouse or trackpad the form opens ready to type its description; on touch the title keeps focus (the panel's
 	// default), so no keyboard covers the stage on arrival. A short panel keeps it too: typing there collapses the form.
 	onMount(() => {
@@ -260,7 +352,7 @@
 	);
 	const preset = $derived(presetOf(d));
 	// Matching a preset while editing must not dismiss the compass.
-	let customDirections = $state(!presetOf(parked ?? defaults));
+	let customDirections = $state(untrack(() => !presetOf(d)));
 	const sideFacing = $derived(
 		sideFacingAvailable(d.view, d.selected)
 			? d.selected.find((dir) => isHorizontalFacing(dir) && !d.mirrors[dir])
@@ -341,6 +433,7 @@
 		directions: facingOf(d),
 		sideFacingAngle: sideFacingAngleOf(d),
 		exactPrompt: true,
+		...bodyTypeOf(d),
 		...styleOf(d)
 	});
 	const minimumTier = $derived(createMinimumTier(creating?.spec ?? formSpec));
@@ -360,7 +453,17 @@
 
 	// What blocks Create, its section, and the control pressing Create moves focus to.
 	type Blocker = { text: string; section: string; field: () => HTMLElement | null };
+	// A draft that lost its image would buy a different character, so the person adds it again or gives it up.
+	const imageMissing = $derived(!!d.referenceMissing && !d.reference);
+	const referenceButton = () =>
+		document.querySelector<HTMLElement>(`#${CSS.escape(formId)}-reference button`);
 	const blocker = $derived.by((): Blocker | undefined => {
+		if (imageMissing)
+			return {
+				text: t('create.form.reference.chooseAgain'),
+				section: 'describe',
+				field: referenceButton
+			};
 		const error = errors[0];
 		// A plan below what this setup needs blocks it in the receipt, pointing at the choice that raised the need.
 		if (!error)
@@ -392,7 +495,7 @@
 			return {
 				text,
 				section: 'describe',
-				field: () => document.querySelector(`#${CSS.escape(formId)}-reference button`)
+				field: referenceButton
 			};
 		return { text, section: 'game', field: firstFacing };
 	});
@@ -421,8 +524,10 @@
 	}
 
 	function press() {
-		if (creating || errors.length || enhancing || referenceLoading || tierBlocked) return;
+		if (creating || imageMissing || errors.length || enhancing || referenceLoading || tierBlocked)
+			return;
 		const approved = formSpec;
+		const draft = { setup: $state.snapshot(d), saved: savedCreatorDraft() };
 		const spec = {
 			...$state.snapshot(approved),
 			seed: d.seed ? Number(d.seed) : freshSeed(),
@@ -441,6 +546,9 @@
 					submitted = true;
 					formDrafts.character = undefined;
 					void startCreate(spec, true);
+					// The attempt keeps the form it was made from, for Edit setup.
+					const run = creates.find((attempt) => attempt.id === createPresentation.id);
+					if (run) run.draft = draft;
 				});
 			},
 			createMinimumTier(spec),
@@ -488,6 +596,7 @@
 						}
 					}
 				: {}),
+			...((spec ?? d).bodyType === 'four-legged' && { fourLegged: true }),
 			...(art
 				? {
 						reference: {
@@ -542,6 +651,7 @@
 	);
 	const traits = $derived(
 		formatList([
+			...(d.bodyType ? [t('create.form.bodyType.fourLegged')] : []),
 			...TRAIT_KEYS.filter((key) => d[key] !== UNSET).map((key) => optionText(d[key])),
 			...(isNudeBase(d) ? [t('create.form.nothingWorn')] : [])
 		])
@@ -590,7 +700,10 @@
 			id: 'body',
 			label: t('creation.body'),
 			value: traits,
-			changed: !!traits !== !!isNudeBase(defaults) || TRAIT_KEYS.some((key) => d[key] !== UNSET)
+			changed:
+				d.bodyType !== defaults.bodyType ||
+				!!isNudeBase(d) !== !!isNudeBase(defaults) ||
+				TRAIT_KEYS.some((key) => d[key] !== defaults[key])
 		},
 		{
 			id: 'advanced',
@@ -813,7 +926,9 @@
 				}}
 				keyshortcuts="Control+Enter Meta+Enter"
 				describedby="{formId}-submit-hint"
-				placeholder={t('create.form.detailsPlaceholder')}
+				placeholder={t(
+					d.bodyType ? 'create.form.detailsPlaceholderCreature' : 'create.form.detailsPlaceholder'
+				)}
 			/>
 			<PromptSuggestions
 				label={t('create.form.lookIdeas')}
@@ -836,7 +951,14 @@
 			/>
 			<div data-create-reference id="{formId}-reference">
 				<ReferenceField
-					bind:value={d.reference}
+					bind:value={
+						() => d.reference,
+						(reference) => {
+							d.reference = reference;
+							// Found again: taking it out later is a choice, not a loss.
+							if (reference) d.referenceMissing = undefined;
+						}
+					}
 					bind:loading={referenceLoading}
 					sideBySide="compact"
 					label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
@@ -845,6 +967,21 @@
 					issue={displayError(characterReferenceIssue(d.reference, d.model, frame, d.body) ?? '')}
 					disabled={enhancing}
 				/>
+				{#if imageMissing}<p class="bu-notice" data-size="compact" data-tone="warning">
+						<TriangleAlert size={16} /><span>{t('create.form.reference.chooseAgain')}</span>
+						<button
+							class="bu-action"
+							type="button"
+							data-variant="quiet"
+							disabled={enhancing || referenceLoading}
+							data-trail="create.continueWithoutReference"
+							onclick={(event) => {
+								d.referenceMissing = undefined;
+								// Not Create, which a held Enter would press. A tap (detail is 0 for keys) leaves the form where it is.
+								referenceButton()?.focus({ preventScroll: event.detail > 0 });
+							}}>{t('create.form.reference.continueWithout')}</button
+						>
+					</p>{/if}
 			</div>
 		</div>
 	{:else if sectionId === 'game'}
@@ -1074,22 +1211,40 @@
 		</p>
 	{:else if sectionId === 'body'}
 		<div class="field">
-			<Help title={t('create.form.baseClothing')} text={t('create.form.baseClothingHelp')} />
+			<Help title={t('create.form.bodyType.label')} text={t('create.form.bodyType.help')} />
 			<SegmentedControl
-				label={t('create.form.baseClothing')}
+				label={t('create.form.bodyType.label')}
 				options={[
-					{ value: 'underwear', label: t('create.form.underwear') },
-					{ value: 'none', label: t('create.form.nothingWorn') }
+					{ value: 'humanoid', label: t('create.form.bodyType.humanoid') },
+					{ value: 'four-legged', label: t('create.form.bodyType.fourLegged') }
 				]}
-				value={isNudeBase(d) ? 'none' : 'underwear'}
+				value={d.bodyType ?? 'humanoid'}
 				onchange={(selection) => {
 					edited();
 					detailsField?.clearUndo();
-					writeNudeBase(d, selection === 'none');
+					d.humanoidChoices = writeBodyType(d, selection as BodyType, d.humanoidChoices);
 				}}
 			/>
 		</div>
-		{#each TRAIT_KEYS as key (key)}
+		{#if !d.bodyType}
+			<div class="field">
+				<Help title={t('create.form.baseClothing')} text={t('create.form.baseClothingHelp')} />
+				<SegmentedControl
+					label={t('create.form.baseClothing')}
+					options={[
+						{ value: 'underwear', label: t('create.form.underwear') },
+						{ value: 'none', label: t('create.form.nothingWorn') }
+					]}
+					value={isNudeBase(d) ? 'none' : 'underwear'}
+					onchange={(selection) => {
+						edited();
+						detailsField?.clearUndo();
+						writeNudeBase(d, selection === 'none');
+					}}
+				/>
+			</div>
+		{/if}
+		{#each TRAIT_KEYS.filter((key) => !d.bodyType || !HUMANOID_TRAITS.includes(key)) as key (key)}
 			<div class="field">
 				<Help title={t(TRAIT_TEXT[key].label)} text={t(TRAIT_TEXT[key].help)} />
 				<div class="chips" role="radiogroup" aria-label={t(TRAIT_TEXT[key].label)}>
@@ -1271,6 +1426,18 @@
 	{/if}
 {/snippet}
 
+{#if replacing}
+	<ConfirmDialog
+		title={t('create.sheet.replaceDraft.title')}
+		action={t('create.sheet.replaceDraft.action')}
+		problem={replacing.newer ? t('create.sheet.replaceDraft.newer') : ''}
+		onconfirm={() => void editSetup()}
+		oncancel={() => (replacing = undefined)}
+	>
+		<p>{t('create.sheet.replaceDraft.body')}</p>
+	</ConfirmDialog>
+{/if}
+
 {#snippet receipt()}
 	<PaidAction
 		lead={recap.lead}
@@ -1304,6 +1471,7 @@
 
 {#snippet receiptNote()}
 	{#each warnings as warning, index (index)}<span>{displayError(warning)}</span>{/each}
+	{#if showUsdFunding()}<span>{t('tierNotice.usdFunding')}</span>{/if}
 {/snippet}
 
 {#snippet progress()}
@@ -1467,9 +1635,11 @@
 							// Discarding the attempt shown here leaves with it; Edit setup keeps the screen for the form. The leave
 							// belongs to this screen and attempt: not to a creator opened, or an attempt shown, while it saved.
 							if (!creating) return;
+							discardingAttempt = true;
 							const discarded = await discardCreate(creating.id);
 							if (discarded && !closed && !createPresentation.id && creatingCharacter())
 								leaveCreation();
+							discardingAttempt = false;
 						}}>{t('common.discard')}</button
 					>
 					<button
@@ -1478,9 +1648,7 @@
 						type="button"
 						disabled={creating.running}
 						data-trail="create.editSetup"
-						onclick={async () => {
-							if (creating && (await discardCreate(creating.id))) submitted = false;
-						}}>{t('create.sheet.editSetup')}</button
+						onclick={() => void editSetup()}>{t('create.sheet.editSetup')}</button
 					>
 				</div>
 				<button
@@ -1489,13 +1657,16 @@
 					type="button"
 					disabled={creating.running}
 					data-trail="create.generateAgain"
-					aria-describedby={costId}
+					aria-describedby={showUsdFunding() ? `${costId} ${costId}-funding` : costId}
 					onclick={generateAgain}
 					>{t('common.generateAgain')}<span class="cost" aria-hidden="true">
 						· ~{gensRange}</span
 					></button
 				>
 				<span id={costId} class="bu-sr">{t('create.sheet.estimated', { gens: gensRange })}</span>
+				{#if showUsdFunding()}<p class="foot-note" id="{costId}-funding">
+						{t('tierNotice.usdFunding')}
+					</p>{/if}
 			{:else if running}
 				<p class="foot-note">
 					{t('create.sheet.estimated', { gens: gensRange })} · {t('common.keepsRunning')}

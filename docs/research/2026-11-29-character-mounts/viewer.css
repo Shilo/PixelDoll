@@ -1,0 +1,157 @@
+:root {
+  color-scheme: dark;
+  --page: #191715;
+  --surface: #25211e;
+  --stage: #1e1b23;
+  --text: #f7ede1;
+  --quiet: #c9b9ab;
+  --edge: #655449;
+  --guide: #ebbd85;
+  --seat: #9ce1d6;
+  background: var(--page);
+  color: var(--text);
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+main {
+  width: min(100% - 2rem, 62rem);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vw, 3rem) 0 2rem;
+}
+h1 {
+  font-size: clamp(1.8rem, 1.3rem + 2vw, 3rem);
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  margin: 0;
+}
+p {
+  max-width: 68ch;
+  color: var(--quiet);
+}
+header p {
+  margin: 0.65rem 0 1.4rem;
+}
+.controls,
+.playback,
+footer {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+}
+label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  color: var(--quiet);
+}
+.guides {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+select,
+button {
+  min-height: 2.75rem;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.75rem;
+}
+button:hover:enabled,
+select:hover {
+  border-color: var(--guide);
+}
+button:disabled {
+  opacity: 0.52;
+}
+input {
+  accent-color: var(--guide);
+}
+:focus-visible {
+  outline: 2px solid var(--seat);
+  outline-offset: 3px;
+}
+::selection {
+  background: var(--guide);
+  color: var(--page);
+}
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1.1rem 0 0.9rem;
+}
+figure {
+  margin: 0;
+  background: var(--stage);
+  border: 1px solid var(--edge);
+  border-radius: 0.7rem;
+  overflow: hidden;
+}
+figcaption {
+  background: var(--surface);
+  padding: 0.65rem 0.8rem;
+  font-weight: 650;
+}
+canvas {
+  display: block;
+  width: min(100%, 23rem);
+  height: auto;
+  margin: auto;
+  image-rendering: pixelated;
+}
+.playback {
+  gap: 0.55rem;
+  align-items: center;
+}
+output {
+  color: var(--quiet);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+#error {
+  color: #ffb7ab;
+}
+footer {
+  align-items: baseline;
+  border-top: 1px solid var(--edge);
+  margin-top: 1.5rem;
+  padding-top: 0.8rem;
+  color: var(--quiet);
+  font-size: 0.9rem;
+}
+a {
+  color: var(--guide);
+  text-underline-offset: 0.2em;
+}
+
+@media (max-width: 35rem) {
+  main {
+    width: calc(100% - 1.25rem);
+  }
+  .comparison {
+    gap: 0.4rem;
+  }
+  figcaption {
+    min-height: 3.65rem;
+    padding: 0.5rem;
+    display: flex;
+    align-items: center;
+    font-size: 0.88rem;
+    line-height: 1.25;
+  }
+  output {
+    flex-basis: 100%;
+  }
+}

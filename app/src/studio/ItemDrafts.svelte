@@ -9,6 +9,7 @@
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
+	import { focusTile, tileButtons, tileFocus } from './experience/tileFocus.ts';
 	import { experience, openCreation, panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import { generationWorkStatus } from './generationStatus.ts';
@@ -73,6 +74,7 @@
 	type FinishOffer = NonNullable<Awaited<ReturnType<typeof itemVariationFinishQuote>>>;
 
 	const uid = $props.id();
+	const keyboardHint = uid + '-look-keys';
 	const folderId = (id: string) => uid + '-' + id;
 	const panelId = (id: string) => folderId(id) + '-panel';
 	const folderMenuId = (id: string) => folderId(id) + '-menu';
@@ -279,15 +281,16 @@
 		activeId = '';
 		if (!restoreFocus) return;
 		await tick();
-		if (experience.screen === 'studio')
-			(document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
+		if (experience.screen !== 'studio') return;
+		const tile = document.getElementById(opener) ?? createButton;
+		if (!tile || !focusTile(tile)) selectedTab()?.focus();
 	}
 	onDestroy(() => {
 		request++;
 		mounted = false;
 		clearItemVariationPreview();
 	});
-	async function toggleCase(item: Batch) {
+	async function toggleCase(item: Batch, event: MouseEvent) {
 		if (item.status === 'generating') return;
 		if (activeId === item.id) {
 			await closeCase();
@@ -295,11 +298,20 @@
 		}
 		activeId = item.id;
 		currentOutfit();
+		const opener = event.currentTarget;
 		await tick();
-		document
-			.getElementById(panelId(item.id))
-			?.querySelector('header')
-			?.scrollIntoView({ block: 'nearest' });
+		if (activeId !== item.id) return;
+		const panel = document.getElementById(panelId(item.id));
+		if (event.detail === 0 && document.activeElement === opener) {
+			const grid = panel?.querySelector<HTMLElement>('[data-tile-nav]');
+			const tiles = grid ? tileButtons(grid) : [];
+			const target = tiles.find((tile) => !tile.closest('.baseline-tile')) ?? tiles[0];
+			if (target) {
+				focusTile(target);
+				return;
+			}
+		}
+		panel?.querySelector('header')?.scrollIntoView({ block: 'nearest' });
 	}
 	function openFolderMenu(item: Batch, node: HTMLElement) {
 		if (activeId !== item.id) {
@@ -386,7 +398,7 @@
 		fitDirection = fit && previewDirectionFit(fit, previewColors) ? fit.direction : '';
 	}
 	function addSelected(batch: Batch) {
-		if (!selected || pricing || busy) return;
+		if (!selected || pricing || checkingFit || busy) return;
 		if (batch.originalPose) {
 			if (selectedFit) void add(batch, selected, selectedFit);
 		} else if (canAdd) {
@@ -518,63 +530,12 @@
 		style:--folder-arrow-position={((activeIndex % columns) + 0.5) / columns}
 	>
 		<PopoverArrow />
-		<header class="folder-header" class:direction-review={batch.originalPose}>
+		<header class="folder-header">
 			<h3 class="bu-section-title folder-title">
 				<GroupIcon group={batch.slot} surface="header" />
 				<span>{batch.name}</span>
 			</h3>
 			{#if !editing}
-				{#if selected && !batch.originalPose && reviewPoses.length > 1}
-					<select
-						class="bu-select"
-						aria-label={t('generationDetails.settings.frame')}
-						bind:value={selectedPose}
-						onchange={() =>
-							selected && previewItemVariation(batch.id, selected.id, selectedPose, previewColors)}
-					>
-						{#each reviewPoses as key (key)}
-							<option value={key}>{lookPose(key, true)}</option>
-						{/each}
-					</select>
-				{/if}
-				{#if selected && batch.originalPose && availableFits.length > 1}
-					<select
-						class="bu-select"
-						aria-label={t('itemDrafts.fitPreview')}
-						value={fitDirection}
-						disabled={busy || checkingFit}
-						onchange={(event) => selectFit(event.currentTarget.value)}
-					>
-						<button type="button" class="fit-select-label">
-							<selectedcontent></selectedcontent>
-							<span class="fit-select-width" aria-hidden="true">
-								{#each availableFits as fit (fit.direction)}
-									<span>{displayDirection(tryOnFacing(fit.direction))}</span>
-								{/each}
-							</span>
-						</button>
-						{#each availableFits as fit (fit.direction)}
-							<option value={fit.direction}>{displayDirection(tryOnFacing(fit.direction))}</option>
-						{/each}
-					</select>
-				{:else if selectedFit?.unchecked}
-					<Help title={t('studioModel.health.look')} text={uncheckedFitText} iconOnly warning />
-				{/if}
-				{#if selected}
-					<button
-						class="bu-action selection-action"
-						data-variant="primary"
-						type="button"
-						aria-busy={pricing || checkingFit}
-						aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
-						disabled={busy || (batch.originalPose ? !selectedFit : !pricing && !canAdd)}
-						onclick={() => addSelected(batch)}
-					>
-						{!batch.originalPose && addPrice
-							? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
-							: t('itemDrafts.keep')}
-					</button>
-				{/if}
 				<ShopTileMenu
 					id={folderMenuId(batch.id)}
 					name={batch.name}
@@ -588,7 +549,15 @@
 		{#if batch.status !== 'ready'}
 			<p class="muted small" role="status">{status(batch.status)}</p>
 		{/if}
-		<div class="slot-tiles" data-rows role="group" aria-label={t('itemDrafts.previews')}>
+		<div
+			class="slot-tiles"
+			data-rows
+			data-tile-nav
+			role="group"
+			aria-label={t('itemDrafts.previews')}
+			aria-describedby={keyboardHint}
+			{@attach tileFocus}
+		>
 			{#if !editing}<div class="baseline-tile" data-split={!!equippedName || undefined}>
 					{#if equippedName}
 						<button
@@ -596,8 +565,8 @@
 							type="button"
 							aria-describedby={panelId(batch.id) + '-outfit'}
 							aria-pressed={!selectedId && !empty}
-							disabled={busy}
-							onclick={() => currentOutfit(false, true)}
+							aria-disabled={busy || undefined}
+							onclick={() => !busy && currentOutfit(false, true)}
 						>
 							<span class="bu-tile-art" aria-hidden="true">
 								{#if equippedFrame}<Sprite
@@ -621,8 +590,8 @@
 						type="button"
 						data-variant="empty"
 						aria-pressed={!selectedId && (empty || !equippedName)}
-						disabled={busy}
-						onclick={() => currentOutfit(true, true)}
+						aria-disabled={busy || undefined}
+						onclick={() => !busy && currentOutfit(true, true)}
 					>
 						<span class="bu-tile-art" aria-hidden="true"><Ban size={equippedName ? 14 : 24} /></span
 						>
@@ -657,8 +626,12 @@
 						]
 							.filter(Boolean)
 							.join(' ') || undefined}
-						disabled={editing ? !editableLook(candidate) : !candidate.image || busy}
-						onclick={() => (editing ? edit.toggle(candidate.id) : choose(batch, candidate))}
+						disabled={editing ? !editableLook(candidate) : !candidate.image}
+						aria-disabled={(!editing && busy) || undefined}
+						onclick={() => {
+							if (editing) edit.toggle(candidate.id);
+							else if (!busy) void choose(batch, candidate);
+						}}
 					>
 						<span class="bu-tile-art" aria-hidden="true">
 							{#if candidate.image}<Sprite
@@ -700,19 +673,82 @@
 		{#if selected?.phase === 'preview' && !pricing && !finishOffer}
 			<p class="small muted" role="status">{t('itemDrafts.finishUnavailable')}</p>
 		{/if}
+		{#if selected && !editing}
+			<div class="selection-actions" class:direction-review={batch.originalPose}>
+				{#if selected && !batch.originalPose && reviewPoses.length > 1}
+					<select
+						class="bu-select"
+						aria-label={t('generationDetails.settings.frame')}
+						bind:value={selectedPose}
+						onchange={() =>
+							selected && previewItemVariation(batch.id, selected.id, selectedPose, previewColors)}
+					>
+						{#each reviewPoses as key (key)}
+							<option value={key}>{lookPose(key, true)}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if selected && batch.originalPose && availableFits.length > 1}
+					<select
+						class="bu-select"
+						aria-label={t('itemDrafts.fitPreview')}
+						value={fitDirection}
+						disabled={busy || checkingFit}
+						onchange={(event) => selectFit(event.currentTarget.value)}
+					>
+						<button type="button" class="fit-select-label">
+							<selectedcontent></selectedcontent>
+							<span class="fit-select-width" aria-hidden="true">
+								{#each availableFits as fit (fit.direction)}
+									<span>{displayDirection(tryOnFacing(fit.direction))}</span>
+								{/each}
+							</span>
+						</button>
+						{#each availableFits as fit (fit.direction)}
+							<option value={fit.direction}>{displayDirection(tryOnFacing(fit.direction))}</option>
+						{/each}
+					</select>
+				{:else if selectedFit?.unchecked}
+					<Help title={t('studioModel.health.look')} text={uncheckedFitText} iconOnly warning />
+				{/if}
+
+				<button
+					class="bu-action selection-action"
+					data-variant="primary"
+					type="button"
+					aria-busy={busy || pricing || checkingFit}
+					aria-label={addPrice ? reviewLabel(selected.name, addPrice) : undefined}
+					aria-disabled={busy ||
+						pricing ||
+						checkingFit ||
+						(batch.originalPose ? !selectedFit : !canAdd)}
+					onclick={() => addSelected(batch)}
+				>
+					{!batch.originalPose && addPrice
+						? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
+						: t('itemDrafts.keep')}
+				</button>
+			</div>
+		{/if}
 	</section>
 {/snippet}
 
+<span class="sr" id={keyboardHint}>{t('wardrobe.tileKeyboard')}</span>
 {#if !batches.length && !canCreate}
 	<p class="shop-note">{t('itemRoute.errors.variantSource')}</p>
 {/if}
 <div
 	class="slot-tiles shop-tiles"
 	data-rows
+	data-tile-nav
+	role="group"
+	aria-label={t('experience.tabShop')}
+	aria-describedby={keyboardHint}
 	bind:clientWidth={gridWidth}
 	style:--shop-columns={columns}
 	style:--shop-gap="{tileGap}px"
 	{@attach shopEscape}
+	{@attach tileFocus}
 >
 	{#if showCreateTile}
 		<button
@@ -827,7 +863,7 @@
 					aria-disabled={working || undefined}
 					title={working ? caption : undefined}
 					aria-controls={activeId === item.id ? panelId(item.id) : undefined}
-					onclick={() => void toggleCase(item)}
+					onclick={(event) => toggleCase(item, event)}
 				>
 					<span class="bu-tile-art case-art" aria-hidden="true" data-covers={covers.length}>
 						{#each covers as cover (cover.id)}
@@ -1015,13 +1051,7 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	@container (width < 240px) {
-		.folder-header {
-			column-gap: 4px;
-		}
-	}
-	.folder-header select {
-		min-width: 0;
+	.selection-actions select {
 		max-width: 100%;
 	}
 	.folder-title {
@@ -1039,6 +1069,13 @@
 	}
 	.folder-title > :global(svg) {
 		flex: none;
+	}
+	.selection-actions {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 4px 8px;
+		flex-wrap: wrap;
 	}
 	.selection-action {
 		flex: 0 1 auto;

@@ -5,6 +5,7 @@
 	import ImportMovesPane from './ImportMovesPane.svelte';
 	import ImportFoot from './ImportFoot.svelte';
 	import { MoveImporter } from './moveImporter.svelte.ts';
+	import { canDraw, cancelLaunch, drawClip } from './drawing.svelte.ts';
 	import Sheet from './Sheet.svelte';
 	import { experience } from './experience/state.svelte.ts';
 	import { takeImport, ui } from './state.svelte.ts';
@@ -12,10 +13,18 @@
 	// Read once: the sheet is mounted again for the other kind.
 	const states = ui.sheet === 'importStates';
 	const opening = takeImport(states ? 'states' : 'moves');
-	const importer = new MoveImporter();
+	// Pictures of the move or State, one per frame, open in the drawing surface to line up and finish there.
+	const importer = new MoveImporter((files) =>
+		drawClip(
+			states ? 'state' : 'move',
+			t(states ? 'drawing.stateName' : 'drawing.moveName'),
+			files
+		)
+	);
 	if (opening?.files) void importer.read(opening.files);
 	$effect(() => () => {
 		importer.gone = true;
+		cancelLaunch();
 	});
 	// Read once: over New move or New state, Back returns to it.
 	const overCreation = experience.screen === 'creation';
@@ -30,7 +39,11 @@
 	backTo={t(states ? 'moves.addState' : 'moves.add')}
 	footer={importer.ready ? importFoot : undefined}
 >
-	<ImportMovesPane {importer} onqueued={() => (ui.sheet = 'move')} />
+	<ImportMovesPane
+		{importer}
+		art={canDraw() ? t(states ? 'drawing.stateArt' : 'drawing.moveArt') : undefined}
+		onqueued={() => (ui.sheet = 'move')}
+	/>
 </Sheet>
 
 {#snippet importFoot()}

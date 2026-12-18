@@ -18,10 +18,7 @@
 	inset: 0;
 	pointer-events: none;
 }
-/* Uniformly scaled with its floor point under the feet; only as tall as the visible stage. */
 .scene-backdrop {
-	bottom: auto;
-	height: var(--world-cover);
 	background-image: var(--world-image);
 	background-repeat: no-repeat;
 	background-size: var(--world-w) var(--world-h);
@@ -83,6 +80,15 @@
 	display: grid;
 	grid-auto-flow: column;
 	grid-auto-columns: 1fr;
+}
+/* Actions that wait for saved work look as unavailable as a disabled button. A quick start never flashes it. */
+.experience-header [inert] {
+	animation: header-waiting 0.15s 0.15s forwards;
+}
+@keyframes header-waiting {
+	to {
+		opacity: 0.42;
+	}
 }
 .header-start {
 	gap: 4px;
@@ -182,6 +188,10 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+/* Keeps a name's least room (Toolbar.svelte MIN_NAME), so the bar's actions stay put when it arrives. */
+.name-line .name-waiting {
+	width: 96px;
 }
 .name-line svg {
 	flex: none;
@@ -382,12 +392,33 @@
 }
 .world-loading {
 	position: absolute;
-	inset: 50% 0 auto;
-	display: flex;
-	justify-content: center;
-	translate: 0 -50%;
+	inset: 0;
+	z-index: 3;
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	/* A quick load never flashes it. */
+	animation: world-loading-in 0.15s 0.15s backwards;
 }
-.world-loading-label {
+@keyframes world-loading-in {
+	from {
+		opacity: 0;
+	}
+}
+.world-loading-surface {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	max-width: calc(100% - 32px);
+	padding: 10px;
+	pointer-events: auto;
+}
+.world-loading.slow > .world-loading-surface {
+	padding: 16px 20px;
+}
+.world-loading:not(.slow) .world-loading-label {
 	position: absolute;
 	clip-path: inset(50%);
 	white-space: nowrap;
@@ -437,6 +468,10 @@
 	min-width: 0;
 	max-width: 100%;
 }
+/* A long move name shortens instead of taking a row of its own. */
+.playback-bar .playback-move {
+	max-width: 180px;
+}
 .facing-buttons {
 	display: flex;
 	flex-wrap: wrap;
@@ -462,6 +497,17 @@
 }
 .compact-playback .playback-move {
 	flex: 1 1 auto;
+}
+/* Room for Play, and for the frame warning with up to three digits, on the move's row. */
+.compact-playback .playback-bar .playback-move {
+	max-width: calc(100% - 46px);
+}
+.compact-playback .playback-bar:has(> .playback-problems) .playback-move {
+	max-width: calc(100% - 100px);
+}
+/* With one facing button everything fits one row, so the name takes only the room the buttons leave. */
+.playback-bar:has(> .facing-cycle) .playback-move {
+	flex: 1 1 0;
 }
 .compact-playback :is(.playback-inspect, .playback-mount, .playback-stow, .playback-still),
 .compact-playback .playback-bar:not(.comparison-bar) > .playback-sep {
@@ -1691,7 +1737,8 @@
 .studio-app .offline-banner {
 	z-index: 30;
 	top: auto;
-	left: var(--scene-banner-left, 16px);
+	left: var(--scene-banner-left, var(--scene-edge, 16px));
+	right: var(--scene-banner-right, auto);
 	transform: none;
 	bottom: calc(var(--scene-banner-bottom, 12px) + env(safe-area-inset-bottom));
 	width: max-content;
@@ -1796,7 +1843,7 @@
 	border: 0;
 	/* Solid behind the note and button so form text never reads through them (the cost note must stay legible);
 	   only a short strip above fades the content out. */
-	background: color-mix(in srgb, var(--bu-canvas) 94%, transparent);
+	background: var(--bu-canvas);
 	pointer-events: none;
 }
 .studio-app dialog.sheet.character-sheet .sheet-foot::before {
@@ -1805,11 +1852,7 @@
 	inset-inline: 0;
 	bottom: 100%;
 	height: 24px;
-	background: linear-gradient(
-		to bottom,
-		transparent,
-		color-mix(in srgb, var(--bu-canvas) 94%, transparent)
-	);
+	background: linear-gradient(to bottom, transparent, var(--bu-canvas));
 }
 .studio-app dialog.sheet.character-sheet .sheet-foot > * {
 	pointer-events: auto;

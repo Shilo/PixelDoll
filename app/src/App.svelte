@@ -12,6 +12,8 @@
 	import { syncAudio, watchAudio } from './studio/audio.svelte.ts';
 	import { watchPromptSuggestions } from './studio/promptSuggestions.svelte.ts';
 
+	let { connection }: { connection: Promise<void> } = $props();
+
 	// Dev-only harness pages (M1, M3-M5, #/selftest; some spend credits). Behind import.meta.env.DEV, so `vite build` drops them.
 	type Page = () => Promise<{ default: Component }>;
 	const pages: Record<string, Page> = import.meta.env.DEV
@@ -60,11 +62,15 @@
 </script>
 
 {#if !import.meta.env.DEV || !localDeveloperToolsEnabled() || route === '/' || route === ''}
-	<Studio />
+	<Studio {connection} />
 {:else}
-	{#await Promise.all([pages.bar(), (pages[route] ?? pages.home)()]) then [bar, page]}
-		<bar.default />
-		<main><page.default /></main>
+	{#await connection then}
+		{#await Promise.all([pages.bar(), (pages[route] ?? pages.home)()]) then [bar, page]}
+			<bar.default />
+			<main><page.default /></main>
+		{/await}
+	{:catch}
+		<!-- Bootstrap shows the startup recovery action. -->
 	{/await}
 {/if}
 {#if import.meta.env.DEV && import.meta.env.MODE === 'agent'}

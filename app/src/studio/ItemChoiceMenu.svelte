@@ -25,6 +25,7 @@
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { setupRedoMoves } from '../lib/rig/setup.ts';
 	import { displayMessage, displayNestedMessage } from '../lib/i18n.ts';
+	import { showUsdFunding } from '../lib/app.svelte.ts';
 
 	// A dimmed Wardrobe tile's own menu: its item has no frames for the move or State Preview shows, so a tap offers to
 	// draw it there (priced) or to wear it anyway, instead of quietly switching Preview back to Standing.
@@ -65,6 +66,7 @@
 	const offer = $derived(fits?.[choice]);
 	const access = $derived(itemOfferAccess(m, offer?.specs ?? [], record));
 	const canGenerate = $derived(offer?.gens != null && !access.error && !ui.waitingForTab);
+	const funding = $derived(!!offer?.gens && !access.error && showUsdFunding());
 
 	/** Opens the menu for an item, anchored to its tile. */
 	export function show(id: string, tile: HTMLElement, wrap?: (change: () => void) => void) {
@@ -131,12 +133,16 @@
 			{#each offer?.unposed ?? [] as note, i (i)}<p class="small muted item-choice-note">
 					{displayNestedMessage(note)}
 				</p>{/each}
+			{#if funding}<p class="small muted item-choice-note" id="item-choice-funding">
+					{t('tierNotice.usdFunding')}
+				</p>{/if}
 			<div role="menu" aria-labelledby="item-choice-name">
 				<button
 					class="row bu-action"
 					data-variant="quiet"
 					role="menuitem"
 					aria-disabled={!canGenerate || undefined}
+					aria-describedby={funding ? 'item-choice-funding' : undefined}
 					data-trail="itemChoice.generate"
 					onclick={generate}
 					><Sparkles size={16} aria-hidden="true" />{t('itemGeneration.methodOnMove', {

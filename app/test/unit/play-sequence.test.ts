@@ -1,8 +1,19 @@
 // render_play_sequence runs the Play step the stage runs (playStep.ts). These checks hold a scripted run equal to driving
 // the step frame by frame as the stage does, pin what the script does, and check the tool's refusals and output.
 import { beforeAll, expect, test, vi } from 'vitest';
+import { makeImg } from '../../src/lib/image/png.ts';
+import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
+import { pairHoldsItem } from '../../src/studio/experience/castMount.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
+import { resolveMount, setMountResolver } from '../../src/studio/experience/mountSource.ts';
+import {
+	MOUNT_MISSING_REASON,
+	MOUNT_UNREADABLE_REASON
+} from '../../src/studio/experience/mountPlacement.ts';
+import { exportMountPair } from '../../src/studio/mountExportPair.ts';
+import { loadedMount, mountCharacter, mountChoices } from '../../src/studio/mountLink.svelte.ts';
+import { ProjectNotFoundError } from '../../src/lib/store/project.ts';
 import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
 import { travelSpeed } from '../../src/studio/experience/movement.ts';
 import {
@@ -21,11 +32,25 @@ import { folderExportFixture } from './export-folder-fixture.ts';
 
 const s = vi.hoisted(() => {
 	Object.assign(globalThis, { $state: <T>(value: T) => value });
-	return { project: null as unknown };
+	return {
+		project: null as unknown,
+		/** The character list as refreshProjects leaves it: only the demos when storage could not be read. */
+		projects: [] as { id: string; name: string; demo?: boolean }[],
+		reads: 0,
+		saves: {} as Record<string, number>,
+		openSource: vi.fn()
+	};
 });
+vi.mock('../../src/lib/dress/project.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/dress/project.ts')>()),
+	openSource: s.openSource
+}));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	activeStoredProject: () => undefined,
-	ui: { dir: 'south' }
+	ui: { dir: 'south' },
+	store: s,
+	linkedRevision: (id: string) =>
+		s.projects.some((ref) => ref.id === id) ? '0' : `unlisted ${s.saves[id] ?? 0} ${s.reads}`
 }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({
 	look: async () => {
@@ -157,6 +182,135 @@ test('a stowed script plays the same clips with held items put away, attacks inc
 	).toBe(true);
 });
 
+test('Stow is offered for what the mount holds too, only while the character is mounted', async () => {
+	const mount = await folderExportFixture();
+	mount.manifest.slots.find(({ id }) => id === 'head')!.class = 'held';
+	const rider = structuredClone(project);
+	rider.manifest.rig.mount = { character: 'rig-mount' };
+	const { experience } = await import('../../src/studio/experience/state.svelte.ts');
+	const before = experience.testMount;
+	setMountResolver(
+		() => ({
+			kind: 'character',
+			mount: { id: 'rig-mount', name: 'Mount', project: mount, items: scene.items }
+		}),
+		() => 0
+	);
+	try {
+		expect(holdsItem(rider.manifest, scene.items)).toBe(false);
+		experience.testMount = false;
+		expect(pairHoldsItem(rider, scene.items)).toBe(false);
+		experience.testMount = true;
+		expect(pairHoldsItem(rider, scene.items)).toBe(true);
+	} finally {
+		experience.testMount = before;
+		setMountResolver(
+			() => ({ kind: 'saddle' }),
+			() => 0
+		);
+	}
+});
+
+test('every view of a linked mount agrees, and only storage can say it was deleted', async () => {
+	const mount = await folderExportFixture();
+	// Its hat is held and has no stowed look.
+	mount.manifest.slots.find(({ id }) => id === 'head')!.class = 'held';
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const rider = structuredClone(project);
+	s.project = rider;
+	// The Studio's own resolver, which the other tests replace.
+	setMountResolver(
+		(of) => mountCharacter(of.manifest.rig.mount!.character),
+		() => 0
+	);
+	const demos = [{ id: 'fixture:s2', name: 'Adventurer (demo)', demo: true }];
+	const list = (id?: string) => {
+		s.projects = [...demos, ...(id ? [{ id, name: 'Mount' }] : [])];
+		s.reads++;
+	};
+	const play = async () => {
+		const { data } = await renderPlaySequence(
+			{
+				characterId: 'rig-1',
+				mode: 'topdown',
+				mounted: true,
+				stowed: true,
+				steps: [{ action: 'idle', durationMs: 200 }]
+			},
+			new AbortController().signal
+		);
+		return (data as { steps: unknown[] }).steps[0];
+	};
+	const exported = () => exportMountPair('rig-1', rider, scene.items);
+	const link = (id: string) => {
+		rider.manifest.rig.mount = { character: id };
+	};
+	try {
+		// The list could not be read, but the mount itself can: the link is good everywhere.
+		link('rig-good');
+		list();
+		s.openSource.mockResolvedValue({ project: mount, current: { items: scene.items } });
+		expect(resolveMount(rider)).toEqual({ kind: 'loading' });
+		await vi.waitFor(() => expect(resolveMount(rider).kind).toBe('character'));
+		expect(mountChoices(resolveMount(rider)).map(({ id }) => id)).toEqual([
+			'fixture:s2',
+			'rig-good'
+		]);
+		expect(await play()).toMatchObject({
+			stowHidden: [],
+			mountStowHidden: ['hat'],
+			problems: []
+		});
+		expect(await exported()).toMatchObject({ mount: expect.anything() });
+
+		// Another tab saves it while it is still not listed: the stage and the next export read it again.
+		const edited = structuredClone(mount);
+		edited.manifest.name = 'Edited mount';
+		s.openSource.mockResolvedValue({ project: edited, current: { items: scene.items } });
+		s.saves['rig-good'] = 1;
+		expect(await exported()).toMatchObject({ mount: { name: 'Edited mount' } });
+		s.openSource.mockResolvedValue({ project: mount, current: { items: scene.items } });
+		s.saves['rig-good'] = 2;
+		resolveMount(rider);
+		await vi.waitFor(() =>
+			expect(resolveMount(rider)).toMatchObject({ mount: { name: mount.manifest.name } })
+		);
+
+		// Nothing can be read: still not a deletion, until a later read confirms one.
+		link('rig-unread');
+		s.openSource.mockRejectedValue(new Error('IndexedDB unavailable'));
+		expect(await play()).toMatchObject({ problems: [MOUNT_UNREADABLE_REASON] });
+		expect(resolveMount(rider)).toEqual({ kind: 'unreadable' });
+		expect(await exported()).toBe('unreadable');
+		s.openSource.mockRejectedValue(new ProjectNotFoundError('gone'));
+		list('rig-good');
+		resolveMount(rider);
+		await vi.waitFor(() => expect(resolveMount(rider)).toEqual({ kind: 'missing' }));
+		expect(await play()).toMatchObject({ mountStowHidden: [], problems: [MOUNT_MISSING_REASON] });
+		expect(await exported()).toBe('missing');
+
+		// A script and an export draw the mount they loaded, whatever the link answers by then.
+		link('rig-good');
+		s.openSource.mockResolvedValue({ project: mount, current: { items: scene.items } });
+		expect((await loadedMount(rider)).kind).toBe('character');
+		const pair = await exported();
+		expect(pair).toMatchObject({ mount: expect.anything() });
+		setMountResolver(
+			() => ({ kind: 'missing' }),
+			() => 0
+		);
+		expect(await play()).toMatchObject({ mountStowHidden: ['hat'], problems: [] });
+		expect(await exported()).toEqual(pair);
+	} finally {
+		warn.mockRestore();
+		s.project = project;
+		setMountResolver(
+			() => ({ kind: 'saddle' }),
+			() => 0
+		);
+	}
+});
+
 test('a script Play cannot run is refused before drawing', () => {
 	const refuse =
 		(steps: PlayScriptStep[], side = false) =>
@@ -177,6 +331,64 @@ test('a script Play cannot run is refused before drawing', () => {
 		'within 20000 ms'
 	);
 	expect(checkScript([{ action: 'attackUp', durationMs: 100 }], true)).toBe(100);
+});
+
+test('a wide stowed look never moves a mounted rider off the saddle, worn in the hands or not', async () => {
+	const wide = await folderExportFixture();
+	// A body tall enough for the test saddle.
+	const [drawn] = wide.manifest.items[0].layers[0].cells!.rest.south!;
+	const body = wide.images.get(drawn!)!;
+	for (let y = 10; y < 56; y++) body.data.set([180, 120, 90, 255], (y * 64 + 30) * 4);
+	const canvas = makeImg(104, 96);
+	canvas.data.set([9, 9, 9, 255], (40 * 104 + 50) * 4);
+	const look = await cellHash(canvas);
+	wide.images.set(look, canvas);
+	wide.manifest.slots.find(({ id }) => id === 'head')!.class = 'held';
+	const hat = wide.manifest.items.find(({ id }) => id === 'hat')!;
+	const narrow = structuredClone(wide.manifest);
+	hat.stow = {
+		target: 'back',
+		layer: {
+			id: 'stow',
+			role: 'fg',
+			z: 0,
+			cell: { w: 104, h: 96 },
+			pivot: { x: 60, y: 72 },
+			cells: { rest: { south: [look], north: [look], east: [look], west: [look] } }
+		},
+		provenance: []
+	};
+	const ride = (project: Project, stowed = false) =>
+		runScript(
+			project,
+			{
+				...scene,
+				availability: withDerivedClips(buildPresentation(project), scene.roles),
+				mounted: true
+			},
+			[{ action: 'idle', durationMs: 200 }],
+			50,
+			new PlayStep(),
+			stowed
+		);
+	// Painted pixels from the ground point, which every host draws at the mount's feet.
+	const painted = ({ image, ground }: ReturnType<typeof runScript>[number]) => {
+		const out: string[] = [];
+		for (let y = 0; y < image!.h; y++)
+			for (let x = 0; x < image!.w; x++) {
+				const i = (y * image!.w + x) * 4;
+				if (image!.data[i + 3])
+					out.push(`${x - ground.x},${y - ground.y}:${image!.data.slice(i, i + 4)}`);
+			}
+		return out.sort();
+	};
+	const expected = ride({ ...wide, manifest: narrow }).map(painted);
+	expect(expected[0]?.length).toBeGreaterThan(500); // the saddle is drawn
+	expect(ride(wide).map(painted)).toEqual(expected);
+	// Stowed, the saddle and the body stay exactly where they were.
+	const bare = ride({ ...wide, manifest: narrow }, true).map(painted);
+	for (const [index, shot] of ride(wide, true).entries())
+		expect(painted(shot)).toEqual(expect.arrayContaining(bare[index]));
 });
 
 test('render_play_sequence returns labeled frames with each step reported', async () => {

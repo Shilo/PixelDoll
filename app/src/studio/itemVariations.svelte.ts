@@ -1,8 +1,8 @@
 import { categories, slotLabelMessage } from './slots.ts';
 import { displayDirection } from './displayDirection.ts';
-import { choiceLabel } from './modelPickers.ts';
 import { displayMove } from './displayMove.ts';
 import { t, formatNumber } from 'whisper-i18n/svelte';
+import { MODEL_NAMES } from './modelPickerOptions.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { displayMessage, errorMessage } from '../lib/i18n.ts';
@@ -25,8 +25,10 @@ import {
 import {
 	assertItemVariantPlan,
 	changedItemVariant,
+	defaultItemVariantCount,
 	itemVariantVersionInput,
-	quoteItemVariants,
+	itemVariantChoices,
+	itemVariantCounts,
 	itemVariantFlashReason,
 	itemVariantHandUnguided,
 	planItemVariants,
@@ -74,12 +76,14 @@ import type {
 	Preset,
 	Project
 } from '../lib/store/manifest.ts';
+import { accountTier } from '../lib/pixellab/plans.ts';
 import { live as running, queue, type JobRec } from '../lib/pixellab/queue.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import {
 	doc,
 	duringCharacterEdit,
 	generationPurchase,
+	type ConnectionPurchase,
 	isDemo,
 	notifyLibraryChanged,
 	openingProjectId,
@@ -113,6 +117,9 @@ export type StoredVariationBatch = {
 	acceptedArt?: string[];
 	discarded?: string[];
 	discardedArt?: string[];
+	/** Only from a Library backup: looks whose paid finish was still running or had not been saved when the backup was
+	 *  made, so finishing them here buys them again. */
+	sentFinishes?: string[];
 };
 type Candidate = {
 	id: string;
@@ -135,7 +142,7 @@ type BatchView = {
 	version?: string;
 	candidates: Candidate[];
 };
-type Quote = {
+export type Quote = {
 	model: StandingItemModel;
 	endpoint: ItemVariantPlan['endpoint'];
 	gens: number;
@@ -147,7 +154,15 @@ type Quote = {
 	hasReference: boolean;
 	version: string;
 };
-type FinishOffer = { name: string; gens: number; frames: number; tier: number; signature: string };
+type FinishOffer = {
+	name: string;
+	gens: number;
+	frames: number;
+	tier: number;
+	signature: string;
+	/** StoredVariationBatch.sentFinishes: part of the offer, so a quote made before the warning cannot start it. */
+	sentBeforeBackup?: true;
+};
 type Preview = {
 	fitted?: true;
 	projectId: string;
@@ -297,7 +312,10 @@ function uncheckedFitPose(project: Project, key: CellKey) {
 
 export function itemVariationEligible(slot: string) {
 	const ctx = currentContext();
-	return !!slot && !!ctx && !!quoteItemVariants(ctx, slot);
+	if (!slot || !ctx) return false;
+	return (['automatic', 'pro'] as const).some(
+		(model) => itemVariantCounts(ctx, slot, false, model).length > 0
+	);
 }
 
 export function itemVariationSlots() {
@@ -309,12 +327,12 @@ export function draftCount(count: number) {
 	return t('itemDrafts.count', { count, n: formatNumber(count) });
 }
 
-/** The priced preview uses the plan's standing view, even when the stage is turned. */
+/** The priced preview names the model and look count it resolves to, and the plan's standing view, even when the stage
+ *  is turned. */
 export function previewScope(quote: Quote) {
 	return [
-		draftCount(quote.count),
+		quotedLooks(quote),
 		displayDirection(poseFrom(quote.key).direction),
-		...(quote.model === 'automatic' ? [] : [choiceLabel('itemStanding', quote.model)]),
 		t('itemDrafts.finishCost')
 	];
 }
@@ -333,32 +351,43 @@ export function itemVariationHandUnguided(slot: string) {
 	const ctx = currentContext();
 	return !!ctx && !!slot && itemVariantHandUnguided(ctx, slot);
 }
-export function itemVariationFlashReason(slot: string, hasReference: boolean) {
-	const ctx = currentContext();
-	return ctx && slot ? itemVariantFlashReason(ctx, slot, hasReference) : undefined;
-}
-export function itemVariationQuote(
+/** Every look count a model can make in one request. Automatic's may name Pro as the model that runs. */
+export function itemVariationChoices(
 	slot: string,
-	count: number,
 	hasReference: boolean,
 	model: StandingItemModel = 'automatic'
-): Quote | null {
+): Quote[] {
 	const ctx = currentContext();
-	if (!ctx) return null;
-	const quoted = quoteItemVariants(ctx, slot, count, hasReference, model);
-	if (!quoted) return null;
-	return {
-		model,
+	if (!ctx || !slot) return [];
+	const choices = itemVariantChoices(ctx, slot, hasReference, model, accountTier(app.balance));
+	if (!choices.length) return [];
+	const version = itemVariantVersionInput(ctx.rec, slot);
+	return choices.map((quoted) => ({
+		model: quoted.model,
 		endpoint: quoted.endpoint,
 		gens: quoted.gens,
 		tier: quoted.minimumTier,
 		key: quoted.cell,
-		count,
+		count: quoted.count,
 		size: quoted.size,
 		counts: quoted.counts,
 		hasReference,
-		version: itemVariantVersionInput(ctx.rec, slot)
-	};
+		version
+	}));
+}
+/** The wanted look count, else the default for the account. */
+export function pickItemVariation(choices: Quote[], count?: number): Quote | undefined {
+	const preferred = defaultItemVariantCount(choices, accountTier(app.balance));
+	return (
+		choices.find((choice) => choice.count === count) ??
+		choices.find((choice) => choice.count === preferred) ??
+		// No count fits the account tier: keep the cheapest so the slider stays and the upgrade notice explains why.
+		choices[0]
+	);
+}
+export function itemVariationFlashReason(slot: string, hasReference: boolean) {
+	const ctx = currentContext();
+	return ctx && slot ? itemVariantFlashReason(ctx, slot, hasReference) : undefined;
 }
 export function itemVariationBatches() {
 	return cache.get(doc.id) ?? [];
@@ -684,8 +713,7 @@ async function paid(
 	gens: number,
 	tier: number,
 	run: (revision: number) => Promise<void>,
-	includesReference = false,
-	scope?: string
+	notes: Pick<ConnectionPurchase, 'includesReference' | 'scope' | 'detail' | 'warning'> = {}
 ) {
 	const approved = app.key && !app.keyRejected ? getKeyRevision() : undefined;
 	let pending: Promise<void> | undefined;
@@ -703,7 +731,7 @@ async function paid(
 			});
 		},
 		tier,
-		{ ...generationPurchase(name, gens), includesReference, scope }
+		{ ...generationPurchase(name, gens), ...notes }
 	);
 	if (!pending) {
 		later = true;
@@ -722,6 +750,15 @@ function replaceBatch(
 	fn(batch);
 	return rec;
 }
+/** The model a quote resolves to and how many looks it makes, as Create and Connect name them. */
+export const quotedLooks = ({ endpoint, count }: Pick<Quote, 'endpoint' | 'count'>) =>
+	`${
+		endpoint === '/inpaint-v3'
+			? MODEL_NAMES.inpaintV3
+			: endpoint === '/edit-image-pro-flash'
+				? MODEL_NAMES.proFlash
+				: MODEL_NAMES.pro
+	} (${t('itemDrafts.count', { count, n: formatNumber(count) })})`;
 export async function startItemVariations(
 	input: ItemVariationInput,
 	quote: Quote,
@@ -797,12 +834,16 @@ export async function startItemVariations(
 				onPreparing?.(false);
 			}
 		},
-		!!reference,
-		[
-			displayMessage(slotLabelMessage(store.project?.manifest, input.slot)),
-			...previewScope(quote),
-			...(quote.model === 'automatic' ? [choiceLabel('itemStanding', quote.model)] : [])
-		].join(' · ')
+		{
+			includesReference: !!reference,
+			// The model and count are the detail's (quotedLooks), so the scope names only what the looks are of.
+			scope: [
+				displayMessage(slotLabelMessage(store.project?.manifest, input.slot)),
+				displayDirection(poseFrom(quote.key).direction),
+				t('itemDrafts.finishCost')
+			].join(' · '),
+			detail: quotedLooks(quote)
+		}
 	);
 }
 
@@ -889,7 +930,7 @@ async function readBatch(
 						? 'complete'
 						: finishing
 							? 'finishing'
-							: finish && (!attempt || offerFor(finish, ctx)?.gens)
+							: finish && (!attempt || offerFor(finish, ctx, batch)?.gens)
 								? 'preview'
 								: 'stopped',
 				warning: !isClean(review),
@@ -1054,7 +1095,10 @@ async function currentDraft(batchId: string, candidateId: string, projectId = do
 	return { ctx, batch, draft, attempt };
 }
 
-function offerFor(full: Draft, ctx: RigCtx): FinishOffer | null {
+/** The English of itemDrafts.finishSentBeforeBackup, for AI apps. */
+export const FINISH_SENT_BEFORE_BACKUP =
+	'This look’s finish was requested before its Library backup was made and may already be charged. Finishing it here buys it again.';
+function offerFor(full: Draft, ctx: RigCtx, batch: StoredVariationBatch): FinishOffer | null {
 	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
 	const work = itemVariantWork(full);
 	if (
@@ -1072,6 +1116,7 @@ function offerFor(full: Draft, ctx: RigCtx): FinishOffer | null {
 		gens,
 		frames,
 		tier: draftMinimumTier(full, ctx.rec.manifest.rig),
+		...(batch.sentFinishes?.includes(full.spec.id) && { sentBeforeBackup: true as const }),
 		signature: stableStringify([
 			full.spec.id,
 			full.variation,
@@ -1106,7 +1151,7 @@ export async function itemVariationFinishQuote(
 	if (activeFinishes.has(reviewKey(doc.id, candidateId))) return null;
 	await assertUsableSource(ctx, draft, batch);
 	const full = await planFinish(ctx, draft);
-	return offerFor(full, ctx);
+	return offerFor(full, ctx, batch);
 }
 
 export function openItemVariationFinish(batchId: string, candidateId: string, offer: FinishOffer) {
@@ -1137,96 +1182,105 @@ export async function finishItemVariation(
 	}
 	const projectId = doc.id;
 	if (automation && (automation.characterId !== projectId || openingProjectId())) throw error();
-	return paid(offer.name, offer.gens, offer.tier, async (revision) => {
-		if (doc.id !== projectId || activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
-		activeFinishes.add(reviewKey(projectId, candidateId));
-		try {
-			const current = await currentDraft(batchId, candidateId);
-			const pixels = await assertUsableSource(current.ctx, current.draft, current.batch);
-			const planned = await planFinish(current.ctx, current.draft);
-			if (stableStringify(offerFor(planned, current.ctx)) !== stableStringify(offer)) throw error();
-			assertPurchaseAccount(revision);
-			const slot = planned.spec.slot;
-			const version = itemVariantVersionInput(current.ctx.rec, slot);
-			const activityId = current.batch.savedSource
-				? reviewKey(projectId, candidateId)
-				: candidateId;
-			planned.activityScope = automation?.activityScope ?? 'item-variation:' + activityId;
-			await db.update<StoredProject>('projects', projectId, (rec) =>
-				replaceBatch(rec, batchId, (value) => {
-					if (automation && (doc.id !== projectId || openingProjectId())) throw error();
-					assertPurchaseAccount(revision);
-					if (
-						!rec ||
-						itemVariantVersionInput(rec, slot) !== version ||
-						removedCandidate(value, candidateId) ||
-						removedArt(value, pixels)
-					)
-						throw error();
-					if (stableStringify(value.finishes[candidateId]) !== stableStringify(current.attempt))
-						throw error();
-					value.finishes[candidateId] = { draft: planned };
-				})
-			);
-			onAdmitted?.();
-			const persist = () =>
-				db
-					.update<StoredProject>('projects', projectId, (rec) =>
-						replaceBatch(rec, batchId, (value) => {
-							const previous = value.finishes[candidateId];
-							if (!previous || removedCandidate(value, candidateId)) throw error();
-							value.finishes[candidateId] = {
-								draft: {
-									...planned,
-									// A body edit saved after the last request finished may have refreshed its version.
-									variation: previous.draft.variation,
-									calls: planned.calls.map((call, index) => ({
-										...call,
-										recId: previous.draft.calls[index]?.recId ?? call.recId
-									}))
-								}
-							};
-						})
-					)
-					.then(() => {});
-			await refreshItemVariations(projectId);
-			await runItem(planned, current.ctx, {
-				persist,
-				admission: (index) => ({
-					projectId,
-					admit(rec, jobs, candidate) {
-						return replaceBatch(rec, batchId, (value) => {
-							const attempt = value.finishes[candidateId];
-							const call = attempt?.draft.calls[index];
-							const scope = automation?.activityScope ?? finishedScope(activityId, index);
-							assertPurchaseAccount(revision);
-							if (
-								!rec ||
-								itemVariantVersionInput(rec, slot) !== version ||
-								removedCandidate(value, candidateId) ||
-								removedArt(value, pixels) ||
-								!call ||
-								call.recId ||
-								candidate.activityScope !== scope ||
-								jobs.some(
-									(job) =>
-										job.activityScope === scope &&
-										// Every call of an approved finish shares its paid scope, so identity is the request.
-										(!automation || job.requestHash === candidate.requestHash)
+	return paid(
+		offer.name,
+		offer.gens,
+		offer.tier,
+		async (revision) => {
+			if (doc.id !== projectId || activeFinishes.has(reviewKey(doc.id, candidateId))) throw error();
+			activeFinishes.add(reviewKey(projectId, candidateId));
+			try {
+				const current = await currentDraft(batchId, candidateId);
+				const pixels = await assertUsableSource(current.ctx, current.draft, current.batch);
+				const planned = await planFinish(current.ctx, current.draft);
+				if (
+					stableStringify(offerFor(planned, current.ctx, current.batch)) !== stableStringify(offer)
+				)
+					throw error();
+				assertPurchaseAccount(revision);
+				const slot = planned.spec.slot;
+				const version = itemVariantVersionInput(current.ctx.rec, slot);
+				const activityId = current.batch.savedSource
+					? reviewKey(projectId, candidateId)
+					: candidateId;
+				planned.activityScope = automation?.activityScope ?? 'item-variation:' + activityId;
+				await db.update<StoredProject>('projects', projectId, (rec) =>
+					replaceBatch(rec, batchId, (value) => {
+						if (automation && (doc.id !== projectId || openingProjectId())) throw error();
+						assertPurchaseAccount(revision);
+						if (
+							!rec ||
+							itemVariantVersionInput(rec, slot) !== version ||
+							removedCandidate(value, candidateId) ||
+							removedArt(value, pixels)
+						)
+							throw error();
+						if (stableStringify(value.finishes[candidateId]) !== stableStringify(current.attempt))
+							throw error();
+						value.finishes[candidateId] = { draft: planned };
+					})
+				);
+				onAdmitted?.();
+				const persist = () =>
+					db
+						.update<StoredProject>('projects', projectId, (rec) =>
+							replaceBatch(rec, batchId, (value) => {
+								const previous = value.finishes[candidateId];
+								if (!previous || removedCandidate(value, candidateId)) throw error();
+								value.finishes[candidateId] = {
+									draft: {
+										...planned,
+										// A body edit saved after the last request finished may have refreshed its version.
+										variation: previous.draft.variation,
+										calls: planned.calls.map((call, index) => ({
+											...call,
+											recId: previous.draft.calls[index]?.recId ?? call.recId
+										}))
+									}
+								};
+							})
+						)
+						.then(() => {});
+				await refreshItemVariations(projectId);
+				await runItem(planned, current.ctx, {
+					persist,
+					admission: (index) => ({
+						projectId,
+						admit(rec, jobs, candidate) {
+							return replaceBatch(rec, batchId, (value) => {
+								const attempt = value.finishes[candidateId];
+								const call = attempt?.draft.calls[index];
+								const scope = automation?.activityScope ?? finishedScope(activityId, index);
+								assertPurchaseAccount(revision);
+								if (
+									!rec ||
+									itemVariantVersionInput(rec, slot) !== version ||
+									removedCandidate(value, candidateId) ||
+									removedArt(value, pixels) ||
+									!call ||
+									call.recId ||
+									candidate.activityScope !== scope ||
+									jobs.some(
+										(job) =>
+											job.activityScope === scope &&
+											// Every call of an approved finish shares its paid scope, so identity is the request.
+											(!automation || job.requestHash === candidate.requestHash)
+									)
 								)
-							)
-								throw error();
-							call.recId = candidate.id;
-						});
-					}
-				})
-			});
-			await persist();
-		} finally {
-			activeFinishes.delete(reviewKey(projectId, candidateId));
-			await refreshItemVariations(projectId);
-		}
-	});
+									throw error();
+								call.recId = candidate.id;
+							});
+						}
+					})
+				});
+				await persist();
+			} finally {
+				activeFinishes.delete(reviewKey(projectId, candidateId));
+				await refreshItemVariations(projectId);
+			}
+		},
+		offer.sentBeforeBackup && { warning: message('itemDrafts.finishSentBeforeBackup') }
+	);
 }
 async function moveShopToTrash(
 	entry: RecentlyDeleted,
@@ -1459,7 +1513,7 @@ async function keepVariation(
 	if (batch.directionSource || activeFinishes.has(reviewKey(projectId, candidateId))) throw error();
 	const full = await planFinish(ctx, draft);
 	// Re-price the candidate from storage. Bulk Keep must never admit a paid request.
-	if (offerFor(full, ctx)?.gens !== 0) throw error();
+	if (offerFor(full, ctx, batch)?.gens !== 0) throw error();
 	const jobs = new Map(queue.snapshot().jobs.map((job) => [job.id, job]));
 	const remaining = await readBatch(ctx, batch, jobs);
 	const onlyCandidate =

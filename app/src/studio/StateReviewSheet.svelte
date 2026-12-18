@@ -5,6 +5,7 @@
 	import { cellImg } from '../lib/compose/compose.ts';
 	import type { Img } from '../lib/image/png.ts';
 	import { errorMessage, LocalizedError, type Message } from '../lib/message.ts';
+	import { showUsdFunding } from '../lib/app.svelte.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { flipH } from '../lib/rig/mirror.ts';
 	import { DIRECTIONS, type DirectionName } from '../lib/rig/rig.ts';
@@ -65,6 +66,10 @@
 	let confirmDiscard = $state(false);
 	let canContinue = $state(false);
 	let continuation = $state.raw<StateContinuationQuote | null>(null);
+	// The remaining views' price, and the possible USD charge, sit beside Generate remaining views and describe it.
+	const quoteId = `${formId}-remaining`;
+	const fundingId = `${formId}-funding`;
+	const funding = $derived(!!continuation?.cost.maxGenerations && showUsdFunding());
 	// Read the result once each time the attempt settles; Try again reads it again.
 	let loadedFor = $state('');
 
@@ -353,7 +358,7 @@
 					})}
 				</p>{/if}
 			{#if continuation}
-				{@const { keptViews, remainingViews, cost } = continuation}
+				{@const { keptViews, remainingViews } = continuation}
 				<div class="bu-notice" data-size="compact" data-tone="neutral" role="status">
 					<p>
 						{t('stateGeneration.continueViews', {
@@ -362,7 +367,6 @@
 						})}
 					</p>
 					<p>{t('stateGeneration.localOnly')}</p>
-					<strong>{stateCostText(cost)}</strong>
 				</div>
 			{/if}
 			{#if review.description?.trim()}<PromptLine text={review.description.trim()} />{/if}
@@ -426,7 +430,7 @@
 			{#if canContinue}
 				<p>{t('stateGeneration.continueIntro')}</p>
 				{#if continuation}
-					{@const { keptViews, remainingViews, cost } = continuation}
+					{@const { keptViews, remainingViews } = continuation}
 					<div class="bu-notice" data-size="compact" data-tone="neutral" role="status">
 						<p>
 							{t('stateGeneration.continueViews', {
@@ -435,7 +439,6 @@
 							})}
 						</p>
 						<p>{t('stateGeneration.localOnly')}</p>
-						<strong>{stateCostText(cost)}</strong>
 					</div>
 				{/if}
 			{/if}
@@ -454,9 +457,17 @@
 	{#if failure && failure !== runError}<ProblemNotice error={failure} />{/if}
 </Sheet>
 
+{#snippet remainingQuote(quote: StateContinuationQuote)}
+	<p class="muted small remaining-quote">
+		<strong id={quoteId}>{stateCostText(quote.cost)}</strong>
+		{#if funding}<span id={fundingId}>{t('tierNotice.usdFunding')}</span>{/if}
+	</p>
+{/snippet}
+
 {#snippet footer()}
 	<div class="state-footer">
 		<p class="muted small">{t('stateCapture.noEquipment')}</p>
+		{#if continuation}{@render remainingQuote(continuation)}{/if}
 		<div class="state-actions">
 			<button
 				type="button"
@@ -482,6 +493,7 @@
 					class="bu-btn"
 					data-variant="outline"
 					disabled={!!busy || ui.waitingForTab}
+					aria-describedby={funding ? `${quoteId} ${fundingId}` : quoteId}
 					data-trail="stateReview.generateRemaining"
 					onclick={generateRemaining}>{t('stateGeneration.generateRemaining')}</button
 				>{:else if review?.unmade.length}<button
@@ -505,43 +517,47 @@
 {/snippet}
 
 {#snippet recoveryFooter()}
-	<div class="state-actions">
-		{#if discardable}
-			<button
-				type="button"
-				class="bu-btn"
-				data-variant="outline"
-				data-trail="stateReview.discard"
-				onclick={discard}
-				>{t(confirmDiscard ? 'stateGeneration.confirmDiscard' : 'common.discard')}</button
-			>
-		{/if}
-		{#if continuation}
-			<button
-				type="button"
-				class="bu-btn"
-				data-variant="primary"
-				disabled={ui.waitingForTab}
-				data-trail="stateReview.generateRemaining"
-				onclick={generateRemaining}>{t('stateGeneration.generateRemaining')}</button
-			>
-		{:else if canContinue}
-			<button
-				type="button"
-				class="bu-btn"
-				data-variant="primary"
-				data-trail="stateReview.checkRemainingCost"
-				onclick={checkContinuationCost}>{t('stateGeneration.checkRemainingCost')}</button
-			>
-		{:else}
-			<button
-				type="button"
-				class="bu-btn"
-				data-variant="outline"
-				data-trail="stateReview.retry"
-				onclick={load}>{t('common.tryAgain')}</button
-			>
-		{/if}
+	<div class="state-footer">
+		{#if continuation}{@render remainingQuote(continuation)}{/if}
+		<div class="state-actions">
+			{#if discardable}
+				<button
+					type="button"
+					class="bu-btn"
+					data-variant="outline"
+					data-trail="stateReview.discard"
+					onclick={discard}
+					>{t(confirmDiscard ? 'stateGeneration.confirmDiscard' : 'common.discard')}</button
+				>
+			{/if}
+			{#if continuation}
+				<button
+					type="button"
+					class="bu-btn"
+					data-variant="primary"
+					disabled={ui.waitingForTab}
+					aria-describedby={funding ? `${quoteId} ${fundingId}` : quoteId}
+					data-trail="stateReview.generateRemaining"
+					onclick={generateRemaining}>{t('stateGeneration.generateRemaining')}</button
+				>
+			{:else if canContinue}
+				<button
+					type="button"
+					class="bu-btn"
+					data-variant="primary"
+					data-trail="stateReview.checkRemainingCost"
+					onclick={checkContinuationCost}>{t('stateGeneration.checkRemainingCost')}</button
+				>
+			{:else}
+				<button
+					type="button"
+					class="bu-btn"
+					data-variant="outline"
+					data-trail="stateReview.retry"
+					onclick={load}>{t('common.tryAgain')}</button
+				>
+			{/if}
+		</div>
 	</div>
 {/snippet}
 
@@ -644,6 +660,10 @@
 	}
 	.state-footer > p {
 		flex: 1 1 160px;
+	}
+	.remaining-quote {
+		display: grid;
+		gap: 2px;
 	}
 	.state-actions {
 		display: flex;

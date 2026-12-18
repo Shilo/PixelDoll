@@ -4,7 +4,7 @@
 import { sampleTimeline } from '../../lib/runtime/timeline.js';
 import { makeImg, type Img } from '../../lib/image/png.ts';
 import type { Frame } from '../../lib/compose/compose.ts';
-import type { DirectionName, Rig } from '../../lib/store/manifest.ts';
+import type { DirectionName, Item, Rig } from '../../lib/store/manifest.ts';
 import { DIRECTIONS } from '../../lib/rig/rig.ts';
 import { directionLabel } from './movement.ts';
 
@@ -28,9 +28,17 @@ export interface MountFrame {
 	ms: number;
 }
 export interface MountView {
-	fixture: MountId;
+	/** The test fixture, or `character` for a linked character (characterMount.ts). */
+	fixture: MountId | 'character';
 	direction: DirectionName;
 	frames: MountFrame[];
+	/** A linked character's clip and how far it rises off the ground while flying, for its export (mountExport.ts). */
+	clip?: string;
+	/** The one cell of `clip` it holds, when it has no moving artwork for this facing. */
+	cell?: number;
+	lift?: number;
+	/** Held items of a linked character that Stow hides here: they have no stowed look for this facing. */
+	stowHidden?: Item[];
 }
 export type MountViewResult =
 	{ ok: true; view: MountView } | { ok: false; reason: string; missingView: boolean };

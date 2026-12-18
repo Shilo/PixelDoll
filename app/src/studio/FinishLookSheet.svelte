@@ -87,7 +87,12 @@
 			class="bu-action btn primary lg"
 			data-variant="primary"
 			disabled={!canFinish}
-			aria-describedby={tierBlocked ? 'finish-look-tier' : undefined}
+			aria-describedby={[
+				tierBlocked && 'finish-look-tier',
+				finishOffer?.sentBeforeBackup && 'finish-sent-before-backup'
+			]
+				.filter(Boolean)
+				.join(' ') || undefined}
 			data-trail="finishLook.finish"
 			onclick={() => void finishDraft()}
 			>{#if finishOffer?.gens === 0}{t('itemDrafts.keep')}{:else}
@@ -132,6 +137,14 @@
 				{finishNotice}
 			</p>
 		{/if}
+		{#if finishOffer?.sentBeforeBackup}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				id="finish-sent-before-backup"
+			>
+				<TriangleAlert size={16} /><span>{t('itemDrafts.finishSentBeforeBackup')}</span>
+			</p>{/if}
 		{#if candidate?.warning}<p class="bu-notice" data-size="compact" data-tone="warning">
 				<TriangleAlert size={16} /><span>{t('studioModel.health.look')}</span>
 			</p>{/if}

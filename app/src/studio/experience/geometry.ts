@@ -52,10 +52,16 @@ export interface Layout {
 	compactPlayback: boolean;
 	/** Too narrow even for that: one facing button that cycles the directions replaces the direction buttons. */
 	cycleFacing: boolean;
+	/** Too short beside the panel for the rows more than four directions wrap to: those share the one button too. */
+	cycleManyFacings: boolean;
 	/** Characters on a phone: where the cast list starts. */
 	listTop: number;
 	/** The character's feet. */
 	feet: { x: number; y: number };
+	/** The still world of Characters and Preview: its horizon, the floor line its scale comes from and how far from the
+	 * vanishing line it reaches. All follow the window only, so loading or switching a character, or opening a panel,
+	 * never moves the horizon or rescales the world. */
+	world: { eye: number; floor: number; reach: number };
 	/** Share of the free height the character may fill. */
 	fill: number;
 	/** The column toasts center over: the stage beside a tall rail, else (a sheet, short landscape) the whole width,
@@ -70,8 +76,13 @@ export const PLAYBACK_HEIGHT = 54;
 export const VIEW_TABS = 40;
 /** The side rail's first row: Customize's panel tabs, 44 px. */
 const PANEL_ROW = 44;
-/** The eye line sits this share of the visible character height above the feet. */
+/** In the live views the eye line sits this share of the visible character height above the feet. */
 export const EYE = 0.86;
+/** The still world's horizon, as a share of the way from the header down to the floor line: the eye line of a typical
+ * character there. */
+const HORIZON = 0.64;
+/** The playback bar in three rows, as eight directions wrap it on narrow phones. */
+const WRAPPED_PLAYBACK = 146;
 
 export function ringRadius(bodyWidth: number, scale: number, magnification = 1): number {
 	return Math.max(12, bodyWidth * scale * magnification * 0.35) / magnification;
@@ -101,6 +112,10 @@ export const PLAYBACK_BUTTON = 46;
 const MIN_SHEET = 200;
 /** Studio and creation aim for the same panel height in portrait, within each stage's space budget. */
 const sheetTarget = (height: number) => Math.round(0.62 * height);
+/** A stage this wide holds eight directions and every other playback button in one row, or two with a long move name. */
+const EIGHT_FACING_STAGE = 740;
+/** The least height above a wrapped playback bar: a 64 px frame at its own size, 16 px below the stage top. */
+const WRAPPED_STAGE = 16 + 64;
 /** Stage height the playback bar needs under the header: the feet 16 px below the stage top, 14 px above the bar,
  * the bar and its 10 px gap above a sheet. */
 const STAGE_FLOOR = 16 + 14 + PLAYBACK_HEIGHT + 10;
@@ -182,6 +197,7 @@ export function layout(
 		const available = h - headerBottom - tabs - STAGE_FLOOR - extraPlayback;
 		sheetHeight = available >= MIN_SHEET ? Math.min(sheetHeight, available) : 0;
 	}
+	const openSheetTop = h - sheetHeight;
 	const panelOnly = studio && panelOpen && sheet && !sheetHeight;
 	if (studio && (!panelOpen || panelOnly)) sheetHeight = 0;
 	const sheetTop = h - sheetHeight;
@@ -200,12 +216,32 @@ export function layout(
 		stage.t + 16 + 14,
 		(sheetHeight ? sheetTop - 10 : tight ? h - 8 : h - edge) - playbackHeight
 	);
+	// Follows the window and the panel only: the bar's measured height depends on this choice.
+	const cycleManyFacings =
+		studio &&
+		!sheet &&
+		stageWidth < EIGHT_FACING_STAGE &&
+		(tight ? h - 8 - 10 : h - edge - 14) - WRAPPED_PLAYBACK - stage.t < WRAPPED_STAGE;
 	const listTop = Math.round(h * 0.6);
 	// The feet always stay below the header, even in windows too short for the usual spacing.
 	const feetY = Math.max(
 		stage.t + 16,
 		studio ? playbackTop - (tight ? 10 : 14) : sheet ? listTop - 86 : h - edge - 100
 	);
+	// Customize's playback bar bottom with its panel open, and the gap between the bar and the feet above it.
+	const barBottom = openSheetTop < h ? openSheetTop - 10 : tight ? h - 8 : h - edge,
+		barGap = tight ? 10 : 14;
+	// The higher of the two screens' feet, so both stand below the one horizon they share.
+	const worldFloor = Math.max(
+		headerBottom + 16,
+		Math.min(sheet ? listTop - 86 : h - edge - 100, barBottom - PLAYBACK_HEIGHT - barGap)
+	);
+	// A wrapped bar lifts the feet after the character loads, so a short stage's horizon already leaves room for them.
+	const horizon = Math.min(
+		headerBottom + HORIZON * (worldFloor - headerBottom),
+		Math.max(stage.t + 16, barBottom - WRAPPED_PLAYBACK - barGap) - 24
+	);
+	const feetX = Math.round((stage.l + stage.r) / 2);
 	const column = sheet || short ? { l: 0, r: w } : { l: stage.l, r: stage.r };
 	const placed: Layout = {
 		screen,
@@ -228,8 +264,19 @@ export function layout(
 		playbackHeight,
 		compactPlayback,
 		cycleFacing,
+		cycleManyFacings,
 		listTop,
-		feet: { x: Math.round((stage.l + stage.r) / 2), y: feetY },
+		feet: { x: feetX, y: feetY },
+		// Both screens and every panel state share the world of Customize with its panel open. The playback bar counts at
+		// its usual height: it is measured, and shown, only after a character loads.
+		world:
+			studio && panelOpen && panelSide === 'right' && playbackHeight === PLAYBACK_HEIGHT
+				? {
+						eye: horizon,
+						floor: worldFloor,
+						reach: Math.max(feetX, w - feetX)
+					}
+				: layout(w, h, 'studio').world,
 		fill: tight || (portrait && sheetHeight > 0) ? COMPACT_FILL : studio ? 0.75 : 0.6,
 		column,
 		// Spanning the width beside a short rail, a toast on Customize starts under the panel tabs so it never covers
@@ -427,47 +474,45 @@ export interface Placement {
 	scale: number;
 	x: number;
 	y: number;
-	/** Height of the covered area: down to just under a bottom sheet, else the viewport. */
-	coverBottom: number;
-	/** The character's eye line, where the image horizon sits. */
+	/** Where the image horizon sits. */
 	eye: number;
 	/** Whether the image's vanishing line (x 0.5) sits on the character; false only when that would need over 1.3x
 	 * (then the image is 1.3x and clamped to the viewport edge on the far side). */
 	centered: boolean;
 }
 
-/** Uniformly scale the world (never stretch) with its horizon on the character's eye line and its vanishing line on
- * the character, covering the viewport down to `coverBottom` with no gaps. The floor is a uniform plane, so with the
- * horizon at eye level the feet always stand on it. */
+/** Uniformly scale the world (never stretch) with its horizon on `eye` and its vanishing line on the character,
+ * covering the viewport with no gaps. The floor is a uniform plane, so feet anywhere below the horizon stand on it. */
 export function placeWorld(
 	g: Layout,
 	art: WorldArt,
 	feet: { x: number; y: number },
-	characterHeight: number
+	eye: number,
+	reach = Math.max(feet.x, g.w - feet.x)
 ): Placement {
-	// Only Customize and creation show a bottom sheet; the world reaches just under it. Characters' list sits on the world.
-	const coverBottom = g.sheetHeight && g.screen !== 'characters' ? g.sheetTop + 24 : g.h;
-	const eye = feet.y - EYE * characterHeight,
-		above = art.horizon * art.height,
+	const above = art.horizon * art.height,
 		below = (1 - art.horizon) * art.height;
 	const base = Math.max(
 		// The world's own proportions: its floor point would sit at the feet.
-		(EYE * characterHeight) / ((art.floor - art.horizon) * art.height),
+		(feet.y - eye) / ((art.floor - art.horizon) * art.height),
 		eye / above,
-		(coverBottom - eye) / below,
+		(g.h - eye) / below,
 		g.w / art.width
 	);
 	// Grow up to 1.3x to bring the vanishing line onto the character; past that, stay at 1.3x and clamp to the far
 	// edge. The scale is continuous in the window size, so resizing never makes the world jump.
-	const centeredScale = (2 * Math.max(feet.x, g.w - feet.x)) / art.width;
+	const centeredScale = (2 * reach) / art.width;
 	const scale = Math.min(Math.max(base, centeredScale), base * 1.3);
 	const centered = centeredScale <= scale * (1 + 1e-9);
 	return {
 		scale,
 		x: Math.min(0, Math.max(g.w - scale * art.width, feet.x - scale * 0.5 * art.width)),
 		y: eye - scale * above,
-		coverBottom,
 		eye,
 		centered
 	};
 }
+
+/** The still world behind Characters and Preview (Layout.world). */
+export const placeStillWorld = (g: Layout, art: WorldArt): Placement =>
+	placeWorld(g, art, { x: g.feet.x, y: g.world.floor }, g.world.eye, g.world.reach);

@@ -3,7 +3,12 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { unzip } from '../../src/lib/store/zip.ts';
 import { layout } from '../../src/studio/experience/geometry.ts';
-import { openInspect, playbackPicker, selectPlaybackClip } from './immersive-helpers.ts';
+import {
+	DEMO_COUNT,
+	openInspect,
+	playbackPicker,
+	selectPlaybackClip
+} from './immersive-helpers.ts';
 import { customPreset } from './character-presets.ts';
 
 const captures = resolve('test-results/experience');
@@ -43,7 +48,7 @@ test.afterEach(async ({ page }) => {
 async function landing(page: Page) {
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeVisible();
-	await expect(page.locator('.character-row')).toHaveCount(1);
+	await expect(page.locator('.character-row')).toHaveCount(DEMO_COUNT);
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await expect
 		.poll(() =>

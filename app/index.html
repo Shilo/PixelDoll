@@ -39,11 +39,38 @@
 		<meta name="twitter:image" content="https://pixeldoll.app/og.png" />
 		<script src="%BASE_URL%appearance.js"></script>
 		<style>
+			/* The app replaces this page as soon as it runs. It appears only if that has not happened after 10 seconds, such as
+			   when the script failed to load, so ordinary starts never show a loading page. */
+			#startup-message {
+				visibility: hidden;
+				animation: startup-stalled 0s 10s forwards;
+			}
+			@keyframes startup-stalled {
+				to {
+					visibility: visible;
+				}
+			}
 			:root[data-theme='light'] .startup-dark,
 			:root:not([data-theme='light']) .startup-light {
 				display: none;
 			}
 		</style>
+		<!-- Without JavaScript nothing will replace this page, so it describes PixelDoll at once. -->
+		<noscript>
+			<style>
+				/* The theme script cannot run either, and the logo shown is the dark theme's. */
+				:root {
+					color-scheme: dark;
+				}
+				#startup-message {
+					visibility: visible;
+					animation: none;
+				}
+				#startup-waiting {
+					display: none;
+				}
+			</style>
+		</noscript>
 	</head>
 	<body>
 		<div id="app">
@@ -74,7 +101,9 @@
 						alt="PixelDoll"
 					/>
 				</h1>
-				<p role="status">Opening your workspace…</p>
+				<p id="startup-waiting">
+					Still opening PixelDoll. If nothing appears, check your connection, then reload.
+				</p>
 				<noscript>
 					<p>
 						PixelDoll dresses up 2D game characters with swappable equipment layers and exports them

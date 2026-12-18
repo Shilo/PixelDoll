@@ -45,7 +45,8 @@ const ROLE_WORDS: Record<Exclude<LiveRole, 'attackUp' | 'attackDown'>, readonly 
 };
 const names = (words: readonly string[]) => (word: string) =>
 	words.some((w) => (w.endsWith('*') ? word.startsWith(w.slice(0, -1)) : word === w));
-const namesAction = names([...ROLE_WORDS.attack, ...ROLE_WORDS.jump]);
+/** Words that name an attack or jump, so no clip with one stands in for a gait or a mount's flight. */
+export const namesAction = names([...ROLE_WORDS.attack, ...ROLE_WORDS.jump]);
 
 /**
  * The clip Automatic plays for a role. Moves are searched first, then States (a State is one held pose, so any Move

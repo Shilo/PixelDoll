@@ -16,6 +16,7 @@ import { stateAttempts } from './stateRecovery.ts';
 import { formatList } from './displayDirectionProblem.ts';
 import { fileDrop } from './fileDrop.ts';
 import { readZipFiles } from './zipImport.ts';
+import { isArtFile } from './artFile.ts';
 import {
 	doc,
 	flushSave,
@@ -47,6 +48,11 @@ export async function planZipMoves(projectId: string, imported: ImportedCharacte
 }
 
 export class MoveImporter {
+	/** Images instead of a ZIP: lined up and drawn on in the drawing surface. */
+	private readonly art?: (files: readonly File[]) => void;
+	constructor(art?: (files: readonly File[]) => void) {
+		this.art = art;
+	}
 	busy = $state(false);
 	dragging = $state(false);
 	error = $state<string | Message>('');
@@ -79,6 +85,10 @@ export class MoveImporter {
 		if (this.busy) return;
 		this.error = '';
 		this.cause = undefined;
+		if (this.art && files.length && files.every(isArtFile)) {
+			this.art(files);
+			return;
+		}
 		this.busy = true;
 		try {
 			const projectId = doc.id;

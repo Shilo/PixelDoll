@@ -14,7 +14,12 @@ import {
 	currentLiveRoleChoices,
 	exportPlayRoles
 } from '../experience/liveViews.ts';
-import { activeRiderPose, riderPoseOptions, setRidingPose } from '../experience/riderPose.ts';
+import {
+	activeRiderPose,
+	riderPoseOptions,
+	setRidingPose,
+	setShowMount
+} from '../experience/riderPose.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { AgentError, type Json } from './contract.ts';
 import { checkWork, planEvidence, type SheetCell } from './evidence.ts';
@@ -65,10 +70,14 @@ export async function renderMounted(
 	imageIndex?: number,
 	stowed = false
 ) {
-	const { mountedRider } = await import('../experience/castMount.ts');
+	const [{ mountedRider }, { loadedMount }] = await Promise.all([
+		import('../experience/castMount.ts'),
+		import('../mountLink.svelte.ts')
+	]);
+	const mount = await loadedMount(p);
 	const riders = dirs.map((facing) => ({
 		facing,
-		rider: mountedRider(id, p, outfit, { facing, stowed })
+		rider: mountedRider(id, p, outfit, { facing, stowed, mount })
 	}));
 	const drawn = riders.flatMap(({ rider }) => (rider && typeof rider !== 'string' ? [rider] : []));
 	if (!drawn.length)
@@ -77,6 +86,7 @@ export async function renderMounted(
 				'Nothing can be drawn on the mount for these directions.',
 			'not_ready'
 		);
+	const mountPut = [...new Set(drawn.flatMap(({ mountStowHidden }) => mountStowHidden))];
 	// Every facing shares its standing ground, so the riders line up.
 	const x = Math.max(...drawn.map(({ ground }) => ground.x)),
 		y = Math.max(...drawn.map(({ ground }) => ground.y));
@@ -118,7 +128,7 @@ export async function renderMounted(
 					: { direction: facing, hidden: rider ?? 'Nothing to draw.' }
 			),
 			shownInPlay: experience.testMount,
-			...(stowed && { stowed: true }),
+			...(stowed && { stowed: true, ...(mountPut.length && { mountStowHidden: mountPut }) }),
 			legs: experience.mountLegs,
 			outfit: outfit as Json,
 			evidence: pages.map(({ meta }) => meta)
@@ -133,42 +143,63 @@ export async function renderMounted(
 	};
 }
 
-/** set_play_role: an action's clip, the Riding pose and attack layering, each optional; with none, the current choices. */
-export function setPlayRole(id: string, project: Project, args: Record<string, unknown>) {
+/** set_play_role: an action's clip, the Riding pose, attack layering and the linked mount, each optional; with none, the
+ *  current choices. */
+export async function setPlayRole(id: string, project: Project, args: Record<string, unknown>) {
 	const { animations } = project.manifest.rig;
 	if ((args.role === undefined) !== (args.clipId === undefined))
 		throw new AgentError('Give role and clipId together.');
-	let saved = true;
-	if (args.role !== undefined) {
-		const clipId = String(args.clipId);
-		if (clipId && !animations.some((clip) => clip.id === clipId))
-			throw new AgentError('Choose a saved Move or State from inspect_character.', 'not_found');
-		saved &&= chooseLiveRole(id, args.role as LiveRole, clipId);
-	}
+	// Everything is checked first, so a refused call changes nothing.
+	const clipId = String(args.clipId ?? '');
+	if (clipId && !animations.some((clip) => clip.id === clipId))
+		throw new AgentError('Choose a saved Move or State from inspect_character.', 'not_found');
 	const poses = riderPoseOptions(project.manifest);
-	if (args.ridingPose !== undefined) {
-		const pose = String(args.ridingPose);
+	const pose = args.ridingPose === undefined ? undefined : String(args.ridingPose);
+	if (pose) {
 		const option = poses.find((option) => option.id === pose);
-		if (pose && !option)
+		if (!option)
 			throw new AgentError(
 				`No Riding pose "${pose}". Choices: ${poses.map((option) => option.id).join(', ') || 'none'}.`,
 				'not_found'
 			);
-		if (option?.missing.length)
+		if (option.missing.length)
 			throw new AgentError(
 				`"${pose}" has no complete body frames facing ${option.missing.join(', ')}, so it cannot be the Riding pose.`,
 				'not_ready'
 			);
-		saved &&= setRidingPose(id, pose);
-		applyRiderPose();
 	}
+	let linked = project.manifest.rig.mount?.character ?? null;
+	if (args.mount !== undefined) {
+		const target = String(args.mount);
+		const [{ mountChoices }, { saveMountLink }] = await Promise.all([
+			import('../mountLink.svelte.ts'),
+			import('../state.svelte.ts')
+		]);
+		if (target && !mountChoices().some((ref) => ref.id === target))
+			throw new AgentError(
+				'Choose a characterId from list_characters, or an empty mount for none.',
+				'not_found'
+			);
+		// The only write that can be refused (another tab changed the link), so it goes before the preferences.
+		await saveMountLink(id, target ? { character: target } : null);
+		linked = target || null;
+	}
+	// Each applies even when the browser refuses to save an earlier one.
+	const writes: boolean[] = [];
+	if (args.role !== undefined) writes.push(chooseLiveRole(id, args.role as LiveRole, clipId));
+	if (pose !== undefined) writes.push(setRidingPose(id, pose));
 	if (args.walkWhileAttacking !== undefined || args.waist !== undefined) {
 		const current = currentLiveLayering(id);
-		saved &&= chooseLiveLayering(id, {
-			on: (args.walkWhileAttacking as boolean | undefined) ?? current.on,
-			waist: (args.waist as number | undefined) ?? current.waist
-		});
+		writes.push(
+			chooseLiveLayering(id, {
+				on: (args.walkWhileAttacking as boolean | undefined) ?? current.on,
+				waist: (args.waist as number | undefined) ?? current.waist
+			})
+		);
 	}
+	if (args.mount) writes.push(setShowMount(true));
+	if (pose !== undefined || args.mount !== undefined) applyRiderPose();
+	const saved = writes.every(Boolean);
 	const choices = currentLiveRoleChoices(id);
 	const role = args.role as LiveRole | undefined;
 	const layering = currentLiveLayering(id);
@@ -191,6 +222,7 @@ export function setPlayRole(id: string, project: Project, args: Record<string, u
 		ridingPoseChoices: poses.filter(({ missing }) => !missing.length).map(({ id }) => id),
 		walkWhileAttacking: layering.on,
 		waist: layering.waist,
+		mount: linked,
 		saved,
 		warning: saved ? null : 'The choice applies in this tab. The browser could not save it.'
 	} satisfies Json;

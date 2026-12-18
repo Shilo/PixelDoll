@@ -46,12 +46,39 @@ export function drawSizeGuide(
 	view: NonNullable<Rig['view']>,
 	facing: DirectionName,
 	angle: number,
-	ink: string
+	ink: string,
+	fourLegged = false
 ) {
 	// Reset both the bitmap and context, even when only the camera changed. Use the same
 	// readback path from the first draw so edge pixels don't change on subsequent reads.
 	canvas.width = canvas.height = size;
 	const g = canvas.getContext('2d', { willReadFrequently: true })!;
+	if (fourLegged) {
+		// Always in profile, where an animal reads at any size: turned west with a west facing, else east.
+		const u = size / 16;
+		const rect = (x: number, y: number, w: number, h: number) =>
+			g.fillRect(
+				Math.round(x * u),
+				Math.round(y * u),
+				Math.max(1, Math.round(w * u)),
+				Math.max(1, Math.round(h * u))
+			);
+		g.save();
+		g.fillStyle = ink;
+		if (facing.endsWith('west')) {
+			g.translate(size, 0);
+			g.scale(-1, 1);
+		}
+		rect(11, 1, 1, 3);
+		rect(11, 3, 4, 4);
+		rect(14, 5, 2, 2);
+		rect(9, 5, 4, 5);
+		rect(2, 7, 11, 4);
+		rect(0, 6, 3, 2);
+		for (const leg of [2, 4.5, 9, 11.5]) rect(leg, 10, 1.5, 6);
+		g.restore();
+		return;
+	}
 	const camera = cameras[view];
 	const front = facing === 'south' || facing === 'north';
 	const back = facing.startsWith('north');

@@ -3,7 +3,7 @@
 	// Fixed chrome (docs/design/2026-11-21-app-bars/plan.md): Back only at the start and only inside an inner pane, the
 	// centered title, header tools, then the X at the end. A footer exists only for a commit, primary action last.
 	import { openingTrigger, restoreTrigger } from './experience/focus.ts';
-	import type { Component, Snippet } from 'svelte';
+	import type { ComponentProps, Snippet } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
 	import { WORLDS } from './experience/config.ts';
 	import { ui } from './state.svelte.ts';
@@ -32,6 +32,7 @@
 		dirty = false,
 		wide = false,
 		screen = false,
+		showScreenActions = true,
 		overlay = false,
 		topLayer = false,
 		className = ''
@@ -51,7 +52,7 @@
 		/** Back drops the pane's unsaved state (`dirty`), so it asks first like the X. */
 		backDiscards?: boolean;
 		/** A sibling page this sheet opens (Export's Settings), in Back's place at the start. */
-		opener?: { label: string; icon: Component; onclick: () => void; compact?: boolean };
+		opener?: ComponentProps<typeof SurfaceHeader>['opener'];
 		/** The id of a note about what leaving does (work that keeps running), read with the exit control. */
 		exitNote?: string;
 		/** The sheet Back returns to, when it is another sheet (names it "Back to …"). */
@@ -66,6 +67,8 @@
 		/** A full-window screen (New character): its bar matches the top bar it covers, Back at the start and Full
 		 *  screen and More at the end, instead of the X. */
 		screen?: boolean;
+		/** False while the screen is only a placeholder: Full screen and More wait for saved work to open. */
+		showScreenActions?: boolean;
 		/** Overlays an existing sheet, which still owns the screen's busy state. */
 		overlay?: boolean;
 		/** The topmost layer (What's new over Settings or a sheet): it alone shows the notice region. */
@@ -178,7 +181,7 @@
 		backTo={backName}
 		{locked}
 		onclose={requestClose}
-		end={screen ? globalActions : undefined}
+		end={screen ? (showScreenActions ? globalActions : noActions) : undefined}
 	>
 		{#snippet tools()}
 			{#if showDeveloper}{@render developer?.()}{/if}
@@ -190,9 +193,11 @@
 			{@render footer()}
 		</footer>{/if}
 	{#if topLayer || (!ui.releaseOverlay && (!ui.settingsOverlay || overlay))}<Toast />{/if}
-	{#if screen}<MoreMenu context="creator" />{/if}
+	{#if screen && showScreenActions}<MoreMenu context="creator" />{/if}
 </dialog>
 
+<!-- No X meanwhile: More would take its place under the pointer. -->
+{#snippet noActions()}{/snippet}
 {#snippet globalActions()}<GlobalActions />{/snippet}
 
 {#if discarding}

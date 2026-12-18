@@ -4,12 +4,14 @@
 	import { t } from 'whisper-i18n/svelte';
 	import { FileArchive } from './icons.ts';
 	import { preventFileNavigation } from './fileDrop.ts';
+	import { ART_TYPES } from './artFile.ts';
 	let {
 		busy,
 		dragging,
 		intro,
 		drop = t('moveImport.drop'),
 		compact = false,
+		art,
 		onfiles
 	}: {
 		busy: boolean;
@@ -18,6 +20,8 @@
 		/** What the drop area asks for, when it takes more than a PixelDoll ZIP. */
 		drop?: string;
 		compact?: boolean;
+		/** Images are taken too (to line up in the drawing surface): what they become. */
+		art?: string;
 		onfiles: (files: File[]) => void;
 	} = $props();
 	let input = $state<HTMLInputElement>();
@@ -38,7 +42,9 @@
 		data-variant="outline"
 		disabled={busy}
 		onclick={() => input?.click()}
-		><FileArchive size={16} aria-hidden="true" />{t('import.chooseAnother')}</button
+		><FileArchive size={16} aria-hidden="true" />{t(
+			art ? 'drawing.chooseOther' : 'import.chooseAnother'
+		)}</button
 	>
 {:else}
 	<section
@@ -49,21 +55,29 @@
 	>
 		<FileArchive size={32} />
 		<strong aria-live="polite"
-			>{busy ? t('import.reading') : dragging ? t('import.release') : drop}</strong
+			>{busy
+				? t('import.reading')
+				: dragging
+					? t('import.release')
+					: art
+						? t('drawing.dropArt')
+						: drop}</strong
 		>
 		<span class="muted small">{intro}</span>
+		{#if art}<span class="muted small">{art}</span>{/if}
 		<button
 			class="bu-action btn"
 			data-variant="outline"
 			disabled={busy}
-			onclick={() => input?.click()}>{t('import.chooseZip')}</button
+			onclick={() => input?.click()}>{t(art ? 'drawing.chooseFiles' : 'import.chooseZip')}</button
 		>
 	</section>
 {/if}
 <input
 	hidden
 	type="file"
-	accept=".zip,application/zip"
+	accept={art ? ['.zip,application/zip', ...ART_TYPES].join(',') : '.zip,application/zip'}
+	multiple={!!art}
 	aria-label={t('moveImport.zip')}
 	bind:this={input}
 	disabled={busy}

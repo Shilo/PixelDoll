@@ -117,8 +117,9 @@ async function discover(page: Page, release: TestRelease) {
 	return action;
 }
 
-test('startup shows workspace status during a stalled ledger read and replaces it when Studio opens', async ({
-	page
+test('startup renders Characters, Customize and New character during a stalled ledger read', async ({
+	page,
+	context
 }) => {
 	const release = await testRelease('startup-ledger', '9.8.1'),
 		server = await pwaServer(release);
@@ -144,23 +145,138 @@ test('startup shows workspace status during a stalled ledger read and replaces i
 				return result;
 			};
 		});
-		await page.goto(server.url);
-		await expect(page.locator('html')).toHaveAttribute('data-ledger-read', 'paused');
 		const startup = page.locator('#startup-message');
-		await expect(startup.getByRole('img', { name: 'PixelDoll' })).toHaveJSProperty(
-			'naturalWidth',
-			560
-		);
-		await expect(startup.getByRole('status')).toHaveText('Opening your workspace…');
-		await page.evaluate(() => dispatchEvent(new Event('resume-ledger-read')));
-		await expect(page.locator('.customize-action')).toBeVisible();
+		const heading = (name: string) => page.getByRole('heading', { name, exact: true });
+		const paused = async () => {
+			await expect(page.locator('html')).toHaveAttribute('data-ledger-read', 'paused');
+			await expect(startup).toBeHidden();
+		};
+		const resume = () => page.evaluate(() => dispatchEvent(new Event('resume-ledger-read')));
+		const customize = page.locator('.customize-action');
+		const loading = page.locator('.world-loading').filter({ hasText: 'Loading…' });
+
+		await page.goto(server.url);
+		await paused();
+		await expect(heading('Characters')).toBeVisible();
+		await expect(loading).toBeVisible();
+		await expect(customize).toHaveCount(0);
+		await resume();
+		await customize.click();
+		await expect(heading('Adventurer')).toBeAttached();
 		await expect(startup).toHaveCount(0);
+
+		// A refresh keeps this tab in Customize although another tab last used Characters.
+		await page.evaluate(() =>
+			localStorage.setItem('pixeldoll.studio.destination', JSON.stringify({ project: '' }))
+		);
+		await page.reload();
+		await paused();
+		await expect(heading('Characters')).toHaveCount(0);
+		await expect(loading).toBeVisible();
+		await resume();
+		await expect(heading('Adventurer')).toBeAttached();
+		await expect(page.getByRole('toolbar', { name: 'Preview controls' })).toBeVisible();
+		await page.locator('.header-back').click();
+		await expect(heading('Characters')).toBeVisible();
+		await page.getByRole('button', { name: 'Add character', exact: true }).click();
+		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		const creator = page.getByRole('region', { name: 'New character', exact: true });
+		const characterName = creator.getByRole('textbox', {
+			name: 'Character name (optional)',
+			exact: true
+		});
+		const leaveCreator = page.getByRole('button', { name: /^Back to / });
+		await characterName.fill('Unfinished hero');
+
+		await page.reload();
+		await paused();
+		await expect(creator).toBeVisible();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await resume();
+		// Text typed before the page went away comes back, until the person clears or discards it.
+		await expect(characterName).toHaveValue('Unfinished hero');
+		await characterName.clear();
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem('pixeldoll.studio.creatorDraft')))
+			.toBeNull();
+		await leaveCreator.click();
+		await expect(creator).toHaveCount(0);
+		await expect(heading('Characters')).toBeVisible();
+
+		// New character closed over a Customize that is still loading stays closed.
+		await page.evaluate(() => {
+			history.replaceState(null, '');
+			localStorage.setItem(
+				'pixeldoll.studio.destination',
+				JSON.stringify({ project: 'fixture:s2', creator: '' })
+			);
+		});
+		await page.reload();
+		await paused();
+		await leaveCreator.click();
+		await expect(creator).toHaveCount(0);
+		await page.reload();
+		await paused();
+		await expect(creator).toHaveCount(0);
+		await resume();
+		await expect(heading('Adventurer')).toBeAttached();
+		await page.locator('.header-back').click();
+
+		// A new tab opens where PixelDoll was last used, with Characters behind it.
+		await customize.click();
+		await expect(heading('Adventurer')).toBeAttached();
+		const launched = await context.newPage();
+		await launched.goto(server.url);
+		await expect(launched.getByRole('toolbar', { name: 'Preview controls' })).toBeVisible();
+		await launched.locator('.header-back').click();
+		await expect(launched.locator('.customize-action')).toBeEnabled();
+		await launched.close();
+
+		// Back while saved work opens stays on Characters once it has opened.
+		await page.reload();
+		await paused();
+		await page.locator('.header-back').click();
+		await expect(heading('Characters')).toBeVisible();
+		// It counts at once: a refresh before saved work opens does not return to Customize.
+		await expect.poll(() => page.evaluate(() => history.state?.projectId)).toBe('');
+		await page.reload();
+		await paused();
+		await expect(heading('Characters')).toBeVisible();
+		await resume();
+		await expect(customize).toBeEnabled();
+		await expect(heading('Characters')).toBeVisible();
+
+		// A character that no longer exists gives way to Characters, for later launches too. A long wait offers Reload.
+		await page.evaluate(() => {
+			history.replaceState(null, '');
+			localStorage.setItem(
+				'pixeldoll.studio.destination',
+				JSON.stringify({ project: 'rig-removed' })
+			);
+		});
+		await page.reload();
+		await paused();
+		// A window with room for only the panel must not cover it.
+		await page.setViewportSize({ width: 320, height: 300 });
+		await page.getByRole('button', { name: 'Reload', exact: true }).click({ timeout: 15_000 });
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect(page.locator('.world-loading.slow')).toHaveCount(0);
+		await paused();
+		await resume();
+		await expect(heading('Characters')).toBeVisible();
+		await expect(customize).toBeEnabled();
+		expect(
+			await page.evaluate(() => localStorage.getItem('pixeldoll.studio.destination'))
+		).not.toContain('rig-removed');
 	} finally {
 		await server.close();
 	}
 });
 
-test('a startup module that fails to load reports it and offers Reload', async ({ page }) => {
+test('a startup module that fails to load reports it and offers Reload, and no JavaScript describes PixelDoll', async ({
+	browser,
+	page
+}) => {
 	const release = await testRelease('startup-module', '9.8.2'),
 		server = await pwaServer(release);
 	try {
@@ -181,6 +297,18 @@ test('a startup module that fails to load reports it and offers Reload', async (
 		await startup.getByRole('button', { name: 'Reload', exact: true }).click();
 		await expect(page.locator('.customize-action')).toBeVisible({ timeout: 20_000 });
 		expect(documents).toBe(2);
+
+		const context = await browser.newContext({ javaScriptEnabled: false });
+		try {
+			const plain = await context.newPage();
+			await plain.goto(server.url);
+			// Well before the 10 seconds an ordinary start waits.
+			await expect(plain.locator('noscript p')).toBeVisible({ timeout: 3_000 });
+			await expect(plain.getByRole('link', { name: 'Privacy policy' })).toBeVisible();
+			await expect(plain.getByText('Still opening PixelDoll.')).toBeHidden();
+		} finally {
+			await context.close();
+		}
 	} finally {
 		await server.close();
 	}
@@ -335,7 +463,9 @@ test('an offline launch needs no optional languages and retains a language used 
 		);
 		for (const file of deferred) expect(server.requests).not.toContain(server.scope + file.path);
 		const customize = page.locator('.customize-action');
-		const english = await customize.innerText();
+		// The label names the character once it loads.
+		const english = 'Customize Adventurer';
+		await expect(customize).toHaveText(english);
 		await context.setOffline(true);
 		await page.evaluate(() => localStorage.setItem('pixeldoll.locale', 'de'));
 		await page.reload();
@@ -362,8 +492,8 @@ test('an offline launch needs no optional languages and retains a language used 
 			.toBe(true);
 		await page.reload();
 		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-		await expect(customize).not.toHaveText(english);
-		const german = await customize.innerText();
+		const german = 'Adventurer anpassen';
+		await expect(customize).toHaveText(german);
 		await page.getByRole('button', { name: 'Figur hinzufügen', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Erstellen…', exact: true }).click();
 		const creator = page.getByRole('region', { name: 'Neue Figur', exact: true });
@@ -2032,9 +2162,7 @@ test('an install offer captured before the module app starts remains available f
 		const navigation = page.goto(server.url, { waitUntil: 'domcontentloaded' });
 		await moduleRequested;
 		await expect.poll(() => page.evaluate(() => !!window.__pixeldollInstall)).toBe(true);
-		await expect(page.locator('#startup-message').getByRole('status')).toHaveText(
-			'Opening your workspace…'
-		);
+		await expect(page.locator('#startup-message')).toBeHidden();
 		await expect(page.locator('.customize-action')).toHaveCount(0);
 		const captured = await page.evaluate(() => {
 			const event = new Event('beforeinstallprompt', { cancelable: true });

@@ -224,6 +224,9 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			{ exact: true }
 		)
 	).toBeVisible();
+	await page.evaluate(() =>
+		localStorage.setItem('pixeldoll.studio.creatorDraft', '{"prompt":"private unsent hero"}')
+	);
 	const waitDebug = page.waitForEvent('download');
 	await backUp.click();
 	const debugDownload = await waitDebug;
@@ -247,6 +250,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		.map(([, data]) => new TextDecoder().decode(data))
 		.join('\n');
 	expect(debugText).not.toContain('fake-workspace-test-key-no-network');
+	expect(debugText).not.toContain('private unsent hero');
 	expect(debugText).toContain('/edit-animation-v2');
 	expect(
 		JSON.parse(new TextDecoder().decode(debugZip.get('debug/storage.json'))).local.pixellabApiKey
@@ -629,7 +633,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		expect(request.headers().authorization === `Bearer ${expectedCopyKey}`).toBe(true);
 		copyRequests.push(`${request.method()} ${path}`);
 		if (path === '/v2/balance') return route.fulfill({ json: balance });
-		if (path === '/v2/edit-animation-v2')
+		if (path === '/v2/inpaint-v3')
 			return route.fulfill({ status: 400, json: { detail: 'Synthetic look failure' } });
 		await estimate;
 		return route.fulfill({ status: 400, json: { detail: 'Synthetic estimate failure' } });
@@ -680,7 +684,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	try {
 		await expect
 			.poll(() => copyRequests.filter((request) => request.startsWith('POST ')))
-			.toEqual(['POST /v2/edit-animation-v2', 'POST /v2/estimate-skeleton']);
+			.toEqual(['POST /v2/inpaint-v3', 'POST /v2/estimate-skeleton']);
 		await expect.poll(() => blocksUnload(copy)).toBe(true);
 	} finally {
 		releaseEstimate();

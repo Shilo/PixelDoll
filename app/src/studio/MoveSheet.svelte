@@ -4,7 +4,6 @@
 	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { ownerGuidance } from './tabGuidance.svelte.ts';
 	import SurfaceChevron from './SurfaceChevron.svelte';
-	import { promptSuggestionDefaults } from './promptSuggestionDefaults.ts';
 	import Sheet from './Sheet.svelte';
 	import { choiceLabel } from './modelPickers.ts';
 	import Sprite from './Sprite.svelte';
@@ -27,7 +26,6 @@
 		MOVE_STEPS,
 		reviewItemFitStanding,
 		reviewItemMove,
-		reservedMove,
 		reviewMoveRecovery,
 		reviewMoveResults,
 		moveStartChanged,
@@ -41,7 +39,7 @@
 		type KeepBodyPlan,
 		type MeasurementRecoveryPlan
 	} from './create.ts';
-	import { STANDING_REGISTRATION_GENS } from './movePricing.ts';
+	import { isAuthoredAction, rigMoveActions, STANDING_REGISTRATION_GENS } from './movePricing.ts';
 	import {
 		activeStoredProject,
 		ui,
@@ -52,6 +50,7 @@
 		settingUp,
 		startMove,
 		studioRetrySpec,
+		activityScopeFor,
 		queueMoves,
 		keepMoveBody,
 		matchMoveBodyColors,
@@ -70,7 +69,7 @@
 	import { displayMove } from './displayMove.ts';
 	import { displayDirection as directionLabel } from './displayDirection.ts';
 	import { Check, CircleAlert } from './icons.ts';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import { displayError, displayMessage, errorMessage } from '../lib/i18n.ts';
@@ -126,14 +125,8 @@
 	});
 	const ok = $derived(!!m && !!rec && recFor === doc.id);
 	const sourceClips = $derived(playbackClips(m?.rig.animations ?? []));
-	const have = $derived(new Set(sourceClips.filter((a) => a.kind === 'move').map((a) => a.key)));
 	const stateIds = $derived(
 		new Set(sourceClips.filter((a) => a.kind === 'state').map((a) => a.key))
-	);
-	const options = $derived(
-		promptSuggestionDefaults.move.flatMap(({ action }) =>
-			action && !stateIds.has(action) && !have.has(action) && !reservedMove(action) ? [action] : []
-		)
 	);
 	const specAccess = (
 		spec: MoveSpec | undefined,
@@ -305,8 +298,7 @@
 		)
 	);
 	const stepIx = $derived(steps.findIndex((step) => step.id === moving.progress?.step));
-	const nice = (s: string) =>
-		displayMove(s, [...(m?.rig.animations ?? []), ...options, ...stateIds]);
+	const nice = (s: string) => displayMove(s, [...(m?.rig.animations ?? []), ...stateIds]);
 	const jobName = (spec: MoveSpec) => displayMoveJob(nice(spec.id), spec, m?.items, directionLabel);
 	const decimal = (n: number) =>
 		formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -497,9 +489,10 @@
 			}, retryTier);
 			return;
 		}
+		const retried = studioRetrySpec(approved);
 		const spec: MoveSpec = {
-			...studioRetrySpec(approved),
-			templateRegistration: resumeRegistration ? retrySpec.templateRegistration : undefined,
+			...retried,
+			templateRegistration: resumeRegistration ? retried.templateRegistration : undefined,
 			attempt: undefined,
 			seed:
 				resumeRegistration && !registerAgain
@@ -507,7 +500,7 @@
 					: 1 + Math.floor(Math.random() * 1_000_000)
 		};
 		if (registerAgain && spec.templateRegistration) {
-			const scope = `move:${spec.seed}:${crypto.randomUUID()}`;
+			const scope = activityScopeFor('move', spec.seed);
 			spec.activityScope = scope;
 			spec.templateRegistration = {
 				...spec.templateRegistration,
@@ -660,7 +653,21 @@
 						? { clip: spec.startFrom.clip, cell: spec.startFrom.cell }
 						: undefined,
 				frameReferences,
-				animation: { model: spec.animation?.model ?? 'skeleton-v3' }
+				// The action New move had chosen, with its own wording, so New setup opens on it again.
+				picker:
+					spec.animation?.templateAction ??
+					rigMoveActions(m?.rig ?? {}).find(
+						({ skeleton }) =>
+							skeleton &&
+							skeleton.body === spec.animation?.skeletonPreset?.body &&
+							skeleton.clip === spec.animation?.skeletonPreset?.clip
+					)?.id ??
+					(spec.action && isAuthoredAction(spec.action) ? spec.action : 'custom'),
+				modelChoice: spec.animation?.model ?? 'skeleton-v3',
+				animation: {
+					model: spec.animation?.model ?? 'skeleton-v3',
+					...(spec.animation?.templatePrompt && { templatePrompt: spec.animation.templatePrompt })
+				}
 			};
 		}
 		void dismissMove().catch((error) =>
@@ -716,6 +723,11 @@
 						: t('moveSheet.review.useRepaired')}</button
 		>
 	{:else if progress && moving.error}
+		{@const retryMayUseUsd =
+			!changeStart && !!retryGens && !tierBlocked(retryTier) && showUsdFunding()}
+		{#if retryMayUseUsd}<span class="foot-note" id="move-retry-funding"
+				>{t('tierNotice.usdFunding')}</span
+			>{/if}
 		<div class="recovery-actions">
 			<button
 				class="bu-action btn plain"
@@ -742,7 +754,11 @@
 								!!retryAccess.error ||
 								tierBlocked(retryTier) ||
 								paidRunning}
-							aria-describedby={tierBlocked(retryTier) ? 'move-retry-tier' : undefined}
+							aria-describedby={tierBlocked(retryTier)
+								? 'move-retry-tier'
+								: retryMayUseUsd
+									? 'move-retry-funding'
+									: undefined}
 							data-trail="move.retry"
 							onclick={generateMoveAgain}
 							>{t(
@@ -770,15 +786,25 @@
 	{:else if skeletonReview}
 		{@const offer = skeletonReview}
 		{@const blocked = tierBlocked(offer.tier)}
-		<span class="foot-note">
-			{t('moveSheet.checkpoint.initialEstimate', { minutes: formatNumber(offer.estimate.minutes) })}
+		{@const funding = !blocked && showUsdFunding()}
+		<span class="foot-note move-cost-note">
+			<span>
+				{t('moveSheet.checkpoint.initialEstimate', {
+					minutes: formatNumber(offer.estimate.minutes)
+				})}
+			</span>
+			{#if funding}<span id="move-skeleton-funding">{t('tierNotice.usdFunding')}</span>{/if}
 		</span>
 		<span class="api-action move-action">
 			<button
 				class="bu-action btn primary lg"
 				data-variant="primary"
 				disabled={(!!settingUp.spec && !settingUp.done && !settingUp.error) || blocked}
-				aria-describedby={blocked ? 'move-action-tier' : undefined}
+				aria-describedby={blocked
+					? 'move-action-tier'
+					: funding
+						? 'move-skeleton-funding'
+						: undefined}
 				data-trail="move.generate"
 				onclick={generateSkeleton}
 				><span>
@@ -1155,6 +1181,11 @@
 							? t('moveSheet.recovery.items', {
 									gens: formatNumber(recovery.equipment.gens)
 								})
+							: '',
+						(recovery.gens || recovery.equipment?.gens) &&
+						!tierBlocked(recovery.equipment?.tier ?? 0) &&
+						showUsdFunding()
+							? t('tierNotice.usdFunding')
 							: ''
 					]
 						.filter(Boolean)
@@ -1192,7 +1223,12 @@
 									gens: formatNumber(colorRepair.itemGens)
 								})
 							: '',
-						t('moveSheet.color.kept')
+						t('moveSheet.color.kept'),
+						(colorRepair.gens || colorRepair.itemGens) &&
+						!tierBlocked(colorRepair.equipment?.tier ?? 0) &&
+						showUsdFunding()
+							? t('tierNotice.usdFunding')
+							: ''
 					]
 						.filter(Boolean)
 						.join(' ')}
@@ -1273,6 +1309,10 @@
 {/if}
 
 <style>
+	.move-cost-note {
+		display: grid;
+		gap: 2px;
+	}
 	.frame-recovery-action {
 		align-self: flex-start;
 		justify-self: start;

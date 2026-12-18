@@ -15,9 +15,12 @@
 
 	let {
 		importer,
+		art,
 		onmake
 	}: {
 		importer: ItemImporter;
+		/** What a dropped image becomes, when the page takes images. */
+		art?: string;
 		/** Make an item of another body new for this character: the New item form, filled in from it. */
 		onmake: (entry: SharedItem) => void;
 	} = $props();
@@ -49,6 +52,7 @@
 		intro={t('itemImport.intro')}
 		drop={t('itemImport.drop')}
 		compact={!!review}
+		{art}
 		onfiles={(files) => void importer.read(files)}
 	/>
 	{#if review}

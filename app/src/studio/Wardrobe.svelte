@@ -123,7 +123,19 @@
 	import ListSearch from './ListSearch.svelte';
 	import DemoCopyRow from './DemoCopyRow.svelte';
 	import ItemDrafts from './ItemDrafts.svelte';
-	import { itemSuccessor, popoverFocus, visibleInViewport } from './experience/focus.ts';
+	import {
+		itemSuccessor,
+		popoverFocus,
+		replaceOpeners,
+		visibleInViewport
+	} from './experience/focus.ts';
+	import {
+		focusTile,
+		revealTile,
+		singleEnter,
+		tileButtons,
+		tileFocus
+	} from './experience/tileFocus.ts';
 	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import {
 		ArrowDown,
@@ -560,6 +572,80 @@
 	const overviewStatusId = `${uid}-overview-status`;
 	const overviewPanel = `${uid}-overview`;
 	const overviewMenuId = `${uid}-overview-menu`;
+	const keyboardHint = `${uid}-wardrobe-keys`;
+	let showKeyboardHint = $state(false);
+	function hintOnKeyboardFocus(event: FocusEvent) {
+		const target = event.target;
+		if (
+			showKeyboardHint ||
+			!(target instanceof HTMLButtonElement) ||
+			!target.matches('.item-tile:focus-visible')
+		)
+			return;
+		// Keep the hint in place for this panel session so it cannot move a target during a subsequent click.
+		showKeyboardHint = true;
+		void tick().then(() => {
+			if (document.activeElement === target) revealTile(target);
+		});
+	}
+	let equippedGrid = $state<HTMLElement>();
+	let equippedFocus = $state('');
+	const canBrowseSlot = (key: string) => pickerSections.some((section) => section.key === key);
+	const equippedEntry = $derived.by(() => {
+		// Edit disables slots with nothing to select, and a disabled slot cannot be the grid's Tab stop.
+		const open = own.filter((slot) => canBrowseSlot(slot.key));
+		return open.find((slot) => slot.key === equippedFocus) ?? open[0];
+	});
+	let equippedColumns = $state(1);
+	function measureEquipped(grid: HTMLElement) {
+		const update = () => {
+			// The resolved auto-fill tracks include their pixel widths. Use those exact tracks for the accessible rows.
+			const tracks = getComputedStyle(grid).gridTemplateColumns;
+			if (tracks && tracks !== 'none') equippedColumns = tracks.trim().split(/\s+/).length;
+		};
+		const observer = new ResizeObserver(update);
+		observer.observe(grid);
+		update();
+		return () => observer.disconnect();
+	}
+	const equippedRows = $derived(
+		Array.from({ length: Math.ceil(own.length / equippedColumns) }, (_, row) =>
+			own.slice(row * equippedColumns, (row + 1) * equippedColumns)
+		)
+	);
+	$effect.pre(() => {
+		void equippedRows;
+		const grid = equippedGrid;
+		const focused = document.activeElement;
+		if (!(focused instanceof HTMLButtonElement) || !grid?.contains(focused)) return;
+		const slot = focused.dataset.equippedSlot;
+		void tick().then(() => {
+			// A resize or slot edit can move the button to a different rendered row.
+			if (document.activeElement !== document.body || !grid.isConnected || grid.inert) return;
+			const target =
+				tileButtons(grid).find((button) => button.dataset.equippedSlot === slot) ??
+				grid.querySelector<HTMLButtonElement>('button[tabindex="0"]');
+			if (target) focusTile(target);
+			else
+				grid
+					.closest('section')
+					?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+					?.focus();
+		});
+	});
+	$effect(() => {
+		void equippedRows;
+		const grid = equippedGrid;
+		if (!grid) return;
+		// The slot picker and a dimmed item's menu hang from a slot, which may now be another element.
+		replaceOpeners((opener) => {
+			const slot = opener.dataset.equippedSlot;
+			const cell =
+				slot && grid.querySelector<HTMLElement>(`[data-equipped-slot="${CSS.escape(slot)}"]`);
+			if (cell) revealTile(cell);
+			return cell || null;
+		});
+	});
 	let picker = $state<HTMLElement>();
 	let pickerFor = $state(''),
 		pickerProject = $state(''),
@@ -1073,11 +1159,22 @@
 		}
 	}
 	/** Bring Equipped back to the top of the list, smoothly like a slot. */
-	async function showEquipped() {
+	async function showEquipped(event: MouseEvent) {
 		const section = list?.querySelector<HTMLElement>('.equipped-section');
 		if (!list || !section) return;
 		equippedCurrent = true;
 		notShownCurrent = false;
+		if (event.isTrusted && event.detail === 0) {
+			list.scrollTop = 0;
+			const target = tryingOn
+				? section.querySelector<HTMLElement>('.shop:not([hidden]) button:not(:disabled)')
+				: equippedGrid?.querySelector<HTMLElement>('button[tabindex="0"]');
+			if (target?.matches('.item-tile')) focusTile(target);
+			else
+				(target ?? section.querySelector<HTMLElement>('[role=tab][aria-selected=true]'))?.focus();
+			spy();
+			return;
+		}
 		suppressSpy = true;
 		try {
 			await scrollToTop(list, section);
@@ -1103,23 +1200,8 @@
 	/** Bring a tile fully into view below its category's sticky header, focus ring included. */
 	function reveal(key: string) {
 		const tile = list?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(key)}"]`);
-		if (!list || !tile) return false;
-		const head = tile.closest('[data-group]')?.querySelector<HTMLElement>('.bu-section-head');
-		const box = list.getBoundingClientRect(),
-			rect = tile.getBoundingClientRect(),
-			ring = 6,
-			top = box.top + (head?.offsetHeight ?? 0) + ring,
-			bottom = box.bottom - ring;
-		const delta =
-			rect.top < top
-				? rect.top - top
-				: rect.bottom > bottom
-					? Math.min(rect.bottom - bottom, rect.top - top)
-					: 0;
-		if (delta) {
-			list.scrollTop += delta;
-			remember();
-		}
+		if (!tile) return false;
+		if (revealTile(tile)) remember();
 		return true;
 	}
 	$effect(() => {
@@ -1685,8 +1767,11 @@
 	<div
 		class="slot-tiles"
 		data-rows
+		data-tile-nav
 		role="group"
 		aria-label={t('wardrobe.labelItems', { label: s.label })}
+		aria-describedby={keyboardHint}
+		{@attach tileFocus}
 	>
 		{#if !editing && (picked || !favoritesOnly) && hasGear}
 			<button
@@ -2031,6 +2116,8 @@
 		class="wardrobe"
 		data-favorites-only={favoritesOnly || undefined}
 		style:--wardrobe-art-size="{artSize}px"
+		onfocusin={hintOnKeyboardFocus}
+		{@attach singleEnter}
 	>
 		<ListSearch
 			bind:value={() => query, setQuery}
@@ -2061,6 +2148,9 @@
 				}}
 			/>
 		{/if}
+		<p class="wardrobe-keyboard bu-floating" id={keyboardHint} hidden={!showKeyboardHint}>
+			{t('wardrobe.tileKeyboard')}
+		</p>
 		<div class="wardrobe-panes">
 			<div
 				class={[
@@ -2068,6 +2158,7 @@
 					{ 'try-on-list': tryingOn, 'editing-list': edit.active }
 				]}
 				id="wardrobe-list"
+				data-tile-scroll
 				bind:this={list}
 				style:--try-on-header-height={overviewHeight + 'px'}
 				onscroll={scrolled}
@@ -2216,62 +2307,77 @@
 								</div>
 							{/if}
 							<!-- One fixed tile per shown slot: equipping changes the tile and leaves the grid steady. -->
-							<ul
+							<div
 								class="equipped-slots"
 								inert={tryingOn}
-								role="list"
+								role="grid"
 								aria-label={t('wardrobe.equippedTitle')}
+								aria-describedby={keyboardHint}
+								bind:this={equippedGrid}
+								data-tile-nav
+								{@attach measureEquipped}
+								{@attach tileFocus}
 							>
-								{#each own as s (s.key)}
-									{@const on = tryingOn ? null : wornIn(s.key)}
-									{@const canBrowse = pickerSections.some((section) => section.key === s.key)}
-									{@const selectedCount = selectedBySlot.get(s.key)}
-									{@const selectionStatus = `${uid}-equipped-${s.key}-selection`}
-									{@const wornName =
-										on && t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })}
-									{@const unavailable = !canBrowse ? t('bulkEdit.noSelectableItems') : undefined}
-									{@const description = edit.active
-										? [
-												wornName,
-												unavailable,
-												selectedCount && t('bulkEdit.selected', { n: formatNumber(selectedCount) })
-											]
-												.filter(Boolean)
-												.join('. ')
-										: undefined}
-									<li>
-										<button
-											class="bu-tile item-tile equipped-slot"
-											data-variant={on ? undefined : 'empty'}
-											data-equipped-slot={s.key}
-											data-trail="wardrobe.equippedSlot"
-											popovertarget={canBrowse ? 'equipped-picker' : undefined}
-											aria-haspopup={canBrowse ? 'dialog' : undefined}
-											aria-expanded={canBrowse ? pickerOpen && pickerFor === s.key : undefined}
-											disabled={!canBrowse}
-											aria-describedby={description ? selectionStatus : undefined}
-											aria-label={edit.active
-												? t('wardrobe.labelItems', { label: s.label })
-												: wornName || t('wardrobe.equippedSlotEmpty', { label: s.label })}
-											title={unavailable ?? on?.name}
-											onclick={() => {
-												fitPicker();
-												// The same cell toggles the picker closed; another cell reopens it for its slot.
-												if (pickerOpen && pickerFor !== s.key) closePicker();
-												pickerFor = s.key;
-												pickerProject = doc.id;
-											}}
-											><span class="bu-tile-art tile-art" aria-hidden="true"
-												>{#if !tryingOn}{@render wornArt(on, s.key)}{/if}</span
-											>{@render tileCaption(s.label, false)}{#if selectedCount}
-												<span class="color-tile-dot" aria-hidden="true"></span>
-											{/if}{#if description}
-												<span class="sr" id={selectionStatus}>{description}</span>
-											{/if}</button
-										>
-									</li>
+								{#each equippedRows as row, index (index)}
+									<div class="equipped-row" role="row">
+										{#each row as s (s.key)}
+											{@const on = tryingOn ? null : wornIn(s.key)}
+											{@const canBrowse = canBrowseSlot(s.key)}
+											{@const selectedCount = selectedBySlot.get(s.key)}
+											{@const selectionStatus = `${uid}-equipped-${s.key}-selection`}
+											{@const wornName =
+												on && t('wardrobe.equippedSlotWorn', { label: s.label, name: on.name })}
+											{@const unavailable = !canBrowse
+												? t('bulkEdit.noSelectableItems')
+												: undefined}
+											{@const description = edit.active
+												? [
+														wornName,
+														unavailable,
+														selectedCount &&
+															t('bulkEdit.selected', { n: formatNumber(selectedCount) })
+													]
+														.filter(Boolean)
+														.join('. ')
+												: undefined}
+											<div role="gridcell">
+												<button
+													class="bu-tile item-tile equipped-slot"
+													tabindex={equippedEntry?.key === s.key ? 0 : -1}
+													onfocus={() => (equippedFocus = s.key)}
+													data-variant={on ? undefined : 'empty'}
+													data-equipped-slot={s.key}
+													data-trail="wardrobe.equippedSlot"
+													popovertarget={canBrowse ? 'equipped-picker' : undefined}
+													aria-haspopup={canBrowse ? 'dialog' : undefined}
+													aria-expanded={canBrowse ? pickerOpen && pickerFor === s.key : undefined}
+													disabled={!canBrowse}
+													aria-describedby={description ? selectionStatus : undefined}
+													aria-label={edit.active
+														? t('wardrobe.labelItems', { label: s.label })
+														: wornName || t('wardrobe.equippedSlotEmpty', { label: s.label })}
+													title={unavailable ?? on?.name}
+													onclick={() => {
+														equippedFocus = s.key;
+														fitPicker();
+														// The same cell toggles the picker closed; another cell reopens it for its slot.
+														if (pickerOpen && pickerFor !== s.key) closePicker();
+														pickerFor = s.key;
+														pickerProject = doc.id;
+													}}
+													><span class="bu-tile-art tile-art" aria-hidden="true"
+														>{#if !tryingOn}{@render wornArt(on, s.key)}{/if}</span
+													>{@render tileCaption(s.label, false)}{#if selectedCount}
+														<span class="color-tile-dot" aria-hidden="true"></span>
+													{/if}{#if description}
+														<span class="sr" id={selectionStatus}>{description}</span>
+													{/if}</button
+												>
+											</div>
+										{/each}
+									</div>
 								{/each}
-							</ul>
+							</div>
 						</div>
 					</section>
 				{/if}
@@ -2825,7 +2931,7 @@
 				}}
 			>
 				<PopoverArrow />
-				<div class="menu-surface bu-popover-surface bu-floating">
+				<div class="menu-surface bu-popover-surface bu-floating" data-tile-scroll>
 					{#if pickerEntry && pickerOpen}{@render slotTiles(pickerEntry, true)}{/if}
 				</div>
 			</div>
@@ -2880,7 +2986,7 @@
 									aria-current={equippedCurrent ? 'true' : undefined}
 									aria-describedby={overviewStatus ? overviewStatusId : undefined}
 									tabindex={equippedCurrent ? 0 : -1}
-									onclick={() => void showEquipped()}
+									onclick={(event) => void showEquipped(event)}
 									>{#if tryingOn}<Briefcase size={24} aria-hidden="true" />{:else}<PersonStanding
 											size={24}
 											aria-hidden="true"
@@ -2913,7 +3019,16 @@
 									tabindex={!notShownCurrent && !equippedCurrent && ui.group === s.key ? 0 : -1}
 									onclick={(event) => {
 										event.preventDefault();
-										show(s.key);
+										// Studio activates the rail's arrow steps with a synthetic click. Enter or Space
+										// is the actual jump into the chosen section, with focus on its first tile.
+										if (event.isTrusted && event.detail === 0) {
+											void show(s.key, true);
+											const section = document.getElementById(sectionId(s.key));
+											const grid = section?.querySelector<HTMLElement>('[data-tile-nav]');
+											const first = grid && tileButtons(grid)[0];
+											if (first) focusTile(first);
+											else section?.querySelector<HTMLElement>('.section-menu')?.focus();
+										} else void show(s.key);
 									}}
 									{@attach (node) =>
 										s.fromOthers
@@ -2988,6 +3103,24 @@
 {/if}
 
 <style>
+	.wardrobe-keyboard {
+		align-self: flex-start;
+		margin: 0 5px 4px;
+		padding: 2px 7px;
+		font-size: 0.8rem;
+	}
+	/* Short screens keep the row for the list and rail; tiles still carry the hint as their description. */
+	@media (max-height: 620px) {
+		.wardrobe-keyboard {
+			display: none;
+		}
+	}
+	.equipped-row {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+	}
+
 	.wardrobe[data-favorites-only] :is(.section-menu, .slot-tab[data-sortable]) {
 		cursor: pointer;
 	}

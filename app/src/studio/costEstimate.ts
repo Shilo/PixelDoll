@@ -37,11 +37,13 @@ import {
 	characterRecordedCost,
 	creationCall,
 	hasBundledArtwork,
+	paidRequest,
 	recordedCost,
 	type RecordedCost
 } from '../lib/store/generation.ts';
 import { spentUsd, usdOf, type Rate } from '../lib/pixellab/plans.ts';
-import { MOVE_TEMPLATES, proFlashImageGens } from '../lib/pixellab/routes.ts';
+import { proFlashImageGens, savedCharacterActionTemplate } from '../lib/pixellab/routes.ts';
+import { savedPresetBody, skeletonPreset } from './moveActions.ts';
 import {
 	EST,
 	estimate,
@@ -184,10 +186,8 @@ function savedMove(m: Manifest, a: RigAnimation): CostMove {
 		const source = a.sources?.[dir];
 		const motion = source?.motion ?? '';
 		const authored = /^authored:(.+)$/.exec(motion)?.[1];
-		const template = /^managed-skeleton-v3:(.+)$/.exec(motion)?.[1];
-		const templateAction =
-			template &&
-			Object.entries(MOVE_TEMPLATES).find(([, entry]) => entry.template === template)?.[0];
+		const managed = /^managed-(skeleton-v3|template):(.+)$/.exec(motion);
+		const preset = managed && savedPresetBody(managed[1], managed[2], frames, m.rig.template);
 		const model = source?.route ?? 'import';
 		const described = (model: MoveAnimationModel): BodySpec => ({
 			id: a.id,
@@ -199,9 +199,21 @@ function savedMove(m: Manifest, a: RigAnimation): CostMove {
 			model === 'import'
 				? described('skeleton-v3')
 				: model !== 'skeleton-v3'
-					? described(model)
-					: templateAction
-						? { id: a.id, action: templateAction, frames, animation: { model, frameCount: frames } }
+					? {
+							...described(model),
+							animation: {
+								model,
+								frameCount: frames,
+								templateAction: savedCharacterActionTemplate(motion, model)
+							}
+						}
+					: preset && skeletonPreset(preset)
+						? {
+								id: a.id,
+								frames,
+								motionSource: 'managed',
+								animation: { model, frameCount: frames, skeletonPreset: preset }
+							}
 						: motion === IMPORTED_MOTION && source?.keypoints?.length
 							? {
 									id: a.id,
@@ -646,8 +658,8 @@ export function characterCost(
 		standing,
 		provenance: []
 	};
-	// Shop standing designs can share one inpaint charge. Apportion that charge across the saved items from the call.
-	const standingBatches = new Map<string, { gens: number; jobId?: string }>();
+	// Try on looks share one charge per request. Apportion it across the saved items from that request.
+	const standingBatches = new Map<string, { gens: number; jobId: string; whole: boolean }>();
 	const itemsPerJob = new Map<string, number>();
 	for (const { item, inherited } of c.items) {
 		if (inherited || item.route !== 'ea2-anchor') continue;
@@ -661,21 +673,18 @@ export function characterCost(
 						p.produced.some((key) => key.startsWith(`${clip}/`) && key.endsWith('/0'))))
 		);
 		const gens = receipt?.usage?.generations;
-		if (
-			receipt?.endpoint !== '/inpaint-v3' ||
-			typeof gens !== 'number' ||
-			!Number.isFinite(gens) ||
-			gens < 0
-		)
-			continue;
-		const { jobId } = receipt;
-		standingBatches.set(item.id, { gens, jobId });
-		if (jobId) itemsPerJob.set(jobId, (itemsPerJob.get(jobId) ?? 0) + 1);
+		// A receipt billed in USD reports no generations; price that design from its estimate instead.
+		if (!receipt || typeof gens !== 'number' || !Number.isFinite(gens) || gens <= 0) continue;
+		const jobId = paidRequest(receipt) ?? item.id;
+		// One Pro Flash call draws exactly one image, so its receipt is the design's cost even for one saved look.
+		standingBatches.set(item.id, { gens, jobId, whole: receipt.endpoint !== '/edit-animation-v2' });
+		itemsPerJob.set(jobId, (itemsPerJob.get(jobId) ?? 0) + 1);
 	}
 	const design = (item: Item, saved = false) => {
 		if (saved && !item.provenance?.length) return 0;
 		const batch = saved ? standingBatches.get(item.id) : undefined;
-		if (batch) return batch.gens / (batch.jobId ? itemsPerJob.get(batch.jobId)! : 1);
+		const sharing = batch ? itemsPerJob.get(batch.jobId)! : 1;
+		if (batch && (batch.whole || sharing > 1)) return batch.gens / sharing;
 		const slot = requireSlot(original, item.slot);
 		const method = methodOf(item);
 		const pad = padOf(slot, method, rig.cell);
