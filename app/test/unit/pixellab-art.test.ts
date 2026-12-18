@@ -140,6 +140,42 @@ describe('art files', () => {
 	});
 });
 
+describe('mislabeled art files', () => {
+	test('a picture typed PNG that is not one is still measured before it is decoded', async () => {
+		const decoded: unknown[] = [];
+		globalThis.URL.createObjectURL ??= () => 'blob:art';
+		globalThis.URL.revokeObjectURL ??= () => {};
+		const stubs = {
+			Image: class {
+				naturalWidth = 1025;
+				naturalHeight = 8;
+				onload?: () => void;
+				set src(_: string) {
+					queueMicrotask(() => this.onload?.());
+				}
+			},
+			createImageBitmap: async (file: unknown) => {
+				decoded.push(file);
+				return { width: 1025, height: 8, close() {} };
+			}
+		};
+		const { readArtFile } = await import('../../src/studio/artFile.ts');
+		const saved = Object.fromEntries(
+			Object.keys(stubs).map((name) => [name, (globalThis as Record<string, unknown>)[name]])
+		);
+		Object.assign(globalThis, stubs);
+		try {
+			const jpeg = new Uint8Array(32).fill(0xff);
+			await expect(
+				readArtFile(new File([jpeg], 'wide.png', { type: 'image/png' }))
+			).rejects.toMatchObject({ translation: { key: 'drawing.error.tooManyPixels' } });
+			expect(decoded).toEqual([]);
+		} finally {
+			Object.assign(globalThis, saved);
+		}
+	});
+});
+
 describe('gallery images', () => {
 	test('the image picked is read before thumbnails still waiting', async () => {
 		const { forgetGalleryFrames, galleryFrame } = await import('../../src/lib/pixellab/gallery.ts');

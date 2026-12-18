@@ -38,24 +38,23 @@ export async function readArtFile(file: File): Promise<Img> {
 			'This image could not be opened. Choose a different file.',
 			'reference.unreadable'
 		);
-	const checkSize = (size: { w: number; h: number } | null) => {
-		if (size && Math.max(size.w, size.h) > ART_MAX_SIDE)
-			throw new LocalizedError(
-				`Choose an image up to ${ART_MAX_SIDE}×${ART_MAX_SIDE} px.`,
-				'drawing.error.tooManyPixels',
-				{ max: ART_MAX_SIDE }
-			);
-	};
-	if (file.type === 'image/png') {
-		checkSize(pngSize(new Uint8Array(await file.slice(0, 24).arrayBuffer())));
+	// Measured before decoding, which could unpack more pixels than a tab has memory for. A file typed PNG can be another
+	// format (a JPEG saved as .png), so its header is read as any other picture's when it is not a PNG's.
+	const png = file.type === 'image/png';
+	const size =
+		(png && pngSize(new Uint8Array(await file.slice(0, 24).arrayBuffer()))) ||
+		(await headerSize(file));
+	if (!size) throw unreadable();
+	if (Math.max(size.w, size.h) > ART_MAX_SIDE)
+		throw new LocalizedError(
+			`Choose an image up to ${ART_MAX_SIDE}×${ART_MAX_SIDE} px.`,
+			'drawing.error.tooManyPixels',
+			{ max: ART_MAX_SIDE }
+		);
+	if (png)
 		return decodePng(file).catch(() => {
 			throw unreadable();
 		});
-	}
-	// Unknown size: decoding could unpack more pixels than a tab has memory for.
-	const size = await headerSize(file);
-	if (!size) throw unreadable();
-	checkSize(size);
 	const bitmap = await createImageBitmap(file, {
 		premultiplyAlpha: 'none',
 		colorSpaceConversion: 'none'
