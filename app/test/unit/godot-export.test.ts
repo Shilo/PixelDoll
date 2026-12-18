@@ -605,6 +605,8 @@ func check_mounted() -> void:
 		var step = mode.frames[horse.body.frame]
 		horse.position = ground + Vector2(mode.mount.offset.x, mode.mount.offset.y)
 		rider.position = ground + Vector2(step.rider.x, step.rider.y)
+		root.move_child(horse if mode.mountInFront else rider, -1)
+		check((horse.get_index() > rider.get_index()) == (state.y != 1), "Mount leads south and rider leads east")
 		var seat := ink_bounds(horse.body).position + Vector2.DOWN
 		var pose := ink_bounds(rider.body)
 		check(pose.position == seat, "The rider hip follows the drawn seat at tick %d" % tick)
