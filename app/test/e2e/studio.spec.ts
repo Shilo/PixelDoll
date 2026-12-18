@@ -5623,7 +5623,20 @@ test('New move switches actions and compatible models without losing the custom 
 		await redraw.getByRole('button', { name: /^Advanced/ }).click();
 	await redrawModel.selectOption('pixminimax');
 	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
+	const answered = page.waitForResponse(
+		(response) => response.request().method() === 'GET' && response.url().includes('/characters/')
+	);
 	releaseProbe();
+	await answered;
+	// Once the body is known the pick still stands, and PixMiniMax cannot redraw only some views of a V3 Walk.
+	await expect(replaceWalk).toBeDisabled();
+	await expect(replaceWalk).toHaveAccessibleDescription(
+		/The kept directions use a different motion/
+	);
+	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
+	const directions = redraw.locator('.redraw-directions');
+	for (const name of ['North direction', 'South direction'])
+		await directions.getByRole('button', { name, exact: true }).click();
 	await expect(replaceWalk).toBeEnabled();
 	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
 	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
