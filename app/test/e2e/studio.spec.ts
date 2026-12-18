@@ -15131,8 +15131,15 @@ test('regenerating a PixelLab preset keeps the action and model', async ({ page 
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await review.getByRole('button', { name: 'Regenerate…', exact: true }).click();
 	const replacement = page.getByRole('region', { name: /^Redraw / });
-	await expect(replacement.getByRole('combobox', { name: 'Action' })).toHaveValue('walk');
-	await expect(replacement.getByRole('textbox', { name: 'Describe the motion' })).toHaveCount(0);
+	// A redraw keeps its own move: Walk stays the fixed ready-made action, offered only as text to customize.
+	await expect(replacement.getByRole('combobox', { name: 'Action' })).toHaveCount(0);
+	await expect(replacement.locator('.action-summary > p').first()).toHaveText('Walk');
+	await expect(
+		replacement.getByRole('button', { name: 'Use as custom action', exact: true })
+	).toBeVisible();
+	await expect(replacement.getByRole('textbox', { name: 'Describe the replacement' })).toHaveCount(
+		0
+	);
 	const model = modelPicker(replacement);
 	if (!(await model.isVisible()))
 		await replacement.getByRole('button', { name: /^Advanced/ }).click();
