@@ -31,6 +31,8 @@ import { displayDirection, displayDirectionInSentence } from './displayDirection
 import { displayMove } from './displayMove.ts';
 import { planZipMoves } from './moveImporter.svelte.ts';
 import {
+	bodyTemplate,
+	bodyTypeOf,
 	facingErrors,
 	facingOf,
 	PRESETS,
@@ -449,18 +451,21 @@ function drawnCharacter(open?: CharacterDraft) {
 	const settings = characterDraftWithDefaults(openingCreationSettings('characters'));
 	const draft: CharacterDraft = open ?? formDrafts.character ?? peekCreatorDraft() ?? settings;
 	const faced = facingErrors(facingOf(draft)).length ? settings : draft;
+	const { bodyType } = bodyTypeOf(draft);
 	return {
 		name: draft.name.trim() || t('drawing.characterName'),
 		size: validBodySize(draft.body, draft.model) ? draft.body! : settings.body!,
 		directions: facingOf(faced),
-		view: PRESETS.some(({ view }) => view === faced.view) ? faced.view : settings.view
+		view: PRESETS.some(({ view }) => view === faced.view) ? faced.view : settings.view,
+		// The import reads no template as a mannequin, so only another body is named.
+		template: bodyType && bodyTemplate(bodyType)
 	};
 }
 
 /** A new character drawn by hand, sized and faced by the New character form (`open` when it shows), then reviewed and
  *  named in the character import before it is saved. */
 export function drawNewCharacter(open?: CharacterDraft) {
-	const { name, size, directions, view } = drawnCharacter(open);
+	const { name, size, directions, view, template } = drawnCharacter(open);
 	const problem = facingErrors(directions)[0];
 	if (problem) {
 		toast(errorMessage(problem), { tone: 'danger', error: problem });
@@ -485,7 +490,7 @@ export function drawNewCharacter(open?: CharacterDraft) {
 			const views = new Map(
 				[...art].flatMap(([at, [image]]) => (hasPixels(image) ? [[at, image] as const] : []))
 			);
-			const bytes = await standingArchive(name, views, view);
+			const bytes = await standingArchive(name, views, view, template);
 			openCharacterImport(
 				[new File([bytes as Uint8Array<ArrayBuffer>], `${name}.zip`, { type: 'application/zip' })],
 				directions.filter(({ id, mirrorOf }) => views.has(mirrorOf ?? id))

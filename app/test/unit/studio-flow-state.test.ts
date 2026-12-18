@@ -9,6 +9,7 @@ import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Gen } from '../../src/studio/state.svelte.ts';
 import { message } from '../../src/lib/message.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { makeImg } from '../../src/lib/image/png.ts';
 import { characterFacts } from '../../src/studio/model.ts';
 import { readFileSync } from 'node:fs';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -266,8 +267,9 @@ test('Draw character starts from the New character draft saved before a reload, 
 	const s = await import('../../src/studio/state.svelte.ts');
 	const { newCharacterDraft } = await import('../../src/studio/characterConfig.ts');
 	const { saveCreatorDraft } = await import('../../src/studio/creatorDraft.ts');
-	const { closeDrawing, drawing, drawNewCharacter } =
+	const { closeDrawing, drawing, drawNewCharacter, takeCharacterImport } =
 		await import('../../src/studio/drawing.svelte.ts');
+	const { readCharacterZip } = await import('../../src/lib/store/import.ts');
 	s.startupResumed();
 	s.doc.loading = false;
 	const draft = {
@@ -295,6 +297,24 @@ test('Draw character starts from the New character draft saved before a reload, 
 		size: defaults.body,
 		facings: defaults.selected.filter((id) => !(id in defaults.mirrors))
 	});
+	// The drawn character is saved with the body chosen in the form, so a four-legged one never becomes a mannequin.
+	for (const [bodyType, template] of [
+		['four-legged', 'lion'],
+		[undefined, 'mannequin']
+	] as const) {
+		saveCreatorDraft({ ...draft, ...(bodyType && { bodyType }) });
+		drawNewCharacter();
+		const request = drawing.request!;
+		const south = makeImg(request.width, request.height);
+		for (let y = Math.round(request.height * 0.25); y < request.height - 4; y++)
+			for (let x = Math.round(request.width * 0.375); x < Math.round(request.width * 0.625); x++)
+				south.data.set([200, 150, 120, 255], (y * south.w + x) * 4);
+		await request.save(new Map([['south' as const, [south]]]));
+		closeDrawing(false);
+		const [file] = takeCharacterImport()!.files;
+		const read = await readCharacterZip(new Uint8Array(await file.arrayBuffer()));
+		expect(read.project.manifest.rig.template).toBe(template);
+	}
 });
 
 test('a picture still being read opens no drawing once it is no longer wanted', async () => {

@@ -414,9 +414,14 @@
 		untrack(() => {
 			if (action !== id || !replacing) return;
 			picker = restoredPicker(id);
+			// A model chosen while the body was unknown stays; the restore only fills one in.
+			const chosen = modelChoice;
 			restoreSaved(id);
+			modelChoice = chosen ?? modelChoice;
 			if (picker === 'custom' && templatePrompt.trim()) text = `${text}\n${templatePrompt.trim()}`;
 		});
+		// Restored by itself, so it is how the screen opened, not an edit; input typed while it waited stays kept.
+		keep.settle();
 	});
 	const savedAction = (clip?: RigAnimation) =>
 		rec ? savedRigAction(catalog, rec, clip) : savedMoveAction(catalog, clip);
@@ -1659,6 +1664,8 @@
 		const loop = looping;
 		if (replacing) {
 			picker = 'custom';
+			// Chosen while the body was unknown, the custom action is not undone once it is known, as typing one is not.
+			restoreOnBody = undefined;
 		} else pickAction('custom');
 		loopChoice = loop;
 		text = prompt;
