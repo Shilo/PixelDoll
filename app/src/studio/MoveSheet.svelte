@@ -12,6 +12,7 @@
 		actionModels,
 		mannequinClipsToReview,
 		moveActions,
+		savedClipAction,
 		savedMoveAction,
 		describedAction,
 		groupMoveActions,
@@ -1931,7 +1932,7 @@
 			.find((prompt) => prompt && prompt !== id);
 	}
 	function copiedPrompt(clip: RigAnimation) {
-		const saved = savedAction(clip);
+		const saved = savedClipAction(clip);
 		const wording = clip.source?.action_description;
 		return (
 			savedMotionPrompt(clip.sources, clip.id) ||

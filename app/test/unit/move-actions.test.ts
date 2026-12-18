@@ -10,6 +10,7 @@ import {
 import {
 	groupMoveActions,
 	moveActions,
+	savedClipAction,
 	savedClipsBody,
 	savedMoveAction
 } from '../../src/studio/moveActions.ts';
@@ -274,4 +275,25 @@ test('a rig without Skeleton V3 offers native actions only, and an animal clip m
 	expect(savedClipsBody([drink('skeleton-v3')], { link: 'drawn-by', provenance })).toBe(
 		'mannequin'
 	);
+
+	// A copy starts from the action a clip was made with, whatever the current link or body can redraw.
+	expect(savedClipAction(graze)?.id).toBe('eating');
+	const animalDrink = savedClipAction(drink('template'))?.skeleton;
+	expect(animalDrink?.clip).toBe('drinking');
+	expect(animalDrink?.body).not.toBe('mannequin');
+	expect(savedClipAction(drink('skeleton-v3'))?.skeleton?.body).toBe('mannequin');
+	const backflip = {
+		...graze,
+		sources: {},
+		source: { endpoint: '', mode: 'skeleton-v3', template_animation_id: 'backflip' }
+	} as RigAnimation;
+	expect(savedClipAction(backflip)?.id).toBe('backflip');
+	// An import may name no mode: an animal-only clip is still that animal action.
+	const howl = {
+		...graze,
+		id: 'howl',
+		sources: {},
+		source: { endpoint: '', template_animation_id: 'bark' }
+	} as RigAnimation;
+	expect(savedClipAction(howl)?.skeleton).toEqual({ body: 'dog', clip: 'bark' });
 });

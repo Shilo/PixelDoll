@@ -239,6 +239,27 @@ export function savedClipsBody(clips: readonly RigAnimation[], origin?: ClipOrig
 	return bodies?.length === 1 ? bodies[0] : undefined;
 }
 
+/** The action a saved clip was made with, whatever the character's current link or body can redraw: a copy keeps its
+ *  wording. Its body comes from the clip's own mode and length (savedPresetBody); an import that names no mode takes
+ *  the mannequin when it has the clip, else an animal. */
+export function savedClipAction(clip: RigAnimation) {
+	const managed = Object.values(clip.sources ?? {})
+		.map((source) => source?.motion?.match(/^managed-(skeleton-v3|template):(.+)$/))
+		.find(Boolean);
+	const template = savedTemplateClip(clip);
+	const preset = managed
+		? savedPresetBody(managed[1], managed[2], clip.cells)
+		: template
+			? savedPresetBody(
+					clip.source?.mode ??
+						(bodiesWith(template).includes('mannequin') ? 'skeleton-v3' : 'template'),
+					template,
+					clip.cells
+				)
+			: undefined;
+	return savedMoveAction(moveActions(preset?.body), clip);
+}
+
 export function savedMoveAction(
 	actions: readonly MoveAction[],
 	clip?: RigAnimation,
