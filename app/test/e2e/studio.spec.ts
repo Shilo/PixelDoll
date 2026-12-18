@@ -5475,13 +5475,11 @@ test('New move switches actions and compatible models without losing the custom 
 	});
 	await model.selectOption('pixminimax');
 	await picker.selectOption('walk');
-	const redraw = modelPicker(page.getByRole('dialog', { name: 'Redraw Walk', exact: true }));
-	await expect(redraw).toHaveAccessibleName(/V3/);
-	await expect(redraw).not.toHaveAccessibleName(/Skeleton/);
-	await page
-		.getByRole('dialog', { name: 'Redraw Walk', exact: true })
-		.getByRole('combobox', { name: 'Action', exact: true })
-		.selectOption('custom');
+	// Picking a saved move redraws it on the same screen.
+	await expect(move.getByRole('button', { name: /^Replace Walk views/ })).toBeVisible();
+	await expect(model).toHaveAccessibleName(/V3/);
+	await expect(model).not.toHaveAccessibleName(/Skeleton/);
+	await picker.selectOption('custom');
 	await expect(model).toHaveAccessibleName(/PixMiniMax/);
 	await expect(description).toHaveValue('softly spring left');
 	// A Walk drawn from its own description redraws from that description, never PixelLab's Walk, and stays selected
@@ -5494,8 +5492,9 @@ test('New move switches actions and compatible models without losing the custom 
 			Object.assign(source!, { route: 'v3', motion: 'v3:walking backwards with head down' });
 	});
 	await picker.selectOption('walk');
-	const described = page.getByRole('dialog', { name: 'Redraw Walk', exact: true });
-	const describedAction = described.getByRole('combobox', { name: 'Action', exact: true });
+	const described = move;
+	const describedAction = picker;
+	await expect(move.getByRole('button', { name: /^Replace Walk views/ })).toBeVisible();
 	const replacement = described.getByRole('textbox', {
 		name: 'Describe the replacement',
 		exact: true
@@ -5512,7 +5511,9 @@ test('New move switches actions and compatible models without losing the custom 
 
 	// A custom action asks how it starts and offers a matching State beside the text.
 	const offer = move.getByRole('button', { name: 'Start from Seated', exact: true });
-	const start = move.getByRole('button', { name: /^Start from: / });
+	const sources = move.getByRole('radiogroup', { name: 'Starting pose', exact: true });
+	const standing = sources.getByRole('radio', { name: 'Standing', exact: true });
+	const seated = sources.getByRole('radio', { name: 'Seated', exact: true });
 	await description.fill('Start seated: Actually start standing, then sit.');
 	await expect(description).toHaveAccessibleDescription(/What pose should this move start in\?/);
 	await expect(offer).toHaveCount(0);
@@ -5522,22 +5523,23 @@ test('New move switches actions and compatible models without losing the custom 
 	await expect(offer).toBeInViewport({ ratio: 1 });
 	const [action, footer] = await Promise.all([
 		offer.boundingBox(),
-		move.locator('.sheet-foot').boundingBox()
+		move.locator('.creation-foot').boundingBox()
 	]);
 	expect(action!.y + action!.height).toBeLessThanOrEqual(footer!.y);
 	await expect(description).toBeFocused();
-	await expect(start).toHaveAccessibleName('Start from: Standing');
+	await expect(standing).toHaveAttribute('aria-checked', 'true');
 	await offer.click();
-	await expect(start).toHaveAccessibleName('Start from: Seated');
-	await expect(start).toBeFocused();
+	// Start from shows the State it picked, with focus on it.
+	await expect(seated).toHaveAttribute('aria-checked', 'true');
+	await expect(seated).toBeFocused();
+	await expect(seated).toBeInViewport();
 	await expect(description).toHaveValue(prompt);
 	await expect(offer).toHaveCount(0);
-	await start.click();
-	await move
-		.getByRole('menu', { name: 'Start from' })
-		.getByRole('menuitemradio', { name: 'Standing', exact: true })
-		.click();
-	await expect(start).toHaveAccessibleName('Start from: Standing');
+	// An explicit Standing is a choice too, so the offer stays gone.
+	await standing.click();
+	await expect(standing).toHaveAttribute('aria-checked', 'true');
+	await expect(seated).toHaveAttribute('aria-checked', 'false');
+	await expect(description).toHaveValue(prompt);
 	await expect(offer).toHaveCount(0);
 });
 
@@ -12050,6 +12052,11 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		await expect(createLooks).toHaveAccessibleDescription(
 			new RegExp(`Inpaint V3 \\(${rememberedCount} looks\\)`)
 		);
+		await expect(
+			form
+				.locator('.creation-foot')
+				.getByText(`Inpaint V3 (${rememberedCount} looks)`, { exact: true })
+		).toBeVisible();
 		if (rememberedCount === '16') {
 			const previous = page.viewportSize()!;
 			await page.setViewportSize({ width: 390, height: 780 });
@@ -12098,12 +12105,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
 			await quantity.press('End');
 			await expect(quantity).toHaveAttribute('aria-valuetext', '8');
-			await expect(
-				form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
-			).toBeVisible();
-			await expect(
-				form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
-			).toHaveAccessibleDescription(/^Pro \(8 looks\)/);
+			await expect(createLooks).toBeVisible();
+			await expect(createLooks).toHaveText(/^Create looks\s*· ~10 gens$/);
+			await expect(createLooks).toHaveAccessibleDescription(/Pro \(8 looks\)/);
 			await quantity.press('Home');
 			await expect(quantity).toHaveAttribute('aria-valuetext', '3');
 			await model.click();
@@ -12140,7 +12144,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 				await expect(legs).toBeChecked();
 			}
 			await expect(form.getByRole('button', { name: /^Create looks/ })).toHaveAccessibleDescription(
-				/6 looks South Other views may cost extra/
+				/\(6 looks\).*South.*Other views may cost extra/
 			);
 			await expect(
 				form.getByRole('button', { name: 'Remove reference', exact: true })
@@ -12164,8 +12168,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	await requestPreviews('16');
 	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
-	await expect(connect).toContainText('Legs · 6 looks');
-	await expect(connect).toContainText('South · Other views may cost extra.');
+	await expect(connect).toContainText('Legs · South · Other views may cost extra.');
 	await expect(connect.getByRole('button', { name: /^Connect/ })).toContainText('~10 gens');
 	await expect(connect).toContainText('PixelLab will receive your reference image.');
 	await expect(connect).toContainText('Inpaint V3 (6 looks)');
@@ -13028,6 +13031,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	expect(noticeBox.y).toBeGreaterThanOrEqual(actionBox.y);
 	expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(actionBox.y + actionBox.height);
 	await expect(createDrafts).toHaveAccessibleDescription(/PixelLab Tier 2 required/);
+	// The model and count stay visible beside the blocked action.
+	await expect(
+		form.locator('.creation-foot').getByText(/^(Inpaint V3|Pro Flash|Pro) \(\d+ looks\)$/)
+	).toBeVisible();
 	for (const tier of ['Tier 2', 'Tier 3']) {
 		plan = tier;
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
@@ -15115,7 +15122,7 @@ test('regenerating a PixelLab preset keeps the action and model', async ({ page 
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await review.getByRole('button', { name: 'Regenerate…', exact: true }).click();
-	const replacement = page.getByRole('dialog', { name: /^Redraw / });
+	const replacement = page.getByRole('region', { name: /^Redraw / });
 	await expect(replacement.getByRole('combobox', { name: 'Action' })).toHaveValue('walk');
 	await expect(replacement.getByRole('textbox', { name: 'Describe the motion' })).toHaveCount(0);
 	const model = modelPicker(replacement);
