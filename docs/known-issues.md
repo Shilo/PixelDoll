@@ -130,7 +130,7 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   humanoid 18-joint checks, which may flag or misplace joints. A saved animal clip redraws as itself only while the
   PixelLab link that drew it is current. [Template study](research/2026-12-11-pixellab-move-templates.md)
 - **Template moves are qualified on the mannequin body, in south, east and north only.** PixelLab template IDs are
-  per body template. Every character PixelDoll creates is a `mannequin`, but an imported PixelLab character made from
+  per body template. Humanoids use `mannequin` and four-legged characters use `lion`. An imported PixelLab character made from
   another body template may refuse any template the Studio offers (`MOVE_TEMPLATES` in `routes.ts`) with a free 422.
   Diagonal views, clothing and held items were not part of the blind study. See the
   [template study](research/2026-11-24-template-study/README.md).
@@ -193,8 +193,9 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   every tested look. Pro edits and Pro Flash sheets stop at 9 looks, the most the live tests covered. Pro looks can
   resemble each other. Pro Flash sheets stop at 192 px because 240 and 256 px sheets drifted, and at 80 px half the
   looks on a 160 px sheet needed a look for changed body pixels. Pro Flash stays with worn and rigid gear until held
-  looks pass on a rigged character. Pro looks with a reference picture, and the shorter wording used when a long request
-  with a category hint would pass the 2,000-character limit, were not live tested. See the [Try on model tests](research/2026-12-04-try-on-models/README.md).
+  looks pass on a rigged character. A [live cape test](research/2026-12-04-try-on-models/README.md#long-requests)
+  verified the shorter wording, including a Pro reference. Some designs showed very little cape from the front
+  even though extraction passed. Review the artwork before keeping a look.
 - **Mirrored directions flip handedness and one-sided items** (west holds the sword in the left hand; an eyepatch, a single
   pauldron, a side part or a quiver on one shoulder moves to the other side). New forms default to Top-down 8, which
   mirrors the west views; Unique 8 or turning off a mirror gives independent views, and old projects stay mirrored.

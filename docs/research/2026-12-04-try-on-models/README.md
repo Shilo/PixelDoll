@@ -35,9 +35,29 @@ Pass, warn and fail come from the app's item checks. A warning here is the missi
 - **Choose for me stays on Inpaint V3**, or Pro where no Inpaint V3 count fits the frame or the plan (Tier 1 above 128 px). It passed every tested look at both sizes. Pro Flash would save only a few generations at 64 px.
 - **No generate-image route.** Try on never had one, and `generate-image-v2` and `create-image-pro-flash` draw without the body, so their output cannot be fitted.
 
+## Long requests
+
+December 17, 2026. A live browser run used PixelDoll's request builders and queue. The first south-facing
+S2 walk frame was resized to 48 px and imported as Standing on a 64 px canvas. The back slot used a long
+category hint and a 590-character description of a green and purple travel cloak. Pro and Inpaint used
+a simple two-tone cloak reference with a gold clasp. Every request used seed 742197 and the shorter wording.
+
+| Route | Description length | Result | Reported usage |
+| --- | ---: | --- | ---: |
+| Pro | 1,871 | Reference plus 8 looks | 10 gens |
+| Pro Flash | 1,913 | 9 looks on one 192 px sheet | $0.033825 |
+| Inpaint V3 | 1,919 | Reference plus 3 looks on one 128 px sheet | $0.080239 |
+
+All 20 looks produced distinct nonempty equipment layers within their batches and passed the app's checks.
+Some Pro looks showed very little fabric beside the body. Inspect the silhouettes before keeping them.
+This checks one front-facing cape at one size. It does not establish grip quality or repeatability.
+
+The same session imported one live Gallery image through the character ZIP reader. A separate 64 px V3
+mountain goat request with `template_id: lion` and seed 578231 returned eight distinct views for $0.022655.
+These are the units on the individual receipts. No registration, joint checks or animation were purchased.
+
 ## Not tested
 
 - Held items on a Pro Flash sheet or in a multi-frame Pro edit with a real grip rig. Pro Flash is not offered for held gear until this passes; Pro is, and the app's grip check flags a bad grip on real characters for review.
 - Pro Flash sheets of cells other than 64 and 80 px, and Pro edits above 9 frames.
-- Looks with a reference picture on Pro. Their wording marks frame 1 as the reference, leaves it unchanged and numbers the looks from frame 2; it differs from New item's reference wording.
-- The shorter wording Pro and Pro Flash switch to only when a long request, a category hint and cape or held wording would pass the 2,000-character description limit. It keeps every look's frame or cell number and the typed request.
+- Other reference designs, body sizes and combinations of long prompts and category hints.
