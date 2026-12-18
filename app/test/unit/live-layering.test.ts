@@ -437,88 +437,108 @@ test('Live shares shaped body trimming and keeps the attack sword and walk boots
 	).toBe('direction');
 });
 
-test.each([25, 10])('a knee covers only the drawn rear blade at depth %i', async (depth) => {
-	const p = await fixture();
-	const { rig, items, slots } = p.manifest;
-	const [body] = items[0].layers;
-	const knee = pixels(24, 39, 2, 1, 70);
-	over(knee, p.images.get(rig.baseHash)!);
-	const kneeHash = await cellHash(knee);
-	p.images.set(kneeHash, knee);
-	body.cells!.walk!.south![1] = kneeHash;
-	body.cells!.default = { south: [rig.baseHash] };
-	// The slash rides one pixel higher on the walk. The knee only reaches the translated blade.
-	rig.anchors!.hip!.slash!.south![0] = [32, 33];
-	rig.directions.push({ id: 'west', mirrorOf: 'south' });
-	rig.animations.unshift({ id: 'default', cells: 1, loop: true, frames: [{ cell: 0, ms: 50 }] });
-	rig.anchors!.hand_r = {
-		default: { south: [[25, 36]] },
-		slash: {
-			south: [
-				[25, 36],
-				[25, 36]
-			]
-		}
-	};
-	slots.find((s) => s.id === 'main_hand')!.anchor = 'hand_r';
-	const blade = pixels(20, 40, 6, 1, 200);
-	blade.data.set([200, 0, 0, 128], (40 * 64 + 25) * 4);
-	const hash = await cellHash(blade);
-	p.images.set(hash, blade);
-	const sword = items.find((it) => it.id === 'sword')!;
-	// The first slash cell follows Standing. The second has identical pixels, deliberately drawn behind.
-	sword.coverage = ['default/south/0', 'slash/south/1'];
-	sword.follow = 'move';
-	sword.layers = [
-		{
-			id: 'fg',
-			role: 'fg',
-			z: depth,
-			cells: { default: { south: [null] }, slash: { south: [null, null] } }
-		},
-		{
-			id: 'bg',
-			role: 'bg',
-			z: 1,
-			cells: { default: { south: [hash] }, slash: { south: [hash, hash] } }
-		}
-	];
-	const a = buildPresentation(p);
-	const red = (cell: number, x: number, direction: 'south' | 'west' = 'south') => {
-		const walk = resolvePreview(a, { clip: 'walk', direction });
-		const slash = resolvePreview(a, { clip: 'slash', direction });
-		const result = renderPresentation(a, { main_hand: 'sword' }, slash, cell, undefined, {
-			pose: walk,
-			cell: 1,
-			waist: 0
-		});
-		expect(result.attackLayered).toBe(true);
-		return result.image!.data[
-			((39 + result.frame.y - 51) * result.frame.w + x + result.frame.x - 32) * 4
+test.each([
+	[25, false],
+	[10, false],
+	[25, true]
+] as const)(
+	'a knee covers only the drawn rear blade at depth %i (reversed west layers: %s)',
+	async (depth, reversed) => {
+		const p = await fixture();
+		const { rig, items, slots } = p.manifest;
+		const [body] = items[0].layers;
+		const knee = pixels(24, 39, 2, 1, 70);
+		over(knee, p.images.get(rig.baseHash)!);
+		const kneeHash = await cellHash(knee);
+		p.images.set(kneeHash, knee);
+		body.cells!.walk!.south![1] = kneeHash;
+		body.cells!.default = { south: [rig.baseHash] };
+		// The slash rides one pixel higher on the walk. The knee only reaches the translated blade.
+		rig.anchors!.hip!.slash!.south![0] = [32, 33];
+		rig.directions.push({ id: 'west', mirrorOf: 'south' });
+		rig.animations.unshift({ id: 'default', cells: 1, loop: true, frames: [{ cell: 0, ms: 50 }] });
+		rig.anchors!.hand_r = {
+			default: { south: [[25, 36]] },
+			slash: {
+				south: [
+					[25, 36],
+					[25, 36]
+				]
+			}
+		};
+		slots.find((s) => s.id === 'main_hand')!.anchor = 'hand_r';
+		if (reversed)
+			slots.find((s) => s.id === 'main_hand')!.zOverrides = [
+				{ dir: 'west', anim: 'slash', layer: 'fg', z: 1 },
+				{ dir: 'west', anim: 'slash', layer: 'bg', z: 25 }
+			];
+		const blade = pixels(20, 40, 6, 1, 200);
+		blade.data.set([200, 0, 0, 128], (40 * 64 + 25) * 4);
+		const hash = await cellHash(blade);
+		p.images.set(hash, blade);
+		const sword = items.find((it) => it.id === 'sword')!;
+		// The first slash cell follows Standing. The second has identical pixels, deliberately drawn behind.
+		sword.coverage = ['default/south/0', 'slash/south/1'];
+		sword.follow = 'move';
+		sword.layers = [
+			{
+				id: 'fg',
+				role: 'fg',
+				z: depth,
+				cells: { default: { south: [null] }, slash: { south: [null, null] } }
+			},
+			{
+				id: 'bg',
+				role: 'bg',
+				z: 1,
+				cells: { default: { south: [hash] }, slash: { south: [hash, hash] } }
+			}
 		];
-	};
-	expect(red(1, 24)).toBe(70);
-	expect(red(0, 24)).toBe(200);
-	expect(red(0, 25)).toBe(135);
-	expect(red(0, 63 - 25, 'west')).toBe(135);
-	const files = await exportFiles(p, {
-		engines: ['javascript'],
-		baked: false,
-		actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
-	});
-	expect(files.errors).toEqual([]);
-	const file = (name: string) => files.entries.find((entry) => entry.name === name)!.data;
-	const m = JSON.parse(new TextDecoder().decode(file('manifest.json'))) as Project['manifest'];
-	expect(m.export?.rows).toEqual(['south']);
-	const [front, back] = m.items.find((it) => it.id === 'sword')!.layers;
-	const alpha = async (name: string) => {
-		const sheet = await decodePngBytes(file(name));
-		return [23, 24, 25, 64 + 24].map((x) => sheet.data[(40 * sheet.w + x) * 4 + 3]);
-	};
-	expect(await alpha(front.actionSheets!.upper!.slash)).toEqual([0, 255, 128, 0]);
-	expect(await alpha(back.actionSheets!.upper!.slash)).toEqual([255, 0, 0, 255]);
-	expect(await alpha(back.sheets!.slash)).toEqual([255, 255, 128, 255]);
-});
+		const a = buildPresentation(p);
+		const red = (cell: number, x: number, direction: 'south' | 'west' = 'south') => {
+			const walk = resolvePreview(a, { clip: 'walk', direction });
+			const slash = resolvePreview(a, { clip: 'slash', direction });
+			const result = renderPresentation(a, { main_hand: 'sword' }, slash, cell, undefined, {
+				pose: walk,
+				cell: 1,
+				waist: 0
+			});
+			expect(result.attackLayered).toBe(true);
+			return result.image!.data[
+				((39 + result.frame.y - 51) * result.frame.w + x + result.frame.x - 32) * 4
+			];
+		};
+		expect(red(1, 24)).toBe(70);
+		expect(red(0, 24)).toBe(200);
+		expect(red(0, 25)).toBe(135);
+		expect(red(0, 63 - 25, 'west')).toBe(135);
+		const files = await exportFiles(p, {
+			engines: ['javascript'],
+			baked: false,
+			actionLayering: { waist: 0, walk: ['walk'], attacks: ['slash'] }
+		});
+		expect(files.errors).toEqual([]);
+		const file = (name: string) => files.entries.find((entry) => entry.name === name)!.data;
+		const m = JSON.parse(new TextDecoder().decode(file('manifest.json'))) as Project['manifest'];
+		expect(m.export?.rows).toEqual(reversed ? undefined : ['south']);
+		const [front, back] = m.items.find((it) => it.id === 'sword')!.layers;
+		const alpha = async (name: string) => {
+			const sheet = await decodePngBytes(file(name));
+			return [23, 24, 25, 64 + 24].map((x) => sheet.data[(40 * sheet.w + x) * 4 + 3]);
+		};
+		expect(await alpha(front.actionSheets!.upper!.slash)).toEqual([0, 255, 128, 0]);
+		expect(await alpha(back.actionSheets!.upper!.slash)).toEqual([255, 0, 0, 255]);
+		expect(await alpha(back.sheets!.slash)).toEqual([255, 255, 128, 255]);
+		if (reversed) {
+			const west = async (name: string) => {
+				const sheet = await decodePngBytes(file(name));
+				return sheet.data[((64 + 40) * sheet.w + 63 - 25) * 4 + 3];
+			};
+			expect(await west(front.actionSheets!.upper!.slash)).toBe(0);
+			expect(await west(back.actionSheets!.upper!.slash)).toBe(128);
+		}
+	}
+);
 
 test('Studio layers matching accepted fitting selections and falls back on mixed source cells', async () => {
 	const original = await fixture();

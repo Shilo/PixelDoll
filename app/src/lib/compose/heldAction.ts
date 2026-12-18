@@ -72,10 +72,7 @@ export function heldActionView(
 	if (known) return known;
 	const m = project.manifest;
 	const { rig } = m;
-	const mirror = rig.directions.find((d) => d.id === live?.facing)?.mirrorOf;
-	const directions = live
-		? rig.directions.filter((d) => d.id === live.facing || d.id === mirror)
-		: rig.directions;
+	const directions = live ? rig.directions.filter((d) => d.id === live.facing) : rig.directions;
 	const body = m.items.find((it) => it.id === rig.baseItem);
 	if (!body || body.layers.length !== 1) return project;
 	const base = body.layers[0];
@@ -111,10 +108,16 @@ export function heldActionView(
 		const ff = layerFrame(rig, front),
 			fb = layerFrame(rig, back);
 		let changed: Layer[] | undefined;
+		let coverage: Set<string> | undefined;
 		for (const clip of clips)
-			for (const { id: direction } of directions) {
-				const row = back.cells?.[clip]?.[direction];
-				const fg = front.cells?.[clip]?.[direction];
+			for (const { id: direction, mirrorOf } of directions) {
+				// Inherit the follow recipe, but evaluate depth and knee overlap in the actual facing.
+				const source =
+					mirrorOf && !back.cells?.[clip]?.[direction] && !front.cells?.[clip]?.[direction]
+						? mirrorOf
+						: direction;
+				const row = back.cells?.[clip]?.[source];
+				const fg = front.cells?.[clip]?.[source];
 				if (!row || !fg) continue;
 				row.forEach((hash, cell) => {
 					// Joint follow gives the pair a shared recipe only when it owns both halves and
@@ -162,13 +165,35 @@ export function heldActionView(
 						[front, split.fg],
 						[back, split.bg]
 					] as const) {
-						const id = `${prefix}${item.id}/${layer.id}/${clip}/${direction}/${cell}` as Sha256;
+						const rows = changed[item.layers.indexOf(layer)].cells![clip]!;
+						const imageKey = (dir: DirectionName, i: number) =>
+							`${prefix}${item.id}/${layer.id}/${clip}/${dir}/${i}` as Sha256;
+						// A changed source must not leak into a mirror with its own depth overrides.
+						// Keep all untouched cells, including artwork drawn on just one half.
+						for (const facing of directions) {
+							if (facing.mirrorOf !== source || rows[facing.id]) continue;
+							rows[facing.id] = row.map((_, i) => {
+								// An explicit row no longer inherits its source's coverage in Play mode.
+								if (item.coverage?.includes(`${clip}/${source}/${i}`)) {
+									coverage ??= new Set(item.coverage);
+									coverage.add(`${clip}/${facing.id}/${i}`);
+								}
+								const original = cellImg(project, layer, clip, facing.id, i);
+								if (!original) return null;
+								const key = imageKey(facing.id, i);
+								images.set(key, original);
+								return key;
+							});
+						}
+						const id = imageKey(direction, cell);
 						images.set(id, image);
-						changed[item.layers.indexOf(layer)].cells![clip]![direction]![cell] = id;
+						rows[direction]![cell] = id;
 					}
 				});
 			}
-		return changed ? { ...item, layers: changed } : item;
+		return changed
+			? { ...item, layers: changed, coverage: coverage ? [...coverage] : item.coverage }
+			: item;
 	});
 	const result = items.every((item, i) => item === m.items[i])
 		? project
