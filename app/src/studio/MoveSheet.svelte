@@ -12,7 +12,6 @@
 		actionModels,
 		mannequinClipsToReview,
 		moveActions,
-		savedClipsBody,
 		savedMoveAction,
 		describedAction,
 		groupMoveActions,
@@ -431,18 +430,19 @@
 	const catalogAccess = $derived(accessFor(rec?.character?.id));
 	// A linked character whose body PixelDoll never recorded (an import) offers only PixelLab's native actions until the
 	// free probe names its body, so nothing listed or restored belongs to another body. Saved moves restore after it.
-	// The probe names the body; before it, the rig's own record or the body its saved PixelLab clips prove.
+	// The probe names the body; before it, the rig's own record or the body its saved PixelLab clips prove through the
+	// current link, which only the record holds: until it loads, only the rig's own record counts.
 	const bodyUnknown = $derived(
 		rec
 			? !!rec.character?.id && !characterBody(rec, catalogAccess?.access?.bodyTemplate)
-			: !m?.rig.template && !(m && savedClipsBody(m.rig.animations))
+			: !m?.rig.template
 	);
 	const catalog = $derived(
 		rec
 			? characterMoveActions(rec, catalogAccess?.access?.bodyTemplate)
 			: bodyUnknown
 				? moveActions(undefined, humanoidBody(m?.rig ?? {}))
-				: rigMoveActions(m?.rig ?? {}, m ? savedClipsBody(m.rig.animations) : undefined)
+				: rigMoveActions(m?.rig ?? {})
 	);
 	// A saved move opened for redraw waits for the character and its probe. A probe that cannot name the body restores it
 	// as a custom action carrying its saved wording, and typing in the meantime keeps the custom action.
@@ -750,17 +750,25 @@
 			!resolveMoveSource(m, sourceSelection, targetDirs, true, bodyFitting)
 	);
 	const usesSavedFrames = $derived(!replacing && describing && frameChoice === undefined);
+	const describedTarget = $derived(
+		describesPreset && preset?.frames !== undefined
+			? replacing
+				? (savedMove?.cells ?? preset.frames)
+				: preset.frames
+			: undefined
+	);
 	// Model-valid counts for this character's actual canvas; the same object prices and submits the move.
 	function framesFor(option: MoveAnimationModel) {
-		// A described action keeps its own length, or the nearest this model draws.
-		if (describesPreset && preset?.frames !== undefined) {
+		// A described action keeps its own length, a redraw the saved clip's as add_move does, or the nearest this model
+		// draws.
+		if (describedTarget !== undefined) {
 			const counts = moveFrameCounts(option, canvas);
 			return {
 				counts: [],
 				user: undefined,
 				chosen:
 					keptFrames === undefined
-						? defaultMoveFrameCount(option, canvas, preset.frames)
+						? defaultMoveFrameCount(option, canvas, describedTarget)
 						: counts.includes(keptFrames)
 							? keptFrames
 							: undefined
@@ -797,9 +805,7 @@
 		usesSavedFrames && savedCustomFrames !== undefined && userFrameCount === undefined
 	);
 	const chosenFrameCount = $derived(modelFrames.chosen);
-	const describedFrames = $derived(
-		describesPreset && preset?.frames !== undefined ? chosenFrameCount : undefined
-	);
+	const describedFrames = $derived(describedTarget === undefined ? undefined : chosenFrameCount);
 	const animationFor = (
 		option: MoveAnimationModel,
 		frameCount = framesFor(option).chosen
@@ -865,14 +871,14 @@
 				? standingMotionId
 				: undefined;
 	const managedId = $derived(managedFor(model));
-	// One free probe supplies both canvas and the registered body catalog. Only the form needs it: a failed move or a
-	// review shown in its place reads nothing from PixelLab.
-	const formShown = $derived(ok && !skeletonReview && !progress && !isDemo());
-	const catalogAccessId = $derived(formShown ? rec?.character?.id : undefined);
+	// One free probe supplies both canvas and the registered body catalog.
+	const catalogAccessId = $derived(rec?.character?.id);
 	// The open Model list prices Skeleton V3 too, which needs the same free motion check.
 	let pricingModels = $state(false);
 	$effect(() => {
-		const id = catalogAccessId ?? managedId;
+		// Only the form reads PixelLab: a failed move, a review or Import shown in its place reads nothing.
+		const formShown = ok && !skeletonReview && !progress && !importPage && !isDemo();
+		const id = formShown ? (catalogAccessId ?? managedId) : undefined;
 		const key = app.key;
 		const project = store.project;
 		const character = rec?.character;
@@ -3484,10 +3490,10 @@
 						{/if}
 						{#if describesPreset}
 							<p class="faint small">{t('moveSheet.actionDescribed')}</p>
-							{#if describedFrames !== undefined && keptFrames === undefined && describedFrames !== preset.frames}
+							{#if describedFrames !== undefined && keptFrames === undefined && describedFrames !== describedTarget}
 								<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 									<CircleAlert size={14} />{t('moveSheet.actionFramesChanged', {
-										frames: preset.frames,
+										frames: describedTarget,
 										count: describedFrames
 									})}
 								</p>

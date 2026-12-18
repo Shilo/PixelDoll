@@ -807,6 +807,19 @@ test('a saved action PixelLab cannot run on this character is redrawn from its d
 		motionSource: 'standalone',
 		text: expect.stringMatching(/^walking, continuous.*\nEyes looking down$/)
 	});
+
+	// A full redraw keeps the saved clip's own length, not eight frames.
+	walk.source = { ...walk.source, template_animation_id: 'walking-6-frames' };
+	walk.cells = 6;
+	walk.frames = walk.frames.slice(0, 6);
+	const six = await movePlan(
+		{ characterId, redraw: 'walk', model: 'v3', acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in six)) throw new Error('Expected a described redraw quote.');
+	expect(six.plan.price).toMatchObject({ model: 'v3', frames: 6 });
+	await six.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[2][1]).toMatchObject({ frames: 6, replace: true });
 });
 
 test('an action named without a preset never sends a mannequin clip to an animal', async () => {
