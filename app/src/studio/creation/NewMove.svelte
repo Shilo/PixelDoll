@@ -1018,6 +1018,8 @@
 
 	async function useMatchingState(clip: string) {
 		selectSource(clip);
+		// The State's tile is checked only once the page updates; focus goes to it, not the one checked before.
+		await tick();
 		await jumpTo('start', checkedSource);
 	}
 
@@ -2837,6 +2839,14 @@
 {/if}
 
 <style>
+	/* A long State name wraps inside the offer instead of widening the panel. */
+	.bu-action.starting-state-action {
+		block-size: auto;
+		min-block-size: 44px;
+		max-inline-size: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
 	/* Its short text leaves room for the button beside it, so the notice covers less of the form on short screens. */
 	.bu-notice[data-size='compact'] > .preflight-text {
 		flex-basis: 7rem;
