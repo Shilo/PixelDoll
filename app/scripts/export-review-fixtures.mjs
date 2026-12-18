@@ -2,11 +2,13 @@
 // eight directions with mirrors, oversize and translucent layers, covers, hides, depth overrides, palettes and a State.
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { exportZip } from '../src/lib/export/export.ts';
 import { applyExportSettings } from '../src/lib/store/export-settings.ts';
 import { baseHashOf, cellHash } from '../src/lib/rig/rig.ts';
 import { makeImg } from '../src/lib/image/png.ts';
+import { bodyOnly, equipmentFixture } from '../test/unit/equipment-fixture.ts';
 
 /** Exports each archive for `engine`, writing a copy of every ZIP into `dir`. */
 export async function reviewArchives(engine, dir) {
@@ -17,6 +19,91 @@ export async function reviewArchives(engine, dir) {
 		await stateArchive(engine, dir, basic.project),
 		await translucentArchive(engine, basic.project)
 	];
+}
+
+/** Two ordinary character ZIPs. Only Studio's open-tab preferences need a stand-in in Node. */
+export async function mountedArchives(engine) {
+	const state = new URL('../src/studio/experience/state.svelte.ts', import.meta.url).href;
+	const hooks = registerHooks({
+		load(url, context, next) {
+			if (url !== state) return next(url, context);
+			return {
+				format: 'module',
+				shortCircuit: true,
+				source: 'export const experience = { liveRoles: {}, ridingPoses: {} };'
+			};
+		}
+	});
+	const { mountPair } = await import('../src/studio/experience/mountExport.ts').finally(() =>
+		hooks.deregister()
+	);
+	const horse = bodyOnly(await equipmentFixture()),
+		rider = bodyOnly(await equipmentFixture());
+	for (const project of [horse, rider]) {
+		const riding = project === rider,
+			{ rig, items } = project.manifest;
+		project.manifest.exportId = riding ? 'rider' : 'horse';
+		project.manifest.name = riding ? 'Rider' : 'Horse';
+		const id = riding ? 'ride' : 'walk';
+		rig.animations = [
+			{
+				id,
+				exportId: riding ? 'seated' : 'trot',
+				cells: 2,
+				loop: true,
+				frames: riding
+					? [
+							{ cell: 0, ms: 160 },
+							{ cell: 1, ms: 160 }
+						]
+					: [
+							{ cell: 1, ms: 80 },
+							{ cell: 0, ms: 180 }
+						]
+			}
+		];
+		rig.directions.push({ id: 'east' });
+		const rows = { south: [], east: [] };
+		items[0].layers[0].cells = { [id]: rows };
+		for (const facing of Object.keys(rows)) {
+			const hip = facing === 'south' ? 25 : 28;
+			if (riding) {
+				rig.anchors ??= { hip: { ride: {} } };
+				rig.anchors.hip.ride[facing] = [
+					[hip, 40],
+					[hip, 40]
+				];
+			}
+			for (const cell of [0, 1]) {
+				// The horse's lower pixel overlaps the hip. The rider's free pixel moves right on pose two.
+				const image = makeImg(64, 64),
+					x = riding ? hip : 32,
+					y = riding ? 40 : (facing === 'south' ? 34 : 32) - 3 * cell;
+				for (const pixel of [y * 64 + x, (y + 1) * 64 + x + (riding ? cell : 0)])
+					image.data.set(riding ? [0, 255, 0, 255] : [255, 0, 0, 255], pixel * 4);
+				const hash = await cellHash(image);
+				project.images.set(hash, image);
+				rows[facing].push(hash);
+			}
+		}
+	}
+	rider.manifest.rig.mount = { character: 'horse' };
+	const mount = mountPair('rider', rider, rider.manifest.presets[0].items, {
+		kind: 'character',
+		mount: { id: 'horse', name: 'Horse', project: horse, items: horse.manifest.presets[0].items }
+	});
+	assert(mount, 'Studio must export a mounted pair');
+	const archive = async (project) => {
+		const result = await exportZip(project, {
+			engines: [engine],
+			baked: false,
+			exportedAt: '2026-12-17T00:00:00.000Z',
+			mount: project === rider ? mount : undefined
+		});
+		assert.deepEqual(result.errors, []);
+		return result.zip;
+	};
+	return { rider: await archive(rider), horse: await archive(horse) };
 }
 
 async function fixtureArchive(engine, dir) {

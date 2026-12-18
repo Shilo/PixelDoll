@@ -11,7 +11,7 @@ import { unzip } from '../src/lib/store/zip.ts';
 import { bakedSheetPath } from '../src/lib/export/paths.ts';
 import { PAPERDOLL_JS } from '../src/lib/export/phaser.ts';
 import { SHEET_LAYOUT } from '../src/lib/store/manifest.ts';
-import { reviewArchives } from './export-review-fixtures.mjs';
+import { mountedArchives, reviewArchives } from './export-review-fixtures.mjs';
 
 const app = fileURLToPath(new URL('..', import.meta.url));
 const { values } = parseArgs({
@@ -58,6 +58,8 @@ for (const version of versions) {
 }
 
 const archives = await reviewArchives('phaser', vendor);
+const { rider, horse } = await mountedArchives('phaser');
+archives.push({ label: 'mounted-playback', zip: rider, horse: await unzip(horse) });
 for (const file of values.zip ?? [])
 	archives.push({
 		label: basename(file),
@@ -205,13 +207,16 @@ try {
 									contentType: 'text/html',
 									body: '<!doctype html><html><body style="margin:0"></body></html>'
 								});
-							const name = decodeURIComponent(url.pathname.slice('/hero/'.length));
+							const mount = archive.horse && url.pathname.startsWith('/horse/');
+							const name = decodeURIComponent(
+								url.pathname.slice(mount ? '/horse/'.length : '/hero/'.length)
+							);
 							if (archive.legacy && name.startsWith('phaser/') && name.endsWith('.json'))
 								atlasRequests.push(name);
 							const bytes =
 								url.pathname === runtimePath
 									? new TextEncoder().encode(runtime)
-									: archive.files.get(name);
+									: (mount ? archive.horse : archive.files).get(name);
 							return bytes
 								? route.fulfill({
 										contentType: name.endsWith('.js')
@@ -234,6 +239,7 @@ try {
 									control,
 									bakedPaths,
 									stateMove,
+									mounted,
 									turns,
 									runtimePath
 								}) => {
@@ -256,6 +262,14 @@ try {
 													try {
 														const m = await api.loadPaperdoll(this, '/hero'),
 															doll = new api.Paperdoll(this, 128, 128, m);
+														const horse = mounted
+															? new api.Paperdoll(
+																	this,
+																	128,
+																	128,
+																	await api.loadPaperdoll(this, '/horse')
+																)
+															: null;
 														this.sys.pause();
 														const check = (ok, message) => {
 															if (!ok) throw new Error(message);
@@ -279,6 +293,73 @@ try {
 																.getContext('2d')
 																.getImageData(0, 0, 1, 1).data
 														];
+														if (horse) {
+															const pair = await (await fetch('/hero/mount.json')).json();
+															check(
+																pair.mount.exportId === horse.m.exportId,
+																'mount: rider links the exported horse'
+															);
+															if (renderer === 'CANVAS') this.cameras.main.setRoundPixels(false);
+															let mode = pair.facings.south.walk;
+															horse.play(mode.mount.clip, mode.mount.direction);
+															doll.play(mode.rider.clip, mode.rider.direction);
+															let elapsed = 0;
+															// Ground at (128,128). The horse plays cells 1 then 0, so use its playlist index for seating.
+															const pose = async (time, step, riderFrame, seatY, front) => {
+																while (elapsed < time) {
+																	horse.body.anims.update(++elapsed, 1);
+																	doll.body.anims.update(elapsed, 1);
+																}
+																const frame = horse.body.anims.currentFrame,
+																	index = frame.index - 1;
+																check(
+																	index === step &&
+																		mode.frames[index]?.ms === frame.duration &&
+																		mode.mount.cell === undefined &&
+																		mode.rider.cell === undefined &&
+																		doll.body.anims.currentFrame.index === riderFrame + 1,
+																	`mount: independent clocks at ${time}ms`
+																);
+																const offset = mode.mount.offset,
+																	seat = mode.frames[index].rider;
+																horse.container.setPosition(128 + offset.x, 128 + offset.y);
+																doll.container.setPosition(128 + seat.x, 128 + seat.y);
+																this.children.bringToTop(
+																	mode.mountInFront ? horse.container : doll.container
+																);
+																const red = '255,0,0,255',
+																	green = '0,255,0,255';
+																check(
+																	(await pixel(128, seatY - 1)).join() === red,
+																	`mount: horse back at ${time}ms facing ${mode.mount.direction}`
+																);
+																check(
+																	(await pixel(128 + riderFrame, seatY + 1)).join() === green,
+																	`mount: seated rider at ${time}ms facing ${mode.rider.direction}`
+																);
+																check(
+																	(await pixel(128, seatY)).join() === (front ? red : green),
+																	`mount: draw order at ${time}ms facing ${mode.mount.direction}`
+																);
+																renders.push({
+																	mounted: mode.mount.direction,
+																	time,
+																	step,
+																	riderFrame,
+																	seatY,
+																	front
+																});
+															};
+															await pose(0, 0, 0, 104, true);
+															await pose(80, 1, 0, 107, true);
+															await pose(160, 1, 1, 107, true);
+															mode = pair.facings.east.walk;
+															horse.setDirection(mode.mount.direction);
+															doll.setDirection(mode.rider.direction);
+															await pose(160, 1, 1, 105, false);
+															await pose(260, 0, 1, 102, false);
+															horse.destroy();
+														}
 														// Runs before the generic clip loop so its negative controls reach these State checks.
 														if (stateMove) {
 															const dir = 'south',
@@ -864,6 +945,7 @@ try {
 									control,
 									bakedPaths: archive.bakedPaths,
 									stateMove: archive.state ? 'ready-stance' : null,
+									mounted: !!archive.horse,
 									turns: !!archive.adversarial,
 									runtimePath
 								}
