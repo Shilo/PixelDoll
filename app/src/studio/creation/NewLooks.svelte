@@ -367,7 +367,7 @@
 				<label class="bu-sr" for={countId}>{t('itemDrafts.quantity')}</label>
 				<input
 					id={countId}
-					class="bu-focus draft-count"
+					class="bu-range draft-count"
 					type="range"
 					min={0}
 					max={choices.length - 1}
@@ -447,6 +447,5 @@
 	.draft-count {
 		min-height: 44px;
 		margin: 0;
-		accent-color: var(--bu-accent);
 	}
 </style>

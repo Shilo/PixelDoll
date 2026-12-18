@@ -2393,6 +2393,7 @@
 				<div class="frame-controls">
 					<input
 						id="{formId}-frames-count"
+						class="bu-range"
 						type="range"
 						aria-valuetext={t('moveSheet.framesValue', { count: shownFrames })}
 						min={0}
