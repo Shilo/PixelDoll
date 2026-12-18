@@ -994,13 +994,22 @@ test('the Add character header button offers separate import sources on desktop 
 		const menu = page.getByRole('menu', { name: 'Add character', exact: true });
 		await expect(
 			menu.locator('[role="menuitem"] > svg[data-surface-chevron][aria-hidden="true"]')
-		).toHaveCount(4);
+		).toHaveCount(5);
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			'Create…',
+			'Draw…',
 			'From file…',
 			'From PixelLab…',
 			'From Cloud Sync…'
 		]);
+		if (width === 1440) {
+			// Draw… opens the drawing surface straight from the menu; closing it leaves no window behind.
+			await menu.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
+			const drawing = page.getByRole('dialog', { name: 'Draw My character', exact: true });
+			await drawing.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
+			await expect(page.getByRole('dialog')).toHaveCount(0);
+			await trigger.click();
+		}
 		await menu.getByRole('menuitem', { name: 'From Cloud Sync…', exact: true }).click();
 		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 		await expect(settings.locator('[data-setting="cloud-sync"]')).toBeFocused();
@@ -1307,10 +1316,10 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	await expect(drop).toContainText('Release ZIP to preview');
 	// Crossing the button inside the drop surface must not reset its active state.
 	await drop
-		.getByRole('button', { name: 'Choose ZIP', exact: true })
+		.getByRole('button', { name: 'Choose files', exact: true })
 		.dispatchEvent('dragenter', { dataTransfer: transfer });
 	await drop
-		.getByRole('button', { name: 'Choose ZIP', exact: true })
+		.getByRole('button', { name: 'Choose files', exact: true })
 		.dispatchEvent('dragleave', { dataTransfer: transfer });
 	await expect(drop).toContainText('Release ZIP to preview');
 	await drop.dispatchEvent('dragleave', { dataTransfer: transfer });
@@ -1328,7 +1337,7 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
 	const choosing = page.waitForEvent('filechooser');
-	await dialog.getByRole('button', { name: 'Choose ZIP', exact: true }).focus();
+	await dialog.getByRole('button', { name: 'Choose files', exact: true }).focus();
 	await page.keyboard.press('Enter');
 	await (
 		await choosing
@@ -1509,7 +1518,7 @@ test('device import validates dropped files and picker files before previewing',
 		await expect(
 			dialog.getByRole('button', { name: 'Import character', exact: true })
 		).toBeDisabled();
-		await expect(dialog.getByRole('button', { name: 'Choose ZIP', exact: true })).toBeEnabled();
+		await expect(dialog.getByRole('button', { name: 'Choose files', exact: true })).toBeEnabled();
 		await transfer.dispose();
 	}
 	const picker = dialog.getByLabel('Character ZIP', { exact: true });
@@ -1518,8 +1527,9 @@ test('device import validates dropped files and picker files before previewing',
 		mimeType: 'image/png',
 		buffer: Buffer.from('invalid')
 	});
+	// The picker takes images too: one that cannot be read says so, as a wrong choice of file.
 	await expect(dialog.getByRole('alert')).toHaveText(
-		'Choose a ZIP file exported from PixelLab or PixelDoll.'
+		'This image could not be opened. Choose a different file.'
 	);
 	const file = { name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('invalid') };
 	await picker.setInputFiles(file);

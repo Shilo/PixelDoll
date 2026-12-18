@@ -112,6 +112,7 @@ import {
 	editMoveIdentity,
 	editOutfitIdentity,
 	moveExportId,
+	newItemExportId,
 	projectItemExportIds,
 	withDefaultItemExportIds
 } from '../lib/store/identity.ts';
@@ -128,14 +129,15 @@ import type {
 } from '../lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
-import { insertSlotInLadder } from '../lib/items/slots.ts';
+import { insertSlotInLadder, slotLadder } from '../lib/items/slots.ts';
+import { handItem, standingArt, type HandItemInput } from '../lib/handmade/item.ts';
 import { carryTryOnLooks } from '../lib/items/look-version.ts';
 import { leftLooksBehind, retainShopDirectionSource } from '../lib/store/shop-batches.ts';
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
 import { localizedPlanRestriction, requestTier, tierDecision } from '../lib/pixellab/plans.ts';
 import type { NewItemInput } from './itemRoute.ts';
 import type { ItemJointQuote } from './itemJointFit.ts';
-import { localizedAutomaticRepairError } from '../lib/items/items.ts';
+import { localizedAutomaticRepairError, putItem } from '../lib/items/items.ts';
 import { cleansExtraParts, extraPartsMoves } from '../lib/items/extra-parts.ts';
 import type { Key } from '../lib/image/chroma.ts';
 import type {
@@ -222,6 +224,7 @@ import {
 	acceptCopy,
 	copyMoreFrames,
 	freeFrames,
+	freeItemName,
 	installSharedSnapshot,
 	itemKey,
 	prepareSharedCopy,
@@ -448,6 +451,8 @@ export const ui = $state({
 		reference?: import('../lib/image/reference.ts').PickedReference;
 		back?: 'item' | 'setup';
 	} | null,
+	drawing: false, // the drawing surface is open (drawing.svelte.ts)
+	artPicker: false, // Art from PixelLab is open straight from the stage (PixelLabArtSheet.svelte)
 	redrawMove: '',
 	copyMove: '',
 	moveFormOpen: false,
@@ -2699,6 +2704,15 @@ export function moveImportBlocked(id: string): LocalizedError | '' {
 			: '')
 	);
 }
+/** Why a saved character takes no imported moves until a review of its own is settled, if it does not. */
+export function moveImportHeld(rec: StoredProject): LocalizedError | undefined {
+	if (Object.keys(rec.appearanceEdits ?? {}).length) return appearanceReviewHold();
+	if (rec.bodyFitting)
+		return new LocalizedError(
+			'This change would invalidate the saved body fitting review.',
+			'imageEditor.fittingChangeBlocked'
+		);
+}
 /** Import moves and States from a reviewed ZIP plan (lib/rig/moveImport.ts), free, onto the version the review showed. */
 export async function importMoves(
 	id: string,
@@ -2713,7 +2727,8 @@ export async function importMoves(
 	blocked();
 	await flushSave();
 	const { rec, project } = await loadProject(id);
-	if (Object.keys(rec.appearanceEdits ?? {}).length) throw appearanceReviewHold();
+	const held = moveImportHeld(rec);
+	if (held) throw held;
 	if (stableStringify(expect) !== stableStringify(rec))
 		throw new LocalizedError(
 			'This character changed. Choose the ZIP again to review the latest version.',
@@ -2834,6 +2849,8 @@ export function updateBlocker(allowAbout?: () => boolean): LocalizedError | unde
 	if (
 		ui.sheetBusy ||
 		ui.imageEditorIntent ||
+		ui.drawing ||
+		ui.artPicker ||
 		ui.settingsOverlay ||
 		ui.releaseOverlay ||
 		(ui.sheet && !(allowAbout?.() && ui.sheet === 'settings' && !canReturnToCreator()))
@@ -5701,6 +5718,63 @@ export async function importItems(
 		}
 	}
 	return { added, skipped, failed, notes };
+}
+
+/** A hand-drawn item (lib/handmade/item.ts), added free to the character and put on, like an imported one. */
+export async function addHandItem(
+	projectId: string,
+	input: Omit<HandItemInput, 'id'>,
+	/** The Standing art it was drawn on (standingArt). */
+	standing: string
+): Promise<{ item: Item; notes: Message[]; worn: boolean }> {
+	if (shared.adding) throw new LocalizedError('Wait for the item being added.', 'itemImport.busy');
+	shared.adding = 'draw';
+	let item: Item;
+	try {
+		await flushSave();
+		const saved = await db.get<StoredProject>('projects', projectId);
+		if (!saved) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
+		const made = await handItem(saved.manifest, {
+			...input,
+			id: `gear-${crypto.randomUUID()}`
+		});
+		item = made.item;
+		await db.updateCharacter<StoredProject>(projectId, await pngBlobs(made.images), (rec) => {
+			if (!rec) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
+			if (
+				stableStringify(rec.manifest.rig) !== stableStringify(saved.manifest.rig) ||
+				standingArt(rec.manifest) !== standing
+			)
+				throw new LocalizedError(
+					'This character changed while you were drawing. Nothing was added; draw it again.',
+					'drawing.error.changed'
+				);
+			const own = rec.manifest.items.filter((it) => it.slot !== 'body' && !it.variantOf);
+			item.name = freeItemName(item.name, own);
+			rec.manifest.items = withDefaultItemExportIds(rec.manifest.items);
+			item.exportId = newItemExportId(rec.manifest.items, item);
+			putItem(rec.manifest, item, slotLadder(rec.manifest.rig));
+			rec.savedAt = new Date().toISOString();
+			return rec;
+		});
+	} finally {
+		shared.adding = '';
+	}
+	notifyLibraryChanged(projectId);
+	const notes: Message[] = [];
+	forgetFits();
+	if (viewing(projectId)) await openProject(projectId, { quiet: true });
+	else void syncStoredProject(projectId);
+	// Worn only on the character still in view: another one picked meanwhile keeps its outfit.
+	const worn = viewing(projectId);
+	if (worn) {
+		const note = wear(item.id, true);
+		if (note) notes.push(note);
+		const shown = revealSlot(item.slot);
+		if (shown) notes.push(shown);
+	}
+	void refreshShared();
+	return { item, notes, worn };
 }
 
 /** Where an import starts: the New item, New move or New State sheet opens on its Import page, reading a dropped ZIP. */

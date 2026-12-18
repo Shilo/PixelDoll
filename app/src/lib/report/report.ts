@@ -266,6 +266,7 @@ const ROUTE_PART = /^(?:[a-z]+|v\d{1,2}|\d{1,2})$/;
  *  string as a character ID, so its shape alone cannot tell an ID from a route word. */
 const ID_AFTER = new Map<string, readonly string[]>([
 	['characters', ['animations']],
+	['objects', []],
 	['background-jobs', []]
 ]);
 /** A PixelLab endpoint as a bare path: no origin, query or fragment, and every ID-like segment becomes {id}. */
@@ -493,6 +494,9 @@ export const PIXELLAB_ROUTES: ReadonlySet<string> = new Set([
 	'/enhance-pixen-prompt',
 	'/estimate-skeleton',
 	'/inpaint-v3',
+	'/mcp',
+	'/objects',
+	'/objects/{id}',
 	'/pro-flash/capabilities',
 	'/transfer-outfit-v2'
 ]);

@@ -15,6 +15,8 @@ export interface ActivityContext {
 	background?: boolean;
 	relatedQueueIds?: string[];
 	relatedScopes?: string[];
+	/** A POST that only reads (PixelLab's MCP server lists and opens artwork this way), so it costs nothing. */
+	free?: boolean;
 }
 
 export const stateBatchScope = (token: string, index: number) => `state:${token}:${index}`;
@@ -140,7 +142,7 @@ export function beginActivityCall(
 					? parsed.pathname.slice(base.pathname.length)
 					: parsed.pathname) + parsed.search
 			: safeUrl;
-	const free = method !== 'POST';
+	const free = method !== 'POST' || context.free === true;
 	const call: ApiCall = {
 		label: context.label,
 		...(context.title && { title: context.title }),

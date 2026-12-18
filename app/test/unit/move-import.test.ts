@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { buildExport, moveProject } from '../../src/lib/export/build.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { applyMoveImport, fitPose, planMoveImport } from '../../src/lib/rig/moveImport.ts';
+import { configureImportedDirections } from '../../src/lib/rig/directions.ts';
 import { retainMoves } from '../../src/lib/rig/moves.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { reframeCharacter } from '../../src/lib/rig/reframe.ts';
@@ -396,4 +397,33 @@ test('characters without Standing are compared on a move both have, and items st
 		action: 'add',
 		items: ['hair']
 	});
+});
+
+/** The character facing east and west, both drawn, as every PixelLab ZIP reads. */
+function bothFacings(p: Project): Project {
+	const m = JSON.parse(
+		JSON.stringify(p.manifest).replaceAll('"south"', '"east"').replaceAll('/south/', '/east/')
+	) as Manifest;
+	m.rig.directions = [{ id: 'east' }, { id: 'west' }];
+	m.rig.rest!.west = structuredClone(m.rig.rest!.east!);
+	for (const clip of m.rig.animations)
+		if (clip.sources?.east) clip.sources.west = structuredClone(clip.sources.east);
+	for (const item of m.items) {
+		for (const move of Object.values(item.layers[0].cells!)) move.west = [...move.east!];
+		if (item.coverage)
+			item.coverage.push(...item.coverage.map((c) => c.replace('/east/', '/west/') as typeof c));
+	}
+	return { manifest: m, images: p.images };
+}
+
+test('a ZIP with every facing drawn still matches a character that mirrors some of them', async () => {
+	const drawn = bothFacings(await character());
+	const zip = await walkZip(drawn);
+	const mirrored = await configureImportedDirections(
+		{ ...drawn, manifest: await retainMoves(drawn.manifest, new Set(['default'])) },
+		[{ id: 'east' }, { id: 'west', mirrorOf: 'east' }]
+	);
+	const plan = await planMoveImport(target(mirrored), zip, options);
+	expect(plan.fit).toMatchObject({ same: true });
+	expect(plan.rows).toMatchObject([{ id: 'walk', action: 'add', items: ['hair'] }]);
 });

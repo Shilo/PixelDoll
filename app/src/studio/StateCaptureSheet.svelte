@@ -41,8 +41,10 @@
 	import { stateModels } from './creationSettings.ts';
 	import { displayDirectionList } from './displayDirectionProblem.ts';
 	import { displayMove } from './displayMove.ts';
-	import { ChevronRight, Import } from './icons.ts';
+	import { ChevronRight } from './icons.ts';
 	import ImportMovesPane from './ImportMovesPane.svelte';
+	import DrawImportMenu from './DrawImportMenu.svelte';
+	import { canDraw, cancelLaunch, drawClip, drawOrImportOpener } from './drawing.svelte.ts';
 	import ImportFoot from './ImportFoot.svelte';
 	import { MoveImporter } from './moveImporter.svelte.ts';
 	import { leaveSheetForm, showSheetPage } from './sheetPage.ts';
@@ -549,17 +551,28 @@
 	// Import: a page of this sheet (a ZIP dropped on States opens on it); Back keeps the form as it was.
 	const opening = takeImport('states');
 	let importing = $state(!!opening);
-	const importer = new MoveImporter();
+	// A picture of the State opens in the drawing surface, to line up and finish there.
+	const importer = new MoveImporter(draw);
 	if (opening?.files) void importer.read(opening.files);
+	function draw(files: readonly File[] = []) {
+		void drawClip('state', name.trim() || t('drawing.stateName'), files);
+	}
 	$effect(() => () => {
 		importer.gone = true;
 	});
 	function page(inner: boolean) {
+		cancelLaunch();
 		if (inner) leaveSheetForm();
 		importing = inner;
 		void showSheetPage(inner);
 	}
 </script>
+
+{#snippet drawOrImport(id: string)}<DrawImportMenu
+		{id}
+		ondraw={() => draw()}
+		onimport={() => page(true)}
+	/>{/snippet}
 
 <Sheet
 	title={importing
@@ -585,15 +598,14 @@
 		: displayMove(ui.clip, store.project?.manifest.rig.animations ?? [])}
 	opener={importing || copy || isDemo()
 		? undefined
-		: {
-				label: t('moveImport.import'),
-				icon: Import,
-				compact: true,
-				onclick: () => page(true)
-			}}
+		: drawOrImportOpener(() => page(true), drawOrImport)}
 	footer={importing ? (importer.ready ? importFoot : undefined) : footer}
 >
-	{#if importing}<ImportMovesPane {importer} onqueued={() => (ui.sheet = 'move')} />{/if}
+	{#if importing}<ImportMovesPane
+			{importer}
+			art={canDraw() ? t('drawing.stateArt') : undefined}
+			onqueued={() => (ui.sheet = 'move')}
+		/>{/if}
 	<form id={formId} class="state-form" onsubmit={submit} aria-busy={!!busy}>
 		<div class="state-panel state-main">
 			{#if copy}

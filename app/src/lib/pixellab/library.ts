@@ -1,9 +1,13 @@
-// Read-only character library. The character ZIP is public; never send an account token to an artwork URL. Only the
+// Read-only character and object library. The character ZIP and artwork pictures are public; never send an account token to an artwork URL. Only the
 // equipment export, on the same fixed API origin, takes the token.
 import { api, ApiError, API_BASE } from './client.ts';
 import { MAX_ZIP_BYTES } from '../store/zip.ts';
 import { beginActivityCall, finishActivityCall, type ActivityContext } from './activity.ts';
 import { LocalizedError } from '../message.ts';
+import { DIRECTIONS, type DirectionName } from '../rig/rig.ts';
+
+/** Entries per library page. */
+export const LIBRARY_PAGE = 20;
 
 export interface LibraryCharacter {
 	id: string;
@@ -27,11 +31,122 @@ export const listCharacters = (
 	api<CharacterPage>(
 		key,
 		'GET',
-		`/characters?limit=20&offset=${offset}`,
+		`/characters?limit=${LIBRARY_PAGE}&offset=${offset}`,
 		undefined,
 		signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : undefined,
 		{ label: 'Browse characters', background: false, ...context }
 	);
+
+/** One object made with PixelLab's Object Creator, as listed. */
+export interface LibraryObject {
+	id: string;
+	name?: string | null;
+	state_name?: string | null;
+	prompt: string;
+	size: { width: number; height: number };
+	directions: number;
+	preview_url?: string | null;
+	status?: string | null;
+}
+export interface ObjectPage {
+	objects: LibraryObject[];
+	total: number;
+}
+/** An object's pictures: `rotation_urls` for 4 and 8 directions, `storage_urls.unknown` for a single direction. */
+export interface ObjectImages {
+	rotation_urls?: Partial<Record<DirectionName, string | null>> | null;
+	storage_urls?: Record<string, string> | null;
+}
+export const listObjects = (
+	key: string,
+	offset = 0,
+	signal?: AbortSignal,
+	context: ActivityContext = {}
+) =>
+	api<ObjectPage>(
+		key,
+		'GET',
+		`/objects?limit=${LIBRARY_PAGE}&offset=${offset}`,
+		undefined,
+		signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : undefined,
+		{ label: 'Browse objects', background: false, ...context }
+	);
+export const getObject = (
+	key: string,
+	id: string,
+	signal?: AbortSignal,
+	context: ActivityContext = {}
+) =>
+	api<ObjectImages>(
+		key,
+		'GET',
+		`/objects/${encodeURIComponent(id)}`,
+		undefined,
+		signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : undefined,
+		{ label: 'Open object', background: false, ...context }
+	);
+
+/** An object's pictures as art files for a character drawn in `facings`: one per facing both have, named after it
+ *  ("east.png"). A single-direction object, or one with none of those facings, gives one unnamed picture, which lands on
+ *  the facing shown. */
+export function objectArt(
+	object: ObjectImages,
+	facings: readonly DirectionName[]
+): { name: string; url: string }[] {
+	const rotations = DIRECTIONS.flatMap((facing) => {
+		const url = object.rotation_urls?.[facing];
+		return url ? [{ facing, url }] : [];
+	});
+	const drawn = rotations.filter(({ facing }) => facings.includes(facing));
+	if (drawn.length) return drawn.map(({ facing, url }) => ({ name: `${facing}.png`, url }));
+	const single =
+		object.storage_urls?.unknown ??
+		(rotations.find(({ facing }) => facing === 'south') ?? rotations[0])?.url;
+	if (!single)
+		throw new LocalizedError('PixelLab has no image of this object.', 'pixelLabArt.error.noImage');
+	return [{ name: 'object.png', url: single }];
+}
+
+/** A public artwork picture as an art file, logged in Activity. Never sends the account token. */
+export async function downloadArt(
+	url: string,
+	name: string,
+	signal?: AbortSignal,
+	context: ActivityContext = {}
+): Promise<File> {
+	const timeout = AbortSignal.timeout(120_000);
+	const activityId = beginActivityCall(
+		'GET',
+		url,
+		undefined,
+		{ label: 'Download artwork', background: false, ...context },
+		'download'
+	);
+	let status: number | null = null;
+	try {
+		const response = await fetch(url, {
+			credentials: 'omit',
+			cache: 'no-store',
+			signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+		});
+		status = response.status;
+		if (!response.ok)
+			throw new LocalizedError(
+				`PixelLab’s image download failed (${status}). Try again later.`,
+				'pixelLabArt.error.download',
+				{ status }
+			);
+		const blob = await response.blob();
+		finishActivityCall(activityId, status, true);
+		// Storage may not name the type; PixelLab's artwork is PNG.
+		return new File([blob], name, {
+			type: blob.type.startsWith('image/') ? blob.type : 'image/png'
+		});
+	} catch (e) {
+		finishActivityCall(activityId, status, false);
+		throw e;
+	}
+}
 
 export const isCharacterId = (value: unknown): value is string =>
 	typeof value === 'string' &&

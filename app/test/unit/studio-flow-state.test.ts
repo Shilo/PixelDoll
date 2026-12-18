@@ -8,6 +8,7 @@ import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Gen } from '../../src/studio/state.svelte.ts';
 import { message } from '../../src/lib/message.ts';
+import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { characterFacts } from '../../src/studio/model.ts';
 import { readFileSync } from 'node:fs';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -47,6 +48,8 @@ const ledger = vi.hoisted(() => ({ jobs: [] as JobRec[] }));
 const mockAccount = vi.hoisted(() => ({ key: '', balance: null as Balance | null, revision: 0 }));
 const mockQueueKey = vi.hoisted(() => ({ current: 'synthetic-queue-key' }));
 const ownershipYield = vi.hoisted(() => Symbol('test queue ownership yielded'));
+// The drawing module names its menu icons; Node cannot load Lucide's .svelte files.
+vi.mock('../../src/studio/icons.ts', () => ({ ImagePlus: {}, Import: {} }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({ playAudioCue: mocks.playAudioCue }));
 vi.mock('../../src/studio/create.ts', () => ({
 	createCharacter: mocks.create,
@@ -236,6 +239,141 @@ test('desktop spending waits for the saved queue to finish recovering', async ()
 	} finally {
 		vi.unstubAllGlobals();
 	}
+});
+
+test('an open drawing blocks a PixelDoll reload until it closes', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { closeDrawing, drawNewCharacter } = await import('../../src/studio/drawing.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	drawNewCharacter();
+	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
+	closeDrawing(false);
+	expect(s.updateBlocked()).toBe('');
+	// So does Try on's PixelLab picker, opened over no sheet.
+	s.ui.artPicker = true;
+	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
+	s.ui.artPicker = false;
+});
+
+test('Draw character starts from the New character draft saved before a reload, and its valid choices only', async () => {
+	const saved = new Map<string, string>();
+	vi.stubGlobal('localStorage', {
+		getItem: (name: string) => saved.get(name) ?? null,
+		setItem: (name: string, value: string) => void saved.set(name, value),
+		removeItem: (name: string) => void saved.delete(name)
+	});
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { newCharacterDraft } = await import('../../src/studio/characterConfig.ts');
+	const { saveCreatorDraft } = await import('../../src/studio/creatorDraft.ts');
+	const { closeDrawing, drawing, drawNewCharacter } =
+		await import('../../src/studio/drawing.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	const draft = {
+		...newCharacterDraft(),
+		name: 'Mica',
+		body: 80,
+		bodyPreset: null,
+		selected: ['north' as const, 'south' as const],
+		mirrors: {}
+	};
+	const drawn = () => {
+		drawNewCharacter();
+		const request = drawing.request;
+		closeDrawing(false);
+		return request && { name: request.art.name, size: request.width, facings: request.facings };
+	};
+
+	saveCreatorDraft(draft);
+	expect(drawn()).toEqual({ name: 'Mica', size: 80, facings: ['south', 'north'] });
+	// Choices this version cannot draw fall back to the saved New character settings.
+	saveCreatorDraft({ ...draft, body: 5000, selected: [] });
+	const defaults = newCharacterDraft();
+	expect(drawn()).toEqual({
+		name: 'Mica',
+		size: defaults.body,
+		facings: defaults.selected.filter((id) => !(id in defaults.mirrors))
+	});
+});
+
+test('a picture still being read opens no drawing once it is no longer wanted', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { cancelLaunch, closeDrawing, drawing, drawItem } =
+		await import('../../src/studio/drawing.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	s.doc.id = 'mine';
+	s.store.project = {
+		manifest: {
+			rig: {
+				cell: { w: 8, h: 8 },
+				baseItem: 'base',
+				directions: [{ id: 'south' }],
+				animations: [{ id: 'default', cells: 1 }]
+			},
+			items: [],
+			slots: []
+		},
+		images: new Map()
+	} as unknown as NonNullable<typeof s.store.project>;
+	const bytes = await encodePngBytes({ w: 1, h: 1, data: new Uint8ClampedArray([1, 2, 3, 255]) });
+	/** A picture whose reading ends when `read` is called. */
+	const slow = (content: Uint8Array) => {
+		const file = new File([content as Uint8Array<ArrayBuffer>], 'hat.png', { type: 'image/png' });
+		let read = () => {};
+		const gate = new Promise<void>((resolve) => (read = resolve));
+		const slice = file.slice.bind(file);
+		file.slice = (...range) => {
+			const part = slice(...range);
+			const whole = part.arrayBuffer.bind(part);
+			part.arrayBuffer = () => gate.then(whole);
+			return part;
+		};
+		return { file, read: () => read() };
+	};
+	const launch = async (during: () => void, content = bytes, still?: () => boolean) => {
+		const { file, read } = slow(content);
+		const opened = drawItem('head', 'Late hat', [file], still);
+		during();
+		read();
+		await opened;
+		return drawing.request?.art.name;
+	};
+	const { toast } = s.ui;
+
+	expect(await launch(() => undefined)).toBe('Late hat');
+	closeDrawing(false);
+	// Its Import page was left, or another character is loading.
+	expect(await launch(cancelLaunch)).toBeUndefined();
+	expect(await launch(() => (s.doc.loading = true))).toBeUndefined();
+	s.doc.loading = false;
+	// What asked closed without changing the sheet (Try on's New previews).
+	let asked = true;
+	expect(
+		await launch(
+			() => (asked = false),
+			bytes,
+			() => asked
+		)
+	).toBeUndefined();
+	// A newer launch opened first: its drawing stays, and a failed older picture says nothing over it.
+	const newer = () => void drawItem('head', 'New hat');
+	expect(await launch(newer)).toBe('New hat');
+	closeDrawing(false);
+	expect(await launch(newer, bytes.slice(0, 30))).toBe('New hat');
+	closeDrawing(false);
+	expect(s.ui.toast).toBe(toast);
+});
+
+test('art brought in is named after its source, not the way it faces', async () => {
+	const { artName } = await import('../../src/studio/drawing.svelte.ts');
+	const file = (name: string) => new File([], name);
+	expect(artName([file('east.png')], 'red health potion in round glass')).toBe('Red health potion');
+	expect(artName([file('gallery.png')], '')).toBe('');
+	expect(artName([file('iron_pot.png')])).toBe('Iron pot');
+	expect(artName([file('south-east.png')])).toBe('');
+	expect(artName([file('a.png'), file('b.png')])).toBe('');
 });
 
 test('an image editor opened directly from the stage blocks a PixelDoll reload', async () => {
@@ -2001,6 +2139,35 @@ describe('undo history', () => {
 	) => s.recordArtworkStep(o.projectId, await s.prepareArtworkStep(o, new Map()));
 	const itemIn = (record: any, id: string) =>
 		record.manifest.items.find((item: { id: string }) => item.id === id);
+
+	test('an item drawn on one character and saved after switching to another leaves the other in view', async () => {
+		const { s, saved } = await opened('rig-a', 'rig-b');
+		const { manifest } = saved.get('rig-a');
+		manifest.rig.animations.push({
+			id: 'default',
+			cells: 1,
+			loop: true,
+			frames: [{ cell: 0, ms: 100 }]
+		});
+		const { drawnFacings, standingArt } = await import('../../src/lib/handmade/item.ts');
+		const write = mocks.updateCharacter.getMockImplementation()!;
+		mocks.updateCharacter.mockImplementationOnce(async (...args: Parameters<typeof write>) => {
+			await s.openProject('rig-b');
+			return write(...args);
+		});
+		const { w, h } = manifest.rig.cell;
+		const art = { w, h, data: new Uint8ClampedArray(w * h * 4) };
+		art.data.set([200, 40, 40, 255], (h / 2) * w * 4 + w * 2);
+		await s.addHandItem(
+			'rig-a',
+			{ name: 'Hat', slot: 'head', art: new Map([[drawnFacings(manifest)[0], art]]) },
+			standingArt(manifest)
+		);
+		expect(itemIn(saved.get('rig-a'), saved.get('rig-a').manifest.items.at(-1).id).name).toBe(
+			'Hat'
+		);
+		expect(s.doc.id).toBe('rig-b');
+	});
 
 	test('reopening the open character keeps its history, and each character keeps its own until it is deleted', async () => {
 		const { s } = await opened('rig-a', 'rig-b');

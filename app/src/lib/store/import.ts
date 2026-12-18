@@ -19,7 +19,7 @@ import {
 	type DirectionName,
 	type Sha256
 } from '../rig/rig.ts';
-import { normalize, opaqueBox, pivotOf } from '../rig/normalize.ts';
+import { hasPixels, normalize, pivotOf } from '../rig/normalize.ts';
 import { stateClipId, stateClipName } from '../rig/poses.ts';
 import { roomFrame, standingRoom } from '../rig/reframe.ts';
 import type { CellKey, Layer, Manifest, Project } from './manifest.ts';
@@ -118,7 +118,6 @@ async function image(bytes: Uint8Array): Promise<Img> {
 		);
 	return decodePng(bytes);
 }
-const hasPixels = (im: Img) => !!opaqueBox(im);
 /** Editable JSON uses null for an absent anchor at that cell. Restore the holes before geometry readers use the rig. */
 function restoreAnchorHoles(anchors: unknown): void {
 	if (anchors === undefined) return;

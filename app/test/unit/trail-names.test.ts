@@ -9,6 +9,7 @@ const NAME = /^[a-z][A-Za-z0-9]{0,30}(?:\.[a-z][A-Za-z0-9]{0,30}){0,3}$/;
 /** Shared rows that forward a `trail` prop; their callers are checked below. */
 const FORWARDERS = new Set([
 	'DeleteRow.svelte',
+	'LibraryList.svelte',
 	'OpenInEditorRow.svelte',
 	'RenameRow.svelte',
 	'ToolRow.svelte'

@@ -137,7 +137,7 @@ const budgetExceeded = () =>
 		'imageEditor.unified.projectLimit'
 	);
 /** Put distinct source shades first so the visible strip spans the artwork's palette. */
-function paintSwatches(colors: readonly number[]) {
+export function paintSwatches(colors: readonly number[]) {
 	const remaining = colors.map((color) => ({ color, lab: lab(color), distance: Infinity }));
 	const leading: number[] = [];
 	while (leading.length < 10 && remaining.length) {
@@ -156,7 +156,7 @@ function paintSwatches(colors: readonly number[]) {
 	return [...leading, ...remaining.map(({ color }) => color)].map(toHex);
 }
 
-const colorAt = (data: Uint8ClampedArray, i: number) =>
+export const colorAt = (data: Uint8ClampedArray, i: number) =>
 	(data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
 
 /** Project a saved character into one fixed-structure editor session. */

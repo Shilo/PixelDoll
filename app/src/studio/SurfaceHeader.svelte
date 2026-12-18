@@ -30,7 +30,14 @@
 		back?: () => void;
 		backTo?: string;
 		/** A compact opener can sit beside Back and drops its label when the header runs out of room. */
-		opener?: { label: string; icon: Component; onclick: () => void; compact?: boolean };
+		opener?: {
+			label: string;
+			icon: Component;
+			onclick?: () => void;
+			compact?: boolean;
+			/** A menu of choices instead of one page, rendered with the id its trigger targets. */
+			menu?: Snippet<[string]>;
+		};
 		/** A full-window screen names itself beside Back, as the top bar names the open character. */
 		titleAtStart?: boolean;
 		/** The id of a note about what leaving does, read with the exit control (Back on a screen, else the X). */
@@ -42,6 +49,7 @@
 	} = $props();
 
 	let backButton = $state<HTMLButtonElement>();
+	const menuId = $props.id();
 
 	function fitOpenerLabel(button: HTMLButtonElement, backControl?: HTMLButtonElement) {
 		const start = button.parentElement!;
@@ -95,10 +103,12 @@
 				disabled={locked}
 				{@attach opener.compact ? (button) => fitOpenerLabel(button, backButton) : undefined}
 				onclick={opener.onclick}
+				aria-haspopup={opener.menu ? 'menu' : undefined}
+				popovertarget={opener.menu ? menuId : undefined}
 				><opener.icon size={16} aria-hidden="true" /><span class="surface-back-label"
 					>{opener.label}</span
 				></button
-			>{/if}
+			>{#if opener.menu}{@render opener.menu(menuId)}{/if}{/if}
 		{#if titleAtStart}{@render titleHeading()}{/if}
 	</div>
 	<div class="sheet-heading">

@@ -80,6 +80,7 @@ export { default as ArrowRight } from '@lucide/svelte/icons/arrow-right';
 export { default as ArrowRightLeft } from '@lucide/svelte/icons/arrow-right-left';
 export { default as Pencil } from '@lucide/svelte/icons/pencil';
 export { default as Brush } from '@lucide/svelte/icons/brush';
+export { default as ImagePlus } from '@lucide/svelte/icons/image-plus';
 export { default as WifiOff } from '@lucide/svelte/icons/wifi-off';
 export { default as CodeXml } from '@lucide/svelte/icons/code-xml';
 export { default as Github } from './GithubIcon.svelte';

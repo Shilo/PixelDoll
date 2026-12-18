@@ -152,7 +152,7 @@ export function errorText(body: unknown): string {
 	return (typeof d === 'string' ? d : (JSON.stringify(d) ?? '')).slice(0, 400);
 }
 
-function transportError(error: unknown, responseStatus?: number): ApiError {
+export function transportError(error: unknown, responseStatus?: number): ApiError {
 	const name = (error as Error)?.name,
 		message = (error as Error)?.message ?? String(error);
 	// Unread bytes can hide accepted job IDs, even after rejection-looking headers. Status 0 prevents a paid resend.

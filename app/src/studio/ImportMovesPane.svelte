@@ -33,9 +33,12 @@
 
 	let {
 		importer,
+		art,
 		onqueued
 	}: {
 		importer: MoveImporter;
+		/** What dropped images become, when the page takes images. */
+		art?: string;
 		/** A paid redraw was queued: show its progress. */
 		onqueued: () => void;
 	} = $props();
@@ -130,6 +133,7 @@
 		dragging={importer.dragging}
 		intro={t('moveImport.intro')}
 		compact={!!review}
+		{art}
 		onfiles={(files) => void importer.read(files)}
 	/>
 	{#if !review}

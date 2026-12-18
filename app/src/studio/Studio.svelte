@@ -37,6 +37,7 @@
 		replaceDestination
 	} from './startupDestination.ts';
 	import { closeUnifiedEditor, unifiedEditorLaunch } from './unifiedEditorLaunch.svelte.ts';
+	import { closeDrawing, drawing, takeCharacterImport } from './drawing.svelte.ts';
 	import RenameSheet from './RenameSheet.svelte';
 	import DeleteSheet from './DeleteSheet.svelte';
 	import DirectionsSheet from './DirectionsSheet.svelte';
@@ -149,14 +150,23 @@
 		projectFolder: () => import('./ProjectFolderAuto.svelte')
 	};
 
-	// Studio prefetches the sheets above. The editor waits for an edit request.
-	async function loadImageEditor() {
+	const editorOpen = () => !!unifiedEditorLaunch.intent || !!drawing.request;
+	// A drawn character is handed to the character import it opened. Leaving that sheet before it took the files drops them,
+	// so a later From file never opens on them.
+	$effect(() => {
+		if (ui.sheet !== 'importZip') takeCharacterImport();
+	});
+
+	// Studio prefetches the sheets above. The Pixiful editors wait for an edit or drawing request.
+	async function loadEditor<T>(load: () => Promise<T>) {
 		if (!imageEditorLoaded) await prepareImageEditorImport();
-		const editor = await import('./UnifiedImageEditor.svelte');
+		const editor = await load();
 		imageEditorLoaded = true;
 		cacheImageEditorForOffline();
 		return editor;
 	}
+	const loadImageEditor = () => loadEditor(() => import('./UnifiedImageEditor.svelte'));
+	const loadDrawingEditor = () => loadEditor(() => import('./DrawingEditor.svelte'));
 
 	$effect(() => {
 		if (ui.sheet === 'gen' && (!genOf(ui.selected) || genOf(ui.selected)?.phase === 'running'))
@@ -327,7 +337,7 @@
 	// one playback clock for every visible sprite (D1 §3.6 rule 5)
 	$effect(() => {
 		const a = view.anim;
-		if (!a || !ui.playing || unifiedEditorLaunch.intent || activeItemVariationComparison()) return;
+		if (!a || !ui.playing || editorOpen() || activeItemVariationComparison()) return;
 		const t = setTimeout(() => ui.frame++, a.frames[ui.frame % a.frames.length].ms);
 		return () => clearTimeout(t);
 	});
@@ -401,7 +411,7 @@
 	// History entries can outlive a reload, including entries created before the editor was renamed.
 	const imageEditorHistoryKey = 'frameEditor';
 	let restoreRequest = 0;
-	const sheetOpen = () => !!ui.sheet || ui.settingsOverlay || ui.releaseOverlay;
+	const sheetOpen = () => !!ui.sheet || ui.artPicker || ui.settingsOverlay || ui.releaseOverlay;
 	const historyView = () => ({
 		historySession,
 		viewEntry,
@@ -447,7 +457,7 @@
 	function syncViewHistory() {
 		const studio = experience.screen === 'studio';
 		const sheet = sheetOpen();
-		const imageEditor = !!unifiedEditorLaunch.intent;
+		const imageEditor = editorOpen();
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
 		// closed must still reach the entry a refresh reopens.
 		const id = openProjectId();
@@ -560,7 +570,7 @@
 	function onpop(event: PopStateEvent) {
 		if (
 			!imageEditorEntry &&
-			!unifiedEditorLaunch.intent &&
+			!editorOpen() &&
 			event.state?.historySession === historySession &&
 			event.state[imageEditorHistoryKey] === true
 		) {
@@ -570,13 +580,11 @@
 			history.back();
 			return;
 		}
-		if (
-			imageEditorEntry &&
-			unifiedEditorLaunch.intent &&
-			event.state?.[imageEditorHistoryKey] !== true
-		) {
+		if (imageEditorEntry && editorOpen() && event.state?.[imageEditorHistoryKey] !== true) {
 			imageEditorEntry = false;
-			if (document.querySelector('dialog.unified-image-editor:modal')) sheetBrowserBack();
+			if (document.querySelector('dialog:is(.unified-image-editor, .drawing-editor):modal'))
+				sheetBrowserBack();
+			else if (drawing.request) closeDrawing(false);
 			else closeUnifiedEditor();
 			syncViewHistory();
 			return;
@@ -693,7 +701,7 @@
 	});
 
 	function onkey(e: KeyboardEvent) {
-		if (!connected || unifiedEditorLaunch.intent) return;
+		if (!connected || editorOpen()) return;
 		// Like other apps, the settings shortcut works from anywhere, including text fields and other sheets.
 		if (isSettingsShortcut(e)) {
 			e.preventDefault();
@@ -732,6 +740,7 @@
 		if (
 			ui.settingsOverlay ||
 			ui.releaseOverlay ||
+			ui.artPicker ||
 			(ui.sheet && ui.sheet !== 'inspect') ||
 			t.closest('input, textarea, select, [contenteditable], .image-viewer')
 		)
@@ -864,6 +873,17 @@
 			close={closeUnifiedEditor}
 			onLoadError={closeUnifiedEditor}
 		/>
+	{/if}
+	{#if drawing.request}
+		{#key drawing.request}
+			<Lazy
+				load={loadDrawingEditor}
+				sheet={false}
+				request={drawing.request}
+				close={closeDrawing}
+				onLoadError={() => closeDrawing(false)}
+			/>
+		{/key}
 	{/if}
 	{#if reportDialog.open}{#key reportDialog.open}<ReportDialog {...reportDialog.open} />{/key}{/if}
 	{#if requestWaitingForRiskAnswer()}<StorageRiskDialog />{/if}
