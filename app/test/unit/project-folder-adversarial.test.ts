@@ -81,9 +81,8 @@ describe('edits at every moment', () => {
 		expect(folder.text(sprite)).toBe('');
 	});
 
-	// Documented limit: the browser has no compare-and-swap. A file replaced in the instant after PixelDoll opened it,
-	// or after the final check read it, cannot be told apart; these record that the gap exists.
-	it.fails('cannot see an empty file swapped in after PixelDoll opened the path', async () => {
+	// A target with no identity or timestamp cannot distinguish two empty files at the same path.
+	it.fails('cannot see an indistinguishable empty file swapped in after opening', async () => {
 		const folder = memoryFolder();
 		folder.onStage = (path) => {
 			if (path !== sprite) return;
@@ -93,7 +92,7 @@ describe('edits at every moment', () => {
 		await folder.publish({ [sprite]: after });
 		expect(folder.text(sprite)).toBe('');
 	});
-	it.fails('cannot see an edit landing between the final check and the swap', async () => {
+	it('preserves an edit landing while hashing the staged file’s destination', async () => {
 		const folder = await published();
 		const read = folder.target.read;
 		let staged = false;
@@ -331,49 +330,44 @@ describe('round two', () => {
 		expect(folder.text(sprite)).toBe(before);
 	});
 
-	// Documented limit, like the final instant before a swap: the File System Access API has no exclusive create, so an
-	// empty file saved between PixelDoll's lookup and its create looks like PixelDoll's own new file.
-	it.fails(
-		'preserves an empty user file inserted between the browser adapter’s lookup and create',
-		async () => {
-			const folder = memoryFolder();
-			let lookups = 0;
-			const root = {
-				async *keys() {
-					yield* folder.files.keys();
-				},
-				async getFileHandle(name: string, options?: FileSystemGetFileOptions) {
-					if (!options?.create && !folder.files.has(name)) {
-						if (++lookups === 2) folder.set(name, '');
-						throw domError('NotFoundError');
-					}
-					return {
-						async getFile() {
-							return new File([folder.files.get(name)!.slice()], name, { lastModified: 1 });
-						},
-						async createWritable() {
-							let staged = new Uint8Array();
-							return {
-								async write(data: Uint8Array) {
-									staged = data.slice();
-								},
-								async close() {
-									folder.files.set(name, staged);
-								},
-								async abort() {}
-							};
-						}
-					};
+	it('preserves an empty user file inserted between the browser adapter’s lookup and create', async () => {
+		const folder = memoryFolder();
+		let lookups = 0;
+		const root = {
+			async *keys() {
+				yield* folder.files.keys();
+			},
+			async getFileHandle(name: string, options?: FileSystemGetFileOptions) {
+				if (!options?.create && !folder.files.has(name)) {
+					if (++lookups === 2) folder.set(name, '');
+					throw domError('NotFoundError');
 				}
-			} as unknown as FileSystemDirectoryHandle;
-			await publishFiles(directoryTarget(root), files({ [sprite]: after }), {
-				record: folder.record,
-				onRecord: async () => {}
-			});
-			expect(lookups).toBe(2);
-			expect(folder.text(sprite)).toBe('');
-		}
-	);
+				return {
+					async getFile() {
+						return new File([folder.files.get(name)!.slice()], name, { lastModified: 1 });
+					},
+					async createWritable() {
+						let staged = new Uint8Array();
+						return {
+							async write(data: Uint8Array) {
+								staged = data.slice();
+							},
+							async close() {
+								folder.files.set(name, staged);
+							},
+							async abort() {}
+						};
+					}
+				};
+			}
+		} as unknown as FileSystemDirectoryHandle;
+		await publishFiles(directoryTarget(root), files({ [sprite]: after }), {
+			record: folder.record,
+			onRecord: async () => {}
+		});
+		expect(lookups).toBe(2);
+		expect(folder.text(sprite)).toBe('');
+	});
 
 	it('does not reuse approval after an approved replacement was written but could not be recorded', async () => {
 		const folder = await published();
@@ -406,6 +400,37 @@ describe('round two', () => {
 });
 
 describe('browser adapter final check', () => {
+	it('leaves a newly created empty file alone when another editor replaces it during staging', async () => {
+		let modified = 0;
+		let closed = false;
+		const root = {
+			async getFileHandle(name: string, options?: FileSystemGetFileOptions) {
+				if (!modified && !options?.create) throw domError('NotFoundError');
+				modified ||= 1;
+				return {
+					async getFile() {
+						return new File([], name, { lastModified: modified });
+					},
+					async createWritable() {
+						return {
+							async write() {
+								modified++;
+							},
+							async close() {
+								closed = true;
+							},
+							async abort() {}
+						};
+					}
+				};
+			}
+		} as unknown as FileSystemDirectoryHandle;
+		await expect(
+			directoryTarget(root).write(sprite, new Uint8Array([1]), async () => true, false)
+		).rejects.toMatchObject({ name: 'ChangedError' });
+		expect(closed).toBe(false);
+	});
+
 	/** A minimal File System Access folder whose single file a "game" rewrites during PixelDoll's content check. */
 	function fakeFolder(initial: string) {
 		let bytes = new TextEncoder().encode(initial);
@@ -468,9 +493,7 @@ describe('browser adapter final check', () => {
 		expect(folder.text()).toBe(userEdit);
 	});
 
-	// Documented limit: on a file system whose timestamps are too coarse to change (FAT, some network shares), a
-	// same-size edit saved during the content check looks unchanged to the size and time comparison.
-	it.fails('cannot see a same-size edit that keeps the modified time', async () => {
+	it('preserves a same-size edit that keeps the modified time', async () => {
 		const same = 'x'.repeat(userEdit.length);
 		const folder = fakeFolder(same);
 		folder.edit(3, true);

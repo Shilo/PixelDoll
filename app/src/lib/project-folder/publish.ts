@@ -10,6 +10,7 @@ import {
 	type PlanAction
 } from './plan.ts';
 import { ChangedError, NotAFileError, UnsafePathError, type FolderTarget } from './target.ts';
+import { sameBytes } from '../sameBytes.ts';
 
 export interface FolderFile {
 	name: string;
@@ -242,6 +243,10 @@ export async function publishFiles(
 			}
 			let created = false;
 			try {
+				// Recording PENDING can take time. Refuse a newly occupied path before opening it for creation,
+				// including an empty file, which would look like our own placeholder afterwards.
+				if (expected === null && (await target.read(a.path)) !== null)
+					throw new ChangedError(a.path);
 				// Checked again with the new bytes staged, just before they replace the file: anything changed since
 				// planning pauses the publish instead. (The browser has no compare-and-swap, so a change in the instant
 				// between this check and the swap can still be lost.)
@@ -250,8 +255,13 @@ export async function publishFiles(
 					bytes.get(a.path)!,
 					async (createdHere) => {
 						if (stop) throw new Stopped();
-						const now = await hashAt(target, a.path);
-						return now === expected || (expected === null && createdHere && now === EMPTY_HASH);
+						const snapshot = await target.read(a.path);
+						// The desktop stages a new file off-path. A browser opens an empty placeholder.
+						if (expected === null) return createdHere && (!snapshot || snapshot.length === 0);
+						if (!snapshot || (await sha256(snapshot)) !== expected) return false;
+						// Even a same-length edit on a coarse timestamp filesystem can land during the digest.
+						const latest = await target.read(a.path);
+						return latest !== null && sameBytes(snapshot, latest);
 					},
 					expected !== null,
 					() => (created = true)

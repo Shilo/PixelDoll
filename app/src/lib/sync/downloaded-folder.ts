@@ -3,6 +3,7 @@
 // as several ZIPs. The format marker decides where the library starts; everything else outside it is ignored.
 import { unzip } from '../store/zip.ts';
 import { LocalizedError } from '../message.ts';
+import { sameBytes } from '../sameBytes.ts';
 
 const MARKER = 'pixeldoll-sync.json';
 const SYNC_ENTRY = /^(?:devices|revs|objects|packs)\//;
@@ -14,12 +15,6 @@ export const CONFLICTING_SYNC_FILES =
 	'This download contains two different copies of a Cloud Sync file.';
 
 const isSyncEntry = (path: string) => path === MARKER || SYNC_ENTRY.test(path);
-
-function sameBytes(a: Uint8Array, b: Uint8Array) {
-	if (a.length !== b.length) return false;
-	for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-	return true;
-}
 
 /** Paths relative to the library root, from one or more ZIPs of the same downloaded folder. */
 export async function readDownloadedFolder(zips: Uint8Array[]): Promise<Map<string, Uint8Array>> {

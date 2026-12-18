@@ -111,21 +111,20 @@ export function directoryTarget(
 					throw error;
 				}
 				if (existing) throw new ChangedError(path);
-				// Opening for writing creates the file empty; knowing this write made it lets the check below tell it
-				// apart from an empty file someone else saved there.
+				// The API has no exclusive create. A competing empty file created inside this gap is indistinguishable.
 				file = await dir.getFileHandle(name, { create: true });
 				createdHere = true;
 				created?.();
 			}
-			const out = await file.createWritable();
+			// Watch for edits during staging as well as hashing. Request a single web writer where supported.
+			// An external game editor is outside the browser's lock.
+			const before = unchanged && (await file.getFile());
+			const options = { keepExistingData: false, mode: 'exclusive' };
+			const out = await file.createWritable(options);
 			try {
 				// The browser stages these bytes in a temporary copy; the file itself changes only on close.
 				await out.write(data as Uint8Array<ArrayBuffer>);
-				if (unchanged) {
-					// The content check reads and hashes the file, which takes a moment. The size and modified time are
-					// taken before it and compared again right before the swap, so a change during the check is caught
-					// too, leaving only the instant between this last comparison and close() (no browser API closes it).
-					const before = await file.getFile();
+				if (unchanged && before) {
 					if (!(await unchanged(createdHere))) throw new ChangedError(path);
 					const now = await file.getFile();
 					if (now.size !== before.size || now.lastModified !== before.lastModified)
