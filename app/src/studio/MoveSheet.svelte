@@ -12,6 +12,7 @@
 		actionModels,
 		mannequinClipsToReview,
 		moveActions,
+		savedClipsBody,
 		savedMoveAction,
 		describedAction,
 		groupMoveActions,
@@ -127,6 +128,9 @@
 		moveModelFitsBody,
 		rigMoveActions,
 		savedRigAction,
+		characterBody,
+		characterMoveActions,
+		humanoidBody,
 		STANDING_REGISTRATION_GENS
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
@@ -426,13 +430,18 @@
 	const catalogAccess = $derived(accessFor(rec?.character?.id));
 	// A linked character whose body PixelDoll never recorded (an import) offers only PixelLab's native actions until the
 	// free probe names its body, so nothing listed or restored belongs to another body. Saved moves restore after it.
+	// The probe names the body; before it, the rig's own record or the body its saved PixelLab clips prove.
 	const bodyUnknown = $derived(
-		!rec || (!!rec.character?.id && !m?.rig.template && !catalogAccess?.access?.bodyTemplate)
+		rec
+			? !!rec.character?.id && !characterBody(rec, catalogAccess?.access?.bodyTemplate)
+			: !m?.rig.template && !(m && savedClipsBody(m.rig.animations))
 	);
 	const catalog = $derived(
-		bodyUnknown
-			? moveActions(undefined, false)
-			: rigMoveActions(m?.rig ?? {}, catalogAccess?.access?.bodyTemplate)
+		rec
+			? characterMoveActions(rec, catalogAccess?.access?.bodyTemplate)
+			: bodyUnknown
+				? moveActions(undefined, humanoidBody(m?.rig ?? {}))
+				: rigMoveActions(m?.rig ?? {}, m ? savedClipsBody(m.rig.animations) : undefined)
 	);
 	// A saved move opened for redraw waits for the character and its probe. A probe that cannot name the body restores it
 	// as a custom action carrying its saved wording, and typing in the meantime keeps the custom action.

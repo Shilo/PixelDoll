@@ -43,6 +43,7 @@ import { FACING_ROTATION_GENS, sideRotationDirections } from './facingRotation.t
 import { EST } from '../lib/pixellab/plans.ts';
 import {
 	moveActions,
+	savedClipsBody,
 	savedMoveAction,
 	skeletonPreset,
 	skeletonPresetMode,
@@ -148,17 +149,32 @@ export const moveModelFitsBody = (model: MoveAnimationModel, rig: Pick<Rig, 'tem
  *  animal clips (docs/research/2026-12-11-pixellab-move-templates.md); their frames get humanoid joint checks. */
 export const rigMoveActions = (rig: Pick<Rig, 'template'>, registeredBody?: string) =>
 	moveActions(registeredBody ?? rig.template ?? 'mannequin', humanoidBody(rig));
+type LinkedRecord = { manifest: Manifest; character?: { id?: string } };
+const clipOrigin = (rec: LinkedRecord) => ({
+	link: rec.character?.id,
+	provenance:
+		rec.manifest.items.find(({ id }) => id === rec.manifest.rig.baseItem)?.provenance ?? []
+});
 /** The ready-made action a saved move of this character was made with, while the link that drew it is current. */
 export const savedRigAction = (
 	actions: readonly MoveAction[],
-	rec: { manifest: Manifest; character?: { id?: string } },
+	rec: LinkedRecord,
 	clip?: RigAnimation
-) =>
-	savedMoveAction(actions, clip, {
-		link: rec.character?.id,
-		provenance:
-			rec.manifest.items.find(({ id }) => id === rec.manifest.rig.baseItem)?.provenance ?? []
-	});
+) => savedMoveAction(actions, clip, clipOrigin(rec));
+/** The registered body this character's saved PixelLab clips prove through its current link. */
+export const savedRigBody = (rec: LinkedRecord) =>
+	savedClipsBody(rec.manifest.rig.animations, clipOrigin(rec));
+/** The body a character's ready-made actions follow: the probed one, else the rig's record or what its saved clips
+ *  prove. A linked character whose body none of these names (an import) offers only actions that need no registered
+ *  body, PixelLab's native ones and PixelDoll's authored ones, so nothing offered belongs to another body. */
+export const characterBody = (rec: LinkedRecord, probed?: string) =>
+	probed ?? rec.manifest.rig.template ?? savedRigBody(rec);
+export const characterMoveActions = (rec: LinkedRecord, probed?: string) => {
+	const body = characterBody(rec, probed);
+	return !body && rec.character?.id
+		? moveActions(undefined, humanoidBody(rec.manifest.rig))
+		: rigMoveActions(rec.manifest.rig, body);
+};
 
 export const redrawModelFitsSource = (
 	model: MoveAnimationModel,

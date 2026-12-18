@@ -6,7 +6,7 @@ import {
 	type CharacterActionTemplate,
 	type MoveTemplate
 } from '../lib/pixellab/routes.ts';
-import type { RigAnimation } from '../lib/rig/rig.ts';
+import type { ClipSource, RigAnimation } from '../lib/rig/rig.ts';
 import type { Provenance } from '../lib/store/manifest.ts';
 import { moveTemplatePrompt, type MoveAnimationModel } from './moveAnimationOptions.ts';
 
@@ -179,23 +179,49 @@ export const savedTemplateClip = (clip?: RigAnimation) =>
 
 /** The ready-made action a saved move was made with. Pass the character's link to match an animal clip only while the
  *  link that drew it is current: animal bodies share clip names, so a clip from another link may be another body's. */
+type ClipOrigin = { link?: string; provenance: readonly Provenance[] };
+const drawnElsewhere = (source: ClipSource, origin?: ClipOrigin) =>
+	!!origin?.link &&
+	source.provenance.some((index) => {
+		const drawnBy = (origin.provenance[index]?.params as { character_id?: unknown } | undefined)
+			?.character_id;
+		return typeof drawnBy === 'string' && drawnBy !== origin.link;
+	});
+const bodiesWith = (clip: string) =>
+	Object.keys(skeletonCatalogs).filter((body) =>
+		skeletonCatalogs[body].some(([id]) => id === clip)
+	);
+
+/** The registered body a character's saved PixelLab clips prove: the one body whose catalog holds every clip they name (a
+ *  Skeleton V3 clip names the mannequin). Clips drawn through another link prove nothing. */
+export function savedClipsBody(clips: readonly RigAnimation[], origin?: ClipOrigin) {
+	let bodies: string[] | undefined;
+	const narrow = (candidates: string[]) =>
+		(bodies = bodies ? bodies.filter((body) => candidates.includes(body)) : candidates);
+	for (const clip of clips) {
+		for (const source of Object.values(clip.sources ?? {})) {
+			const managed = source?.motion?.match(/^managed-(skeleton-v3|template):(.+)$/);
+			if (!managed || drawnElsewhere(source!, origin)) continue;
+			narrow(
+				managed[1] === 'skeleton-v3'
+					? ['mannequin']
+					: bodiesWith(managed[2]).filter((body) => body !== 'mannequin')
+			);
+		}
+		const template = savedTemplateClip(clip);
+		if (template) narrow(bodiesWith(template));
+	}
+	return bodies?.length === 1 ? bodies[0] : undefined;
+}
+
 export function savedMoveAction(
 	actions: readonly MoveAction[],
 	clip?: RigAnimation,
-	origin?: { link?: string; provenance: readonly Provenance[] }
+	origin?: ClipOrigin
 ) {
 	if (!clip) return;
 	for (const source of Object.values(clip.sources ?? {})) {
-		if (
-			origin?.link &&
-			source.motion?.startsWith('managed-template:') &&
-			source.provenance.some((index) => {
-				const drawnBy = (origin.provenance[index]?.params as { character_id?: unknown } | undefined)
-					?.character_id;
-				return typeof drawnBy === 'string' && drawnBy !== origin.link;
-			})
-		)
-			return;
+		if (source.motion?.startsWith('managed-template:') && drawnElsewhere(source, origin)) return;
 		const native = savedCharacterActionTemplate(source.motion);
 		if (native) return actions.find((action) => action.native === native);
 		const managed = source.motion?.match(/^managed-(skeleton-v3|template):(.+)$/);

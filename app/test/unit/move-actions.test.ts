@@ -7,7 +7,12 @@ import {
 	stateCaptureNameIssue,
 	stateId
 } from '../../src/studio/moveActions.svelte.ts';
-import { groupMoveActions, moveActions, savedMoveAction } from '../../src/studio/moveActions.ts';
+import {
+	groupMoveActions,
+	moveActions,
+	savedClipsBody,
+	savedMoveAction
+} from '../../src/studio/moveActions.ts';
 import type { Provenance } from '../../src/lib/store/manifest.ts';
 import type { RigAnimation } from '../../src/lib/rig/rig.ts';
 import { moveLabel } from '../../src/studio/model.ts';
@@ -256,4 +261,17 @@ test('a rig without Skeleton V3 offers native actions only, and an animal clip m
 	const mannequin = moveActions('mannequin');
 	expect(savedMoveAction(mannequin, drink('template'))).toBeUndefined();
 	expect(savedMoveAction(mannequin, drink('skeleton-v3'))?.id).toBe('drinking');
+
+	// Saved clips prove a body only when one body has them all, and only through the current link.
+	const imported = {
+		...graze,
+		sources: {},
+		source: { endpoint: '', template_animation_id: 'walking-8-frames' }
+	};
+	expect(savedClipsBody([imported as RigAnimation])).toBe('mannequin');
+	expect(savedClipsBody([graze])).toBeUndefined();
+	expect(savedClipsBody([drink('skeleton-v3')], { link: 'relinked', provenance })).toBeUndefined();
+	expect(savedClipsBody([drink('skeleton-v3')], { link: 'drawn-by', provenance })).toBe(
+		'mannequin'
+	);
 });

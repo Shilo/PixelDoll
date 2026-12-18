@@ -109,7 +109,7 @@ import {
 	moveModelFitsBody,
 	redrawModelFitsSource,
 	retainedTemplateRoutes,
-	rigMoveActions,
+	characterMoveActions,
 	savedRigAction
 } from '../../movePricing.ts';
 import {
@@ -888,7 +888,7 @@ export async function movePlan(
 		(presetId || (hasSavedPreset && !prompt)) && rec.character?.id && app.key && !app.keyRejected
 			? await managedMoveAccess(app.key, rec.character, project, signal)
 			: undefined;
-	const actions = rigMoveActions(manifest.rig, presetAccess?.bodyTemplate);
+	const actions = characterMoveActions(rec, presetAccess?.bodyTemplate);
 	const selectedPreset = presetId
 		? actions.find(({ id }) => id === presetId)
 		: hasSavedPreset && !prompt && !args.startFrom && !args.frameZip
