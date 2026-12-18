@@ -5554,31 +5554,39 @@ test('New move switches actions and compatible models without losing the custom 
 	heldProbe = new Promise((resolve) => (releaseProbe = resolve));
 	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(move).toHaveCount(0);
-	// The demo's clips name the PixelLab templates they were made from, which prove a body. Without them, in the shown
-	// and the stored character alike, only the probe can name it.
-	const provenBy = await page.evaluate(async () => {
-		const statePath = '/src/studio/state.svelte.ts',
-			dbPath = '/src/lib/store/db.ts';
-		const { doc, flushSave, store } = (await import(
-			statePath
-		)) as typeof import('../../src/studio/state.svelte.ts');
-		const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
-		await flushSave();
-		const record = (await db.get<StoredProject>('projects', doc.id))!;
-		for (const clip of record.manifest.rig.animations) delete clip.source?.template_animation_id;
-		await db.put('projects', doc.id, record);
-		const manifest = structuredClone(store.project!.manifest);
-		for (const clip of manifest.rig.animations) delete clip.source?.template_animation_id;
-		store.project = { ...store.project!, manifest };
-		await flushSave();
-		const stored = await db.get<StoredProject>('projects', doc.id);
-		return [store.project, stored!].flatMap(({ manifest }) =>
-			manifest.rig.animations
-				.filter((clip) => clip.source?.template_animation_id)
-				.map(({ id }) => id)
-		);
-	});
-	expect(provenBy).toEqual([]);
+	// The demo's clips name the PixelLab templates they were made from, which prove a body. An edit lands in the shown and
+	// the stored character alike, since the screens read both; it answers which clips still prove one.
+	const editRig = (change: 'unproven body' | 'Walk saved with V3') =>
+		page.evaluate(async (change) => {
+			const statePath = '/src/studio/state.svelte.ts',
+				dbPath = '/src/lib/store/db.ts';
+			const { doc, flushSave, store } = (await import(
+				statePath
+			)) as typeof import('../../src/studio/state.svelte.ts');
+			const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
+			const edit = ({ rig }: StoredProject['manifest']) => {
+				for (const clip of rig.animations)
+					if (change === 'unproven body') delete clip.source?.template_animation_id;
+					else if (clip.id === 'walk')
+						for (const source of Object.values(clip.sources!))
+							Object.assign(source!, { route: 'v3', motion: 'template-action:v3:walk' });
+			};
+			await flushSave();
+			const record = (await db.get<StoredProject>('projects', doc.id))!;
+			edit(record.manifest);
+			await db.put('projects', doc.id, record);
+			const manifest = structuredClone(store.project!.manifest);
+			edit(manifest);
+			store.project = { ...store.project!, manifest };
+			await flushSave();
+			const stored = (await db.get<StoredProject>('projects', doc.id))!;
+			return [store.project, stored].flatMap(({ manifest }) =>
+				manifest.rig.animations
+					.filter((clip) => clip.source?.template_animation_id)
+					.map(({ id }) => id)
+			);
+		}, change);
+	expect(await editRig('unproven body')).toEqual([]);
 	const probe = page.waitForRequest(
 		(request) => request.method() === 'GET' && request.url().includes('/characters/')
 	);
@@ -5599,27 +5607,7 @@ test('New move switches actions and compatible models without losing the custom 
 	expect(posts).toEqual([]);
 
 	// A model picked while the probe is held stays picked: restoring a Walk saved with V3 does not undo it.
-	await page.evaluate(async () => {
-		const statePath = '/src/studio/state.svelte.ts',
-			dbPath = '/src/lib/store/db.ts';
-		const { doc, flushSave, store } = (await import(
-			statePath
-		)) as typeof import('../../src/studio/state.svelte.ts');
-		const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
-		const savedWithV3 = (manifest: StoredProject['manifest']) => {
-			const walk = manifest.rig.animations.find(({ id }) => id === 'walk')!;
-			for (const source of Object.values(walk.sources!))
-				Object.assign(source!, { route: 'v3', motion: 'template-action:v3:walk' });
-		};
-		await flushSave();
-		const record = (await db.get<StoredProject>('projects', doc.id))!;
-		savedWithV3(record.manifest);
-		await db.put('projects', doc.id, record);
-		const manifest = structuredClone(store.project!.manifest);
-		savedWithV3(manifest);
-		store.project = { ...store.project!, manifest };
-		await flushSave();
-	});
+	expect(await editRig('Walk saved with V3')).toEqual([]);
 	heldProbe = new Promise((resolve) => (releaseProbe = resolve));
 	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(move).toHaveCount(0);
