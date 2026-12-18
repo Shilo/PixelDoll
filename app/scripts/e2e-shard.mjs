@@ -74,6 +74,7 @@ export function estimate(args) {
 	const devOnly = tests.every(
 		({ project, specFile, titles }) =>
 			project === 'browser-selftests' ||
+			(specFile === 'studio.spec.ts' && titles[0].startsWith('toast activation ')) ||
 			(specFile === 'experience-parity.spec.ts' &&
 				['selected cast centering', 'Preview facing lineup'].includes(titles[0])) ||
 			(specFile === 'character-creator.spec.ts' && titles[0] === 'creation safety') ||
@@ -124,7 +125,7 @@ function writeShard(arg, out) {
 	if (!Number.isInteger(current) || !Number.isInteger(total) || current < 1 || current > total)
 		throw Error(`Expected <current>/<total>, got ${arg}`);
 	const { shards, specs, missing, count } = plan(total);
-	if (current === 1 && missing > count / 10)
+	if (current === 1 && missing)
 		console.warn(
 			`::warning file=app/test/e2e/durations.json::${missing} of ${count} tests use the median weight. Refresh timings from green runs (docs/testing/test-performance.md).`
 		);
