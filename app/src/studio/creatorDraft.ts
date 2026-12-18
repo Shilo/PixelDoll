@@ -52,8 +52,9 @@ function stored(): { value: string; draft: CharacterDraft } | undefined {
 		const value = localStorage.getItem(key);
 		const draft = JSON.parse(value ?? 'null');
 		if (value === null || !valid(draft)) return undefined;
-		delete (draft as Record<string, unknown>)[WRITE];
-		return { value, draft };
+		const saved: CharacterDraft & { [WRITE]?: string } = draft;
+		delete saved[WRITE];
+		return { value, draft: saved };
 	} catch {
 		return undefined;
 	}
