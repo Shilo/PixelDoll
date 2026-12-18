@@ -361,7 +361,7 @@
 	{
 		"name": "render_play_sequence",
 		"title": "Render a Play sequence",
-		"description": "Run Play (top-down or side-scroller) through scripted steps as a person holding the controls would, with the character's Play actions, outfit and test mount. Returns labeled frames (rows are steps) or saves a GIF like share_media. Free. steps reports each step's clips, attack layering and hidden items. If you save a GIF, manage the file at its destination. Picker delivery requires user approval in the save dialog.",
+		"description": "Run scripted top-down or side-scroller Play with the character's actions and outfit. Returns labeled frames or saves a GIF. steps reports rider and mount clips, attack layering and hidden items. Free. Picker delivery requires user approval in the save dialog. Manage the saved GIF at its destination.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -377,7 +377,7 @@
 				},
 				"mounted": {
 					"type": "boolean",
-					"description": "Ride the test mount."
+					"description": "Ride the character linked with set_play_role mount, or the test saddle. Follows the saved mount.flying preference."
 				},
 				"stowed": {
 					"type": "boolean",
@@ -2754,11 +2754,22 @@
 	{
 		"name": "inspect_local_character_zip",
 		"title": "Inspect a character ZIP",
-		"description": "Read the checksum, directions, Wardrobe items, and State compatibility in a ZIP from the approved intake folder without importing it. Compatibility is relative to the returned standingStateId. Inspect again with another standingStateId to consider that choice. Use the checksum with import_local_character.",
+		"description": "Inspect a character ZIP or an artwork ZIP in the approved intake folder without saving. Returns checksum and facings, plus Wardrobe and State choices for a character ZIP. Compatibility is relative to standingStateId. Use the checksum with import_local_character.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["fileName"],
 			"properties": {
+				"artwork": {
+					"type": "object",
+					"description": "Import a ZIP of 1–8 root images (PNG, JPEG, GIF, WebP) as a standing character. Name each by facing, e.g. east.png. One unnamed image defaults to South.",
+					"required": ["name"],
+					"properties": {
+						"name": { "type": "string", "minLength": 1, "maxLength": 60 },
+						"body": { "type": "string", "enum": ["humanoid", "four-legged"] },
+						"view": { "type": "string", "enum": ["low top-down", "high top-down", "side"] }
+					},
+					"additionalProperties": false
+				},
 				"fileName": {
 					"type": "string",
 					"minLength": 5,
@@ -2791,10 +2802,21 @@
 	{
 		"name": "import_local_character",
 		"title": "Import character from a ZIP",
-		"description": "Import a character ZIP as a new character and return its library ID. Omit fileName to use the picker. With an approved folder, inspect the ZIP first to choose Wardrobe items, the standing State, extra poses, and Move sources. This uses no generations. Call only once per intended copy. A call still waiting for the user after 2 seconds returns outcome pending and an activityId. get_activity reports its result. Use trash_character on the imported copy. Picker import requires user approval in the file dialog.",
+		"description": "Import a new character from a ZIP and return its library ID. For an approved-folder ZIP of plain images, pass artwork and the checksum from inspect_local_character_zip. That tool also lists a character ZIP's Wardrobe and States. Free. Omit fileName for the picker, which requires user approval. For a pending result follow the activityId. Use trash_character to undo.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"artwork": {
+					"type": "object",
+					"description": "Use the same artwork settings as in inspect_local_character_zip. Requires fileName and archiveSha256.",
+					"required": ["name"],
+					"properties": {
+						"name": { "type": "string", "minLength": 1, "maxLength": 60 },
+						"body": { "type": "string", "enum": ["humanoid", "four-legged"] },
+						"view": { "type": "string", "enum": ["low top-down", "high top-down", "side"] }
+					},
+					"additionalProperties": false
+				},
 				"fileName": {
 					"type": "string",
 					"minLength": 5,
@@ -3630,11 +3652,16 @@
 	},
 	{
 		"name": "list_shared_items",
-		"title": "List shared wardrobe items",
-		"description": "List free wardrobe fits for the open character. Pass nextCursor as cursor until it is absent. Use the exact candidateId to preview.",
+		"title": "List reusable Wardrobe artwork",
+		"description": "List free Wardrobe fits from other characters, or pass source for PixelLab objects or Creator gallery art. Pass nextCursor as cursor for the same source. Preview a local candidate or keep PixelLab artwork directly with keep_shared_item.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"source": {
+					"type": "string",
+					"enum": ["objects", "gallery"],
+					"description": "Account artwork source. Omit for local shared items."
+				},
 				"characterId": {
 					"type": "string",
 					"description": "Defaults to the open character.",
@@ -3666,7 +3693,7 @@
 			"consequentialHint": false,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": false
+			"openWorldHint": true
 		}
 	},
 	{
@@ -3701,11 +3728,42 @@
 	},
 	{
 		"name": "keep_shared_item",
-		"title": "Keep a previewed shared wardrobe item",
-		"description": "Keep the exact previewed item as a free local copy. Acknowledge a refit or unfitted approximation explicitly. Use trash_wardrobe_item on the saved copy.",
+		"title": "Keep reusable Wardrobe artwork",
+		"description": "Save a free Wardrobe copy. For another character's item, preview first and acknowledge a refit or unfitted approximation. For PixelLab artwork from list_shared_items, pass its source, candidateId, name and slot. Call once per copy. Use trash_wardrobe_item to undo.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
+				"source": {
+					"type": "string",
+					"enum": ["objects", "gallery"],
+					"description": "Repeat the PixelLab source used in list_shared_items. Omit for a local preview."
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 60,
+					"description": "Required for PixelLab artwork."
+				},
+				"slot": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 100,
+					"description": "Wardrobe slot for PixelLab artwork. Required with source."
+				},
+				"direction": {
+					"type": "string",
+					"enum": [
+						"south",
+						"south-east",
+						"east",
+						"north-east",
+						"north",
+						"north-west",
+						"west",
+						"south-west"
+					],
+					"description": "Drawn facing for a single image with no matching direction. Defaults to the first drawn facing."
+				},
 				"characterId": {
 					"type": "string",
 					"minLength": 1,
@@ -3731,13 +3789,13 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": false
+			"openWorldHint": true
 		}
 	},
 	{
 		"name": "list_try_on_looks",
 		"title": "List Try On looks",
-		"description": "List Try On looks and their finish costs for the open character.",
+		"description": "List Try On looks and their estimated finish costs (generations and USD when known) for the open character.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3754,7 +3812,7 @@
 				},
 				"limit": {
 					"type": "integer",
-					"description": "Maximum candidates in this page (default 50).",
+					"description": "Maximum candidates in this page (default 20).",
 					"minimum": 1,
 					"maximum": 50
 				}
@@ -3773,7 +3831,7 @@
 	{
 		"name": "inspect_try_on_look",
 		"title": "Inspect a Try On look",
-		"description": "Get the artwork and finish readiness of one Try On look for the open character.",
+		"description": "Get the artwork, finish readiness and estimated finish cost of one Try On look for the open character.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4839,11 +4897,22 @@
 	{
 		"name": "plan_import",
 		"title": "Plan a ZIP import",
-		"description": "Read a character or outfit ZIP from the approved folder and list the items, or the Moves and States, the open character can take, with how each imports. Free and changes nothing. Pass archiveSha256 to apply_import, or with a motion row to add_move importedMotion.",
+		"description": "Preview a ZIP in the approved intake folder for the open character. Pass artwork for plain images of an item, Move or State. Free. Pass archiveSha256 to apply_import, plus artwork and artworkRevision for plain images. A motion row goes to add_move importedMotion.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "fileName", "kind"],
 			"properties": {
+				"artwork": {
+					"type": "object",
+					"description": "Plain artwork ZIP. For items, pass slot and root images named by facing. For moves, pass clipKind and consecutive files by facing, e.g. east/1.png. A State has one frame per facing.",
+					"required": ["name"],
+					"properties": {
+						"name": { "type": "string", "minLength": 1, "maxLength": 60 },
+						"slot": { "type": "string", "minLength": 1, "maxLength": 200 },
+						"clipKind": { "type": "string", "enum": ["move", "state"] }
+					},
+					"additionalProperties": false
+				},
 				"characterId": {
 					"type": "string",
 					"minLength": 1,
@@ -4874,11 +4943,28 @@
 	{
 		"name": "apply_import",
 		"title": "Import from a planned ZIP",
-		"description": "Import the chosen importable ids from plan_import into the open character, free. Items are worn after import. Each call adds copies, so call once per choice. Move imported assets to Trash with trash_wardrobe_item or trash_move_or_state.",
+		"description": "Import selected ids from plan_import into the open character, free. For plain images, repeat artwork and pass artworkRevision. Items are worn after import. Call once per copy. Undo with trash_wardrobe_item or trash_move_or_state.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "fileName", "archiveSha256", "kind", "ids"],
 			"properties": {
+				"artwork": {
+					"type": "object",
+					"description": "Repeat the artwork options passed to plan_import.",
+					"required": ["name"],
+					"properties": {
+						"name": { "type": "string", "minLength": 1, "maxLength": 60 },
+						"slot": { "type": "string", "minLength": 1, "maxLength": 200 },
+						"clipKind": { "type": "string", "enum": ["move", "state"] }
+					},
+					"additionalProperties": false
+				},
+				"artworkRevision": {
+					"type": "string",
+					"minLength": 64,
+					"maxLength": 64,
+					"description": "Required with artwork. Use the revision from plan_import."
+				},
 				"characterId": {
 					"type": "string",
 					"minLength": 1,

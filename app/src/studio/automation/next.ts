@@ -197,6 +197,10 @@ function importSteps(input: Data, data: Data): NextStep[] {
 				fileName: input.fileName as Json,
 				archiveSha256: data.archiveSha256 as Json,
 				kind: data.kind as Json,
+				...(isData(input.artwork) && {
+					artwork: input.artwork,
+					artworkRevision: data.artworkRevision as Json
+				}),
 				ids: rows.map((row) => row.id as Json)
 			}
 		},
@@ -1259,6 +1263,38 @@ export function nextSteps(
 					]
 				: [])
 		];
+	else if (
+		tool === 'inspect_local_character_zip' &&
+		isData(input.artwork) &&
+		str(data.archiveSha256)
+	)
+		steps = [
+			{
+				tool: 'import_local_character',
+				why: 'Save the standing artwork for free. Add directions and mirrored to change which views are kept.',
+				args: {
+					fileName: input.fileName as Json,
+					artwork: input.artwork,
+					archiveSha256: data.archiveSha256,
+					requestId: crypto.randomUUID()
+				}
+			}
+		];
+	else if (tool === 'import_local_character' && characterId && isData(input.artwork))
+		steps = [show(characterId)];
+	else if (
+		tool === 'keep_shared_item' &&
+		input.source !== undefined &&
+		characterId &&
+		str(data.itemId)
+	)
+		steps = [
+			{
+				tool: 'inspect_item',
+				why: 'Check the saved artwork and its drawn facings.',
+				args: { characterId, itemId: data.itemId }
+			}
+		];
 	else if (tool === 'plan_import' && characterId) steps = importSteps(input, data);
 	else if (tool === 'apply_import' && characterId)
 		steps = [
@@ -1360,9 +1396,11 @@ export function nextSteps(
 		];
 	else if (tool === 'set_play_role' && characterId)
 		steps = [
-			str(input.role)
-				? show(characterId, { playRole: input.role! })
-				: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
+			str(input.mount)
+				? show(characterId, { mounted: true })
+				: str(input.role)
+					? show(characterId, { playRole: input.role! })
+					: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
 		];
 	else if (FRAME_EDITS.has(tool) && characterId) steps = frameSteps(tool, input, data, characterId);
 	else if ((tool === 'wear_items' || tool === 'wear_outfit') && characterId)

@@ -54,6 +54,7 @@ export interface ObjectPage {
 }
 /** An object's pictures: `rotation_urls` for 4 and 8 directions, `storage_urls.unknown` for a single direction. */
 export interface ObjectImages {
+	status?: string | null;
 	rotation_urls?: Partial<Record<DirectionName, string | null>> | null;
 	storage_urls?: Record<string, string> | null;
 }

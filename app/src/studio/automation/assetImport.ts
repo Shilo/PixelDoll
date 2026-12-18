@@ -4,8 +4,11 @@
 import { displayMessage } from '../../lib/i18n.ts';
 import { errorText } from '../../lib/message.ts';
 import { sha256 } from '../../lib/image/hash.ts';
+import { standingArt } from '../../lib/handmade/item.ts';
+import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
 import { isDesktop } from '../../desktop/native.ts';
 import {
+	addHandItem,
 	doc,
 	importItems,
 	importMoves,
@@ -19,6 +22,7 @@ import { importableMove, planZipMoves } from '../moveImporter.svelte.ts';
 import { importedMotionOffer } from '../importedMotion.ts';
 import { readZipFiles } from '../zipImport.ts';
 import { ready } from './activity.ts';
+import { artworkBasisMatches, planArtwork, type AssetArtwork } from './artworkIntake.ts';
 import {
 	AgentError,
 	checkAbort,
@@ -46,7 +50,7 @@ function importTarget(characterId: string) {
 		);
 }
 
-async function readArchive(args: Record<string, unknown>, signal: AbortSignal) {
+async function readArchiveFile(args: Record<string, unknown>, signal: AbortSignal) {
 	if (!isDesktop())
 		throw new AgentError('ZIP import requires the PixelDoll desktop app.', 'unsupported');
 	const characterId = args.characterId as string;
@@ -54,9 +58,10 @@ async function readArchive(args: Record<string, unknown>, signal: AbortSignal) {
 	importTarget(characterId);
 	const { readAgentZip } = await import('../../desktop/agentFolder.ts');
 	const { file, commit } = await readAgentZip(args.fileName as string, signal);
-	const imported = await readZipFiles([file]);
+	if (file.size > MAX_ZIP_BYTES) throw new AgentError('Choose a ZIP no larger than 64 MB.');
+	const bytes = new Uint8Array(await file.arrayBuffer());
 	checkAbort(signal);
-	const archiveSha256 = await sha256(new Uint8Array(await file.arrayBuffer()));
+	const archiveSha256 = await sha256(bytes);
 	checkAbort(signal);
 	const expected = args.archiveSha256 as string | undefined;
 	if (expected !== undefined && expected.toLowerCase() !== archiveSha256)
@@ -65,6 +70,14 @@ async function readArchive(args: Record<string, unknown>, signal: AbortSignal) {
 			'not_ready'
 		);
 	// The character may have changed while the ZIP was read.
+	importTarget(characterId);
+	return { characterId, file, bytes, archiveSha256, commit };
+}
+
+async function readArchive(args: Record<string, unknown>, signal: AbortSignal) {
+	const { characterId, file, archiveSha256, commit } = await readArchiveFile(args, signal);
+	const imported = await readZipFiles([file]);
+	checkAbort(signal);
 	importTarget(characterId);
 	return { characterId, imported, archiveSha256, commit };
 }
@@ -118,6 +131,86 @@ async function planClips(characterId: string, imported: Parameters<typeof planZi
 	};
 }
 
+async function artworkImport(
+	args: Record<string, unknown>,
+	signal: AbortSignal,
+	ids?: string[]
+): Promise<ToolResult> {
+	const { characterId, bytes, archiveSha256, commit } = await readArchiveFile(args, signal);
+	const artwork = await planArtwork(
+		characterId,
+		args.kind,
+		args.artwork as AssetArtwork,
+		bytes,
+		archiveSha256,
+		signal
+	);
+	const { kind, artworkRevision, facings } = artwork;
+	const scope = { characterId, kind, archiveSha256, artworkRevision, facings };
+	checkAbort(signal);
+	importTarget(characterId);
+	if (ids && args.artworkRevision !== artworkRevision)
+		throw new AgentError('The artwork plan changed. Call plan_import again.', 'not_ready');
+	const save = <T>(run: () => Promise<T>) =>
+		commit(() => {
+			checkAbort(signal);
+			importTarget(characterId);
+			return run();
+		});
+	if (artwork.kind === 'items') {
+		const { slot, name } = artwork.input;
+		const id = 'artwork';
+		if (!ids) return { data: { ...scope, items: [{ id, name, slot, importable: true }] } };
+		if (ids.length !== 1 || ids[0] !== id)
+			throw new AgentError('Use the item ID from plan_import.');
+		const { item, notes, worn } = await save(() =>
+			addHandItem(characterId, artwork.input, standingArt(artwork.rec.manifest))
+		);
+		return {
+			data: {
+				...scope,
+				added: [{ itemId: item.id, name: item.name, slot }],
+				worn,
+				notes: notes.map(displayMessage)
+			}
+		};
+	}
+	const { rec, plan } = await planZipMoves(characterId, artwork.imported);
+	checkAbort(signal);
+	importTarget(characterId);
+	const clip = plan.rows.find(({ id }) => id === artwork.imported.clipId);
+	if (
+		!artworkBasisMatches(artwork.rec.manifest, rec.manifest) ||
+		!plan.fit.same ||
+		!clip ||
+		!importableMove(clip)
+	)
+		throw new AgentError(
+			'The character changed or cannot take this artwork. Call plan_import again.',
+			'not_ready'
+		);
+	if (!ids)
+		return {
+			data: {
+				...scope,
+				frames: artwork.frameCount,
+				clips: [
+					{
+						id: clip.id,
+						kind: clip.kind,
+						action: clip.action,
+						importsAs: clip.targetName ?? clip.targetId,
+						importable: true
+					}
+				]
+			}
+		};
+	if (ids.length !== 1 || ids[0] !== clip.id)
+		throw new AgentError('Use the clip ID from plan_import.');
+	const added = await save(() => importMoves(characterId, plan, ids, rec));
+	return { data: { ...scope, added: added.map(({ id, kind }) => ({ clipId: id, kind })) } };
+}
+
 /** add_move importedMotion: a motion row of a planned ZIP, planned again against the character as saved now. */
 export async function importedMotionRow(
 	args: { characterId: string; fileName: string; archiveSha256: string; clipId: string },
@@ -144,6 +237,7 @@ export async function importedMotionRow(
 
 export const assetImportTools: Record<string, ToolHandler> = {
 	async plan_import(args, signal): Promise<ToolResult> {
+		if (args.artwork) return artworkImport(args, signal);
 		const { characterId, imported, archiveSha256 } = await readArchive(args, signal);
 		if (args.kind === 'items') {
 			const { rows, entries, present, skipped } = await planItems(characterId, imported);
@@ -180,6 +274,8 @@ export const assetImportTools: Record<string, ToolHandler> = {
 
 	async apply_import(args, signal): Promise<ToolResult> {
 		const ids = [...new Set(args.ids as string[])];
+		if (args.artwork) return artworkImport(args, signal, ids);
+		if (args.artworkRevision) throw new AgentError('artworkRevision requires artwork.');
 		const { characterId, imported, commit } = await readArchive(args, signal);
 		if (args.kind === 'items') {
 			const listed = await planItems(characterId, imported);

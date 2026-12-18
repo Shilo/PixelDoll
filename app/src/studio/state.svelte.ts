@@ -5718,7 +5718,9 @@ export async function addHandItem(
 	projectId: string,
 	input: Omit<HandItemInput, 'id'>,
 	/** The Standing art it was drawn on (standingArt). */
-	standing: string
+	standing: string,
+	/** An automated intake can still be canceled or lose its remote account while the pixels are being prepared. */
+	checkIntake?: () => void
 ): Promise<{ item: Item; notes: Message[]; worn: boolean }> {
 	if (shared.adding) throw new LocalizedError('Wait for the item being added.', 'itemImport.busy');
 	shared.adding = 'draw';
@@ -5733,6 +5735,7 @@ export async function addHandItem(
 		});
 		item = made.item;
 		await db.updateCharacter<StoredProject>(projectId, await pngBlobs(made.images), (rec) => {
+			checkIntake?.();
 			if (!rec) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
 			if (
 				stableStringify(rec.manifest.rig) !== stableStringify(saved.manifest.rig) ||

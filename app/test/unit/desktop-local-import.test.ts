@@ -3,6 +3,7 @@ import { installWorkspaceCopy, ZIP_IMPORT_RECEIPT_PREFIX } from '../../src/lib/s
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
+import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { MAX_ZIP_BYTES, zip as packZip } from '../../src/lib/store/zip.ts';
 import {
@@ -83,6 +84,38 @@ test('imports from the approved folder through the same library write without op
 		libraryRefreshed: true,
 		review: { clipCount: expect.any(Number), warnings: expect.any(Array) }
 	});
+});
+
+test('previews and saves standing artwork through intake with an explicit body and facing', async () => {
+	const data = await packZip([{ name: 'fox-east.png', data: await encodePngBytes(cell()) }]);
+	const file = new File([new Uint8Array(data)], 'artwork.zip');
+	const commit = vi.fn((save: () => Promise<string>) => save());
+	readAgentZip.mockResolvedValue({ file, commit });
+	const { signal } = new AbortController();
+	const input = {
+		fileName: file.name,
+		artwork: { name: 'Fox', body: 'four-legged', view: 'side' }
+	};
+	const inspection = await inspectLocalCharacterZip(input, signal);
+	const archiveSha256 = await sha256(data);
+	expect(inspection.data).toMatchObject({ name: 'Fox', directions: ['east'], archiveSha256 });
+	expect(projects.size).toBe(0);
+	const result = await importLocalCharacter(
+		{ ...input, archiveSha256, directions: ['east', 'west'], mirrored: ['west'] },
+		signal
+	);
+	const { characterId } = result.data as { characterId: string };
+	expect(projects.get(characterId)?.manifest).toMatchObject({
+		name: 'Fox',
+		rig: {
+			view: 'side',
+			template: 'lion',
+			directions: [{ id: 'east' }, { id: 'west', mirrorOf: 'east' }]
+		}
+	});
+	expect(blobs.size).toBeGreaterThan(0);
+	expect(commit).toHaveBeenCalledOnce();
+	expect(pickFile).not.toHaveBeenCalled();
 });
 
 test('a ZIP selection is bound to the inspected bytes and imports only the requested poses and Moves', async () => {

@@ -1390,6 +1390,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
 		const previousCharacter = data(await runTool(b, 'list_characters')).open;
 		const exportedLook = data(await runTool(b, 'inspect_character', { detail: 'full', characterId: direct.characterId }));
+		assert(Array.isArray(exportedLook.actionPresets));
+		const actionPage = data(await runTool(b, 'inspect_character', { characterId: direct.characterId, section: 'actionPresets' }));
+		assert(actionPage.actionPresets.some(({ id, name, models }) => id && name && models.length));
 		const idleClip = exportedLook.moves.find(({ id }) => id === 'cross-punch');
 		assert(idleClip, 'The fixture contains Cross punch as an explicit alternative to Automatic.');
 		try {
@@ -1687,6 +1690,41 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			...nativeInput, archiveSha256: nativeInspection.archiveSha256, itemIds: []
 		}));
 		assert.equal(nativeImport.review.itemCount, 0);
+		const artworkInput = { fileName: 'reference.zip', artwork: { name: 'Imported artwork' } };
+		const compact = await f.connect('OpenCode artwork fixture');
+		const compactList = await compact.listTools({}, { timeout: childTimeout });
+		const compactNames = new Set(compactList.tools.map(({ name }) => name));
+		for (const proxy of ['pixeldoll_read', 'pixeldoll_change', 'pixeldoll_delete']) assert(compactNames.has(proxy));
+		assert(!compactNames.has('inspect_local_character_zip'), 'Auto selects Compact for OpenCode.');
+		assert(names.has('inspect_local_character_zip'), 'Auto selects Full for the generic client.');
+		t.diagnostic(`Discovery: Full ${catalogA.tools.length} tools (${Buffer.byteLength(JSON.stringify(catalogA.tools))} bytes); Compact ${compactList.tools.length} tools (${Buffer.byteLength(JSON.stringify(compactList.tools))} bytes).`);
+		const artworkInspection = data(await runTool(compact, 'pixeldoll_read', {
+			tool: 'inspect_local_character_zip', arguments: artworkInput
+		}));
+		assert.equal(artworkInspection.name, 'Imported artwork');
+		assert.deepEqual(artworkInspection.directions, ['south']);
+		const artworkImport = data(await runTool(compact, 'pixeldoll_change', {
+			tool: 'import_local_character', arguments: {
+				...artworkInput, archiveSha256: artworkInspection.archiveSha256, requestId: randomUUID()
+			}
+		}));
+		assert.deepEqual(artworkImport.review.directions, ['south']);
+		await compact.close();
+		png(await runTool(b, 'render_frames', { characterId: artworkImport.characterId }));
+		const beforeArtwork = data(await runTool(b, 'list_characters')).open;
+		try {
+			data(await runTool(b, 'open_character', { characterId: artworkImport.characterId }));
+			const artwork = { name: 'Fixture headwear', slot: 'head' };
+			const input = { fileName: 'reference.zip', characterId: artworkImport.characterId, kind: 'items', artwork };
+			const plan = data(await runTool(b, 'plan_import', input));
+			const imported = data(await runTool(b, 'apply_import', {
+				...input, archiveSha256: plan.archiveSha256, artworkRevision: plan.artworkRevision, ids: [plan.items[0].id]
+			}));
+			assert.equal(imported.worn, true);
+			png(await runTool(b, 'inspect_item', { characterId: input.characterId, itemId: imported.added[0].itemId }));
+		} finally {
+			if (beforeArtwork) data(await runTool(b, 'open_character', { characterId: beforeArtwork }));
+		}
 		const listLibrary = () => runTool(b, 'list_characters').then(data);
 		const beforeBackup = await listLibrary();
 		const targetId = nativeImport.characterId;

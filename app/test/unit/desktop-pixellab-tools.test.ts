@@ -1,5 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { AgentError } from '../../src/studio/automation/contract.ts';
+import { standingArchive } from '../../src/lib/handmade/character.ts';
+import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { cell, noisy } from './import-fixtures.ts';
 
 const ID = '123e4567-e89b-42d3-a456-426614174000';
 const OTHER = '223e4567-e89b-42d3-a456-426614174000';
@@ -7,6 +10,13 @@ const h = vi.hoisted(() => ({
 	app: { key: 'secret-token', keyRejected: false },
 	revision: 1,
 	listCharacters: vi.fn(),
+	listObjects: vi.fn(),
+	getObject: vi.fn(),
+	downloadArt: vi.fn(),
+	listGallery: vi.fn(),
+	readGalleryFrame: vi.fn(),
+	loadProject: vi.fn(),
+	addHandItem: vi.fn(),
 	downloadCharacter: vi.fn(),
 	downloadEquipment: vi.fn(),
 	readCharacterZip: vi.fn(),
@@ -20,6 +30,10 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: h.app, getKeyRevision: () => h.revision }));
+vi.mock('../../src/lib/i18n.ts', () => ({ displayMessage: String }));
+vi.mock('../../src/studio/wardrobeVisibility.svelte.ts', () => ({
+	sharedItemsHidden: () => false
+}));
 vi.mock('../../src/lib/pixellab/client.ts', () => ({
 	ApiError: class extends Error {
 		constructor(readonly status: number) {
@@ -30,8 +44,19 @@ vi.mock('../../src/lib/pixellab/client.ts', () => ({
 vi.mock('../../src/lib/pixellab/library.ts', async () => ({
 	...(await vi.importActual<object>('../../src/lib/pixellab/library.ts')),
 	listCharacters: h.listCharacters,
+	listObjects: h.listObjects,
+	getObject: h.getObject,
+	downloadArt: h.downloadArt,
 	downloadCharacter: h.downloadCharacter,
 	downloadEquipment: h.downloadEquipment
+}));
+vi.mock('../../src/lib/pixellab/gallery.ts', () => ({
+	listGallery: h.listGallery,
+	readGalleryFrame: h.readGalleryFrame
+}));
+vi.mock('../../src/lib/store/project.ts', async (original) => ({
+	...(await original<typeof import('../../src/lib/store/project.ts')>()),
+	loadProject: h.loadProject
 }));
 vi.mock('../../src/lib/store/import.ts', () => ({
 	CharacterImportError: class extends Error {},
@@ -44,7 +69,10 @@ vi.mock('../../src/studio/pixelLabCharacterLink.ts', () => ({
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({ listed: async () => {} }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
+	addHandItem: h.addHandItem,
 	doc: h.doc,
+	flushSave: async () => {},
+	isDemo: () => false,
 	duringCharacterEdit: (write: () => Promise<unknown>) => write(),
 	openProject: h.openProject,
 	openingProjectId: h.openingProjectId,
@@ -55,7 +83,11 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 }));
 
 const { pixelLabTools } = await import('../../src/studio/automation/pixelLabTools.ts');
+const { sharedWardrobeTools } = await import('../../src/studio/automation/sharedWardrobeTools.ts');
 const signal = () => new AbortController().signal;
+const { readCharacterZip: readFixture } = await vi.importActual<
+	typeof import('../../src/lib/store/import.ts')
+>('../../src/lib/store/import.ts');
 
 beforeEach(() => {
 	vi.resetAllMocks();
@@ -106,6 +138,76 @@ test('refuses to list without a connection and when the credential changes mid-c
 	await expect(pixelLabTools.list_pixellab_characters({}, signal())).rejects.toMatchObject({
 		code: 'not_ready'
 	});
+});
+
+test('lists only ready PixelLab objects and uses each available facing on import', async () => {
+	const { project } = await readFixture(
+		await standingArchive('Body', new Map([['south', cell()]]))
+	);
+	h.loadProject.mockResolvedValue({ rec: { manifest: project.manifest } });
+	h.listObjects.mockResolvedValue({
+		total: 2,
+		objects: [
+			{
+				id: ID,
+				name: 'Cap',
+				status: 'completed',
+				prompt: 'unshared text',
+				preview_url: 'https://cdn.example/cap.png'
+			},
+			{ id: OTHER, name: 'Waiting', status: 'processing' }
+		]
+	});
+	const listed = await sharedWardrobeTools.list_shared_items({ source: 'objects' }, signal());
+	expect(listed.data).toMatchObject({
+		entries: [{ candidateId: ID, name: 'Cap' }],
+		nextCursor: null
+	});
+	expect(JSON.stringify(listed.data)).not.toMatch(/unshared|https|Waiting/);
+	h.getObject.mockResolvedValue({
+		rotation_urls: { south: 'https://cdn.example/cap.png', east: 'https://cdn.example/east.png' }
+	});
+	const bytes = new Uint8Array(await encodePngBytes(noisy()));
+	h.downloadArt.mockResolvedValue(new File([bytes], 'south.png', { type: 'image/png' }));
+	h.addHandItem.mockResolvedValue({ item: { id: 'hat', name: 'Cap' }, notes: [], worn: true });
+	await expect(
+		sharedWardrobeTools.keep_shared_item(
+			{ characterId: 'rig-a', source: 'objects', candidateId: ID, name: 'Cap', slot: 'head' },
+			signal()
+		)
+	).resolves.toMatchObject({
+		data: { characterId: 'rig-a', itemId: 'hat', facings: ['south'], worn: true }
+	});
+	expect(h.downloadArt).toHaveBeenCalledExactlyOnceWith(
+		'https://cdn.example/cap.png',
+		'south.png',
+		expect.any(AbortSignal)
+	);
+});
+
+test('does not import a delayed Gallery image after reconnecting with the same key', async () => {
+	const { project } = await readFixture(
+		await standingArchive('Body', new Map([['south', cell()]]))
+	);
+	h.loadProject.mockResolvedValue({ rec: { manifest: project.manifest } });
+	h.readGalleryFrame.mockImplementationOnce(async () => {
+		h.revision++;
+		return new Blob();
+	});
+	await expect(
+		sharedWardrobeTools.keep_shared_item(
+			{
+				characterId: 'rig-a',
+				source: 'gallery',
+				candidateId: `gallery:${ID}`,
+				name: 'Cap',
+				slot: 'head'
+			},
+			signal()
+		)
+	).rejects.toMatchObject({ code: 'not_ready' });
+	expect(h.readGalleryFrame).toHaveBeenCalledOnce();
+	expect(h.addHandItem).not.toHaveBeenCalled();
 });
 
 test('import accepts only IDs or pixellab.ai links and saves a new character', async () => {

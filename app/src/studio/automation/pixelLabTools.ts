@@ -1,14 +1,20 @@
-// PixelLab library tools for agents. They only read: GET /characters and each State's equipment export (account), and
-// the public character ZIP (no credentials), never a POST, so nothing here can spend credits. Results carry no token,
-// prompt or remote URL.
+// PixelLab library tools for agents. They read account assets and download public images without credentials. Gallery
+// listing and retrieval use PixelLab's read-only MCP calls. None of these operations submits a generation.
 import { app, getKeyRevision } from '../../lib/app.svelte.ts';
+import { displayMessage } from '../../lib/i18n.ts';
 import { ApiError } from '../../lib/pixellab/client.ts';
 import {
 	characterId,
+	downloadArt,
 	downloadCharacter,
 	downloadEquipment,
-	listCharacters
+	getObject,
+	listCharacters,
+	listObjects,
+	objectArt
 } from '../../lib/pixellab/library.ts';
+import { drawnFacings, hasStanding, standingArt } from '../../lib/handmade/item.ts';
+import { loadProject } from '../../lib/store/project.ts';
 import { clipKind } from '../../lib/runtime/timeline.js';
 import {
 	CharacterImportError,
@@ -18,8 +24,11 @@ import {
 import { readEquippedCharacter } from '../../lib/store/pixelLabEquipment.ts';
 import { errorText } from '../../lib/message.ts';
 import {
+	addHandItem,
 	doc,
 	duringCharacterEdit,
+	flushSave,
+	isDemo,
 	openProject,
 	openingProjectId,
 	pixelLabLinkBlocked,
@@ -27,12 +36,15 @@ import {
 	refreshProjects,
 	store
 } from '../state.svelte.ts';
+import { placeArtFacings } from '../artFile.ts';
+import { categories } from '../slots.ts';
 import { linkPixelLabCharacter } from '../pixelLabCharacterLink.ts';
 import { ready } from './activity.ts';
 import {
 	AgentError,
 	NotConnectedError,
 	checkAbort,
+	requireSlotIn,
 	type Json,
 	type ToolHandler,
 	type ToolResult
@@ -43,6 +55,23 @@ import type { DirectionName } from '../../lib/rig/rig.ts';
 
 const PAGE = 20; // listCharacters always asks PixelLab for 20
 const NO_POST = 'GET only: nothing was generated or charged.';
+const artworkId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+async function artworkConnection(signal: AbortSignal) {
+	await ready(signal);
+	const { key } = app;
+	const revision = getKeyRevision();
+	if (!key || app.keyRejected) throw new NotConnectedError();
+	const check = () => {
+		checkAbort(signal);
+		if (getKeyRevision() !== revision || app.key !== key || app.keyRejected)
+			throw new AgentError(
+				'The PixelLab connection changed. Run the artwork call again.',
+				'not_ready'
+			);
+	};
+	return { key, check };
+}
 
 function clip(value: unknown, max: number) {
 	const chars = [...(typeof value === 'string' ? value : '')];
@@ -89,6 +118,149 @@ const statesOf = (states: readonly CharacterImportState[] = [], standing?: strin
 
 const stateIds = (value: unknown, field: string) =>
 	value === undefined ? undefined : (value as unknown[]).map((id) => pixelLabId(id, field));
+
+export const pixelLabArtworkTools: Record<'list' | 'keep', ToolHandler> = {
+	async list(args, signal) {
+		const { key, check } = await artworkConnection(signal);
+		const offset = args.cursor === undefined ? 0 : Number(args.cursor);
+		if (!Number.isSafeInteger(offset) || offset < 0)
+			throw new AgentError('Pass the nextCursor from the previous artwork page.');
+		const source = args.source;
+		if (source !== 'objects' && source !== 'gallery')
+			throw new AgentError('Choose objects or gallery.');
+		const limit = Math.min(PAGE, Number(args.limit ?? PAGE));
+		try {
+			if (source === 'objects') {
+				const page = await listObjects(key, offset, signal);
+				check();
+				const rows = page.objects.slice(0, limit);
+				const entries = rows
+					.filter(
+						(entry) => artworkId.test(entry.id) && (entry.status ?? 'completed') === 'completed'
+					)
+					.map(({ id, name, size, directions }) => ({
+						candidateId: id,
+						name: clip(name, 120),
+						size,
+						directions
+					}));
+				const next = offset + rows.length;
+				return {
+					data: {
+						source,
+						entries,
+						total: page.total,
+						nextCursor: rows.length && next < page.total ? String(next) : null
+					}
+				};
+			}
+			const { listGallery } = await import('../../lib/pixellab/gallery.ts');
+			check();
+			const page = await listGallery(key, offset, signal);
+			check();
+			const entries = page.images.slice(0, limit).map(({ id, description, width, height }) => ({
+				candidateId: id,
+				name: clip(description, 120),
+				width: width ?? null,
+				height: height ?? null
+			}));
+			const next = offset + entries.length;
+			return {
+				data: {
+					source,
+					entries,
+					total: page.total,
+					nextCursor: page.images.length && next < page.total ? String(next) : null
+				}
+			};
+		} catch (error) {
+			check();
+			failure(error, 'list artwork');
+		}
+	},
+	async keep(args, signal) {
+		const { key, check } = await artworkConnection(signal);
+		const target = String(args.characterId);
+		const source = args.source;
+		const id = String(args.candidateId);
+		const galleryId = source === 'gallery' && id.startsWith('gallery:') ? id.slice(8) : '';
+		if (!artworkId.test(source === 'objects' ? id : galleryId))
+			throw new AgentError('Choose a candidateId from list_shared_items for the same source.');
+		if (args.acknowledgeFit !== undefined)
+			throw new AgentError('acknowledgeFit applies to previews from another local character.');
+		const name = typeof args.name === 'string' ? args.name.trim() : '';
+		if (!name) throw new AgentError('Give the item a name.');
+		const current = () => {
+			check();
+			if (target !== doc.id || openingProjectId() || doc.loading || doc.error || isDemo())
+				throw new AgentError(
+					'Open the requested editable character before importing its artwork.',
+					'not_ready'
+				);
+		};
+		current();
+		await flushSave();
+		const { rec } = await loadProject(target);
+		current();
+		const { manifest } = rec;
+		if (typeof args.slot !== 'string' || !args.slot)
+			throw new AgentError('Choose a Wardrobe slot for the item.');
+		const slot = args.slot;
+		requireSlotIn(
+			slot,
+			categories(manifest).map(({ key }) => key)
+		);
+		const facings = drawnFacings(manifest);
+		if (!hasStanding(manifest) || !facings.length)
+			throw new AgentError('The character needs a Standing pose for artwork intake.', 'not_ready');
+		const facing =
+			args.direction === undefined ? facings[0] : facings.find((dir) => dir === args.direction);
+		if (!facing) throw new AgentError(`Choose a drawn facing: ${facings.join(', ')}.`);
+		let files: File[];
+		try {
+			if (source === 'objects') {
+				const object = await getObject(key, id, signal);
+				current();
+				if (object.status && object.status !== 'completed')
+					throw new AgentError(
+						'That object is not ready. Choose a finished object from list_shared_items.',
+						'not_ready'
+					);
+				files = await Promise.all(
+					objectArt(object, facings).map(({ url, name }) => downloadArt(url, name, signal))
+				);
+			} else {
+				const { readGalleryFrame } = await import('../../lib/pixellab/gallery.ts');
+				current();
+				const image = await readGalleryFrame(key, id, signal);
+				files = [new File([image], 'gallery.png', { type: image.type })];
+			}
+		} catch (error) {
+			current();
+			failure(error, 'read that artwork');
+		}
+		current();
+		const art = await placeArtFacings(files, facings, facing, manifest.rig.cell);
+		current();
+		const { item, notes, worn } = await addHandItem(
+			target,
+			{ name, slot, art },
+			standingArt(manifest),
+			current
+		);
+		return {
+			data: {
+				characterId: target,
+				itemId: item.id,
+				name: item.name,
+				slot,
+				facings: [...art.keys()],
+				worn,
+				notes: notes.map(displayMessage)
+			}
+		};
+	}
+};
 
 export const pixelLabTools: Record<string, ToolHandler> = {
 	async list_pixellab_characters(args, signal) {

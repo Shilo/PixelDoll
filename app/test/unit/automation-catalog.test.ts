@@ -288,6 +288,8 @@ test('only tools that can reach PixelLab are marked open world', () => {
 		'list_pixellab_characters',
 		'import_pixellab_character',
 		'link_pixellab_character',
+		'list_shared_items',
+		'keep_shared_item',
 		'create_try_on_looks',
 		'finish_try_on_look',
 		'create_state',
@@ -465,18 +467,29 @@ test('read-only native folder discovery does not advertise browser folder publis
 	expect(tools(false).map(({ name }) => name)).not.toEqual(
 		expect.arrayContaining(['inspect_local_character_zip', 'plan_import'])
 	);
-	for (const tool of ['create_character', 'create_state', 'edit_appearance']) {
+	const referenceTools = [
+		'create_character',
+		'create_item',
+		'create_try_on_looks',
+		'create_state',
+		'edit_appearance'
+	];
+	for (const tool of referenceTools) {
 		const referenceSchema = (intake: boolean) =>
 			tools(intake).find(({ name }) => name === tool)?.inputSchema.properties;
 		expect(referenceSchema(true)).toHaveProperty('referenceZip');
 		expect(referenceSchema(false)).not.toHaveProperty('referenceZip');
 	}
+	const characterImport = (intake: boolean) =>
+		tools(intake).find(({ name }) => name === 'import_local_character')?.inputSchema.properties;
+	expect(characterImport(true)).toHaveProperty('artwork');
+	expect(characterImport(false)).not.toHaveProperty('artwork');
 	const backupPreview = (intake: boolean) =>
 		tools(intake).find(({ name }) => name === 'preview_library_backup')?.inputSchema.properties;
 	expect(backupPreview(true)).toHaveProperty('fileName');
 	expect(backupPreview(false)).toEqual({});
 	for (const transport of ['assistant', 'webmcp'] as const)
-		for (const tool of ['create_character', 'create_state', 'edit_appearance'])
+		for (const tool of referenceTools)
 			expect(assertToolSupported(transport, tool).inputSchema.properties).not.toHaveProperty(
 				'referenceZip'
 			);
