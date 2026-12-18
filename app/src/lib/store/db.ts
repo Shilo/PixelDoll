@@ -25,6 +25,12 @@ export type StoreName = 'projects' | 'blobs' | 'jobs';
 // resend paid calls, so it waits for review instead of resuming by itself.
 // Builds before the side-facing angle (5 and older) halt any create saved now, so a side-facing create needs no number of its own.
 export const REQUEST_TEXT = 7; // 7: worn equipment no longer names the move (2026-12-16); 6 was a side-facing create under 5
+/** What a saved flow records as its request format. A four-legged create has its own, because builds without it would resume
+ *  one as a humanoid: they match no text but the number, so only those creates wait there, and no other saved work does. */
+export const requestTextOf = (spec: unknown) =>
+	(spec as { bodyType?: unknown } | undefined)?.bodyType === undefined
+		? REQUEST_TEXT
+		: `${REQUEST_TEXT}:four-legged`;
 // Opened at whatever version it has: Delete local work raises the version as its fence (fenceStoredWork). A page of an
 // earlier version opens version 1 explicitly, so after a fence it fails to open instead of writing into the emptied
 // library. A future schema change must open at max(current version, its own).
@@ -605,14 +611,14 @@ export function takenDrafts(r: any, id: string): { list: 'gens' | 'drafts'; entr
 
 type FlowRecord = {
 	status?: string;
-	requestText?: number;
+	requestText?: number | string;
 	projectId?: string;
-	spec?: { projectId?: string };
+	spec?: { projectId?: string; bodyType?: string };
 	queued?: { projectId?: string }[];
 };
 /** Running work could write any character back; older inputs wait for review. */
 export const runningFlow = (r: FlowRecord) =>
-	r.status === 'running' && r.requestText === REQUEST_TEXT;
+	r.status === 'running' && r.requestText === requestTextOf(r.spec);
 /** Whether saved ledger `jobs` or flow `records` show generation work that `holds` cares about: any queued, submitting or
  *  running job, a create, move or setup draft it holds, or an item draft that is running. Records an earlier version saved
  *  never run, so they hold nothing. */

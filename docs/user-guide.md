@@ -55,7 +55,7 @@ Open **More options → Connect PixelLab**, or the account entry in the characte
 
 ## What "gens" cost
 
-A gen is one PixelLab generation from your account's monthly allowance. Creation and item actions show an estimated price beside or inside their button. Enhance uses about 0.05 gens per request. Typical prices:
+A gen is one unit of PixelLab generation usage. Creation and item actions show an estimated price beside or inside their button. Enhance uses about 0.05 gens per request. Typical prices:
 
 | Action                                                       | About                                                                                                           |
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -66,8 +66,9 @@ A gen is one PixelLab generation from your account's monthly allowance. Creation
 | Try again on an item                                         | shown on the button                                                                                             |
 | Dress up, recolor, outfits, export                           | free                                                                                                            |
 
-The price is an estimate. Empty body output or a wrong frame count may retry once. Body pose estimates, silhouette movement, color differences and border contact are review notes and do not trigger paid redraws. Equipment fitting keeps its separate automatic checks and retry budget.
-PixelLab may bill some calls in dollars. Automatic quality retries and fallbacks cost extra; queue and generation time vary.
+The price is an estimate. Empty body output or a wrong frame count stops the attempt. Review Activity before requesting another attempt. Body pose estimates, silhouette movement, color differences and border contact are review notes. Equipment fitting runs its quality checks and asks you to review any issues before requesting another paid attempt.
+PixelLab may bill some calls in dollars. A quote in gens does not identify the payment source or show a dollar price.
+Additional attempts cost extra. Queue and generation time vary.
 **Activity** shows reported job usage in gens and dollars, plus your balance. Usage can arrive after a job finishes; an unknown
 request may still have run or charged. Estimates are not spending caps.
 
@@ -302,7 +303,8 @@ and asks for standing views. Missing item frames stay hidden in preview and empt
 In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. Pick a category and describe
 the item. You can attach a reference image to guide the design. The slider shows how many looks you’ll get and what
 they’ll cost. A 64 × 64 character starts with 16 looks for about 10 gens without a reference. Your description
-supplies the name unless you enter one under **Advanced**.
+supplies the name unless you enter one under **Advanced**. **Advanced** also lets you choose the AI model: Pro and Pro Flash
+make up to 9 looks in one request, fewer with a reference picture or a large character.
 
 The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
 or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.
@@ -393,10 +395,20 @@ on edited frames, so the item shows **Edited by you**. This runs locally and mak
 
 ## Add a move
 
-Open the **Moves** tab → **Add a move**. Type a motion such as "jumping in place" or pick a preset such as **Idle**, **Walk**,
-or **Slash** below the field. Typing deselects the preset; picking a preset clears the description.
+Open the **Moves** tab → **New move…** and choose an **Action**. Ready-made actions such as **Walk**, **Jump** or **High kick**
+are grouped by type and show their frame count; the list depends on the character's body. They use PixelLab's own motion
+and starting pose, so there is nothing to set up first. An action the character already has is redrawn. **Custom action**
+lets you describe any motion, such as "jumping in place". **Use as custom action** turns the chosen action into text you
+can edit. **Advanced** has the AI model and, for some actions, optional extra wording.
+
+Some attack actions can paint effects or distort limbs. The form says so before you generate, and you review every move
+before saving it.
+
+The starting frame settings below apply to custom actions.
 
 **Start from** normally uses Standing. Pick a State to use its still, or a Move to use its last saved playback frame in each drawn facing. Open **Choose a frame** to pick a different frame by thumbnail. The selected frame must have artwork and measured joints in every requested facing. It is a generation reference, not a guarantee that the first generated frame will be pixel-identical. A redraw keeps its saved starting frame unless you select another source.
+
+When a description opens in a pose, such as "While seated, wave", New move may suggest a saved State with that pose, or ask which pose to start in. The suggestion is free, changes nothing until you choose it, and reads common English opening phrases only. In another language, or with other wording, pick the State under **Start from** yourself.
 
 For a newly generated State with no joint measurements, select it under **Start from** in Create Move. Choose **Check joint fitting cost**, then **Measure joints** if you want to proceed. Check the marks on each view before choosing **Save joints**. This is a separate charge from generating the Move. Saving joints doesn't change the State's artwork or fit equipment.
 
@@ -693,8 +705,12 @@ with **Include PixelDoll project**.
   fallback of 3. Activity shows a short “jobs at once” footnote; there is no setting to change.
   If PixelLab is busy with work from its website, Aseprite or another app, your requests stay queued and retry after a
   wait. Accepted generations keep running; unknown outcomes are not automatically resent, to avoid duplicate charges.
-- A Free/Trial key is valid. PixelDoll shows a plan requirement before you start a workflow that needs an upgrade.
-  You can keep using available generation tools and all local dressing, recoloring and export features.
+- A Free/Trial key is valid. You can create characters and body moves with Animations V3 or the built-in Skeleton V3 motions, subject to
+  generation limits and availability. With sufficient balance, you can also use reviewed Pro edits for local States
+  and appearance, item sheets for existing equipment, and **Redraw item**. New equipment, outfit transfer, masked inpainting and
+  standalone PixMiniMax (including described Skeleton V3 motions that use it) need Tier 1 or higher. Described motion
+  that PixelLab runs on a registered character is not limited by that PixMiniMax rule. Dressing with existing artwork, recoloring and exporting work locally. A workflow that requires a
+  higher tier is blocked before its first paid request.
 - Keys: Space play/pause · 1–4 face south/east/north/west (1–8 on 8-direction characters, in the order of the direction
   buttons) · 0 all directions · , and . step one frame.
 - **Offline?** The offline banner pauses new submissions and polling until the connection returns. Requests already sent

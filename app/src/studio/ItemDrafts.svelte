@@ -4,15 +4,16 @@
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { defaultItemVariantCount } from '../lib/items/variations.ts';
+	import type { StandingItemModel } from '../lib/items/items.ts';
 	import { message } from '../lib/message.ts';
-	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import { live, queue } from '../lib/pixellab/queue.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { displayMove } from './displayMove.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
+	import { focusTile, tileButtons, tileFocus } from './experience/tileFocus.ts';
 	import { panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
 	import type { NewLooksDraft } from './formDrafts.ts';
@@ -37,10 +38,10 @@
 		itemVariationReviewPoses,
 		itemVariationBatches,
 		itemVariationEligible,
+		itemVariationChoices,
 		itemVariationFlashReason,
 		itemVariationHandUnguided,
 		itemVariationFinishQuote,
-		itemVariationQuote,
 		itemVariationPreview,
 		itemVariationSaving,
 		openItemVariationFinish,
@@ -49,6 +50,8 @@
 		randomItemVariationColors,
 		previewDirectionFit,
 		previewEmptyItemSlot,
+		pickItemVariation,
+		quotedLooks,
 		saveDirectionFit,
 		startItemVariations,
 		trashItemVariation,
@@ -102,6 +105,7 @@
 	type FinishOffer = NonNullable<Awaited<ReturnType<typeof itemVariationFinishQuote>>>;
 
 	const uid = $props.id();
+	const keyboardHint = uid + '-look-keys';
 	const folderId = (id: string) => uid + '-' + id;
 	const panelId = (id: string) => folderId(id) + '-panel';
 	const folderMenuId = (id: string) => folderId(id) + '-menu';
@@ -261,69 +265,57 @@
 	let request = 0;
 	let enhancing = $state(false);
 	const preferredModel = $derived(form.model ?? form.defaultModel ?? 'automatic');
-	const automaticSingle = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference) : null
+	const lookChoices = (choiceModel: StandingItemModel) =>
+		form.open ? itemVariationChoices(slot, !!form.reference, choiceModel) : [];
+	const automaticChoices = $derived(lookChoices('automatic'));
+	const flashChoices = $derived(lookChoices('pro-flash'));
+	const proChoices = $derived(lookChoices('pro'));
+	const automaticQuote = $derived(pickItemVariation(automaticChoices, form.count));
+	const flashQuote = $derived(pickItemVariation(flashChoices, form.count));
+	const proQuote = $derived(pickItemVariation(proChoices, form.count));
+	const flashUnavailable = $derived(
+		form.open ? itemVariationFlashReason(slot, !!form.reference) : undefined
 	);
-	const automaticChoices = $derived.by(() => {
-		if (!automaticSingle) return [];
-		return automaticSingle.counts.flatMap(
-			(count) =>
-				(count === 1 ? automaticSingle : itemVariationQuote(slot, count, !!form.reference)) ?? []
-		);
-	});
-	const flashQuote = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro-flash') : null
-	);
-	const proQuote = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro') : null
-	);
-	const defaultCount = $derived(
-		defaultItemVariantCount(automaticChoices, accountTier(app.balance), proQuote?.gens)
-	);
-	const automaticQuote = $derived(
-		automaticChoices.find((choice) => choice.count === form.count) ??
-			automaticChoices.find((choice) => choice.count === defaultCount)
-	);
-	const multipleLooks = $derived((automaticQuote?.count ?? 1) > 1);
 	const savedModelUnavailable = $derived(
-		!form.model &&
-			preferredModel !== 'automatic' &&
-			(multipleLooks || (preferredModel === 'pro-flash' && !flashQuote))
+		!form.model && preferredModel === 'pro-flash' && !!flashUnavailable
 	);
-	const model = $derived(multipleLooks || savedModelUnavailable ? 'automatic' : preferredModel);
-	const flashReason = $derived(
-		multipleLooks
-			? t('modelPicker.itemStanding.oneLookOnly')
-			: !flashQuote
-				? t(
-						itemVariationFlashReason(slot, !!form.reference) ??
-							'modelPicker.itemStanding.unavailable'
-					)
-				: undefined
+	const model = $derived(savedModelUnavailable ? 'automatic' : preferredModel);
+	const flashReason = $derived(flashUnavailable && t(flashUnavailable));
+	const choices = $derived(
+		model === 'automatic' ? automaticChoices : model === 'pro-flash' ? flashChoices : proChoices
 	);
 	const quote = $derived(
 		model === 'automatic' ? automaticQuote : model === 'pro-flash' ? flashQuote : proQuote
 	);
-	const choiceIndex = $derived(automaticQuote ? automaticChoices.indexOf(automaticQuote) : -1);
+	const choiceIndex = $derived(quote ? choices.indexOf(quote) : -1);
 	const modelPrices = $derived({
 		automatic: standingModelPrice(automaticQuote?.gens),
-		'pro-flash': standingModelPrice(multipleLooks ? undefined : flashQuote?.gens),
-		pro: standingModelPrice(multipleLooks ? undefined : proQuote?.gens)
+		'pro-flash': flashUnavailable
+			? ({ kind: 'unavailable' } as const)
+			: standingModelPrice(flashQuote?.gens),
+		pro: standingModelPrice(proQuote?.gens)
 	});
-	const automaticModel = $derived(
-		!automaticQuote
-			? undefined
-			: automaticQuote.endpoint === '/edit-image-pro-flash'
-				? MODEL_NAMES.proFlash
-				: automaticQuote.endpoint === '/inpaint-v3'
-					? `${MODEL_NAMES.inpaintV3} (${draftCount(automaticQuote.count)})`
-					: MODEL_NAMES.pro
-	);
+	/** Models make different numbers of looks for their price, so each one names its count. */
+	const withLooks = (name: string, choice: typeof quote) => (choice ? quotedLooks(choice) : name);
+	const plannedModels = $derived({
+		automatic: {
+			model: withLooks(MODEL_NAMES.inpaintV3, automaticQuote)
+		},
+		'pro-flash': {
+			model: withLooks(MODEL_NAMES.proFlash, flashQuote),
+			detail: 'modelPicker.itemStanding.flashLooksDetail' as const,
+			con: 'modelPicker.itemStanding.flashLooksLimit' as const
+		},
+		pro: {
+			model: withLooks(MODEL_NAMES.pro, proQuote),
+			con: 'modelPicker.itemStanding.proLooksLimit' as const
+		}
+	});
 	const referenceIssue = $derived(
 		form.reference &&
-			automaticSingle &&
-			(form.reference.width > automaticSingle.size.w ||
-				form.reference.height > automaticSingle.size.h)
+			automaticQuote &&
+			(form.reference.width > automaticQuote.size.w ||
+				form.reference.height > automaticQuote.size.h)
 			? t('itemRoute.errors.referenceNoFit')
 			: ''
 	);
@@ -345,8 +337,8 @@
 		slot,
 		name: form.name.trim() || suggestedName,
 		prompt: form.prompt.trim(),
-		model,
-		count: quote?.count ?? 1,
+		model: quote?.model ?? model,
+		count: quote?.count ?? 0,
 		reference: form.reference && {
 			base64: form.reference.base64,
 			width: form.reference.width,
@@ -364,6 +356,7 @@
 	const countId = createId + '-count';
 	const costId = createId + '-cost';
 	const tierId = createId + '-tier';
+	const plannedId = createId + '-planned';
 	const referenceId = createId + '-reference';
 	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
@@ -426,14 +419,16 @@
 		activeId = '';
 		if (!restoreFocus) return;
 		await tick();
-		if (!form.open) (document.getElementById(opener) ?? createButton ?? selectedTab())?.focus();
+		if (form.open) return;
+		const tile = document.getElementById(opener) ?? createButton;
+		if (!tile || !focusTile(tile)) selectedTab()?.focus();
 	}
 	onDestroy(() => {
 		request++;
 		mounted = false;
 		clearItemVariationPreview();
 	});
-	async function toggleCase(item: Batch) {
+	async function toggleCase(item: Batch, event: MouseEvent) {
 		if (item.status === 'generating') return;
 		if (activeId === item.id) {
 			await closeCase();
@@ -441,11 +436,20 @@
 		}
 		activeId = item.id;
 		currentOutfit();
+		const opener = event.currentTarget;
 		await tick();
-		document
-			.getElementById(panelId(item.id))
-			?.querySelector('header')
-			?.scrollIntoView({ block: 'nearest' });
+		if (activeId !== item.id) return;
+		const panel = document.getElementById(panelId(item.id));
+		if (event.detail === 0 && document.activeElement === opener) {
+			const grid = panel?.querySelector<HTMLElement>('[data-tile-nav]');
+			const tiles = grid ? tileButtons(grid) : [];
+			const target = tiles.find((tile) => !tile.closest('.baseline-tile')) ?? tiles[0];
+			if (target) {
+				focusTile(target);
+				return;
+			}
+		}
+		panel?.querySelector('header')?.scrollIntoView({ block: 'nearest' });
 	}
 	function openFolderMenu(item: Batch, node: HTMLElement) {
 		if (activeId !== item.id) {
@@ -554,7 +558,7 @@
 		fitDirection = fit && previewDirectionFit(fit, previewColors) ? fit.direction : '';
 	}
 	function addSelected(batch: Batch) {
-		if (!selected || pricing || busy) return;
+		if (!selected || pricing || checkingFit || busy) return;
 		if (batch.originalPose) {
 			if (selectedFit) void add(batch, selected, selectedFit);
 		} else if (canAdd) {
@@ -746,63 +750,12 @@
 		style:--folder-arrow-position={((activeIndex % columns) + 0.5) / columns}
 	>
 		<PopoverArrow />
-		<header class="folder-header" class:direction-review={batch.originalPose}>
+		<header class="folder-header">
 			<h3 class="bu-section-title folder-title">
 				<GroupIcon group={batch.slot} surface="header" />
 				<span>{batch.name}</span>
 			</h3>
 			{#if !editing}
-				{#if selected && !batch.originalPose && reviewPoses.length > 1}
-					<select
-						class="bu-select"
-						aria-label={t('generationDetails.settings.frame')}
-						bind:value={selectedPose}
-						onchange={() =>
-							selected && previewItemVariation(batch.id, selected.id, selectedPose, previewColors)}
-					>
-						{#each reviewPoses as key (key)}
-							<option value={key}>{pose(key, true)}</option>
-						{/each}
-					</select>
-				{/if}
-				{#if selected && batch.originalPose && availableFits.length > 1}
-					<select
-						class="bu-select"
-						aria-label={t('itemDrafts.fitPreview')}
-						value={fitDirection}
-						disabled={busy || checkingFit}
-						onchange={(event) => selectFit(event.currentTarget.value)}
-					>
-						<button type="button" class="fit-select-label">
-							<selectedcontent></selectedcontent>
-							<span class="fit-select-width" aria-hidden="true">
-								{#each availableFits as fit (fit.direction)}
-									<span>{displayDirection(tryOnFacing(fit.direction))}</span>
-								{/each}
-							</span>
-						</button>
-						{#each availableFits as fit (fit.direction)}
-							<option value={fit.direction}>{displayDirection(tryOnFacing(fit.direction))}</option>
-						{/each}
-					</select>
-				{:else if selectedFit?.unchecked}
-					<Help title={t('studioModel.health.look')} text={uncheckedFitText} iconOnly warning />
-				{/if}
-				{#if selected}
-					<button
-						class="bu-action selection-action"
-						data-variant="primary"
-						type="button"
-						aria-busy={pricing || checkingFit}
-						aria-label={addPrice && selected ? reviewLabel(selected.name, addPrice) : undefined}
-						disabled={busy || (batch.originalPose ? !selectedFit : !pricing && !canAdd)}
-						onclick={() => addSelected(batch)}
-					>
-						{!batch.originalPose && addPrice
-							? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
-							: t('itemDrafts.keep')}
-					</button>
-				{/if}
 				<ShopTileMenu
 					id={folderMenuId(batch.id)}
 					name={batch.name}
@@ -816,7 +769,15 @@
 		{#if batch.status !== 'ready'}
 			<p class="muted small" role="status">{status(batch.status)}</p>
 		{/if}
-		<div class="slot-tiles" data-rows role="group" aria-label={t('itemDrafts.previews')}>
+		<div
+			class="slot-tiles"
+			data-rows
+			data-tile-nav
+			role="group"
+			aria-label={t('itemDrafts.previews')}
+			aria-describedby={keyboardHint}
+			{@attach tileFocus}
+		>
 			{#if !editing}<div class="baseline-tile" data-split={!!equippedName || undefined}>
 					{#if equippedName}
 						<button
@@ -824,8 +785,8 @@
 							type="button"
 							aria-describedby={panelId(batch.id) + '-outfit'}
 							aria-pressed={!selectedId && !empty}
-							disabled={busy}
-							onclick={() => currentOutfit(false, true)}
+							aria-disabled={busy || undefined}
+							onclick={() => !busy && currentOutfit(false, true)}
 						>
 							<span class="bu-tile-art" aria-hidden="true">
 								{#if equippedFrame}<Sprite
@@ -849,8 +810,8 @@
 						type="button"
 						data-variant="empty"
 						aria-pressed={!selectedId && (empty || !equippedName)}
-						disabled={busy}
-						onclick={() => currentOutfit(true, true)}
+						aria-disabled={busy || undefined}
+						onclick={() => !busy && currentOutfit(true, true)}
 					>
 						<span class="bu-tile-art" aria-hidden="true"><Ban size={equippedName ? 14 : 24} /></span
 						>
@@ -885,8 +846,12 @@
 						]
 							.filter(Boolean)
 							.join(' ') || undefined}
-						disabled={editing ? !editableLook(candidate) : !candidate.image || busy}
-						onclick={() => (editing ? edit.toggle(candidate.id) : choose(batch, candidate))}
+						disabled={editing ? !editableLook(candidate) : !candidate.image}
+						aria-disabled={(!editing && busy) || undefined}
+						onclick={() => {
+							if (editing) edit.toggle(candidate.id);
+							else if (!busy) void choose(batch, candidate);
+						}}
 					>
 						<span class="bu-tile-art" aria-hidden="true">
 							{#if candidate.image}<Sprite
@@ -928,20 +893,83 @@
 		{#if selected?.phase === 'preview' && !pricing && !finishOffer}
 			<p class="small muted" role="status">{t('itemDrafts.finishUnavailable')}</p>
 		{/if}
+		{#if selected && !editing}
+			<div class="selection-actions" class:direction-review={batch.originalPose}>
+				{#if selected && !batch.originalPose && reviewPoses.length > 1}
+					<select
+						class="bu-select"
+						aria-label={t('generationDetails.settings.frame')}
+						bind:value={selectedPose}
+						onchange={() =>
+							selected && previewItemVariation(batch.id, selected.id, selectedPose, previewColors)}
+					>
+						{#each reviewPoses as key (key)}
+							<option value={key}>{pose(key, true)}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if selected && batch.originalPose && availableFits.length > 1}
+					<select
+						class="bu-select"
+						aria-label={t('itemDrafts.fitPreview')}
+						value={fitDirection}
+						disabled={busy || checkingFit}
+						onchange={(event) => selectFit(event.currentTarget.value)}
+					>
+						<button type="button" class="fit-select-label">
+							<selectedcontent></selectedcontent>
+							<span class="fit-select-width" aria-hidden="true">
+								{#each availableFits as fit (fit.direction)}
+									<span>{displayDirection(tryOnFacing(fit.direction))}</span>
+								{/each}
+							</span>
+						</button>
+						{#each availableFits as fit (fit.direction)}
+							<option value={fit.direction}>{displayDirection(tryOnFacing(fit.direction))}</option>
+						{/each}
+					</select>
+				{:else if selectedFit?.unchecked}
+					<Help title={t('studioModel.health.look')} text={uncheckedFitText} iconOnly warning />
+				{/if}
+
+				<button
+					class="bu-action selection-action"
+					data-variant="primary"
+					type="button"
+					aria-busy={busy || pricing || checkingFit}
+					aria-label={addPrice ? reviewLabel(selected.name, addPrice) : undefined}
+					aria-disabled={busy ||
+						pricing ||
+						checkingFit ||
+						(batch.originalPose ? !selectedFit : !canAdd)}
+					onclick={() => addSelected(batch)}
+				>
+					{!batch.originalPose && addPrice
+						? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
+						: t('itemDrafts.keep')}
+				</button>
+			</div>
+		{/if}
 	</section>
 {/snippet}
 
 {#if !form.open || edit.active}
+	<span class="sr" id={keyboardHint}>{t('wardrobe.tileKeyboard')}</span>
 	{#if !batches.length && !slot}
 		<p class="shop-note">{t('itemRoute.errors.variantSource')}</p>
 	{/if}
 	<div
 		class="slot-tiles shop-tiles"
 		data-rows
+		data-tile-nav
+		role="group"
+		aria-label={t('experience.tabShop')}
+		aria-describedby={keyboardHint}
 		bind:clientWidth={gridWidth}
 		style:--shop-columns={columns}
 		style:--shop-gap="{tileGap}px"
 		{@attach shopEscape}
+		{@attach tileFocus}
 	>
 		{#if showCreateTile}
 			<button
@@ -1049,7 +1077,7 @@
 						aria-disabled={working || undefined}
 						title={working ? caption : undefined}
 						aria-controls={activeId === item.id ? panelId(item.id) : undefined}
-						onclick={() => void toggleCase(item)}
+						onclick={(event) => toggleCase(item, event)}
 					>
 						<span class="bu-tile-art case-art" aria-hidden="true" data-covers={covers.length}>
 							{#each covers as cover (cover.id)}
@@ -1158,24 +1186,23 @@
 			{@render categoryPicker()}
 			{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
 
-			{#if automaticQuote}
+			{#if quote}
 				<div class="pose-line">
 					<label for={countId}>{t('itemDrafts.quantity')}</label>
-					<span aria-hidden="true">{formatNumber(automaticQuote.count)}</span>
+					<span aria-hidden="true">{formatNumber(quote.count)}</span>
 				</div>
 				<input
 					id={countId}
 					class="bu-focus draft-count"
 					type="range"
 					min={0}
-					max={automaticChoices.length - 1}
+					max={choices.length - 1}
 					step={1}
 					value={choiceIndex}
-					aria-valuetext={formatNumber(automaticQuote.count)}
+					aria-valuetext={formatNumber(quote.count)}
 					aria-describedby={costId}
-					disabled={form.creating || automaticChoices.length < 2}
-					oninput={(event) =>
-						(form.count = automaticChoices[event.currentTarget.valueAsNumber]?.count)}
+					disabled={form.creating || choices.length < 2}
+					oninput={(event) => (form.count = choices[event.currentTarget.valueAsNumber]?.count)}
 				/>
 				<p id={costId} class="muted small">{quote ? estimate(quote.gens) : ''}</p>
 			{/if}
@@ -1194,11 +1221,11 @@
 					rows={2}
 				/>
 			</div>
-			{#if automaticSingle}
+			{#if automaticQuote}
 				<ReferenceField
 					bind:value={form.reference}
 					bind:loading={form.referenceLoading}
-					max={{ width: automaticSingle.size.w, height: automaticSingle.size.h }}
+					max={{ width: automaticQuote.size.w, height: automaticQuote.size.h }}
 					sideBySide
 					hint={t('newItem.referenceHint')}
 					issue={referenceIssue}
@@ -1222,11 +1249,9 @@
 						id={createId + '-model'}
 						value={model}
 						prices={modelPrices}
-						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
-						unavailable={{
-							'pro-flash': flashReason,
-							pro: multipleLooks ? t('modelPicker.itemStanding.oneLookOnly') : undefined
-						}}
+						planned={plannedModels}
+						compare={flashQuote?.count === proQuote?.count}
+						unavailable={{ 'pro-flash': flashReason }}
 						disabled={form.creating}
 						onpick={(next) => (form.model = next)}
 					/>
@@ -1250,25 +1275,33 @@
 						})}
 					</p>
 				{/if}
-				{#if automaticSingle && !quote && model === 'pro-flash'}
+				{#if automaticQuote && !quote && model === 'pro-flash'}
 					<p class="muted small" role="status">
 						{flashReason}
 						{t('modelPicker.itemStanding.choose')}
 					</p>
 				{/if}
-				<p
-					id={tierId}
-					class="draft-tier muted small"
-					class:reserved={!tierBlocked}
-					aria-hidden={!tierBlocked}
-				>
-					{#if quote}{t('tierNotice.requiredTitle', { tier: quote.tier })}{/if}
-				</p>
+				<div class="draft-plan">
+					<!-- The model and count stay beside Create, also when Advanced and the slider are out of view. -->
+					{#if quote}<p id={plannedId} class="muted small">{quotedLooks(quote)}</p>{/if}
+					<p
+						id={tierId}
+						class="draft-tier muted small"
+						class:reserved={!tierBlocked}
+						aria-hidden={!tierBlocked}
+					>
+						{#if quote}{t('tierNotice.requiredTitle', { tier: quote.tier })}{/if}
+					</p>
+				</div>
 				<button
 					class="bu-action"
 					data-variant="primary"
 					type="submit"
-					aria-describedby={[tierBlocked && tierId, form.reference && referenceId]
+					aria-describedby={[
+						quote && plannedId,
+						tierBlocked && tierId,
+						form.reference && referenceId
+					]
 						.filter(Boolean)
 						.join(' ') || undefined}
 					disabled={!quote ||
@@ -1474,13 +1507,7 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	@container (width < 240px) {
-		.folder-header {
-			column-gap: 4px;
-		}
-	}
-	.folder-header select {
-		min-width: 0;
+	.selection-actions select {
 		max-width: 100%;
 	}
 	.folder-title {
@@ -1498,6 +1525,13 @@
 	}
 	.folder-title > :global(svg) {
 		flex: none;
+	}
+	.selection-actions {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 4px 8px;
+		flex-wrap: wrap;
 	}
 	.selection-action {
 		flex: 0 1 auto;
@@ -1553,6 +1587,18 @@
 		grid-template-columns: minmax(0, 1fr) fit-content(65%);
 		align-items: center;
 		gap: 8px;
+	}
+	/* Fallback notes take their own row, so the plan and Create keep theirs. */
+	.draft-actions > p {
+		grid-column: 1 / -1;
+	}
+	.draft-plan {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+	}
+	.draft-plan p {
+		margin: 0;
 	}
 	.draft-tier {
 		overflow-wrap: anywhere;

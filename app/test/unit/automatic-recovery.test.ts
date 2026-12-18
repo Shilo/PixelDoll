@@ -27,6 +27,8 @@ import {
 import { clipAppearanceFindings } from '../../src/lib/items/appearance-findings.ts';
 import { acceptQa } from '../../src/lib/items/qa-summary.ts';
 import { requireSlot } from '../../src/lib/items/slots.ts';
+import { charactersRecordedCost } from '../../src/lib/store/generation.ts';
+import { MAX_HINT } from '../../src/studio/slots.ts';
 import {
 	assertItemVariantPlan,
 	defaultItemVariantCount,
@@ -34,7 +36,13 @@ import {
 	itemVariantHandUnguided,
 	prepareRigSetupLooks,
 	quoteItemVariants,
-	shopInpaintGens
+	itemVariantChoices,
+	itemVariantCounts,
+	itemVariantFlashReason,
+	itemVariantPhrase,
+	lookFit,
+	shopInpaintGens,
+	variationGridPrompt
 } from '../../src/lib/items/variations.ts';
 import {
 	acceptItem,
@@ -967,14 +975,14 @@ test('packs the maximum variation sheet at each tier even when the source pose h
 test('Try on fits armor and pants to the mannequin at its original scale', async () => {
 	const { ctx } = await fixture();
 	shopStanding(ctx);
-	for (const [slot, count, fit] of [
-		['torso_inner', 64, 'Fit the garment to the existing shoulders and torso.'],
-		['legs', 3, 'Fit the waistband to the existing hips.'],
-		['head', 1, 'Center the design on the existing head']
+	for (const [slot, count, fit, model] of [
+		['torso_inner', 64, 'Fit the garment to the existing shoulders and torso.', 'automatic'],
+		['legs', 3, 'Fit the waistband to the existing hips.', 'automatic'],
+		['head', 3, 'Center the design on the existing head', 'pro']
 	] as const) {
 		const { request } = await planItemVariants(
 			ctx,
-			{ name: 'Look', slot, prompt: 'steel armor', count },
+			{ name: 'Look', slot, prompt: 'steel armor', count, model },
 			29
 		);
 		const { description } = request.body as InpaintV3 | EditAnimationV2;
@@ -990,7 +998,11 @@ test('Try on dresses held slots, custom ones included, on the padded canvas with
 	const m = ctx.rec.manifest;
 	m.slots.push({ ...requireSlot(m, 'main_hand'), id: 'custom_7', anchor: 'hand_l' });
 	const plan = (slot: string) =>
-		planItemVariants(ctx, { name: 'Sword', slot, prompt: 'a steel sword', count: 1 }, 29);
+		planItemVariants(
+			ctx,
+			{ name: 'Sword', slot, prompt: 'a steel sword', count: 3, model: 'pro' },
+			29
+		);
 	for (const [slot, hand] of [
 		['main_hand', 'right'],
 		['custom_7', 'left']
@@ -1004,6 +1016,8 @@ test('Try on dresses held slots, custom ones included, on the padded canvas with
 		);
 		expect(await marked(request)).toBeGreaterThan(0);
 		expect(itemVariantHandUnguided(ctx, slot)).toBe(false);
+		expect(quoteItemVariants(ctx, slot, 3, false, 'pro-flash')).toBeNull();
+		expect(itemVariantFlashReason(ctx, slot, false)).toBe('modelPicker.itemStanding.categoryLimit');
 	}
 	expect(itemVariantHandUnguided(ctx, 'torso_inner')).toBe(false);
 	// The dot follows the requested joints the G8 grip review measures, not a measured pose that disagrees with them.
@@ -1086,7 +1100,7 @@ test('a held look finishes with the wrist dot only when its design was dressed w
 			} as unknown as typeof f.ctx.rec.bodyFitting;
 		const { plan, request } = await planItemVariants(
 			f.ctx,
-			{ name: 'Sword', slot: 'main_hand', prompt: 'a steel sword', count: 1 },
+			{ name: 'Sword', slot: 'main_hand', prompt: 'a steel sword', count: 3, model: 'pro' },
 			29
 		);
 		const dressed = padImg(f.dressed, plan.pad);
@@ -1115,31 +1129,33 @@ test('a held look finishes with the wrist dot only when its design was dressed w
 test('Try on keeps front-facing capes behind the mannequin without giving rear views front instructions', async () => {
 	const { ctx } = await fixture();
 	shopStanding(ctx);
-	const planCape = async (count: number) => {
+	const planCape = async (model: 'automatic' | 'pro') => {
 		const { request } = await planItemVariants(
 			ctx,
-			{ name: 'Cape', slot: 'back', prompt: 'red cape', count },
+			{ name: 'Cape', slot: 'back', prompt: 'red cape', count: 3, model },
 			29
 		);
 		return (request.body as InpaintV3 | EditAnimationV2).description;
 	};
-	for (const count of [1, 3]) {
-		expect(await planCape(count)).toContain('The gear hangs behind the torso and arms');
+	for (const model of ['pro', 'automatic'] as const) {
+		expect(await planCape(model)).toContain('The gear hangs behind the torso and arms');
 	}
 	const rig = ctx.rec.manifest.rig;
 	rig.directions = [{ id: 'north' }];
 	const body = ctx.rec.manifest.items[0].layers[0];
 	body.cells!.default!.north = body.cells!.default!.south;
-	expect(await planCape(3)).not.toContain('Keep the original front of the character visible');
+	expect(await planCape('automatic')).not.toContain(
+		'Keep the original front of the character visible'
+	);
 	rig.view = 'side';
 	rig.directions = [{ id: 'east' }];
 	body.cells!.default!.east = body.cells!.default!.south;
 	rig.sideFacingAngle = 22.5;
-	expect(await planCape(1)).toContain('facing east with the slight turn toward the viewer');
+	expect(await planCape('pro')).toContain('facing east with the slight turn toward the viewer');
 	rig.sideFacingAngle = 45;
-	expect(await planCape(1)).toContain('facing south-east (front three-quarter view)');
-	for (const count of [1, 3])
-		expect(await planCape(count)).toContain('The gear hangs behind the torso and arms');
+	expect(await planCape('pro')).toContain('facing south-east (front three-quarter view)');
+	for (const model of ['pro', 'automatic'] as const)
+		expect(await planCape(model)).toContain('The gear hangs behind the torso and arms');
 });
 
 test('Try on keeps intentionally wide gear, clipped cells and weak alignment evidence as returned', async () => {
@@ -1191,9 +1207,13 @@ test('referenced looks price a protected source cell and publish only the select
 	});
 	expect(quoteItemVariants(f.ctx, input.slot, 64, true)).toBeNull();
 
-	for (const count of [1, 3, 6]) {
-		const { plan, request } = await planItemVariants(f.ctx, { ...input, count }, 29);
-		const quote = quoteItemVariants(f.ctx, input.slot, count, true)!;
+	for (const [count, model] of [
+		[3, 'pro'],
+		[3, 'automatic'],
+		[6, 'automatic']
+	] as const) {
+		const { plan, request } = await planItemVariants(f.ctx, { ...input, count, model }, 29);
+		const quote = quoteItemVariants(f.ctx, input.slot, count, true, model)!;
 		expect(plan).toMatchObject({
 			endpoint: quote.endpoint,
 			layout: quote.layout,
@@ -1202,12 +1222,18 @@ test('referenced looks price a protected source cell and publish only the select
 			referenceCell: true
 		});
 		expect(plan.spec.reference).toBeUndefined();
-		if (count === 1) {
+		if (model === 'pro') {
 			const { frames, description } = request.body as EditAnimationV2;
-			expect(frames).toHaveLength(2);
-			expect(description).toContain('Frame 2 is the only target');
+			expect(frames).toHaveLength(count + 1);
+			expect(description).toContain('Frame 1 shows the reference item only.');
+			expect(description).toContain(`Frame ${count + 1}: `);
 			expect(await decoded(frames[0].image.base64)).toEqual(expectedReference);
-			ledger.output = async () => [expectedReference, translate(f.dressed, -2, 1)];
+			ledger.output = async () => [
+				expectedReference,
+				...Array.from({ length: count }, (_, index) =>
+					index === count - 1 ? translate(f.dressed, -2, 1) : f.missing
+				)
+			];
 		} else {
 			const { inpainting_image, mask_image } = request.body as InpaintV3;
 			const cols = count === 3 ? 2 : 3;
@@ -1234,7 +1260,13 @@ test('referenced looks price a protected source cell and publish only the select
 		}
 		const receipt = await queue.enqueue(request, { label: 'Referenced previews' });
 		receipt.requestHash = plan.requestHash;
-		const candidate = await draftItemVariant(f.ctx, plan, receipt.id, count - 1, `robe-${count}`);
+		const candidate = await draftItemVariant(
+			f.ctx,
+			plan,
+			receipt.id,
+			count - 1,
+			`robe-${model}-${count}`
+		);
 		const draft = await finishItemVariant(f.ctx, candidate);
 		const result = await evaluateItem(draft, f.ctx);
 		const { item } = await acceptItem(draft, f.ctx, result);
@@ -1292,17 +1324,27 @@ test('Shop uses published rectangular prices and defaults to the most drafts in 
 		[92, 4, 6]
 	]) {
 		setCell(side, side);
-		const counts = quoteItemVariants(ctx, slot)!.counts;
-		if (side === 64) expect(counts).toEqual([1, 3, 6, 16, 25, 64]);
+		const counts = itemVariantCounts(ctx, slot);
+		if (side === 64) expect(counts).toEqual([3, 6, 16, 25, 64]);
 		const choices = counts.map((count) => {
 			const { gens, minimumTier: tier } = quoteItemVariants(ctx, slot, count)!;
 			return { count, gens, tier };
 		});
-		const pro = quoteItemVariants(ctx, slot, 1, false, 'pro')!.gens;
-		expect(defaultItemVariantCount(choices, 1, pro), `${side} px on Tier 1`).toBe(tierOneCount);
-		expect(defaultItemVariantCount(choices, 2, pro), `${side} px on Tier 2`).toBe(tierTwoCount);
+		expect(defaultItemVariantCount(choices, 1), `${side} px on Tier 1`).toBe(tierOneCount);
+		expect(defaultItemVariantCount(choices, 2), `${side} px on Tier 2`).toBe(tierTwoCount);
 		expect(choices.find(({ count }) => count === tierTwoCount)?.gens).toBe(10);
 	}
+	// Above 128 px every Inpaint V3 count needs Tier 2, so Automatic keeps Tier 1 accounts working through Pro.
+	setCell(160, 160);
+	expect(itemVariantChoices(ctx, slot, false, 'automatic', 1)[0]).toMatchObject({
+		model: 'pro',
+		count: 3,
+		minimumTier: 1
+	});
+	expect(itemVariantChoices(ctx, slot, false, 'automatic', 2)[0]).toMatchObject({
+		model: 'automatic',
+		endpoint: '/inpaint-v3'
+	});
 });
 
 test('finishing one indexed variation preserves its selected pixels and buys only standing coverage', async () => {
@@ -1484,32 +1526,227 @@ test('finishing one indexed variation preserves its selected pixels and buys onl
 		'still-alias/south/0',
 		'still-alias/east/0'
 	]);
+	// Each paid call names its local receipt, which a backup keeps while it blanks job IDs: a restored copy finished the
+	// same way counts the preview and the finish once each, and a later finish still counts.
+	const receipts = item.provenance.filter((receipt) => !receipt.replaced);
+	expect(receipts.map((receipt) => receipt.lookRequest)).toEqual(
+		full.calls.slice(0, 2).map((call) => call.recId)
+	);
+	const copy = structuredClone(f.ctx.rec.manifest);
+	copy.items.push({
+		...structuredClone(item),
+		provenance: receipts.map((receipt) => ({ ...receipt, jobId: '' }))
+	});
+	const original = { ...f.ctx.rec.manifest, items: [...f.ctx.rec.manifest.items, item] };
+	const once = charactersRecordedCost([original]);
+	expect(charactersRecordedCost([original, copy])).toEqual(once);
+	const later = { ...receipts[1], jobId: '', lookRequest: 'later-finish' };
+	copy.items.at(-1)!.provenance.push(later);
+	expect(charactersRecordedCost([original, copy]).calls).toBe(once.calls + 1);
 	const cell = item.layers[0].cells!.default!.south![0];
 	expect(cell).toBe(await cellHash(selection.layer));
 	expect(item.layers[0].cells!['still-alias']!.south![0]).toBe(cell);
 });
 
-test('Shop prices and recovers a single Flash look and keeps Pro V2 selectable', async () => {
+test('Try on makes several looks on one Pro Flash sheet or one Pro edit, never one look', async () => {
 	const f = await fixture();
 	shopStanding(f.ctx);
 	ledger.project = structuredClone(f.ctx.rec);
-	const input = { name: 'Flash look', slot: 'torso_inner', prompt: 'gray suit', count: 1 };
-	const { plan, request } = await planItemVariants(f.ctx, input, 28);
-	expect(plan).toMatchObject({ endpoint: '/edit-image-pro-flash', gens: 5, minimumTier: 1 });
-	expect(request.body).toMatchObject({ method: 'text', seed: 28, no_background: true });
-	expect(request.body).not.toHaveProperty('frames');
-	expect(quoteItemVariants(f.ctx, input.slot, 1, false, 'pro')).toMatchObject({
-		endpoint: '/edit-animation-v2',
-		gens: 10
+	const slot = 'torso_inner';
+	expect(itemVariantCounts(f.ctx, slot)).not.toContain(1);
+	// Both models stop at the 9 looks live tests covered, even where the canvas or frame cap allows more.
+	expect(itemVariantCounts(f.ctx, slot, false, 'pro-flash')).toEqual([3, 6, 9]);
+	expect(itemVariantCounts(f.ctx, slot, false, 'pro')).toEqual([3, 6, 9]);
+	expect(itemVariantCounts(f.ctx, slot, true, 'pro')).toEqual([3, 6, 8]);
+	for (const model of ['automatic', 'pro-flash', 'pro'] as const)
+		expect(quoteItemVariants(f.ctx, slot, 1, false, model)).toBeNull();
+	expect(quoteItemVariants(f.ctx, slot, 9, false, 'pro-flash')).toMatchObject({
+		layout: { w: 96, h: 96, cols: 3 },
+		gens: 5
 	});
-	expect(quoteItemVariants(f.ctx, input.slot, 3, false, 'pro')).toBeNull();
-	expect(quoteItemVariants(f.ctx, input.slot, 1, true, 'pro-flash')).toBeNull();
-	ledger.output = async () => [f.dressed];
+	expect(quoteItemVariants(f.ctx, slot, 36, false, 'pro-flash')).toBeNull();
+	expect(quoteItemVariants(f.ctx, slot, 16, false, 'pro')).toBeNull();
+	expect(quoteItemVariants(f.ctx, slot, 3, true, 'pro-flash')).toBeNull();
+	expect(itemVariantFlashReason(f.ctx, slot, true)).toBe('modelPicker.removePicture');
+
+	const input = {
+		name: 'Flash looks',
+		slot,
+		prompt: 'gray suit',
+		count: 4,
+		model: 'pro-flash' as const
+	};
+	expect(itemVariantCounts(f.ctx, slot, false, 'pro-flash')).not.toContain(4);
+	await expect(planItemVariants(f.ctx, input, 28)).rejects.toThrow();
+	const { plan, request } = await planItemVariants(f.ctx, { ...input, count: 6 }, 28);
+	expect(plan).toMatchObject({
+		endpoint: '/edit-image-pro-flash',
+		layout: { w: 64, h: 96, cols: 2 },
+		gens: 5,
+		minimumTier: 1,
+		count: 6
+	});
+	const body = request.body as { image: { base64: string }; description: string };
+	expect(body).toMatchObject({ method: 'text', seed: 28, no_background: true });
+	expect(body.description).toContain('Row 3, column 2: distinct finishing details.');
+	const sheet = await decodePngBytes(base64ToBytes(body.image.base64));
+	expect([sheet.w, sheet.h]).toEqual([64, 96]);
+	const mannequin = cutGrid(sheet, 6, 32, 32, 2);
+	expect(mannequin.every(({ data }) => data.join() === mannequin[0].data.join())).toBe(true);
+	// A white detail repeated across looks belongs to the design here: only Inpaint V3 grids get the repeated-white cleanup.
+	const studded = { ...f.dressed, data: f.dressed.data.slice() };
+	paint(studded, 0, 0, 1, 1, [255, 255, 255]);
+	ledger.output = async () => [
+		packGrid(
+			Array.from({ length: 6 }, (_, index) => (index > 2 ? studded : f.missing)),
+			Array<null>(6).fill(null),
+			2
+		).image
+	];
 	const receipt = await queue.enqueue(request, { label: input.name });
 	receipt.requestHash = plan.requestHash;
-	const draft = await draftItemVariant(f.ctx, plan, receipt.id, 0, 'flash');
-	expect(draft.spec.id).toBe('flash');
-	expect((await finishItemVariant(f.ctx, draft)).calls).toHaveLength(1);
+	const draft = await draftItemVariant(f.ctx, plan, receipt.id, 5, 'flash');
+	const full = await finishItemVariant(f.ctx, draft);
+	expect(full.calls).toHaveLength(1);
+	const { item } = await acceptItem(full, f.ctx, await evaluateItem(full, f.ctx));
+	expect(item.dressed?.south).toBe(await cellHash(studded));
+	// Every look kept from this request names its local receipt, which a backup keeps, so Spent counts the request once.
+	expect(item.provenance[0].lookRequest).toBe(receipt.id);
+
+	// Pro returns one frame per look; a receipt with any other frame count is not a look.
+	const pro = await planItemVariants(f.ctx, { ...input, count: 3, model: 'pro' }, 29);
+	expect(pro.plan).toMatchObject({ endpoint: '/edit-animation-v2', layout: null, gens: 10 });
+	const frames = (pro.request.body as EditAnimationV2).frames;
+	expect(frames).toHaveLength(3);
+	expect((pro.request.body as EditAnimationV2).description).toContain(
+		'These are separate design options, not an animation'
+	);
+	// The longest request the form allows still fits PixelLab's 2,000-character description at the most looks.
+	for (const model of ['pro', 'pro-flash'] as const) {
+		const long = await planItemVariants(
+			f.ctx,
+			{ ...input, prompt: 'a'.repeat(600), count: 9, model },
+			30
+		);
+		expect(
+			(long.request.body as { description: string }).description.length,
+			model
+		).toBeLessThanOrEqual(2000);
+	}
+	ledger.output = async () => [f.missing, f.missing];
+	const short = await queue.enqueue(pro.request, { label: 'Short' });
+	short.requestHash = pro.plan.requestHash;
+	await expect(draftItemVariant(f.ctx, pro.plan, short.id, 0, 'short')).rejects.toThrow();
+	// The longest requests: 600 typed characters and a 120-character category hint, with a reference frame and a marked
+	// held item's or a front-facing cape's wording, the longest key name and facings:
+	// the only requests whose original wording can pass the limit.
+	const picture = makeImg(8, 8);
+	paint(picture, 0, 0, 8, 8, [225, 170, 20]);
+	const reference = { base64: bytesToBase64(await encodePngBytes(picture)), width: 8, height: 8 };
+	const { manifest } = f.ctx.rec;
+	const { rig } = manifest;
+	const hint = 'b'.repeat(MAX_HINT);
+	for (const id of ['main_hand', 'back'])
+		manifest.slots.push({ ...requireSlot(manifest, id), id: `hinted_${id}`, promptTemplate: hint });
+	const typed = {
+		'bright green': 'a'.repeat(600),
+		// Green and purple words leave only the azure key, the longest key name.
+		'bright azure blue': `green purple ${'a'.repeat(587)}`
+	};
+	const south = {
+		cells: manifest.items[0].layers[0].cells!.default!.south,
+		rest: rig.rest!.south!
+	};
+	const views = [
+		{ id: 'south', view: undefined, angle: undefined, seen: 'facing south (front view)' },
+		{
+			id: 'south-west',
+			view: undefined,
+			angle: undefined,
+			seen: 'facing south-west (front three-quarter view)'
+		},
+		{
+			id: 'east',
+			view: 'side',
+			angle: 22.5,
+			seen: 'facing east with the slight turn toward the viewer'
+		}
+	] as const;
+	for (const { id, view, angle, seen } of views) {
+		rig.view = view;
+		rig.sideFacingAngle = angle;
+		rig.directions = [{ id }];
+		manifest.items[0].layers[0].cells!.default![id] = south.cells;
+		rig.rest![id] = structuredClone(south.rest);
+		for (const [color, prompt] of Object.entries(typed))
+			for (const slot of ['hinted_main_hand', 'hinted_back']) {
+				const count = itemVariantCounts(f.ctx, slot, true, 'pro').at(-1)!;
+				const { request } = await planItemVariants(
+					f.ctx,
+					{ ...input, slot, prompt, reference, count, model: 'pro' },
+					30
+				);
+				const { frames, description } = request.body as EditAnimationV2;
+				const label = `${slot} ${id} ${color}`;
+				expect(frames, label).toHaveLength(count + 1);
+				expect(description, label).toContain(`${prompt}, ${hint}`);
+				expect(description, label).toContain(`${color} pixel art mannequin ${seen}`);
+				// Every design keeps its frame number, in the original or the shorter wording.
+				expect(description, label).toMatch(/(Frame 2: |Frame designs: 2: )[^;.]+[;.] (Frame )?3: /);
+				expect(description, label).toContain(
+					slot === 'hinted_main_hand'
+						? 'the hand marked with a small red dot'
+						: id === 'east'
+							? 'Attach the design'
+							: 'The gear hangs behind the torso and arms'
+				);
+				expect(description.length, label).toBeLessThanOrEqual(2000);
+				for (const looks of itemVariantCounts(f.ctx, slot, true)) {
+					const grid = await planItemVariants(
+						f.ctx,
+						{ ...input, slot, prompt, reference, count: looks, model: 'automatic' },
+						30
+					);
+					const text = (grid.request.body as InpaintV3).description;
+					expect(grid.plan.endpoint).toBe('/inpaint-v3');
+					expect(text, `${label} grid ${looks}`).toContain(`${prompt}, ${hint}`);
+					expect(text.length, `${label} grid ${looks}`).toBeLessThanOrEqual(2000);
+				}
+			}
+	}
+	// Named grid cells take the most wording on a 2-row grid. Its 3-column form (5 looks and the reference) needs a frame
+	// near 96 px, larger than this fixture, so the request is built from the same parts planItemVariants uses.
+	for (const slot of ['hinted_main_hand', 'hinted_back'])
+		for (const [color, prompt] of Object.entries(typed))
+			for (const cols of [2, 3]) {
+				const config = requireSlot(manifest, slot);
+				const item = itemVariantPhrase({ prompt, slot, slotConfig: config }, true);
+				const text = variationGridPrompt(
+					item,
+					color,
+					2 * cols - 1,
+					cols,
+					1,
+					lookFit(config, 'south-west')
+				);
+				const label = `${slot} ${color} ${cols} columns`;
+				expect(text, label).toContain(`${prompt}, ${hint}`);
+				expect(text, label).toContain('Bottom right: ');
+				expect(text.length, label).toBeLessThanOrEqual(2000);
+			}
+	rig.view = undefined;
+	rig.sideFacingAngle = undefined;
+	rig.directions = [{ id: 'south' }];
+	for (const prompt of Object.values(typed)) {
+		const sheet = await planItemVariants(
+			f.ctx,
+			{ ...input, slot: 'hinted_back', prompt, count: 9, model: 'pro-flash' },
+			30
+		);
+		const { description } = sheet.request.body as { description: string };
+		expect(description).toContain(`${prompt}, ${hint}`);
+		expect(description.length).toBeLessThanOrEqual(2000);
+	}
 });
 
 test('an explicit pose reroll authorizes one additional batch and does not launch child retries', async () => {

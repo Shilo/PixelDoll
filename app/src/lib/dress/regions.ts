@@ -7,6 +7,7 @@
 import { components } from '../image/chroma.ts';
 import type { Img } from '../image/png.ts';
 import { opaqueBox } from '../rig/normalize.ts';
+import { savedCharacterActionTemplate } from '../pixellab/routes.ts';
 import {
 	DEFAULT_MOVE,
 	baseHashOf,
@@ -42,7 +43,8 @@ export function isNativeMoveDirection(rig: Rig, anim: string, dir: DirectionName
 	const source = rig.animations.find((move) => move.id === anim)?.sources?.[sourceDir];
 	return (
 		(source?.route === 'v3' || source?.route === 'pixminimax') &&
-		source.motion?.startsWith(`${source.route}:`) === true
+		(source.motion?.startsWith(`${source.route}:`) === true ||
+			!!savedCharacterActionTemplate(source.motion, source.route))
 	);
 }
 
@@ -199,7 +201,9 @@ export async function splitBase(
 		oldHash = rig.baseHash;
 	const images = new Map<Sha256, Img>();
 	let changed = 0;
-	if (!base) return { changed, dirty: false, oldHash, images };
+	// The shirt and shorts line runs between a humanoid's hip and neck; a four-legged body has neither garment.
+	if (!base || (rig.template && rig.template !== 'mannequin'))
+		return { changed, dirty: false, oldHash, images };
 	const kept = base.regions === 'shirt-shorts' ? only : undefined;
 	const jobs: { anim: string; cells: (Sha256 | null)[]; i: number; im: Img; line: BodyLine }[] = [];
 	for (const l of base.layers)

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { showUsdFunding } from '../lib/app.svelte.ts';
 	import TabHandoff from './TabHandoff.svelte';
 	import { displayTabError, displayTabMessage, queueTabBlock } from './tabGuidance.svelte.ts';
 	// The Import page of New move and New State (moveImporter.svelte.ts holds its state): the ZIP's moves and States with what
@@ -160,6 +161,7 @@
 			{#each importer.rows as row (row.id)}
 				{@const image = review.frames.get(row.id)}
 				{@const offer = row.action === 'motion' ? motionOffer(row) : undefined}
+				{@const funding = !!offer?.gens && !offer.error && showUsdFunding()}
 				<li class="row">
 					<span class="thumb"
 						><Sprite
@@ -223,6 +225,7 @@
 									data-variant="outline"
 									disabled={busy}
 									data-trail="importMoves.useMotion"
+									aria-describedby={funding ? `import-motion-funding-${row.id}` : undefined}
 									onclick={() => useMotion(row)}
 									>{offer.warnings?.length
 										? t('moveSheet.checkpoint.generateAnyway', {
@@ -235,6 +238,9 @@
 										})}</span
 									></button
 								>
+								{#if funding}<span class="muted small" id={`import-motion-funding-${row.id}`}
+										>{t('tierNotice.usdFunding')}</span
+									>{/if}
 							{/if}
 						{/if}
 					</span>

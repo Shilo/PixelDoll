@@ -32,7 +32,7 @@ function activitySummary(data: Row): Row {
 			'id activityId kind name label outcome state answer characterId itemId draftId moveId move stateId batchId candidateId targetId error result tool controlAction nextAction stopAction ' +
 				'maxGenerations approxMaxUsd approvalAnswer enhancedText usedFor ownedByThisConnection reportedGenerations reportedUsd mayHaveUnknownCharge chargePending ' +
 				'costUnknown generations usd approxUsd usdBasis carried position queuePosition heldBy stoppedState hasPendingJobs ' +
-				'chargeNote itemOutcomes skipped facingGates stowViews keptReviewId stopReason canceledBeforeSubmit ' +
+				'chargeNote itemOutcomes skipped facingGates keptReviewId stopReason canceledBeforeSubmit ' +
 				'remainingSubmissionsStopped dismissedStoppedMove holdsCharacter slot worn partialResultSaved repairReviewPending'
 		);
 		moreDetail ||= Object.entries(entry).some(
@@ -123,7 +123,7 @@ function shortQuote(data: Row): Row {
 	const options = Array.isArray(guidance.options) ? guidance.options : [];
 	const routes = Array.isArray(guidance.routes) ? guidance.routes : [];
 	const models = options.map((option) =>
-		pick(row(option), 'id model generations eligible frameCounts lookCounts reason correction')
+		pick(row(option), 'id model generations eligible frameCounts counts reason correction')
 	);
 	return {
 		...quote,

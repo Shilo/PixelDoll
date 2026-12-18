@@ -29,7 +29,7 @@
 	import type { PromptSuggestion } from './promptSuggestions.ts';
 	import { RIDING_STATE } from './experience/presentation.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
-	import { app, getKeyRevision } from '../lib/app.svelte.ts';
+	import { app, getKeyRevision, showUsdFunding } from '../lib/app.svelte.ts';
 	import { cellImg } from '../lib/compose/compose.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { displayNestedMessage } from '../lib/i18n.ts';
@@ -820,11 +820,12 @@
 
 {#snippet footer()}
 	<div class="state-footer">
-		<p class="muted small">
+		<p class="muted small" id={`${formId}-offer`}>
 			{#if !editing}
 				<span>{t('stateCapture.noCredits')}</span>
 			{:else if quote}
 				<strong>{stateCostText(quote.cost)}</strong>
+				{#if showUsdFunding()}<span>{t('tierNotice.usdFunding')}</span>{/if}
 			{:else if pricing}
 				<span>{t('stateGeneration.quoting')}</span>
 			{:else}
@@ -850,6 +851,7 @@
 					type="button"
 					disabled={!!busy || ui.waitingForTab || !formReady || !quote}
 					data-trail="stateCapture.generate"
+					aria-describedby={`${formId}-offer`}
 					onclick={generate}>{t('stateGeneration.generate')}</button
 				>
 			{/if}

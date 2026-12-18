@@ -4,6 +4,7 @@ import { LABELS } from '../../src/lib/rig/poses.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { shopCandidateKey, type ShopBatch } from '../../src/lib/store/shop-batches.ts';
+import { backupLooks } from '../../src/lib/store/backup-looks.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
 import { cellHash, type Sha256 } from '../../src/lib/rig/rig.ts';
 import { editStandingJoint } from '../../src/lib/rig/standing-correction.ts';
@@ -318,6 +319,109 @@ test('missing standing artwork uses backup restore’s existing artwork recovery
 	expect(restored(character.id).standingRevisions).toEqual({ south: head });
 });
 
+test('backups keep Try on looks from a Pro Flash sheet and from one multi-frame Pro edit', async () => {
+	const art = async (w: number, h: number) => {
+		const png = await encodePngBytes(makeImg(w, h));
+		const hash = await sha256(png);
+		saved.blobs.set(hash, new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
+		return hash;
+	};
+	const requestHash = await sha256('looks request');
+	const looks = async (
+		id: string,
+		endpoint: ShopBatch['plan']['endpoint'],
+		layout: ShopBatch['plan']['layout'],
+		results: string[]
+	): Promise<ShopBatch> => {
+		saved.jobs.set(id, {
+			id,
+			label: 'Looks',
+			state: 'done',
+			method: 'POST',
+			endpoint,
+			params: {},
+			inputs: [],
+			requestHash,
+			attempts: 1,
+			nextAt: 0,
+			createdAt: 1,
+			jobs: [
+				{
+					id: 'provider-id',
+					done: true,
+					status: 'completed',
+					results: results.map((sha, index) => ({ label: `image/${index}`, sha }))
+				}
+			],
+			gens: 6,
+			usd: 0
+		});
+		return {
+			id,
+			input: { name: 'Hats', slot: 'head', prompt: 'hat', count: 4 },
+			plan: {
+				rigId: character.id,
+				version: 'f'.repeat(64),
+				requestHash,
+				endpoint,
+				layout,
+				spec: {
+					name: 'Hats',
+					slot: 'head',
+					prompt: 'hat',
+					method: 'anchor',
+					key: 'magenta',
+					dirs: ['south'],
+					anims: ['rest'],
+					standing: 'rest'
+				},
+				seed: 7,
+				count: 4,
+				cell: 'rest/south/0',
+				pad: 0,
+				aliases: [],
+				batches: [],
+				gens: 6,
+				finishGens: 0,
+				minimumTier: 1
+			},
+			receiptId: id,
+			finishes: {},
+			accepted: []
+		};
+	};
+	const frame = () => art(64, 64);
+	character.itemVariations = {
+		flash: await looks('flash', '/edit-image-pro-flash', { cols: 2, w: 128, h: 128 }, [
+			await art(128, 128)
+		]),
+		pro: await looks('pro', '/edit-animation-v2', null, [
+			await frame(),
+			await frame(),
+			await frame(),
+			await frame()
+		]),
+		short: await looks('short', '/edit-animation-v2', null, [await frame(), await frame()])
+	};
+	// Pro Flash never sends a reference cell, and its sheets stop at 192 px.
+	const reference = await looks('reference', '/edit-image-pro-flash', { cols: 2, w: 128, h: 192 }, [
+		await art(128, 192)
+	]);
+	reference.plan.referenceCell = true;
+	character.itemVariations.reference = reference;
+	character.itemVariations.large = await looks(
+		'large',
+		'/edit-image-pro-flash',
+		{ cols: 4, w: 256, h: 64 },
+		[await art(256, 64)]
+	);
+	const source = await readRestoreSource((await exportBackup([])).bytes);
+	expect(Object.keys(source.characters.get(character.id)!.itemVariations!).sort()).toEqual([
+		'flash',
+		'pro'
+	]);
+});
+
 test('completed Try on artwork survives both backup readers and a renamed restore collision', async () => {
 	const frames = await Promise.all(
 		[1, 2].map(async (red) => {
@@ -473,6 +577,21 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 		expect(copy.blobs.has(hash)).toBe(true);
 	}
 	expect(JSON.stringify(looks)).not.toMatch(/private-request-body|provider-id|pending-receipt/);
+	// The east finish was still queued: it may yet be charged on this device, so finishing the copy warns before paying.
+	expect(looks.complete.sentFinishes).toEqual([candidate]);
+	for (const [state, attempts, warned] of [
+		['running', 1, true],
+		['lost', 1, true],
+		['failed', 1, true],
+		['failed', 0, false]
+	] as const) {
+		const jobs = new Map(saved.jobs);
+		jobs.set('pending-receipt', { ...receipt('pending-receipt', state), attempts });
+		expect(
+			backupLooks(character, jobs).batches?.complete.sentFinishes,
+			`${state} ${attempts}`
+		).toEqual(warned ? [candidate] : undefined);
+	}
 	expect((await planRestore(source)).entries).toMatchObject([{ action: 'skip', match: 'rig-a' }]);
 
 	delete character.itemVariations;
@@ -489,6 +608,12 @@ test('completed Try on artwork survives both backup readers and a renamed restor
 	).added;
 	const restoredBatch = restored(id).itemVariations!.complete;
 	expect(restoredBatch.plan.rigId).toBe(id);
+	// Looks kept from the restored copy name the same local receipt as looks kept before the backup.
+	expect(restoredBatch).toMatchObject({
+		receiptId: 'completed-receipt',
+		savedSource: { id: 'completed-receipt' },
+		sentFinishes: [candidate]
+	});
 	expect(restoredBatch.finishes[candidate].draft).toMatchObject({
 		rigId: id,
 		variation: { plan: { rigId: id } }
@@ -641,6 +766,122 @@ test('a restore copies a character whose ID holds different content, and explain
 	]);
 	expect(restored(third).restoredFrom?.id).toBe('rig-a');
 	expect((await planRestore(source)).entries).toMatchObject([{ action: 'skip', match: third }]);
+});
+
+test('a restored rider keeps the mount it came with: itself, a copy restored with it, or one already here', async () => {
+	const rides = (id: string, mount: string) => {
+		const record = { ...structuredClone(character), id };
+		record.manifest.rig.mount = { character: mount };
+		record.manifest.exportId = id.replace('-', '_');
+		return record;
+	};
+	const ridden = (id: string) => restored(id).manifest.rig.mount?.character;
+	saved.projects.set('rig-a', rides('rig-a', 'rig-a'));
+	saved.projects.set('rig-b', rides('rig-b', 'rig-a'));
+	saved.projects.set('rig-c', rides('rig-c', 'rig-elsewhere'));
+	const source = await readRestoreSource(await backup());
+	const skipped = { action: 'skip' };
+	expect((await planRestore(source)).entries).toMatchObject([skipped, skipped, skipped]);
+
+	// The mount's ID holds another character here, so it comes back as a copy; its rider is gone and returns as itself.
+	const other = rides('rig-a', 'rig-a');
+	other.manifest.name = 'Another character';
+	saved.projects.set('rig-a', other);
+	saved.projects.delete('rig-b');
+	const { added } = await restoreCharacters(await planRestore(source));
+	expect(added.map(({ from }) => from)).toEqual(['rig-a', 'rig-b']);
+	const copy = added[0].id;
+	expect(copy).not.toBe('rig-a');
+	expect(ridden(copy)).toBe(copy);
+	expect(ridden('rig-b')).toBe(copy);
+	expect(ridden('rig-a')).toBe('rig-a');
+	expect((await planRestore(source)).entries).toMatchObject([
+		{ action: 'skip', match: copy },
+		{ action: 'skip', match: 'rig-b' },
+		skipped
+	]);
+
+	// Choosing another mount since is an edit, so the file's rider comes back beside it, on the copy already here.
+	restored('rig-b').manifest.rig.mount = { character: 'rig-c' };
+	const [again] = (await restoreCharacters(await planRestore(source))).added;
+	expect(again).toMatchObject({ from: 'rig-b' });
+	expect(again.id).not.toBe('rig-b');
+	expect(ridden(again.id)).toBe(copy);
+});
+
+test.each([
+	['a rider and its mount', { 'rig-a': undefined, 'rig-b': 'rig-a' }],
+	['a rider on a ridden mount', { 'rig-a': undefined, 'rig-b': 'rig-a', 'rig-c': 'rig-b' }],
+	['two that ride each other', { 'rig-a': 'rig-b', 'rig-b': 'rig-a' }]
+] as [string, Record<string, string | undefined>][])(
+	'%s come back together once the saved mount was edited, beside riders left as they are, and only once',
+	async (_name, links) => {
+		const ids = Object.keys(links);
+		for (const id of ids) {
+			const record = { ...structuredClone(character), id };
+			record.manifest.name = id;
+			record.manifest.exportId = id.replace('-', '_');
+			if (links[id]) record.manifest.rig.mount = { character: links[id] };
+			saved.projects.set(id, record);
+		}
+		const source = await readRestoreSource(await backup());
+		restored('rig-a').manifest.name = 'Edited mount';
+		const before = structuredClone(ids.map(restored));
+
+		const plan = await planRestore(source);
+		expect(plan.entries.map(({ action }) => action)).toEqual(ids.map(() => 'copy'));
+		expect(plan.warnings).toEqual([]);
+		const { added } = await restoreCharacters(plan);
+		const copies = new Map(added.map(({ from, id }) => [from, id]));
+		for (const id of ids)
+			expect(restored(copies.get(id)!).manifest.rig.mount?.character).toBe(
+				links[id] && copies.get(links[id])
+			);
+		expect(ids.map(restored)).toEqual(before);
+
+		expect((await planRestore(source)).entries).toMatchObject(
+			ids.map((id) => ({ action: 'skip', match: copies.get(id) }))
+		);
+	}
+);
+
+test('a restored rider never rides another character saved under the ID of a mount that could not be restored', async () => {
+	const rider = { ...structuredClone(character), id: 'rig-b' };
+	rider.manifest.rig.mount = { character: 'rig-a' };
+	saved.projects.set('rig-b', rider);
+	const mark = makeImg(32, 32);
+	mark.data.set([9, 9, 9, 255]);
+	const hash = await cellHash(mark);
+	const base = character.manifest.items.find(({ id }) => id === character.manifest.rig.baseItem)!;
+	const cells = Object.values(base.layers[0].cells!)[0];
+	const facing = Object.keys(cells)[0] as keyof typeof cells;
+	cells[facing] = [hash];
+	saved.blobs.set(
+		hash.slice(7),
+		new Blob([(await encodePngBytes(mark)) as Uint8Array<ArrayBuffer>], { type: 'image/png' })
+	);
+	const source = await readRestoreSource(await backup());
+	source.blobs.delete(hash.slice(7));
+	saved.blobs.delete(hash.slice(7));
+	saved.projects.delete('rig-b');
+
+	// Nobody holds the ID: the link waits for a file that can restore the mount.
+	saved.projects.delete('rig-a');
+	const waiting = await planRestore(source);
+	expect(waiting.entries).toMatchObject([{ action: 'blocked' }, { action: 'add' }]);
+	await restoreCharacters(waiting);
+	expect(restored('rig-b').manifest.rig.mount).toEqual({ character: 'rig-a' });
+	saved.projects.delete('rig-b');
+
+	const other = { ...structuredClone(character), id: 'rig-a' };
+	other.manifest.name = 'Another character';
+	saved.projects.set('rig-a', other);
+	await restoreCharacters(await planRestore(source));
+	expect(restored('rig-b').manifest.rig.mount).toBeUndefined();
+	expect((await planRestore(source)).entries).toMatchObject([
+		{ action: 'blocked' },
+		{ action: 'skip', match: 'rig-b' }
+	]);
 });
 
 test('archive downloads can be retained and re-exported byte for byte', async () => {

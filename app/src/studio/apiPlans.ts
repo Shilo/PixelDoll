@@ -33,6 +33,8 @@ import {
 	moveMotionGens,
 	moveSpecForFacing,
 	nativeMoveGens,
+	nativeMoveCell,
+	humanoidBody,
 	STANDING_REGISTRATION_GENS
 } from './movePricing.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
@@ -465,7 +467,9 @@ export function movePlan(
 		if (bodyMoveIssue(m, spec) || partialMoveFrameIssue(m, spec, generatedDirections.length))
 			return [];
 		if (!rec.character?.id && (registration || spec.templateRegistration))
-			calls.push(standingRegistrationCall(registration?.looks, registration?.directions));
+			calls.push(
+				standingRegistrationCall(registration?.looks, registration?.directions, m.rig.template)
+			);
 		const authored = fixedPoses(spec);
 		for (const direction of generatedDirections) {
 			const customStart = spec.animation?.references?.[direction]?.start;
@@ -504,7 +508,7 @@ export function movePlan(
 								: moveMotionRequest(rec, spec, direction, undefined, true)),
 							label: `Create motion · ${direction}`,
 							generations: native
-								? nativeMoveGens(model, m.rig.cell, frames)
+								? nativeMoveGens(model, nativeMoveCell(m, spec), frames)
 								: moveMotionGens(m, spec),
 							note: spec.seed === undefined ? `Known fields only. ${selectedSeed}` : undefined
 						},
@@ -577,7 +581,12 @@ export function movePlan(
 							})}`
 					)
 				);
-			for (let frame = 0; frame < frames; frame++)
+			// A four-legged body's native frames are not measured, as moveEstimate prices them.
+			for (
+				let frame = 0;
+				(model === 'skeleton-v3' || humanoidBody(m.rig)) && frame < frames;
+				frame++
+			)
 				calls.push(
 					shown(
 						{
@@ -618,7 +627,7 @@ export function movePlan(
 							path: '/edit-images-v2',
 							label: `${item.name} · ${spec.id} ${missingDirs.join(', ')} · item sheet`,
 							generations: sheet.gens,
-							note: `${sheet.w}×${sheet.h}: one row per view, its standing design first, then ${frames} move frames, each cut to ${cell.w}×${cell.h} px. The body stays fixed. PixelDoll asks before saving, keeps only the views that pass their checks and lists the others. PixelDoll requires Tier 1. One attempt; any paid retry needs your action.`
+							note: `${sheet.w}×${sheet.h}: one row per view, its standing design first, then ${frames} move frames, each cut to ${cell.w}×${cell.h} px. The body stays fixed. PixelDoll asks before saving, keeps only the views that pass their checks and lists the others. One attempt; any paid retry needs your action.`
 						},
 						({ t, displayDirection }) =>
 							t('apiPeek.plan.itemSheet', {
@@ -670,7 +679,7 @@ export function movePlan(
 								path: spec.redrawItem ? '/edit-images-v2' : '/inpaint-v3',
 								label: `${item.name} ${direction} · ${spec.redrawItem ? 'redraw' : 'repair'} equipment`,
 								generations: batch.gens,
-								note: `${batch.w}×${batch.h}, frames ${batch.start + 1}–${batch.start + batch.count}. ${spec.redrawItem ? `Sends an unmasked sheet with a matching reference. PixelDoll limits what it keeps and always asks before replacing your frames. PixelDoll requires Tier 1. If billed in dollars, the minimum is ${batch.gens === 10 ? '$0.080' : batch.gens === 15 ? '$0.115' : '$0.150'}; the actual charge may be higher.` : 'Uses one protected matching-direction reference. The body remains unchanged. Complete repairs with blocking visual issues are held for your review.'}`
+								note: `${batch.w}×${batch.h}, frames ${batch.start + 1}–${batch.start + batch.count}. ${spec.redrawItem ? `Sends an unmasked sheet with a matching reference. PixelDoll limits what it keeps and always asks before replacing your frames. Estimated USD charge if billed in dollars: ${batch.gens === 10 ? '$0.080' : batch.gens === 15 ? '$0.115' : '$0.150'}. The actual charge may differ.` : 'Uses one protected matching-direction reference. The body remains unchanged. Complete repairs with blocking visual issues are held for your review.'}`
 							},
 							({ t, displayDirection }) =>
 								t(
@@ -687,7 +696,7 @@ export function movePlan(
 								return spec.redrawItem
 									? t('apiPeek.plan.redrawEquipmentNote', {
 											...range,
-											minimum: formatNumber(
+											estimatedUsd: formatNumber(
 												batch.gens === 10 ? 0.08 : batch.gens === 15 ? 0.115 : 0.15,
 												{
 													style: 'currency',
@@ -750,7 +759,11 @@ export function movePlan(
 	}
 	return [...calls, ...lifecycle()];
 }
-function standingRegistrationCall(looks?: string, directions?: number): PeekCall {
+function standingRegistrationCall(
+	looks?: string,
+	directions?: number,
+	body = 'mannequin'
+): PeekCall {
 	return shown(
 		{
 			method: 'POST',
@@ -760,7 +773,7 @@ function standingRegistrationCall(looks?: string, directions?: number): PeekCall
 			body: {
 				description: looks?.trim(),
 				n_directions: directions,
-				template_id: 'mannequin',
+				template_id: body,
 				no_background: true
 			},
 			note: `Known fields only. Existing standing reference images and camera view are added on submission. ${selectedSeed} Existing artwork is preserved.`

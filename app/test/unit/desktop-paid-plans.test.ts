@@ -16,6 +16,7 @@ import * as reframe from '../../src/lib/rig/reframe.ts';
 import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import { itemRoute } from '../../src/studio/itemRoute.ts';
 import { estimate, moveEstimate } from '../../src/studio/movePricing.ts';
+import * as moveRegistration from '../../src/studio/moveRegistration.ts';
 import * as characterLink from '../../src/studio/pixelLabCharacterLink.ts';
 import * as creationSettings from '../../src/studio/creationSettings.ts';
 import type { CreateSpec, MoveSpec } from '../../src/studio/create.ts';
@@ -661,6 +662,62 @@ test('a linked move only uses a managed template for verified target directions'
 	});
 });
 
+test('a native action quote binds its provider route, original canvas and compatible models', async () => {
+	fixture.app.key = 'offline-test-key';
+	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
+	const probe = vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'managed',
+		skeletonBody: 'mannequin',
+		templateDirections: ['south'],
+		actionTemplateDirections: ['south'],
+		templateCell: { w: 80, h: 80 }
+	});
+	const result = await movePlan(
+		{ characterId, preset: 'sprint', model: 'v3', dryRun: true },
+		signal
+	);
+	if (!('plan' in result)) throw new Error('Expected a native action quote.');
+	expect(result.plan.price).toMatchObject({ preset: 'sprint', model: 'v3', frames: 8 });
+	expect(result.modelOptions).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: 'skeleton-v3', eligible: false }),
+			expect.objectContaining({ id: 'pixminimax', eligible: true, frames: 8 })
+		])
+	);
+	await result.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({
+		motionSource: 'managed',
+		templateCharacterId: 'linked-test',
+		animation: { model: 'v3', templateAction: 'sprint', templateCell: { w: 80, h: 80 } }
+	});
+	expect(probe).toHaveBeenCalledOnce();
+	// Without Skeleton V3, Full sprint defaults to V3: PixMiniMax turned frames almost side-on in the December study.
+	const unchosen = await movePlan({ characterId, preset: 'sprint', dryRun: true }, signal);
+	expect(unchosen).toMatchObject({
+		plan: { price: { model: 'v3' } },
+		modelSelection: { default: { source: 'sourceFallback' } }
+	});
+});
+
+test('a new Move is refused before a quote when a State or a State being made has its name', async () => {
+	fixture.record!.stateGenerations = {
+		pending: { id: 'sprint' } as NonNullable<StoredProject['stateGenerations']>[string]
+	};
+	await expect(
+		movePlan(
+			{
+				characterId,
+				prompt: 'Sprint forward in place',
+				name: 'Sprint',
+				acceptWarnings: true,
+				dryRun: true
+			},
+			signal
+		)
+	).rejects.toThrow(/State/);
+	delete fixture.record!.stateGenerations;
+});
+
 test('add_move names a new Move from name, and a redraw keeps its name', async () => {
 	const named = await movePlan(
 		{ characterId, prompt: 'Draw and loose an arrow', name: 'Bow shot', acceptWarnings: true },
@@ -672,6 +729,146 @@ test('add_move names a new Move from name, and a redraw keeps its name', async (
 	await expect(movePlan({ characterId, redraw: 'walk', name: 'Stroll' }, signal)).rejects.toThrow(
 		'edit_identity'
 	);
+});
+
+test('a preset redraw keeps its source clip and uses saved wording only as an override', async () => {
+	fixture.app.key = 'offline-test-key';
+	const record = fixture.record!;
+	record.character = { id: 'linked-test', looks: '' };
+	const walk = record.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	walk.sources!.south!.motion = 'managed-skeleton-v3:walking-8-frames';
+	walk.source = {
+		endpoint: '/characters/animations',
+		mode: 'skeleton-v3',
+		template_animation_id: 'walking-8-frames',
+		action_description: 'Eyes looking down'
+	};
+	vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'managed',
+		bodyTemplate: 'mannequin',
+		skeletonBody: 'mannequin',
+		templateDirections: ['south']
+	});
+	const result = await movePlan({ characterId, redraw: 'walk' }, signal);
+	if (!('plan' in result)) throw new Error('Expected a Skeleton V3 action quote.');
+	// A start plans again and must reach the quote the user approved.
+	expect(await quoteOf(await movePlan({ characterId, redraw: 'walk' }, signal))).toBe(
+		await quoteOf(result)
+	);
+	expect(result.modelSelection).toMatchObject({
+		fit: { motion: 'builtIn', action: expect.stringMatching(/^walk/) }
+	});
+	await result.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1]).toMatchObject({
+		id: 'walk',
+		text: expect.stringContaining('walking'),
+		animation: {
+			skeletonPreset: { body: 'mannequin', clip: 'walking-8-frames' },
+			templatePrompt: 'Eyes looking down'
+		}
+	});
+});
+
+test('a saved action PixelLab cannot run on this character is redrawn from its description', async () => {
+	const walk = fixture.record!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	walk.sources = {};
+	walk.source = {
+		endpoint: '/characters/animations',
+		mode: 'skeleton-v3',
+		template_animation_id: 'walking-8-frames'
+	};
+	const result = await movePlan(
+		{ characterId, redraw: 'walk', model: 'v3', acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in result)) throw new Error('Expected a described redraw quote.');
+	await result.plan.start(launch('move'));
+	const spec = fixture.startMove.mock.calls[0][1];
+	expect(spec).toMatchObject({ id: 'walk', replace: true, motionSource: 'standalone' });
+	expect(spec.animation).not.toHaveProperty('skeletonPreset');
+	expect(spec.animation).not.toHaveProperty('templateAction');
+	expect(spec.text).toMatch(/^walking, continuous/);
+
+	// Saved wording is kept, and a link PixelLab no longer finds is described too.
+	walk.source.action_description = 'Eyes looking down';
+	fixture.app.key = 'offline-test-key';
+	fixture.record!.character = { id: 'deleted-test', looks: '' };
+	vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'standalone',
+		templateDirections: []
+	});
+	const worded = await movePlan(
+		{ characterId, redraw: 'walk', model: 'v3', acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in worded)) throw new Error('Expected a described redraw quote.');
+	await worded.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[1][1]).toMatchObject({
+		motionSource: 'standalone',
+		text: expect.stringMatching(/^walking, continuous.*\nEyes looking down$/)
+	});
+
+	// A full redraw keeps the saved clip's own length, not eight frames.
+	walk.source = { ...walk.source, template_animation_id: 'walking-6-frames' };
+	walk.cells = 6;
+	walk.frames = walk.frames.slice(0, 6);
+	const six = await movePlan(
+		{ characterId, redraw: 'walk', model: 'v3', acceptWarnings: true },
+		signal
+	);
+	if (!('plan' in six)) throw new Error('Expected a described redraw quote.');
+	expect(six.plan.price).toMatchObject({ model: 'v3', frames: 6 });
+	await six.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[2][1]).toMatchObject({ frames: 6, replace: true });
+});
+
+test('an action named without a preset never sends a mannequin clip to an animal', async () => {
+	fixture.app.key = 'offline-test-key';
+	fixture.record!.character = { id: 'linked-test', looks: '' };
+	const access = vi.spyOn(characterLink, 'managedMoveAccess').mockResolvedValue({
+		source: 'managed',
+		bodyTemplate: 'cat',
+		skeletonBody: 'cat',
+		templateDirections: ['south'],
+		actionTemplateDirections: ['south']
+	});
+	const args = { characterId, action: 'run', model: 'skeleton-v3', acceptWarnings: true };
+	const cat = await movePlan(args, signal);
+	if (!('plan' in cat)) throw new Error('Expected a described move quote.');
+	await cat.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[0][1].action).toBeUndefined();
+
+	access.mockResolvedValue({
+		source: 'managed',
+		bodyTemplate: 'mannequin',
+		skeletonBody: 'mannequin',
+		templateDirections: ['south']
+	});
+	const humanoid = await movePlan(args, signal);
+	if (!('plan' in humanoid)) throw new Error('Expected a template move quote.');
+	await humanoid.plan.start(launch('move'));
+	expect(fixture.startMove.mock.calls[1][1].action).toBe('run');
+});
+
+test('a preset for an unlinked character registers it under the same activity', async () => {
+	fixture.app.key = 'offline-test-key';
+	vi.spyOn(moveRegistration, 'standingRegistrationPlan').mockReturnValue({
+		views: new Map(),
+		looks: 'Green coat',
+		view: 'low top-down',
+		body: 'mannequin',
+		requestInput: 'request',
+		input: 'input'
+	});
+	const result = await movePlan({ characterId, preset: 'sprint', model: 'v3' }, signal);
+	if (!('plan' in result)) throw new Error('Expected a preset quote.');
+	await result.plan.start(launch('move'));
+	for (const spec of [fixture.startMove.mock.calls[0][1], ...result.plan.moveSpecs!(activityId)])
+		expect(spec).toMatchObject({
+			activityScope: activityId,
+			templateCredential: expect.anything(),
+			templateRegistration: { scope: activityId }
+		});
 });
 
 test('move automation stages a body review and retains the priced starting views', async () => {
@@ -1094,6 +1291,73 @@ test('Move guidance names the steps, the job it fits and where the default came 
 	);
 });
 
+test('a four-legged character never defaults to the humanoid-only Skeleton V3', async () => {
+	const { rig } = fixture.record!.manifest;
+	rig.template = 'lion';
+	for (const { sources } of rig.animations)
+		for (const source of Object.values(sources ?? {})) source!.route = 'skeleton-v3';
+	const args = { characterId, prompt: 'Trot forward in place', acceptWarnings: true, dryRun: true };
+	for (const request of [args, { redraw: 'walk', ...args }]) {
+		const plan = await movePlan(request, signal);
+		expect('plan' in plan && plan.plan.price.model).toBe('v3');
+		expect(plan.modelSelection).toMatchObject({ default: { source: 'bodyFallback' } });
+	}
+	const posed = await movePlan(
+		{ redraw: 'walk', ...args, startFrom: { clip: 'walk', cell: 1 } },
+		signal
+	);
+	expect('plan' in posed && posed.plan.price.model).not.toBe('skeleton-v3');
+	expect(posed).toHaveProperty('plan');
+
+	// Asked for by name on a linked character, it is refused before anything asks PixelLab or needs a connection.
+	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
+	const access = vi.spyOn(characterLink, 'managedMoveAccess');
+	const refused = await movePlan({ ...args, model: 'skeleton-v3' }, signal);
+	expect(refused).not.toHaveProperty('plan');
+	expect(access).not.toHaveBeenCalled();
+
+	// Its ready-made actions are PixelLab's native templates alone, quoted on the registered canvas without joint checks.
+	// A linked animal whose rig.template is unset keeps its animal clips and their humanoid joint checks.
+	fixture.app.key = 'offline-test-key';
+	access.mockResolvedValue({
+		source: 'managed',
+		bodyTemplate: 'lion',
+		skeletonBody: 'lion',
+		templateDirections: ['south'],
+		actionTemplateDirections: ['south'],
+		templateCell: { w: 80, h: 80 }
+	});
+	const sprint = { characterId, preset: 'sprint', model: 'v3', dryRun: true };
+	const native = await movePlan(sprint, signal);
+	if (!('plan' in native)) throw new Error('Expected a native action quote.');
+	expect(native.plan.price).toMatchObject({ preset: 'sprint', model: 'v3', frames: 8 });
+	expect(await movePlan({ characterId, preset: 'sprint', dryRun: true }, signal)).toMatchObject({
+		plan: { price: { model: 'v3' } }
+	});
+	const graze = { characterId, preset: 'eating', name: 'Graze', dryRun: true };
+	await expect(movePlan(graze, signal)).rejects.toThrow(/Choose a preset/);
+	delete rig.template;
+	const linkedAnimal = await movePlan(sprint, signal);
+	if (!('plan' in linkedAnimal)) throw new Error('Expected a linked animal quote.');
+	expect(Number(linkedAnimal.plan.price.generations)).toBeGreaterThan(
+		Number(native.plan.price.generations)
+	);
+	expect(await movePlan(graze, signal)).toHaveProperty('plan');
+	rig.template = 'lion';
+	delete fixture.record!.character;
+
+	// Twelve frames on a 256 px canvas: V3 cannot keep them when only one facing is redrawn, PixMiniMax can.
+	rig.cell = { w: 256, h: 256 };
+	const walk = rig.animations.find(({ id }) => id === 'walk')!;
+	walk.cells = 12;
+	rig.directions.push({ id: 'north' });
+	rig.rest!.north = rig.rest!.south;
+	for (const cells of Object.values(fixture.record!.manifest.items[0].layers[0].cells!))
+		cells.north = cells.south;
+	const partial = await movePlan({ redraw: 'walk', ...args, directions: ['south'] }, signal);
+	expect('plan' in partial && partial.plan.price.model).toBe('pixminimax');
+});
+
 test('a linked Skeleton V3 dry run discloses its free PixelLab verification', async () => {
 	fixture.app.key = 'offline-test-key';
 	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
@@ -1281,7 +1545,7 @@ test("pose_equipment repairs or redraws saved item frames with Studio's per-view
 		directions: ['south'],
 		facings: ['south']
 	});
-	expect(redraw.plan.price).toMatchObject({ fix: 'redraw', generations: 10, minimumTier: 1 });
+	expect(redraw.plan.price).toMatchObject({ fix: 'redraw', generations: 10, minimumTier: 0 });
 	// At this size both fixes cost the same; the quote still tells them apart.
 	expect(await quoteOf(redraw)).not.toBe(await quoteOf(repair));
 	expect(redraw.plan.purpose).toMatchObject({ key: 'desktop.generationPurpose.redrawEquipment' });

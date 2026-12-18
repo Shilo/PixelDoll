@@ -19,7 +19,8 @@
 		setupRegistrationStuck,
 		setupResumeGens
 	} from './setup.ts';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
+
 	import { freshSeed } from './characterConfig.ts';
 	import {
 		ui,
@@ -202,6 +203,10 @@
 			stale = true;
 		};
 	});
+	const fundingNoteId = `${linkId}-funding`;
+	const setupMayUseUsd = $derived(
+		showUsdFunding() && ((mine && settingUp.error ? resumeGens : gens) ?? 0) > 0
+	);
 	const looksChanged = $derived(ready && !!looks.trim() && looks.trim() !== saved?.trim());
 	async function save() {
 		if (!looksChanged || saving) return;
@@ -710,6 +715,9 @@
 				}}>{t('create.sheet.startDressing')}</button
 			>
 		{:else if mine && settingUp.error}
+			{#if setupMayUseUsd}<span class="foot-note" id={fundingNoteId}
+					>{t('tierNotice.usdFunding')}</span
+				>{/if}
 			{#if resumePriceError && errorKey(settingUp.error) !== 'setup.errors.checkStopped'}<p
 					class="bu-notice"
 					data-size="compact"
@@ -769,6 +777,7 @@
 							data-variant="primary"
 							data-trail="setup.retry"
 							disabled={resumeGens === null || retrySeed === undefined}
+							aria-describedby={setupMayUseUsd ? fundingNoteId : undefined}
 							onclick={() => {
 								if (settingUp.spec && resumeGens !== null && retrySeed !== undefined)
 									runSetup(
@@ -790,11 +799,15 @@
 					{/if}
 				</div>
 			</div>
-		{:else if !active}<span class="foot-note">{t('setup.pixelsUnchanged')}</span><span
-				class="api-action"
+		{:else if !active}<span class="foot-note" id={fundingNoteId}
+				>{t('setup.pixelsUnchanged')}{#if setupMayUseUsd}<br />{t(
+						'tierNotice.usdFunding'
+					)}{/if}</span
+			><span class="api-action"
 				><button
 					class="bu-action btn primary"
 					data-variant="primary"
+					aria-describedby={fundingNoteId}
 					disabled={!plan ||
 						gens === undefined ||
 						!looks.trim() ||

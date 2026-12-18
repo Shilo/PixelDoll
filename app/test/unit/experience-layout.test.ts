@@ -11,6 +11,7 @@ import {
 	liveNotesBeside,
 	liveRoom,
 	PLAYBACK_BUTTON,
+	placeStillWorld,
 	placeWorld,
 	ringRise,
 	TOUCH_CLUSTER_WIDTH
@@ -113,8 +114,28 @@ describe('scene geometry', () => {
 				expect(after.feet.y).toBe(before.feet.y - (height - before.playbackHeight));
 				expect(after.stage).toEqual(before.stage);
 				expect(heroRoom(after).above).toBeLessThanOrEqual(heroRoom(before).above);
+				// The bar is measured only once a character shows, which must not move the world.
+				expect(after.world).toEqual(before.world);
 			}
 		});
+
+	test('a wrapped playback bar keeps the feet on the floor below the still horizon', () => {
+		for (const [w, h] of [
+			[320, 568],
+			[360, 640],
+			[375, 553],
+			[375, 667],
+			[390, 844],
+			// Short landscape, with the panel beside the stage.
+			[642, 320],
+			[667, 320],
+			[768, 320]
+		])
+			for (const bar of [54, 100, 146]) {
+				const g = layout(w, h, 'studio', bar);
+				expect(g.feet.y - g.world.eye, `${w}×${h}, ${bar} px bar`).toBeGreaterThanOrEqual(24);
+			}
+	});
 
 	test('unmeasured controls and hidden Preview controls use the single-row baseline', () => {
 		expect(layout(500, 700, 'studio', 0)).toEqual(layout(500, 700, 'studio'));
@@ -141,7 +162,7 @@ describe('scene geometry', () => {
 		[1440, 900],
 		[2560, 1080]
 	])
-		test(`${w}×${h}: horizon on the eye line, vanishing line on the character, no gaps`, () => {
+		test(`${w}×${h}: vanishing line on the character, feet below the horizon, no gaps`, () => {
 			for (const screen of ['characters', 'studio'] as const)
 				for (const theme of ['dark', 'light'] as const) {
 					const at = `${screen} ${theme}`;
@@ -151,23 +172,29 @@ describe('scene geometry', () => {
 					expect(g.feet.y, at).toBeGreaterThan(g.stage.t);
 					expect(g.feet.y, at).toBeLessThanOrEqual(g.stage.b);
 					if (screen === 'studio') expect(g.feet.y, at).toBeLessThan(g.playbackTop);
-					const hero = 50 * heroScale(g, 50, 48),
-						p = placeWorld(g, art, g.feet, hero);
+					const p = placeStillWorld(g, art);
 					// One scale for both axes: the image is never stretched.
 					const width = p.scale * art.width,
 						height = p.scale * art.height;
 					expect(width / height, at).toBeCloseTo(art.width / art.height, 9);
-					// The image horizon sits on the character's eye line.
-					expect(p.eye, at).toBeCloseTo(g.feet.y - EYE * hero, 6);
+					// The feet stand on the floor below the image horizon, and nothing but the window moves or rescales it:
+					// Characters, Customize and its closed panel share it.
+					expect(p.eye, at).toBeLessThan(g.feet.y);
+					expect(p.eye, at).toBeGreaterThan(g.headerBottom);
+					for (const other of [
+						layout(w, h, 'characters'),
+						layout(w, h, 'studio'),
+						layout(w, h, 'studio', 0, false, 'left')
+					]) {
+						const { eye, scale } = placeStillWorld(other, art);
+						expect({ eye, scale }, at).toEqual({ eye: p.eye, scale: p.scale });
+					}
 					expect(p.y + p.scale * art.horizon * art.height, at).toBeCloseTo(p.eye, 6);
-					// No gap: it covers the viewport width from the top down to the covered bottom.
+					// No gap: it covers the viewport.
 					expect(p.x, at).toBeLessThanOrEqual(0);
 					expect(p.y, at).toBeLessThanOrEqual(0.001);
 					expect(p.x + width, at).toBeGreaterThanOrEqual(w - 0.001);
-					expect(p.y + height, at).toBeGreaterThanOrEqual(p.coverBottom - 0.001);
-					expect(p.coverBottom, at).toBe(
-						g.sheetHeight && screen === 'studio' ? g.sheetTop + 24 : h
-					);
+					expect(p.y + height, at).toBeGreaterThanOrEqual(h - 0.001);
 					// The vanishing line (image x 0.5) stays on the character unless that needs over 1.3x; then the
 					// image is clamped to the viewport edge on the far side instead.
 					if (p.centered) expect(p.x + 0.5 * width, at).toBeCloseTo(g.feet.x, 6);
@@ -204,10 +231,7 @@ describe('scene geometry', () => {
 					// Layout breakpoints (sheet, margins, rail width) step on purpose; the world must not jump between them.
 					if (prev.sheet !== g.sheet || prev.edge !== g.edge || Math.abs(prev.rail - g.rail) > 1)
 						last = null;
-					const hero = 50 * heroScale(g, 50, 48);
-					// A whole-pixel hero step changes the eye line on purpose; compare only within one step.
-					if (50 * heroScale(prev, 50, 48) !== hero) last = null;
-					const p = placeWorld(g, art, g.feet, hero);
+					const p = placeStillWorld(g, art);
 					if (last) {
 						expect(Math.abs(p.scale - last.scale) / last.scale, `${w}×${h} scale`).toBeLessThan(
 							0.01
@@ -279,13 +303,12 @@ describe('scene geometry', () => {
 	test('the vanishing line stays on the character except beside a short landscape rail', () => {
 		const shifted = SIZES.filter(([w, h]) => {
 			const g = layout(w, h, 'studio');
-			return !placeWorld(g, worldArt('dark'), g.feet, 50 * heroScale(g, 50, 48)).centered;
+			return !placeStillWorld(g, worldArt('dark')).centered;
 		});
-		// Short landscape rails (844×390, 568×320, 1000×250): the character stands far left of the window center beside the
+		// Short landscape rails (844×390, 1000×250): the character stands far left of the window center beside the
 		// rail; centering would need >1.3x.
 		expect(shifted).toEqual([
 			[844, 390],
-			[568, 320],
 			[1000, 250]
 		]);
 	});
@@ -327,14 +350,11 @@ describe('scene geometry', () => {
 			expect(g.feet.y).toBeLessThan(g.sheetTop);
 			// The whole hero stays below the header and the floating view tabs.
 			expect(g.feet.y - 62 * scale).toBeGreaterThanOrEqual(g.stage.t);
-			const p = placeWorld(g, worldArt('dark'), g.feet, 62 * scale);
-			expect(p.eye).toBeLessThan(g.feet.y);
-			expect(p.coverBottom).toBeGreaterThan(g.feet.y);
 		});
 
 	test('side-scroller floor horizon sits on the eye line', () => {
 		const g = layout(1440, 900, 'studio'),
-			eye = placeWorld(g, worldArt('dark'), g.feet, 400).eye;
+			eye = placeWorld(g, worldArt('dark'), g.feet, g.feet.y - EYE * 400).eye;
 		const p = projection({
 			width: 1440,
 			height: 900,
@@ -376,7 +396,6 @@ test('panel disclosure frees the reserved area, and left docking mirrors the sce
 	const phone = layout(390, 844, 'studio', 0, false);
 	expect(phone.sheetHeight).toBe(0);
 	expect(phone.stage.b).toBe(phone.h);
-	expect(placeWorld(phone, worldArt('dark'), phone.feet, 100).coverBottom).toBe(phone.h);
 	expect(layout(320, 300, 'studio').panelOnly).toBe(true);
 	expect(layout(320, 300, 'studio', 0, false).panelOnly).toBe(false);
 });
@@ -392,6 +411,19 @@ test('an extra playback button (Stow) makes the bar compact sooner instead of wr
 	expect(layout(1280, 720, 'studio', 0, true, 'right', true, PLAYBACK_BUTTON).compactPlayback).toBe(
 		false
 	);
+});
+
+test('eight directions share one button only where their wrapped rows would cover a side-by-side stage', () => {
+	const shared = (w: number, h: number, bar = 0, open = true) =>
+		layout(w, h, 'studio', bar, open).cycleManyFacings;
+	expect(shared(844, 250)).toBe(true);
+	// The choice sets the bar's height, so it must not follow from it.
+	expect(shared(844, 250, 146)).toBe(true);
+	// Enough height for the wrapped rows, or enough width not to need them.
+	expect(shared(667, 320)).toBe(false);
+	expect(shared(844, 250, 0, false)).toBe(false);
+	// A bottom sheet gives way to the bar instead.
+	expect(shared(320, 400)).toBe(false);
 });
 
 test('touch Stow takes no room from the live notes; the mouse bar’s does', () => {

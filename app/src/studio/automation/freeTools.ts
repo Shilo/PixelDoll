@@ -1,6 +1,10 @@
 import { LocalizedError, message } from '../../lib/message.ts';
+import { app } from '../../lib/app.svelte.ts';
 import { displayMessage } from '../../lib/i18n.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
+import { actionModels } from '../moveActions.ts';
+import { characterMoveActions } from '../movePricing.ts';
+import { managedMoveAccess } from '../pixelLabCharacterLink.ts';
 import { makeImg } from '../../lib/image/png.ts';
 import { sha256, stableStringify } from '../../lib/image/hash.ts';
 import {
@@ -888,6 +892,23 @@ export const freeTools: Record<string, ToolHandler> = {
 			? { canAdd: true }
 			: { canAdd: false, code: addMove.code, reason: addMove.reason };
 		const sections = characterSections(args);
+		if (args.section === 'actionPresets') {
+			const access =
+				record?.character?.id && app.key && !app.keyRejected
+					? await managedMoveAccess(app.key, record.character, c.source, signal)
+					: undefined;
+			sections.add(
+				'actionPresets',
+				characterMoveActions(record ?? { manifest: m }, access?.bodyTemplate),
+				(action) => ({
+					id: action.id,
+					group: action.group,
+					frames: action.frames ?? null,
+					loop: action.loop,
+					models: actionModels(action)
+				})
+			);
+		}
 		const itemExportIds = projectItemExportIds(m.items, m.rig.baseItem);
 		const clipExportIds = new Map(playbackClips(m.rig.animations).map(({ key, id }) => [key, id]));
 		const roleChoices = currentLiveRoleChoices(c.id);
@@ -1332,7 +1353,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { saveCopy, savedCopyId } = await import('../create.ts');
 		const reused = !!(await get('projects', savedCopyId(demo.project.manifest)));
 		checkAbort(signal);
-		const id = await saveCopy(demo.project, 'Adventurer copy', 'walk');
+		const id = await saveCopy(demo.project, 'Adventurer copy', 'walk', DEMO);
 		const refreshed = await refreshProjects();
 		return {
 			data: {
@@ -1487,7 +1508,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const { id, project } = editing(args.characterId);
 		const { setPlayRole } = await import('./playTools.ts');
 		checkAbort(signal);
-		return { data: setPlayRole(id, project, args) };
+		return { data: await setPlayRole(id, project, args) };
 	},
 	async set_item_handedness(args, signal) {
 		await ready(signal);

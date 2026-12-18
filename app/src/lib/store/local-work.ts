@@ -11,11 +11,18 @@ import {
 	type StoredWork
 } from './db.ts';
 import { CREATE_DRAFT_PREFIX, incompatibleKind } from './incompatible.ts';
+import { STOW_RUNS_KEY } from './stow-runs.ts';
 import { RECENTLY_DELETED_PREFIX } from './recently-deleted.ts';
 import { CHARACTER_DELETION_PREFIX } from './character-deletion.ts';
 import type { StoredProject } from './project.ts';
 
-const WORK_KEYS = new Set(['studio-drafts', 'm3-drafts', 'studio-move', 'studio-setup']);
+const WORK_KEYS = new Set([
+	'studio-drafts',
+	'm3-drafts',
+	'studio-move',
+	'studio-setup',
+	STOW_RUNS_KEY
+]);
 /** Characters, the demo's and other saved outfits, item drafts, unfinished creations, moves and setup. Recently deleted
  *  entries are work too: their artwork must not survive "Delete local work" and come back from a restore. */
 const workKey = (key: string) =>

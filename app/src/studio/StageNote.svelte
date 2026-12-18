@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { showUsdFunding } from '../lib/app.svelte.ts';
 	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { currentItemDrawing } from './settingsDefaults.svelte.ts';
 	import Stage from './Stage.svelte';
@@ -135,6 +136,7 @@
 	const poseAccess = $derived(itemOfferAccess(m, poseOffer?.specs ?? [], record));
 	const poseTier = $derived(poseAccess.minimumTier);
 	const poseBlocked = $derived(!!poseAccess.error);
+	const poseFunding = $derived(!!poseOffer?.gens && !poseBlocked && showUsdFunding());
 	const busy = $derived(
 		!!moving.spec &&
 			moving.projectId === doc.id &&
@@ -224,7 +226,11 @@
 								class="bu-action btn sm primary"
 								data-variant="primary"
 								disabled={ui.waitingForTab || !poseOffer?.specs.length || poseBlocked}
-								aria-describedby={poseBlocked ? 'stage-pose-tier' : undefined}
+								aria-describedby={poseBlocked
+									? 'stage-pose-tier'
+									: poseFunding
+										? 'stage-pose-funding'
+										: undefined}
 								onclick={makePose}
 								>{t('itemGeneration.methodOnMove', {
 									move,
@@ -242,6 +248,7 @@
 								></button
 							></span
 						>
+						{#if poseFunding}<span id="stage-pose-funding">{t('tierNotice.usdFunding')}</span>{/if}
 						{#if poseOffer?.reviewsInTurn}<span>{t('itemGeneration.reviewsInTurn')}</span>{/if}
 						{#each poseOffer?.unposed ?? [] as note, i (i)}<span>{displayNestedMessage(note)}</span
 							>{/each}

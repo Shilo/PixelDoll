@@ -123,11 +123,11 @@ export function charactersRecordedCost(
 				)
 					continue;
 				// Reused results can be referenced by several moves. The cached joint check is synchronous.
-				const key = receipt.jobId
-					? `job:${receipt.jobId}`
-					: receipt.endpoint === '/estimate-skeleton' && receipt.createdAt
+				const key =
+					paidRequest(receipt) ??
+					(receipt.endpoint === '/estimate-skeleton' && receipt.createdAt
 						? `joints:${receipt.requestHash}:${receipt.createdAt}`
-						: Symbol();
+						: Symbol());
 				const previous = receipts.get(key);
 				if (!previous || (!hasUsage(previous) && hasUsage(receipt))) receipts.set(key, receipt);
 			}
@@ -135,6 +135,15 @@ export function charactersRecordedCost(
 	}
 	return recordedCost([...receipts.values()]);
 }
+
+/** The purchase a receipt records, when it can be told apart from others: a Try on preview or finish (its local receipt
+ *  ID survives a backup), or a provider job. Undefined for a receipt that names neither, which is always its own purchase. */
+export const paidRequest = (receipt: Provenance) =>
+	receipt.lookRequest
+		? `look:${receipt.lookRequest}`
+		: receipt.jobId
+			? `job:${receipt.jobId}`
+			: undefined;
 
 export function recordedCost(provenance: Provenance[]): RecordedCost {
 	const cost: RecordedCost = { generations: 0, usd: 0, unknown: 0, calls: 0, replaced: 0 };

@@ -1,7 +1,12 @@
 import type { ImageReference } from '../lib/image/reference.ts';
 import { actionOf } from '../lib/rig/clips.ts';
-import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
+import {
+	CHARACTER_ACTION_TEMPLATES,
+	MOVE_TEMPLATES,
+	type CharacterActionTemplate
+} from '../lib/pixellab/routes.ts';
 import type { DirectionName } from '../lib/store/manifest.ts';
+import type { SkeletonPreset } from './moveActions.ts';
 
 export type MoveAnimationModel = 'skeleton-v3' | 'v3' | 'pixminimax';
 
@@ -11,10 +16,20 @@ export type MoveFrameReferences<Image = ImageReference> = Partial<
 
 export type MoveAnimationOptions = {
 	model: MoveAnimationModel;
+	templateAction?: CharacterActionTemplate;
+	skeletonPreset?: SkeletonPreset;
+	templatePrompt?: string;
+	templateCell?: { w: number; h: number };
 	frameCount?: number;
 	loop?: boolean;
 	references?: MoveFrameReferences;
 };
+
+export function characterActionTemplate(model: MoveAnimationModel, id?: string) {
+	if (!id || !Object.hasOwn(CHARACTER_ACTION_TEMPLATES, id)) return;
+	const template = CHARACTER_ACTION_TEMPLATES[id as CharacterActionTemplate];
+	if (model === 'pixminimax' || (model === 'v3' && template.v3)) return template;
+}
 
 export const gaitTemplate = (action?: string) => action === 'walk' || action === 'run';
 /** A qualified template's own loop setting, else the rule for moves without a template. */
@@ -27,7 +42,7 @@ export function moveTemplatePrompt(action: string, loop = templateLoops(action))
 	// A template that is not a gait needs its own prompt: `actionOf` would name its Walk-like id "walking".
 	const own = MOVE_TEMPLATES[action]?.prompt;
 	if (own) return own;
-	const prompt = actionOf(action);
+	const prompt = characterActionTemplate('pixminimax', action)?.action ?? actionOf(action);
 	return gaitTemplate(action) && loop
 		? `${prompt}, continuous even strides, no stopping or settling into a standing pose`
 		: prompt;

@@ -4,6 +4,7 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { buildExport } from '../../src/lib/export/build.ts';
 import { defaultExportSettings, readExportSettings } from '../../src/lib/store/export-settings.ts';
 import { downloadCharacterZip, downloadOutfitZip } from '../../src/studio/download.svelte.ts';
+import { mountPair } from '../../src/studio/experience/mountExport.ts';
 import { readCharacterForExport } from '../../src/studio/state.svelte.ts';
 
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: vi.fn() }));
@@ -19,6 +20,11 @@ vi.mock('../../src/studio/experience/liveViews.ts', () => ({
 	currentLiveLayering: () => ({ waist: 2 }),
 	currentLiveClips: () => ({ walk: ['walk'], attack: ['slash'], attackUp: [], attackDown: [] })
 }));
+// The demo rides its bundled Griffin; mount.json has its own tests, so the link resolves to nothing here.
+vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
+	loadedMount: async () => ({ kind: 'missing' })
+}));
+vi.mock('../../src/studio/experience/mountExport.ts', () => ({ mountPair: vi.fn(() => null) }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: '' },
 	store: { projects: [] },
@@ -83,7 +89,8 @@ test('applies per-ZIP overrides while preserving quick defaults and saved outfit
 
 	await expect(
 		downloadOutfitZip(outfit.id, {
-			source: { id, project, look },
+			// Wearing something else now: mount.json must follow the outfit in the ZIP.
+			source: { id, project, look: { ...look, items: {} } },
 			engine: 'generic',
 			signal,
 			deliver,
@@ -94,6 +101,7 @@ test('applies per-ZIP overrides while preserving quick defaults and saved outfit
 		project,
 		expect.objectContaining({ ...expectedOptions, scope: { outfitId: outfit.id } })
 	);
+	expect(mountPair).toHaveBeenLastCalledWith(id, project, outfit.items, { kind: 'missing' });
 	expect(preferences).toEqual(initialPreferences);
 });
 

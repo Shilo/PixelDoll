@@ -131,7 +131,8 @@
 	>
 		<span class="trigger-use" class:compact={!!triggerText}>{triggerText ?? shownValue}</span><span
 			class="trigger-model"
-			>{#each shownModel.split(' + ') as part, i (i)}{#if i}{' + '}{/if}<span>{part}</span
+			>{#each shownModel.split(/(?<=\+) | (?=\()/) as part, i (i)}{#if i}{' '}{/if}<span
+					>{part}</span
 				>{/each}</span
 		>
 		<ChevronDown size={16} aria-hidden="true" />
@@ -174,7 +175,8 @@
 			{@const optionId = option.id as Id}
 			{@const reason = unavailable?.[optionId]}
 			{@const note = reason ?? cautions?.[optionId]}
-			{@const price = priceOf(optionId)}
+			{@const price = reason ? '' : priceOf(optionId)}
+			{@const recommended = !reason && option.recommended}
 			{@const low = cheapest.includes(optionId)}
 			{@const rowId = `${menuId}-${index}`}
 			<button
@@ -188,7 +190,7 @@
 					t(option.label),
 					modelOf(option),
 					price,
-					option.recommended ? t('modelPicker.recommended') : '',
+					recommended ? t('modelPicker.recommended') : '',
 					low ? t('modelPicker.lowestCost') : ''
 				]
 					.filter(Boolean)
@@ -207,7 +209,7 @@
 				>
 				<span class="row-use" aria-hidden="true">{t(option.label)}</span>
 				<span class="row-badges" aria-hidden="true"
-					>{#if option.recommended}<span class="badge accent">{t('modelPicker.recommended')}</span
+					>{#if recommended}<span class="badge accent">{t('modelPicker.recommended')}</span
 						>{/if}{#if low}<span class="badge clean">{t('modelPicker.lowestCost')}</span>{/if}</span
 				>
 				<span class="row-model" aria-hidden="true">{modelOf(option)}</span>
@@ -245,8 +247,9 @@
 	.trigger-use.compact {
 		font-weight: 400;
 	}
-	/* A model name such as Skeleton V3 never splits; a mixed batch still wraps between its models. */
+	/* A model name such as Skeleton V3 never splits; a mixed batch still wraps between its models, and a look count goes under its model. */
 	.trigger-model {
+		flex: 0 3 auto;
 		margin-inline-start: auto;
 		color: var(--bu-muted);
 		font-size: var(--fs-sm);

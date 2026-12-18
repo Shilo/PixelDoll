@@ -211,6 +211,298 @@ test.describe('creation safety', () => {
 		);
 		await expect(notes.locator('li').last()).toContainText('Walk east: silhouette bottom differs');
 	});
+
+	test('an attempt opened over an unsent draft never discards it', async ({ page, context }) => {
+		await context.route('https://*.pixellab.ai/**', (route) => route.abort());
+		const sheet = await open(page);
+		const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
+		const showAttempt = () =>
+			page.evaluate(async () => {
+				const statePath = '/src/studio/state.svelte.ts';
+				const state = (await import(
+					statePath
+				)) as typeof import('../../src/studio/state.svelte.ts');
+				if (!state.creates.length)
+					state.creates.push({
+						id: 'stopped',
+						spec: {
+							description: 'Other',
+							name: 'Other',
+							seed: 1,
+							size: 64,
+							frame: 80,
+							directions: [{ id: 'south' }]
+						},
+						running: false,
+						projectId: '',
+						progress: null,
+						error: 'Stopped',
+						views: []
+					} as never);
+				state.reviewFailedCreate('stopped');
+			});
+		const reopen = () =>
+			page.evaluate(async () => {
+				const statePath = '/src/studio/state.svelte.ts';
+				const state = (await import(
+					statePath
+				)) as typeof import('../../src/studio/state.svelte.ts');
+				state.ui.sheet = 'create';
+			});
+		// Closing also steps back in the browser's history, which would close a screen opened before it lands.
+		const closed = async () => {
+			await expect(sheet).toHaveCount(0);
+			await expect.poll(() => page.evaluate(() => history.state?.creator)).toBeUndefined();
+		};
+		await name.fill('Unsent hero');
+		// Over the open form, then over nothing, as its notice and Activity do.
+		for (let opened = 0; opened < 2; opened++) {
+			await showAttempt();
+			await expect(sheet.getByRole('button', { name: /^Edit setup/ })).toBeVisible();
+			await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+			await closed();
+		}
+		await reopen();
+		await expect(name).toHaveValue('Unsent hero');
+		// Discarding the form itself does clear it.
+		await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+		await page.getByRole('button', { name: 'Discard', exact: true }).click();
+		await closed();
+		await reopen();
+		await expect(name).toHaveValue('');
+	});
+
+	test('Edit setup opens the stopped attempt, and replaces an unsent draft only when told to', async ({
+		page
+	}) => {
+		const sheet = await open(page);
+		const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
+		await name.fill('Unsent hero');
+		await page.evaluate(async () => {
+			const statePath = '/src/studio/state.svelte.ts';
+			const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+			state.creates.push({
+				id: 'stopped',
+				spec: {
+					description: 'A calm wolf',
+					exactPrompt: true,
+					bodyType: 'four-legged',
+					name: 'Wolf',
+					seed: 1,
+					size: 72,
+					frame: 96,
+					directions: [{ id: 'south' }]
+				},
+				running: false,
+				projectId: '',
+				progress: null,
+				error: 'Stopped',
+				views: []
+			});
+			state.reviewFailedCreate('stopped');
+		});
+		const saved = () =>
+			page.evaluate(
+				() => JSON.parse(localStorage.getItem('pixeldoll.studio.creatorDraft') ?? 'null')?.name
+			);
+		const edit = sheet.getByRole('button', { name: /^Edit setup/ });
+		const question = page.getByRole('alertdialog', { name: 'Replace your unsent character?' });
+		await edit.click();
+		await question.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect(edit).toBeVisible();
+		expect(await saved()).toBe('Unsent hero');
+
+		// Another tab types a newer one while the question is open: it is asked about again.
+		await edit.click();
+		await page.evaluate(() => {
+			const key = 'pixeldoll.studio.creatorDraft';
+			const draft = JSON.parse(localStorage.getItem(key)!);
+			localStorage.setItem(key, JSON.stringify({ ...draft, name: 'Newer hero' }));
+		});
+		const replace = question.getByRole('button', { name: 'Replace', exact: true });
+		await replace.click();
+		await expect(question.getByRole('alert')).toBeVisible();
+		expect(await saved()).toBe('Newer hero');
+		await replace.click();
+		await expect(name).toHaveValue('Wolf');
+		await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
+			'A calm wolf'
+		);
+		await expect(sheet.getByRole('radio', { name: 'Four-legged', exact: true })).toBeChecked();
+		await expect.poll(saved).toBe('Wolf');
+
+		// With no room to save its setup, the stopped attempt stays.
+		await page.evaluate(async () => {
+			const statePath = '/src/studio/state.svelte.ts';
+			const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+			state.creates.push({
+				id: 'second',
+				spec: {
+					description: 'A calm bear',
+					exactPrompt: true,
+					name: 'Bear',
+					seed: 1,
+					size: 64,
+					directions: [{ id: 'south' }]
+				},
+				running: false,
+				projectId: '',
+				progress: null,
+				error: 'Stopped',
+				views: []
+			});
+			state.reviewFailedCreate('second');
+			const setItem = Storage.prototype.setItem;
+			Storage.prototype.setItem = function (key, value) {
+				if (key === 'pixeldoll.studio.creatorDraft')
+					throw new DOMException('full', 'QuotaExceededError');
+				setItem.call(this, key, value);
+			};
+		});
+		await edit.click();
+		await replace.click();
+		await expect(name).toHaveValue('Bear');
+		expect(
+			await page.evaluate(async () => {
+				const statePath = '/src/studio/state.svelte.ts';
+				return (await import(statePath)).creates.map(({ id }: { id: string }) => id);
+			})
+		).toEqual(['second']);
+	});
+
+	for (const outcome of ['finishes', 'fails'] as const)
+		test(`closing while Edit setup's deletion ${outcome} keeps a newer draft from another tab`, async ({
+			page
+		}) => {
+			const sheet = await open(page);
+			const name = sheet.getByRole('textbox', { name: 'Name', exact: true });
+			await name.fill('Unsent hero');
+			await page.evaluate(async (outcome) => {
+				const statePath = '/src/studio/state.svelte.ts';
+				const state = (await import(
+					statePath
+				)) as typeof import('../../src/studio/state.svelte.ts');
+				// Holds the deletion until the test lets it settle.
+				const remove = IDBObjectStore.prototype.delete;
+				IDBObjectStore.prototype.delete = function (key) {
+					const request = remove.call(this, key);
+					if (key === 'studio-create:stopped') {
+						const settle = (type: string, on: boolean) =>
+							Object.defineProperty(this.transaction, type, {
+								set: (done: () => void) => {
+									if (!on) return;
+									document.documentElement.dataset.deleting = 'yes';
+									addEventListener('settle-deletion', () => done(), { once: true });
+								}
+							});
+						settle('oncomplete', outcome === 'finishes');
+						settle('onabort', outcome === 'fails');
+					}
+					return request;
+				};
+				state.creates.push({
+					id: 'stopped',
+					spec: {
+						description: 'A calm wolf',
+						exactPrompt: true,
+						bodyType: 'four-legged',
+						name: 'Wolf',
+						seed: 1,
+						size: 72,
+						frame: 96,
+						directions: [{ id: 'south' }]
+					},
+					running: false,
+					projectId: '',
+					progress: null,
+					error: 'Stopped',
+					views: []
+				});
+				state.reviewFailedCreate('stopped');
+			}, outcome);
+			const saved = () =>
+				page.evaluate(
+					() => JSON.parse(localStorage.getItem('pixeldoll.studio.creatorDraft') ?? 'null')?.name
+				);
+			await sheet.getByRole('button', { name: /^Edit setup/ }).click();
+			await page
+				.getByRole('alertdialog', { name: 'Replace your unsent character?' })
+				.getByRole('button', { name: 'Replace', exact: true })
+				.click();
+			await expect(page.locator('html')).toHaveAttribute('data-deleting', 'yes');
+			expect(await saved()).toBe('Wolf');
+			await page.keyboard.press('Escape');
+			await expect(sheet).toHaveCount(0);
+			await page.evaluate(() => {
+				const key = 'pixeldoll.studio.creatorDraft';
+				const draft = JSON.parse(localStorage.getItem(key)!);
+				localStorage.setItem(key, JSON.stringify({ ...draft, name: 'Newer hero' }));
+				dispatchEvent(new Event('settle-deletion'));
+			});
+			const attempts = () =>
+				page.evaluate(async () => {
+					const statePath = '/src/studio/state.svelte.ts';
+					const state = (await import(
+						statePath
+					)) as typeof import('../../src/studio/state.svelte.ts');
+					return state.creates.map(({ running }) => running);
+				});
+			await expect.poll(attempts).toEqual(outcome === 'finishes' ? [] : [false]);
+			await open(page, false);
+			await expect(name).toHaveValue('Newer hero');
+			expect(await saved()).toBe('Newer hero');
+		});
+
+	test('a missing reference image stops Create on a phone until it is added or given up', async ({
+		page
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const sheet = await open(page);
+		const sprite = makeImg(16, 16);
+		sprite.data.fill(255, 0, 512);
+		const image = {
+			name: 'hero.png',
+			mimeType: 'image/png',
+			buffer: Buffer.from(await encodePngBytes(sprite))
+		};
+		const create = sheet.getByRole('button', { name: 'Create character', exact: true });
+		const add = sheet.locator('.sheet-foot').getByRole('button', { name: 'Add image' });
+		const without = sheet.getByRole('button', { name: 'Continue without image', exact: true });
+		// Nothing typed: the image alone is worth a reminder.
+		await sheet.locator('.reference input[type=file]').setInputFiles(image);
+		await expect(create).toBeEnabled();
+		await page.reload();
+		await expect(create).toBeDisabled();
+		await expect(create).toHaveAccessibleDescription(/Choose your reference image again/);
+		await expect(add).toBeInViewport({ ratio: 1 });
+		await expect(without).toBeInViewport({ ratio: 1 });
+		const chooser = page.waitForEvent('filechooser');
+		await add.press('Enter');
+		await (await chooser).setFiles(image);
+		await expect(create).toBeEnabled();
+		await expect(without).toHaveCount(0);
+		// The buttons are gone, so the keyboard continues from the image itself.
+		await expect(
+			sheet.getByRole('button', { name: 'Choose a different reference image', exact: true })
+		).toBeFocused();
+		await sheet.getByRole('button', { name: 'Remove reference', exact: true }).click();
+		// Taken out on purpose, so it is not missing.
+		await expect(without).toHaveCount(0);
+
+		await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm hero');
+		await sheet.locator('.reference input[type=file]').setInputFiles(image);
+		await expect(sheet.getByText('hero.png', { exact: true })).toBeVisible();
+		await page.reload();
+		await expect(create).toBeDisabled();
+		await without.press('Enter');
+		await expect(create).toBeEnabled();
+		// Never Create itself: a held Enter would press it.
+		await expect(sheet.locator('.reference .drop')).toBeFocused();
+		await expect(sheet.getByRole('textbox', { name: 'Details', exact: true })).toHaveValue(
+			'A calm hero'
+		);
+	});
+
 	test('same seeded output creates separate projects and a resumed workflow preserves its identity', async ({
 		page,
 		context
@@ -304,7 +596,8 @@ test.describe('creation safety', () => {
 				requestText: REQUEST_TEXT
 			});
 		});
-		await reloadStudio(page);
+		// The reload reopens New character on the resumed attempt, which finishes behind it.
+		await page.reload();
 		await expect
 			.poll(
 				async () =>
@@ -368,26 +661,22 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
 	await expect(page.getByRole('button', { name: /Add idle \+ walk/i })).toHaveCount(0);
-	await move.getByRole('button', { name: 'Walk', exact: true }).click();
-	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('walk');
 	await move.getByRole('button', { name: /^Generate / }).click();
 	await expect(move).not.toContainText('Queued next: Idle');
 	await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
 	// The form keeps Walk applied, so it says Walk is already queued.
-	await expect(move.getByRole('button', { name: 'Walk', exact: true })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	await expect(move.getByRole('combobox', { name: 'Action', exact: true })).toHaveValue('walk');
 	await expect(move).toContainText('Walk is already queued.');
 	await expect(move.getByRole('button', { name: /^Queue Walk/ })).toBeDisabled();
 	await expect(move.getByRole('button', { name: 'Inspect API calls', exact: true })).toHaveCount(0);
-	await move.getByRole('button', { name: 'Idle', exact: true }).click();
-	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('idle');
 	await expect(move).toContainText('It waits for the move in progress, then runs by itself.');
 	await move.getByRole('button', { name: /^Queue Idle/ }).click();
 	await expect(move).toContainText('Queued next: Idle');
 	await expect(page.locator('.move-row', { hasText: 'Idle' })).toContainText('Queued');
 	await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('custom');
 	const draft = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await draft.fill('jump softly');
 	held = false;
@@ -455,11 +744,12 @@ test('a failed required measurement stops the queued idle without paying for an 
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('idle');
 	await chooseSkeletonMove(move);
 	await move.getByRole('button', { name: /^Generate / }).click();
 	try {
 		await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
-		await move.getByRole('button', { name: 'Walk', exact: true }).click();
+		await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('walk');
 		await move.getByRole('button', { name: /^Queue Walk/ }).click();
 	} finally {
 		releaseMeasurement();
@@ -500,8 +790,10 @@ test('New character applies saved starting choices without writing back form edi
 		key,
 		values
 	});
-	const expectSaved = async () => {
-		const dialog = await open(page, false);
+	const expectSaved = async (restored = false) => {
+		const dialog = restored
+			? page.getByRole('dialog', { name: 'New character', exact: true })
+			: await open(page, false);
 		await expect(modelPicker(dialog)).toHaveAttribute('value', 'pro');
 		await expect(dialog.getByRole('spinbutton', { name: 'Body size' })).toHaveValue('68');
 		await expect(dialog.getByRole('spinbutton', { name: 'Frame size' })).toHaveValue('112');
@@ -526,8 +818,9 @@ test('New character applies saved starting choices without writing back form edi
 	await dialog.getByRole('button', { name: 'Back', exact: true }).click();
 	await discard.getByRole('button', { name: 'Discard', exact: true }).click();
 	await expectSaved();
+	// The reload reopens New character, again with the saved choices.
 	await page.reload();
-	await expectSaved();
+	await expectSaved(true);
 });
 
 test('visible size fields, auto frame, preset deselection and preview positions stay consistent', async ({
@@ -1420,9 +1713,12 @@ test('compact creator toolbar keeps wider fallback-font labels and actions reada
 	context
 }) => {
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
-	for (const width of [320, 350, 360, 390, 900]) {
+	for (const [index, width] of [320, 350, 360, 390, 900].entries()) {
 		await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
-		const sheet = await open(page);
+		// Reloading reopens New character, so later widths start from the restored form.
+		const sheet = index
+			? (await page.reload(), page.getByRole('dialog', { name: 'New character', exact: true }))
+			: await open(page);
 		await page.addStyleTag({
 			content: '.character-sheet { font-family: Verdana, sans-serif !important; }'
 		});
@@ -1583,11 +1879,17 @@ function offlineCreation(config: CreationCase) {
 						await expect(page.getByRole('button', { name: 'More actions for Idle' })).toBeVisible();
 					}
 					await page.getByRole('button', { name: 'New move…', exact: true }).click();
-					await move.getByRole('button', { name, exact: true }).click();
+					await move
+						.getByRole('combobox', { name: 'Action', exact: true })
+						.selectOption(name.toLowerCase());
 					await chooseSkeletonMove(move);
 					if (name === 'Idle')
 						await expect(move.getByText(/gens for starting joints/i)).toBeVisible();
 					else await expect(move.getByText(/gens for starting joints/i)).toHaveCount(0);
+					// These views can't be registered with PixelLab, so Walk is drawn from its description instead of being blocked.
+					await expect(move.getByText('so this action is drawn from a description')).toHaveCount(
+						name === 'Walk' ? 1 : 0
+					);
 					await move.getByRole('button', { name: /^Generate / }).click();
 					if (name === 'Walk') await connect(page);
 					const row = page.getByRole('button', { name: `${name} Review move`, exact: true });

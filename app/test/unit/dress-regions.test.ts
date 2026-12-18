@@ -42,8 +42,8 @@ test('only region-encoded body views seed shirt and shorts ramps', () => {
 						id: 'walk',
 						sources: {
 							south: source('skeleton-v3', 'managed-skeleton-v3:walking-8-frames'),
-							east: source('v3', 'v3:walk'),
-							north: source('pixminimax', 'pixminimax:walk')
+							east: source('pixminimax', 'pixminimax:walk'),
+							north: source('pixminimax', 'template-action:pixminimax:walk')
 						}
 					}
 				]

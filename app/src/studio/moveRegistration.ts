@@ -4,6 +4,7 @@ import { bytesToBase64, type Img } from '../lib/image/png.ts';
 import { encodePngBytes } from '../lib/image/pngraw.ts';
 import { LocalizedError } from '../lib/message.ts';
 import { png, routes } from '../lib/pixellab/routes.ts';
+import { skeletonCatalogs } from '../lib/pixellab/motionCatalog.ts';
 import { DIRECTIONS } from '../lib/rig/rig.ts';
 import { opaqueBox } from '../lib/rig/normalize.ts';
 import * as db from '../lib/store/db.ts';
@@ -36,9 +37,11 @@ export function standingRegistrationPlan(
 	const { manifest, images } = project;
 	const { rig } = manifest;
 	const looks = characterLooks(rec);
+	const body = rig.template ?? 'mannequin';
 	if (
 		!looks ||
-		!registrableRig(rig, targets) ||
+		(!Object.hasOwn(skeletonCatalogs, body) && body !== 'custom') ||
+		!registrableRig({ ...rig, template: undefined }, targets) ||
 		manifest.items.find(({ id }) => id === rig.baseItem)?.layers.length !== 1 ||
 		Object.keys(rec.moveReviews ?? {}).length
 	)
@@ -57,11 +60,18 @@ export function standingRegistrationPlan(
 	if (views.size !== 8)
 		for (const direction of views.keys())
 			if (!cardinals.some((cardinal) => cardinal === direction)) views.delete(direction);
-	const requestInput = stableStringify([looks, rig.view, [...views.keys()].map(standingHash)]);
+	if (targets.some((direction) => !views.has(direction))) return;
+	const requestInput = stableStringify([
+		looks,
+		rig.view,
+		body,
+		[...views.keys()].map(standingHash)
+	]);
 	return {
 		views,
 		looks,
 		view: rig.view,
+		body,
 		requestInput,
 		input: stableStringify([requestInput, targets])
 	};
@@ -71,7 +81,8 @@ export async function standingRegistrationRequest(
 	views: ReadonlyMap<DirectionName, Img>,
 	looks: string,
 	view: Project['manifest']['rig']['view'],
-	seed: number
+	seed: number,
+	body = 'mannequin'
 ) {
 	const encoded = new Map(
 		await Promise.all(
@@ -90,7 +101,7 @@ export async function standingRegistrationRequest(
 		direction_images: Object.fromEntries(encoded),
 		n_directions: views.size === 8 ? 8 : 4,
 		view,
-		template_id: 'mannequin',
+		template_id: body,
 		no_background: true,
 		seed
 	});
@@ -128,7 +139,10 @@ export function registerForMove(
 			AbortSignal.timeout(120_000)
 		);
 		if (access.templateError) throw access.templateError;
-		if (targets.some((direction) => !access.templateDirections.includes(direction)))
+		if (
+			access.bodyTemplate !== plan.body ||
+			targets.some((direction) => !access.actionTemplateDirections?.includes(direction))
+		)
 			throw new LocalizedError(
 				'PixelLab could not verify the registered standing views. The template move has not started.',
 				'moveSheet.registrationUnverified'

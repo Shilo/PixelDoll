@@ -11,7 +11,7 @@ import { RETAINED_ARCHIVE_PREFIX } from '../store/incompatible.ts';
 import { artworkRefs, DEVICE_LOCAL_CHARACTER_FIELDS, studioCharacter } from '../store/workspace.ts';
 import type { StoredProject } from '../store/project.ts';
 import { debugKeys, readDebugLog, debugTab } from './log.ts';
-import { keyForms, sanitize, type Json } from './sanitize.ts';
+import { keyForms, sanitize, storageArea, type Json } from './sanitize.ts';
 import { DEBUG_FOLDER } from './flags.ts';
 
 const DEBUG_FORMAT = 1;
@@ -47,7 +47,8 @@ jobs.json         The saved job ledger: every queued, running, failed and finish
 records.json      Saved records that are not characters (drafts, creation and move forms, setup, export settings, demo
                   outfit) and the character fields a normal backup leaves out.
                   ${DEVICE_LOCAL_CHARACTER_FIELDS.join(', ')}.
-storage.json      PixelDoll's local and session storage settings; other keys of this site by name and size only.
+storage.json      PixelDoll's local and session storage settings; an unsent New character draft and other keys of this
+                  site by name and size only.
 artwork.json      Every stored image: hash, size, type and where it is. "character": a saved character uses it, so
                   blobs/<hash> holds it unless it failed verification; "debug": debug/blobs/<hash>; "device only".
 blobs/<hash>      Images that only drafts, jobs or the fields above refer to.
@@ -128,26 +129,6 @@ async function environment(context: DebugContext) {
 			crossOriginIsolated
 		}
 	};
-}
-
-/** PixelDoll's own settings with their values; anything else on this origin (other apps may keep credentials there) by
- *  name and size only. */
-function storageArea(area: () => Storage) {
-	const out: Record<string, string> = {};
-	try {
-		const storage = area();
-		for (let index = 0; index < storage.length; index++) {
-			const key = storage.key(index);
-			if (key === null) continue;
-			const value = storage.getItem(key) ?? '';
-			out[key] = key.startsWith('pixeldoll.')
-				? value
-				: `[not PixelDoll's: ${value.length} characters]`;
-		}
-	} catch (error) {
-		out['(unreadable)'] = error instanceof Error ? error.message : String(error);
-	}
-	return out;
 }
 
 /** The debug/ files for a backup. */
