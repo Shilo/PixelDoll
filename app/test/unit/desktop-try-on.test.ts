@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { tryOnTools } from '../../src/studio/automation/tryOnTools.ts';
 
 const h = vi.hoisted(() => ({
+	app: { balance: null as unknown },
 	doc: { id: 'rig-one', error: '' },
 	opening: '',
 	project: {} as unknown,
@@ -14,6 +15,7 @@ const h = vi.hoisted(() => ({
 	saveFit: vi.fn(),
 	poses: vi.fn(() => [] as string[])
 }));
+vi.mock('../../src/lib/app.svelte.ts', () => ({ app: h.app }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: h.doc,
 	openingProjectId: () => h.opening,
@@ -69,6 +71,7 @@ const batch = (id: string, candidates: unknown[], status = 'ready', extra = {}) 
 });
 
 beforeEach(() => {
+	h.app.balance = null;
 	h.quote.mockReset();
 	h.accept.mockReset().mockResolvedValue(true);
 	h.keep.mockReset();
@@ -84,6 +87,10 @@ beforeEach(() => {
 });
 
 test('pages try-on candidates and reports each phase and its priced finish', async () => {
+	h.app.balance = {
+		subscription: { status: 'trial', generations: 0 },
+		credits: { usd: 1 }
+	};
 	h.batches = [
 		batch('batch-a', [
 			candidate('draft_a_0', 'preview'),
@@ -116,7 +123,9 @@ test('pages try-on candidates and reports each phase and its priced finish', asy
 		ready: true,
 		generations: 3,
 		frames: 6,
-		minimumTier: 2
+		minimumTier: 2,
+		approxUsd: 0.0615,
+		usdBasis: 'credits'
 	});
 	expect(complete.finish).toEqual({
 		ready: true,
@@ -145,6 +154,21 @@ test('pages try-on candidates and reports each phase and its priced finish', asy
 		reason: 'This look has no complete source frame to finish.'
 	});
 	expect(h.quote).toHaveBeenCalledTimes(1);
+});
+
+test('refuses to inspect a look if the character changes during finish pricing', async () => {
+	h.batches = [batch('batch-a', [candidate('draft_a_0', 'preview')])];
+	h.quote.mockImplementationOnce(async () => {
+		h.opening = 'rig-two';
+		return null;
+	});
+	await expect(
+		tryOnTools.inspect_try_on_look(
+			{ characterId: 'rig-one', batchId: 'batch-a', candidateId: 'draft_a_0' },
+			signal()
+		)
+	).rejects.toMatchObject({ code: 'invalid' });
+	expect(h.poses).not.toHaveBeenCalled();
 });
 
 test('reports a finish quote failure as unavailable instead of failing the list', async () => {

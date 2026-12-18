@@ -1,3 +1,4 @@
+import { getKeyRevision } from '../../../lib/app.svelte.ts';
 import { live, queue } from '../../../lib/pixellab/queue.ts';
 import { message } from '../../../lib/message.ts';
 import { itemNameFrom } from '../../model.ts';
@@ -27,6 +28,11 @@ import { changed, characterTarget, referenceZipFile, text, type Planned } from '
 
 type Args = Record<string, unknown>;
 
+function checkTarget(characterId: string, revision: number) {
+	if (doc.id !== characterId || openingProjectId() || getKeyRevision() !== revision)
+		throw changed();
+}
+
 /** Resolves once no request billed to this paid scope is live, so its approval outlives the send. Call it after the send
  *  was awaited: a scope that has no request by then never gets one, and waiting for it would hold the approval forever. */
 function settled(scope: string) {
@@ -44,9 +50,10 @@ function settled(scope: string) {
 
 /** Stage one of Try On: one priced preview request. Finishing a candidate is a separate, separately approved stage. */
 export async function variationPlan(args: Args, signal: AbortSignal): Promise<Planned> {
+	const revision = getKeyRevision();
 	const { id: characterId, rec } = await characterTarget(args);
 	// Studio's quote and admission read the open character, so any other target must be opened by the user.
-	if (doc.id !== characterId || openingProjectId()) throw changed();
+	checkTarget(characterId, revision);
 	const slot = text(args.slot);
 	const prompt = text(args.prompt);
 	if (!prompt) throw new AgentError('Describe the item first.');
@@ -67,6 +74,7 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 			false
 		);
 		checkAbort(signal);
+		checkTarget(characterId, revision);
 		reference = { base64, width, height };
 	}
 	const hasReference = !!reference;
@@ -215,8 +223,9 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 
 /** Stage two of Try On: finish one previewed look. The approved quote is the exact one the Studio prices now. */
 export async function finishPlan(args: Args): Promise<Planned> {
+	const revision = getKeyRevision();
 	const { id: characterId, rec } = await characterTarget(args);
-	if (doc.id !== characterId || openingProjectId()) throw changed();
+	checkTarget(characterId, revision);
 	const batchId = text(args.batchId);
 	const candidateId = text(args.candidateId);
 	if (!batchId || !candidateId) throw new AgentError('Choose the try-on look to finish.');
@@ -227,6 +236,7 @@ export async function finishPlan(args: Args): Promise<Planned> {
 			'unsupported'
 		);
 	const offer = await itemVariationFinishQuote(batchId, candidateId);
+	checkTarget(characterId, revision);
 	if (!offer)
 		throw new AgentError('The finish cost is not available yet. Check get_activity.', 'busy');
 	if (offer.gens <= 0)

@@ -28,6 +28,8 @@ const fixture = vi.hoisted(() => ({
 	authorize: vi.fn(),
 	referenceFile: vi.fn(),
 	readReference: vi.fn(),
+	keyRevision: 0,
+	opening: '',
 	characterId: 'rig-fixture'
 }));
 const { characterId } = fixture;
@@ -48,7 +50,7 @@ const offers = (counts: number[], extra: Record<string, unknown> = {}) =>
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({
 	app: fixture.app,
-	getKeyRevision: () => 0
+	getKeyRevision: () => fixture.keyRevision
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	authorizePaidScope: fixture.authorize,
@@ -75,7 +77,7 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	paidStudioReady: () => true,
 	doc: { id: fixture.characterId },
-	openingProjectId: () => undefined,
+	openingProjectId: () => fixture.opening,
 	creates: [],
 	gens: [],
 	moving: {}
@@ -138,6 +140,8 @@ let visible: Approval | null;
 let unsubscribe: () => void;
 
 beforeEach(() => {
+	fixture.keyRevision = 0;
+	fixture.opening = '';
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.listeners.clear();
@@ -320,6 +324,21 @@ test('a reference ZIP is sized to the look, priced with a reference and bound in
 		reference: { base64: 'png', width: 30, height: 40 }
 	});
 });
+
+test.each(['character', 'account'])(
+	'Try On refuses a quote when the %s changes while reading artwork',
+	async (change) => {
+		fixture.referenceFile.mockImplementationOnce(async () => {
+			if (change === 'character') fixture.opening = 'other-character';
+			else fixture.keyRevision++;
+			return new File([], 'reference.png', { type: 'image/png' });
+		});
+		fixture.readReference.mockResolvedValueOnce({ base64: 'png', width: 30, height: 40 });
+		const referenceZip = { fileName: 'hood.zip', archiveSha256: 'a'.repeat(64) };
+		await expect(tryOn({ dryRun: true, referenceZip })).rejects.toMatchObject({ code: 'busy' });
+		expect(fixture.startVariations).not.toHaveBeenCalled();
+	}
+);
 
 test('base slots and unsupported counts are refused before any price is offered', async () => {
 	await expect(tryOn({ dryRun: true, slot: 'body' })).rejects.toThrow(

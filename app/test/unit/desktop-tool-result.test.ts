@@ -2,8 +2,57 @@ import { expect, test, vi } from 'vitest';
 import { mcpResult } from '../../src/desktop/mcp-result.ts';
 import { encodeSheet, type Evidence } from '../../src/studio/automation/evidence.ts';
 import { imageDelivery, smallerRequest } from '../../src/studio/automation/imageDelivery.ts';
+import { presentResult } from '../../src/studio/automation/presentResult.ts';
 
 vi.mock('../../src/studio/automation/evidence.ts', () => ({ encodeSheet: vi.fn() }));
+
+test('a short Try On quote explains model availability without repeating the request', () => {
+	const input = { prompt: 'A green hat', dryRun: true, count: 3 };
+	const result = presentResult('create_try_on_looks', input, undefined, {
+		data: {
+			dryRun: true,
+			modelGuidance: {
+				resolvedModel: 'Pro',
+				options: [
+					{
+						id: 'pro-flash',
+						eligible: false,
+						counts: [2, 4],
+						ineligibleReason: 'Choose 2 or 4 looks.'
+					},
+					{
+						id: 'pro',
+						eligible: true,
+						minimumTier: 1,
+						approxUsd: 0.05,
+						usdBasis: 'credits',
+						retry: { ...input, model: 'pro' }
+					}
+				]
+			}
+		}
+	});
+	expect(result.data).toEqual({
+		dryRun: true,
+		resolvedModel: 'Pro',
+		models: [
+			{
+				id: 'pro-flash',
+				eligible: false,
+				counts: [2, 4],
+				ineligibleReason: 'Choose 2 or 4 looks.'
+			},
+			{
+				id: 'pro',
+				eligible: true,
+				minimumTier: 1,
+				approxUsd: 0.05,
+				usdBasis: 'credits',
+				retryWith: { model: 'pro' }
+			}
+		]
+	});
+});
 
 const image: Evidence = {
 	label: 'Preview',
