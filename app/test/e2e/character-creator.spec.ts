@@ -296,7 +296,11 @@ test.describe('creation safety', () => {
 		await back(page);
 		await closed();
 		await page.reload();
-		await expect(page.locator('.customize-action')).toBeVisible({ timeout: 20_000 });
+		// Opened from the character, so the reload returns to it.
+		await expect(page.getByRole('heading', { name: 'Adventurer', level: 1 })).toBeVisible({
+			timeout: 20_000
+		});
+		await expect(sheet).toHaveCount(0);
 		await reopen();
 		await expect(name).toHaveValue('');
 	});
@@ -505,8 +509,9 @@ test.describe('creation safety', () => {
 		await expect(create).toHaveAttribute('aria-disabled', 'true', { timeout: 20_000 });
 		await expect(create).toHaveAccessibleDescription(/Choose your reference image again/);
 		await expect(without).toBeVisible();
-		// Create leads to the image, to add it again.
-		await create.click();
+		// Create leads to the image, to add it again. It stays pressable, so the click is forced past Playwright's
+		// aria-disabled check.
+		await create.click({ force: true });
 		await expect(drop).toBeFocused();
 		const chooser = page.waitForEvent('filechooser');
 		await drop.press('Enter');
@@ -863,9 +868,15 @@ test('New character applies saved starting choices without writing back form edi
 		timeout: 20_000
 	});
 	await back(page);
-	// Leaving ends the saved draft, so after a reload the saved choices open again.
+	await expect(panel).toHaveCount(0);
+	// Back steps through history; the reload must not land before it does.
+	await expect.poll(() => page.evaluate(() => history.state?.creator)).toBeUndefined();
+	// Leaving ends the saved draft, so after a reload the saved choices open again, over the character it was opened from.
 	await page.reload();
-	await expect(page.locator('.customize-action')).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByRole('heading', { name: 'Adventurer', level: 1 })).toBeVisible({
+		timeout: 20_000
+	});
+	await expect(panel).toHaveCount(0);
 	await expectSaved();
 });
 

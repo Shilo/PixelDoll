@@ -3957,24 +3957,22 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 		return () => target.dispatchEvent('drop', { dataTransfer: transfer });
 	};
 	const sameBody = 'Made for this character. Its frames fit as they are.';
-	// The toolbar's Your art opens Import moves over New move and gets focus back before browsing for the ZIP.
+	// The toolbar opens Import moves over New move and gets focus back before browsing for the ZIP. The imported
+	// character has no Standing pose to draw on, so Import opens directly rather than through Your art.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const newMove = creationPanel(page, 'New move');
 	await expect(newMove).toBeVisible();
-	const yourArt = page
-		.locator('.experience-header')
-		.getByRole('button', { name: 'Your art', exact: true });
-	const importMoves = async () => {
-		await yourArt.click();
-		await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
-	};
-	await expect(yourArt.locator('svg:not([data-surface-chevron])')).toBeVisible();
-	await importMoves();
+	const toolbar = page.locator('.experience-header');
+	const importMoves = toolbar.getByRole('button', { name: 'Import moves', exact: true });
+	await expect(toolbar.getByRole('button', { name: 'Your art', exact: true })).toHaveCount(0);
+	await expect(importMoves.locator('svg:not([data-surface-chevron])')).toBeVisible();
+	await expect(importMoves.getByText('Import moves…', { exact: true })).toBeVisible();
+	await importMoves.click();
 	const sheet = page.getByRole('dialog', { name: 'Import moves', exact: true });
 	await expect(sheet.getByRole('heading', { name: 'Import moves', exact: true })).toBeFocused();
 	await sheet.getByRole('button', { name: 'Back to New move', exact: true }).click();
-	await expect(yourArt).toBeFocused();
-	await importMoves();
+	await expect(importMoves).toBeFocused();
+	await importMoves.click();
 	await sheet.getByLabel('PixelDoll ZIP', { exact: true }).setInputFiles(zipFile);
 	await expect(sheet.getByRole('status')).toHaveText(sameBody);
 	await expect(sheet.getByRole('checkbox', { name: 'Cross punch', exact: true })).toBeChecked();
