@@ -40,7 +40,9 @@ states, and generating gear for a new move. Each tip goes away for good once you
 
 In customization, **Preview** provides animation playback and facing controls. **Top-down** and **Side-scroller** provide continuous movement with a following camera. Focus the world and use WASD/arrows, or drag the world on touch screens. Equipment and outfits remain available in every view. **Inspect** opens the precise frame/direction viewer. Use its previous/next arrows or comma/period keys to pause and step one frame; the counter shows your position. Click the character name to switch characters or manage imports and setup.
 
-Desktop customization controls sit together on the right. On phones, expand or collapse the bottom equipment area. **Wardrobe**, **Colors**, **Outfits**, **States** and **Moves** reuse the same saved character. Pick a State or Move from the same footer menu in Preview. **More** lists additional equipment categories. **More options → Light mode / Dark mode** changes the environment and UI, never the character's source colors.
+Desktop customization controls sit on the right by default. On a phone in portrait, the bottom panel expands to show more choices when space allows. Collapse it for a larger view of your character.
+
+**Wardrobe**, **Colors**, **Outfits**, **States** and **Moves** reuse the same saved character. Pick a State or Move from the same footer menu in Preview. **More** lists additional equipment categories. **More options → Light mode / Dark mode** changes the environment and UI, never the character's source colors.
 
 ## Connect your PixelLab key
 
@@ -92,35 +94,42 @@ saved queue submissions can be reconstructed, but earlier attempts and backgroun
 
 ## Create a character
 
-Character menu → **New character…**
+In **Characters**, choose **Add character → Create…**. The figure on the stage is a size guide until your drawing is ready.
+Its outline uses the selected Body pixel grid. It faces south for Top-down, southeast for Diagonal 4 and east for
+Side-scroller 2. Camera changes the perspective while Directions determines which way the figure faces.
+Compare the edges at 32 and 128 px. The feet stay in place so you can see the difference in detail.
+Selecting the measurements under it returns to **Directions** when there is room for that shortcut. On a phone, use the section
+buttons at the top of the sheet. The same choices are available by scrolling.
 
-1. Enter a **Name** in the title bar for your library and exports. It is not sent as part of the prompt.
-2. In **Appearance**, add **Details** and choose Kind, Build, Proportions or Skin. **Not set** adds no extra hint.
-   New characters request plain white underwear. Turn on **Nude**, below Skin, only if you want nothing worn.
-   Switch to **Prompt** to edit the exact prompt text. Complete lines such as `Kind: Elf` update the matching control; other
-   prose stays in Details. The muted preview and Copy button always use the complete prompt. Create stays disabled
-   until the prompt says more than the default body line, unless a Reference image describes the look.
-3. Choose a **Body size** preset (48, 64, 96 or 128 px), or type a size in 4px increments: 32–256 px, or up to 168 px
-   with the Pro model. This is the model's source canvas, not a guaranteed opaque body height. **Frame → Auto** adds padding; type a larger frame for more room, up to 256 px.
-   Neither padding nor export rescale the artwork. Above an 80 px frame, a note warns that items cost more.
-4. Choose **Directions**: Top-down 8 (default), Top-down 4, Diagonal 4, Side-scroller 2 or Unique 8. Individual arrows
-   toggle retained views. Attached mirror buttons derive that view from its horizontal partner. Select the opposite
-   mirror button to reverse the source. Removing a source makes its remaining partner independent. **Unique 8** has no mirrors.
-5. Check **Camera**. **Advanced** holds the **Model**, Outline and Detail hints for supported models, and the **Seed**.
-   **AI model** lists each model by what it is good for, with its real name, a downside and its price for this draft; one
-   is marked **Recommended** and the cheapest clear choice **Lowest cost**: **Consistent character views** (V3), **Specific
-   character designs** (Pro), **Picture-guided style** (Pro Flash) or **Slim, simple characters** (Standard).
-   Pro Flash draws in a chibi style. The generation estimate reflects the selected model. The form adjusts to the
-   chosen model, and a body size it cannot draw is flagged before anything is spent. Leave **Seed** blank for a fresh
-   variation, or enter a non-negative whole seed. The seed affects
-   the drawing rather than one appearance trait, and moves added later pick their own seeds; reuse can give similar
-   results but does not guarantee identical pixels.
-6. Optionally drop one image on **Reference** below Size guide, or choose **Add image**. V3 starts from a front-facing sprite
-   sized for the Frame. Pro draws from a sketch or design. Pro Flash uses the artwork as a style guide sized for the
-   chosen Body. Uploads over the shown pixel dimensions are downscaled proportionally with a notice. With a Reference,
-   the default body line alone is enough; an empty prompt never is.
-7. Press **Create character**; the button shows the estimated generations. It draws your character standing in the selected directions, its **Standing** State, in a
-   few minutes. Idle, walk and other moves come afterward.
+Already have artwork? Use **Import character** in the top bar to choose a file or a PixelLab character.
+The same position offers **Import items** in New item and New try on, **Import moves** in New move and
+**Import states** in New state. On phones, look for the arrow pointing into a tray. Cancel to return to your draft.
+
+1. In **Appearance**, describe the character or pick an idea. The empty **Character name** field previews the library name
+   from your description. Type your own to override it. Clear the field to follow the prompt again. Your name stays
+   out of the prompt. Drop an image on **Reference** or choose **Add image**. V3 starts from a front-facing sprite sized
+   for the Frame. Pro draws from a sketch or design. Pro Flash uses artwork as a style guide sized for the Body.
+   Oversized images are downscaled proportionally with a notice. A reference lets you use just the default body line.
+   An empty prompt still needs text.
+2. In **Game view**, choose the directions your game needs. **Top-down 8** is the default. **Top-down 4**, **Diagonal 4**, **Side-scroller 2**
+   and **Unique 8** set the camera and views together. Mirroring swaps hands and other asymmetric details. Choose
+   **Unique 8** for eight independent drawings. Choose **Custom** to adjust individual directions and mirrors below
+   the presets. Turning off a source makes its mirrored partner independent.
+3. Check **Camera** or **Facing angle** where offered. Choose a **Body size**
+   preset (32, 48, 64, 96 or 128 px) or select **Custom** to enter a size in 4 px increments.
+   The default is 64 px. Sizes start at 32 px and go up to 128 with Standard, 168 with Pro, or 256 with V3 and Pro Flash.
+   This sets the source canvas. The drawing can occupy less space. A different size later requires a paid copy.
+4. **Body** lets you set **Base clothing**, Kind, Build, Proportions and Skin. **Not set** adds no extra hint.
+5. Open **Advanced** for model prices and supported Outline and Detail hints. V3 favors consistent character views,
+   Pro targets specific designs, Pro Flash uses a picture to guide a chibi style, and Standard suits slim, simple characters.
+   A size the model cannot draw is flagged before you spend anything. Leave **Seed** blank for a fresh variation or
+   enter a non-negative whole number. Reusing it can give similar results. Moves pick their own seeds.
+   **Frame → Auto** adds padding. You can enter a larger frame up to 256 px. Padding and export preserve the pixel scale.
+   Frames above 80 px can cost more to dress.
+6. In **Advanced**, **Exact prompt** lets you edit the text sent to PixelLab. The name preview follows the description.
+   Complete lines such as `Kind: Elf` update the matching control.
+7. Review the directions, camera, size and estimate beside **Create character**. The first draw produces your **Standing**
+   state. Add Idle, Walk and other moves afterward.
 
 Hover a title on desktop, or tap it on mobile, for help. **Enhance** uses the V3 prompt endpoint with the current body size
 and camera; the same button becomes **Undo**. It never runs automatically during creation. A failed or stale response keeps
@@ -131,7 +140,7 @@ views and mirrors. **Open character** lets you inspect the result and start usin
 mirrored views. Choose independent views when that matters. If the artwork overflows the frame, use the recovery review
 to adjust the placement or frame size with the paid draw.
 
-Underwear is part of the base, not a removable item, and may show through open clothing. **Nude** requests plain bare skin
+Underwear is part of the base, not a removable item, and may show through open clothing. **Nothing worn** requests plain bare skin
 with nothing worn instead. These are generation instructions, not a guarantee of coverage; review the generated character.
 
 Keep this tab open while PixelLab responds; you can keep dressing existing characters. After reopening, PixelDoll can resume requests with a
@@ -274,20 +283,22 @@ one item of each can be worn together.
   hand…** (or **…the Main hand…**) in the item's ⋮ menu: it opens New item with the same description for the other hand, at
   the usual price. It is drawn again, so small details can differ.
 
-1. **Where does it go?** Pick the group. **Details** lets you choose the exact slot (a beard goes under Hair, a belt under
-   Legs).
-2. **What is it?** Describe the item, for example "leather hat", or tap an idea.
-3. To guide the design with artwork, optionally drop one image on **Reference** or choose **Add image**. Use an image of
+1. In **Appearance**, describe the item, for example "leather hat", or tap an idea.
+   **Item name** shows the suggested name until you type your own.
+2. To guide the design with artwork, optionally drop one image on **Reference** or choose **Add image**. Use an image of
    the item by itself. Uploads bigger than the shown canvas are downscaled proportionally with a notice.
    A reference can change the estimate if it requires an extra batch.
-4. Add an optional **Color hint**, then press **Make**.
+3. Choose a **Slot**. Scroll the row for more choices. For held items, check the hand in the slot picker.
+   When space and pose information allow, a subtle mark on the character shows the target area. Use the facing buttons to check other views.
+   On a small stage, tap the direction letter to cycle through them.
+4. Add an optional **Color**. Review your selections and the estimate on **Make item**. Check the actual fit after generation.
 
 References accept PNG, JPEG or WebP up to 8 MB and the dimensions shown in the form. PixelDoll sends the image to PixelLab
 when you generate. Removing an attachment from the form does not erase a previously submitted request.
 
 Items are drawn for your own character. On the demo, use **Copy the demo body** to get an editable copy first.
 
-**Make** generates only the standing design, even if the character already has many moves. After reviewing the design,
+**Make item** generates only the standing design, even if the character already has many moves. After reviewing the design,
 open the item's **details**, choose **Generate item for move** when several moves are missing, and press **Make for …**
 at its displayed estimate. The choices come from that character's actual moves, including imported and custom names.
 There is no requirement for Idle or Walk. With no animated moves, there is nothing extra to generate.
@@ -300,11 +311,18 @@ and asks for standing views. Missing item frames stay hidden in preview and empt
 
 ### Try on looks
 
-In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New looks**. Pick a category and describe
-the item. You can attach a reference image to guide the design. The slider shows how many looks you’ll get and what
-they’ll cost. A 64 × 64 character starts with 16 looks for about 10 gens without a reference. Your description
-supplies the name unless you enter one under **Advanced**. **Advanced** also lets you choose the AI model: Pro and Pro Flash
-make up to 9 looks in one request, fewer with a reference picture or a large character.
+In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New try on** (**New** on narrow tiles).
+The creator takes over the stage and sidebar, just like **New item**. Use **Back to Try on** to return to Wardrobe.
+Reopen **New try on** for the same character to resume your draft before you reload or close the tab.
+
+1. In **Appearance**, describe the item and optionally attach a reference image. Then pick a **Slot**.
+   **Item name** follows the description unless you type your own. A batch numbers its individual looks.
+2. Scroll to **Looks** or select its section link. Use the slider to choose how many previews to make.
+   A 64 × 64 character starts with 16 looks for about 10 gens without a reference. **Advanced** lets you choose the AI
+   model: Pro and Pro Flash make up to 9 looks in one request, fewer with a reference picture or a large character.
+3. Check the model, look count and direction beside **Create looks** and the estimate on the button. All previews use
+   that standing direction, even if you turn the character on the stage. Finishing a favorite in other directions can
+   cost extra.
 
 The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
 or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.
@@ -395,39 +413,38 @@ on edited frames, so the item shows **Edited by you**. This runs locally and mak
 
 ## Add a move
 
-Open the **Moves** tab → **New move…** and choose an **Action**. Ready-made actions such as **Walk**, **Jump** or **High kick**
-are grouped by type and show their frame count; the list depends on the character's body. They use PixelLab's own motion
-and starting pose, so there is nothing to set up first. An action the character already has is redrawn. **Custom action**
-lets you describe any motion, such as "jumping in place". **Use as custom action** turns the chosen action into text you
-can edit. **Advanced** has the AI model and, for some actions, optional extra wording.
+Open **Moves → New move…**. Describe a motion, such as "jumping in place", or choose a ready-made **Action** below the
+description. Ready-made actions such as **Walk**, **Jump** or **High kick** are grouped by type and show their frame count;
+the list depends on the character's body. They use PixelLab's own motion and starting pose, so there is nothing to set up
+first. An action the character already has is redrawn. **Use as custom action** turns the chosen action into text you can
+edit. **Advanced** has the AI model and, for some actions, optional extra wording.
 
 Some attack actions can paint effects or distort limbs. The form says so before you generate, and you review every move
 before saving it.
 
+When **Motion example** appears, press Play to see a sample. The stage shows the starting pose. Check the frame count
+and whether it loops in **Timing**. Your animation becomes available for review after generation.
+
+Choose **⋮ → Make copy with new motion…** on a saved Move to start with its motion prompt and its saved starting frame when available. Give the copy a name, adjust the motion, and review the generation before saving it as a separate Move. To replace directions on the original, open **View and edit… → Frames & quality → Redraw**.
+
 The starting frame settings below apply to custom actions.
 
-**Start from** normally uses Standing. Pick a State to use its still, or a Move to use its last saved playback frame in each drawn facing. Open **Choose a frame** to pick a different frame by thumbnail. The selected frame must have artwork and measured joints in every requested facing. It is a generation reference, not a guarantee that the first generated frame will be pixel-identical. A redraw keeps its saved starting frame unless you select another source.
+**Start from** normally uses Standing. Pick a State to use its still, or a Move to use its last saved playback frame.
+Select a thumbnail to change frames. On a wide screen, select the source on the stage to return to the picker. The selected frame
+needs artwork and measured joints in every requested facing. PixelLab may change the pose slightly in the first
+generated frame. Redraw keeps the saved source views unless you select another source.
 
 When a description opens in a pose, such as "While seated, wave", New move may suggest a saved State with that pose, or ask which pose to start in. The suggestion is free, changes nothing until you choose it, and reads common English opening phrases only. In another language, or with other wording, pick the State under **Start from** yourself.
 
-For a newly generated State with no joint measurements, select it under **Start from** in Create Move. Choose **Check joint fitting cost**, then **Measure joints** if you want to proceed. Check the marks on each view before choosing **Save joints**. This is a separate charge from generating the Move. Saving joints doesn't change the State's artwork or fit equipment.
+For a newly generated State with no joint measurements, select it under **Start from** in New move. Choose **Check joint fitting cost**, then **Measure joints** if you want to proceed. Check the marks on each view before choosing **Save joints**. This is a separate charge from generating the Move. Saving joints doesn't change the State's artwork or fit equipment.
 
-In **States**, choose **Add a state...**. **New** edits your Standing artwork with PixelLab. Name the State, describe the change, and optionally attach a reference. **Advanced** offers **Consistent pose changes** (Pro), **Clean pose edits** (Pro Flash) and **Rough pose drafts** (Pixen), each with its price. Pro Flash uses a reference instead of written instructions when one is attached. Pixen does not take a reference. **Check cost** shows the estimate for the planned requests before **Generate State** spends anything. Pro creates a State in your PixelLab account when it can verify the exact managed source and you aren't providing a reference. Otherwise it plans a local edit. Review the generated views before saving; equipment and joint measurements aren't copied. If a request stops, check Activity before trying again. Discarding does not refund generations or delete a State from PixelLab. PixelDoll doesn't switch to another paid route after submitting.
-
-If a local edit finishes some batches before the rest enter the queue, reopen **New** and choose **Check remaining cost** when offered. Use the original PixelLab key. **Generate remaining views** keeps the completed views and sends only views that haven't been queued. PixelDoll won't offer this option when it can't verify which requests were sent.
-
-Choose **⋮ → Make copy with new pose…** on a saved State to use that pose as the source for a new one. Leave the instructions and reference empty to redraw the same pose, or describe a change. Check the estimate, generate, and review the result before saving. For Standing artwork, use the character's **Make copy with new look…** action.
-
-Choose **From Move** to save a frame without spending credits. A Move's **More actions → Create State from...** opens the same tab with that Move selected. The preview rotates through the available facings of the last saved playback frame. Use the arrows to change frames without restarting the rotation, or click the preview to pause or resume. Single-frame Moves show a still preview. Changing the source resets the suggested State name. Name the State and save it. Studio switches to **States** and previews the new pose. Equipment isn't copied or borrowed from Standing. Deleting a State removes its own frames and fits, not finished Moves that used it. Generic runtime exports include both States and Moves; engine formats limited to specific animations may omit additional States.
-
-**Generate move** buys only the character's motion. In **Review move**, play or step through the new frames and check
+Check the move name and estimate on **Generate**. For a custom motion, the name follows your description.
+This purchase covers only the character's motion. In **Review move**, play or step through the new frames and check
 each direction. Choose **Save move** or **Replace move** when it looks right. If any items can be animated, the optional
 item picker opens with nothing selected. Each item has its own estimate, and the total updates as you select items.
 Click **Animate** with the selected count to request those frames, or **Done** to finish without spending more.
 Items you leave out stay hidden in that move until you make them. A worn item without
 frames for the current move shows a note on the stage with **Make it** and its price.
-
-Choose **⋮ → Make copy with new motion…** on a saved Move to start with its motion prompt and its saved starting frame when available. Give the copy a name, adjust the motion, and review the generation before saving it as a separate Move. To replace directions on the original, open **View and edit… → Frames & quality → Redraw**.
 
 **Queue another move** lets you set up the next move while one is running. Moves run one at a time. Completed reviews
 stay in **Moves**, even after reloading, and don't hold up the queue. If a move fails, the queue waits: **Try again**
@@ -436,10 +453,38 @@ continues with the queued moves, **Start over** drops them.
 Moves are added to your own characters (not the demo), using their existing direction policy. Older mirrored characters
 stay mirrored; the new-character setting does not rebuild their frozen artwork.
 
-To repair an existing move, select its **added** chip in **Add a move**, then use the **Directions to redraw** compass. Views with failed body
+To repair an existing move, choose **Redraw** from its menu in **Moves**, then use the **Directions to redraw** compass. Views with failed body
 checks are selected initially. The current move and its fitted equipment stay in place until you accept the replacement.
 Only the replaced views lose their old equipment frames. Animate selected items there or use **Make it** later.
 Visual warnings don't stop you from saving or replacing a move. Missing frames or invalid joints still prevent saving.
+
+## Save or edit a pose
+
+Choose **⋮ → Make copy with new pose…** on a saved State to use that pose as the source for a new one. Leave the description and reference empty to redraw the same pose, or describe a new one. Check the estimate, generate, and review the result before saving. For Standing artwork, use the character's **Make copy with new look…** action.
+
+Choose **States → New state**, or use **Create state from…** in a Move's menu to start with that Move.
+The description decides what happens: leave it empty to save the starting pose as it is, or fill it in to draw a new one.
+Under **Start from**, pick the starting pose and, for a Move, choose a frame by thumbnail or use the stage arrows on wide screens. Check the facings. The optional **State name** previews an available name based on the source,
+pose idea or description. Enter a different unique name to override it.
+
+- **Left empty**, it saves the selected body frame locally with **Create state**. This is free. Studio switches to
+  **States** and previews the saved pose. Equipment isn't copied or borrowed from Standing.
+- **With a description, a pose idea or a reference**, PixelLab draws a new pose and charges for it. It saves a new state and leaves the original alone.
+  **Advanced** offers **Consistent pose changes** (Pro), **Clean pose edits** (Pro Flash) and **Rough pose drafts** (Pixen).
+  Pro Flash uses an attached reference in place of written instructions. Pixen does not take a reference.
+  Connect to see the estimate. Check the source, model, any joint checks and price before **Generate state**.
+  Pro can create a State in your PixelLab account when it can verify the managed source and you provide no reference.
+  Check the planned route shown for your selection. Review the generated views before saving.
+
+If a request stops, check **Activity** before trying again. For a partial local edit, use the original PixelLab key and
+choose **Check remaining cost** when offered. **Generate remaining views** keeps completed views and sends only those
+that haven't been queued. This option requires a verifiable submission history. PixelDoll won't switch to another
+paid route after submitting. Discarding does not refund generations or delete a State from PixelLab.
+
+Deleting a State removes its own frames and fits. Finished Moves that used it stay available. Generic runtime exports
+include States and Moves. Engine formats limited to specific animations may omit additional States.
+
+## Repair an item
 
 For an accepted item that has bad frames, pick the move and facing at the top of the item window, then use **Repair this
 view** (keeps the design) or **Redraw this view** (a new attempt you compare before keeping) under **Quality**. Both

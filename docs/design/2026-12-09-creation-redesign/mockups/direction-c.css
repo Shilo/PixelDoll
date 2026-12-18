@@ -1,0 +1,1024 @@
+/* Direction C, "Atelier rail". Mockup layout only: every color, material, radius and state comes from the kit's
+   Bronze copy. The dock sits exactly where Customize keeps its Wardrobe panel and slot rail. */
+
+:root {
+	--c-margin: 24px;
+	--c-col: clamp(340px, 24vw, 420px);
+	--c-rail: 76px;
+	--c-head-top: 12px;
+}
+
+[hidden] {
+	display: none !important;
+}
+::selection {
+	background: var(--bu-selected);
+	color: var(--bu-text);
+}
+textarea,
+input {
+	caret-color: var(--bu-accent);
+}
+
+/* ---------- Top bar: the same row Customize uses ---------- */
+.c-top {
+	position: fixed;
+	z-index: 20;
+	top: var(--c-head-top);
+	left: var(--c-margin);
+	right: var(--c-margin);
+	height: 48px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.c-icon {
+	width: 44px;
+	height: 44px;
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.c-icon svg {
+	width: 20px;
+	height: 20px;
+}
+.c-title {
+	min-width: 0;
+}
+.c-title h1 {
+	font-size: 20px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.c-facts {
+	color: var(--bu-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+.c-tools {
+	margin-left: auto;
+	display: flex;
+	gap: 4px;
+}
+
+/* ---------- Stage ---------- */
+.c-stage {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+}
+.c-fig {
+	position: absolute;
+}
+.c-fig canvas {
+	position: relative;
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.c-fig .pd-ring {
+	transition: aspect-ratio var(--bu-duration), width var(--bu-duration);
+}
+.c-fig[data-hidden] {
+	display: none;
+}
+.c-scale-tag {
+	position: absolute;
+	left: 50%;
+	translate: -50% 0;
+	white-space: nowrap;
+	color: var(--bu-muted);
+	font-size: 12px;
+	text-align: center;
+	line-height: 1.3;
+}
+.c-frame {
+	position: absolute;
+	border: 1px dashed var(--bu-border);
+	border-radius: 2px;
+}
+.c-frame span {
+	position: absolute;
+	right: 0;
+	bottom: 100%;
+	padding-bottom: 4px;
+	color: var(--bu-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+.c-overlay {
+	position: absolute;
+	overflow: visible;
+}
+.c-overlay text {
+	font: 600 12px var(--bu-font);
+	fill: var(--bu-accent);
+}
+.c-overlay .muted {
+	fill: var(--bu-muted);
+	font-weight: 400;
+}
+
+/* The slot marker: corner brackets around where the item goes. */
+.c-mark {
+	position: absolute;
+	transition:
+		left var(--bu-duration),
+		top var(--bu-duration),
+		width var(--bu-duration),
+		height var(--bu-duration);
+}
+.c-mark i {
+	position: absolute;
+	width: 12px;
+	height: 12px;
+	border: 0 solid var(--bu-accent);
+}
+.c-mark i:nth-child(1) {
+	left: 0;
+	top: 0;
+	border-width: 2px 0 0 2px;
+}
+.c-mark i:nth-child(2) {
+	right: 0;
+	top: 0;
+	border-width: 2px 2px 0 0;
+}
+.c-mark i:nth-child(3) {
+	left: 0;
+	bottom: 0;
+	border-width: 0 0 2px 2px;
+}
+.c-mark i:nth-child(4) {
+	right: 0;
+	bottom: 0;
+	border-width: 0 2px 2px 0;
+}
+.c-mark b {
+	position: absolute;
+	left: calc(100% + 10px);
+	top: -2px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--bu-accent);
+	font-size: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.c-mark b::before {
+	content: '';
+	position: absolute;
+	right: calc(100% + 2px);
+	top: 50%;
+	width: 8px;
+	border-top: 1px solid var(--bu-accent);
+}
+.c-mark b span {
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: var(--swatch);
+	border: 1px solid var(--bu-border);
+}
+.c-mark[data-side='left'] b {
+	left: auto;
+	right: calc(100% + 10px);
+}
+.c-mark[data-side='left'] b::before {
+	right: auto;
+	left: calc(100% + 2px);
+}
+
+/* The film strip: how many frames a new move gets. Only the first frame is real. */
+.c-strip {
+	position: absolute;
+	display: flex;
+	gap: 4px;
+	align-items: center;
+	translate: -50% 0;
+}
+.c-strip > span {
+	width: 30px;
+	height: 30px;
+	border: 1px dashed var(--bu-border);
+	border-radius: 4px;
+	display: grid;
+	place-items: center;
+}
+.c-strip > span:first-child {
+	border-style: solid;
+	border-color: var(--bu-accent);
+}
+.c-strip canvas {
+	width: 28px;
+	height: 28px;
+}
+.c-strip svg {
+	width: 18px;
+	height: 18px;
+	color: var(--bu-accent);
+}
+
+/* ---------- Nameplate ---------- */
+.c-plate {
+	position: absolute;
+	translate: -50% 0;
+	pointer-events: auto;
+	display: grid;
+	justify-items: center;
+	gap: 2px;
+	text-align: center;
+	max-width: 90vw;
+}
+.c-plate input,
+.c-plate .c-plate-name {
+	font: 400 30px/1.2 var(--bu-display);
+	color: var(--bu-text);
+	text-align: center;
+	background: transparent;
+	border: 0;
+	border-bottom: 1px dashed transparent;
+	border-radius: 0;
+	padding: 2px 6px 4px;
+	min-height: 44px;
+	field-sizing: content;
+	min-width: 6ch;
+	max-width: min(80vw, 520px);
+}
+.c-plate input::placeholder {
+	color: var(--bu-muted);
+	opacity: 1;
+}
+.c-plate input:hover {
+	border-bottom-color: var(--bu-border);
+}
+.c-plate input:focus-visible {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+.c-plate input[aria-invalid='true'] {
+	border-bottom: 1px solid var(--bu-danger);
+}
+.c-plate small {
+	color: var(--bu-muted);
+	font-size: 13px;
+}
+
+/* ---------- The dock: panel plus rail, where Customize keeps Wardrobe ---------- */
+.c-dock {
+	position: fixed;
+	z-index: 10;
+	top: calc(var(--c-head-top) + 48px + 12px);
+	right: var(--c-margin);
+	bottom: var(--c-margin);
+	width: calc(var(--c-col) + var(--c-rail) + 12px);
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) var(--c-rail);
+	grid-template-rows: minmax(0, 1fr) auto;
+	grid-template-areas:
+		'body rail'
+		'pay rail';
+	column-gap: 12px;
+}
+.c-body {
+	grid-area: body;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 0 6px 12px 2px;
+	scrollbar-width: thin;
+}
+.c-handle {
+	display: none;
+}
+
+/* Rail: Bronze rail tabs, one per category, value under the label. */
+.c-rail {
+	grid-area: rail;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	overflow-y: auto;
+	scrollbar-width: none;
+	padding-left: 6px;
+	border-left: 1px solid var(--bu-line);
+}
+.c-rail .bu-action[data-variant='rail'] {
+	position: relative;
+	min-height: 70px;
+	padding: 10px 2px 8px;
+	justify-content: flex-start;
+}
+.c-rail .bu-rail-label {
+	font-size: 12px;
+}
+.c-rail-value {
+	max-width: 100%;
+	font-size: 11px;
+	line-height: 1.2;
+	color: var(--bu-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.c-rail .bu-rail-dot {
+	position: absolute;
+	top: 9px;
+	right: calc(50% - 18px);
+	margin: 0;
+}
+.c-rail[aria-disabled='true'] .bu-action {
+	cursor: default;
+	opacity: 0.55;
+}
+.c-rail-sep {
+	flex: none;
+	height: 1px;
+	margin: 4px 8px;
+	background: var(--bu-line);
+}
+
+/* Panel head: reads like Customize's selected tab, the facet's name with its current value. */
+.c-head {
+	position: sticky;
+	top: 0;
+	z-index: 3;
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 44px;
+	margin-bottom: 14px;
+	border-bottom: 1px solid var(--bu-line);
+	background: linear-gradient(var(--c-head-bg, transparent), var(--c-head-bg, transparent));
+}
+.c-head h2 {
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--bu-accent);
+	padding-bottom: 9px;
+	margin-bottom: -1px;
+	border-bottom: 1px solid var(--bu-accent);
+	white-space: nowrap;
+}
+.c-head p {
+	padding-bottom: 10px;
+	color: var(--bu-muted);
+	font-size: 14px;
+	text-align: right;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.c-sec {
+	margin-top: 18px;
+}
+.c-sec:first-of-type {
+	margin-top: 0;
+}
+.c-sec > .bu-section-head {
+	position: static;
+	padding: 0 0 6px;
+	min-height: 32px;
+}
+.c-sec .bu-section-count {
+	white-space: nowrap;
+}
+
+/* Description */
+textarea.bu-input.c-desc {
+	display: block;
+	min-height: 148px;
+	resize: none;
+	font-size: 16px;
+	line-height: 1.5;
+	background: var(--bu-field);
+}
+.c-desc-meta {
+	display: flex;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 6px;
+	color: var(--bu-muted);
+	font-size: 12px;
+	min-height: 16px;
+}
+.c-ideas {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 10px;
+}
+.c-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 40px;
+	padding: 0 14px;
+	font-size: 14px;
+}
+.c-chip svg {
+	width: 16px;
+	height: 16px;
+}
+
+/* Tiles */
+.c-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+	gap: 8px;
+}
+.c-grid.c-4 {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.c-grid.c-3 {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.c-grid.c-2 {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.c-grid .bu-tile {
+	height: 102px;
+}
+.c-grid.c-short .bu-tile {
+	height: 84px;
+}
+.c-grid.c-text .bu-tile {
+	height: 48px;
+	justify-content: center;
+	padding: 6px;
+}
+.c-grid.c-wide .bu-tile {
+	height: auto;
+	min-height: 64px;
+	flex-direction: row;
+	justify-content: flex-start;
+	text-align: left;
+	gap: 12px;
+	padding: 10px 12px;
+}
+.c-tile-text {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+.c-tile-text strong {
+	font-weight: 600;
+}
+.c-tile-text small {
+	color: var(--bu-muted);
+	font-size: 12px;
+	line-height: 1.35;
+}
+.bu-tile[aria-pressed='true'] .c-tile-text small {
+	color: var(--bu-muted);
+}
+.c-cost {
+	margin-left: auto;
+	color: var(--bu-muted);
+	font-size: 13px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.bu-tile .bu-tile-art svg {
+	width: 26px;
+	height: 26px;
+	stroke-width: 1.6;
+}
+.bu-tile .bu-tile-art svg.c-diagram {
+	width: 64px;
+	height: 44px;
+}
+.bu-tile-art canvas {
+	max-width: 100%;
+	max-height: 100%;
+}
+.bu-tile .bu-tile-label {
+	font-size: 13px;
+}
+.c-tile-sub {
+	font-size: 11px;
+	color: var(--bu-muted);
+	line-height: 1.1;
+}
+.c-ring-tile {
+	position: absolute;
+	top: 6px;
+	left: 6px;
+}
+
+.c-swatches {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+}
+.c-swatch-none span {
+	background: transparent !important;
+	border-style: dashed !important;
+	display: grid;
+	place-items: center;
+	color: var(--bu-muted);
+}
+.c-swatch-none svg {
+	width: 16px;
+	height: 16px;
+}
+
+.c-stepper {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+}
+.c-stepper .bu-btn {
+	width: 44px;
+	padding: 0;
+}
+.c-stepper input {
+	width: 96px;
+	text-align: center;
+	font-size: 16px;
+	font-variant-numeric: tabular-nums;
+}
+.c-stepper span {
+	color: var(--bu-muted);
+}
+
+.c-drop {
+	display: grid;
+	justify-items: center;
+	gap: 6px;
+	padding: 24px 16px;
+	border: 1px dashed var(--bu-border);
+	border-radius: var(--bu-radius-control);
+	text-align: center;
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+.c-drop > svg {
+	width: 28px;
+	height: 28px;
+	color: var(--bu-text);
+}
+.c-drop strong {
+	color: var(--bu-text);
+	font-weight: 600;
+	font-size: 16px;
+}
+.c-drop .bu-actions {
+	justify-content: center;
+	margin-top: 8px;
+}
+.c-ref {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+}
+.c-ref canvas {
+	width: 96px;
+	height: 96px;
+	border: 1px solid var(--bu-rim);
+	border-radius: var(--bu-radius-control);
+	background: var(--bu-tile);
+}
+
+.c-text {
+	color: var(--bu-muted);
+	font-size: 14px;
+	margin-top: 10px;
+}
+.c-sec .bu-notice,
+.c-body > .bu-notice {
+	margin-top: 14px;
+}
+.c-compass {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 6px;
+}
+.c-compass .bu-tile {
+	height: 58px;
+}
+.c-compass .c-center {
+	display: grid;
+	place-items: center;
+	color: var(--bu-muted);
+}
+.c-compass .c-center svg {
+	width: 22px;
+	height: 22px;
+}
+
+/* Frame scrubber: one slider made of the move's real frames. */
+.c-scrub {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	gap: 3px;
+	margin-top: 10px;
+	padding: 3px;
+	border-radius: var(--bu-radius-control);
+	border: 1px solid var(--bu-rim);
+	background: var(--bu-tile);
+	cursor: pointer;
+}
+.c-scrub:focus-visible {
+	outline: 2px solid var(--bu-focus);
+	outline-offset: 3px;
+}
+.c-scrub span {
+	aspect-ratio: 1;
+	border-radius: 5px;
+	border: 1px solid transparent;
+	display: grid;
+	place-items: center;
+	min-width: 0;
+}
+.c-scrub span[data-on] {
+	border-color: var(--bu-accent);
+	background: var(--bu-selected);
+}
+.c-scrub canvas {
+	width: 100%;
+	height: 100%;
+}
+.c-scrub-label {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 6px;
+	color: var(--bu-muted);
+	font-size: 12px;
+}
+
+.c-data {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 4px 16px;
+	margin: 0;
+	font-size: 14px;
+}
+.c-data dt {
+	color: var(--bu-muted);
+}
+.c-data dd {
+	margin: 0;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.c-code {
+	min-height: 112px;
+	font: 13px/1.6 var(--bu-mono);
+	resize: none;
+}
+.c-row-actions {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+	margin-top: 8px;
+}
+.c-row-actions .bu-btn {
+	min-height: 40px;
+	font-size: 14px;
+}
+
+/* ---------- Paid action, pinned at the panel's foot ---------- */
+.c-pay {
+	grid-area: pay;
+	display: grid;
+	gap: 8px;
+	padding-top: 12px;
+	border-top: 1px solid var(--bu-line);
+}
+.c-note {
+	display: flex;
+	gap: 6px;
+	align-items: flex-start;
+	color: var(--bu-muted);
+	font-size: 14px;
+	line-height: 1.35;
+}
+.c-note svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin-top: 1px;
+}
+.c-note[data-tone='block'] {
+	color: var(--bu-text);
+}
+.c-go {
+	width: 100%;
+	min-height: 48px;
+	font-size: 16px;
+	font-weight: 600;
+}
+.c-go .c-est {
+	font-weight: 400;
+	opacity: 0.85;
+}
+.c-pay-row {
+	display: flex;
+	gap: 8px;
+}
+.c-pay-row .bu-btn {
+	flex: 1;
+}
+
+/* ---------- Progress and result ---------- */
+.c-progress {
+	display: grid;
+	gap: 14px;
+}
+.c-progress .bu-steps li {
+	min-height: 28px;
+	color: var(--bu-muted);
+}
+.c-progress .bu-steps li[data-done] {
+	color: var(--bu-text);
+}
+.c-progress .bu-steps li[aria-current] {
+	color: var(--bu-text);
+}
+.c-progress .bu-steps svg {
+	width: 20px;
+	height: 20px;
+	color: var(--bu-success);
+}
+.c-progress .bu-steps .c-pending {
+	width: 20px;
+	height: 20px;
+	border: 1.5px solid var(--bu-border);
+	border-radius: 50%;
+}
+.c-frames {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
+}
+.c-frames > div {
+	aspect-ratio: 1;
+	display: grid;
+	place-items: center;
+	border: 1px dashed var(--bu-border);
+	border-radius: var(--bu-radius-control);
+	position: relative;
+}
+.c-frames > div[data-in] {
+	border: 1px solid var(--bu-rim);
+	background: var(--bu-tile);
+}
+.c-frames canvas {
+	width: 100%;
+	height: 100%;
+}
+.c-frames small {
+	position: absolute;
+	bottom: 4px;
+	left: 6px;
+	font-size: 11px;
+	color: var(--bu-muted);
+}
+.c-big {
+	font-size: 19px;
+	font-weight: 600;
+}
+.c-sub {
+	color: var(--bu-muted);
+	font-size: 14px;
+}
+
+/* Customize's Wardrobe, as the panel returns to it after sending an item off. */
+.c-tabs {
+	display: flex;
+	justify-content: space-between;
+	border-bottom: 1px solid var(--bu-line);
+	margin-bottom: 14px;
+}
+.c-tabs span {
+	padding: 10px 0 9px;
+	font-size: 16px;
+	margin-bottom: -1px;
+	white-space: nowrap;
+}
+.c-tabs span[aria-current] {
+	color: var(--bu-accent);
+	font-weight: 600;
+	border-bottom: 1px solid var(--bu-accent);
+}
+.c-making .bu-tile-art {
+	border: 1px dashed var(--bu-border);
+	border-radius: 6px;
+	margin: 4px 6px 0;
+	width: calc(100% - 12px);
+}
+
+.c-toast {
+	position: fixed;
+	z-index: 30;
+	top: 76px;
+	max-width: 420px;
+	translate: -50% 0;
+}
+
+/* ---------- Phones and portrait tablets: the dock becomes Customize's bottom sheet ---------- */
+@media (max-width: 760px), (max-width: 1024px) and (orientation: portrait) {
+	:root {
+		--c-margin: 16px;
+		--c-head-top: 8px;
+	}
+	.c-top {
+		height: 44px;
+	}
+	.c-title h1 {
+		font-size: 18px;
+	}
+	.c-facts {
+		display: none;
+	}
+	.c-dock {
+		top: auto;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		width: auto;
+		height: clamp(240px, 45dvh, calc(100dvh - 250px));
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto auto minmax(0, 1fr) auto;
+		grid-template-areas: 'handle' 'rail' 'body' 'pay';
+		padding: 0 16px 12px;
+		background: var(--bu-sheet);
+		border-top: 1px solid var(--bu-rim);
+		border-radius: var(--bu-radius-dialog) var(--bu-radius-dialog) 0 0;
+		--c-head-bg: var(--bu-sheet);
+	}
+	.c-handle {
+		display: block;
+		grid-area: handle;
+		justify-self: center;
+		width: 36px;
+		height: 4px;
+		margin: 8px 0 2px;
+		border-radius: 2px;
+		background: var(--bu-border);
+		opacity: 0.6;
+	}
+	.c-rail {
+		flex-direction: row;
+		gap: 0;
+		padding: 0;
+		border-left: 0;
+		border-bottom: 1px solid var(--bu-line);
+		overflow-x: auto;
+		overflow-y: hidden;
+		margin: 0 -16px;
+		padding: 0 8px;
+	}
+	.c-rail .bu-action[data-variant='rail'] {
+		flex: 1 0 64px;
+		min-height: 64px;
+		padding: 8px 2px 6px;
+	}
+	.c-rail-sep {
+		display: none;
+	}
+	.c-body {
+		padding: 12px 0 10px;
+	}
+	.c-head {
+		display: none;
+	}
+	textarea.bu-input.c-desc {
+		min-height: 84px;
+	}
+	.c-pay {
+		padding-top: 10px;
+	}
+	.c-plate input,
+	.c-plate .c-plate-name {
+		font-size: 24px;
+	}
+	.c-grid.c-4 {
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+	.c-toast {
+		top: 60px;
+		width: calc(100vw - 32px);
+	}
+}
+@media (min-width: 601px) and (max-width: 1024px) and (orientation: portrait) {
+	.c-body,
+	.c-pay {
+		width: min(100%, 560px);
+		justify-self: center;
+	}
+}
+
+/* Short landscape: Customize keeps the side rail. */
+@media (max-height: 540px) and (min-width: 601px) and (orientation: landscape) {
+	:root {
+		--c-margin: 16px;
+		--c-head-top: 8px;
+		--c-col: 290px;
+		--c-rail: 62px;
+	}
+	.c-top {
+		height: 44px;
+	}
+	.c-facts {
+		display: none;
+	}
+	.c-dock {
+		top: 56px;
+		bottom: 8px;
+		column-gap: 8px;
+	}
+	.c-rail .bu-action[data-variant='rail'] {
+		min-height: 50px;
+		padding: 6px 2px;
+	}
+	.c-rail .bu-rail-label {
+		font-size: 10px;
+		white-space: nowrap;
+	}
+	.c-rail-value {
+		display: none;
+	}
+	.c-rail .bu-rail-dot {
+		top: 5px;
+	}
+	.c-head {
+		min-height: 36px;
+		margin-bottom: 10px;
+	}
+	.c-head h2 {
+		padding-bottom: 6px;
+	}
+	.c-head p {
+		padding-bottom: 7px;
+	}
+	textarea.bu-input.c-desc {
+		min-height: 84px;
+	}
+	.c-go {
+		min-height: 44px;
+	}
+	.c-pay {
+		padding-top: 8px;
+		gap: 6px;
+	}
+	.c-plate input,
+	.c-plate .c-plate-name {
+		font-size: 22px;
+		min-height: 40px;
+	}
+	.c-plate small {
+		display: none;
+	}
+}
+
+@media (pointer: coarse) {
+	.c-chip {
+		min-height: 44px;
+	}
+}
+
+/* Tile art canvases get a definite height so the flex art box can center them. */
+.bu-tile-art canvas {
+	height: 56px;
+	width: auto;
+}
+.c-short .bu-tile-art canvas {
+	height: 48px;
+}
+.bu-tile-art canvas[data-frame] {
+	height: 64px;
+}
+.c-grid.c-wide .bu-tile-art canvas {
+	height: 40px;
+}
+.c-grid.c-text .bu-tile-art {
+	display: none;
+}
+.c-mark[data-side='top'] b {
+	left: 0;
+	top: auto;
+	bottom: calc(100% + 6px);
+}
+.c-mark[data-side='top'] b::before {
+	display: none;
+}
+.c-toast {
+	width: max-content;
+	max-width: min(420px, calc(100vw - 32px));
+}
+/* The toast sits under the top bar over the stage, so the wrapper places it and the kit toast flows inside. */
+.c-toast .bu-toast {
+	position: static;
+	transform: none;
+	max-width: 100%;
+}

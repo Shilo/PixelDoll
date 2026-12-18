@@ -1,8 +1,9 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import { openerLabel } from './openerLabel.ts';
 	import { t } from 'whisper-i18n/svelte';
-	import { ui } from './state.svelte.ts';
+	import { openNewCharacter, ui } from './state.svelte.ts';
 	import { Plus, FileArchive, Grid2x2, Cloud, Sparkles, Brush } from './icons.ts';
 	import { drawNewCharacter } from './drawing.svelte.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
@@ -11,43 +12,57 @@
 	import { cloudSyncConnected } from './cloudSyncAttention.svelte.ts';
 	import { acknowledgeCloudSyncSetup } from './cloudSyncReminder.svelte.ts';
 	import { openSettings } from './settingsNavigation.svelte.ts';
-	let { row = false }: { row?: boolean } = $props();
+	let {
+		row = false,
+		importTrigger,
+		draw = () => drawNewCharacter()
+	}: {
+		row?: boolean;
+		importTrigger?: Snippet<[string]>;
+		/** Draw…: the open New character screen draws from its own form. */
+		draw?: () => void;
+	} = $props();
 	const id = $props.id();
 	let menu: HTMLElement;
-	let opener: HTMLElement;
+	let opener = $state<HTMLElement>();
 	function closeMenus() {
 		menu.hidePopover();
 		document
 			.querySelectorAll<HTMLElement>('[popover]:popover-open')
 			.forEach((popover) => popover.hidePopover());
 	}
-	function choose(sheet: 'create' | 'importZip' | 'importPixelLab') {
+	function choose(sheet: 'importZip' | 'importPixelLab') {
 		closeMenus();
 		ui.sheet = sheet;
 	}
 	// Characters saved on another device or in the browser arrive through Cloud Sync, so offer its setup until connected.
 	function fromCloudSync() {
 		closeMenus();
-		rememberActivation(opener);
+		if (opener) rememberActivation(opener);
 		acknowledgeCloudSyncSetup();
 		openSettings('cloud', 'cloud-sync');
 	}
 </script>
 
-<button
-	class={['bu-action', { 'new-character-row': row, 'selection-create': !row }]}
-	data-variant={row ? 'row' : 'outline'}
-	aria-label={t('newCharacterButton.addCharacter')}
-	title={row ? undefined : t('newCharacterButton.addCharacter')}
-	aria-haspopup="menu"
-	data-trail="newCharacter.open"
-	popovertarget={id}
-	bind:this={opener}
->
-	<span class={{ 'new-character-icon': row }}><Plus size={row ? 24 : 16} aria-hidden="true" /></span
-	><span class="new-character-label">{openerLabel(t('newCharacterButton.addCharacter'))}</span>
-	<SurfaceChevron /></button
->
+{#if importTrigger}
+	{@render importTrigger(id)}
+{:else}
+	<button
+		class={['bu-action', { 'new-character-row': row, 'selection-create': !row }]}
+		data-variant={row ? 'row' : 'outline'}
+		aria-label={t('newCharacterButton.addCharacter')}
+		title={row ? undefined : t('newCharacterButton.addCharacter')}
+		aria-haspopup="menu"
+		data-trail="newCharacter.open"
+		popovertarget={id}
+		bind:this={opener}
+	>
+		<span class={{ 'new-character-icon': row }}
+			><Plus size={row ? 24 : 16} aria-hidden="true" /></span
+		><span class="new-character-label">{openerLabel(t('newCharacterButton.addCharacter'))}</span>
+		<SurfaceChevron /></button
+	>
+{/if}
 <div
 	{id}
 	class="menu bu-popover-anchor"
@@ -55,21 +70,26 @@
 	popover
 	bind:this={menu}
 	role="menu"
-	aria-label={t('newCharacterButton.addCharacter')}
+	aria-label={t(importTrigger ? 'import.importCharacter' : 'newCharacterButton.addCharacter')}
 	ontoggle={popoverFocus}
 >
 	<PopoverArrow />
 	<div class="menu-surface bu-popover-surface bu-floating">
-		<button
-			class="row bu-action"
-			data-variant="quiet"
-			role="menuitem"
-			data-trail="newCharacter.create"
-			onclick={() => choose('create')}
-			><Sparkles size={18} aria-hidden="true" /><span class="row-name"
-				>{openerLabel(t('newCharacterButton.createFromScratch'))}</span
-			><SurfaceChevron /></button
-		>
+		{#if !importTrigger}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				role="menuitem"
+				data-trail="newCharacter.create"
+				onclick={() => {
+					closeMenus();
+					openNewCharacter();
+				}}
+				><Sparkles size={18} aria-hidden="true" /><span class="row-name"
+					>{openerLabel(t('newCharacterButton.createFromScratch'))}</span
+				><SurfaceChevron /></button
+			>
+		{/if}
 		<button
 			class="row bu-action"
 			data-variant="quiet"
@@ -77,7 +97,7 @@
 			data-trail="newCharacter.draw"
 			onclick={() => {
 				closeMenus();
-				drawNewCharacter();
+				draw();
 			}}
 			><Brush size={18} aria-hidden="true" /><span class="row-name"
 				>{openerLabel(t('drawing.drawNew'))}</span
@@ -104,7 +124,7 @@
 				>{openerLabel(t('newCharacterButton.fromPixelLab'))}</span
 			><SurfaceChevron /></button
 		>
-		{#if syncConfigured() && !cloudSyncConnected()}
+		{#if !importTrigger && syncConfigured() && !cloudSyncConnected()}
 			<button
 				class="row bu-action"
 				data-variant="quiet"

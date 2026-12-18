@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+		<title>Creation stage</title>
+		<link rel="stylesheet" href="kit/kit.css" />
+		<link rel="stylesheet" href="final.css" />
+	</head>
+	<body>
+		<div class="pd-world" aria-hidden="true"></div>
+		<div class="f-read" aria-hidden="true"></div>
+
+		<header class="f-top">
+			<button class="bu-action f-icon" type="button" id="back" aria-label="Back"><i data-lucide="chevron-left"></i></button>
+			<div class="f-title">
+				<h1 class="pd-display" id="title">New character</h1>
+				<p class="f-owner" id="owner"></p>
+			</div>
+		</header>
+
+		<main class="f-stage" id="stage" aria-label="Stage"></main>
+
+		<aside class="f-panel" id="panel" aria-label="Setup">
+			<span class="f-handle" aria-hidden="true"></span>
+			<div class="f-tabs" id="tabs"></div>
+			<section class="f-content" id="content"></section>
+			<footer class="f-foot" id="foot"></footer>
+		</aside>
+
+		<div class="f-tools" role="group" aria-label="Screen tools">
+			<button class="bu-action f-icon" type="button" aria-label="Sound"><i data-lucide="volume-2"></i></button>
+			<button class="bu-action f-icon" type="button" aria-label="Full screen"><i data-lucide="maximize"></i></button>
+			<button class="bu-action f-icon" type="button" aria-label="More"><i data-lucide="ellipsis"></i></button>
+		</div>
+
+		<p class="pd-sr" id="live" aria-live="polite"></p>
+
+		<script src="kit/kit.js"></script>
+		<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+		<script src="final.js"></script>
+	</body>
+</html>

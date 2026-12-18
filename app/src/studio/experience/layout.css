@@ -40,7 +40,11 @@
 }
 .experience:not(.sheet-layout) .scene-reading::before {
 	opacity: var(--panel-progress, 0);
-	background: linear-gradient(var(--reading-angle, 270deg), var(--bu-reading-end), transparent 35%);
+	background: linear-gradient(
+		var(--reading-angle, 270deg),
+		var(--bu-reading-end) calc(var(--rail) + var(--edge)),
+		transparent calc(var(--rail) + var(--edge) + 10vw)
+	);
 }
 .panel-left .scene-reading {
 	--reading-angle: 90deg;
@@ -517,8 +521,7 @@
 }
 
 /* ---------- side rail, or the phone's bottom sheet ---------- */
-.cast-library,
-.equipment-rail {
+.stage-sidebar {
 	position: absolute;
 	z-index: 4;
 	right: var(--edge);
@@ -529,15 +532,12 @@
 	display: flex;
 	flex-direction: column;
 	min-height: 0;
-	gap: 12px;
-}
-.equipment-rail {
 	gap: 8px;
 }
-.equipment-rail[hidden] {
+.stage-sidebar[hidden] {
 	display: none;
 }
-.panel-left .equipment-rail {
+.panel-left .stage-sidebar {
 	left: var(--edge);
 	right: auto;
 }
@@ -548,7 +548,7 @@
 .panel-left :is(.wardrobe-panes, .color-panes) .section-list {
 	padding: 0 5px var(--panel-bottom) 6px;
 }
-:is(.sheet-layout, .panel-only) .equipment-rail {
+:is(.sheet-layout, .panel-only) .stage-sidebar {
 	/* The sheet already pads its bottom edge; the lists keep only room for a focus ring. */
 	--panel-bottom: 6px;
 	left: 0;
@@ -585,14 +585,16 @@
 	background: var(--bu-muted);
 	opacity: 0.5;
 }
-.panel-only .equipment-rail {
+.panel-only .stage-sidebar {
 	top: var(--stage-top);
 	height: auto;
 }
-.equipment-modes {
+.panel-index {
 	display: flex;
 	flex: none;
-	container: equipment-tabs / inline-size;
+	container: panel-index / inline-size;
+}
+.equipment-modes {
 	/* The tab row is the panel's other drag surface: a pull toward the dock edge closes the panel. */
 	touch-action: none;
 }
@@ -604,7 +606,7 @@
 
 /* Equal-width tabs with centered labels, like Material fixed tabs and Apple segmented controls: they fill the row, so
    there is no dead space between targets, and the label carries the underline (Bronze .bu-tab-label). */
-.equipment-modes button {
+.panel-index > .bu-action {
 	flex: 1 1 0;
 	justify-content: center;
 	min-width: 44px;
@@ -612,11 +614,20 @@
 	padding: 0;
 	font-size: 15px;
 }
-@container equipment-tabs (max-width: 370px) {
-	.equipment-modes button {
+@container panel-index (max-width: 370px) {
+	.panel-index > .bu-action {
 		flex: 1 1 auto;
 		font-size: clamp(11px, 3.8cqi, 15px);
 	}
+}
+.creation-index > .bu-action {
+	padding-inline: 3px;
+	text-align: center;
+	line-height: 1.1;
+	overflow-wrap: anywhere;
+}
+.creation-index :is(.bu-tab-label, .bu-tab-text) {
+	min-width: 0;
 }
 /* Work on a Wardrobe, Moves or States tab: a 6px dot 4px after its label (the flex label sets the gap and centers it),
    like the one on More; red when some of it failed. */
@@ -1505,15 +1516,21 @@
 	flex: none;
 }
 /* The Characters panel ends in its Customize button, not a scrolling list, so it keeps the edge margin. */
+.stage-sidebar.library {
+	padding-bottom: max(var(--edge), env(safe-area-inset-bottom));
+}
+.sheet-layout .stage-sidebar.library {
+	top: var(--list-top);
+	height: auto;
+}
 .cast-library {
-	bottom: max(var(--edge), env(safe-area-inset-bottom));
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	gap: 12px;
 }
 .sheet-layout .cast-library {
-	left: var(--edge);
-	right: var(--edge);
-	width: auto;
-	top: var(--list-top);
-	bottom: max(var(--edge), env(safe-area-inset-bottom));
 	gap: 8px;
 }
 .sheet-layout .customize-action {
@@ -1524,6 +1541,12 @@
 @media (max-height: 620px) {
 	.sheet-layout .wardrobe .list-search {
 		display: none;
+	}
+}
+@media (max-height: 620px) and (orientation: portrait) {
+	/* Let the first row of tiles and its focus ring fit below the sticky category header. */
+	.sheet-layout .equipment-rail:has(.wardrobe) {
+		padding-bottom: max(4px, env(safe-area-inset-bottom));
 	}
 }
 
@@ -1678,6 +1701,8 @@
 	align-items: flex-start;
 	gap: 6px;
 	max-width: min(420px, calc(100% - var(--stage-left) - var(--stage-right) - 2 * var(--edge)));
+	/* The offline banner shares this corner; the toasts rise above it while it shows (Studio.svelte). */
+	margin-bottom: var(--offline-banner-room, 0px);
 	pointer-events: none;
 }
 /* Short screens fit stage toasts into a strip beside the touch controls as plain lines, without the surface. */
@@ -1700,10 +1725,12 @@
 .studio-app .world-stick {
 	z-index: 3;
 }
+/* On the stage, so a left panel's Customize button stays clear. */
 .experience-error {
 	position: absolute;
 	bottom: 16px;
-	left: var(--edge);
+	left: calc(var(--stage-left) + var(--edge));
+	right: calc(var(--stage-right) + var(--edge));
 	z-index: 6;
 	color: var(--bu-danger);
 }
@@ -1715,6 +1742,8 @@
 	transform: none;
 	bottom: calc(var(--scene-banner-bottom, 12px) + env(safe-area-inset-bottom));
 	width: max-content;
+	/* Wraps within the stage beside a side panel instead of running under it or off the window. */
+	max-width: var(--scene-banner-width, calc(100vw - 32px));
 }
 
 /* The existing real creator becomes a full-screen work surface, retaining every
@@ -1765,19 +1794,6 @@
 }
 .studio-app .character-sheet .sheet-heading {
 	display: block;
-}
-/* The field names itself (placeholder and accessible name), so the bar shows no separate label. */
-.character-name-field > span {
-	position: absolute;
-	clip-path: inset(50%);
-	white-space: nowrap;
-}
-.studio-app .character-sheet .character-name {
-	display: block;
-	width: 100%;
-	max-width: none;
-	min-height: 44px;
-	font-size: 16px;
 }
 /* On narrow screens, Name spans both bar columns and shares the form's outer edges. */
 @media (max-width: 760px) {
@@ -1841,111 +1857,6 @@
 .studio-app dialog.sheet.character-sheet .sheet-foot > * {
 	pointer-events: auto;
 }
-.studio-app .character-sheet .creator-grid {
-	/* Keep the scrollbar within the outer inset instead of letting it shift the form. */
-	inline-size: var(--creator-width);
-	grid-template-columns: minmax(200px, 0.8fr) minmax(0, 1.1fr) minmax(0, 0.8fr) minmax(0, 1.1fr);
-	gap: 32px;
-}
-.studio-app .character-sheet .creator-rail {
-	grid-column: 1;
-	grid-row: 1;
-	gap: 24px;
-}
-.studio-app .character-sheet .creator-guide {
-	display: grid;
-	align-items: center;
-}
-/* The rail's captions match the form's other field labels (.help-title): muted 14px semibold. */
-.studio-app .character-sheet .creator-guide h3 {
-	display: flex;
-	align-items: center;
-	min-height: 44px;
-	font-size: 14px;
-	font-weight: 600;
-	color: var(--bu-muted);
-}
-.studio-app .character-sheet .creator-rail .reference-label {
-	font-weight: 600;
-}
-.studio-app .character-sheet .creator-guide .size-guide {
-	height: auto;
-	display: flex;
-	flex-direction: column;
-	width: 100%;
-	gap: 16px;
-}
-.studio-app .character-sheet .creator-guide .preview-box {
-	width: 100%;
-	border-radius: 0;
-	background: var(--bu-diagram);
-}
-.studio-app .character-sheet .creator-guide .sizes {
-	width: 100%;
-	font-size: 14px;
-	gap: 10px;
-}
-.studio-app .character-sheet .creator-guide .sizes > span {
-	width: 100%;
-	flex-direction: row;
-	justify-content: space-between;
-}
-.studio-app .character-sheet .appearance {
-	grid-column: 2;
-}
-.studio-app .character-sheet .geometry {
-	grid-column: 3;
-}
-.studio-app .character-sheet .facing {
-	grid-column: 4;
-}
-.studio-app .character-sheet .creator-tabs {
-	background: none;
-	padding: 0;
-	gap: 20px;
-}
-.studio-app .character-sheet .creator-tabs button {
-	flex: 0 0 auto;
-	font-size: 18px;
-	min-height: 44px;
-	padding-inline: 0;
-}
-.studio-app .character-sheet .editor-toolbar {
-	gap: 12px;
-}
-.studio-app .character-sheet .trait-row {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	align-items: stretch;
-}
-.studio-app .character-sheet .trait-row .help-title {
-	align-self: flex-start;
-	font-size: 14px;
-}
-/* Two traits share a row whenever the appearance column has room for two readable fields, so the form clears the
-   floating footer on desktops and gets two rows shorter on phones, tablets and short landscape. The column is what
-   matters, not the window: a wide phone holds two 179 px fields, while a 320 px phone keeps one per row. */
-.studio-app .character-sheet .appearance {
-	container: appearance / inline-size;
-}
-@container appearance (min-width: 340px) {
-	.studio-app .character-sheet .appearance .editor-panel {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 12px 16px;
-	}
-	.studio-app .character-sheet .appearance .editor-panel > :not(.trait-row) {
-		grid-column: 1 / -1;
-	}
-}
-.studio-app .character-sheet .creator-field {
-	gap: 8px;
-}
-.studio-app .character-sheet .creator-field .help-title,
-.studio-app .character-sheet .facing > .help-title {
-	font-size: 14px;
-}
 /* 16 px text keeps phones from zooming. One-line fields and Frame's Auto share a 44 px floor; textareas and switches
    retain their own geometry. */
 .studio-app .character-sheet :is(input, select, textarea) {
@@ -1959,145 +1870,11 @@
 	min-height: 0;
 	padding-block: 0;
 }
-.studio-app .character-sheet .details-input {
-	min-height: 112px;
-}
-.studio-app .character-sheet .compass {
-	width: 100%;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 8px;
-	margin-top: 12px;
-}
-/* Equal tiles squeeze side arrows below 44px on the narrowest phones; there the mirror strip widens its column instead. */
-@media (max-width: 360px) {
-	.studio-app .character-sheet .compass {
-		--arrow: calc((100% - 16px - 2 * var(--mirror-width)) / 3);
-		grid-template-columns: calc(var(--arrow) + var(--mirror-width)) var(--arrow) calc(
-				var(--arrow) + var(--mirror-width)
-			);
-	}
-}
-.studio-app .character-sheet .direction-tile {
-	height: 64px;
-}
-.studio-app .character-sheet .direction {
-	font-size: 14px;
-}
-.studio-app .character-sheet .direction-presets .btn {
-	white-space: normal;
-	font-size: 14px;
-	min-height: 44px;
-}
-/* Korean preset labels are wider than the other translations. Give the side preset half the row and the
-   other two a quarter each, so all five stay on one line without shrinking text or truncating labels. */
-.studio-app .character-sheet .direction-presets:lang(ko) {
-	grid-template-columns: repeat(8, minmax(0, 1fr));
-}
-.studio-app .character-sheet .direction-presets:lang(ko) .btn {
-	word-break: keep-all;
-}
-.studio-app .character-sheet .direction-presets:lang(ko) .btn:nth-child(-n + 2) {
-	grid-column: span 4;
-}
-.studio-app .character-sheet .direction-presets:lang(ko) .btn:nth-child(3),
-.studio-app .character-sheet .direction-presets:lang(ko) .btn:nth-child(5) {
-	grid-column: span 2;
-}
-.studio-app .character-sheet .direction-presets:lang(ko) .btn:nth-child(4) {
-	grid-column: span 4;
-}
-@media (max-width: 1250px) {
-	.studio-app .character-sheet .creator-grid {
-		grid-template-columns: 180px minmax(0, 1.1fr) minmax(0, 1fr);
-		gap: 24px;
-	}
-	.studio-app .character-sheet .facing {
-		grid-column: 2/-1;
-		max-width: 440px;
-	}
-	.studio-app .character-sheet .creator-rail {
-		grid-row: 1/3;
-	}
-}
-@media (max-width: 1000px) {
-	.studio-app .character-sheet .creator-grid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		/* Keep the right-hand sections together even when Appearance spans two rows. */
-		grid-template-rows: auto 1fr auto;
-	}
-	.studio-app .character-sheet .appearance {
-		grid-column: 1;
-		grid-row: 1/3;
-	}
-	.studio-app .character-sheet .geometry {
-		grid-column: 2;
-		grid-row: 2;
-	}
-	.studio-app .character-sheet .creator-rail {
-		grid-column: 2;
-		grid-row: 1;
-	}
-	.studio-app .character-sheet .facing {
-		grid-column: 1/-1;
-	}
-	.studio-app .character-sheet .creator-guide .size-guide {
-		display: grid;
-		grid-template-columns: min(40%, 128px) minmax(0, 1fr);
-		align-items: center;
-	}
-}
-@media (max-width: 760px) and (min-height: 541px), (max-width: 599px) {
-	.studio-app .character-sheet .creator-grid {
-		display: flex;
-		flex-direction: column;
-		align-items: stretch;
-		gap: 24px;
-	}
-	.studio-app .character-sheet .appearance {
-		order: 0;
-	}
-	.studio-app .character-sheet .geometry {
-		order: 2;
-	}
-	.studio-app .character-sheet .creator-rail {
-		order: 1;
-	}
-	.studio-app .character-sheet .facing {
-		order: 3;
-		max-width: none;
-	}
-	.studio-app .character-sheet .editor-toolbar {
-		gap: 8px;
-	}
-	.studio-app .character-sheet .creator-tabs button {
-		font-size: 18px;
-	}
-}
 @media (max-height: 540px) and (min-width: 600px) {
 	.studio-app .character-sheet .sheet-head {
 		padding-bottom: 8px;
 	}
 	.studio-app dialog.sheet.character-sheet .sheet-foot {
 		padding-block: 10px max(10px, env(safe-area-inset-bottom));
-	}
-	.studio-app .character-sheet .creator-guide {
-		display: none;
-	}
-	.studio-app .character-sheet .creator-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		grid-template-rows: auto 1fr auto;
-	}
-	.studio-app .character-sheet .appearance {
-		grid-area: 1 / 1 / 3 / 2;
-	}
-	.studio-app .character-sheet .geometry {
-		grid-area: 2 / 2;
-	}
-	.studio-app .character-sheet .creator-rail {
-		grid-area: 1 / 2;
-	}
-	.studio-app .character-sheet .facing {
-		grid-column: 1/-1;
 	}
 }

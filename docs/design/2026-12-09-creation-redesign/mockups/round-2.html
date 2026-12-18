@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+		<title>PixelDoll round 2</title>
+		<link rel="stylesheet" href="kit/kit.css" />
+		<link rel="stylesheet" href="round-2.css" />
+		<link rel="stylesheet" href="round-2-flows.css" />
+	</head>
+	<body>
+		<div class="r2-world" id="world" aria-hidden="true"></div>
+		<div class="r2-read" aria-hidden="true"></div>
+		<div class="r2-actors" id="actors" aria-hidden="true"></div>
+
+		<header class="r2-top" id="top">
+			<div class="r2-top-start">
+				<button class="bu-action r2-icon" type="button" id="back" aria-label="Back"><i data-lucide="chevron-left"></i></button>
+				<span class="r2-mark" id="mark" aria-hidden="true"><i data-lucide="person-standing"></i></span>
+				<div class="r2-identity r2-swap" id="identity"></div>
+			</div>
+			<nav class="r2-views" id="views" aria-label="View"></nav>
+			<div class="r2-top-end">
+				<button class="bu-action r2-icon" type="button" data-tool="audio" aria-label="Sound"><i data-lucide="volume-2"></i></button>
+				<div class="r2-screen-actions r2-swap" id="actions"></div>
+				<button class="bu-action r2-icon" type="button" data-tool="full" aria-label="Full screen"><i data-lucide="maximize"></i></button>
+				<button class="bu-action r2-icon" type="button" id="toggle" aria-label="Hide panel" aria-expanded="true"><i data-lucide="panel-right"></i></button>
+				<button class="bu-action r2-icon" type="button" data-tool="more" aria-label="More"><i data-lucide="ellipsis"></i></button>
+			</div>
+		</header>
+
+		<main class="r2-stage" id="stage" aria-label="Stage"><div class="r2-stage-ui r2-swap" id="stage-ui"></div></main>
+		<div class="r2-bar r2-swap" id="bar"></div>
+
+		<aside class="r2-panel" id="panel" aria-label="Panel">
+			<span class="r2-handle" aria-hidden="true"></span>
+			<div class="r2-tabrow r2-swap" id="tabrow"></div>
+			<div class="r2-content r2-swap" id="content"></div>
+			<footer class="r2-foot r2-swap" id="foot"></footer>
+		</aside>
+
+		<div class="bu-toast-region" id="toasts" aria-live="polite"></div>
+		<p class="pd-sr" id="live" aria-live="polite"></p>
+
+		<script src="kit/kit.js"></script>
+		<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+		<script src="round-2-geometry.js"></script>
+		<script src="round-2-shell.js"></script>
+		<script src="round-2-character.js"></script>
+		<!-- A missing flow file only logs a 404; its placeholder from the shell stays. -->
+		<script src="round-2-item.js"></script>
+		<script src="round-2-move.js"></script>
+		<script src="round-2-state.js"></script>
+		<script>
+			R2.start();
+		</script>
+	</body>
+</html>

@@ -291,8 +291,8 @@ FetchEvent.prototype.respondWith = function (response) {
 		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const draft = page
-			.getByRole('dialog', { name: 'New character', exact: true })
-			.getByRole('textbox', { name: 'Name', exact: true });
+			.getByRole('region', { name: 'New character', exact: true })
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await draft.fill('Keep the original tab and this draft');
 		await page.evaluate(() => {
 			document.documentElement.dataset.startupDocument = 'existing-A';
@@ -634,8 +634,8 @@ test('trusted interaction during the startup opportunity preserves an unfinished
 		await fresh.getByRole('button', { name: 'Add character', exact: true }).first().click();
 		await fresh.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const name = fresh
-			.getByRole('dialog', { name: 'New character', exact: true })
-			.getByRole('textbox', { name: 'Name', exact: true });
+			.getByRole('region', { name: 'New character', exact: true })
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await name.fill('Typed before the update was ready');
 		held.release();
 		await expect(fresh.getByRole('button', { name: /^Update to v11\.2\.2/ }).first()).toBeEnabled({
@@ -717,8 +717,8 @@ test('an offline cached launch is interactive without waiting for an update chec
 		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const name = page
-			.getByRole('dialog', { name: 'New character', exact: true })
-			.getByRole('textbox', { name: 'Name', exact: true });
+			.getByRole('region', { name: 'New character', exact: true })
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await name.fill('Offline input remains usable');
 		await expect(name).toHaveValue('Offline input remains usable');
 		await loadedBuild(page, a);

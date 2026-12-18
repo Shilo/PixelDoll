@@ -6,7 +6,7 @@ async function backdrop(dialog: Locator) {
 		const { left, top, width, height } = element.getBoundingClientRect();
 		if (top > 0) return { x: left + width / 2, y: top / 2 };
 		if (left > 0) return { x: left / 2, y: top + height / 2 };
-		return null; // The full-screen creator has no backdrop to activate.
+		return null; // A full-screen window has no backdrop to activate.
 	});
 }
 
@@ -82,8 +82,6 @@ for (const [width, height, touch] of [
 				field?: string;
 				surface?: string;
 				close: string;
-				/** Typed text makes the close ask Discard changes? first. */
-				discards?: boolean;
 			}[] = [
 				{
 					name: 'Connect PixelLab',
@@ -102,20 +100,6 @@ for (const [width, height, touch] of [
 						await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 					},
 					close: 'Close'
-				},
-				{
-					name: 'New character',
-					open: async () => {
-						await page.locator('.project-btn').click();
-						await page
-							.locator('#project-menu')
-							.getByRole('button', { name: 'Add character', exact: true })
-							.click();
-						await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-					},
-					field: 'Details',
-					close: 'Back',
-					discards: true
 				},
 				{
 					name: 'Export',
@@ -172,11 +156,6 @@ for (const [width, height, touch] of [
 						.getByRole('dialog', { name: entry.name, exact: true })
 						.getByRole('button', { name: entry.close, exact: true })
 						.click();
-					if (entry.discards)
-						await page
-							.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-							.getByRole('button', { name: 'Discard', exact: true })
-							.click();
 					await expect(dialog).toHaveCount(0);
 				});
 			}

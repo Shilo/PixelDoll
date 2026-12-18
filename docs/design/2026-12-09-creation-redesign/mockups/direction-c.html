@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>Atelier rail</title>
+		<link rel="stylesheet" href="kit/kit.css" />
+		<link rel="stylesheet" href="direction-c.css" />
+	</head>
+	<body>
+		<div class="pd-world" aria-hidden="true"></div>
+
+		<header class="c-top">
+			<button class="bu-action c-icon" type="button" aria-label="Back"><i data-lucide="chevron-left"></i></button>
+			<div class="c-title">
+				<h1 class="pd-display" id="title">New character</h1>
+				<p class="c-facts" id="facts"></p>
+			</div>
+			<div class="c-tools">
+				<button class="bu-action c-icon" type="button" aria-label="Sound"><i data-lucide="volume-2"></i></button>
+				<button class="bu-action c-icon" type="button" aria-label="Full screen"><i data-lucide="maximize"></i></button>
+				<button class="bu-action c-icon" type="button" aria-label="More"><i data-lucide="ellipsis"></i></button>
+			</div>
+		</header>
+
+		<main class="c-stage" id="stage" aria-label="Stage"></main>
+
+		<aside class="c-dock" id="dock" aria-label="Setup">
+			<span class="c-handle" aria-hidden="true"></span>
+			<section class="c-body" id="body" role="tabpanel"></section>
+			<nav class="c-rail" id="rail" role="tablist" aria-orientation="vertical" aria-label="Categories"></nav>
+			<footer class="c-pay" id="pay"></footer>
+		</aside>
+
+		<div class="c-toast" id="toast" hidden></div>
+
+		<script src="kit/kit.js"></script>
+		<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+		<script src="direction-c.js"></script>
+	</body>
+</html>

@@ -31,6 +31,29 @@ export function rememberActivation(event: Event | HTMLElement) {
 export function openingTrigger(): HTMLElement | null {
 	return trigger?.isConnected ? trigger : (document.activeElement as HTMLElement | null);
 }
+/** What opened a creation screen, read when the screen changes: by the time its panel mounts, the screen it left may have
+ *  removed it. A panel that replaces another on the same screen holds the opener it received. */
+let screenOpener: HTMLElement | null = null;
+export function holdScreenOpener(opener = openingTrigger()) {
+	screenOpener = opener;
+}
+export function takeScreenOpener() {
+	const opener = screenOpener;
+	screenOpener = null;
+	return opener;
+}
+export const heldScreenOpener = () => screenOpener;
+/** An item of a menu that has since closed answers with the control that opened the menu. */
+export function outsideClosedMenus(target: HTMLElement | null) {
+	let menu = target?.closest<HTMLElement>('[popover]:not(:popover-open)');
+	while (target && menu) {
+		target =
+			openers.get(menu) ??
+			document.querySelector<HTMLElement>(`[popovertarget="${CSS.escape(menu.id)}"]`);
+		menu = target?.closest<HTMLElement>('[popover]:not(:popover-open)');
+	}
+	return target;
+}
 export function visibleInViewport(target: HTMLElement | null | undefined): target is HTMLElement {
 	if (
 		!target?.isConnected ||

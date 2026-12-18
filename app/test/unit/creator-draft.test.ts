@@ -25,13 +25,12 @@ beforeEach(() => {
 	});
 });
 
-test('keeps text and choices, but never the image or a pending paid Enhance', async () => {
+test('keeps text and choices, but never the image', async () => {
 	const { saveCreatorDraft } = await tab();
 	const draft = { ...newCharacterDraft(), name: 'Rowan', body: undefined };
 	saveCreatorDraft({
 		...draft,
-		reference: { base64: 'pixels', width: 1, height: 1 } as never,
-		enhanceOnConnect: 'details'
+		reference: { base64: 'pixels', width: 1, height: 1 } as never
 	});
 	expect(stored.get(key)).not.toContain('pixels');
 	expect((await tab()).readCreatorDraft()).toEqual({ ...draft, referenceMissing: true });
@@ -60,9 +59,9 @@ test('a four-legged draft stays one, and going back to Humanoid still finds its 
 	expect(isNudeBase(restored)).toBe(true);
 });
 
-test('a choice or an image alone is kept, the tab shown is not', () => {
+test('a choice or an image alone is kept', () => {
 	const opening = newCharacterDraft();
-	expect(draftChanged({ ...opening, tab: 'prompt' }, opening)).toBe(false);
+	expect(draftChanged({ ...opening }, opening)).toBe(false);
 	expect(draftChanged({ ...opening, body: 72 }, opening)).toBe(true);
 	expect(draftChanged({ ...opening, model: 'pro' }, opening)).toBe(true);
 	expect(draftChanged({ ...opening, selected: ['south'] }, opening)).toBe(true);
@@ -77,10 +76,39 @@ test('showing a draft again never overwrites the one another tab saved since, ed
 	first.saveCreatorDraft(old);
 	second.saveCreatorDraft({ ...old, name: 'New' });
 	first.saveCreatorDraft(old); // back from Settings, nothing edited
-	first.saveCreatorDraft({ ...old, tab: 'prompt' }); // the other editor tab is no edit either
 	expect((await tab()).readCreatorDraft()?.name).toBe('New');
 	first.saveCreatorDraft({ ...old, name: 'Older' });
 	expect((await tab()).readCreatorDraft()?.name).toBe('Older');
+});
+
+test('a draft kept after leaving shows again without replacing one saved since, and is saved when none is', async () => {
+	const first = await tab(),
+		second = await tab();
+	const kept = { ...newCharacterDraft(), name: 'Kept' };
+	first.saveCreatorDraft(kept);
+	first.clearCreatorDraft(); // leaving New character keeps the draft in memory only
+	second.saveCreatorDraft({ ...kept, name: 'Newer' });
+	first.showCreatorDraft(kept);
+	first.saveCreatorDraft(kept); // the reopened form saves what it shows
+	expect((await tab()).readCreatorDraft()?.name).toBe('Newer');
+	first.saveCreatorDraft({ ...kept, name: 'Edited' });
+	expect((await tab()).readCreatorDraft()?.name).toBe('Edited');
+
+	// The same text saved by the other tab is still that tab's: leaving the shown copy unedited keeps it.
+	const third = await tab(),
+		fourth = await tab();
+	third.saveCreatorDraft(kept);
+	third.clearCreatorDraft();
+	fourth.saveCreatorDraft(kept);
+	third.showCreatorDraft(kept);
+	third.saveCreatorDraft(kept);
+	third.clearCreatorDraft();
+	expect((await tab()).readCreatorDraft()?.name).toBe('Kept');
+
+	stored.clear();
+	const alone = await tab();
+	alone.showCreatorDraft(kept);
+	expect((await tab()).readCreatorDraft()?.name).toBe('Kept');
 });
 
 test('a draft put in place of a waiting one can give way to it again, but not to one saved since', async () => {
@@ -148,6 +176,22 @@ test("discarding in one tab keeps another tab's newer draft", async () => {
 	expect(second.readCreatorDraft()?.name).toBe('New');
 	second.clearCreatorDraft();
 	expect(second.readCreatorDraft()).toBeUndefined();
+
+	// Two tabs typing the same text (their images differ, and neither is kept) each own only their own save.
+	const third = await tab(),
+		fourth = await tab();
+	const same = { ...newCharacterDraft(), name: 'Twin' };
+	third.saveCreatorDraft({ ...same, reference: { base64: 'left' } as never });
+	fourth.saveCreatorDraft({ ...same, reference: { base64: 'right' } as never });
+	expect(stored.get(key)).not.toMatch(/left|right/);
+	third.clearCreatorDraft();
+	expect((await tab()).peekCreatorDraft()).toEqual({ ...same, referenceMissing: true });
+	// Saving the same text again is no edit, so it writes nothing.
+	const kept = stored.get(key);
+	fourth.saveCreatorDraft({ ...same, reference: { base64: 'right' } as never });
+	expect(stored.get(key)).toBe(kept);
+	fourth.clearCreatorDraft();
+	expect(stored.has(key)).toBe(false);
 });
 
 test('a submitted draft is cleared once its attempt is saved, but not one typed since', async () => {

@@ -1,0 +1,129 @@
+/* Mockup kit for the creation redesign. Design evidence only, never shipped.
+   Colors, materials, radii and states come from the copied Bronze files beside this one;
+   this file owns only mockup layout helpers, like the app's layout.css does. */
+@import './bronze-tokens.css';
+@import './bronze-components.css';
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+html,
+body {
+	height: 100%;
+	margin: 0;
+}
+body {
+	overflow: hidden;
+	background: var(--bu-canvas);
+	color: var(--bu-text);
+	font: 14px/1.4 var(--bu-font);
+	-webkit-font-smoothing: antialiased;
+}
+button,
+input,
+textarea,
+select {
+	font: inherit;
+	color: inherit;
+}
+h1,
+h2,
+h3,
+p {
+	margin: 0;
+}
+
+/* The world: the app's stage plate, scaled uniformly, with the top reading gradient. */
+.pd-world {
+	position: fixed;
+	inset: 0;
+	background:
+		linear-gradient(to bottom, var(--bu-reading-start), transparent 22%),
+		url('../../../../../app/public/worlds/obsidian-stage.png') center 58% / cover no-repeat,
+		var(--bu-canvas);
+}
+:root[data-theme='light'] .pd-world {
+	background:
+		linear-gradient(to bottom, var(--bu-reading-start), transparent 22%),
+		url('../../../../../app/public/worlds/porcelain-stage.png') center 58% / cover no-repeat,
+		var(--bu-canvas);
+}
+
+/* Sprite pixels are never smoothed, lit or tinted. */
+.pd-pixels {
+	image-rendering: pixelated;
+	display: block;
+}
+
+/* The floor ring under a subject's feet (Characters and Customize use the same marker). */
+.pd-ring {
+	position: absolute;
+	left: 50%;
+	bottom: 0;
+	width: 62%;
+	aspect-ratio: 3.4;
+	translate: -50% 42%;
+	border: 1.5px solid var(--bu-accent);
+	border-radius: 50%;
+	opacity: 0.85;
+	pointer-events: none;
+}
+
+/* Screen titles and names are the only serif. */
+.pd-display {
+	font-family: var(--bu-display);
+	font-weight: 400;
+	line-height: 1.15;
+}
+
+.pd-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Reviewer strip: not part of the design. */
+.pd-mockbar {
+	position: fixed;
+	left: 50%;
+	top: 0;
+	translate: -50% 0;
+	z-index: 1000;
+	display: flex;
+	gap: 2px;
+	padding: 2px 6px;
+	border-radius: 0 0 8px 8px;
+	background: #000c;
+	font: 11px/1.6 var(--bu-mono);
+	opacity: 0.55;
+}
+.pd-mockbar:hover {
+	opacity: 1;
+}
+.pd-mockbar a {
+	padding: 0 6px;
+	color: #ddd;
+	text-decoration: none;
+	border-radius: 4px;
+}
+.pd-mockbar a[aria-current] {
+	background: #fff3;
+	color: #fff;
+}
+.pd-mockbar span {
+	width: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition: none !important;
+		animation: none !important;
+	}
+}

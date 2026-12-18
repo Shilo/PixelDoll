@@ -1,4 +1,5 @@
-import { openStudio, openAccount } from './immersive-helpers.ts';
+import { creationPanel, openStudio, openAccount } from './immersive-helpers.ts';
+import { customPreset } from './character-presets.ts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { BASE_BODY, UNDERWEAR_BODY } from '../../src/studio/model.ts';
 
@@ -73,13 +74,16 @@ async function setup(page: Page) {
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const sheet = page.getByRole('dialog', { name: 'New character', exact: true });
-	await sheet.getByRole('textbox', { name: 'Name', exact: true }).fill('Local library name only');
-	await sheet.getByRole('textbox', { name: 'Details', exact: true }).fill('A calm face');
+	const sheet = creationPanel(page, 'New character');
+	await sheet
+		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+		.fill('Local library name only');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the character', exact: true })
+		.fill('A calm face');
 	async function submit(seed: string) {
 		const before = posted.length;
-		const closed = sheet.locator('details.advanced:not([open]) > summary');
-		if (await closed.count()) await closed.click();
+		await openAdvanced(sheet); // Seed is under Advanced
 		await sheet.getByRole('textbox', { name: 'Seed', exact: true }).fill(seed);
 		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 		await expect.poll(() => posted.length).toBe(before + 1);
@@ -102,18 +106,29 @@ async function setup(page: Page) {
 		expect(body).not.toHaveProperty('n_directions'); // V3's from-scratch default is eight, independent of kept views.
 		expect(unexpected).toEqual([]);
 		await sheet.getByRole('button', { name: 'Edit setup…', exact: true }).click();
-		await expect(sheet.getByRole('tab', { name: 'Appearance', exact: true })).toBeVisible();
+		await expect(
+			sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
+		).toBeVisible();
 		return body;
 	}
 	return { sheet, submit, posted };
 }
 
+/** Opens New character's Advanced section (seed, frame, exact prompt, API calls) when it is closed. */
+async function openAdvanced(sheet: Locator) {
+	const row = sheet.getByRole('button', { name: /^Advanced/, expanded: false });
+	if (await row.count()) await row.click();
+}
+/** The exact prompt lives in Advanced now that the Appearance and Prompt tabs are gone. */
+async function exactPrompt(sheet: Locator) {
+	await openAdvanced(sheet);
+	return sheet.getByRole('textbox', { name: 'Exact prompt', exact: true });
+}
+
 /** Creation plans one artwork draw. Per-direction preparation belongs to the later action that needs it. */
 async function plannedCreation(page: Page, sheet: Locator) {
-	await sheet
-		.locator('.sheet-head')
-		.getByRole('button', { name: 'Inspect API calls', exact: true })
-		.click();
+	await openAdvanced(sheet);
+	await sheet.getByRole('button', { name: 'Inspect API calls', exact: true }).click();
 	const peek = page.locator('[popover][aria-label="API calls"]:popover-open');
 	await peek.getByRole('button', { name: 'Copy all calls', exact: true }).click();
 	const plan = JSON.parse((await page.evaluate(() => sessionStorage.getItem('matrix-copy')))!) as {
@@ -134,7 +149,7 @@ test('creator controls and exact custom text reach the initial HTTP JSON', async
 	const underwear = clothing.getByRole('radio', { name: 'Underwear', exact: true });
 	const nothingWorn = clothing.getByRole('radio', { name: 'Nothing worn', exact: true });
 	const create = sheet.getByRole('button', { name: 'Create character', exact: true });
-	const details = sheet.getByRole('textbox', { name: 'Details', exact: true });
+	const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
 	await expect(underwear).toBeChecked();
 	// The untouched template in either base clothing describes no character yet, so nothing can be bought.
 	await details.fill('');
@@ -148,19 +163,28 @@ test('creator controls and exact custom text reach the initial HTTP JSON', async
 	await underwear.focus();
 	await page.keyboard.press('ArrowRight');
 	await expect(nothingWorn).toBeChecked();
-	await sheet.getByLabel('Skin', { exact: true }).selectOption('Tan');
-	await sheet.getByRole('button', { name: 'Side-scroller 2', exact: true }).click();
+	await sheet
+		.getByRole('radiogroup', { name: 'Skin', exact: true })
+		.getByRole('radio', { name: 'Tan', exact: true })
+		.click();
+	await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
+	await customPreset(sheet, 'Direction presets').click();
 	await sheet.getByRole('button', { name: 'W direction', exact: true }).click();
 	await expect(sheet.locator('.direction[aria-pressed=true]')).toHaveCount(1);
+	await openAdvanced(sheet); // Frame size is under Advanced
 	const body = sheet.getByRole('spinbutton', { name: 'Body size', exact: true }),
 		frame = sheet.getByRole('spinbutton', { name: 'Frame size', exact: true });
+	await customPreset(sheet, 'Body size presets').click();
 	await body.fill('73');
 	await expect(create).toBeDisabled();
 	expect(posted).toHaveLength(1);
 	await body.fill('76');
 	await expect(frame).toHaveValue('96');
 	await frame.fill('129');
-	await sheet.getByRole('combobox', { name: 'Camera', exact: true }).selectOption('high top-down');
+	await sheet
+		.getByRole('radiogroup', { name: 'Camera', exact: true })
+		.getByRole('radio', { name: 'High top-down', exact: true })
+		.click();
 	await plannedCreation(page, sheet);
 	expect(await submit('0')).toMatchObject({
 		view: 'high top-down',
@@ -169,8 +193,7 @@ test('creator controls and exact custom text reach the initial HTTP JSON', async
 		description: `A calm face\nSkin: Tan\n${BASE_BODY}`
 	});
 	const exact = '  My exact custom prompt.\n\nKeep this spacing  \nKind: Orc\n';
-	await sheet.getByRole('tab', { name: 'Prompt', exact: true }).click();
-	await sheet.getByRole('textbox', { name: 'Exact prompt', exact: true }).fill(exact);
+	await (await exactPrompt(sheet)).fill(exact);
 	const custom = await submit('');
 	expect(custom.description).toBe(exact);
 	expect(Number.isInteger(custom.seed) && custom.seed >= 1 && custom.seed <= 2_000_000_000).toBe(

@@ -9,6 +9,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { contextMenu } from '../../lib/input/contextMenu.ts';
+	import { cellImg } from '../../lib/compose/compose.ts';
 	import Toolbar from '../Toolbar.svelte';
 	import { openSettings, settingsNavigation } from '../settingsNavigation.svelte.ts';
 	import CharacterActions from '../CharacterActions.svelte';
@@ -27,6 +28,7 @@
 		endItemVariationComparison,
 		refreshItemVariations
 	} from '../itemVariations.svelte.ts';
+	import StageSidebar from './StageSidebar.svelte';
 	import WorldStage from './WorldStage.svelte';
 	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import PopoverArrow from '../PopoverArrow.svelte';
@@ -61,7 +63,8 @@
 		showStanding,
 		toast,
 		view,
-		matchStateColors
+		matchStateColors,
+		leaveCreation
 	} from '../state.svelte.ts';
 	import { stateColorDrift } from '../../lib/dress/stateColors.ts';
 	import {
@@ -73,6 +76,8 @@
 		setPanelOpen,
 		panelIsOpen,
 		experienceLayout,
+		creatingCharacter,
+		type CreationFlow,
 		type WorldMode
 	} from './state.svelte.ts';
 	import { panelSettings, watchPanelSettings } from './panelSettings.svelte.ts';
@@ -93,11 +98,11 @@
 		PersonStanding,
 		TriangleAlert
 	} from '../icons.ts';
-	import {
-		displayDirection,
-		displayDirectionInSentence,
-		displayDirectionShort
-	} from '../displayDirection.ts';
+	import { displayDirection } from '../displayDirection.ts';
+	import FacingButtons from './FacingButtons.svelte';
+	import SourceBar from '../creation/SourceBar.svelte';
+	import UnbornStage from '../creation/UnbornStage.svelte';
+	import Lazy from '../Lazy.svelte';
 	import { displayMove } from '../displayMove.ts';
 	import { playbackClips } from '../../lib/runtime/timeline.js';
 	import { pixelSize } from '../model.ts';
@@ -106,8 +111,46 @@
 	import type { DirectionName, Item } from '../../lib/store/manifest.ts';
 	import { workspaceCopy } from '../../lib/store/workspace-mode.ts';
 	import { app } from '../../lib/app.svelte.ts';
-	let { preparing, restoringCharacter }: { preparing: boolean; restoringCharacter: boolean } =
-		$props();
+	let {
+		preparing,
+		restoringCharacter,
+		creationReady,
+		creationFlows
+	}: {
+		preparing: boolean;
+		restoringCharacter: boolean;
+		/** False holds a creation screen's panel on a spinner, while startup reads the attempt New character reopens on. */
+		creationReady: boolean;
+		/** Loads each creation flow's panel out of the startup bundle. */
+		creationFlows: Record<
+			CreationFlow,
+			() => Promise<{ default: import('svelte').Component<{ compact: boolean }> }>
+		>;
+	} = $props();
+	const creating = $derived(experience.screen === 'creation');
+	// New character stands on Characters' stage, not in the Studio's shell.
+	const characterCreation = $derived(creatingCharacter());
+	// Creation lays out above the phone keyboard, including when iOS scrolls the visual viewport under it.
+	// Pinch zoom is excluded so the user can pan the enlarged scene.
+	let visibleTop = $state(0);
+	$effect(() => {
+		const visible = window.visualViewport;
+		if (!creating || !visible) return;
+		const read = () => {
+			const zoomed = visible.scale > 1.01;
+			experience.visibleHeight = zoomed ? 0 : visible.height;
+			visibleTop = zoomed ? 0 : Math.max(0, visible.offsetTop);
+		};
+		read();
+		visible.addEventListener('resize', read);
+		visible.addEventListener('scroll', read);
+		return () => {
+			visible.removeEventListener('resize', read);
+			visible.removeEventListener('scroll', read);
+			experience.visibleHeight = 0;
+			visibleTop = 0;
+		};
+	});
 	let search = $state('');
 	let rows = $state<HTMLDivElement>();
 	let castDirection = $state(1);
@@ -146,6 +189,25 @@
 	const panelShown = $derived(panelOpen || experience.panelClosing);
 	onMount(watchPanelSettings);
 	const m = $derived(store.project?.manifest);
+	const sourceDirections = $derived.by(() => {
+		const project = store.project;
+		const source = experience.frozen;
+		if (!project || !source) return [];
+		if (source.original) return [...source.original.keys()];
+		const { rig, items } = project.manifest;
+		const layer = items.find(({ id }) => id === rig.baseItem)?.layers[0];
+		const cell = rig.animations.find(({ id }) => id === source.clip)?.frames[source.frame]?.cell;
+		return layer && cell !== undefined
+			? rig.directions
+					.map(({ id }) => id)
+					.filter((id) => cellImg(project, layer, source.clip, id, cell))
+			: [];
+	});
+	$effect(() => {
+		const source = experience.frozen;
+		if (source && sourceDirections.length && !sourceDirections.includes(source.direction))
+			source.direction = sourceDirections[0];
+	});
 	// The F shortcut belongs to a keyboard, so only a hovering pointer (a desktop mouse) gets the hint.
 	const hoverPointer = new MediaQuery('(hover: hover) and (pointer: fine)');
 	/** The Stow toggle shows, and R on selection works, only while a held item is equipped (experience.stowed is shared
@@ -287,6 +349,10 @@
 	] as const);
 	// Stow joins the playback bar while a held item is equipped, so the bar goes compact sooner rather than wrap.
 	const playbackExtra = $derived(stowable ? PLAYBACK_BUTTON : 0);
+	const emptySlot = $derived(creating ? experience.slotMark?.slot : activeEmptyItemSlot());
+	const itemCreation = $derived(
+		experience.creation?.flow === 'item' || experience.creation?.flow === 'looks'
+	);
 	const g = $derived(
 		experienceLayout(viewportWidth, viewportHeight, undefined, undefined, playbackExtra)
 	);
@@ -317,6 +383,12 @@
 			}),
 			0.01
 		)
+	);
+	// New character's guide stands at the size Characters shows its hero.
+	const heroHeight = $derived(
+		experience.screen === 'characters' || characterCreation
+			? 50 * castScale * castPose(0, g.stage.r - g.stage.l, castSize, castSpan).scale
+			: 50 * castScale
 	);
 	const baseWorld = $derived(placeStillWorld(stageLayout, worldArt(ui.theme)));
 	const selectionArt = $derived.by(() => {
@@ -415,7 +487,11 @@
 			: []
 	);
 	const activeCamera = $derived(
-		experience.screen === 'characters' ? selectionCamera : experience.sceneCamera
+		experience.screen === 'characters'
+			? selectionCamera
+			: characterCreation
+				? undefined
+				: experience.sceneCamera
 	);
 	const world = $derived(activeCamera?.backdrop ?? baseWorld);
 	// The automatic fit needs no controls; they appear once the person zooms, mainly to reset it.
@@ -470,28 +546,51 @@
 			.join(';')
 	);
 	// The offline banner lives outside the scene: just above the playback bar on Customize, above Customize on a
-	// phone's cast list, else at the bottom left, clear of the caption, actions and toasts. A stage too narrow to keep it
-	// clear of the caption's Previous and Next (BANNER_ROOM, a long locale's banner) puts it above Customize instead.
+	// phone's cast list, else at the bottom left of the stage (beside a left panel), clear of the caption, actions and
+	// toasts. A stage too narrow to keep it clear of the caption's Previous and Next (BANNER_ROOM, a long locale's banner)
+	// puts it above Customize instead.
 	const BANNER_ROOM = 360;
 	const bannerAboveCustomize = $derived(
-		experience.screen !== 'studio' &&
+		experience.screen === 'characters' &&
 			!g.sheet &&
 			(g.stage.r - g.stage.l) / 2 - 80 < g.edge + BANNER_ROOM
 	);
 	const bannerBottom = $derived(
-		experience.screen === 'studio'
-			? stageLayout.h - stageLayout.playbackTop + 8
-			: g.sheet
-				? g.edge + 56
-				: bannerAboveCustomize
-					? g.edge + 60
-					: 12
+		creating && g.sheet
+			? g.h - g.sheetTop + 8
+			: characterCreation
+				? 12
+				: experience.screen !== 'characters'
+					? stageLayout.h - stageLayout.playbackTop + 8
+					: g.sheet
+						? g.edge + 56
+						: bannerAboveCustomize
+							? g.edge + 60
+							: 12
+	);
+	/** The source bar takes the playback bar's slot on side panels in windows over 600 px tall (spec: stage bar). */
+	const sourceBar = $derived(creating && !g.sheet && g.h > 600);
+	/** A short creation panel draws the compact receipt: one text row and the button. */
+	const compactCreation = $derived(
+		g.h <= 600 ||
+			(g.sheet ? (g.panelOnly ? g.h - g.headerBottom : g.sheetHeight) : g.h - g.railTop) < 420
 	);
 	$effect(() => {
 		const root = document.documentElement.style;
-		root.setProperty('--scene-banner-bottom', `${bannerBottom}px`);
-		root.setProperty('--scene-banner-left', bannerAboveCustomize ? 'auto' : `${g.edge}px`);
+		root.setProperty(
+			'--scene-banner-bottom',
+			`${bannerBottom + Math.max(0, viewportHeight - g.h - visibleTop)}px`
+		);
+		root.setProperty('--scene-viewport-top', `${visibleTop}px`);
+		root.setProperty(
+			'--scene-banner-left',
+			bannerAboveCustomize ? 'auto' : `${stageLayout.stage.l + g.edge}px`
+		);
 		root.setProperty('--scene-banner-right', bannerAboveCustomize ? `${g.edge}px` : 'auto');
+		root.setProperty(
+			'--scene-banner-width',
+			`${Math.max(0, stageLayout.stage.r - stageLayout.stage.l - 2 * g.edge)}px`
+		);
 		root.setProperty('--scene-edge', `${g.edge}px`);
 		// The New character screen lines its own bar up with this one (Full screen and More stay put).
 		root.setProperty('--scene-header-top', `${g.top}px`);
@@ -500,15 +599,17 @@
 	onMount(() => () => {
 		const root = document.documentElement.style;
 		root.removeProperty('--scene-banner-bottom');
+		root.removeProperty('--scene-viewport-top');
 		root.removeProperty('--scene-banner-left');
 		root.removeProperty('--scene-banner-right');
+		root.removeProperty('--scene-banner-width');
 		root.removeProperty('--scene-edge');
 		root.removeProperty('--scene-header-top');
 		root.removeProperty('--scene-header-row');
 	});
 	const background = $derived(
 		WORLDS[ui.theme].backgrounds[
-			ui.sheet === 'create'
+			characterCreation
 				? 'creation'
 				: experience.screen === 'characters'
 					? 'selection'
@@ -940,6 +1041,7 @@
 		if (experience.mode !== 'preview' && (ui.tab === 'moves' || ui.tab === 'states'))
 			ui.tab = 'wardrobe';
 	});
+	let previousScreen = experience.screen;
 	$effect(() => {
 		const screen = experience.screen;
 		if (screen === 'characters') {
@@ -947,8 +1049,11 @@
 			previewContext = undefined;
 			hiddenScroll = undefined;
 		}
+		// A creation screen places focus itself, and returns it to its opener when it closes (CreationPanel).
+		const fromCreation = previousScreen === 'creation';
+		previousScreen = screen;
 		void tick().then(() => {
-			if (!ui.sheet)
+			if (!ui.sheet && screen !== 'creation' && !fromCreation)
 				(screen === 'characters'
 					? selection
 					: document.querySelector<HTMLElement>('.world-stage')
@@ -969,7 +1074,23 @@
 			e.altKey
 		)
 			return;
-		if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable]')) return;
+		const target = e.target as HTMLElement;
+		const creationEscape = creating && e.key === 'Escape' && !e.isComposing;
+		const sliderEscape = creationEscape && target.matches('.creation-rail input[type=range]');
+		if (!sliderEscape && target.closest('input,textarea,select,[contenteditable]')) {
+			// A creation screen can open with the caret in its description, so Escape there steps out of the field
+			// first (the next Escape leaves) instead of doing nothing; mid-typing it never leaves at once.
+			if (
+				creationEscape &&
+				target.matches(
+					'.creation-rail :is(textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file]))'
+				)
+			) {
+				document.getElementById('creation-title')?.focus();
+				e.preventDefault();
+			}
+			return;
+		}
 		const popover = document.querySelector<HTMLElement>(
 			'[popover]:popover-open:not(:has([popover]:popover-open))'
 		);
@@ -982,7 +1103,10 @@
 		}
 		// Backspace on ordinary controls stays native; the focused world owns Back.
 		if (e.key === 'Backspace') return;
-		if (experience.screen === 'studio') {
+		if (creating) {
+			leaveCreation();
+			e.preventDefault();
+		} else if (experience.screen === 'studio') {
 			characters();
 			e.preventDefault();
 		}
@@ -1006,10 +1130,13 @@
 	class:phone-layout={g.phone}
 	class:compact-playback={g.compactPlayback}
 	class:panel-only={g.panelOnly}
-	class:panel-left={experience.screen === 'studio' && !g.sheet && panelSettings.side === 'left'}
-	class:panel-open={experience.screen === 'studio' && panelShown}
+	class:panel-left={!g.sheet && panelSettings.side === 'left'}
+	class:panel-open={creating || (experience.screen === 'studio' && panelShown)}
+	class:creation={creating}
 	style:--world-image="url('{background}')"
 	style={vars}
+	style:height={creating && g.h < viewportHeight ? `${g.h}px` : undefined}
+	style:translate={visibleTop ? `0 ${visibleTop}px` : undefined}
 >
 	<div class="scene-backdrop" aria-hidden="true"></div>
 	<div class="scene-reading" style:--panel-progress={panelProgress} aria-hidden="true"></div>
@@ -1141,20 +1268,21 @@
 				<ZoomControls zoom={selectionZoom} onchange={changeZoom} />
 			</div>
 		{/if}
-		<aside class="cast-library" aria-label={t('experience.yourCharacters')} inert={preparing}>
-			{#if searchVisibility.visible}<div class="cast-search">
-					<ListSearch
-						flush
-						bind:value={search}
-						label={t('experience.searchCharacters')}
-						total={searchTotal}
-						clearLabel={t('search.clear')}
-						summary={t('search.results', {
-							count: list.length + pending.length,
-							total: searchTotal
-						})}
-					/>
-				</div>{/if}
+		<StageSidebar kind="characters" label={t('experience.yourCharacters')} inert={preparing}>
+			{#snippet header()}{#if searchVisibility.visible}<div class="cast-search">
+						<ListSearch
+							flush
+							bind:value={search}
+							label={t('experience.searchCharacters')}
+							total={searchTotal}
+							clearLabel={t('search.clear')}
+							summary={t('search.results', {
+								count: list.length + pending.length,
+								total: searchTotal
+							})}
+						/>
+					</div>{/if}
+			{/snippet}
 			<div class="character-rows" data-rows bind:this={rows}>
 				{#each pending as run (run.id)}
 					{@const spec = run.spec}
@@ -1227,7 +1355,7 @@
 										>
 									</small>
 									<small class="character-counts"
-										>{#each facts.counts as fact, index}<span class="character-fact"
+										>{#each facts.counts as fact, index (fact.key)}<span class="character-fact"
 												>{index ? ' · ' : ''}{displayMessage(fact)}</span
 											>{/each}</small
 									>
@@ -1237,25 +1365,40 @@
 					</CharacterActions>
 				{/each}
 			</div>
-			{#if m}<button
-					class="bu-action customize-action"
-					data-trail="characters.customize"
-					data-variant="primary"
-					onclick={customize}
-					aria-label={t('experience.customizeName', { name })}
-					title={t('experience.customizeName', { name })}
-					aria-busy={doc.loading || !!openingProjectId() || !!wheelTarget}
-					disabled={!list.length}
-					><span>{t('experience.customizeName', { name })}</span><ChevronRight size={16} /></button
-				>{/if}
-		</aside>
+			{#snippet footer()}
+				{#if m}<button
+						class="bu-action customize-action"
+						data-trail="characters.customize"
+						data-variant="primary"
+						onclick={customize}
+						aria-label={t('experience.customizeName', { name })}
+						title={t('experience.customizeName', { name })}
+						aria-busy={doc.loading || !!openingProjectId() || !!wheelTarget}
+						disabled={!list.length}
+						><span>{t('experience.customizeName', { name })}</span><ChevronRight
+							size={16}
+						/></button
+					>{/if}
+			{/snippet}</StageSidebar
+		>
+	{:else if characterCreation}
+		<!-- Characters' world with the character being made on it. The measurement under the guide returns to its controls. -->
+		<div class="selection-world creation-world" inert={g.panelOnly}>
+			{#if experience.unborn}<UnbornStage
+					place={g}
+					oninspect={experience.creation?.inspect}
+					subject={experience.unborn}
+					hero={heroHeight}
+				/>{/if}
+		</div>
 	{:else}
 		<div class="experience-stage" inert={g.panelOnly}>
 			<WorldStage
 				place={stageLayout}
-				fitting={liveTryOn ? undefined : fitting}
-				tryOn={liveTryOn}
-				emptySlot={activeEmptyItemSlot()}
+				fitting={liveTryOn || creating ? undefined : fitting}
+				tryOn={creating ? undefined : liveTryOn}
+				{emptySlot}
+				{sourceDirections}
 				{inputLayout}
 				{panelFit}
 				{panelProgress}
@@ -1271,7 +1414,43 @@
 				<ZoomControls zoom={previewZoom} onchange={changeZoom} />
 			</div>
 		{/if}
-		{#if experience.mode === 'preview' && m}
+		{#if creating && experience.creation?.customStart && !g.panelOnly}
+			<div class="workspace-banner bu-floating override-label">
+				{experience.creation.customStart}
+			</div>
+		{/if}
+		{#if sourceBar && m && experience.frozen && (!itemCreation || sourceDirections.length > 1)}
+			<!-- The playback bar's slot, reporting its height, so the hero stands where Preview put it. -->
+			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
+				<SourceBar
+					oninspect={experience.creation?.inspect}
+					item={itemCreation}
+					onframe={experience.creation?.selectFrame}
+					manifest={m}
+					bind:frozen={experience.frozen}
+					directions={sourceDirections}
+					cycle={g.cycleFacing}
+					label={t(
+						itemCreation
+							? 'creation.pose'
+							: experience.creation?.flow === 'move'
+								? 'moveSheet.startFrom.label'
+								: 'stateCapture.source'
+					)}
+				/>
+			</div>
+		{:else if creating && !g.panelOnly && experience.frozen && sourceDirections.length > 1}
+			<div class="source-cycle bu-floating">
+				<FacingButtons
+					directions={sourceDirections}
+					selected={experience.frozen.direction}
+					cycle
+					onface={(direction) => {
+						if (experience.frozen) experience.frozen.direction = direction;
+					}}
+				/>
+			</div>
+		{:else if experience.mode === 'preview' && m && !creating}
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<div
 					class="playback-bar bu-floating"
@@ -1433,30 +1612,12 @@
 									: t('experience.still')}</span
 							>{/if}
 						<span class="playback-sep" aria-hidden="true"></span>
-						{#if g.cycleFacing || (g.cycleManyFacings && m.rig.directions.length > 4)}
-							<!-- Too little room for a button per direction: one button steps through them, so the bar stays one row. -->
-							{@const dirs = m.rig.directions.map((d) => d.id)}
-							<button
-								class="bu-action facing-cycle"
-								data-trail="playback.nextDirection"
-								data-variant="direction"
-								aria-label={t('experience.facing', { direction: displayDirection(ui.dir) })}
-								title={t('experience.nextDirection', { direction: displayDirection(ui.dir) })}
-								onclick={() => (ui.dir = dirs[(dirs.indexOf(ui.dir) + 1) % dirs.length] ?? dirs[0])}
-								>{displayDirectionShort(ui.dir)}</button
-							>
-						{:else}
-							<div class="facing-buttons" role="group" aria-label={t('common.direction')}>
-								{#each m.rig.directions as d (d.id)}<button
-										class="bu-action"
-										data-variant="direction"
-										aria-pressed={ui.dir === d.id}
-										data-trail="playback.direction"
-										aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
-										onclick={() => (ui.dir = d.id)}>{displayDirectionShort(d.id)}</button
-									>{/each}
-							</div>
-						{/if}
+						<FacingButtons
+							directions={m.rig.directions.map((d) => d.id)}
+							selected={ui.dir}
+							cycle={g.cycleFacing || (g.cycleManyFacings && m.rig.directions.length > 4)}
+							onface={(direction) => (ui.dir = direction)}
+						/>
 						<span class="playback-sep" aria-hidden="true"></span>
 						<button
 							class="bu-action playback-inspect"
@@ -1484,60 +1645,78 @@
 				</div>
 			</div>
 		{/if}
-		<aside
-			id="customization-rail"
-			class="equipment-rail"
-			aria-label={t('experience.customization')}
-			hidden={!panelShown}
-			inert={!panelOpen}
-			bind:this={rail}
+		<StageSidebar
+			kind="studio"
+			label={t('experience.customization')}
+			hidden={!panelShown || creating}
+			inert={!panelOpen || creating}
+			bind:element={rail}
 		>
-			{#if g.sheet}<span
-					class="sheet-handle"
-					aria-hidden="true"
+			{#snippet header()}
+				{#if g.sheet}<span
+						class="sheet-handle"
+						aria-hidden="true"
+						{@attach (node) => panelSwipe(node, panelSwipeOptions)}
+					></span>{/if}
+				<div
+					class="equipment-modes panel-index"
+					role="tablist"
+					aria-label={t('experience.customizationPanels')}
 					{@attach (node) => panelSwipe(node, panelSwipeOptions)}
-				></span>{/if}
-			<div
-				class="equipment-modes"
-				role="tablist"
-				aria-label={t('experience.customizationPanels')}
-				{@attach (node) => panelSwipe(node, panelSwipeOptions)}
-			>
-				<!-- Moves stays in place in the live views, aria-disabled: there movement picks idle or walk. It stays in the Tab
+				>
+					<!-- Moves stays in place in the live views, aria-disabled: there movement picks idle or walk. It stays in the Tab
 				     order so keyboard and screen reader users reach its reason (arrows step past it, Studio.svelte). -->
-				{#each tabs as [id, label] (id)}{@const off =
-						(id === 'moves' || id === 'states') && experience.mode !== 'preview'}{@const work =
-						!off && id in tabWork ? tabWork[id as keyof typeof tabWork] : undefined}<button
-						class="bu-action"
-						data-variant="tab"
-						role="tab"
-						id="customization-tab-{id}"
-						data-trail="panel.tab"
-						aria-selected={ui.tab === id}
-						aria-controls="customization-panel"
-						aria-disabled={off || undefined}
-						aria-describedby={[off && 'moves-tab-note', work && `tab-work-${work}`]
-							.filter(Boolean)
-							.join(' ') || undefined}
-						data-activity={work}
-						title={off ? displayMessage(movesOff) : undefined}
-						tabindex={ui.tab === id || off ? 0 : -1}
-						onclick={() => {
-							if (off) toast(movesOff);
-							else panel(id);
-						}}><span class="bu-tab-label">{t(label)}</span></button
-					>{/each}
-			</div>
-			<span class="sr" id="moves-tab-note">{displayMessage(movesOff)}</span>
-			<span hidden id="tab-work-busy">{t('experience.tabWorkRunning')}</span>
-			<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
+					{#each tabs as [id, label] (id)}{@const off =
+							(id === 'moves' || id === 'states') && experience.mode !== 'preview'}{@const work =
+							!off && id in tabWork ? tabWork[id as keyof typeof tabWork] : undefined}<button
+							class="bu-action"
+							data-variant="tab"
+							role="tab"
+							id="customization-tab-{id}"
+							data-trail="panel.tab"
+							aria-selected={ui.tab === id}
+							aria-controls="customization-panel"
+							aria-disabled={off || undefined}
+							aria-describedby={[off && 'moves-tab-note', work && `tab-work-${work}`]
+								.filter(Boolean)
+								.join(' ') || undefined}
+							data-activity={work}
+							title={off ? displayMessage(movesOff) : undefined}
+							tabindex={ui.tab === id || off ? 0 : -1}
+							onclick={() => {
+								if (off) toast(movesOff);
+								else panel(id);
+							}}><span class="bu-tab-label">{t(label)}</span></button
+						>{/each}
+				</div>
+				<span class="sr" id="moves-tab-note">{displayMessage(movesOff)}</span>
+				<span hidden id="tab-work-busy">{t('experience.tabWorkRunning')}</span>
+				<span hidden id="tab-work-stopped">{t('experience.tabWorkAttention')}</span>
+			{/snippet}
 			<PhonePanel {wardrobeScroll} {mockupAvailable} {hideEquippedForTryOn} />
-		</aside>
+		</StageSidebar>
 	{/if}
-	{#if doc.error && experience.screen !== 'studio'}
+	{#if creating && experience.creation && !restoringCharacter}
+		<!-- The Studio's panel box with a creation flow in it. It cannot close: no toggle, handle or swipe. The Studio's
+			     panel stays mounted (hidden) under it, so its tab and scroll are as they were on return. Opening a flow again
+			     (an import's Make new) starts it afresh. -->
+		<StageSidebar kind="creation">
+			{#key experience.creation}<Lazy
+					load={creationFlows[experience.creation.flow]}
+					sheet={false}
+					onLoadError={leaveCreation}
+					ready={creationReady}
+					pending={creationLoading}
+					compact={compactCreation}
+				/>{/key}
+		</StageSidebar>
+	{/if}
+	{#if doc.error && experience.screen === 'characters'}
 		<p class="experience-error" role="alert">{displayNestedMessage(doc.error)}</p>
 	{/if}
 </div>
+
+{#snippet creationLoading()}<StageLoading />{/snippet}
 
 {#snippet mountButton(comparisonMode: boolean)}
 	<button
@@ -1597,6 +1776,25 @@
 		flex-wrap: wrap;
 		flex-shrink: 0;
 		column-gap: 4px;
+	}
+	.source-cycle {
+		position: absolute;
+		top: calc(var(--stage-top) + 4px);
+		right: calc(var(--stage-right) + var(--edge));
+		z-index: 2;
+	}
+	/* Leave the zoom bar its 50px row and 8px on either side, as in WorldStage's compact clearance. */
+	.scene-zoom-controls ~ .source-cycle {
+		top: calc(var(--stage-top) + 66px);
+	}
+	.source-cycle :global(button) {
+		min-width: 44px;
+		min-height: 44px;
+	}
+	.workspace-banner.override-label {
+		right: auto;
+		left: calc(var(--stage-left) + var(--edge));
+		max-width: calc(100% - var(--stage-left) - var(--stage-right) - 100px);
 	}
 	.workspace-banner {
 		position: absolute;

@@ -12,7 +12,7 @@ import {
 	type PickedReference
 } from '../lib/image/reference.ts';
 
-export const BODY_SIZES = [48, 64, 96, 128] as const;
+export const BODY_SIZES = [32, 48, 64, 96, 128] as const;
 export const CREATE_STEPS: { id: string; label: Message }[] = [
 	{ id: 'draw', label: message('create.steps.draw') },
 	{ id: 'save', label: message('create.steps.save') }
@@ -147,8 +147,6 @@ export interface CharacterDraft {
 	model?: CharacterModel;
 	outline?: string;
 	detail?: string;
-	tab: 'appearance' | 'prompt';
-	enhanceOnConnect?: 'details' | 'prompt';
 }
 /** The model that draws a new character. All end in the same V3 registration, so moves and items work the same way. */
 export type CharacterModel = 'v3' | 'standard' | 'pro' | 'pro-flash';
@@ -265,9 +263,9 @@ export function draftTyped(
 	return text(draft) !== text(opening);
 }
 
-/** Anything in the form differs from how it opened, so a reload must bring it back. The tab it shows is no change. */
+/** Anything in the form differs from how it opened, so a reload must bring it back. */
 export function draftChanged(draft: CharacterDraft, opening: CharacterDraft): boolean {
-	const content = ({ tab: _tab, enhanceOnConnect: _, reference, ...rest }: CharacterDraft) =>
+	const content = ({ reference, ...rest }: CharacterDraft) =>
 		stableStringify({ ...rest, reference: !!reference });
 	return content(draft) !== content(opening);
 }
@@ -322,8 +320,7 @@ export function newCharacterDraft(): CharacterDraft {
 		view: 'low top-down',
 		selected: [...DIRECTIONS],
 		mirrors: { 'north-west': 'north-east', west: 'east', 'south-west': 'south-east' },
-		seed: '',
-		tab: 'appearance'
+		seed: ''
 	};
 }
 

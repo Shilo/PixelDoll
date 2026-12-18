@@ -243,7 +243,7 @@ export const catalog: TipSpec[] = [
 		placement: 'top',
 		onePerVisit: true,
 		when: () => calm() && ui.tab === 'wardrobe' && ui.tryOnCharacter !== doc.id && ownOpen(),
-		doneWhen: () => ui.sheet === 'newitem'
+		doneWhen: () => experience.creation?.flow === 'item'
 	},
 	{
 		id: 'add-drafts',

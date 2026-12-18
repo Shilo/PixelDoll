@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>Command bar</title>
+		<link rel="stylesheet" href="kit/kit.css" />
+		<link rel="stylesheet" href="direction-a.css" />
+	</head>
+	<body>
+		<div class="pd-world" aria-hidden="true"></div>
+
+		<header class="topbar">
+			<button class="bu-action" id="back" type="button" aria-label="Back"><i data-lucide="chevron-left"></i></button>
+			<div class="title">
+				<h1 class="pd-display" id="title">New character</h1>
+				<p id="subtitle" hidden></p>
+			</div>
+			<div class="tools">
+				<button class="bu-action" type="button" aria-label="Full screen"><i data-lucide="maximize"></i></button>
+				<button class="bu-action" type="button" aria-label="More"><i data-lucide="ellipsis"></i></button>
+			</div>
+		</header>
+
+		<main class="stage" id="stage" aria-label="Stage">
+			<div class="peer" id="peer" aria-hidden="true"><span class="pd-ring"></span><canvas></canvas></div>
+			<div class="hero" id="hero"><span class="pd-ring"></span><canvas id="heroCanvas"></canvas></div>
+			<svg class="floor" id="floor" aria-hidden="true"></svg>
+			<div id="extras"></div>
+			<div class="plate" id="plate"></div>
+		</main>
+
+		<section class="dock bu-floating" id="dock" aria-label="Create"></section>
+
+		<div class="picker bu-floating" id="picker" role="dialog" hidden></div>
+		<svg class="arrow" id="arrow" viewBox="0 0 14 8" hidden aria-hidden="true">
+			<path d="M0 0 L7 7.5 L14 0 Z" fill="var(--bu-surface)" />
+			<path d="M0.5 0 L7 6.6 L13.5 0" fill="none" stroke="var(--bu-rim)" />
+		</svg>
+
+		<input type="file" id="file" accept="image/*" hidden />
+
+		<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+		<script src="kit/kit.js"></script>
+		<script src="direction-a.js"></script>
+	</body>
+</html>

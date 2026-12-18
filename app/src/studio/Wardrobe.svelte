@@ -110,6 +110,7 @@
 	import ItemChoiceMenu from './ItemChoiceMenu.svelte';
 	import {
 		activeItemVariationComparison,
+		draftCount,
 		itemVariationBatches,
 		itemVariationSaving,
 		canBulkKeepLook,
@@ -120,7 +121,8 @@
 	import TileSelectionMark from './TileSelectionMark.svelte';
 	import { TileSelection } from './tileSelection.svelte.ts';
 	import ListSearch from './ListSearch.svelte';
-	import ItemShop from './ItemShop.svelte';
+	import DemoCopyRow from './DemoCopyRow.svelte';
+	import ItemDrafts from './ItemDrafts.svelte';
 	import {
 		itemSuccessor,
 		popoverFocus,
@@ -154,8 +156,7 @@
 		PersonStanding,
 		Plus,
 		RotateCcw,
-		Shuffle,
-		X
+		Shuffle
 	} from './icons.ts';
 
 	const artSize = 78;
@@ -195,7 +196,7 @@
 				? t('wardrobe.wornCount', { count: equippedCount, n: formatNumber(equippedCount) })
 				: undefined
 	);
-	let shop = $state<ReturnType<typeof ItemShop>>();
+	let shop = $state<ReturnType<typeof ItemDrafts>>();
 	const tryOnHeader = $derived(shop?.headerState());
 	let overviewMenu = $state<HTMLElement>();
 	let overviewSource = $state<HTMLElement | null>(null);
@@ -2231,33 +2232,19 @@
 										{#if lookCount}
 											<span class="bu-section-count">
 												<span aria-hidden="true">{formatNumber(lookCount)}</span>
-												<span class="sr"
-													>{t('itemDrafts.count', {
-														count: lookCount,
-														n: formatNumber(lookCount)
-													})}</span
-												>
+												<span class="sr">{draftCount(lookCount)}</span>
 											</span>
 										{/if}
 										<button
 											type="button"
 											class="bu-action section-action"
 											data-variant="quiet"
-											data-tip-anchor={!tryOnHeader.createOpen && !tryOnHeader.hasEmptyTile
-												? 'add-drafts-header'
-												: undefined}
+											data-tip-anchor={!tryOnHeader.hasEmptyTile ? 'add-drafts-header' : undefined}
 											data-trail="shop.newDraftsHeader"
-											aria-label={t(
-												tryOnHeader.createOpen ? 'common.close' : 'itemDrafts.newPreviews'
-											)}
-											aria-expanded={tryOnHeader.createOpen}
-											aria-controls={tryOnHeader.createOpen ? tryOnHeader.createId : undefined}
-											disabled={!tryOnHeader.createOpen && !tryOnHeader.canCreate}
-											title={t(tryOnHeader.createOpen ? 'common.close' : 'itemDrafts.newPreviews')}
-											onclick={(event) => void shop?.toggleCreate(event.currentTarget)}
-											>{#if tryOnHeader.createOpen}<X size={18} />{:else}<Plus
-													size={18}
-												/>{/if}</button
+											aria-label={t('itemDrafts.newPreviews')}
+											disabled={!tryOnHeader.canCreate}
+											title={t('itemDrafts.newPreviews')}
+											onclick={() => shop?.openCreate()}><Plus size={18} /></button
 										>
 									{/if}
 								{:else}
@@ -2304,14 +2291,20 @@
 							aria-labelledby={tryingOn ? tryOnTitle : equippedTitle}
 						>
 							{#if tryingOn}
-								{#key doc.id}<ItemShop
-										bind:this={shop}
-										visible={tryingOn}
-										{edit}
-										onedit={beginEdit}
-										onkeep={keepLooks}
-										{keeping}
-									/>{/key}
+								<div class="shop">
+									{#if isDemo()}
+										<p>{t('itemDrafts.shopDemo')}</p>
+										<DemoCopyRow id={doc.id} close={() => {}} menuItem={false} />
+									{:else}
+										{#key doc.id}<ItemDrafts
+												bind:this={shop}
+												{edit}
+												onedit={beginEdit}
+												onkeep={keepLooks}
+												{keeping}
+											/>{/key}
+									{/if}
+								</div>
 							{/if}
 							<!-- One fixed tile per shown slot: equipping changes the tile and leaves the grid steady. -->
 							<div
@@ -3139,6 +3132,12 @@
 	.try-on-list {
 		scroll-padding-block-start: var(--try-on-header-height);
 	}
+	@media (max-width: 340px) and (orientation: portrait) {
+		/* The list's focus padding already separates the overview actions from the slot rail. */
+		.wardrobe-panes {
+			column-gap: 0;
+		}
+	}
 	@media (max-width: 430px) and (max-height: 650px) and (orientation: portrait) {
 		.try-on-list,
 		.editing-list {
@@ -3182,6 +3181,11 @@
 	}
 	.overview-content > :global(*) {
 		grid-area: 1 / 1;
+	}
+	@media (max-height: 650px) and (orientation: portrait) {
+		.shop {
+			--wardrobe-art-size: 44px;
+		}
 	}
 	/* Keep the slot grid in layout so its wrapped rows set Try on's minimum height. Only the active tab draws its art. */
 	.equipped-slots[inert] {

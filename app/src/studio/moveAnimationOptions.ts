@@ -48,6 +48,18 @@ export function moveTemplatePrompt(action: string, loop = templateLoops(action))
 		: prompt;
 }
 
+/** Whether a prompt still names the template's move ("slash" in "slash downward"), the word being typed included. */
+export function describesMove(text: string, action: string): boolean {
+	const words = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+	const names = words(`${action} ${moveTemplatePrompt(action).split(',')[0]}`).filter(
+		(word) => word.length > 2 && word !== 'the' && word !== 'from'
+	);
+	const typed = words(text);
+	return names.some(
+		(name) => typed.some((word) => word.startsWith(name)) || name.startsWith(typed.at(-1) ?? '')
+	);
+}
+
 export function automaticMoveEnd(loop: boolean | undefined): boolean {
 	return !!loop;
 }

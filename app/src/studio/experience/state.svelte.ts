@@ -4,13 +4,84 @@ import { resolveZoom, type SceneCamera } from './zoom.ts';
 import type { MountLegMode } from './mountLegs.ts';
 import { readMountPreferences } from './mountStorage.ts';
 import { livePreferences } from './liveSettings.ts';
-import { layout } from './geometry.ts';
+import { layout, type Screen } from './geometry.ts';
+import { holdScreenOpener } from './focus.ts';
+import type { DirectionName, Rig } from '../../lib/rig/rig.ts';
+import type { Img } from '../../lib/image/png.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
+/** The creation flows shown as a creation screen: New state, New item, New looks and New move in the Studio's shell, New character in
+ *  Characters'. */
+export type CreationFlow = 'state' | 'item' | 'looks' | 'move' | 'character';
+/** The editable panel supplies the current import action. Character imports choose a source first. Where the open
+ *  character can be drawn on (drawing.svelte.ts canDraw), `draw` makes it Your art, a menu with Draw beside From file,
+ *  and `pixellab` adds From PixelLab. */
+export type CreationImport = () =>
+	| {
+			disabled: boolean;
+			label: string;
+			open?: () => void;
+			draw?: () => void;
+			pixellab?: () => void;
+	  }
+	| undefined;
+/** What New character stands on its stage while it is made: the body's size and facings, or the reference image. */
+export interface UnbornSubject {
+	/** Body size in px (the source canvas the model draws into). */
+	body: number;
+	view: NonNullable<Rig['view']>;
+	frame: number;
+	frameGuide: boolean;
+	/** The kept facings; a mirrored one is drawn from its partner. */
+	facings: { id: DirectionName; mirrored: boolean }[];
+	/** A side camera's one horizontal facing and its angle, drawn in profile. */
+	side?: { direction: 'east' | 'west'; angle: number; label: string };
+	/** A four-legged body: the guide stands an animal in profile instead of the figure. */
+	fourLegged?: boolean;
+	reference?: { url: string; width: number; height: number };
+	/** Once Ready, the made character's standing south frame, shown in place of the mannequin. */
+	made?: Img;
+	/** The typed name, else '' (the nameplate then says New character). */
+	name: string;
+}
+/** A stage frozen on one frame of a clip and one facing, shown instead of the Studio's playback (ui.anim, ui.dir, ui.frame,
+ *  ui.playing), which it never writes. */
+export interface FrozenFrame {
+	clip: string;
+	/** A redraw can start from saved body views that are not cells in any clip. */
+	original?: ReadonlyMap<DirectionName, Img>;
+	/** Index into the clip's frames. */
+	frame: number;
+	direction: DirectionName;
+}
 const saved = readMountPreferences();
 const liveSaved = livePreferences.read();
 export const experience = $state({
-	screen: 'characters' as 'characters' | 'studio',
+	screen: 'characters' as Screen,
+	/** The open creation screen: its flow, its character ('' for New character, which has none yet), what its Back returns
+	 *  to (a move's View and edit window; for New character the Studio it was opened from, else Characters) and, for New
+	 *  move, the saved move it redraws. */
+	creation: null as {
+		flow: CreationFlow;
+		projectId: string;
+		returnTo: 'clip' | 'studio' | null;
+		mode: WorldMode;
+		redraw?: string;
+		/** Focus the panel choice shown on the stage, when the editable panel is mounted. */
+		inspect?: () => void;
+		importShortcut?: CreationImport;
+		selectFrame?: (index: number) => void;
+		customStart?: string;
+		minimumSheet?: number;
+	} | null,
+	/** New character's subject, drawn on Characters' stage while the screen is open. */
+	unborn: null as UnbornSubject | null,
+	/** The visible viewport's height on a creation screen (a phone keyboard shortens it), else 0. */
+	visibleHeight: 0,
+	/** A creation screen's presentation override: the stage reads it before the Studio's playback state. */
+	frozen: null as FrozenFrame | null,
+	/** New item or New looks' slot, marked on every figure of the stage (creation/slotBracket.ts). */
+	slotMark: null as { slot: string; label: string } | null,
 	mode: 'preview' as WorldMode,
 	previewPanelOpen: true,
 	/** A separate visibility choice for one compact touch visit. Null shares Preview's visibility. */
@@ -55,11 +126,44 @@ export function sharedZoom(screen: 'characters' | 'studio', fit: number) {
 	);
 }
 export function customize() {
+	closeCreation();
 	experience.screen = 'studio';
 	experience.mode = 'preview';
 }
 export function characters() {
+	closeCreation();
 	experience.screen = 'characters';
+}
+/** Shows a creation screen: in the Studio's shell on Preview's stage, or New character on Characters' stage. */
+export function openCreation(
+	flow: CreationFlow,
+	projectId: string,
+	returnTo: 'clip' | 'studio' | null = null,
+	redraw = ''
+) {
+	if (experience.screen !== 'creation') holdScreenOpener();
+	const mode = experience.creation?.mode ?? experience.mode;
+	experience.frozen = null;
+	experience.slotMark = null;
+	experience.creation = { flow, projectId, returnTo, mode, ...(redraw ? { redraw } : {}) };
+	experience.screen = 'creation';
+	// The Studio's creation screens stand on Preview's stage.
+	if (flow !== 'character') experience.mode = 'preview';
+}
+/** New character is open: the creation screen hosted on Characters. */
+export const creatingCharacter = () =>
+	experience.screen === 'creation' && experience.creation?.flow === 'character';
+/** Ends the creation screen (to the screen it stands on, unless the caller moves elsewhere) and returns what it was. */
+export function closeCreation() {
+	const creation = experience.creation;
+	experience.creation = null;
+	experience.frozen = null;
+	experience.slotMark = null;
+	experience.unborn = null;
+	if (experience.screen === 'creation')
+		experience.screen =
+			creation?.flow === 'character' && creation.returnTo !== 'studio' ? 'characters' : 'studio';
+	return creation;
 }
 export function setMode(mode: WorldMode) {
 	if (mode !== 'preview') cancelStartupUpdate();
@@ -85,14 +189,20 @@ export function experienceLayout(
 	showPlayback = true,
 	playbackExtra = 0
 ) {
+	const characters = creatingCharacter();
 	return layout(
 		width,
 		height,
 		experience.screen,
-		experience.mode === 'preview' ? experience.playbackHeight : 0,
+		experience.mode === 'preview' && !characters ? experience.playbackHeight : 0,
 		panelReserved,
 		panelSettings.side,
 		showPlayback,
-		playbackExtra
+		playbackExtra,
+		{
+			characters,
+			visible: experience.visibleHeight,
+			minimumSheet: experience.creation?.minimumSheet
+		}
 	);
 }

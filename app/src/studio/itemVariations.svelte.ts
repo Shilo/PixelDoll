@@ -1,4 +1,7 @@
-import { formatNumber, t } from 'whisper-i18n/svelte';
+import { categories, slotLabelMessage } from './slots.ts';
+import { displayDirection } from './displayDirection.ts';
+import { displayMove } from './displayMove.ts';
+import { t, formatNumber } from 'whisper-i18n/svelte';
 import { MODEL_NAMES } from './modelPickerOptions.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
@@ -262,7 +265,7 @@ function currentContext(): RigCtx | null {
 	const rec = store.exportRecord;
 	return project && rec && rec.id === doc.id && !isDemo() ? { rec, project } : null;
 }
-function poseFrom(key: CellKey) {
+function poseFrom(key: string) {
 	const [clip, direction, cell] = key.split('/');
 	return { clip, direction: direction as DirectionName, cell: Number(cell) };
 }
@@ -313,6 +316,35 @@ export function itemVariationEligible(slot: string) {
 	return (['automatic', 'pro'] as const).some(
 		(model) => itemVariantCounts(ctx, slot, false, model).length > 0
 	);
+}
+
+export function itemVariationSlots() {
+	const manifest = store.project?.manifest;
+	return manifest ? categories(manifest).filter((slot) => itemVariationEligible(slot.key)) : [];
+}
+
+export function draftCount(count: number) {
+	return t('itemDrafts.count', { count, n: formatNumber(count) });
+}
+
+/** The priced preview names the model and look count it resolves to, and the plan's standing view, even when the stage
+ *  is turned. */
+export function previewScope(quote: Quote) {
+	return [
+		quotedLooks(quote),
+		displayDirection(poseFrom(quote.key).direction),
+		t('itemDrafts.finishCost')
+	];
+}
+
+/** Try on may mirror the look's original facing. */
+export function lookPose(key: string, shown = false) {
+	const { clip, direction, cell } = poseFrom(key);
+	return t('moveSheet.frameLabel', {
+		move: displayMove(clip, store.project?.manifest.rig.animations),
+		direction: displayDirection(shown ? tryOnFacing(direction) : direction),
+		number: formatNumber(cell + 1)
+	});
 }
 
 export function itemVariationHandUnguided(slot: string) {
@@ -681,10 +713,12 @@ async function paid(
 	gens: number,
 	tier: number,
 	run: (revision: number) => Promise<void>,
-	notes: Pick<ConnectionPurchase, 'includesReference' | 'detail' | 'warning'> = {}
+	notes: Pick<ConnectionPurchase, 'includesReference' | 'scope' | 'detail' | 'warning'> = {}
 ) {
 	const approved = app.key && !app.keyRejected ? getKeyRevision() : undefined;
 	let pending: Promise<void> | undefined;
+	// Run at once, its failure is the caller's to show; run later, after Connect, nobody else would.
+	let later = false;
 	withKey(
 		() => {
 			const revision = approved ?? getKeyRevision();
@@ -692,12 +726,17 @@ async function paid(
 				assertPurchaseAccount(revision);
 				return run(revision);
 			});
-			void pending.catch((cause) => toast(errorMessage(cause), { tone: 'danger' }));
+			void pending.catch((cause) => {
+				if (later) toast(errorMessage(cause), { tone: 'danger', error: cause });
+			});
 		},
 		tier,
 		{ ...generationPurchase(name, gens), ...notes }
 	);
-	if (!pending) return false;
+	if (!pending) {
+		later = true;
+		return false;
+	}
 	await pending;
 	return true;
 }
@@ -795,7 +834,16 @@ export async function startItemVariations(
 				onPreparing?.(false);
 			}
 		},
-		{ includesReference: !!reference, detail: quotedLooks(quote) }
+		{
+			includesReference: !!reference,
+			// The model and count are the detail's (quotedLooks), so the scope names only what the looks are of.
+			scope: [
+				displayMessage(slotLabelMessage(store.project?.manifest, input.slot)),
+				displayDirection(poseFrom(quote.key).direction),
+				t('itemDrafts.finishCost')
+			].join(' · '),
+			detail: quotedLooks(quote)
+		}
 	);
 }
 

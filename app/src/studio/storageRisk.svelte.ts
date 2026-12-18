@@ -52,6 +52,18 @@ function ask(): Promise<void> {
 	return pending.promise;
 }
 
+/** Runs a creation screen's paid action once the warning is answered, before the screen closes or records an attempt. A
+ *  refusal needs no message: the form is still there as it was. */
+export function afterRiskAnswer(run: () => void): void {
+	const answer = admitPost();
+	if (answer)
+		void answer.then(
+			() => run(),
+			() => {}
+		);
+	else run();
+}
+
 /** Every request waiting on the warning goes ahead together, or is refused together. */
 export function answerRisk(proceed: boolean) {
 	const answer = pending;

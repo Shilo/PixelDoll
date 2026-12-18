@@ -9,7 +9,9 @@ import type { CharacterDraft } from '../../src/studio/characterConfig.ts';
 const live = vi.hoisted(() => ({
 	ui: { sheet: null as string | null },
 	createPresentation: { id: '' },
-	creates: []
+	creates: [],
+	// Which screen is up: New character opens as a creation screen, not a sheet.
+	screen: 'characters' as 'characters' | 'newCharacter'
 }));
 const forms = vi.hoisted(() => ({
 	formDrafts: {} as { character?: CharacterDraft }
@@ -18,7 +20,11 @@ const forms = vi.hoisted(() => ({
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	...live,
 	ui: live.ui,
-	createPresentation: live.createPresentation
+	createPresentation: live.createPresentation,
+	openNewCharacter: () => (live.screen = 'newCharacter')
+}));
+vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
+	creatingCharacter: () => live.screen === 'newCharacter'
 }));
 vi.mock('../../src/studio/formDrafts.ts', () => forms);
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
@@ -30,6 +36,7 @@ const signal = new AbortController().signal;
 beforeEach(() => {
 	live.ui.sheet = null;
 	live.createPresentation.id = '';
+	live.screen = 'characters';
 	forms.formDrafts.character = undefined;
 });
 
@@ -60,7 +67,8 @@ test('opens New character from normal defaults with the description and name', a
 	);
 	const opening = characterDraftWithDefaults(openingCreationSettings('characters'));
 	const draft = forms.formDrafts.character!;
-	expect(live.ui.sheet).toBe('create');
+	expect(live.screen).toBe('newCharacter');
+	expect(live.ui.sheet).toBeNull();
 	expect(live.createPresentation.id).toBe('');
 	expect(draft.name).toBe('Rowan');
 	expect(draft.details).toBe('A green elf ranger');
@@ -77,13 +85,22 @@ test('opens New character from normal defaults with the description and name', a
 	expect(fetch).not.toHaveBeenCalled();
 });
 
-test.each(['settings', 'create'])('refuses while the %s sheet is open', async (sheet) => {
-	live.ui.sheet = sheet;
+test('refuses while a sheet is open', async () => {
+	live.ui.sheet = 'settings';
 	await expect(prepareCharacterReference({ details: 'A knight' }, signal)).rejects.toMatchObject({
 		code: 'busy'
 	});
 	expect(forms.formDrafts.character).toBeUndefined();
-	expect(live.ui.sheet).toBe(sheet);
+	expect(live.ui.sheet).toBe('settings');
+});
+
+test('refuses while New character is already open, keeping its live draft', async () => {
+	live.screen = 'newCharacter';
+	await expect(prepareCharacterReference({ details: 'A knight' }, signal)).rejects.toMatchObject({
+		code: 'busy'
+	});
+	expect(forms.formDrafts.character).toBeUndefined();
+	expect(live.screen).toBe('newCharacter');
 });
 
 test('refuses to replace a parked New character draft', async () => {
@@ -95,13 +112,13 @@ test('refuses to replace a parked New character draft', async () => {
 	});
 	expect(forms.formDrafts.character).toBe(parked);
 	expect(parked.name).toBe('Keep me');
-	expect(live.ui.sheet).toBeNull();
+	expect(live.screen).toBe('characters');
 });
 
-test('rejects an empty description without opening a sheet', async () => {
+test('rejects an empty description without opening New character', async () => {
 	await expect(prepareCharacterReference({ details: '   ' }, signal)).rejects.toThrow(
 		'Describe the character first.'
 	);
 	expect(forms.formDrafts.character).toBeUndefined();
-	expect(live.ui.sheet).toBeNull();
+	expect(live.screen).toBe('characters');
 });

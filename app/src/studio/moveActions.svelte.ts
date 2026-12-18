@@ -33,8 +33,8 @@ import { LocalizedError, message } from '../lib/message.ts';
 import { moveLabel } from './model.ts';
 import { clipNameId, sameClipName, withClipWriteLock } from './clipName.ts';
 import { stateAttempts } from './stateRecovery.ts';
-export { clipNameId as stateCaptureId } from './clipName.ts';
 import {
+	blockedByWork,
 	deletionBlocked,
 	duringCharacterEdit,
 	directionEditsBlocked,
@@ -47,6 +47,7 @@ import {
 	openProject,
 	syncStoredProject,
 	pendingBodyMoveName,
+	pendingMoves,
 	pushRecovery,
 	refreshRecentlyDeleted,
 	restoreDeleted,
@@ -84,6 +85,10 @@ export function stateSourceClips(manifest: Manifest | undefined) {
 /** The clip id of a typed State name: built-in move names move to a prefixed id and keep their label. */
 export const stateId = (name: string) => stateClipId(clipNameId(name));
 
+/** Fitting an item to a move does not reserve a new clip name. */
+export const pendingBodyMoveIds = (projectId: string) =>
+	pendingMoves(projectId).flatMap((spec) => (spec.itemsOnly ? [] : [spec.id]));
+
 /** Whether a State id or the name it was typed as matches `other`, a clip id or label. */
 const sameStateName = (id: string, other: string) =>
 	sameClipName(other, id) || sameClipName(other, stateClipBase(id));
@@ -108,10 +113,42 @@ export function stateCaptureNameIssue(
 	return undefined;
 }
 
+/** Test the actual saved id, including any prefix for a built-in move, before offering a name. */
+export function suggestedStateName(
+	manifest: Manifest | undefined,
+	source: string,
+	reserved: readonly string[],
+	idea = ''
+) {
+	const stem = (text: string) => clipNameId(text).slice(0, 48).replace(/-$/, '');
+	const sourceName =
+		source === DEFAULT_MOVE ? 'standing' : moveLabel(source, manifest?.rig.animations);
+	const root = stem(idea) || (stem(sourceName) || 'state') + '-pose';
+	let candidate = root;
+	for (
+		let suffix = 2;
+		manifest && stateCaptureNameIssue(manifest, stateId(candidate), reserved);
+		suffix++
+	)
+		candidate = root + '-' + suffix;
+	return moveLabel(candidate);
+}
+
 /** Whether a Move with this State's id or typed name is queued or running. */
 export const pendingStateName = async (projectId: string, id: string) =>
 	(await pendingBodyMoveName(projectId, id)) ||
 	(stateClipBase(id) !== id && (await pendingBodyMoveName(projectId, stateClipBase(id))));
+
+const stateCaptureWorkBlocked = () =>
+	new LocalizedError(
+		'Wait for the character to load and resolve pending work before capturing a state.',
+		'stateCapture.blocked'
+	);
+
+export function captureStateBlocked(projectId: string): LocalizedError | '' {
+	const reason = directionEditsBlocked(projectId);
+	return blockedByWork(reason) ? stateCaptureWorkBlocked() : reason;
+}
 
 export function captureState(
 	projectId: string,
@@ -141,11 +178,7 @@ async function captureStateUnlocked(
 				'The selected character changed.',
 				'moveRemoval.selectedCharacterChanged'
 			);
-		if (directionEditsBlocked(projectId))
-			throw new LocalizedError(
-				'Wait for the character to load and resolve pending work before capturing a state.',
-				'stateCapture.blocked'
-			);
+		if (directionEditsBlocked(projectId)) throw stateCaptureWorkBlocked();
 	};
 	const unavailable = () =>
 		new LocalizedError('This frame is missing saved views.', 'stateCapture.unavailable');

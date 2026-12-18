@@ -11,7 +11,7 @@
 	import RenameRow from './RenameRow.svelte';
 	import { Download, Eye, Sparkles } from './icons.ts';
 	import { displayTabError } from './tabGuidance.svelte.ts';
-	import { doc, isDemo, openRename, store, ui } from './state.svelte.ts';
+	import { doc, isDemo, openNewMove, openNewState, openRename, store, ui } from './state.svelte.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { clipEditIntent, editorLock } from './unifiedEditorLaunch.svelte.ts';
 	import { downloadMoveZip } from './download.svelte.ts';
@@ -48,14 +48,9 @@
 	function makeCopy() {
 		close();
 		leave?.();
-		if (kind === 'state') {
-			ui.stateCaptureMove = id;
-			ui.stateCaptureCopy = true;
-			ui.sheet = 'stateCapture';
-		} else {
-			ui.copyMove = id;
-			ui.sheet = 'move';
-		}
+		const back = inWindow ? 'clip' : null;
+		if (kind === 'state') openNewState(id, back, true);
+		else openNewMove('', back, id);
 	}
 	// Standing is the reference pose the editor shows read-only.
 	const editLock = $derived(

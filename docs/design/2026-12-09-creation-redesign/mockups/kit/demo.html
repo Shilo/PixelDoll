@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Mockup kit demo</title>
+		<link rel="stylesheet" href="kit.css" />
+		<style>
+			main {
+				position: relative;
+				height: 100%;
+				display: grid;
+				place-items: end center;
+				padding-bottom: 14vh;
+			}
+			.row {
+				display: flex;
+				gap: 48px;
+				align-items: end;
+			}
+			.hero {
+				position: relative;
+			}
+			.hero canvas {
+				height: 384px;
+				width: 384px;
+			}
+			.thumbs {
+				position: fixed;
+				right: 24px;
+				top: 24px;
+				display: flex;
+				gap: 8px;
+			}
+			.thumbs .bu-tile {
+				width: 88px;
+				height: 102px;
+				display: grid;
+				place-items: center;
+			}
+			.thumbs canvas {
+				height: 56px;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="pd-world"></div>
+		<main>
+			<div class="row">
+				<div class="hero"><span class="pd-ring"></span><canvas id="a"></canvas></div>
+				<div class="hero"><span class="pd-ring"></span><canvas id="b"></canvas></div>
+				<div class="hero"><span class="pd-ring"></span><canvas id="c"></canvas></div>
+				<div class="hero"><span class="pd-ring"></span><canvas id="d"></canvas></div>
+			</div>
+		</main>
+		<div class="thumbs">
+			<button class="bu-tile"><canvas id="t1"></canvas></button>
+			<button class="bu-tile" aria-pressed="true"><canvas id="t2"></canvas></button>
+			<button class="bu-btn" data-variant="primary">Create · ~2 gens</button>
+		</div>
+		<script src="kit.js"></script>
+		<script>
+			PD.actor(document.getElementById('a'), { dir: 'south' });
+			PD.actor(document.getElementById('b'), { items: PD.BARE, ghost: ['hat_wizard'], playing: false });
+			PD.actor(document.getElementById('c'), { items: PD.BARE, silhouette: '#6b6862', playing: false });
+			PD.mannequin(document.getElementById('d'), { body: 64, frame: 80 });
+			PD.thumb(document.getElementById('t1'), 'helmet_steel');
+			PD.thumb(document.getElementById('t2'), 'sword_steel');
+			PD.mockbar([['character', 'Character'], ['item', 'Item']], 'character');
+		</script>
+	</body>
+</html>

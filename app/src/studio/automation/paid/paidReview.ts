@@ -1,4 +1,4 @@
-// The paid review Studio shows a stopped or failed paid attempt (CreateSheet, GenCard, MoveSheet): what it bought and
+// The paid review Studio shows a stopped or failed paid attempt (New character, GenCard, MoveSheet): what it bought and
 // every way on, priced from the request cache. AI apps read it (review_paid_attempt) and choose from it
 // (choose_paid_option): a free way on just runs; a paid one is a new start under the normal quote, budget and requestId.
 import { displayNestedMessage } from '../../../lib/i18n.ts';
@@ -75,7 +75,7 @@ const text = (value: Message | string) => displayNestedMessage(value);
 const NOT_STOPPED =
 	'This work has no paid review: it is not stopped or failed here. Check get_activity for its outcome.';
 
-/** The stopped creation behind a receipt, as CreateSheet reviews it. */
+/** The stopped creation behind a receipt, as New character reviews it. */
 async function createAttempt(receipt: StoredReceipt): Promise<Attempt> {
 	const run = creates.find(({ spec }) => spec.activityScope === receipt.activityId);
 	if (!run || run.running || !run.error) throw new AgentError(NOT_STOPPED, 'not_ready');

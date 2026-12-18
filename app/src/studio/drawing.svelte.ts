@@ -3,7 +3,7 @@
 // up first. Nothing exists until the surface saves; Close leaves the character as it was. Saving goes through the same free
 // paths as imports: an item is published like an imported one, a move or State through the same-body move import, a
 // character through the character import's preview.
-import { tick, type Snippet } from 'svelte';
+import { tick } from 'svelte';
 import { intl } from 'whisper-i18n';
 import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 import { composeCell } from '../lib/compose/compose.ts';
@@ -39,9 +39,9 @@ import {
 } from './characterConfig.ts';
 import { peekCreatorDraft } from './creatorDraft.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
+import { experience } from './experience/state.svelte.ts';
 import { formDrafts } from './formDrafts.ts';
 import { itemNameFrom } from './model.ts';
-import { ImagePlus, Import } from './icons.ts';
 import { characterDraftWithDefaults, openingCreationSettings } from './creationSettings.ts';
 import {
 	addHandItem,
@@ -49,6 +49,7 @@ import {
 	flushSave,
 	importMoves,
 	isDemo,
+	leaveCreation,
 	moveImportBlocked,
 	moveImportHeld,
 	store,
@@ -95,25 +96,32 @@ export interface DrawingRequest {
 
 export const drawing = $state<{ request?: DrawingRequest }>({});
 let openedFrom: typeof ui.sheet = null;
+// The creation screen it was opened from, under that sheet if one was open over it.
+let openedCreation: typeof experience.creation = null;
 let trigger: HTMLElement | null = null;
 /** How many frames a drawn move can have. */
 const MOVE_FRAMES = { min: 1, max: 16 };
 
-/** Opens over the sheet it was asked from, which stays as it was: its form, or its Import page. */
+/** Opens over the sheet or creation screen it was asked from, which stays as it was: its form, or its Import page. */
 function openDrawing(request: DrawingRequest, opener = openingTrigger()) {
 	openedFrom = ui.sheet;
+	openedCreation = experience.creation;
 	trigger = opener;
 	ui.drawing = true;
 	drawing.request = request;
 }
 
-/** Saved: the surface closes with the sheet it was opened from, onto the result. Closed without saving: back to that sheet. */
+/** Saved: the surface closes with the sheet and creation screen it was opened from, onto the result. Closed without
+ *  saving: back to them. */
 export function closeDrawing(saved: boolean) {
 	drawing.request = undefined;
 	ui.drawing = false;
 	if (saved && openedFrom && ui.sheet === openedFrom) ui.sheet = null;
+	if (saved && openedCreation && experience.creation === openedCreation && !ui.sheet)
+		leaveCreation();
 	const back = trigger;
 	openedFrom = trigger = null;
+	openedCreation = null;
 	if (!saved && back) void tick().then(() => restoreTrigger(back));
 }
 
@@ -129,7 +137,8 @@ interface Launch {
 function launching(open: () => boolean): Launch {
 	const launch = ++launches,
 		projectId = doc.id,
-		sheet = ui.sheet;
+		sheet = ui.sheet,
+		creation = experience.creation;
 	return {
 		wanted: () =>
 			launch === launches &&
@@ -137,11 +146,12 @@ function launching(open: () => boolean): Launch {
 			!doc.loading &&
 			doc.id === projectId &&
 			ui.sheet === sheet &&
+			experience.creation === creation &&
 			open(),
 		trigger: openingTrigger()
 	};
 }
-/** Drops a picture still being read: its Import page was left. */
+/** Drops a picture still being read: its Import page or creation screen was left. */
 export function cancelLaunch() {
 	launches++;
 }
@@ -194,12 +204,6 @@ function drawable() {
 }
 export const canDraw = () => !!drawable();
 
-/** A New sheet's opener: Your art, a menu of From file and Draw, where drawing is possible, else Import alone. */
-export function drawOrImportOpener(onimport: () => void, menu: Snippet<[string]>) {
-	return canDraw()
-		? { label: t('drawing.yourArt'), icon: ImagePlus, compact: true, menu }
-		: { label: t('moveImport.import'), icon: Import, compact: true, onclick: onimport };
-}
 function openCharacter() {
 	const open = drawable();
 	if (!open)
@@ -438,11 +442,12 @@ async function addDrawnClip(projectId: string, clip: DrawnClip, basis: string) {
 	return added.id;
 }
 
-/** The New character form's choices to draw with: the open form, or the draft it saved before a reload, else its saved
- *  settings. A size or facings this version cannot make come from the settings instead, so nothing is drawn too large. */
-function drawnCharacter() {
+/** The New character form's choices to draw with: the open form's, else the draft it left or saved before a reload, else
+ *  its saved settings. A size or facings this version cannot make come from the settings instead, so nothing is drawn
+ *  too large. */
+function drawnCharacter(open?: CharacterDraft) {
 	const settings = characterDraftWithDefaults(openingCreationSettings('characters'));
-	const draft: CharacterDraft = formDrafts.character ?? peekCreatorDraft() ?? settings;
+	const draft: CharacterDraft = open ?? formDrafts.character ?? peekCreatorDraft() ?? settings;
 	const faced = facingErrors(facingOf(draft)).length ? settings : draft;
 	return {
 		name: draft.name.trim() || t('drawing.characterName'),
@@ -452,10 +457,10 @@ function drawnCharacter() {
 	};
 }
 
-/** A new character drawn by hand, sized and faced by the New character form, then reviewed and named in the character
- *  import before it is saved. */
-export function drawNewCharacter() {
-	const { name, size, directions, view } = drawnCharacter();
+/** A new character drawn by hand, sized and faced by the New character form (`open` when it shows), then reviewed and
+ *  named in the character import before it is saved. */
+export function drawNewCharacter(open?: CharacterDraft) {
+	const { name, size, directions, view } = drawnCharacter(open);
 	const problem = facingErrors(directions)[0];
 	if (problem) {
 		toast(errorMessage(problem), { tone: 'danger', error: problem });

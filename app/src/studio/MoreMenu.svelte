@@ -67,6 +67,7 @@
 	/** `creator`: the New character screen, which has no character actions to move here. */
 	let { context = 'screen' }: { context?: 'screen' | 'creator' } = $props();
 	const studio = $derived(experience.screen === 'studio' && context === 'screen');
+	const hasToolbarOverflow = $derived(studio || experience.screen === 'creation');
 	/** The browser's own web app: never inside PixelDoll Desktop or a backup opened as a copy. */
 	const webAppInstall = import.meta.env.PROD && !workspaceCopy && !isDesktop();
 	/** PixelDoll Desktop is offered on a computer's browser, installed web app included; phones have none. */
@@ -157,8 +158,11 @@
 				><Download size={18} /><span class="row-name">{openerLabel(t('toolbar.export'))}</span
 				><SurfaceChevron /></button
 			>{/if}
-		{#if studio}<FullscreenButton row onactivate={closeOptions} />{/if}
-		{#if studio && hasEnabledAudio()}<AudioSettingsButton row onactivate={closeOptions} />{/if}
+		{#if hasToolbarOverflow}<FullscreenButton row onactivate={closeOptions} />{/if}
+		{#if hasToolbarOverflow && hasEnabledAudio()}<AudioSettingsButton
+				row
+				onactivate={closeOptions}
+			/>{/if}
 		<!-- Narrow phones move Inspect here from the playback bar so its controls keep full-size targets. -->
 		{#if studio && experience.mode === 'preview' && !activeItemVariationComparison()}<button
 				class="row bu-action mobile-inspect"

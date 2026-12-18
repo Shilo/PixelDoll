@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>Guided path</title>
+		<link rel="stylesheet" href="kit/kit.css" />
+		<link rel="stylesheet" href="direction-b.css" />
+	</head>
+	<body>
+		<div class="pd-world" aria-hidden="true"></div>
+		<div class="b-shade" aria-hidden="true"></div>
+
+		<header class="b-bar">
+			<div class="b-lead">
+				<button class="bu-action b-icon" id="back" type="button"><i data-lucide="chevron-left"></i></button>
+				<h1 class="pd-display" id="title">New character</h1>
+			</div>
+			<nav class="b-track" id="track" role="tablist" aria-label="Steps"></nav>
+			<div class="b-tools">
+				<button class="bu-action b-icon b-wide" type="button" aria-label="Sound"><i data-lucide="volume-2"></i></button>
+				<button class="bu-action b-icon b-wide" type="button" aria-label="Full screen"><i data-lucide="maximize"></i></button>
+				<button class="bu-action b-icon" type="button" aria-label="More"><i data-lucide="ellipsis"></i></button>
+			</div>
+		</header>
+
+		<main class="b-stage" id="stage" aria-label="Stage">
+			<div class="b-hero" id="hero"></div>
+		</main>
+
+		<section class="b-tray" id="tray" role="tabpanel" aria-labelledby="q">
+			<div class="b-ctrack" id="ctrack"></div>
+			<div class="b-steplist" id="steplist" role="tablist" aria-label="Steps" hidden></div>
+			<div class="b-tray-in">
+				<div class="b-step" id="step"></div>
+				<div class="b-act" id="act"></div>
+			</div>
+		</section>
+
+		<div class="pd-sr" id="live" aria-live="polite"></div>
+
+		<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+		<script src="kit/kit.js"></script>
+		<script src="direction-b.js"></script>
+	</body>
+</html>

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { actorScale } from '../../src/studio/experience/bounds.ts';
+import { actionBox, actionScale } from '../../src/studio/experience/actionArc.ts';
 import {
 	EYE,
 	heroRoom,
@@ -10,10 +11,12 @@ import {
 	liveNoteRoom,
 	liveNotesBeside,
 	liveRoom,
+	liveTouchRight,
 	PLAYBACK_BUTTON,
 	placeStillWorld,
 	placeWorld,
 	ringRise,
+	slideStage,
 	TOUCH_CLUSTER_WIDTH
 } from '../../src/studio/experience/geometry.ts';
 import { worldArt } from '../../src/studio/experience/config.ts';
@@ -99,7 +102,7 @@ const SIZES = [
 
 describe('scene geometry', () => {
 	for (const height of [54, 146])
-		test(`reserves a measured ${height}px playback bar without moving its bottom edge`, () => {
+		test(`reserves a measured ${height}px playback bar above the panel`, () => {
 			for (const [width, viewportHeight] of [
 				[500, 700],
 				[1000, 700],
@@ -108,6 +111,14 @@ describe('scene geometry', () => {
 				const before = layout(width, viewportHeight, 'studio');
 				const after = layout(width, viewportHeight, 'studio', height);
 				expect(after.playbackHeight).toBe(height);
+				if (after.sheet) {
+					// A portrait sheet yields to extra rows so the same 2x character stays in view.
+					expect(after.sheetHeight).toBe(before.sheetHeight - (height - before.playbackHeight));
+					expect(after.playbackTop + height).toBe(after.sheetTop - 10);
+					expect(after.feet).toEqual(before.feet);
+					expect(heroRoom(after).above).toBeGreaterThanOrEqual(128);
+					continue;
+				}
 				expect(after.playbackTop + after.playbackHeight).toBe(
 					before.playbackTop + before.playbackHeight
 				);
@@ -400,6 +411,173 @@ test('panel disclosure frees the reserved area, and left docking mirrors the sce
 	expect(layout(320, 300, 'studio', 0, false).panelOnly).toBe(false);
 });
 
+describe('creation screen', () => {
+	test('keeps the Studio panel box, stage and feet on side panels, on either side, closed or open', () => {
+		for (const [w, h] of [
+			[1920, 1080],
+			[1440, 900],
+			[1280, 800],
+			[1024, 768],
+			[844, 390],
+			[568, 320]
+		])
+			for (const side of ['right', 'left'] as const) {
+				const studio = layout(w, h, 'studio', 58, true, side);
+				const creation = layout(w, h, 'creation', 58, false, side);
+				expect(creation.sheet).toBe(false);
+				expect(creation.panelOnly).toBe(false);
+				expect({ ...creation, screen: 'studio' }).toEqual(studio);
+			}
+	});
+
+	test('shares the portrait sheet target with Studio, which reserves room for tabs and playback', () => {
+		for (const [w, h, studioSheet, creationSheet] of [
+			[768, 1024, 635, 635],
+			[430, 932, 578, 578],
+			[390, 844, 515, 523],
+			[390, 780, 451, 484],
+			[320, 568, 239, 316],
+			[390, 500, 200, 248]
+		]) {
+			const studio = layout(w, h, 'studio');
+			const creation = layout(w, h, 'creation');
+			expect(studio.sheetHeight).toBe(studioSheet);
+			expect(layout(w, h, 'studio', 0, true, 'left', false).sheetHeight).toBe(studioSheet);
+			expect(studio.stage.t).toBe(studio.headerBottom + 40);
+			expect(studio.stage.b).toBe(studio.sheetTop);
+			expect(studio.feet.y).toBe(studio.playbackTop - 14);
+			expect(studio.playbackTop + studio.playbackHeight).toBe(studio.sheetTop - 10);
+			const scale = actorScale({ w: 64, h: 64, x: 32, y: 64 }, heroRoom(studio));
+			expect(scale).toBeGreaterThanOrEqual(h >= 568 ? 2 : 1);
+			expect(studio.feet.y - 64 * scale).toBeGreaterThanOrEqual(studio.stage.t + 16);
+			expect(creation.sheetHeight).toBe(creationSheet);
+			expect(creation.sheetTop).toBe(h - creationSheet);
+			expect(creation.panelOnly).toBe(false);
+			expect(creation.stage).toEqual({
+				l: 0,
+				r: w,
+				t: creation.headerBottom,
+				b: h - creationSheet
+			});
+			expect(creation.feet.y).toBe(h - creationSheet - 44);
+			expect(creation.playbackHeight).toBe(0);
+			expect(creation.sheetHeight).toBeLessThanOrEqual(h - creation.headerBottom);
+			expect(creation.toastTop).toBe(creation.headerBottom + 8);
+			// The creation screen stands in the Studio's still world, and that world covers the stage down under the sheet's
+			// top edge, below the feet.
+			expect(creation.world).toEqual(studio.world);
+			const art = worldArt('dark'),
+				world = placeStillWorld(creation, art);
+			expect(world).toEqual(placeStillWorld(studio, art));
+			expect(world.eye).toBeLessThan(creation.feet.y);
+			const bottom = world.y + world.scale * art.height;
+			expect(bottom).toBeGreaterThanOrEqual(creation.sheetTop + 24);
+			expect(bottom).toBeGreaterThan(creation.feet.y);
+			expect(world.y).toBeLessThanOrEqual(0);
+		}
+	});
+
+	test('fills everything under the header when less than 300 px remain or the sheet would be too short', () => {
+		for (const [w, h] of [
+			[320, 256],
+			[390, 340],
+			[390, 360]
+		]) {
+			const creation = layout(w, h, 'creation');
+			expect(creation.panelOnly).toBe(true);
+			expect(creation.sheetHeight).toBe(0);
+			expect(creation.stage.t).toBe(creation.headerBottom);
+			expect(creation.toastTop).toBe(creation.headerBottom + 8 + 44);
+		}
+	});
+
+	test('New character keeps Characters’ panel box and feet line on side panels', () => {
+		for (const [w, h] of [
+			[1920, 1080],
+			[1440, 900],
+			[1024, 768],
+			[844, 390]
+		]) {
+			const characters = layout(w, h, 'characters');
+			const creation = layout(w, h, 'creation', 0, true, 'right', true, 0, { characters: true });
+			expect(creation.sheet).toBe(false);
+			expect(creation.screen).toBe('creation');
+			expect(creation.feet).toEqual(characters.feet);
+			expect(creation.feet.y).toBe(h - characters.edge - 100);
+			expect([creation.rail, creation.railTop]).toEqual([characters.rail, characters.railTop]);
+			expect(creation.stage).toEqual(characters.stage);
+		}
+	});
+
+	test('Characters and New character mirror onto a left panel, and sheets ignore the side', () => {
+		for (const [w, h] of [
+			[1920, 1080],
+			[1440, 900],
+			[1024, 768],
+			[844, 390]
+		]) {
+			const right = layout(w, h, 'characters');
+			const left = layout(w, h, 'characters', 0, true, 'left');
+			expect(left.sheet).toBe(false);
+			expect(Math.abs(left.stage.l - (w - right.stage.r))).toBeLessThanOrEqual(1);
+			expect(Math.abs(left.stage.r - (w - right.stage.l))).toBeLessThanOrEqual(1);
+			expect(Math.abs(left.feet.x - (w - right.feet.x))).toBeLessThanOrEqual(1);
+			expect(left.feet.y).toBe(right.feet.y);
+			expect([left.rail, left.railTop]).toEqual([right.rail, right.railTop]);
+			expect(heroScale(left, 50, 48)).toBe(heroScale(right, 50, 48));
+			// Toasts follow the stage's column, mirrored with it.
+			if (!left.short) {
+				expect(Math.abs(left.column.l - (w - right.column.r))).toBeLessThanOrEqual(1);
+				expect(Math.abs(left.column.r - (w - right.column.l))).toBeLessThanOrEqual(1);
+			}
+			const creation = layout(w, h, 'creation', 0, true, 'left', true, 0, { characters: true });
+			expect(creation.stage).toEqual(left.stage);
+			expect(creation.feet).toEqual(left.feet);
+		}
+		for (const [w, h] of [
+			[390, 844],
+			[768, 1024],
+			[320, 256]
+		]) {
+			expect(layout(w, h, 'characters', 0, true, 'left')).toEqual(layout(w, h, 'characters'));
+			const creation = layout(w, h, 'creation', 0, true, 'left', true, 0, { characters: true });
+			expect(creation).toEqual(
+				layout(w, h, 'creation', 0, true, 'right', true, 0, { characters: true })
+			);
+			expect(creation.sheet).toBe(true);
+		}
+		expect(
+			layout(320, 256, 'creation', 0, true, 'left', true, 0, { characters: true }).panelOnly
+		).toBe(true);
+	});
+
+	test('New character on a sheet layout takes the creation sheet with the hero above it', () => {
+		for (const [w, h] of [
+			[390, 844],
+			[768, 1024],
+			[320, 568]
+		])
+			expect(layout(w, h, 'creation', 0, true, 'right', true, 0, { characters: true })).toEqual(
+				layout(w, h, 'creation')
+			);
+	});
+
+	test('lays New character out in the visible part of a window a phone keyboard covers', () => {
+		// 390 x 844 with a keyboard leaving 340 px: too short for a sheet, so the panel fills the room under the header.
+		const typing = layout(390, 844, 'creation', 0, true, 'right', true, 0, {
+			characters: true,
+			visible: 340
+		});
+		expect(typing).toEqual(layout(390, 340, 'creation'));
+		expect(typing.panelOnly).toBe(true);
+		expect(typing.h).toBe(340);
+		// A visible height as tall as the window changes nothing.
+		expect(layout(390, 844, 'creation', 0, true, 'right', true, 0, { visible: 844 })).toEqual(
+			layout(390, 844, 'creation')
+		);
+	});
+});
+
 test('an extra playback button (Stow) makes the bar compact sooner instead of wrapping', () => {
 	// 800×600 leaves a 468 px stage beside the panel: the usual bar fits, one more button would wrap it.
 	const usual = layout(800, 600, 'studio');
@@ -465,6 +643,31 @@ describe('live view framing', () => {
 	// A 45 px body with a tall hat (to 70 px), the jump's apex (35%) and 2 px below the feet.
 	const reach = { above: 70 + 45 * 0.35, body: 45, below: 2 };
 	const frame = { x: 16, w: 32 };
+
+	test('an open portrait sheet keeps the whole outfit beside full-size touch controls and releases the space on close', () => {
+		const outfit = { x: 34, w: 65 };
+		for (const [w, h] of [
+			[320, 568],
+			[390, 780],
+			[430, 932],
+			[768, 1024]
+		]) {
+			const open = layout(w, h, 'studio');
+			const closed = layout(w, h, 'studio', 0, false);
+			const cluster = actionScale(open.stage.b - open.stage.t);
+			expect(cluster).toBe(1);
+			const right = liveTouchRight(open, cluster)!;
+			expect(right).toBeLessThan(w - open.edge - actionBox().width);
+			const scale = actorScale(liveFrame(outfit, reach), liveRoom(open, right), 2);
+			expect(scale).toBeGreaterThanOrEqual(1.5);
+			expect(outfit.w * scale).toBeLessThanOrEqual(right - open.edge);
+			const midway = slideStage(open, closed, 0.5);
+			expect(liveTouchRight(midway, cluster, 0.5)).toBeGreaterThan(right);
+			expect(liveTouchRight(closed, cluster)).toBeNull();
+			expect(heroRoom(slideStage(open, closed, 0))).toEqual(heroRoom(closed));
+		}
+		expect(liveTouchRight(layout(844, 390, 'studio'), 1)).toBeNull();
+	});
 
 	test('the default fit stands the body at the stage middle with the whole reach inside, below Preview', () => {
 		for (const [w, h] of sizes) {

@@ -180,15 +180,17 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await expect(heading('Characters')).toBeVisible();
 		await page.getByRole('button', { name: 'Add character', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-		const creator = page.getByRole('dialog', { name: 'New character', exact: true });
-		const characterName = creator.getByRole('textbox', { name: 'Name', exact: true });
+		const creator = page.getByRole('region', { name: 'New character', exact: true });
+		const characterName = creator.getByRole('textbox', {
+			name: 'Character name (optional)',
+			exact: true
+		});
+		const leaveCreator = page.getByRole('button', { name: /^Back to / });
 		await characterName.fill('Unfinished hero');
 
 		await page.reload();
 		await paused();
-		await expect(creator.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
-		// More takes the header's end once ready, so no X stands there first.
-		await expect(creator.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+		await expect(creator).toBeVisible();
 		await page.setViewportSize({ width: 390, height: 844 });
 		await resume();
 		// Text typed before the page went away comes back, until the person clears or discards it.
@@ -197,9 +199,7 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await expect
 			.poll(() => page.evaluate(() => localStorage.getItem('pixeldoll.studio.creatorDraft')))
 			.toBeNull();
-		await expect(creator).toHaveClass(/\bbottom\b/);
-		await expect(creator.getByRole('status').filter({ hasText: /^Loading…$/ })).toHaveCount(0);
-		await creator.getByRole('button', { name: 'Back', exact: true }).click();
+		await leaveCreator.click();
 		await expect(creator).toHaveCount(0);
 		await expect(heading('Characters')).toBeVisible();
 
@@ -213,7 +213,7 @@ test('startup renders Characters, Customize and New character during a stalled l
 		});
 		await page.reload();
 		await paused();
-		await creator.getByRole('button', { name: 'Back', exact: true }).click();
+		await leaveCreator.click();
 		await expect(creator).toHaveCount(0);
 		await page.reload();
 		await paused();
@@ -496,8 +496,8 @@ test('an offline launch needs no optional languages and retains a language used 
 		await expect(customize).toHaveText(german);
 		await page.getByRole('button', { name: 'Figur hinzufügen', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Erstellen…', exact: true }).click();
-		const creator = page.getByRole('dialog', { name: 'Neue Figur', exact: true });
-		await creator.getByRole('button', { name: 'Zurück', exact: true }).click();
+		const creator = page.getByRole('region', { name: 'Neue Figur', exact: true });
+		await page.getByRole('button', { name: /^Zurück zu / }).click();
 		await expect(creator).toBeHidden();
 		await context.setOffline(true);
 		await page.reload();
@@ -657,7 +657,9 @@ test('updates in an already-used tab require an explicit click, preserve its rel
 		await expect(other.locator('.customize-action')).toBeVisible();
 		await other.getByRole('button', { name: 'Add character', exact: true }).first().click();
 		await other.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-		const prompt = other.getByRole('dialog').getByRole('textbox', { name: 'Name', exact: true });
+		const prompt = other
+			.getByRole('region', { name: 'New character', exact: true })
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await prompt.fill('Do not discard this unfinished form');
 		await page.evaluate(() => {
 			document.documentElement.dataset.pwaDocument = 'A';
@@ -672,7 +674,7 @@ test('updates in an already-used tab require an explicit click, preserve its rel
 		await expect(prompt).toHaveValue('Do not discard this unfinished form');
 		expect(await page.evaluate(() => document.documentElement.dataset.pwaDocument)).toBe('A');
 		expect(await controllerBuild(page)).toBe(a.release.build);
-		await expect(other.getByRole('dialog', { name: 'New character', exact: true })).toBeVisible();
+		await expect(other.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
 		await page.bringToFront();
 		await update.click();
 		await expectLoadedBuild(page, b);
@@ -729,15 +731,9 @@ test('updates in an already-used tab require an explicit click, preserve its rel
 			.toBe(true);
 		await cdp.detach();
 		await context.setOffline(false);
-		// Leaving the typed form asks first.
-		await other
-			.getByRole('dialog', { name: 'New character', exact: true })
-			.getByRole('button', { name: 'Back', exact: true })
-			.click();
-		await other
-			.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-			.getByRole('button', { name: 'Discard', exact: true })
-			.click();
+		// Leaving keeps the typed form for the next visit, without asking.
+		await other.getByRole('button', { name: 'Back to Characters', exact: true }).click();
+		await expect(other.getByRole('region', { name: 'New character', exact: true })).toHaveCount(0);
 		server.deploy(c);
 		const next = await discover(page, c);
 		expect(await controllerBuild(page)).toBe(b.release.build);
@@ -1202,10 +1198,13 @@ test('update notices expire without hiding the menu action, survive interaction,
 		await expect(notice).toBeVisible();
 		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-		await expect(page.getByRole('dialog', { name: 'New character', exact: true })).toBeVisible();
-		// A hovered Help tooltip would receive Escape before the sheet.
+		await expect(page.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
+		// A hovered Help tooltip would receive Escape before New character. The first Escape steps out of the
+		// autofocused description, the second leaves.
 		await page.mouse.move(0, 0);
 		await page.keyboard.press('Escape');
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('region', { name: 'New character', exact: true })).toHaveCount(0);
 		await page.clock.fastForward(8000);
 		await expect(notice).toBeVisible();
 		// A metadata refresh must not extend the reading window.
@@ -1226,10 +1225,12 @@ test('update notices expire without hiding the menu action, survive interaction,
 		await expect(notice).toHaveCount(0);
 		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-		await expect(page.getByRole('dialog', { name: 'New character', exact: true })).toBeVisible();
+		await expect(page.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
 		await expect(notice).toHaveCount(0);
 		await page.mouse.move(0, 0);
 		await page.keyboard.press('Escape');
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('region', { name: 'New character', exact: true })).toHaveCount(0);
 		await expect(notice).toHaveCount(0);
 		server.deploy(c);
 		await discover(page, c);
@@ -1634,8 +1635,8 @@ test('Update now preserves the draft when verification fails and opens the verif
 		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const draft = page
-			.getByRole('dialog', { name: 'New character', exact: true })
-			.getByRole('textbox', { name: 'Name', exact: true });
+			.getByRole('region', { name: 'New character', exact: true })
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await draft.fill('Keep this draft in the old tab');
 		server.deploy(b);
 		await (await discover(page, b)).click();
@@ -1688,8 +1689,8 @@ test('slow or blocked updates stay in Studio and offer a direct link to the veri
 		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
 		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		const draft = page
-			.getByRole('dialog', { name: 'New character', exact: true })
-			.getByRole('textbox', { name: 'Name', exact: true });
+			.getByRole('region', { name: 'New character', exact: true })
+			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 		await draft.fill('Keep editing here');
 		server.deploy(b);
 		await (await discover(page, b)).click();

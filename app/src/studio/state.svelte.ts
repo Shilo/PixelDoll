@@ -3,6 +3,7 @@
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
 import type { MountLink } from '../lib/rig/mount-link.ts';
 import type { Snippet } from 'svelte';
+import { formDrafts } from './formDrafts.ts';
 import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
 import { playAudioCue } from './audio.svelte.ts';
 import {
@@ -44,7 +45,14 @@ import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/re
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
 import { clearDestination } from './startupDestination.ts';
 import { clearCreatorDraft, deleteCreatorDraft } from './creatorDraft.ts';
-import { experience, setPanelOpen } from './experience/state.svelte.ts';
+import {
+	closeCreation,
+	creatingCharacter,
+	experience,
+	openCreation,
+	setMode,
+	setPanelOpen
+} from './experience/state.svelte.ts';
 import {
 	deriveMaterials,
 	randomOutfit,
@@ -191,6 +199,7 @@ import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 import { appearanceReviewHold } from './appearanceSource.ts';
 import { attemptBatchScope, stateAttempts } from './stateRecovery.ts';
 import { notSentByChoice } from './problemSummary.ts';
+import { requestWaitingForRiskAnswer } from './storageRisk.svelte.ts';
 import {
 	activityStateMessage,
 	isGenerationCancellation,
@@ -372,8 +381,8 @@ export type SheetId =
 	| null
 	| 'inspect'
 	| 'connect'
-	| 'create'
-	| 'newitem'
+	| 'importItems'
+	| 'finishLook'
 	| 'export'
 	| 'activity'
 	| 'item'
@@ -381,7 +390,8 @@ export type SheetId =
 	| 'move'
 	| 'moveReview'
 	| 'itemGeneration'
-	| 'stateCapture'
+	| 'importMoves'
+	| 'importStates'
 	| 'stateReview'
 	| 'appearance'
 	| 'rename'
@@ -409,23 +419,11 @@ const sizeNow = (): Size => {
 
 let panel = $state<SheetId>(null);
 let imageEditorIntent = $state.raw<UnifiedEditorIntent>();
+/** The creation attempt New character shows (its progress, recovery or result), else ''. Sheets opened over the screen
+ *  (Connect, Activity, More) keep it; leaving the screen ends it (endCreatePresentation). */
 export const createPresentation = $state({ id: '' });
-/** A sheet opened over New character (from More, Connect, Activity...) steps Back to it; its X leaves both. The
- *  creator keeps its draft in formDrafts and the attempt it was presenting. */
-let creatorReturn = $state<{ attempt: string } | null>(null);
-export const canReturnToCreator = () => !!creatorReturn && panel !== 'create';
-/** The attempt New character shows, or holds behind a sheet opened over it ('' is its plain form). Undefined elsewhere. */
-export const openCreator = () =>
-	panel === 'create' ? createPresentation.id : creatorReturn?.attempt;
-// Effect teardowns read state from before the change that removed them, so New character's own cleanup checks this
-// plain copy instead.
-let leftCreatorForSheet = false;
-export const leavingCreatorForSheet = () => leftCreatorForSheet;
-export function returnToCreator() {
-	const attempt = creatorReturn?.attempt ?? '';
-	ui.sheet = 'create';
-	if (attempt && creates.some((run) => run.id === attempt)) createPresentation.id = attempt;
-}
+/** The attempt New character shows ('' is its plain form). Undefined elsewhere. */
+export const openCreator = () => (creatingCharacter() ? createPresentation.id : undefined);
 export const ui = $state({
 	size: sizeNow(),
 	dpr: devicePixelRatio || 1,
@@ -442,6 +440,7 @@ export const ui = $state({
 	itemGenerationRefit: false,
 	stateCaptureMove: '',
 	stateCaptureCopy: false,
+	copyMove: '',
 	stateReview: '', // token of the State attempt the review sheet shows
 	appearance: null as {
 		target: import('./appearanceSource.ts').AppearanceTarget;
@@ -453,9 +452,6 @@ export const ui = $state({
 	} | null,
 	drawing: false, // the drawing surface is open (drawing.svelte.ts)
 	artPicker: false, // Art from PixelLab is open straight from the stage (PixelLabArtSheet.svelte)
-	redrawMove: '',
-	copyMove: '',
-	moveFormOpen: false,
 	get imageEditorIntent() {
 		return imageEditorIntent;
 	},
@@ -469,23 +465,9 @@ export const ui = $state({
 		if (
 			afterTakeOver &&
 			((handoffPanel && handoffPanel === panel && next !== panel) ||
-				((panel === 'create' || panel === 'moveReview' || panel === 'itemGeneration') &&
-					next !== 'activity'))
+				((panel === 'moveReview' || panel === 'itemGeneration') && next !== 'activity'))
 		)
 			cancelWaitingForTab();
-		if (panel === 'move' && next !== 'move') ui.moveFormOpen = false;
-		const id = createPresentation.id,
-			remembered = !next ? creatorReturn?.attempt : '';
-		if (panel === 'create' && next && next !== 'create') creatorReturn = { attempt: id };
-		else if (!next || next === 'create') creatorReturn = null;
-		leftCreatorForSheet = !!creatorReturn;
-		createPresentation.id = '';
-		// A finished attempt leaves with its screen, unless a sheet over New character can still step back to it.
-		for (const gone of new Set([id, remembered]))
-			if (gone && creatorReturn?.attempt !== gone) {
-				const attempt = creates.find((run) => run.id === gone);
-				if (attempt?.projectId) removeCreate(attempt);
-			}
 		panel = next;
 	},
 	renameTarget: null as ({ projectId: string } & RenameOf) | null,
@@ -507,6 +489,7 @@ export const ui = $state({
 		name: string;
 		/** An image the sheet attaches as its reference when it opens (Make copy for self: the item's first frame). */
 		referenceFrom?: Img;
+		referenceItemId?: string;
 		redrawRoute?: Item['route'];
 		/** The item the new one replaces once kept, named in the form. */
 		supersedes?: { id: string; name: string };
@@ -542,6 +525,7 @@ export const ui = $state({
 export type ConnectionPurchase = {
 	name: string;
 	estimate: Message;
+	scope?: string;
 	includesReference?: boolean;
 	/** What the purchase makes, such as its model and count, when the name alone does not say. */
 	detail?: string;
@@ -561,6 +545,8 @@ let afterConnect = $state.raw<{
 } | null>(null);
 let afterTakeOver: (() => void) | null = null;
 let handoffPanel: SheetId = null;
+// A New state waiting for the jobs: leaving its creation screen cancels the wait, as closing a sheet does.
+let handoffCreation = false;
 let waitingNotice: ReturnType<typeof setTimeout> | undefined;
 /** How long a click waits for an idle tab to hand over the jobs before Activity explains the wait: a handoff takes well
  *  under a second, so most clicks simply continue. */
@@ -887,6 +873,7 @@ const follower = (
 	if (queue.role !== 'follower') return false;
 	clearTimeout(waitingNotice);
 	handoffPanel = null;
+	handoffCreation = experience.screen === 'creation';
 	afterTakeOver = waits ?? null;
 	ui.waitingForTab = !!waits;
 	queue.requestHandoff(!!waits);
@@ -926,6 +913,7 @@ export function cancelWaitingForTab() {
 	clearTimeout(waitingNotice);
 	afterTakeOver = null;
 	handoffPanel = null;
+	handoffCreation = false;
 	ui.waitingForTab = false;
 	queue.requestHandoff(false);
 }
@@ -968,9 +956,7 @@ export function connected() {
 	}
 	const f = afterConnect;
 	clearPendingConnection();
-	// Connected from New character's More: back to it, as its Back would.
-	if (canReturnToCreator()) returnToCreator();
-	else ui.sheet = null;
+	ui.sheet = null;
 	if (f && !reportEditRecovery() && allowsTier(f.minimumTier)) f.run();
 }
 export const pendingConnectionMinimumTier = () => afterConnect?.minimumTier ?? null;
@@ -1435,7 +1421,7 @@ let releaseCharacterView: (() => void) | undefined;
  *  selection and undo stay, and the stage does not show loading. */
 export async function openProject(
 	id: string,
-	keep?: { wear?: string; quiet?: boolean; restore?: true }
+	keep?: { wear?: string; quiet?: boolean; restore?: true; canOpen?: () => boolean }
 ) {
 	if (keep?.restore && !DEMOS.some((demo) => demo.id === id) && !id.startsWith('rig-')) return;
 	const request = ++openRequest,
@@ -1473,6 +1459,7 @@ export async function openProject(
 		// Outfit edits and explicit metadata changes made during a reload are newer than its read.
 		if (openingIdentityRevision !== identityRevision) return openProject(id, keep);
 		if (id === doc.id && (edits !== seen || doc.rev !== revision)) return openProject(id, keep);
+		if (keep?.canOpen && !keep.canOpen()) return;
 		// A failed final save must survive the view switch just as it would survive a tab close. A deliberate
 		// local deletion has already removed the character from the list, so it needs no pending outfit.
 		if (id !== doc.id && releaseCharacterView && store.projects.some((p) => p.id === doc.id))
@@ -1560,6 +1547,8 @@ export async function openProject(
 			releaseCharacterView = release;
 			release = undefined;
 		}
+		if (experience.creation?.projectId && experience.creation.projectId !== id)
+			leaveCreation(false);
 		doc.id = id;
 		if (r.dressUnread && dressUnread !== id)
 			toast(message('state.demoOutfitsUnread'), { tone: 'danger' });
@@ -1627,6 +1616,7 @@ export async function openProject(
 		}
 	} catch (e) {
 		if (request !== openRequest) return;
+		if (keep?.canOpen && !keep.canOpen()) return;
 		if (keep?.restore && e instanceof ProjectNotFoundError) return;
 		doc.error = errorMessage(e);
 		// The demo's own open clears doc.error: say why the requested character is not shown.
@@ -2814,6 +2804,8 @@ export async function duringCharacterEdit<T>(write: () => Promise<T>): Promise<T
 }
 queue.canYieldToConnected = () =>
 	!afterConnect &&
+	// The approved action runs here once the storage warning is answered, which a tab without the jobs cannot do.
+	!requestWaitingForRiskAnswer() &&
 	!editingCharacter &&
 	!itemStarting &&
 	!paidStates &&
@@ -2845,15 +2837,16 @@ function savedWorkLoadBlocker(): LocalizedError | undefined {
 export function updateBlocker(allowAbout?: () => boolean): LocalizedError | undefined | Error {
 	const load = savedWorkLoadBlocker();
 	if (load) return load;
-	// Standalone About has no editable form. Export and a suspended creator still own their work.
+	// Standalone About has no editable form. Export and a creation screen, even behind Settings, still own their work.
 	if (
+		experience.screen === 'creation' ||
 		ui.sheetBusy ||
 		ui.imageEditorIntent ||
 		ui.drawing ||
 		ui.artPicker ||
 		ui.settingsOverlay ||
 		ui.releaseOverlay ||
-		(ui.sheet && !(allowAbout?.() && ui.sheet === 'settings' && !canReturnToCreator()))
+		(ui.sheet && !(allowAbout?.() && ui.sheet === 'settings'))
 	)
 		return new LocalizedError(
 			'Finish and close the open panel before updating.',
@@ -5777,25 +5770,52 @@ export async function addHandItem(
 	return { item, notes, worn };
 }
 
-/** Where an import starts: the New item, New move or New State sheet opens on its Import page, reading a dropped ZIP. */
+/** Where an import starts: Import items, Import moves or Import states opens, reading a dropped ZIP. */
 export type ImportKind = 'items' | 'moves' | 'states';
-let importOpening: { kind: ImportKind; projectId: string; files?: File[] } | undefined;
-export function openImport(kind: ImportKind, files?: File[], itemGroup = ui.group) {
-	importOpening = { kind, projectId: doc.id, files };
-	if (kind === 'items') openNewItem(itemGroup);
-	else if (kind === 'moves') {
-		ui.redrawMove = '';
-		ui.copyMove = '';
-		ui.sheet = 'move';
-	} else {
-		ui.stateCaptureMove = '';
-		ui.stateCaptureCopy = false;
-		ui.sheet = 'stateCapture';
+let importOpening:
+	{ kind: ImportKind; projectId: string; files?: File[]; group?: string } | undefined;
+/** `group`: the category an imported item made new again goes to when the character has none of its own. */
+export function openImport(kind: ImportKind, files?: File[], group = ui.group) {
+	importOpening = { kind, projectId: doc.id, files, group };
+	ui.sheet = kind === 'items' ? 'importItems' : kind === 'moves' ? 'importMoves' : 'importStates';
+}
+/** Opens New move for the open character, or the form that redraws its saved move `redraw`. From the move's View and edit
+ *  window (`returnTo`), Back returns there. Every sheet closes for it. */
+export function openNewMove(redraw = '', returnTo: 'clip' | null = null, copyMove = '') {
+	ui.copyMove = copyMove;
+	ui.sheet = null;
+	openCreation('move', doc.id, returnTo, redraw);
+}
+/** Opens New state for the open character, starting from `move` (else its last choice, else Standing). From the move's View
+ *  and edit window (`returnTo`), Back returns there. */
+export function openNewState(move = '', returnTo: 'clip' | null = null, copy = false) {
+	ui.stateCaptureCopy = copy;
+	ui.stateCaptureMove = move;
+	ui.sheet = null;
+	openCreation('state', doc.id, returnTo);
+}
+/** Opens New character, the creation screen on Characters' stage, over Characters or the Studio it was opened from (its
+ *  Back returns there). Every sheet closes for it; an open New character stays as it is. */
+export function openNewCharacter() {
+	ui.sheet = null;
+	if (experience.screen === 'creation' && experience.creation?.flow === 'character') return;
+	if (experience.screen === 'creation') closeCreation();
+	openCreation('character', '', experience.screen === 'studio' ? 'studio' : null);
+}
+/** Back, Escape and browser Back from a creation screen: its input stays in formDrafts, and the window it was opened
+ *  from opens again. A click New character left waiting for another tab's jobs is canceled, as closing its sheet did. */
+export function leaveCreation(returnToOpener = true) {
+	if (handoffCreation) cancelWaitingForTab();
+	const creation = closeCreation();
+	if (returnToOpener && creation && experience.screen === 'studio') setMode(creation.mode);
+	if (returnToOpener && creation?.returnTo === 'clip' && ui.clip) {
+		ui.returnTo = 'clip';
+		ui.sheet = 'clip';
 	}
 }
-/** The import a sheet of `kind` was opened for, or undefined. Every New item, New move and New State sheet takes it as it
- *  opens, so a request is used once and never resurfaces later, for another sheet or character. */
-export function takeImport(kind: ImportKind): { files?: File[] } | undefined {
+/** The import a sheet of `kind` was opened for, or undefined. Every Import items, Import moves and Import states sheet takes it
+ *  as it opens, so a request is used once and never resurfaces later, for another sheet or character. */
+export function takeImport(kind: ImportKind): { files?: File[]; group?: string } | undefined {
 	const opening = importOpening;
 	importOpening = undefined;
 	return opening?.kind === kind && opening.projectId === doc.id && !isDemo() ? opening : undefined;
@@ -5955,7 +5975,7 @@ async function copyDemoAndAdd(entry: SharedItem) {
 
 /** The demo is a bundled fixture; items are generated into an editable copy in IndexedDB. Opens the copy unless the player
  *  opened another character meanwhile. */
-export async function copyDemo(): Promise<string> {
+export async function copyDemo(stillOpening?: () => boolean): Promise<string> {
 	const project = store.project!, // the open character when asked, not after the pipeline loads
 		from = doc.id,
 		request = openRequest;
@@ -5966,7 +5986,7 @@ export async function copyDemo(): Promise<string> {
 		await createFlow()
 	).saveCopy(project, `${project.manifest.name} copy`, standing, from);
 	await refreshProjects();
-	if (request === openRequest) await openProject(id);
+	if (request === openRequest) await openProject(id, { canOpen: stillOpening });
 	return id;
 }
 
@@ -7007,7 +7027,7 @@ export async function openDraft(g: Gen) {
 	ui.selected = `gen:${g.draft.spec.id}`;
 }
 /** Opens a character's move or setup panel, which shows its progress or failure and how to retry or dismiss it. */
-async function openFlow(sheet: 'move' | 'setup', projectId: string) {
+export async function openFlow(sheet: 'move' | 'setup', projectId: string) {
 	if (projectId && doc.id !== projectId) await openProject(projectId);
 	if (!projectId || doc.id === projectId) ui.sheet = sheet;
 }
@@ -7585,6 +7605,7 @@ export function openNewItem(
 		prompt?: string;
 		name?: string;
 		referenceFrom?: Img;
+		referenceItemId?: string;
 		supersedes?: { id: string; name: string };
 		wear?: boolean;
 		redrawRoute?: Item['route'];
@@ -7597,20 +7618,29 @@ export function openNewItem(
 		prompt: prefill?.prompt ?? '',
 		name: prefill?.name ?? '',
 		...(prefill?.referenceFrom ? { referenceFrom: prefill.referenceFrom } : {}),
+		...(prefill?.referenceItemId ? { referenceItemId: prefill.referenceItemId } : {}),
 		...(prefill?.supersedes ? { supersedes: prefill.supersedes } : {}),
 		...(prefill?.wear ? { wear: true } : {}),
 		...(prefill?.redrawRoute ? { redrawRoute: prefill.redrawRoute } : {}),
 		...(prefill?.variation ? { variation: prefill.variation } : {})
 	};
-	ui.sheet = 'newitem';
+	// The pressed category decides the slot; kept input moves with it. A failed start reopens without coming here.
+	if (formDrafts.item) formDrafts.item.slot = group;
+	// Finishing a look is a sheet over the Wardrobe; New item is a creation screen, and every sheet closes for it.
+	if (prefill?.variation) ui.sheet = 'finishLook';
+	else {
+		ui.sheet = null;
+		openCreation('item', doc.id);
+	}
 }
 /** Make copy for self: the same description drawn again to fit this character's body, with the item's first frame as the
- *  reference so the copy keeps its look. The New item sheet prices it before anything is spent. */
+ *  reference so the copy keeps its look. New item prices it before anything is spent. */
 export function openCopyForSelf(it: Item) {
 	const p = store.project;
 	openNewItem(it.slot, {
 		slot: it.slot,
 		prompt: it.prompt,
+		referenceItemId: it.id,
 		...(p ? { referenceFrom: itemReferenceFrame(p, it) } : {})
 	});
 }
@@ -8060,8 +8090,20 @@ function addCreate(id: string, spec: CreateSpec) {
 }
 export function reviewFailedCreate(id: string) {
 	if (!creates.some((run) => run.id === id && run.error && !run.running)) return;
-	ui.sheet = 'create';
+	presentCreate(id);
+}
+/** Shows an attempt on New character. One it replaces leaves as it would on exit (a finished one is saved and goes). */
+function presentCreate(id: string) {
+	openNewCharacter();
+	if (createPresentation.id !== id) endCreatePresentation();
 	createPresentation.id = id;
+}
+/** New character's screen closed by any route: it stops presenting its attempt, which keeps running and shows on the
+ *  Characters list, and a finished one leaves with it (its character is saved). */
+export function endCreatePresentation() {
+	const run = creates.find((attempt) => attempt.id === createPresentation.id);
+	createPresentation.id = '';
+	if (run?.projectId) removeCreate(run);
 }
 const canDriveCreate = () => !hmrReloading && queue.role !== 'follower';
 export async function startCreate(
@@ -8087,10 +8129,7 @@ export async function startCreate(
 	const id = attemptId ?? spec.projectId;
 	const run = creates.find((attempt) => attempt.id === id) ?? addCreate(id, spec);
 	if (run.running || run.projectId) return;
-	if (present) {
-		ui.sheet = 'create';
-		createPresentation.id = run.id;
-	}
+	if (present) presentCreate(run.id);
 	run.running = true;
 	const key = createDraftKey(run.id);
 	let active = true;
@@ -8136,8 +8175,8 @@ export async function startCreate(
 						tone: 'danger'
 					}
 				);
-		// A result also waits behind a sheet opened over New character, which steps back to it.
-		if (createPresentation.id === run.id || creatorReturn?.attempt === run.id) run.projectId = id;
+		// Only the attempt New character still shows waits there as Ready; others are in the Characters list already.
+		if (createPresentation.id === run.id) run.projectId = id;
 		else removeCreate(run);
 		if (present) playAudioCue('success');
 	} catch (e) {
@@ -8154,11 +8193,7 @@ export async function startCreate(
 				if (present && !(e instanceof LoadError) && !isGenerationCancellation(e))
 					playAudioCue('failure');
 			}
-			if (
-				current() &&
-				!notSentByChoice(e) &&
-				(ui.sheet !== 'create' || createPresentation.id !== run.id)
-			)
+			if (current() && !notSentByChoice(e) && createPresentation.id !== run.id)
 				toast(message('state.createFailedOpen', { name: spec.name }), {
 					tone: 'danger',
 					report: false,
@@ -8253,6 +8288,9 @@ export async function discardCreate(id: string) {
 type QueuedMove = { projectId: string; spec: MoveSpec };
 // Track intent only for this page, since a recovered queue can replay results that were already seen.
 const localQueuedMoves = new WeakSet<QueuedMove>();
+const creationMoveWrites = new WeakMap<QueuedMove, Promise<unknown>>();
+const canStartQueuedMove = () =>
+	!moveInProgress() && !moving.repairReview && (!moving.spec || moving.done);
 /** `queued`: moves waiting for the current one. Persisted with it, so closing the sheet or reloading keeps the order. */
 export const moving = $state({
 	spec: null as MoveSpec | null,
@@ -8285,10 +8323,13 @@ let moveRecord: object | null = null,
  *  time is kept and an older record never comes back. Between moves the first waiting one a reload may start is stored as
  *  running (a reload starts it). A paid Move an AI app queued is never that one: it sent nothing, and a reload drops it
  *  with its approval (resumeMove) instead of running it unapproved, where it would fail and hold the queue. */
-function storeMove(record = moveRecord) {
+function storeMove(record = moveRecord, admitting?: readonly QueuedMove[]) {
 	moveRecord = record;
 	const write = moveWrites.then(() => {
-		const queued = $state.snapshot(moving.queued);
+		// Each creation write admits only its own new entries. Another write cannot save an approval that may still fail.
+		const queued = $state.snapshot(
+			moving.queued.filter((entry) => !creationMoveWrites.has(entry) || admitting?.includes(entry))
+		);
 		if (moveRecord) return db.put('projects', MOVE_KEY, { ...moveRecord, queued });
 		const next = queued.find(({ spec }) => survivesReload(spec)),
 			rest = queued.filter((entry) => entry !== next);
@@ -8348,7 +8389,12 @@ export async function cancelQueuedPaidMoves(scope: string) {
 /** Queue moves behind the current one; start the first now when nothing is pending. A failed move holds the queue until it
  * is retried (the queue continues) or dismissed (the queue is dropped). `paid`: an AI app's paid start, whose Moves share
  * one paid activity scope; false when they were not queued. */
-export async function queueMoves(projectId: string, specs: MoveSpec[], paid?: PaidMoveWork) {
+export async function queueMoves(
+	projectId: string,
+	specs: MoveSpec[],
+	paid?: PaidMoveWork,
+	creation?: { validate: () => boolean; accepted: () => void }
+) {
 	if (hmrReloading || !specs.length) return false;
 	if (reportEditRecovery()) return false;
 	const scope = paid && specs[0].activityScope;
@@ -8382,6 +8428,16 @@ export async function queueMoves(projectId: string, specs: MoveSpec[], paid?: Pa
 		// A cached recovery must finish before an independently requested Move enters the paid queue.
 		while (cachedMoveRun) await cachedMoveRun;
 		if (hmrReloading || !ownsQueue()) return false;
+		if (creation && !creation.validate()) return false;
+		const duplicate = creation && specs.find(({ id }) => bodyMoveQueued(projectId, id));
+		if (duplicate) {
+			const move = displayMove(duplicate.id, store.project?.manifest.rig.animations);
+			toast(message('moveSheet.alreadyQueued', { move }), {
+				tone: 'warning',
+				report: false
+			});
+			return false;
+		}
 		const added = specs.map((spec) => {
 			const entry = $state<QueuedMove>({ projectId, spec });
 			if (!paid) localQueuedMoves.add(entry);
@@ -8389,6 +8445,24 @@ export async function queueMoves(projectId: string, specs: MoveSpec[], paid?: Pa
 		});
 		moving.queued = [...moving.queued, ...added];
 		const waits = moveRunning || (moving.spec && !moving.done);
+		if (creation) {
+			const write = storeMove(moveRecord, added);
+			for (const entry of added) creationMoveWrites.set(entry, write);
+			try {
+				await write;
+			} catch (error) {
+				moving.queued = moving.queued.filter((entry) => !added.includes(entry));
+				throw error;
+			} finally {
+				for (const entry of added) creationMoveWrites.delete(entry);
+			}
+			creation.accepted();
+			if (canStartQueuedMove())
+				void startQueuedMove().catch((error: unknown) =>
+					toast(errorMessage(error), { tone: 'danger', error })
+				);
+			return true;
+		}
 		if (paid && scope) {
 			paidMoves.set(scope, {
 				work: paid,
@@ -8417,9 +8491,21 @@ export async function queueMoves(projectId: string, specs: MoveSpec[], paid?: Pa
 	});
 }
 
-async function startQueuedMove() {
+async function startQueuedMove(): Promise<void> {
 	const next = moving.queued[0];
 	if (!next || queue.role === 'follower') return;
+	const write = creationMoveWrites.get(next);
+	if (write) {
+		try {
+			await write;
+		} catch {
+			// The creator reports the failed save and removes its move. The rest of the queue remains usable.
+			if (moving.queued[0] !== next && canStartQueuedMove()) await startQueuedMove();
+			return;
+		}
+		if (!canStartQueuedMove()) return;
+		if (moving.queued[0] !== next) return startQueuedMove();
+	}
 	if (queue.role === 'leader' && !queue.key && !savedMoveOnly(next.spec)) {
 		await duringCharacterEdit(async () => {
 			await storeMove(null);
@@ -8641,12 +8727,16 @@ export function characterItemJobs(projectId: string, jobs: readonly JobRec[]) {
 }
 const shownItemPercent = new Map<string, number>();
 
+const matchesBodyMove = (spec: MoveSpec, id: string) =>
+	!spec.itemsOnly && sameClipName(spec.id, id);
+export const bodyMoveQueued = (projectId: string, id: string) =>
+	pendingMoves(projectId).some((spec) => matchesBodyMove(spec, id));
+
 export async function pendingBodyMoveName(projectId: string, id: string) {
-	const matches = (spec: MoveSpec) => !spec.itemsOnly && sameClipName(spec.id, id);
-	if (pendingMoves(projectId).some(matches)) return true;
+	if (bodyMoveQueued(projectId, id)) return true;
 	const saved = await db.get<QueuedMove & { queued?: QueuedMove[] }>('projects', MOVE_KEY);
 	return [saved, ...(saved?.queued ?? [])].some(
-		(move) => move?.projectId === projectId && !!move.spec && matches(move.spec)
+		(move) => move?.projectId === projectId && !!move.spec && matchesBodyMove(move.spec, id)
 	);
 }
 
@@ -8857,7 +8947,7 @@ export async function startMove(
 			await refreshMoveReviews(projectId);
 			if (!current()) return;
 			moving.spec = null;
-			if (viewing(projectId) && ui.sheet === 'move' && !ui.moveFormOpen) openMoveReview(id);
+			if (viewing(projectId) && ui.sheet === 'move') openMoveReview(id);
 			else
 				toast(message('moveSheet.checkpoint.ready', { move: moveName }), {
 					action: async () => {

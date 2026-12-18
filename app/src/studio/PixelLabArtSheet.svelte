@@ -1,18 +1,8 @@
 <script module lang="ts">
 	// Art from PixelLab for Your art: an object from the Object Creator or an image from the Creator gallery, brought in
 	// as pictures that open in Draw already placed, as From file does. Only reads, so nothing is spent.
-	let resuming = false;
 	// The connection the gallery images read so far belong to.
 	let readRevision = -1;
-	/** Opens the picker as its sheet next opens: New item, reopened after Connect replaced it. */
-	export function resumeArtPicker() {
-		resuming = true;
-	}
-	export function takeArtPickerResume() {
-		const resume = resuming;
-		resuming = false;
-		return resume;
-	}
 </script>
 
 <script lang="ts">
@@ -43,12 +33,9 @@
 	import { doc, store, ui } from './state.svelte.ts';
 
 	let {
-		overlay = false,
 		onpick,
 		onclose
 	}: {
-		/** Opened over a sheet (New item), which keeps the screen's busy state. */
-		overlay?: boolean;
 		/** The chosen art's pictures, named after their facing ("east.png") or one unnamed picture. `current` stays true
 		 *  while they still belong to the connection they were read with, for the launch that reads them on. */
 		onpick: (files: File[], name: string, current: () => boolean) => void;
@@ -82,9 +69,9 @@
 	$effect(() => {
 		if (!current() || doc.id !== projectId) onclose();
 	});
-	// Opened straight from the stage (Try on) it is the open sheet, so browser Back closes it.
+	// Opened over a creation screen (New item, New try on) it is the open sheet, so browser Back closes it and leaves the
+	// screen as it was.
 	$effect(() => {
-		if (overlay) return;
 		ui.artPicker = true;
 		return () => (ui.artPicker = false);
 	});
@@ -194,7 +181,7 @@
 	}
 </script>
 
-<Sheet title={t('pixelLabArt.title')} {overlay} {onclose} className="library-browse">
+<Sheet title={t('pixelLabArt.title')} {onclose} className="library-browse">
 	<div class="bu-segmented sources" role="radiogroup" aria-label={t('pixelLabArt.source')}>
 		{#each [{ value: 'objects', label: t('pixelLabArt.objects') }, { value: 'gallery', label: t('pixelLabArt.gallery') }] as const as option (option.value)}
 			<label class="bu-segment">

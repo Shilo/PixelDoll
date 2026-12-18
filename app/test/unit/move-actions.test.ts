@@ -3,9 +3,11 @@ import { equipmentFixture } from './equipment-fixture.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import {
 	moveDeletionBlocked,
+	pendingBodyMoveIds,
 	removeMove,
 	stateCaptureNameIssue,
-	stateId
+	stateId,
+	suggestedStateName
 } from '../../src/studio/moveActions.svelte.ts';
 import {
 	groupMoveActions,
@@ -25,6 +27,7 @@ import {
 	deletionBlocked,
 	flushSave,
 	openProject,
+	pendingMoves,
 	toast
 } from '../../src/studio/state.svelte.ts';
 import * as db from '../../src/lib/store/db.ts';
@@ -37,6 +40,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	duringCharacterEdit: <T>(write: () => Promise<T>) => write(),
 	flushSave: vi.fn(),
 	openProject: vi.fn(),
+	pendingMoves: vi.fn(() => []),
 	notifyLibraryChanged: vi.fn(),
 	pushRecovery: vi.fn(),
 	refreshRecentlyDeleted: vi.fn(),
@@ -157,6 +161,27 @@ test('a State may use a built-in move name the character lacks, never an existin
 	expect(issue('Walk')).toBe(taken);
 	manifest.rig.animations.push({ ...manifest.rig.animations[0], id: 'wave', name: 'Hello' });
 	expect([issue('Hello'), issue('Wave')]).toEqual([taken, taken]);
+});
+
+test('State suggestions use the source or pose and skip saved and pending names after normalization', () => {
+	const { manifest } = record;
+	const [source, walk] = manifest.rig.animations;
+	source.name = 'Camp rest';
+	walk.name = 'Riding';
+	const suggest = (idea?: string) =>
+		suggestedStateName(manifest, source.id, ['camp-rest-pose', 'riding-2', 'state_idle'], idea);
+	expect(suggest()).toBe('Camp rest pose 2');
+	expect(suggest('riding')).toBe('Riding 3');
+	expect(suggest('Idle')).toBe('Idle 2');
+	expect(suggest('Arms crossed')).toBe('Arms crossed');
+	expect(suggestedStateName(manifest, 'default', [])).toBe('Standing pose');
+	vi.mocked(pendingMoves).mockReturnValueOnce([
+		{ id: 'standing-pose' },
+		{ id: 'standing-pose-2', itemsOnly: true }
+	] as ReturnType<typeof pendingMoves>);
+	expect(suggestedStateName(manifest, 'default', pendingBodyMoveIds(doc.id))).toBe(
+		'Standing pose 2'
+	);
 });
 
 test('move deletion protects the final move, demo, dependent standing designs, and paid drafts', async () => {

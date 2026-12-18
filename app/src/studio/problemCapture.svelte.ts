@@ -7,25 +7,26 @@ import { trailSnapshot } from '../lib/report/trail.ts';
 import { creationModelOf } from '../lib/store/generation.ts';
 import { DEFAULT_MOVE, type RigAnimation } from '../lib/rig/rig.ts';
 import { pwa } from '../lib/pwa.ts';
-import { experience } from './experience/state.svelte.ts';
+import { experience, type CreationFlow } from './experience/state.svelte.ts';
 import { usesMoveTemplate } from './movePricing.ts';
 import { savedCharacterActionTemplate } from '../lib/pixellab/routes.ts';
-import { doc, frames, moving, store, ui, view, type SheetId } from './state.svelte.ts';
+import { doc, frames, moving, store, ui, type SheetId } from './state.svelte.ts';
 
 /** English area names for reports, by the sheet the problem appeared in. */
 const AREAS: Record<NonNullable<SheetId>, AreaName> = {
 	inspect: 'Inspect',
 	connect: 'Connect PixelLab',
-	create: 'New character',
-	newitem: 'New item',
+	importItems: 'Import items',
+	finishLook: 'Finish look',
 	export: 'Export',
 	activity: 'Activity',
 	item: 'Item View and edit',
 	gen: 'Item generation',
-	move: 'Add a move',
+	move: 'Move progress',
 	moveReview: 'Move review',
 	itemGeneration: 'Generate items',
-	stateCapture: 'New state',
+	importMoves: 'Import moves',
+	importStates: 'Import states',
 	stateReview: 'State review',
 	appearance: 'Edit appearance',
 	rename: 'Rename',
@@ -54,8 +55,21 @@ const LIBRARY_AREAS: ReadonlySet<string> = new Set<AreaName>([
 	'Workspace copy'
 ]);
 
-export const areaOf = (sheet: SheetId): AreaName =>
-	sheet ? AREAS[sheet] : experience.screen === 'characters' ? 'Characters' : 'Studio';
+/** The screen in front without a sheet: Characters, the Studio or a creation screen (named by its flow). */
+export const screenArea = (): AreaName =>
+	experience.screen === 'characters'
+		? 'Characters'
+		: experience.screen === 'creation'
+			? CREATION_AREAS[experience.creation?.flow ?? 'state']
+			: 'Studio';
+const CREATION_AREAS = {
+	state: 'New state',
+	item: 'New item',
+	looks: 'New try on',
+	move: 'New move',
+	character: 'New character'
+} as const satisfies Record<CreationFlow, AreaName>;
+export const areaOf = (sheet: SheetId): AreaName => (sheet ? AREAS[sheet] : screenArea());
 /** The area in front now: Settings can open over a sheet without replacing it. */
 export const currentArea = (): AreaName => (ui.settingsOverlay ? 'Settings' : areaOf(ui.sheet));
 
@@ -65,13 +79,19 @@ function characterFacts(area: string): ProblemFacts['character'] {
 	const manifest = store.project?.manifest;
 	if (!manifest) return undefined;
 	const base = manifest.items.find((item) => item.id === manifest.rig.baseItem);
-	const move = moving.spec && moving.projectId === doc.id ? moving.spec : undefined;
+	// New move is still setting up its own move: one running behind it is not what failed there.
+	const move =
+		area !== 'New move' && moving.spec && moving.projectId === doc.id ? moving.spec : undefined;
 	const candidate = area === 'Move review' ? store.moveReviews[ui.moveReview] : undefined;
 	const frameMove =
 		area === 'Frames'
 			? manifest.rig.animations.find((animation) => animation.id === frames.anim)
 			: undefined;
-	const shownMove = area === 'Add a move' ? view.anim : undefined;
+	// New move names the saved move it redraws.
+	const redraw = area === 'New move' ? experience.creation?.redraw : undefined;
+	const shownMove = redraw
+		? manifest.rig.animations.find((animation) => animation.id === redraw)
+		: undefined;
 	const moveSpec = move ?? candidate?.spec;
 	return {
 		frame: { ...manifest.rig.cell },
@@ -126,7 +146,7 @@ export function captureProblem(
 		problem.facts?.character ??
 		(problem.facts?.download === undefined &&
 		!problem.record &&
-		experience.screen === 'studio' &&
+		experience.screen !== 'characters' &&
 		!LIBRARY_AREAS.has(area)
 			? characterFacts(area)
 			: undefined);

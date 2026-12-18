@@ -21,16 +21,14 @@
 		openSettings,
 		settingsNavigation
 	} from './settingsNavigation.svelte.ts';
-	import { alertOnTop, sheetBrowserBack } from './sheetExit.ts';
+	import { alertOnTop, alertOpen, sheetBrowserBack } from './sheetExit.ts';
 	import { localDeveloperToolsEnabled } from './developerMode.svelte.ts';
 	import Experience from './experience/Experience.svelte';
-	import StageLoading from './experience/StageLoading.svelte';
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { queue, setPostAdmission } from '../lib/pixellab/queue.ts';
 	import Lazy from './Lazy.svelte';
-	import Sheet from './Sheet.svelte';
 	import {
 		readDestination,
 		rememberDestination,
@@ -44,7 +42,12 @@
 	import { moveDirs } from '../lib/dress/dress.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { expectAppTraversal } from '../lib/startup-update.ts';
-	import { characters, customize, experience } from './experience/state.svelte.ts';
+	import {
+		characters,
+		creatingCharacter,
+		customize,
+		experience
+	} from './experience/state.svelte.ts';
 	import { installTrail } from './trail.svelte.ts';
 	import {
 		ui,
@@ -79,7 +82,9 @@
 		cancelWaitingForTab,
 		undo,
 		redo,
-		stepPreviewFrame
+		stepPreviewFrame,
+		leaveCreation,
+		openNewCharacter
 	} from './state.svelte.ts';
 	import { lazy } from '../lib/lazy.ts';
 	import { loadExportBuild } from './download.svelte.ts';
@@ -122,15 +127,21 @@
 	// On-demand parts, out of the startup bundle.
 	const parts = {
 		connect: () => import('./ConnectSheet.svelte'),
-		create: () => import('./CreateSheet.svelte'),
-		newitem: () => import('./NewItemSheet.svelte'),
+		importItems: () => import('./ImportItemsSheet.svelte'),
+		finishLook: () => import('./FinishLookSheet.svelte'),
 		export: () => import('./ExportSheet.svelte'),
 		settings: () => import('./SettingsSheet.svelte'),
 		activity: () => import('./ActivitySheet.svelte'),
 		move: () => import('./MoveSheet.svelte'),
 		moveReview: () => import('./MoveReviewSheet.svelte'),
 		itemGeneration: () => import('./ItemGenerationSheet.svelte'),
-		stateCapture: () => import('./StateCaptureSheet.svelte'),
+		importMoves: () => import('./ImportMovesSheet.svelte'),
+		// The creation screens' panels (Experience.svelte), not sheets.
+		newState: () => import('./creation/NewState.svelte'),
+		newItem: () => import('./creation/NewItem.svelte'),
+		newLooks: () => import('./creation/NewLooks.svelte'),
+		newMove: () => import('./creation/NewMove.svelte'),
+		newCharacter: () => import('./creation/NewCharacter.svelte'),
 		stateReview: () => import('./StateReviewSheet.svelte'),
 		appearance: () => import('./AppearanceSheet.svelte'),
 		releaseNews: () => import('./ReleaseNewsSheet.svelte'),
@@ -184,6 +195,7 @@
 	const cloudReminder = $derived(
 		cloudReminderReady &&
 			!doc.loading &&
+			experience.screen !== 'creation' &&
 			(experience.screen === 'characters' || experience.mode === 'preview') &&
 			// After a restart erased the library there is nothing saved left, which is when the warning matters most.
 			(browserForgetsLibrary() ||
@@ -247,8 +259,8 @@
 			};
 			connected = true;
 			if (browserForgetsLibrary()) void readStoredResults().then(noteStoredAtStartup);
-			// Back may have left the destination while saved work opened.
-			const returning = experience.screen === 'studio' ? returningProject : '';
+			// Back may have left the destination while saved work opened. A creation screen over it still stands on it.
+			const returning = overStudio() ? returningProject : '';
 			if (returning) await restoreCharacter(returning);
 			else restoringCharacter = false;
 			const listed = await refreshProjects();
@@ -342,7 +354,14 @@
 		return () => clearTimeout(t);
 	});
 
-	type ViewEntry = { studio: boolean; sheet: boolean };
+	/** The Studio shows, or a creation screen stands over it: New character opened from Characters stands over Characters,
+	 *  every other creation screen over the Studio. */
+	const overStudio = () =>
+		experience.screen === 'studio' ||
+		(experience.screen === 'creation' &&
+			(experience.creation?.flow !== 'character' || experience.creation.returnTo === 'studio'));
+	/** History levels: the Studio over Characters, a creation screen over the screen it opened from, a sheet on top. */
+	type ViewEntry = { studio: boolean; creation?: boolean; sheet: boolean };
 	// History belongs to the tab and survives a reload. The character ID is a hint until the library can open it.
 	const savedView = workspaceCopy ? null : history.state;
 	const hasSavedView =
@@ -357,7 +376,7 @@
 						? (savedView.projectId as string)
 						: '',
 				creator:
-					savedView.viewEntry.sheet && typeof savedView.creator === 'string'
+					savedView.viewEntry.creation && typeof savedView.creator === 'string'
 						? (savedView.creator as string)
 						: undefined
 			}
@@ -372,11 +391,11 @@
 	let restoringCreator = $state(!!destination.creator);
 	const openedInCreator = destination.creator !== undefined;
 	if (openedInCreator) {
-		ui.sheet = 'create';
+		openNewCharacter();
 		createPresentation.id = destination.creator!;
 	}
 	const currentScreen = () => ({
-		project: experience.screen === 'studio' ? openProjectId() : '',
+		project: overStudio() ? openProjectId() : '',
 		creator: openCreator()
 	});
 	// The next new tab or launch opens on the screen the person last moved to. Arriving writes nothing: it must not replace
@@ -394,8 +413,8 @@
 		if (!restoringCreator) return;
 		restoringCreator = false;
 		const id = createPresentation.id;
-		if (ui.sheet === 'create' && id && !creates.some((run) => run.id === id)) {
-			ui.sheet = null;
+		if (creatingCharacter() && id && !creates.some((run) => run.id === id)) {
+			leaveCreation();
 			// A following tab does not read attempts, so it cannot tell that one is gone.
 			giveWay(queue.role !== 'follower');
 		}
@@ -411,12 +430,19 @@
 	// History entries can outlive a reload, including entries created before the editor was renamed.
 	const imageEditorHistoryKey = 'frameEditor';
 	let restoreRequest = 0;
-	const sheetOpen = () => !!ui.sheet || ui.artPicker || ui.settingsOverlay || ui.releaseOverlay;
+	// The storage warning counts too, as does any alert over a creation screen: Back answers it and must not leave the screen.
+	const sheetOpen = () =>
+		!!ui.sheet ||
+		ui.artPicker ||
+		ui.settingsOverlay ||
+		ui.releaseOverlay ||
+		requestWaitingForRiskAnswer() ||
+		(experience.screen === 'creation' && alertOpen());
 	const historyView = () => ({
 		historySession,
 		viewEntry,
 		projectId: viewEntry.studio && !workspaceCopy ? openProjectId() || returningProject : '',
-		creator: viewEntry.sheet && !workspaceCopy ? openCreator() : undefined
+		creator: viewEntry.creation && !workspaceCopy ? openCreator() : undefined
 	});
 	if (!hasSavedView && !workspaceCopy) {
 		history.replaceState(historyView(), '');
@@ -427,7 +453,7 @@
 			history.pushState(historyView(), '');
 		}
 		if (openedInCreator) {
-			viewEntry = { studio: !!returningProject, sheet: true };
+			viewEntry = { studio: !!returningProject, creation: true, sheet: false };
 			history.pushState(historyView(), '');
 		}
 	}
@@ -441,7 +467,7 @@
 
 	async function restoreCharacter(id: string) {
 		const request = ++restoreRequest;
-		if (experience.screen !== 'studio') customize();
+		if (!overStudio()) customize();
 		restoringProject = id;
 		restoringCharacter = true;
 		try {
@@ -455,7 +481,8 @@
 	}
 
 	function syncViewHistory() {
-		const studio = experience.screen === 'studio';
+		const creation = experience.screen === 'creation';
+		const studio = overStudio();
 		const sheet = sheetOpen();
 		const imageEditor = editorOpen();
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet
@@ -472,30 +499,37 @@
 			}
 			return;
 		}
-		if (studio && !viewEntry.studio && viewEntry.sheet) {
-			// A sheet on Characters can lead to Customize after an import or creation. Its entry becomes Customize.
+		if (studio && !viewEntry.studio && viewEntry.sheet && !viewEntry.creation) {
+			// Only a sheet directly on Characters can become Customize. An import over New
+			// character must pop both levels below before Studio pushes its own entry.
 			viewEntry = { studio: true, sheet: false };
 			history.replaceState(historyView(), '');
 		}
 		const leavingStudio = viewEntry.studio && !studio;
-		if (leavingStudio || (viewEntry.sheet && !sheet)) {
+		// A reload restores the Studio, so the creation entry it leaves behind is stepped back over too.
+		const leavingCreation = !!viewEntry.creation && !creation;
+		if (leavingStudio || leavingCreation || (viewEntry.sheet && !sheet)) {
 			returningToView = true;
 			expectAppTraversal();
-			history.go(-Number(leavingStudio) - Number(viewEntry.sheet));
+			history.go(-Number(leavingStudio) - Number(leavingCreation) - Number(viewEntry.sheet));
 			return;
 		}
 		if (studio && !viewEntry.studio) {
 			viewEntry = { studio: true, sheet: false };
 			history.pushState(historyView(), '');
 		}
+		if (creation && !viewEntry.creation) {
+			viewEntry = { studio, creation: true, sheet: false };
+			history.pushState(historyView(), '');
+		}
 		if (sheet && !viewEntry.sheet) {
-			viewEntry = { studio, sheet: true };
+			viewEntry = { studio, creation, sheet: true };
 			history.pushState(historyView(), '');
 		}
 		if (
 			!workspaceCopy &&
 			((studio && id !== history.state?.projectId) ||
-				(viewEntry.sheet && creator !== history.state?.creator))
+				(viewEntry.creation && creator !== history.state?.creator))
 		)
 			history.replaceState(historyView(), '');
 		if (imageEditor) {
@@ -530,7 +564,7 @@
 		// A tool (or Rename, Move to Trash) returns to the window it was opened from only while it, or that window, is open.
 		const returnsTo = {
 			details: ['details', 'adjustFrame', 'directions', 'cost', 'rename', 'delete'],
-			clip: ['clip', 'frames', 'move', 'stateCapture', 'itemGeneration', 'rename']
+			clip: ['clip', 'frames', 'move', 'itemGeneration', 'rename']
 		} as const;
 		if (ui.returnTo && !(returnsTo[ui.returnTo] as readonly string[]).includes(sheet ?? ''))
 			ui.returnTo = null;
@@ -598,7 +632,11 @@
 		} else {
 			if (wasSheet && !viewEntry.sheet && sheetOpen()) backThroughSheet();
 			if (!sheetOpen()) {
-				if (!viewEntry.studio) characters();
+				// Back from a creation screen takes the same exit as its Back button; Back from a sheet over it stays there. A
+				// creation screen cannot come back by Forward: its entry is stepped back over (syncViewHistory).
+				if (experience.screen === 'creation') {
+					if (!viewEntry.creation) leaveCreation();
+				} else if (!viewEntry.studio) characters();
 				// Back from a sheet stays on the open character: the entry below may predate a switch made in the sheet.
 				else if (!wasSheet && entry.projectId && (entry.projectId !== doc.id || doc.error))
 					void restoreCharacter(entry.projectId);
@@ -742,6 +780,8 @@
 			ui.releaseOverlay ||
 			ui.artPicker ||
 			(ui.sheet && ui.sheet !== 'inspect') ||
+			// A creation screen has no Undo, Redo or Inspect.
+			experience.screen === 'creation' ||
 			t.closest('input, textarea, select, [contenteditable], .image-viewer')
 		)
 			return;
@@ -786,6 +826,8 @@
 	// B15: offline (browser says so, or PixelLab got no answer and the queue paused): a small banner, never a blocker
 	let online = $state(navigator.onLine);
 	const offline = $derived(!online || $queue.paused === 'offline');
+	const offlineBanner = $derived(!workspaceCopy && offline);
+	let offlineBannerHeight = $state(0);
 </script>
 
 <svelte:window
@@ -795,7 +837,14 @@
 	onoffline={() => (online = false)}
 />
 
-<div class="studio-app" onclickcapture={rememberActivation}>
+<!-- Stage toasts share the banner's corner, so they rise above it while it shows. -->
+<div
+	class="studio-app"
+	onclickcapture={rememberActivation}
+	style:--offline-banner-room={offlineBanner && offlineBannerHeight
+		? `${offlineBannerHeight + 8}px`
+		: undefined}
+>
 	{#if studioPwaAvailable && !workspaceCopy && connected}<PwaRuntime />{/if}
 	<!-- Optional: keeps a linked game folder updated; absent where the browser cannot write folders. Desktop shells may
 	 grant folders natively, which the component checks itself. -->
@@ -804,9 +853,24 @@
 			sheet={false}
 			onLoadError={() => {}}
 		/>{/if}
-	<Experience preparing={!connected} {restoringCharacter} />
+	<Experience
+		preparing={!connected}
+		{restoringCharacter}
+		creationReady={connected && !(restoringCreator && createPresentation.id)}
+		creationFlows={{
+			state: parts.newState,
+			item: parts.newItem,
+			looks: parts.newLooks,
+			move: parts.newMove,
+			character: parts.newCharacter
+		}}
+	/>
 	{#if connected}<TipsHost />{/if}
-	{#if !workspaceCopy && offline}<div class="offline-banner" role="status">
+	{#if offlineBanner}<div
+			class="offline-banner"
+			role="status"
+			bind:offsetHeight={offlineBannerHeight}
+		>
 			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
 		</div>{/if}
 	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast
@@ -816,15 +880,8 @@
 
 	{#if ui.sheet === 'inspect'}<Lazy load={parts.notes} />{/if}
 	{#if ui.sheet === 'connect'}<Lazy load={parts.connect} />{/if}
-	{#if ui.sheet === 'create'}
-		<!-- One placeholder covers the code, the connection and a saved attempt, so the form replaces it once. -->
-		<Lazy
-			load={parts.create}
-			pending={openedInCreator ? creatorLoading : undefined}
-			ready={connected && !(restoringCreator && createPresentation.id)}
-		/>
-	{/if}
-	{#if ui.sheet === 'newitem'}<Lazy load={parts.newitem} />{/if}
+	{#if ui.sheet === 'importItems'}<Lazy load={parts.importItems} />{/if}
+	{#if ui.sheet === 'finishLook'}<Lazy load={parts.finishLook} />{/if}
 	{#if ui.sheet === 'export' || (ui.sheet === 'settings' && settingsNavigation.fromExport)}<Lazy
 			load={parts.export}
 		/>
@@ -836,7 +893,9 @@
 	{#if ui.sheet === 'itemGeneration'}{#key ui.itemGeneration}<Lazy
 				load={parts.itemGeneration}
 			/>{/key}{/if}
-	{#if ui.sheet === 'stateCapture'}<Lazy load={parts.stateCapture} />{/if}
+	{#if ui.sheet === 'importMoves' || ui.sheet === 'importStates'}{#key ui.sheet}<Lazy
+				load={parts.importMoves}
+			/>{/key}{/if}
 	{#if ui.sheet === 'stateReview'}{#key ui.stateReview}<Lazy load={parts.stateReview} />{/key}{/if}
 	{#if ui.sheet === 'appearance' && ui.appearance}<Lazy load={parts.appearance} />{/if}
 	{#if ui.sheet === 'rename'}<RenameSheet />{/if}
@@ -888,16 +947,3 @@
 	{#if reportDialog.open}{#key reportDialog.open}<ReportDialog {...reportDialog.open} />{/key}{/if}
 	{#if requestWaitingForRiskAnswer()}<StorageRiskDialog />{/if}
 </div>
-
-{#snippet creatorLoading()}
-	<Sheet
-		title={t('create.sheet.title')}
-		onclose={() => (ui.sheet = null)}
-		showScreenActions={false}
-		className="character-sheet"
-		screen
-		wide
-	>
-		<StageLoading />
-	</Sheet>
-{/snippet}

@@ -59,6 +59,7 @@
 		store,
 		toast,
 		ui,
+		openNewMove,
 		withKey
 	} from './state.svelte.ts';
 	import { app } from '../lib/app.svelte.ts';
@@ -222,7 +223,7 @@
 		});
 		formDrafts.move = {
 			projectId,
-			reopen: true,
+			redraw: spec.replace ? id : '',
 			picker: preset?.id ?? 'custom',
 			modelChoice: moveAnimationModel(retry ?? spec),
 			regeneration: { id, seed: spec.seed, activityScope: spec.activityScope },
@@ -256,7 +257,7 @@
 				])
 			)
 		};
-		ui.sheet = 'move';
+		openNewMove(spec.replace ? id : '');
 	}
 	async function decide(accept: boolean) {
 		if (busy || blocked || !candidate || !project || (accept && (!images || hardFailure))) return;

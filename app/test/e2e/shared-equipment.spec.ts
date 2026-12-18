@@ -8,7 +8,8 @@ import {
 	openItemSection,
 	section,
 	playbackPicker,
-	selectPlaybackClip
+	selectPlaybackClip,
+	creationPanel
 } from './immersive-helpers.ts';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -36,8 +37,10 @@ async function threeCharacters(page: Page, leaveDemoHelmet = false) {
 	await openStudio(page, '/');
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
-	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
+	// The copy opens, and New item starts again for it; Escape leaves to the Studio.
+	await expect(page.locator('.creation-caption')).toHaveText('for Adventurer copy');
 	await page.keyboard.press('Escape');
+	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.evaluate(async (leaveDemoHelmet) => {
 		const request = indexedDB.open('pixeldoll', 1);
@@ -309,15 +312,23 @@ test('demo offers are opt-in and both visibility choices survive reload', async 
 		.getByRole('button', { name: 'Add character', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
-	const creator = page.getByRole('dialog', { name: 'New character', exact: true });
-	// The creator reaches Wardrobe visibility through its own More menu.
-	const creatorMore = creator.getByRole('button', { name: 'More options', exact: true });
-	await creator.getByRole('textbox', { name: 'Name', exact: true }).fill('Unfinished character');
+	const creator = page.getByRole('region', { name: 'New character', exact: true });
+	// New character reaches Wardrobe visibility through the header's More menu.
+	const creatorMore = page
+		.locator('.experience-header')
+		.getByRole('button', { name: 'More options', exact: true });
+	const creatorMenu = page.locator('#experience-options');
+	await creator
+		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+		.fill('Unfinished character');
 	await creatorMore.click();
-	const creatorSettings = creator.getByRole('button', { name: /^Wardrobe visibility/ });
+	const creatorSettings = creatorMenu.getByRole('button', { name: /^Wardrobe visibility/ });
 	if ((await creatorSettings.getAttribute('aria-expanded')) === 'false')
 		await creatorSettings.click();
-	const creatorVisibility = creator.getByRole('group', { name: 'Hide shared items', exact: true });
+	const creatorVisibility = creatorMenu.getByRole('group', {
+		name: 'Hide shared items',
+		exact: true
+	});
 	await creatorVisibility.scrollIntoViewIfNeeded();
 	await expect(creatorVisibility).toBeInViewport({ ratio: 1 });
 	await expect(hideInDemo).toBeVisible();
@@ -327,15 +338,11 @@ test('demo offers are opt-in and both visibility choices survive reload', async 
 	await expect(hideDemo).toBeDisabled();
 	await page.keyboard.press('Escape');
 	await expect(creatorMore).toBeFocused();
-	await expect(creator.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
-		'Unfinished character'
-	);
-	// Leaving typed text asks first.
-	await creator.getByRole('button', { name: 'Back', exact: true }).click();
-	await page
-		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
-		.getByRole('button', { name: 'Discard', exact: true })
-		.click();
+	await expect(
+		creator.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+	).toHaveValue('Unfinished character');
+	// Leaving keeps the typed draft for the next visit, without asking.
+	await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
 	await expect(creator).toBeHidden();
 
 	await library.getByRole('button', { name: /^Adventurer copy\b/ }).click();
@@ -874,19 +881,23 @@ test('a shared item’s ⋮ explains how it fits and makes one for this characte
 	await expect(menu.getByRole('menuitem', { name: /^Wear/ })).toHaveCount(0);
 	await expect(menu.getByRole('menuitem', { name: 'Add to Wardrobe', exact: true })).toBeFocused();
 	await menu.getByRole('menuitem', { name: /^Make copy for self…/ }).click();
-	const sheet = page.getByRole('dialog', { name: 'New item', exact: true });
+	const sheet = creationPanel(page, 'New item');
 	await expect(
-		sheet.getByRole('button', { name: 'Where does it go?: Head', exact: true })
-	).toBeVisible();
-	await expect(sheet.getByRole('textbox', { name: 'What is it?', exact: true })).toHaveValue(
+		sheet
+			.getByRole('radiogroup', { name: 'Slot', exact: true })
+			.getByRole('radio', { name: 'Head', exact: true })
+	).toBeChecked();
+	await expect(sheet.getByRole('textbox', { name: 'Describe the item', exact: true })).toHaveValue(
 		'a giant helmet'
 	);
-	await sheet.getByText('Advanced', { exact: true }).click();
-	await expect(sheet.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(
-		'Giant helmet'
-	);
-	await expect(sheet.getByRole('button', { name: /^Make\b.*~\d+ gens$/ })).toBeEnabled();
-	await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(
+		sheet.getByRole('textbox', { name: 'Item name (optional)', exact: true })
+	).toHaveValue('Giant helmet');
+	const make = sheet.getByRole('button', { name: 'Make item', exact: true });
+	await expect(make).toContainText(/~\d+ gens$/);
+	await expect(make).toBeEnabled();
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(sheet).toHaveCount(0);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	expect(requests.filter((r) => !r.startsWith('GET '))).toEqual([]);
 });
@@ -1268,8 +1279,10 @@ test('another character’s sword re-fits a body standing 1 px aside for free an
 	await openStudio(page, dev);
 	await newItem(page, 'Head');
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
-	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
+	// The copy opens, and New item starts again for it; Escape leaves to the Studio.
+	await expect(page.locator('.creation-caption')).toHaveText('for Adventurer copy');
 	await page.keyboard.press('Escape');
+	await expect(page.locator('.project-btn')).toContainText('Adventurer copy');
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.evaluate(async () => {
 		const paths = {
@@ -1419,9 +1432,10 @@ test('another character’s sword re-fits a body standing 1 px aside for free an
 	).toBeVisible();
 	// It opens New item with the item's first frame attached as the reference, so the copy keeps its look.
 	await details.getByRole('button', { name: 'Make copy for self…', exact: true }).click();
-	const copySheet = page.getByRole('dialog', { name: 'New item', exact: true });
+	const copySheet = creationPanel(page, 'New item');
 	await expect(copySheet.getByText('reference.png', { exact: true })).toBeVisible();
-	await copySheet.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(copySheet).toHaveCount(0);
 	details = await selectedItemDetails(page);
 	// Each note shows its frame on the stage, paused.
 	await openItemSection(details, 'Quality');

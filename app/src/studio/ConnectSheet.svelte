@@ -356,7 +356,12 @@
 		</p>
 		<TierNotice {minimumTier} feature={t('connectSheet.thisGeneration')} />
 		{#if fundingRevision !== undefined && purchase}
-			<p id={purchaseHint}><strong>{purchase.name}</strong></p>
+			<!-- The scope says what the confirmed price buys, on its own line under the name. -->
+			<p id={purchaseHint}>
+				<strong>{purchase.name}</strong>{#if purchase.scope}<span
+						class="purchase-scope small bu-muted">{' '}{purchase.scope}</span
+					>{/if}
+			</p>
 			{#if purchase.detail}<p class="small bu-muted" id={purchaseDetail}>{purchase.detail}</p>{/if}
 			{#if purchase.includesReference}<p class="small bu-muted" id={purchaseReference}>
 					{t('itemDrafts.referenceSent')}
@@ -572,9 +577,13 @@
 			class="foot-note connect-note"
 			role="region"
 			aria-labelledby={purchaseHint}
-			tabindex={purchase.name.length > 120 ? 0 : undefined}
+			tabindex={purchase.scope || purchase.name.length > 120 ? 0 : undefined}
 		>
-			<span id={purchaseHint}>{t('connectSheet.resumePurchase', { name: purchase.name })}</span>
+			<span id={purchaseHint}
+				>{[t('connectSheet.resumePurchase', { name: purchase.name }), purchase.scope]
+					.filter(Boolean)
+					.join(' ')}</span
+			>
 			{#if purchase.detail}<div id={purchaseDetail}>{purchase.detail}</div>{/if}
 			{#if purchase.includesReference}
 				<div id={purchaseReference}>{t('itemDrafts.referenceSent')}</div>
@@ -631,6 +640,10 @@
 {/snippet}
 
 <style>
+	.purchase-scope {
+		display: block;
+		overflow-wrap: anywhere;
+	}
 	.trial-guide {
 		gap: 10px;
 	}

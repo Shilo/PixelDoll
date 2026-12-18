@@ -5,7 +5,15 @@
 	import { unifiedEditorLaunch } from '../unifiedEditorLaunch.svelte.ts';
 	import { nextLiveHidden, type LiveHidden } from './liveHidden.ts';
 	import StageToasts from './StageToasts.svelte';
-	import { ui, doc, view, toast, stepPreviewFrame, activeStoredProject } from '../state.svelte.ts';
+	import {
+		ui,
+		doc,
+		view,
+		toast,
+		stepPreviewFrame,
+		activeStoredProject,
+		leaveCreation
+	} from '../state.svelte.ts';
 	import { message } from '../../lib/message.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
 	import { experience, characters, sharedZoom, type WorldMode } from './state.svelte.ts';
@@ -23,18 +31,22 @@
 		liveNoteRoom,
 		liveNotesBeside,
 		liveRoom,
+		liveTouchRight,
 		placeStillWorld,
 		placeWorld,
 		ringRadius
 	} from './geometry.ts';
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, lineupLift, RING_STROKE } from './floorRing.ts';
+	import { drawSlotBracket, slotLabelPosition } from './slotMark.ts';
+	import { slotBracket } from '../creation/slotBracket.ts';
 	import { ArrowBigUp } from '../icons.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { displayDirection, displayDirectionInSentence } from '../displayDirection.ts';
 	import type { DirectionName, Item, Project } from '../../lib/store/manifest.ts';
 	import {
 		bakedFrame,
+		rigFrame,
 		composeCell,
 		settleHands,
 		unionFrame,
@@ -119,6 +131,7 @@
 		fitting,
 		tryOn,
 		emptySlot,
+		sourceDirections,
 		place,
 		inputLayout,
 		panelFit,
@@ -143,6 +156,7 @@
 		/** A Try on look worn in the live views: it plays every move like worn gear (joint follow included). */
 		tryOn?: { slot: string; item: string; project: Project };
 		emptySlot?: string;
+		sourceDirections: DirectionName[];
 		place: Layout;
 		inputLayout: Layout;
 		panelFit?: { open: Layout; closed: Layout };
@@ -152,12 +166,20 @@
 		onmode: (mode: WorldMode) => void;
 		oncharacteractions: (source: HTMLElement, at: DOMRect) => void;
 	} = $props();
-	const previewItems = $derived(emptySlot ? { ...view.items, [emptySlot]: null } : view.items);
+	// Moves and states start from the body alone. An item preview clears the slot it will fill.
+	const slotTarget = $derived(experience.slotMark);
+	const previewItems = $derived(
+		experience.creation?.flow === 'state' || experience.creation?.flow === 'move'
+			? {}
+			: emptySlot
+				? { ...view.items, [emptySlot]: null }
+				: view.items
+	);
 	/** The Stow toggle shows only while the character or its mount holds an item, and not while trying on (a Preview
 	 *  comparison or a live Try on look), which always composes the hand look; the flag itself stays (experience.stowed). */
 	const stowable = $derived(
 		!!view.project &&
-			pairHoldsItem(view.project, view.items) &&
+			pairHoldsItem(view.project, previewItems) &&
 			!(fitting && 'project' in fitting) &&
 			!tryOn
 	);
@@ -173,6 +195,33 @@
 		canvas: HTMLCanvasElement,
 		floor: HTMLCanvasElement,
 		sky: HTMLCanvasElement;
+	let slotLabel = $state<HTMLSpanElement>();
+	let slotTranslation = $state<string>();
+
+	// The facing and zoom controls float over only part of the stage. Measure their actual
+	// footprint relative to the canvas, including when a phone keyboard offsets the scene.
+	function slotArea() {
+		const stage = { ...place.stage };
+		if (place.playbackHeight) stage.b = Math.min(stage.b, place.playbackTop);
+		const origin = canvas.getBoundingClientRect();
+		const controls = host
+			.closest('.experience')!
+			.querySelectorAll(
+				':scope > .source-cycle, :scope > .scene-zoom-controls .scene-zoom, :scope > .workspace-banner'
+			);
+		return {
+			stage,
+			obstacles: Array.from(controls, (control) => {
+				const rect = control.getBoundingClientRect();
+				return {
+					l: rect.left - origin.left,
+					r: rect.right - origin.left,
+					t: rect.top - origin.top,
+					b: rect.bottom - origin.top
+				};
+			})
+		};
+	}
 	let loadingNote = $state(''),
 		rendererWarning = $state<WhisperKey | null>(null);
 	let pad: Joystick | null = null,
@@ -206,6 +255,38 @@
 	// The last input that pressed the stage: touch shows thumb buttons, a mouse the icon bar.
 	let touchInput = $state(matchMedia('(pointer: coarse)').matches);
 	const liveView = $derived(experience.mode !== 'preview');
+	// A creation screen freezes the stage on its own clip frame and facing (experience.frozen), read before the Studio's
+	// playback state, which it never writes.
+	const shownClip = $derived(experience.frozen?.clip ?? ui.anim);
+	const shownDirection = $derived(experience.frozen?.direction ?? ui.dir);
+	const creationPose = $derived.by(() => {
+		const moves = view.project?.manifest.rig.animations ?? [];
+		const source = experience.frozen;
+		const count =
+			source && !source.original
+				? moves.find((c) => c.id === source.clip)?.frames.length
+				: undefined;
+		return [
+			slotTarget?.label ?? t('creation.pose'),
+			source?.original ? t('moveSheet.startFrom.savedSource') : displayMove(shownClip, moves),
+			displayDirection(shownDirection),
+			source && count && count > 1
+				? t('stage.framePosition', { frame: source.frame + 1, total: count })
+				: undefined
+		]
+			.filter(Boolean)
+			.join(' · ');
+	});
+	const shownCell = $derived.by(() => {
+		const frozen = experience.frozen;
+		if (!frozen) return view.cell;
+		const clip = view.project?.manifest.rig.animations.find(({ id }) => id === frozen.clip);
+		return clip?.frames[frozen.frame]?.cell ?? 0;
+	});
+	function face(direction: DirectionName) {
+		if (experience.frozen) experience.frozen.direction = direction;
+		else ui.dir = direction;
+	}
 	// The touch cluster shrinks on stages too short for it, so it stays below the header and the view tabs.
 	const clusterScale = $derived(actionScale(place.stage.b - place.stage.t));
 	// Share the bottom edge with the live controls when there is room for readable text beside them.
@@ -214,6 +295,20 @@
 		!liveNotesBeside(stageRoom, touchInput, stowable, clusterScale)
 	);
 	const touchControlsHeight = $derived(actionBox(scaledActions(clusterScale)).height);
+	const touchRight = $derived(
+		touchInput ? liveTouchRight(place, clusterScale, panelProgress ?? 1) : null
+	);
+	// A hint above the mouse bar or beside the touch buttons would cover the character's feet on a short stage.
+	const topHint = $derived(liveView && place.phone && place.w < place.h && place.sheetHeight > 0);
+	const noteWidth = $derived(
+		topHint
+			? touchRight === null
+				? stageRoom
+				: touchRight - place.edge
+			: notesAboveControls
+				? stageRoom
+				: noteRoom
+	);
 	// Mouse travel: a left press sets a floor destination; while right is held the cursor only aims.
 	let destination: Vector | null = null,
 		mouse = { left: false, right: false },
@@ -252,7 +347,7 @@
 		const p = view.project;
 		return grounding?.body ?? (p ? paintedFrame(p, {}) : null);
 	});
-	const mountVisible = $derived(experience.testMount);
+	const mountVisible = $derived(experience.testMount && experience.screen !== 'creation');
 	// The saved Idle, Walk, Attack and Jump of the open character (Live views settings).
 	const roles = $derived(currentLiveClips(doc.id, view.project?.manifest.rig.animations ?? []));
 	// Attack and Jump fall back to Walk's clips made into an attack or jump (derivedClips.ts), playable here like any clip.
@@ -308,17 +403,17 @@
 	const previewMount = $derived.by(() => {
 		if (experience.mode !== 'preview' || !availability) return null;
 		return mountedPresentation(
-			ui.dir,
-			resolvePreview(availability, { clip: ui.anim, direction: ui.dir })
+			shownDirection,
+			resolvePreview(availability, { clip: shownClip, direction: shownDirection })
 		);
 	});
 	const mountBounds = $derived.by(() => {
 		if (!previewMount?.view || !bodyFrame || !availability) return null;
 		return unionFrame(
-			(lineupDirections.length ? lineupDirections : [ui.dir]).flatMap((direction) => {
+			(lineupDirections.length ? lineupDirections : [shownDirection]).flatMap((direction) => {
 				const mounted = mountedPresentation(
 					direction,
-					resolvePreview(availability, { clip: ui.anim, direction })
+					resolvePreview(availability, { clip: shownClip, direction })
 				);
 				return mounted?.view
 					? [mountedFrame(bodyFrame, mounted.ground, mounted.view, mounted.contact)]
@@ -453,8 +548,8 @@
 	const mountedReach = $derived.by(() => {
 		const bounds = new Map<DirectionName, Frame>();
 		if (!mountVisible || !availability) return bounds;
-		for (const direction of lineupDirections.length ? lineupDirections : [ui.dir]) {
-			const rider = resolvePreview(availability, { clip: ui.anim, direction });
+		for (const direction of lineupDirections.length ? lineupDirections : [shownDirection]) {
+			const rider = resolvePreview(availability, { clip: shownClip, direction });
 			const mounted = mountedPresentation(direction, rider);
 			const frame = rider.direction && facingReach.get(rider.direction);
 			if (mounted?.view && frame)
@@ -468,19 +563,20 @@
 	// Facings that can stand beside the selected one: they play the same move the same way (all animated, or all
 	// still), so the lineup never shows a stand-in. A selected facing that itself falls back stands alone.
 	const lineupDirections = $derived.by(() => {
+		if (experience.frozen?.original) return sourceDirections;
 		const a = availability;
 		if (!a) return [];
-		const selected = resolvePreview(a, { clip: ui.anim, direction: ui.dir });
-		if (selected.direction !== ui.dir || selected.kind === 'unavailable') return [];
+		const selected = resolvePreview(a, { clip: shownClip, direction: shownDirection });
+		if (selected.direction !== shownDirection || selected.kind === 'unavailable') return [];
 		return a.directions.filter((direction) => {
-			const p = resolvePreview(a, { clip: ui.anim, direction });
+			const p = resolvePreview(a, { clip: shownClip, direction });
 			return p.direction === direction && p.kind === selected.kind && p.clip === selected.clip;
 		});
 	});
 	function previewLineup(place: Layout, body: Frame, dpr: number, room = heroRoom(place)) {
 		return planLineup({
 			available: lineupDirections,
-			selected: ui.dir,
+			selected: shownDirection,
 			body,
 			reach: reach ?? body,
 			room,
@@ -647,8 +743,12 @@
 			document.activeElement !== host
 		)
 			return;
-		const direction = nearestDirection(availability.directions, keyboardVector(keys), ui.dir);
-		if (direction) ui.dir = direction;
+		const direction = nearestDirection(
+			experience.frozen ? sourceDirections : availability.directions,
+			keyboardVector(keys),
+			shownDirection
+		);
+		if (direction) face(direction);
 	}
 	function keyup(e: KeyboardEvent) {
 		const k = pressedKey(e);
@@ -748,6 +848,13 @@
 			return;
 		const k = e.key.toLowerCase();
 		if (k === 'escape' && document.fullscreenElement) return;
+		if (
+			experience.screen === 'creation' &&
+			!MOVEMENT_KEYS.has(k) &&
+			k !== 'escape' &&
+			k !== 'backspace'
+		)
+			return;
 		if (gameKey(e, k)) return;
 		if (!e.repeat && ['1', '2', '3'].includes(k)) {
 			e.preventDefault();
@@ -756,13 +863,15 @@
 			e.preventDefault();
 			const popover = document.querySelector<HTMLElement>('[popover]:popover-open');
 			if (popover) popover.hidePopover();
+			else if (experience.screen === 'creation') leaveCreation();
 			else characters();
 		} else if (!e.repeat && k === ' ' && experience.mode === 'preview') {
 			e.preventDefault();
-			if (!(fitting && 'project' in fitting)) ui.playing = !ui.playing;
+			if (!(fitting && 'project' in fitting) && !experience.frozen) ui.playing = !ui.playing;
 		} else if ((k === ',' || k === '.') && experience.mode === 'preview') {
 			e.preventDefault();
-			if (!(fitting && 'project' in fitting)) stepPreviewFrame(k === '.' ? 1 : -1);
+			if (!(fitting && 'project' in fitting) && !experience.frozen)
+				stepPreviewFrame(k === '.' ? 1 : -1);
 		}
 	}
 	type ActionKey = {
@@ -838,7 +947,7 @@
 		e.clientX >= box.l && e.clientX <= box.r && e.clientY >= box.t && e.clientY <= box.b;
 	const picked = (e: PointerLocation) =>
 		experience.mode === 'preview' && !ui.sheet
-			? picks.find((p) => p.direction !== ui.dir && hits(e, p))?.direction
+			? picks.find((p) => p.direction !== shownDirection && hits(e, p))?.direction
 			: undefined;
 	// Only Preview offers the character menu; in the live views a right press always attacks.
 	function openActorMenu(e: MouseEvent) {
@@ -860,7 +969,7 @@
 				: null;
 			return;
 		}
-		if (direction) ui.dir = direction;
+		if (direction) face(direction);
 		if (!live) return;
 		if (e.pointerType === 'mouse') {
 			host.setPointerCapture(e.pointerId);
@@ -1000,7 +1109,7 @@
 				!(fitting && 'project' in fitting) &&
 				picked(e) === tap.direction
 			)
-				ui.dir = tap.direction;
+				face(tap.direction);
 		}
 		if (e.pointerType === 'mouse' && experience.mode !== 'preview') {
 			if (e.type === 'pointerup') mouseButtons(e);
@@ -1235,12 +1344,31 @@
 			disposed = false;
 		const restored = () => paint.invalidate();
 		canvas.addEventListener('contextrestored', restored);
+		// Saved start images are rig cells, with no baked equipment padding.
+		const originalFrame = (
+			a: NonNullable<typeof availability>,
+			direction: DirectionName
+		): ReturnType<typeof renderPresentation> | undefined => {
+			const views = experience.frozen?.original;
+			if (!views) return;
+			return {
+				image: views.get(direction) ?? null,
+				frame: rigFrame(a.project.manifest.rig),
+				hiddenItems: [],
+				stowHidden: [],
+				loadingItems: [],
+				loading: null,
+				issue: null,
+				issueKey: null
+			};
+		};
 		// One cached canvas per companion facing; recomposed only when its frame, outfit or project changes.
 		const companions = new Map<
 			DirectionName,
 			{
 				key: string;
 				availability: unknown;
+				original?: ReadonlyMap<DirectionName, Img>;
 				canvas: HTMLCanvasElement | null;
 				result: ReturnType<typeof renderPresentation>;
 				presentation: Presentation;
@@ -1251,12 +1379,19 @@
 			direction: DirectionName,
 			playing: number
 		) => {
-			const p = resolvePreview(a, { clip: ui.anim, direction }),
+			const p = resolvePreview(a, { clip: shownClip, direction }),
 				cell = p.kind === 'animation' ? playing : p.cell,
 				key = JSON.stringify([p.kind, p.clip, cell, previewItems, doc.rev, stowShown]);
 			const cached = companions.get(direction);
-			if (cached?.key === key && cached.availability === a) return cached;
-			const result = renderPresentation(a, previewItems, p, cell, undefined, undefined, stowShown),
+			if (
+				cached?.key === key &&
+				cached.availability === a &&
+				cached.original === experience.frozen?.original
+			)
+				return cached;
+			const result =
+					originalFrame(a, direction) ??
+					renderPresentation(a, previewItems, p, cell, undefined, undefined, stowShown),
 				image = result.image;
 			let canvas = cached?.canvas ?? null;
 			if (image) {
@@ -1271,6 +1406,7 @@
 			const entry = {
 				key,
 				availability: a,
+				original: experience.frozen?.original,
 				canvas: image ? canvas : null,
 				result,
 				presentation: p
@@ -1278,8 +1414,9 @@
 			companions.set(direction, entry);
 			return entry;
 		};
-		// The theme's accent for the lineup ring, read when the page's applied theme changes.
+		// The theme's accent for the lineup ring and slot brackets.
 		let accent = '',
+			onAccent = '',
 			accentTheme = '';
 		// The mount's own clock: its gait runs on its own timeline while the rider plays the selected move.
 		let mountElapsed = 0;
@@ -1338,6 +1475,7 @@
 				legs
 			};
 		};
+		let paintedOriginal: ReadonlyMap<DirectionName, Img> | undefined;
 		let paintedFitting: typeof fitting;
 		let paintedProject: Project | undefined;
 		const drawActor = (
@@ -1389,6 +1527,10 @@
 				dpr = devicePixelRatio || 1;
 			const width = innerWidth,
 				height = innerHeight;
+			const mark = !place.panelOnly && experience.mode === 'preview' && slotTarget;
+			const slotRoom = mark && slotArea();
+			const labelSize = mark && slotLabel?.getBoundingClientRect();
+			let labelTranslation: string | undefined;
 			if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
 				canvas.width = Math.round(width * dpr);
 				canvas.height = Math.round(height * dpr);
@@ -1397,7 +1539,9 @@
 			}
 			if (accentTheme !== document.documentElement.dataset.theme) {
 				accentTheme = document.documentElement.dataset.theme ?? '';
-				accent = getComputedStyle(host).getPropertyValue('--bu-accent').trim();
+				const style = getComputedStyle(host);
+				accent = style.getPropertyValue('--bu-accent').trim();
+				onAccent = style.getPropertyValue('--bu-on-accent').trim();
 			}
 			g.setTransform(dpr, 0, 0, dpr, 0, 0);
 			g.clearRect(0, 0, width, height);
@@ -1406,7 +1550,7 @@
 			const anchor = { x: place.feet.x, y: place.feet.y };
 			const live = experience.mode !== 'preview';
 			const fittingPose = fitting && 'project' in fitting ? fitting : undefined;
-			const stageDirection = fittingPose?.direction ?? ui.dir;
+			const stageDirection = fittingPose?.direction ?? shownDirection;
 			const room = heroRoom(place);
 			const inspecting = !live && experience.sceneZoom !== null;
 			const sliding =
@@ -1423,7 +1567,7 @@
 					: inspecting && fittedRow && fitFrame
 						? inspectionLineup({
 								available: lineupDirections,
-								selected: ui.dir,
+								selected: shownDirection,
 								body: fitFrame,
 								reach: reach ?? fitFrame,
 								scale: fittedRow.scale
@@ -1432,7 +1576,7 @@
 			const row = fitting ? undefined : framingRow;
 			// The live views stand the body at the stage's middle with its whole reach in view: every wardrobe item (worn
 			// or not, so dressing never reframes the scene), the mount and the jump's apex (geometry.ts liveFrame).
-			const standing = bodyBounds?.facings.get(ui.dir)?.standingHeight ?? fitFrame?.h ?? 0;
+			const standing = bodyBounds?.facings.get(shownDirection)?.standingHeight ?? fitFrame?.h ?? 0;
 			const envelope = live && fitFrame ? (liveEnvelope ?? fitFrame) : null;
 			const liveReach = envelope
 				? {
@@ -1448,11 +1592,18 @@
 						? // Never larger than Preview's own fit of the body, unless Preview has no room at all (a squat window).
 							Math.min(
 								actorScale(fitFrame, room, dpr) || Infinity,
-								actorScale(liveFrame(fitFrame, liveReach), liveRoom(place), dpr)
+								actorScale(
+									liveFrame(touchRight === null ? fitFrame : envelope!, liveReach),
+									liveRoom(place, touchRight),
+									dpr
+								)
 							)
 						: actorScale(fitFrame, room, dpr)
 					: 0);
 			const shared = sharedZoom('studio', fit);
+			// Shift only as far as the widest outfit needs. Keep that same ground point through turns and zooms.
+			if (envelope && touchRight !== null)
+				anchor.x = Math.min(anchor.x, Math.floor(touchRight - (envelope.w - envelope.x) * fit));
 			// The gear's height above the feet, without the jump allowance (art px).
 			const gearAbove = envelope ? Math.max(envelope.y, fitFrame!.y) : 0;
 			if (liveReach)
@@ -1498,7 +1649,7 @@
 			};
 			// Use the selected facing, not a lineup's center: even-count lineups place it away from the middle.
 			const focus = {
-				x: anchor.x + (framingRow?.offsets[framingRow.facings.indexOf(ui.dir)] ?? 0),
+				x: anchor.x + (framingRow?.offsets[framingRow.facings.indexOf(shownDirection)] ?? 0),
 				y: anchor.y
 			};
 			// The selected facing's fit in CSS px per art px; the shared zoom is absolute (zoom.ts).
@@ -1510,8 +1661,8 @@
 				const ceiling = zoomCeiling(experience.zoomCeiling, fit);
 				if (ceiling !== experience.zoomCeiling) experience.zoomCeiling = ceiling;
 			}
-			const reference = grounding?.facings.get(ui.dir);
-			const bodyReference = bodyBounds?.facings.get(ui.dir);
+			const reference = grounding?.facings.get(shownDirection);
+			const bodyReference = bodyBounds?.facings.get(shownDirection);
 			const framePivot = {
 				x: (drawingFrame?.x ?? 0) + (reference?.x ?? 0),
 				y: (drawingFrame?.y ?? 0) + (reference?.y ?? 0)
@@ -1657,7 +1808,7 @@
 								riderPose,
 								items: shownItems,
 								layering: currentLiveLayering(doc.id),
-								facing: ui.dir
+								facing: shownDirection
 							},
 							{
 								velocity,
@@ -1778,7 +1929,7 @@
 						a,
 						fitting
 							? { clip: 'walk', direction: fitting.direction }
-							: { clip: ui.anim, direction: ui.dir }
+							: { clip: shownClip, direction: shownDirection }
 					);
 				const actionCell = step?.actionCell ?? null;
 				experience.presentation = p.kind;
@@ -1789,13 +1940,14 @@
 					: step
 						? step.cell
 						: p.kind === 'animation'
-							? view.cell
+							? shownCell
 							: p.cell;
 				const lower = step?.lower;
 				const nextKey = JSON.stringify([
 					p.kind,
 					p.clip,
 					p.direction,
+					experience.frozen?.original && shownDirection,
 					cell,
 					shownItems,
 					doc.rev,
@@ -1803,10 +1955,18 @@
 					fitting?.direction,
 					lower && [lower.pose.clip, lower.pose.direction, lower.cell, lower.waist]
 				]);
-				if (lastProject !== a || nextKey !== renderKey || fitting !== paintedFitting) {
+				if (
+					lastProject !== a ||
+					nextKey !== renderKey ||
+					fitting !== paintedFitting ||
+					experience.frozen?.original !== paintedOriginal
+				) {
+					paintedOriginal = experience.frozen?.original;
 					paintedFitting = fitting;
 					paintedProject = undefined;
-					imageCache = renderPresentation(a, shownItems, p, cell, undefined, lower, stowShown);
+					imageCache =
+						originalFrame(a, shownDirection) ??
+						renderPresentation(a, shownItems, p, cell, undefined, lower, stowShown);
 					if (fittingPose) {
 						const { project, candidate } = withCandidate(a.project, fittingPose);
 						const items = candidate
@@ -1894,7 +2054,7 @@
 				}
 				// Live play names hidden items in its own toast instead.
 				const notes =
-					p.notice && !(live && p.notice.kind === 'hidden-items')
+					!paintedOriginal && p.notice && !(live && p.notice.kind === 'hidden-items')
 						? [displayPresentationNotice(p.notice, view.project?.manifest.rig.animations)]
 						: [];
 				host.dataset.walkCell = live && loco?.moving && play.clock ? String(play.clock.cell) : '';
@@ -1977,7 +2137,9 @@
 							point.x +
 							(fittingPose ? focus.x - anchor.x : (row?.offsets[row.facings.indexOf(d)] ?? 0));
 					const origin = (d: DirectionName) => grounding?.facings.get(d),
-						selectedOrigin = origin((mounted?.view && mountDirection) || p.direction || ui.dir);
+						selectedOrigin = origin(
+							(mounted?.view && mountDirection) || p.direction || shownDirection
+						);
 					const { x, y } = drawPosition(
 						{ x: frame.x + (selectedOrigin?.x ?? 0), y: frame.y + (selectedOrigin?.y ?? 0) },
 						{ x: at(stageDirection), y: point.y },
@@ -1985,7 +2147,8 @@
 					);
 					// A jump lifts the drawn actor (and its mount) off the floor point; the pivot never moves.
 					// One standing height for the whole flight, so turning or attacking in the air never changes the lift.
-					const standing = (bodyBounds?.facings.get(ui.dir)?.standingHeight ?? fit.h) * scale;
+					const standing =
+						(bodyBounds?.facings.get(shownDirection)?.standingHeight ?? fit.h) * scale;
 					const lift = live ? snap(actions.jump.height * standing) : 0;
 					actorAt = live
 						? { x: point.x, y: point.y - lift - standing / 2, r: Math.max(12, standing / 5) }
@@ -2022,7 +2185,7 @@
 					const others = facings
 						.filter((direction) => direction !== stageDirection)
 						.map((direction) => {
-							const entry = companion(a, direction, view.cell);
+							const entry = companion(a, direction, shownCell);
 							if (entry.result.notice && !(live && entry.result.notice.kind === 'hidden-items'))
 								notes.push(
 									displayPresentationNotice(
@@ -2054,6 +2217,7 @@
 								experience.mountLegIssue = t('worldStage.notice.legsPose');
 							}
 							return {
+								direction,
 								entry,
 								actor,
 								ground,
@@ -2108,10 +2272,10 @@
 					// on the world floor looks as flat as the floor is foreshortened there: rows below the horizon over focal.
 					if (row && facings.length > 1)
 						for (const [d, alpha] of [
-							[ui.dir, 0.85],
+							[shownDirection, 0.85],
 							[hovered, 0.3]
 						] as const) {
-							if (!d || !facings.includes(d) || (alpha < 0.5 && d === ui.dir)) continue;
+							if (!d || !facings.includes(d) || (alpha < 0.5 && d === shownDirection)) continue;
 							const ringZoom = inspecting ? magnification : 1;
 							const { rx, ry, rise, stroke } = floorRing(
 								fit.w,
@@ -2149,6 +2313,65 @@
 					for (const other of others)
 						if (other.actor) drawActor(other.actor, other.x, other.y, scale);
 					const mountIndex = actor ? drawActor(actor, x, y - lift, scale) : null;
+					// Both item creators use the same slot target. Name it once, even on art without landmarks.
+					const marked: DirectionName[] = [];
+					if (mark && slotRoom && view.project && p.clip) {
+						const { manifest } = view.project;
+						// Only the artwork zooms. Project the targets into the same CSS pixels as the controls.
+						g.setTransform(dpr, 0, 0, dpr, 0, 0);
+						const area = { ...slotRoom, camera: zoom };
+						const figures = [
+							{ direction: stageDirection, x, y: y - lift, frame, riding: !!mounted?.view },
+							...others.map((other) => ({
+								direction: other.direction,
+								x: other.x,
+								y: other.y,
+								frame: other.entry.result.frame,
+								riding: !!other.actor?.mounted?.view
+							}))
+						];
+						for (const figure of figures) {
+							const box =
+								!figure.riding && slotBracket(manifest, mark.slot, p.clip, figure.direction, cell);
+							const ox = figure.x + (figure.frame.x - manifest.rig.pivot.x) * scale;
+							const oy = figure.y + (figure.frame.y - manifest.rig.pivot.y) * scale;
+							if (figure.direction === stageDirection && !figure.riding && labelSize) {
+								const top =
+									point.y - Math.max(standing, (shownReach.get(stageDirection)?.y ?? 0) * scale);
+								const position = slotLabelPosition(
+									{
+										...area,
+										obstacles: [
+											...area.obstacles,
+											...picks.filter((pick) => pick.direction !== stageDirection)
+										]
+									},
+									{
+										x: box ? ox + box.labelCenter * scale : at(stageDirection),
+										y: box ? Math.min(top, oy + box.labelTop * scale) : top
+									},
+									standing,
+									labelSize
+								);
+								if (position) labelTranslation = `${position.x}px ${position.y}px`;
+							}
+							if (!box) continue;
+							drawSlotBracket(
+								g,
+								area,
+								{
+									l: ox + box.x0 * scale,
+									t: oy + box.y0 * scale,
+									r: ox + box.x1 * scale,
+									b: oy + box.y1 * scale
+								},
+								dpr,
+								{ accent, onAccent }
+							);
+							marked.push(figure.direction);
+						}
+					}
+					host.dataset.slotMark = mark ? marked.join(' ') : '';
 					host.dataset.mountedLineup = facings
 						.filter((direction) =>
 							direction === stageDirection
@@ -2188,6 +2411,7 @@
 				notesFor = `${doc.id} ${experience.mode}`;
 			}
 			if (!picks.length) updateHover();
+			slotTranslation = labelTranslation;
 			paint.commit();
 			raf = requestAnimationFrame(animate);
 		};
@@ -2258,15 +2482,17 @@
 	bind:this={host}
 	role="application"
 	tabindex="0"
-	aria-label={experience.mode === 'preview'
-		? t(
-				fitting && 'project' in fitting
-					? 'itemDrafts.fittingStage'
-					: 'worldStage.characterPreviewWASDOrArrowsChangeFacing'
-			)
-		: experience.mode === 'side'
-			? t('liveViews.stageSide')
-			: t('liveViews.stageTopDown')}
+	aria-label={experience.screen === 'creation'
+		? creationPose
+		: experience.mode === 'preview'
+			? t(
+					fitting && 'project' in fitting
+						? 'itemDrafts.fittingStage'
+						: 'worldStage.characterPreviewWASDOrArrowsChangeFacing'
+				)
+			: experience.mode === 'side'
+				? t('liveViews.stageSide')
+				: t('liveViews.stageTopDown')}
 	onkeydown={key}
 	onfocusout={(e) => {
 		if (handoff) return;
@@ -2290,24 +2516,31 @@
 	<canvas class="world-sky" bind:this={sky} aria-hidden="true"></canvas>
 	<canvas class="world-ground" bind:this={floor} aria-hidden="true"></canvas>
 	<canvas class="world-actors" bind:this={canvas} aria-hidden="true"></canvas>
+	{#if slotTarget && !place.panelOnly && experience.mode === 'preview'}
+		<span
+			bind:this={slotLabel}
+			class="slot-label bu-floating bu-small"
+			aria-hidden="true"
+			style:translate={slotTranslation}
+			style:visibility={slotTranslation ? 'visible' : 'hidden'}>{slotTarget.label}</span
+		>
+	{/if}
 	{#if doc.loading}<StageLoading
 			area={{ ...place.stage, b: place.playbackTop }}
 			recover={false}
 		/>{/if}
 </div>
-<!-- One bottom-anchored stack of toasts (StageToasts). Live views keep it clear of the live controls; Preview keeps it above
+<!-- One stack of toasts (StageToasts). Live views keep it clear of the live controls; Preview keeps it above
      the playback bar, whose top is --playback-top. -->
 <div
-	class={['world-notes', { 'live-world-notes': liveView }]}
+	class={['world-notes', { 'live-world-notes': liveView, 'top-hint': topHint }]}
 	style:bottom={!liveView && experience.playbackHeight
 		? 'max(calc(var(--stage-bottom) + 16px), calc(100% - var(--playback-top) + 8px))'
 		: undefined}
 	style:--live-notes-clearance={liveView && notesAboveControls
 		? `${touchInput ? touchControlsHeight + 20 : 68}px`
 		: undefined}
-	style:max-width={liveView
-		? `${Math.min(420, notesAboveControls ? stageRoom : noteRoom)}px`
-		: undefined}
+	style:max-width={liveView ? `${Math.min(420, noteWidth)}px` : undefined}
 >
 	<!-- Each character and view starts afresh: its messages show again. -->
 	{#key session}<StageToasts {messages} />{/key}
@@ -2352,11 +2585,24 @@
 {/if}
 
 <style>
+	.slot-label {
+		position: fixed;
+		inset: 0 auto auto 0;
+		z-index: 2;
+		width: max-content;
+		white-space: nowrap;
+		padding: 2px var(--bu-space-2);
+		pointer-events: none;
+	}
 	/* The stage ends at the panel's top edge. Growing this overlay upward leaves both boxes in place. */
 	.world-notes.live-world-notes {
 		position: absolute;
 		left: var(--edge);
 		bottom: clamp(8px, calc(100% - 64px), var(--live-notes-clearance, 16px));
+	}
+	.world-notes.top-hint {
+		top: 8px;
+		bottom: auto;
 	}
 	/* A held right button aims at the cursor. */
 	:global(.world-stage.live.aiming) .world-input {

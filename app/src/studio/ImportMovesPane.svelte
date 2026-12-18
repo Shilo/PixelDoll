@@ -95,7 +95,7 @@
 		if (!offer?.spec || !review) return;
 		const { spec, gens, tier } = offer;
 		const { projectId, rec, files } = review;
-		const entry = ui.sheet === 'stateCapture' ? 'states' : 'moves';
+		const entry = ui.sheet === 'importStates' ? 'states' : 'moves';
 		withKey(
 			() => {
 				const current = store.project?.manifest;

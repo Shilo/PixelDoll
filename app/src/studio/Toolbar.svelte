@@ -2,13 +2,19 @@
 	import SurfaceChevron from './SurfaceChevron.svelte';
 	import PixelDollLogo from './PixelDollLogo.svelte';
 	import { openerLabel } from './openerLabel.ts';
-	import { formatNumber, t } from 'whisper-i18n/svelte';
+	import { formatNumber, t, type WhisperKey } from 'whisper-i18n/svelte';
+	import { displayMove } from './displayMove.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
 	import { tick } from 'svelte';
 	import { contextMenu } from '../lib/input/contextMenu.ts';
-	import { experience, characters, type WorldMode } from './experience/state.svelte.ts';
+	import {
+		experience,
+		characters,
+		type CreationFlow,
+		type WorldMode
+	} from './experience/state.svelte.ts';
 	import type { PanelSide } from './experience/panelSettings.svelte.ts';
 	import CharacterThumb from './experience/CharacterThumb.svelte';
 	import SharePopover from './SharePopover.svelte';
@@ -16,6 +22,8 @@
 	import CharacterName from './CharacterName.svelte';
 	import DeleteRow from './DeleteRow.svelte';
 	import NewCharacterButton from './NewCharacterButton.svelte';
+	import DrawImportMenu from './DrawImportMenu.svelte';
+	import { canDraw } from './drawing.svelte.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import GlobalActions from './GlobalActions.svelte';
 	import AudioSettingsButton from './AudioSettingsButton.svelte';
@@ -33,12 +41,15 @@
 		redo,
 		refreshProjects,
 		characterName,
-		isDemo
+		isDemo,
+		leaveCreation
 	} from './state.svelte.ts';
 	import {
 		ChevronDown,
 		ChevronLeft,
 		Download,
+		Import,
+		ImagePlus,
 		Share2,
 		KeyRound,
 		Redo2,
@@ -93,6 +104,25 @@
 
 	const m = $derived(store.project?.manifest);
 	const facts = $derived(m && characterFacts(m));
+	const CREATION_TITLES = {
+		state: 'moves.addState',
+		item: 'newItem.title',
+		looks: 'itemDrafts.newPreviews',
+		move: 'moves.add',
+		character: 'create.sheet.title'
+	} as const satisfies Record<CreationFlow, WhisperKey>;
+	const creationFlow = $derived(experience.creation?.flow ?? 'state');
+	const creationImport = $derived(experience.creation?.importShortcut?.());
+	// Back names the destination in the context where the flow opened.
+	const creationReturn = $derived(
+		creationFlow === 'looks'
+			? t('experience.tabShop')
+			: experience.creation?.returnTo === 'clip'
+				? displayMove(ui.clip, m?.rig.animations ?? [])
+				: creationFlow === 'character' && experience.creation?.returnTo !== 'studio'
+					? t('common.characters')
+					: characterName()
+	);
 	const name = $derived(characterName());
 	const prompt = $derived(m?.items.find((it) => it.id === m.rig.baseItem)?.prompt ?? '');
 	const VIEWS = [
@@ -207,6 +237,7 @@
 	}
 	/** Keep Export reachable while there is room by moving presentation shortcuts first. */
 	const OVERFLOW = ['undo', 'redo', 'share', 'fullscreen', 'audio', 'export'] as const;
+	const CREATION_OVERFLOW = ['fullscreen', 'audio'] as const;
 	/** The narrowest a truncated character name may get before the next action moves into More. */
 	const MIN_NAME = 96;
 	let fitFrame = 0;
@@ -217,11 +248,13 @@
 		const header = fitHeader,
 			root = header?.closest<HTMLElement>('.experience');
 		if (!header || !root) return;
-		const name = header.querySelector<HTMLElement>('.name-text');
+		const name = header.querySelector<HTMLElement>('.name-text, .creation-caption');
+		const title = header.querySelector<HTMLElement>('.creation-title');
 		const views = header.querySelector<HTMLElement>('.view-modes');
 		views?.style.removeProperty('--view-shift');
 		const crowded = () =>
 			header.scrollWidth > header.clientWidth + 1 ||
+			(!!title && title.scrollWidth > title.clientWidth + 1) ||
 			(!!name &&
 				name.clientWidth <
 					(name.classList.contains('name-waiting')
@@ -229,8 +262,8 @@
 						: Math.min(name.scrollWidth, MIN_NAME)));
 		const moved: string[] = [];
 		delete root.dataset.overflow;
-		if (experience.screen === 'studio')
-			for (const action of OVERFLOW) {
+		if (experience.screen === 'studio' || experience.screen === 'creation')
+			for (const action of experience.screen === 'creation' ? CREATION_OVERFLOW : OVERFLOW) {
 				if (!crowded()) break;
 				if (action === 'audio' && !header.querySelector('.header-audio')?.checkVisibility())
 					continue;
@@ -283,6 +316,8 @@
 			m,
 			panelSide,
 			experience.screen,
+			creationImport?.label,
+			creationFlow,
 			t('toolbar.export'),
 			t('toolbar.viewSide')
 		];
@@ -306,7 +341,34 @@
 
 <header class="experience-header" {@attach resumeWorldAfterPointer} {@attach fitActions}>
 	<div class="header-start">
-		{#if experience.screen === 'studio'}<button
+		{#if experience.screen === 'creation'}
+			{@const back = t('common.backTo', { place: creationReturn })}
+			<button
+				class="bu-action header-back"
+				data-trail="creation.back"
+				data-variant="quiet"
+				aria-label={back}
+				title={back}
+				onclick={() => leaveCreation()}><ChevronLeft size={20} /></button
+			>
+			<div class="creation-identity">
+				<h1 id="creation-title" class="creation-title" tabindex="-1">
+					{experience.creation?.redraw
+						? t('moveSheet.redraw', {
+								move: displayMove(experience.creation.redraw, m?.rig.animations ?? [])
+							})
+						: creationFlow === 'move' && ui.copyMove
+							? t('moveSheet.copyMotion')
+							: creationFlow === 'state' && ui.stateCaptureCopy
+								? t('stateCapture.copyPose')
+								: t(CREATION_TITLES[creationFlow])}
+				</h1>
+				<!-- A new character has no one to be for yet. -->
+				{#if creationFlow !== 'character'}<span class="creation-caption"
+						>{t('creation.forCharacter', { name })}</span
+					>{/if}
+			</div>
+		{:else if experience.screen === 'studio'}<button
 				class="bu-action header-back"
 				data-trail="toolbar.characters"
 				data-variant="quiet"
@@ -380,6 +442,59 @@
 		{#if experience.screen === 'characters'}
 			<AudioSettingsButton />
 			<NewCharacterButton />
+		{:else if experience.screen === 'creation'}
+			<AudioSettingsButton />
+			{#if creationImport}
+				{@const action = creationImport}
+				{#snippet importButton(menuId?: string)}
+					<button
+						class="bu-action creation-import"
+						type="button"
+						data-trail="creation.import"
+						data-variant="outline"
+						aria-label={action.label}
+						title={action.label}
+						aria-haspopup={menuId ? 'menu' : 'dialog'}
+						popovertarget={menuId}
+						disabled={action.disabled || !!ui.waitingForTab}
+						onclick={action.open}
+					>
+						<Import size={16} aria-hidden="true" />
+						<span>{openerLabel(action.label)}</span>
+						<SurfaceChevron />
+					</button>
+				{/snippet}
+				{#if action.open && action.draw && canDraw()}
+					{@const open = action.open}
+					{@const draw = action.draw}
+					<!-- Your art: From file, Draw and, where offered, From PixelLab. -->
+					<button
+						class="bu-action creation-import"
+						type="button"
+						data-trail="creation.yourArt"
+						data-variant="outline"
+						aria-label={t('drawing.yourArt')}
+						title={t('drawing.yourArt')}
+						aria-haspopup="menu"
+						popovertarget="creation-art-menu"
+						disabled={action.disabled || !!ui.waitingForTab}
+					>
+						<ImagePlus size={16} aria-hidden="true" />
+						<span>{t('drawing.yourArt')}</span>
+						<SurfaceChevron />
+					</button>
+					<DrawImportMenu
+						id="creation-art-menu"
+						ondraw={draw}
+						onimport={open}
+						onpixellab={action.pixellab}
+					/>
+				{:else if action.open}
+					{@render importButton()}
+				{:else}
+					<NewCharacterButton importTrigger={importButton} draw={action.draw} />
+				{/if}
+			{/if}
 		{:else}
 			<!-- Undo shows once there is something to undo, and Redo after it once there is something to redo. Each takes room
 			     only while usable (the owner's choice: no idle space, at the cost of Undo shifting when Redo appears). -->
@@ -435,7 +550,7 @@
 	</div>
 </header>
 <SharePopover />
-{#if ui.sheet !== 'create'}<MoreMenu />{/if}
+<MoreMenu />
 
 <div
 	id="project-menu"
@@ -587,5 +702,42 @@
 	}
 	.slot-gone {
 		display: none;
+	}
+	:global(.phone-layout) .experience-header .creation-import {
+		padding-inline: 0;
+	}
+	:global(.phone-layout) .creation-import :is(span, :global(svg[data-surface-chevron])) {
+		display: none;
+	}
+	:global(.phone-layout) .creation-import > :global(svg:first-child) {
+		width: 20px;
+		height: 20px;
+	}
+	/* A creation screen's identity: the flow's title in the display face, and whom it is for. */
+	.creation-identity {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		gap: 4px;
+		min-width: 0;
+		padding: 0 4px;
+	}
+	.creation-title {
+		margin: 0;
+		font: 400 20px/1.15 var(--bu-display);
+	}
+	:global(.phone-layout) .creation-title {
+		font-size: 18px;
+	}
+	.creation-title,
+	.creation-caption {
+		max-width: 100%;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.creation-caption {
+		color: var(--bu-muted);
+		font-size: 12px;
 	}
 </style>

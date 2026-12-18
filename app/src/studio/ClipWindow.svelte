@@ -39,7 +39,9 @@
 		openFrames,
 		openItemGeneration,
 		openPendingWork,
-		blockedByWork
+		blockedByWork,
+		openNewMove,
+		openNewState
 	} from './state.svelte.ts';
 	import { bakedFrame, composeCell, equipped } from '../lib/compose/compose.ts';
 	import { followView } from '../lib/compose/follow.ts';
@@ -341,11 +343,7 @@
 											aside: '',
 											opens: true,
 											trail: 'clipWindow.redraw',
-											onclick: () =>
-												tool('redraw', () => {
-													ui.redrawMove = id;
-													ui.sheet = 'move';
-												})
+											onclick: () => tool('redraw', () => openNewMove(id, 'clip'))
 										}}
 									/>
 								</div>{/if}
@@ -358,11 +356,7 @@
 											aside: '',
 											opens: true,
 											trail: 'clipWindow.addState',
-											onclick: () =>
-												tool('capture', () => {
-													ui.stateCaptureMove = id;
-													ui.sheet = 'stateCapture';
-												})
+											onclick: () => tool('capture', () => openNewState(id, 'clip'))
 										}}
 									/>
 								</div>{/if}

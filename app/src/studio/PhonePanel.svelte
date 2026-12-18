@@ -15,7 +15,15 @@
 		loadMockupArtwork,
 		type Layout
 	} from './variationMockup.svelte.ts';
-	import { doc, isDemo, openImport, store, ui, type ImportKind } from './state.svelte.ts';
+	import {
+		doc,
+		isDemo,
+		openImport,
+		openNewState,
+		store,
+		ui,
+		type ImportKind
+	} from './state.svelte.ts';
 	import Wardrobe from './Wardrobe.svelte';
 	import ColorSections from './ColorSections.svelte';
 	import Moves from './Moves.svelte';
@@ -158,12 +166,7 @@
 	{:else}
 		<Moves
 			kind={ui.tab === 'states' ? 'state' : 'move'}
-			onaddstate={isDemo()
-				? undefined
-				: () => {
-						ui.stateCaptureMove = '';
-						ui.sheet = 'stateCapture';
-					}}
+			onaddstate={isDemo() ? undefined : () => openNewState()}
 		/>
 	{/if}
 	{#if mockupAvailable && (mockup.layout === 'sheet' || mockup.layout === 'screen')}
