@@ -417,6 +417,8 @@
 			restoreSaved(id);
 			if (picker === 'custom' && templatePrompt.trim()) text = `${text}\n${templatePrompt.trim()}`;
 		});
+		// Restored by itself, so it is how the screen opened, not an edit; input typed while it waited stays kept.
+		keep.settle();
 	});
 	const savedAction = (clip?: RigAnimation) =>
 		rec ? savedRigAction(catalog, rec, clip) : savedMoveAction(catalog, clip);
