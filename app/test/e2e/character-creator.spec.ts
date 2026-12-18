@@ -1591,7 +1591,12 @@ test('canceling the connection keeps the input and drops the pending paid action
 	await expect(
 		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
 	).toHaveValue('A friendly elf');
-	await expect(sheet.getByRole('button', { name: 'Enhance', exact: true })).toBeEnabled();
+	// Advanced is still open, so the exact prompt has an Enhance of its own.
+	await expect(
+		sheet
+			.getByRole('region', { name: 'Appearance', exact: true })
+			.getByRole('button', { name: 'Enhance', exact: true })
+	).toBeEnabled();
 	await expect(sheet.getByRole('button', { name: 'Create character', exact: true })).toBeVisible();
 	expect(api.calls.filter((c) => c.path === '/v2/enhance-character-v3-prompt')).toEqual([]);
 	expect(api.calls.filter((c) => c.path === '/v2/create-character-v3')).toEqual([]);
