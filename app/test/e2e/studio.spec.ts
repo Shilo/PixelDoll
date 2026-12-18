@@ -5597,6 +5597,56 @@ test('New move switches actions and compatible models without losing the custom 
 	await expect(description).toHaveValue(prompt);
 	await expect(standing).toHaveAttribute('aria-checked', 'true');
 	expect(posts).toEqual([]);
+
+	// A model picked while the probe is held stays picked: restoring a Walk saved with V3 does not undo it.
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			dbPath = '/src/lib/store/db.ts';
+		const { doc, flushSave, store } = (await import(
+			statePath
+		)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
+		const savedWithV3 = (manifest: StoredProject['manifest']) => {
+			const walk = manifest.rig.animations.find(({ id }) => id === 'walk')!;
+			for (const source of Object.values(walk.sources!))
+				Object.assign(source!, { route: 'v3', motion: 'template-action:v3:walk' });
+		};
+		await flushSave();
+		const record = (await db.get<StoredProject>('projects', doc.id))!;
+		savedWithV3(record.manifest);
+		await db.put('projects', doc.id, record);
+		const manifest = structuredClone(store.project!.manifest);
+		savedWithV3(manifest);
+		store.project = { ...store.project!, manifest };
+		await flushSave();
+	});
+	heldProbe = new Promise((resolve) => (releaseProbe = resolve));
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(move).toHaveCount(0);
+	const heldAgain = page.waitForRequest(
+		(request) => request.method() === 'GET' && request.url().includes('/characters/')
+	);
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	const pickedWindow = await openClipTool(page, /^Redraw/);
+	await heldAgain;
+	await expect(replaceWalk).toBeDisabled();
+	const redrawModel = modelPicker(redraw);
+	if (!(await redrawModel.isVisible()))
+		await redraw.getByRole('button', { name: /^Advanced/ }).click();
+	await redrawModel.selectOption('pixminimax');
+	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
+	releaseProbe();
+	await expect(replaceWalk).toBeEnabled();
+	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
+	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
+	await pickedWindow.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	const reopened = await openClipTool(page, /^Redraw/);
+	await expect(replaceWalk).toBeEnabled();
+	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
+	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
+	await reopened.getByRole('button', { name: 'Close', exact: true }).click();
+	expect(posts).toEqual([]);
 });
 
 test('a picked template registers an unlinked character before requesting motion', async ({
