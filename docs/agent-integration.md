@@ -10,7 +10,7 @@ Install PixelDoll and open **Settings > AI apps**. Select **Add** beside the app
 
 For manual setup, register a **stdio** server named `pixeldoll` in the configuration the client actually uses. Copy the installed companion's absolute path from **Set up** and use an empty argument list. Pass the path as a single value and leave credentials out of the command and config. Windows paths in JSON require escaped backslashes.
 
-Clients that load every tool into each request (OpenCode, VS Code, Windsurf) work better with the Compact profile: about 20 core tools plus three proxies, `pixeldoll_read`, `pixeldoll_change` and `pixeldoll_delete`, that run any other tool by name. PixelDoll picks it for them by their reported names, and other clients get the Full list. **Settings > AI apps** can change the choice for each app that has asked a question, and a `--profile full` or `--profile compact` argument overrides the automatic choice for one setup.
+Clients that load every tool into each request (OpenCode, VS Code, Windsurf) work better with the Compact profile: 21 core tools plus three proxies, `pixeldoll_read`, `pixeldoll_change` and `pixeldoll_delete`, that run any other tool by name. PixelDoll picks it for them by their reported names, and other clients get the Full list. **Settings > AI apps** can change the choice for each app that has asked a question, and a `--profile full` or `--profile compact` argument overrides the automatic choice for one setup.
 
 In the examples below, replace `EXE` with that path. Merge the new entry into the existing configuration.
 
@@ -184,7 +184,19 @@ Start with a fresh UUID v4 `requestId`. The paid start rules above also apply to
 
 The `get_activity` response contains one entry per operation in `activities`. Give ids to focus the result or set waitSeconds to 0 for an immediate snapshot. While work runs it waits up to 50 seconds by default (110 for Claude Code and OpenCode, which keep a call open longer) and wakes on an outcome or actionable change. Use `detail: "full"` for the underlying receipts, queue and session totals. inspect_character gives a summary by default. Use section and its nextOffset for individual lists, or detail full for all sections at once. inspect_item and render_frames accept detail full for raw quality and per-cell coverage data. Paid dry runs return a concise quote and accept quoteDetail full for model guidance and diagnostics.
 
+`list_try_on_looks` and `inspect_try_on_look` show the estimated generations and, when available, `approxUsd` and `usdBasis` for paid finishes. `usdBasis` distinguishes a subscription estimate from a USD credit estimate. Use `finish_try_on_look` to quote and approve the actual finish.
+
+To build a standing character from your own art on Desktop, put one to eight PNG, JPEG, WebP or GIF images at the root of a ZIP in the approved intake folder. Use facing names such as `east.png`. A single unnamed image faces South. Pass `artwork: {"name":"Fox","body":"four-legged","view":"side"}` and `fileName` to `inspect_local_character_zip`. Pass the same inputs and the returned `archiveSha256` to `import_local_character`. The import uses no PixelLab generations. Use `directions` and `mirrored` to choose which views to save, and `render_frames` to check the character.
+
+To add artwork to an open character, use `plan_import` with `artwork: {"name":"Cap","slot":"head"}` and `kind: "items"`, or `artwork: {"name":"Alert","clipKind":"state"}` and `kind: "moves"`. Items use named facing images at the root. Unnamed single item images use the character's first drawn facing. Moves and States use files like `east/1.png` and `east/2.png`, with equally many consecutive frames in every supplied facing, up to 16 for a Move and one for a State. Images at the exact frame size keep their placement. Other images are centered for items and placed on the floor for body frames. `apply_import` takes the chosen ID, the same `artwork`, and the returned `archiveSha256` and `artworkRevision`. It saves locally for free and refuses a changed artwork plan.
+
 ### Tool contract conventions
+
+Use `list_shared_items` with `source: "objects"` or `source: "gallery"` to find artwork on the connected account. Pass the source, `candidateId`, open `characterId`, item `name` and Wardrobe `slot` to `keep_shared_item`. It saves a local item for free. A Gallery image uses its first frame, and an Object uses matching drawn facings when available. Use `direction` to place single images on a specific drawn facing.
+
+Short generation quotes show eligible models and explain unavailable choices. To compare an alternative with `retryWith`, apply those fields to the same dry run. The result keeps the resolved model and each option's price basis when available.
+
+`inspect_character` with `section: "actionPresets"` lists the action names, supported models and any Studio cautions. Pass the chosen ID as `add_move` `preset`. A preview of the cost names any included PixelLab registration. For mounted playback, use `set_play_role` with `mount` and call `render_play_sequence` with `mounted: true`. Each step reports the linked mount clips it drew, and `mount.flying` controls use of fly and hover artwork.
 
 - Use action-first names and Studio’s terms for tools and titles. Use **Wear** for equipment and outfits, **Review** for inspecting a candidate, and **Accept** for saving it. Combined review decisions use `keep` and `delete`.
 - Use **Delete** for permanent removal and **Move to Trash** for recoverable removal. Set `destructiveHint` when any supported action permanently deletes work or records. For a Trash move, name the restore tool and leave the hint false. **Delete a Trash entry** describes permanent removal of an entry already there.
