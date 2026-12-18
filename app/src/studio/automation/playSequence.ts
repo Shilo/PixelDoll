@@ -55,6 +55,7 @@ export interface PlayShot {
 	stowHidden: string[];
 	/** The same on the linked mount, by its own item IDs. */
 	mountStowHidden: string[];
+	mountClip?: string;
 	/** Why a mounted script shows no mount here. */
 	mountIssue?: string;
 	attack?: string;
@@ -104,6 +105,8 @@ export function runScript(
 	const a = scene.availability,
 		bounds = previewBounds(project),
 		shots: PlayShot[] = [];
+	// The script runs in Play. Preview's always-moving mount must not select its gait for scripted idle.
+	const flying = scene.mounted && mountMotion(false).flying;
 	let reference: DirectionName | undefined = scene.facing,
 		t = 0,
 		next = frameMs,
@@ -153,7 +156,7 @@ export function runScript(
 						p,
 						bounds,
 						undefined,
-						{ ...mountMotion(p.moving), stowed },
+						{ moving: p.moving, flying, stowed },
 						mount
 					)
 				: null;
@@ -194,6 +197,7 @@ export function runScript(
 				hidden: [...new Set(result.hiddenItems.map((item) => item.variantOf ?? item.id))],
 				stowHidden: [...new Set((result.stowHidden ?? []).map((item) => item.id))],
 				mountStowHidden: (place?.view?.stowHidden ?? []).map((item) => item.id),
+				...(place?.view?.clip && { mountClip: place.view.clip }),
 				...(place && !place.view && { mountIssue: place.failure.reason }),
 				...(frame.attack &&
 					!('sequence' in frame.attack) && {
@@ -291,11 +295,13 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 	const summary = steps.map((step, i) => {
 		const own = shots.filter((shot) => shot.step === i);
 		const attacking = own.filter((shot) => shot.fallback !== '' || shot.layered);
+		const mountClips = unique(own.flatMap((shot) => (shot.mountClip ? [shot.mountClip] : [])));
 		return {
 			...step,
 			frames: own.length,
 			firstFrame: shots.indexOf(own[0]),
 			shown: unique(own.map((shot) => `${shot.clip ?? 'none'} ${shot.direction ?? ''}`.trim())),
+			...(mountClips.length > 0 && { mountClips }),
 			...(attacking.length && {
 				attackLayered: attacking.some((shot) => shot.layered),
 				drawnWhole: unique(attacking.map((shot) => shot.fallback).filter(Boolean))

@@ -15,6 +15,7 @@ import { exportMountPair } from '../../src/studio/mountExportPair.ts';
 import { loadedMount, mountCharacter, mountChoices } from '../../src/studio/mountLink.svelte.ts';
 import { ProjectNotFoundError } from '../../src/lib/store/project.ts';
 import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
+import { experience } from '../../src/studio/experience/state.svelte.ts';
 import { travelSpeed } from '../../src/studio/experience/movement.ts';
 import {
 	buildPresentation,
@@ -88,6 +89,48 @@ const script: PlayScriptStep[] = [
 	{ action: 'run', direction: 'west', durationMs: 300 },
 	{ action: 'idle', durationMs: 200 }
 ];
+
+test('a mounted idle script keeps its idle art open in Preview or Play', async () => {
+	const horse = await folderExportFixture();
+	const body = horse.manifest.items.find(({ id }) => id === horse.manifest.rig.baseItem)!;
+	const layer = body.layers[0];
+	const original = horse.images.get(layer.cells!.walk.south![0]!)!;
+	const changed = {
+		...original,
+		data: original.data.map((value, index) => (index % 4 === 0 ? 255 - value : value))
+	};
+	const hash = await cellHash(changed);
+	horse.images.set(hash, changed);
+	layer.cells!.walk.south = [hash, hash, hash];
+	const mount = {
+		kind: 'character' as const,
+		mount: { id: 'horse', name: 'Horse', project: horse, items: { body: body.id } }
+	};
+	const idle: PlayScriptStep[] = [{ action: 'idle', durationMs: 200 }];
+	const mounted = { ...scene, mounted: true };
+	const mode = experience.mode;
+	try {
+		experience.mode = 'preview';
+		const preview = runScript(project, mounted, idle, 100, undefined, false, mount);
+		experience.mode = 'topdown';
+		const play = runScript(project, mounted, idle, 100, undefined, false, mount);
+		expect(preview).toEqual(play);
+		expect(play[0]).toMatchObject({ mountClip: 'rest', image: expect.any(Object) });
+		const walking = runScript(
+			project,
+			mounted,
+			[{ action: 'walk', direction: 'south', durationMs: 200 }],
+			100,
+			undefined,
+			false,
+			mount
+		);
+		expect(walking[0]).toMatchObject({ mountClip: 'walk' });
+		expect(walking[0].image?.data).not.toEqual(play[0].image?.data);
+	} finally {
+		experience.mode = mode;
+	}
+});
 
 test('a scripted run draws the frames the stage draws for the same inputs', () => {
 	const frameMs = 1000 / 12;
