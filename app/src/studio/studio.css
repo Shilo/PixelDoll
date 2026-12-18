@@ -189,7 +189,6 @@ html[data-app='studio'] body {
 }
 .btn .cost {
 	font-weight: 400;
-	opacity: 0.9;
 }
 .btn .cost::before {
 	content: '· ';

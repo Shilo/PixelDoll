@@ -387,7 +387,7 @@ async function openClipDrawing(
 			title: t(kind === 'state' ? 'drawing.stateTitle' : 'drawing.moveTitle', { name }),
 			saveLabel: t('drawing.add', { name }),
 			hint: t(kind === 'state' ? 'drawing.stateHint' : 'drawing.moveHint'),
-			// Drawn frames have no measured joints, and drawing never buys them.
+			// Pure translations can reuse Standing joints. Drawing never buys new measurements.
 			notice: t('drawing.noJoints'),
 			width: rig.cell.w,
 			height: rig.cell.h,

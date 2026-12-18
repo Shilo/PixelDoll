@@ -30,7 +30,7 @@
 			{...attributes}
 			{id}
 			type="range"
-			class="bu-focus"
+			class="bu-range"
 			aria-label={accessibleLabel}
 			aria-valuetext={valueText}
 		/>
