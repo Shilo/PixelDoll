@@ -463,9 +463,17 @@ describe('creation screen', () => {
 			expect(creation.playbackHeight).toBe(0);
 			expect(creation.sheetHeight).toBeLessThanOrEqual(h - creation.headerBottom);
 			expect(creation.toastTop).toBe(creation.headerBottom + 8);
-			expect(placeWorld(creation, worldArt('dark'), creation.feet, 100).coverBottom).toBe(
-				creation.sheetTop + 24
-			);
+			// The creation screen stands in the Studio's still world, and that world covers the stage down under the sheet's
+			// top edge, below the feet.
+			expect(creation.world).toEqual(studio.world);
+			const art = worldArt('dark'),
+				world = placeStillWorld(creation, art);
+			expect(world).toEqual(placeStillWorld(studio, art));
+			expect(world.eye).toBeLessThan(creation.feet.y);
+			const bottom = world.y + world.scale * art.height;
+			expect(bottom).toBeGreaterThanOrEqual(creation.sheetTop + 24);
+			expect(bottom).toBeGreaterThan(creation.feet.y);
+			expect(world.y).toBeLessThanOrEqual(0);
 		}
 	});
 

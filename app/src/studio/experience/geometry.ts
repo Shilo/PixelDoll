@@ -267,10 +267,14 @@ export function layout(
 		cycleManyFacings,
 		listTop,
 		feet: { x: feetX, y: feetY },
-		// Both screens and every panel state share the world of Customize with its panel open. The playback bar counts at
-		// its usual height: it is measured, and shown, only after a character loads.
+		// Every screen and panel state, creation screens included, shares the world of Customize with its panel open, so
+		// opening one never moves the horizon or rescales the world. The playback bar counts at its usual height: it is
+		// measured, and shown, only after a character loads.
 		world:
-			studio && panelOpen && panelSide === 'right' && playbackHeight === PLAYBACK_HEIGHT
+			screen === 'studio' &&
+			panelOpen &&
+			panelSide === 'right' &&
+			playbackHeight === PLAYBACK_HEIGHT
 				? {
 						eye: horizon,
 						floor: worldFloor,
