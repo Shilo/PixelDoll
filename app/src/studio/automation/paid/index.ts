@@ -1299,7 +1299,7 @@ async function waitForStart(options: {
 	signal: AbortSignal;
 	target: number;
 	keepBudget: boolean;
-	plan: Pick<Plan, 'purpose' | 'maximum' | 'checks'>;
+	plan: Pick<Plan, 'purpose' | 'approvalDetails' | 'maximum' | 'checks'>;
 	view: () => Record<string, Json>;
 	resume: (
 		signal: AbortSignal,
