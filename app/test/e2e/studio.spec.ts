@@ -11741,11 +11741,11 @@ function tryOnStageShowsColor(page: Page, color: number[]) {
 		}, color);
 }
 
-test('item drafts share one paid request and saved looks survive backup, adding and reloading', async ({
-	browser,
-	page,
-	context
-}) => {
+/**
+ * A Standing character in Jeans and a hat with Try on open, and a PixelLab mock that bills one Inpaint V3 request
+ * whose six looks dedupe to three. `api` sets the plan and completes the job; `posts` records every POST.
+ */
+async function tryOnLooksFixture(page: Page, context: BrowserContext) {
 	const { manifest, images, jeans } = await sheetCharacter();
 	const [body, original] = manifest.items;
 	const size = 64;
@@ -11834,10 +11834,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const rust = [205, 46, 62, 255];
 	const blue = [47, 78, 201, 255];
 	const olive = [118, 138, 42, 255];
-	let plan = 'Tier 1';
+	const api = { plan: 'Tier 1', batchComplete: false };
 	const posts: string[] = [];
 	const jobId = 'offline-item-drafts';
-	let batchComplete = false;
 	let responseImage: { type: string; base64: string } | undefined;
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request();
@@ -11846,7 +11845,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			return route.fulfill({
 				json: {
 					subscription: {
-						plan,
+						plan: api.plan,
 						type: 'generations',
 						status: 'active',
 						generations: 100,
@@ -11887,10 +11886,10 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			return route.fulfill({
 				json: {
 					id: jobId,
-					status: batchComplete ? 'completed' : 'processing',
+					status: api.batchComplete ? 'completed' : 'processing',
 					created_at: '',
 					usage: { type: 'generations', generations: 10 },
-					last_response: batchComplete ? { image: responseImage } : { progress: 0.42 }
+					last_response: api.batchComplete ? { image: responseImage } : { progress: 0.42 }
 				}
 			});
 		return route.abort();
@@ -11990,6 +11989,169 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const saved = section(page, 'Legs').locator('button[data-tile]').filter({ hasText: batchName });
 	const form = creationPanel(page, 'New try on');
 	const tierNotice = form.getByText('PixelLab Tier 2 required', { exact: true });
+	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
+	const review = page
+		.getByRole('region', { name: batchName, exact: true })
+		.and(page.locator('[data-item-draft-panel]'));
+	const drafts = review.getByRole('group', { name: 'Looks', exact: true });
+	const candidate = (index: number) =>
+		drafts.getByRole('button', { name: new RegExp(`^${batchName} ${index}\\b`) });
+	const first = candidate(1);
+	const second = candidate(3);
+	const third = candidate(5);
+	const firstName = `${batchName} 1`;
+	const uncheckedName = `${batchName} 3`;
+	const addToWardrobe = review.getByRole('button', { name: 'Keep', exact: true });
+	const groupTitle = review.getByRole('heading', { name: batchName, exact: true });
+	const selectedLook = drafts.locator(
+		'button[aria-pressed="true"]:not(.baseline-equipped, .baseline-empty)'
+	);
+	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	const trash = settings.getByRole('region', { name: 'Trash', exact: true });
+	const restoreRow = (name: string) =>
+		trash.getByRole('button', { name: `Restore ${name}`, exact: true });
+	const trashAction = page
+		.getByRole('menu')
+		.getByRole('menuitem', { name: 'Move to Trash…', exact: true });
+	async function moveToTrash(name: string) {
+		await trashAction.click();
+		const dialog = page.getByRole('alertdialog', { name: `Move ${name} to Trash?`, exact: true });
+		await dialog.getByRole('button', { name: 'Move to Trash', exact: true }).click();
+		await expect(dialog).toHaveCount(0);
+	}
+	async function openTrash() {
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page
+			.locator('#experience-options')
+			.getByRole('button', { name: 'Settings…', exact: true })
+			.click();
+		await settings
+			.getByRole('navigation', { name: 'Settings', exact: true })
+			.getByRole('button', { name: 'Trash', exact: true })
+			.click();
+	}
+	async function restoreFromTrash(name: string) {
+		await restoreRow(name).click();
+	}
+	const outfit = drafts.getByRole('button', { name: original.name, exact: true });
+	const empty = drafts
+		.getByRole('button', { name: 'Empty', exact: true })
+		.and(page.locator('button'));
+	const showsColor = (color: number[]) => tryOnStageShowsColor(page, color);
+	return {
+		manifest,
+		trousers,
+		equipmentColor,
+		rust,
+		blue,
+		olive,
+		api,
+		posts,
+		shop,
+		equipped,
+		railOverview,
+		equippedPanelBox,
+		firstSlotBox,
+		tryOnPanel,
+		playback,
+		showEquipped,
+		equippedItems,
+		batchName,
+		batch,
+		tryOnHeader,
+		tryOnMore,
+		tryOnMenu,
+		newLooks,
+		backToTryOn,
+		looksTitle,
+		newLooksTile,
+		randomLook,
+		randomLookAndColors,
+		takeOffLook,
+		openLookMenu,
+		chooseLookAction,
+		expectTakeOffDisabled,
+		saved,
+		form,
+		tierNotice,
+		connect,
+		review,
+		drafts,
+		candidate,
+		first,
+		second,
+		third,
+		firstName,
+		uncheckedName,
+		addToWardrobe,
+		groupTitle,
+		selectedLook,
+		settings,
+		trash,
+		restoreRow,
+		trashAction,
+		moveToTrash,
+		openTrash,
+		restoreFromTrash,
+		outfit,
+		empty,
+		showsColor
+	};
+}
+
+test('item drafts share one paid request and saved looks survive backup, adding and reloading', async ({
+	browser,
+	page,
+	context
+}) => {
+	const {
+		manifest,
+		trousers,
+		equipmentColor,
+		rust,
+		blue,
+		olive,
+		api,
+		posts,
+		shop,
+		railOverview,
+		equippedPanelBox,
+		firstSlotBox,
+		tryOnPanel,
+		playback,
+		showEquipped,
+		batchName,
+		batch,
+		tryOnHeader,
+		tryOnMore,
+		tryOnMenu,
+		newLooks,
+		backToTryOn,
+		looksTitle,
+		newLooksTile,
+		randomLook,
+		randomLookAndColors,
+		takeOffLook,
+		openLookMenu,
+		chooseLookAction,
+		expectTakeOffDisabled,
+		saved,
+		form,
+		tierNotice,
+		connect,
+		review,
+		drafts,
+		first,
+		second,
+		third,
+		firstName,
+		uncheckedName,
+		addToWardrobe,
+		groupTitle,
+		selectedLook,
+		settings,
+		openTrash
+	} = await tryOnLooksFixture(page, context);
 	const shopTip = page.locator('[data-tip]').getByRole('heading', { name: 'Try a few looks' });
 	await expect(shopTip).toBeVisible();
 	await expect(page.locator('[data-tip]')).toContainText('New try on');
@@ -12168,7 +12330,6 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 		if (rememberedCount === '16') await prompt.press('Control+Enter');
 		else await createLooks.click();
 	}
-	const connect = page.getByRole('dialog', { name: 'Connect PixelLab', exact: true });
 	await requestPreviews('16');
 	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
 	await expect(connect).toContainText('Legs · South · Other views may cost extra.');
@@ -12207,7 +12368,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await page.keyboard.press('Space');
 	await expect(batch).toHaveAttribute('aria-expanded', 'false');
 	await expect(page.locator('[data-item-draft-panel]')).toHaveCount(0);
-	batchComplete = true;
+	api.batchComplete = true;
 	// The next queue poll can take 5 seconds, with more time to save and render the completed looks.
 	await expect(progress).toHaveCount(0, { timeout: 15_000 });
 	await expect(batch).toBeFocused();
@@ -12222,9 +12383,6 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(page.locator('[data-item-draft-panel] .bu-popover-arrow')).toHaveCount(0);
 	expect(posts).toEqual(['/v2/inpaint-v3']);
 	await expect(saved).toHaveCount(0);
-	const review = page
-		.getByRole('region', { name: batchName, exact: true })
-		.and(page.locator('[data-item-draft-panel]'));
 	await batch.click();
 	await expect(batch).toHaveAttribute('aria-expanded', 'true');
 	await expect(batch).toBeVisible();
@@ -12244,19 +12402,6 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect(batch).not.toHaveAttribute('data-selected');
 	await chooseLookAction(randomLook);
 	await expect(review.getByRole('button', { name: 'Back', exact: true })).toHaveCount(0);
-	const drafts = review.getByRole('group', { name: 'Looks', exact: true });
-	const candidate = (index: number) =>
-		drafts.getByRole('button', { name: new RegExp(`^${batchName} ${index}\\b`) });
-	const first = candidate(1);
-	const second = candidate(3);
-	const third = candidate(5);
-	const firstName = `${batchName} 1`;
-	const uncheckedName = `${batchName} 3`;
-	const addToWardrobe = review.getByRole('button', { name: 'Keep', exact: true });
-	const groupTitle = review.getByRole('heading', { name: batchName, exact: true });
-	const selectedLook = drafts.locator(
-		'button[aria-pressed="true"]:not(.baseline-equipped, .baseline-empty)'
-	);
 	await batch.press('Escape');
 	await expect(batch).toBeFocused();
 	await page.keyboard.down('Enter');
@@ -12381,38 +12526,6 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await expect.poll(() => tryOnStageShowsColor(page, rust)).toBe(true);
 	await chooseLookAction(takeOffLook);
 	expect(posts).toEqual(['/v2/inpaint-v3']);
-	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
-	const trash = settings.getByRole('region', { name: 'Trash', exact: true });
-	const restoreRow = (name: string) =>
-		trash.getByRole('button', { name: `Restore ${name}`, exact: true });
-	const trashAction = page
-		.getByRole('menu')
-		.getByRole('menuitem', { name: 'Move to Trash…', exact: true });
-	async function moveToTrash(name: string) {
-		await trashAction.click();
-		const dialog = page.getByRole('alertdialog', { name: `Move ${name} to Trash?`, exact: true });
-		await dialog.getByRole('button', { name: 'Move to Trash', exact: true }).click();
-		await expect(dialog).toHaveCount(0);
-	}
-	async function openTrash() {
-		await page.getByRole('button', { name: 'More options', exact: true }).click();
-		await page
-			.locator('#experience-options')
-			.getByRole('button', { name: 'Settings…', exact: true })
-			.click();
-		await settings
-			.getByRole('navigation', { name: 'Settings', exact: true })
-			.getByRole('button', { name: 'Trash', exact: true })
-			.click();
-	}
-	async function restoreFromTrash(name: string) {
-		await restoreRow(name).click();
-	}
-	const outfit = drafts.getByRole('button', { name: original.name, exact: true });
-	const empty = drafts
-		.getByRole('button', { name: 'Empty', exact: true })
-		.and(page.locator('button'));
-	const showsColor = (color: number[]) => tryOnStageShowsColor(page, color);
 	await openTrash();
 	await settings.getByRole('button', { name: 'Library', exact: true }).click();
 	const nextBackup = page.waitForEvent('download');
@@ -12653,6 +12766,81 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	} finally {
 		await copy.close();
 	}
+});
+
+test('saved Try on looks hold up in the overview, phone and landscape, live views, Trash, Activity, Keep, Tier changes and reload', async ({
+	page,
+	context
+}) => {
+	const {
+		manifest,
+		equipmentColor,
+		rust,
+		blue,
+		api,
+		posts,
+		shop,
+		equipped,
+		railOverview,
+		playback,
+		showEquipped,
+		equippedItems,
+		batchName,
+		batch,
+		tryOnHeader,
+		tryOnMore,
+		newLooks,
+		newLooksTile,
+		randomLook,
+		randomLookAndColors,
+		takeOffLook,
+		chooseLookAction,
+		expectTakeOffDisabled,
+		saved,
+		form,
+		tierNotice,
+		connect,
+		review,
+		drafts,
+		candidate,
+		first,
+		second,
+		third,
+		firstName,
+		addToWardrobe,
+		selectedLook,
+		settings,
+		trash,
+		restoreRow,
+		trashAction,
+		moveToTrash,
+		openTrash,
+		restoreFromTrash,
+		outfit,
+		empty,
+		showsColor
+	} = await tryOnLooksFixture(page, context);
+	// The same six-look batch as above, bought directly: the first test covers the form, Connect and progress.
+	api.batchComplete = true;
+	await newLooksTile.click();
+	await form
+		.getByRole('radiogroup', { name: 'Slot', exact: true })
+		.getByRole('radio', { name: 'Legs', exact: true })
+		.click();
+	const quantity = form.getByRole('slider', { name: 'How many looks?', exact: true });
+	await quantity.press('Home');
+	await quantity.press('ArrowRight');
+	await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+	await form.getByRole('textbox', { name: 'Describe the item', exact: true }).fill(batchName);
+	await form.getByRole('button', { name: /^Create looks/ }).click();
+	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('fixture-draft-key');
+	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+	await expect(batch).toHaveAccessibleDescription('3 looks', { timeout: 15_000 });
+	expect(posts).toEqual(['/v2/inpaint-v3']);
+	// The first test leaves the folder open with no look on; start from there.
+	await batch.click();
+	await expect(review).toBeVisible();
+	await expect(selectedLook).toHaveCount(0);
 	const cover = batch.locator('[data-covers]');
 	await expect(cover).toHaveAttribute('data-covers', '3');
 	await expect(cover.locator('canvas')).toHaveCount(3);
@@ -13044,7 +13232,7 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	expect(noticeBox.y).toBeGreaterThanOrEqual(actionBox.y);
 	expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(actionBox.y + actionBox.height);
 	for (const tier of ['Tier 2', 'Tier 3']) {
-		plan = tier;
+		api.plan = tier;
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		await page
 			.locator('#experience-options')
