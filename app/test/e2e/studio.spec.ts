@@ -13024,17 +13024,22 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const createDrafts = form.getByRole('button', { name: /^Create looks/ });
 	await expect(tierNotice).toBeVisible();
 	await expect(createDrafts).toBeDisabled();
+	// The model, count and Tier lines sit together left of the action, centered on it.
+	const summary = form.locator('.creation-summary');
+	await expect(summary.getByText('PixelLab Tier 2 required', { exact: true })).toBeVisible();
+	await expect(
+		summary.locator('.creation-scope').getByText(/^(Inpaint V3|Pro Flash|Pro) \(\d+ looks\)$/)
+	).toBeVisible();
+	await expect(createDrafts).toHaveAccessibleDescription(/PixelLab Tier 2 required/);
+	const summaryBox = (await summary.boundingBox())!;
 	const noticeBox = (await tierNotice.boundingBox())!;
 	const actionBox = (await createDrafts.boundingBox())!;
 	// Back at desktop width, the entire blocker fits beside the priced action.
+	expect(summaryBox.x + summaryBox.width).toBeLessThan(actionBox.x);
 	expect(noticeBox.x + noticeBox.width).toBeLessThan(actionBox.x);
+	expect(summaryBox.y + summaryBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
 	expect(noticeBox.y).toBeGreaterThanOrEqual(actionBox.y);
 	expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(actionBox.y + actionBox.height);
-	await expect(createDrafts).toHaveAccessibleDescription(/PixelLab Tier 2 required/);
-	// The model and count stay visible beside the blocked action.
-	await expect(
-		form.locator('.creation-foot').getByText(/^(Inpaint V3|Pro Flash|Pro) \(\d+ looks\)$/)
-	).toBeVisible();
 	for (const tier of ['Tier 2', 'Tier 3']) {
 		plan = tier;
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
