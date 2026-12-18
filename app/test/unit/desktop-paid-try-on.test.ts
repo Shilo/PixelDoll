@@ -95,6 +95,7 @@ vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
 	itemVariationChoices: fixture.choices,
 	pickItemVariation: (choices: { count: number }[], count?: number) =>
 		choices.find((choice) => choice.count === count) ?? choices[0],
+	previewScope: ({ count }: { count: number }) => [`Pro Flash (${count} looks)`],
 	startItemVariations: fixture.startVariations,
 	itemVariationFinishQuote: fixture.finishQuote,
 	finishItemVariation: fixture.finish,
@@ -556,6 +557,24 @@ test('a finish requested before its backup needs the reviewed quote and accepted
 		)
 	).resolves.toMatchObject({ data: { started: true, kind: 'variationFinish' } });
 	await vi.waitFor(() => expect(fixture.finish).toHaveBeenCalled());
+});
+
+test('a fresh preview approval names the selected model and count', async () => {
+	await tryOn({ expectedQuote: undefined });
+	await vi.waitFor(() => expect(visible?.details).toEqual(['Pro Flash (3 looks)']));
+	answerApproval(visible!.id, false);
+	await vi.waitFor(() => expect(visible).toBeNull());
+});
+
+test('a fresh finish approval shows the previously charged warning', async () => {
+	fixture.finishQuote.mockResolvedValue({ ...offer, sentBeforeBackup: true });
+	const dry = (await finishTool({ dryRun: true })).data as { quote: string };
+	await finishTool({ expectedQuote: dry.quote, acceptWarnings: true });
+	await vi.waitFor(() =>
+		expect(visible?.details).toMatchObject([{ key: 'itemDrafts.finishSentBeforeBackup' }])
+	);
+	answerApproval(visible!.id, false);
+	expect(fixture.finish).not.toHaveBeenCalled();
 });
 
 test('an approved finish sends under its exact paid scope and records the outcome', async () => {

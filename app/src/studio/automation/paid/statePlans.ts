@@ -11,8 +11,6 @@ import { MODEL_NAMES, pickerOption } from '../../modelPickerOptions.ts';
 import { stateId } from '../../moveActions.svelte.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
 import { queue } from '../../../lib/pixellab/queue.ts';
-import { get } from '../../../lib/store/db.ts';
-import type { StoredProject } from '../../../lib/store/project.ts';
 import {
 	prepareState,
 	quoteStateContinuation,
@@ -295,16 +293,7 @@ function pausedAttempt(rec: { stateGenerations?: Record<string, StateAttempt> },
 			'This State was started in Studio. Ask the user to use Generate remaining in Studio.',
 			'unsupported'
 		);
-	return attempt;
-}
-
-/** Only the connection that started a State may continue it. A start whose State is already saved replays its receipt. */
-export async function requireStateOwner(args: Args, session?: string) {
-	const record = await get<StoredProject>('projects', text(args.characterId));
-	const attempt = stateAttempts(record).find(({ id }) => id === text(args.stateId));
-	if (!attempt?.scope) return;
-	const { requireDraftOwner } = await import('./index.ts');
-	await requireDraftOwner(attempt.scope, session);
+	return { attempt, scope: attempt.scope };
 }
 
 function continuationRefusal(error: LocalizedError) {
@@ -321,12 +310,14 @@ function continuationRefusal(error: LocalizedError) {
 
 /** continue_state: Studio's Generate remaining. Buys only the batches a stopped State never sent, under its own quote;
  *  one that stopped or failed is never resent. */
-export async function continueStatePlan(args: Args): Promise<Planned> {
+export async function continueStatePlan(args: Args, session?: string): Promise<Planned> {
 	const { id: characterId, rec } = await characterTarget(args);
 	if (openingProjectId()) throw changed();
 	if (doc.id !== characterId) throw notOpenCharacter(characterId);
 	const stateId = text(args.stateId);
-	const attempt = pausedAttempt(rec, stateId);
+	const { attempt, scope } = pausedAttempt(rec, stateId);
+	const { requireDraftOwner } = await import('./index.ts');
+	await requireDraftOwner(scope, session);
 	let quote: StateContinuationQuote;
 	try {
 		quote = await quoteStateContinuation(characterId, attempt.token);
@@ -334,7 +325,7 @@ export async function continueStatePlan(args: Args): Promise<Planned> {
 		if (error instanceof LocalizedError) throw continuationRefusal(error);
 		throw error;
 	}
-	const views = stoppedStateViews(rec, attempt.scope!, stateId, queue.snapshot().jobs);
+	const views = stoppedStateViews(rec, scope, queue.snapshot().jobs);
 	const remainingViews = quote.missing.flatMap((index) => [
 		...attempt.plan.batches[index].facingIds
 	]);
@@ -354,6 +345,7 @@ export async function continueStatePlan(args: Args): Promise<Planned> {
 			price: {
 				stateId,
 				continuation: true,
+				continuationOf: scope,
 				endpoint: attempt.plan.endpoint,
 				keptViews: views?.keptViews ?? [],
 				remainingViews,

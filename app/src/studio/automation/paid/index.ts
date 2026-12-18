@@ -23,7 +23,9 @@ import {
 import * as db from '../../../lib/store/db.ts';
 import {
 	keptMoveReceiptKey,
+	keptStateReceiptKey,
 	type KeptMoveReceipt,
+	type KeptStateReceipt,
 	type StoredProject
 } from '../../../lib/store/project.ts';
 import { shopCandidateKey } from '../../../lib/store/shop-batches.ts';
@@ -237,19 +239,21 @@ function approvalPurpose({
 	maximum,
 	checks
 }: Pick<InlineBudget, 'purpose' | 'maximum' | 'checks'>) {
-	const { usd } = accountUsd(maximum, checks);
+	const { usd, usdBasis } = accountUsd(maximum, checks);
+	const formatted = usd === undefined ? '' : `$${usd.toFixed(usd > 0 && usd < 0.01 ? 4 : 2)}`;
 	return message('desktop.generationPurpose.withEstimate', {
 		work: purpose,
 		cost: message('moves.estimate', { gens: maximum }),
 		usd:
-			usd === undefined
-				? ''
-				: message('desktop.usdEstimate', { usd: `$${usd.toFixed(usd > 0 && usd < 0.01 ? 4 : 2)}` })
+			!formatted || usdBasis === 'credits'
+				? formatted
+				: message('desktop.usdEstimate', { usd: formatted })
 	});
 }
 
 type InlineBudget = {
 	purpose: Message;
+	details?: Plan['approvalDetails'];
 	maximum: number;
 	checks: number;
 	target: number;
@@ -447,9 +451,11 @@ async function requestBudget(
 			{
 				id: request.activityId,
 				purpose,
+				details: inline?.details,
 				generations: total,
 				...(carried && { carried }),
 				usd: request.approxUsd,
+				usdBasis: request.usdBasis,
 				clientLabel,
 				...(windowOnly && { windowOnly }),
 				...((scope.unanswered ?? 0) >= QUIET_AFTER_UNANSWERED && { quiet: true }),
@@ -701,6 +707,13 @@ async function observed(
 		)
 			return { ...receipt, ...charge, outcome: 'saved' as const, keptReviewId: kept.reviewId };
 	}
+	const stateActivity =
+		typeof receipt.price.continuationOf === 'string' ? receipt.price.continuationOf : activityId;
+	if (kind === 'state') {
+		const kept = await db.get<KeptStateReceipt>('projects', keptStateReceiptKey(stateActivity));
+		if (kept?.characterId === characterId && kept.stateId === receipt.targetId)
+			return { ...receipt, ...charge, outcome: 'saved' as const };
+	}
 	const rec =
 		loadedProject === undefined
 			? await db.get<StoredProject>('projects', characterId)
@@ -753,19 +766,10 @@ async function observed(
 	const recorded = (source: Provenance) => provenanceRecorded(jobs, source);
 	const directions = (receipt.price.directions ?? []) as DirectionName[];
 	// A State's batches can be billed to its start and its continue_state starts, so it reads every job.
-	const continued = receipt.price.continuation === true;
 	const ledger = kind === 'state' ? queue.snapshot().jobs : jobs;
 	const state =
 		kind === 'state'
-			? stateOutcome(
-					rec,
-					activityId,
-					receipt.targetId,
-					ledger,
-					active.has(activityId),
-					receipt.outcome,
-					continued
-				)
+			? stateOutcome(rec, stateActivity, ledger, active.has(activityId), receipt.outcome)
 			: kind === 'stateFit'
 				? stateFitOutcome(rec, receipt.targetId, directions, jobs, active.has(activityId))
 				: kind === 'appearance'
@@ -893,7 +897,7 @@ async function observed(
 	else if (finishedHere || outcome === 'queued' || outcome === 'running') outcome = 'stopped';
 	const stoppedState =
 		kind === 'state' && outcome === 'stopped'
-			? stoppedStateViews(rec, activityId, receipt.targetId, ledger, continued)
+			? stoppedStateViews(rec, stateActivity, ledger)
 			: undefined;
 	return {
 		...receipt,
@@ -1355,6 +1359,7 @@ async function waitForStart(options: {
 	const asked = requestBudget({}, approval.signal, id, clientName, {
 		target,
 		purpose: plan.purpose,
+		details: plan.approvalDetails,
 		maximum: plan.maximum,
 		checks: plan.checks,
 		approved: decide
@@ -1521,7 +1526,7 @@ async function confirmOperationStop(
 async function spendingGrant(
 	scope: Session | undefined,
 	singleUse: boolean,
-	plan: Pick<Plan, 'purpose' | 'maximum' | 'checks' | 'tier'>,
+	plan: Pick<Plan, 'purpose' | 'approvalDetails' | 'maximum' | 'checks' | 'tier'>,
 	revision: number,
 	signal: AbortSignal
 ) {
@@ -1532,12 +1537,15 @@ async function spendingGrant(
 		if (maximum > MAX_GENERATIONS)
 			throw new AgentError('This generation exceeds the approval maximum.', 'budget');
 		const approvalId = crypto.randomUUID();
+		const { usd, usdBasis } = accountUsd(maximum, plan.checks);
 		const answer = await askApproval(
 			{
 				id: approvalId,
 				purpose: plan.purpose,
+				details: plan.approvalDetails,
 				generations: maximum,
-				usd: accountUsd(maximum, plan.checks).usd,
+				usd,
+				usdBasis,
 				clientLabel: 'AI app',
 				singleUse: true
 			},
@@ -2553,12 +2561,15 @@ export async function requireDraftOwner(activityId: string | undefined, session?
 			reportedGenerations: current.reportedGenerations ?? 0,
 			mayHaveUnknownCharge: current.mayHaveUnknownCharge === true
 		};
+	const studio = session && isBrowserToolSession(session);
+	const advice =
+		current && !studio
+			? controlHint(current)
+			: 'Ask the user to review or recover the work in PixelDoll Studio.';
 	throw new AgentError(
-		`This draft belongs to paid work another connection started (activityId ${activityId}). ${current ? controlHint(current) : 'Ask the user to check PixelDoll Activity.'}`,
+		`This draft belongs to paid work another connection started (activityId ${activityId}). ${advice}`,
 		current && inProgress(current) ? 'not_ready' : 'needs_user',
-		current && controllable(current) && session && !isBrowserToolSession(session)
-			? [controlStep(current)]
-			: undefined
+		current && controllable(current) && session && !studio ? [controlStep(current)] : undefined
 	);
 }
 
@@ -3828,14 +3839,12 @@ export const paidTools = {
 	),
 	async continue_state(args, signal, session, clientName?: string) {
 		const plans = await import('./statePlans.ts');
-		return handler(
-			'state',
-			async (input) => {
-				await plans.requireStateOwner(input, session);
-				return plans.continueStatePlan(input);
-			},
-			'continue_state'
-		)(args, signal, session, clientName);
+		return handler('state', (input) => plans.continueStatePlan(input, session), 'continue_state')(
+			args,
+			signal,
+			session,
+			clientName
+		);
 	},
 	fit_state_joints: handler('stateFit', async (args) =>
 		(await import('./stateFitPlan.ts')).stateFitPlan(args)

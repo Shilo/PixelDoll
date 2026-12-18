@@ -11,6 +11,7 @@ import {
 	itemVariationChoices,
 	itemVariationFinishQuote,
 	pickItemVariation,
+	previewScope,
 	startItemVariations
 } from '../../itemVariations.svelte.ts';
 import { standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
@@ -199,6 +200,7 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 				item: name,
 				slot: slotLabelMessage(rec.manifest, slot)
 			}),
+			approvalDetails: previewScope(quote),
 			targetId: batchId,
 			maximum: quote.gens,
 			checks: 0,
@@ -252,6 +254,9 @@ export async function finishPlan(args: Args): Promise<Planned> {
 				character: rec.manifest.name,
 				candidate: candidate.name,
 				slot: slotLabelMessage(rec.manifest, batch.slot)
+			}),
+			...(offer.sentBeforeBackup && {
+				approvalDetails: [message('itemDrafts.finishSentBeforeBackup')]
 			}),
 			targetId: candidateId,
 			maximum: offer.gens,

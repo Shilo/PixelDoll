@@ -16,10 +16,12 @@ import { AgentError, cleanClientName } from '../contract.ts';
 export interface Approval {
 	id: string;
 	purpose: Message | string;
+	details?: readonly (Message | string)[];
 	generations: number;
 	/** The part of `generations` left from the budget this one replaces, so the user sees the whole amount approved. */
 	carried?: number;
 	usd?: number;
+	usdBasis?: 'plan' | 'credits' | 'unknown';
 	clientLabel: string;
 	singleUse?: boolean;
 	/** What the user approves instead of a budget, spending nothing: control of earlier paid work, one action that

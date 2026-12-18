@@ -32,6 +32,7 @@ import * as db from '../../../lib/store/db.ts';
 import type { Item, Manifest, Project } from '../../../lib/store/manifest.ts';
 import { unzip } from '../../../lib/store/zip.ts';
 import { LocalizedError, message, PreflightWarning, type Message } from '../../../lib/message.ts';
+import { englishMessage } from '../../../lib/report/english.ts';
 import { handSide } from '../../../lib/compose/compose.ts';
 import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
 import { captureSubmitCredential } from '../../../lib/pixellab/queue.ts';
@@ -131,6 +132,7 @@ import {
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
 import {
 	actionModels,
+	actionWarningKey,
 	describedAction,
 	presetFallbackModel,
 	savedTemplateClip
@@ -192,6 +194,7 @@ export interface Plan {
 	kind: Kind;
 	name: string;
 	purpose: Message;
+	approvalDetails?: readonly (Message | string)[];
 	characterId: string;
 	moveId?: string;
 	targetId?: string;
@@ -1469,7 +1472,21 @@ export async function movePlan(
 		warnings
 	};
 	if (preset) price.preset = preset.id;
-	if (registration) price.registration = STANDING_REGISTRATION_GENS;
+	const approvalDetails: Message[] = [];
+	const notice =
+		preset &&
+		actionWarningKey(characterActionTemplate(model, preset.native), spec.animation?.skeletonPreset);
+	if (notice) {
+		const warning = message(notice);
+		price.presetWarning = englishMessage(warning) ?? null;
+		approvalDetails.push(warning);
+	}
+	if (registration) {
+		const detail = message('moveSheet.registrationCost', { gens: STANDING_REGISTRATION_GENS });
+		price.registration = STANDING_REGISTRATION_GENS;
+		price.registrationNote = englishMessage(detail) ?? null;
+		approvalDetails.push(detail);
+	}
 	if (itemIds.length) {
 		const fit = itemFitEstimate(
 			manifest,
@@ -1520,6 +1537,7 @@ export async function movePlan(
 			characterId,
 			rec,
 			spec,
+			approvalDetails,
 			purpose: chainedPurpose(
 				message(
 					redraw ? 'desktop.generationPurpose.redrawMove' : 'desktop.generationPurpose.addMove',
@@ -1552,7 +1570,10 @@ function bodyMovePlan({
 	spec,
 	sourceChanged,
 	...priced
-}: Pick<Plan, 'characterId' | 'purpose' | 'maximum' | 'checks' | 'tier' | 'price'> & {
+}: Pick<
+	Plan,
+	'characterId' | 'purpose' | 'approvalDetails' | 'maximum' | 'checks' | 'tier' | 'price'
+> & {
 	rec: StoredProject;
 	spec: MoveSpec;
 	sourceChanged?: (now: StoredProject) => boolean;

@@ -48,7 +48,13 @@ export const kindScopeKey = (kind: NonNullable<Approval['kind']>) =>
 export const approvalScope = (approval: Approval) =>
 	t(kindScopeKey(approval.kind ?? 'irreversible'), { app: approvalRequester(approval) });
 
-export const approvalUsd = (usd: number) =>
-	t('desktop.usdEstimate', {
-		usd: formatNumber(usd, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 })
+export const approvalUsd = (usd: number, basis?: Approval['usdBasis']) => {
+	const estimate = formatNumber(usd, {
+		style: 'currency',
+		currency: 'USD',
+		maximumFractionDigits: usd > 0 && usd < 0.01 ? 4 : 2
 	});
+	return basis === 'credits'
+		? `${estimate} · ${t('tierNotice.usdFunding')}`
+		: t('desktop.usdEstimate', { usd: estimate });
+};

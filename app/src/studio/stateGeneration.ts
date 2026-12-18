@@ -28,7 +28,12 @@ import {
 } from '../lib/rig/rig.ts';
 import * as db from '../lib/store/db.ts';
 import { assignNewClipExportId } from '../lib/store/identity.ts';
-import { loadProject, type StoredProject } from '../lib/store/project.ts';
+import {
+	keptStateReceiptKey,
+	loadProject,
+	type KeptStateReceipt,
+	type StoredProject
+} from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { cellBlob, imagesOf, provOf, run } from './create.ts';
 import { characterLooks } from './appearanceDescription.ts';
@@ -1344,25 +1349,38 @@ async function publishState(review: StateReview, riding: boolean): Promise<void>
 	rig.baseHash = await baseHashOf(rig, storedCellHashes(rig, layer.cells));
 	for (const item of manifest.items)
 		if (item.baseHash === previousHash) item.baseHash = rig.baseHash;
+	const activityId = rec.stateGenerations[review.token].scope;
+	const kept = activityId?.startsWith('paid:')
+		? {
+				key: keptStateReceiptKey(activityId),
+				update: () => ({ characterId: projectId, stateId: id }) satisfies KeptStateReceipt
+			}
+		: undefined;
 	await flushSave();
-	await db.updateCharacter<StoredProject>(projectId, blobs, (current) => {
-		assertSelected(projectId);
-		if (
-			!current?.stateGenerations?.[review.token] ||
-			stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest) ||
-			Object.hasOwn(current.moveReviews ?? {}, id)
-		)
-			throw changed();
-		delete current.stateGenerations[review.token];
-		if (review.childId) (current.managedStates ??= {})[id] = review.childId;
-		else if (current.managedStates) delete current.managedStates[id];
-		return {
-			...current,
-			manifest,
-			...(Object.keys(skeletons).length && { skeletons: { ...current.skeletons, ...skeletons } }),
-			savedAt: new Date().toISOString()
-		};
-	});
+	await db.updateCharacter<StoredProject>(
+		projectId,
+		blobs,
+		(current) => {
+			assertSelected(projectId);
+			if (
+				!current?.stateGenerations?.[review.token] ||
+				stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest) ||
+				Object.hasOwn(current.moveReviews ?? {}, id)
+			)
+				throw changed();
+			delete current.stateGenerations[review.token];
+			if (review.childId) (current.managedStates ??= {})[id] = review.childId;
+			else if (current.managedStates) delete current.managedStates[id];
+			return {
+				...current,
+				manifest,
+				...(Object.keys(skeletons).length && { skeletons: { ...current.skeletons, ...skeletons } }),
+				savedAt: new Date().toISOString()
+			};
+		},
+		undefined,
+		kept
+	);
 	if (doc.id !== projectId) return syncStoredProject(projectId);
 	await openProject(projectId, { quiet: true });
 	if (doc.id !== projectId) return;

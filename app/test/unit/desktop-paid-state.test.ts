@@ -12,6 +12,7 @@ import {
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
 import { stateOutcome } from '../../src/studio/automation/paid/stateOutcome.ts';
+import { keptStateReceiptKey } from '../../src/lib/store/project.ts';
 import type { Json } from '../../src/studio/automation/contract.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
 
@@ -413,6 +414,7 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 		dryRun: true,
 		stateId: 'angry',
 		continuation: true,
+		continuationOf: original,
 		keptViews: ['south'],
 		remainingViews: ['east', 'north'],
 		requests: 1,
@@ -436,6 +438,17 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 	const again = await proceed({ expectedQuote, requestId });
 	expect(again.data).toMatchObject({ activityId, repeated: true });
 	expect(fixture.continueRun).toHaveBeenCalledTimes(1);
+	fixture.records.set(characterId, {
+		manifest: { rig: { animations: [{ id: 'angry', kind: 'state' }] } }
+	});
+	fixture.records.set(keptStateReceiptKey(original), { characterId, stateId: 'angry' });
+	expect((await paidActivity('client-a', [original, activityId])).agentWork).toEqual(
+		expect.arrayContaining(
+			[original, activityId].map((id) =>
+				expect.objectContaining({ activityId: id, outcome: 'saved' })
+			)
+		)
+	);
 });
 
 test('a reference ZIP is sent as Studio sends it and makes the prompt optional, except for Pixen', async () => {
@@ -609,16 +622,16 @@ test('maps the saved attempt and its job to the receipt outcome', () => {
 				state
 			}
 		] as JobRec[];
-	expect(stateOutcome(record(true), scope, 'angry', job('running'), false)).toBe('running');
-	expect(stateOutcome(record(true), scope, 'angry', job('done'), true)).toBe('running');
-	expect(stateOutcome(record(true), scope, 'angry', job('done'), false)).toBe('review');
-	expect(stateOutcome(record(true), scope, 'angry', job('failed'), false)).toBe('failed');
-	expect(stateOutcome(record(false, true), scope, 'angry', [], false)).toBe('saved');
-	// Discarded, or another connection's attempt: the shared rules decide.
-	expect(stateOutcome(record(false), scope, 'angry', [], false)).toBeUndefined();
-	expect(stateOutcome(record(true), 'paid:2', 'other', job('done'), false)).toBeUndefined();
+	expect(stateOutcome(record(true), scope, job('running'), false)).toBe('running');
+	expect(stateOutcome(record(true), scope, job('done'), true)).toBe('running');
+	expect(stateOutcome(record(true), scope, job('done'), false)).toBe('review');
+	expect(stateOutcome(record(true), scope, job('failed'), false)).toBe('failed');
+	// A clip or attempt that reused the same name has no evidence this attempt was kept.
+	expect(stateOutcome(record(false, true), scope, [], false)).toBeUndefined();
+	expect(stateOutcome(record(false), scope, [], false)).toBeUndefined();
+	expect(stateOutcome(record(true), 'paid:2', job('done'), false)).toBeUndefined();
 	// A failed attempt that is gone was discarded, so get_activity stops recommending delete_new_state.
-	expect(stateOutcome(record(false), scope, 'angry', [], false, 'failed')).toBe('discarded');
-	expect(stateOutcome(record(false), scope, 'angry', [], true, 'failed')).toBeUndefined();
-	expect(stateOutcome(null, scope, 'angry', [], false, 'failed')).toBeUndefined();
+	expect(stateOutcome(record(false), scope, [], false, 'failed')).toBe('discarded');
+	expect(stateOutcome(record(false), scope, [], true, 'failed')).toBeUndefined();
+	expect(stateOutcome(null, scope, [], false, 'failed')).toBeUndefined();
 });
