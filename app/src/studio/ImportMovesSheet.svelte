@@ -15,11 +15,7 @@
 	const opening = takeImport(states ? 'states' : 'moves');
 	// Pictures of the move or State, one per frame, open in the drawing surface to line up and finish there.
 	const importer = new MoveImporter((files) =>
-		drawClip(
-			states ? 'state' : 'move',
-			t(states ? 'drawing.stateName' : 'drawing.moveName'),
-			files
-		)
+		drawClip(states ? 'state' : 'move', t(states ? 'drawing.stateName' : 'drawing.moveName'), files)
 	);
 	if (opening?.files) void importer.read(opening.files);
 	$effect(() => () => {
