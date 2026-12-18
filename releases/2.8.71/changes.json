@@ -1,0 +1,703 @@
+{
+	"total": 172,
+	"groups": [
+		{
+			"kind": "new",
+			"items": [
+				{
+					"sha": "3d2f71ecce0c74b5fedf23643667383ad31fa623",
+					"text": "Studio: Navigate Wardrobe gear with the keyboard"
+				},
+				{
+					"sha": "dda207c45dd9080791582e2f00f82aeaf7c1172d",
+					"text": "Stow: Draw the stowed look as the whole item, upright on the back"
+				},
+				{
+					"sha": "470991001a15a1224cfbc6f565404396713c2329",
+					"text": "Mounts: Let a character ride another PixelDoll character"
+				},
+				{
+					"sha": "81725c6fe60d11a57fbbebd29a5e8b2b46412982",
+					"text": "Create: Offer a four-legged body for new characters"
+				},
+				{
+					"sha": "f17aeb2dc627d42fc208a74c4fb66add8fccccc2",
+					"text": "Studio: Open on the last screen without a startup page"
+				},
+				{
+					"sha": "83fdb8bb66d659f8a4d390129d8bbdc1c5e28775",
+					"text": "Studio: Suggest a starting state for described moves"
+				},
+				{
+					"sha": "e8212f6c84de6941dc814dfaa49ea8ac53f5edab",
+					"text": "Try-on: Let Pro and Pro Flash make several looks per request"
+				},
+				{
+					"sha": "c203ee9516e5f344d2c73e892b653548f5408ee7",
+					"text": "Studio: Unify new move actions across PixelLab models"
+				},
+				{
+					"sha": "c265881a6bfa29067320dd9a3b92f29d3c238050",
+					"text": "Studio: Draw art by hand and import PixelLab objects and Creator gallery art"
+				},
+				{
+					"sha": "8fff8bdb150113c98ee20a49df546af4d090096a",
+					"text": "Studio: Name creation tabs after their content and let the description decide a state"
+				},
+				{
+					"sha": "50315d57f68d592a4ebd5f13cd2628ab8ea6bf27",
+					"text": "Studio: Lead every creation screen with its description and keep names and slots true"
+				},
+				{
+					"sha": "cd1760e05a4ebf456debb754cea4a043348e80d3",
+					"text": "Studio: Label every creation prompt \"Describe the ...\" and give New try on ideas"
+				},
+				{
+					"sha": "d17d099f09dcc0f3549137573e6071e404e2a865",
+					"text": "Studio: Show at least five slots at once in New item and New try on"
+				},
+				{
+					"sha": "5390a8c38572d5cb91c4c42f9e6d2bb7f80fe1ca",
+					"text": "Studio: Streamline creator controls, names and imports across all five flows"
+				},
+				{
+					"sha": "ab346d2ba58ba1d7ee2defd6b59925ca2204fea9",
+					"text": "Studio: Compact all five creator panels and rename New try on"
+				},
+				{
+					"sha": "6542c389b6252ec340587faf3e91885892104e6e",
+					"text": "Studio: Open Try on creation on its own stage and improve portrait layouts"
+				},
+				{
+					"sha": "d52791b868838ca4a1f34e2b42ac162a6b1be987",
+					"text": "Studio: Unify Try on creation and show size, slot and purchase details"
+				},
+				{
+					"sha": "fcf2a9fcff69d767f7514d30362acc485a20fffe",
+					"text": "Studio: Show size, slot, motion and pose choices in the creator"
+				},
+				{
+					"sha": "ce45a93a341c0fb049184ee6cf92ff4ef4c8efb2",
+					"text": "Studio: Put creation choices beside the subject in one responsive sidebar"
+				},
+				{
+					"sha": "8a22901be483c7b29add99d025effb469f912246",
+					"text": "Studio: Put Characters' panel on the saved side"
+				},
+				{
+					"sha": "41389dac59102f2fa53d3347844493685af5f068",
+					"text": "Studio: Open New character as a creation screen on Characters"
+				},
+				{
+					"sha": "780d2dc7d53f63e475d6fd0c631acb3e96e2ef33",
+					"text": "Studio: Open New move on the creation screen"
+				},
+				{
+					"sha": "4bb1c2711cf9e0368ae754a1075ad7896db34eb9",
+					"text": "Studio: Open New item on the creation screen"
+				},
+				{
+					"sha": "631276405da1f0c7e45a32d67b9f9f6266d75cf2",
+					"text": "Studio: Open New state on a creation screen in the Studio shell"
+				}
+			]
+		},
+		{
+			"kind": "fixed",
+			"items": [
+				{
+					"sha": "22bd02b2b54fd095c634a86df3c518cee8f8a2df",
+					"text": "Layering: Retain the manifest cell key type for mirrored coverage"
+				},
+				{
+					"sha": "6e1a2c7783bb72c0180b47a7a72889b4a582c0fc",
+					"text": "Layering: Respect independent depth order on mirrored attacks"
+				},
+				{
+					"sha": "f0cd33526cd2078271ce06f8392440f364c8b47b",
+					"text": "Folder: Require approval for abandoned placeholders across retries"
+				},
+				{
+					"sha": "2628f2838a7ea20ad7e1b8450d3247652aa9f360",
+					"text": "Studio: Keep price text opaque and theme settings sliders"
+				},
+				{
+					"sha": "be15817b419534b6174619a5757c4dab340d4e75",
+					"text": "Layering: Honor slot order when walking legs and a blade share depth"
+				},
+				{
+					"sha": "c29f668b5c04554999ebc93c553aa4fc120778a6",
+					"text": "Folder: Check placeholder ownership when a sibling write fails"
+				},
+				{
+					"sha": "dc7d73952837e35a83217502881205bfbe2c61b1",
+					"text": "Creation: Adopt Bronze UI 0.4.3 for readable disabled prices and consistent sliders"
+				},
+				{
+					"sha": "15d0f1c9f3a7bb81703d541044f1a54db7d3469e",
+					"text": "Layering: Keep followed blades visible where walking knees cross them"
+				},
+				{
+					"sha": "ef40e7937f80e79b5fcecb781ca03799c4ba2312",
+					"text": "Folder: Recheck new paths and destination bytes before publishing"
+				},
+				{
+					"sha": "201b5dcc863329ca2427a67907c6740ec76e3519",
+					"text": "Preserve thin stowed profiles and reuse verified Standing poses in drawings"
+				},
+				{
+					"sha": "b11ff1ec3aea00b014e74589b9a9436a74ac3915",
+					"text": "Quote unsent State batches when every sent batch failed"
+				},
+				{
+					"sha": "eebe5ca9dfcba0615f039c21acb9907c3140ed22",
+					"text": "Moves: Keep a model or custom action chosen while Redraw waits for the body"
+				},
+				{
+					"sha": "e28bd12c34af80718a0f77e207c99bbe4bfc66c6",
+					"text": "Moves: Keep an unsent New move draft when an untouched Redraw restores its saved move"
+				},
+				{
+					"sha": "0afd6d6ee621cf0a2d6eb0a38ba5834e0aa1adfa",
+					"text": "Drawing: Keep a four-legged body when a drawn New character is imported"
+				},
+				{
+					"sha": "36320c9b9e3a1f679f5ca41cd8f7de106d12899e",
+					"text": "Creation: Keep the priced action still when its receipt gains or loses a line"
+				},
+				{
+					"sha": "3a987360e5a32aadf122ca45be15e9516f117fd2",
+					"text": "Creation: Type the stored draft's write ID instead of casting the draft"
+				},
+				{
+					"sha": "17f8b02911c4d4c50ee5d90ffb056700e642e077",
+					"text": "Studio: Own a New character draft by its save, so another tab's identical draft is never cleared"
+				},
+				{
+					"sha": "b872c4b10220daf407add96238d904de87c6bbb0",
+					"text": "Creation: Name a new character's body, model and edited facings through Connect and its funding confirmation, and state Body once"
+				},
+				{
+					"sha": "8e0e1f839e9ffbb8ba8073d40aa8a003c4fdbd30",
+					"text": "Drawing: Draw a new character from the open New character form, not another tab's draft"
+				},
+				{
+					"sha": "e7dc749d926ec7669aee2d86378072acdec38fc0",
+					"text": "Moves: Focus the State a Start from offer picks and wrap a long offer"
+				},
+				{
+					"sha": "bbbe4cc7bd551440b768bf298547cecb0f8bde16",
+					"text": "Creation: Fade the page out before its pinned receipt, with a gap"
+				},
+				{
+					"sha": "637aeee24277e544a9da733508797e5e95a149e8",
+					"text": "Experience: Stand creation screens in the Studio's still world"
+				},
+				{
+					"sha": "0d36930bf7b642f97ce48634512dbe8591101db1",
+					"text": "Studio: Keep a reloaded creation screen on its own character, another tab's equal draft, and a focused control in view after a turn"
+				},
+				{
+					"sha": "03c05ce897d6140b3c014ca4fafb0a8a0f8e2a6d",
+					"text": "Studio: Drop PixelLab art read with a connection since replaced and say where a late drawn item went"
+				},
+				{
+					"sha": "cf90abd63d05561aeb57a05c0f730fe368ab643a",
+					"text": "Studio: Time drawn clips alike, keep guides out of the palette and say drawn moves hide gear"
+				},
+				{
+					"sha": "4c0910b8f7b3ccb69dccb9c202db1491e9b0e320",
+					"text": "Studio: Measure a picture typed PNG that is not one before decoding it"
+				},
+				{
+					"sha": "cda7ecf1b31de5b45049224e6aa4e4ed268cdc34",
+					"text": "Studio: Keep late drawn saves and art picks on the character and window they were made for"
+				},
+				{
+					"sha": "13d9f1b3379bf42a08c13b81eb650cc55a0ab934",
+					"text": "Studio: Draw a new character from the New character draft saved before a reload"
+				},
+				{
+					"sha": "9cca5bdd7e5f3ac4f982355d716cbdaeb0d771b7",
+					"text": "Moves: Start a copy from the action its clip was made with"
+				},
+				{
+					"sha": "536974c0f1ea70152a6e898f29e2112a83e31d75",
+					"text": "Moves: Probe only for the shown form and restore linked saves after the record"
+				},
+				{
+					"sha": "99aab24f4087bcd1cbb8d11a63e3493fa46fe30a",
+					"text": "Moves: Price and default described actions by their real route and length"
+				},
+				{
+					"sha": "f226d8a12602c244d96590d49f0e2e334313ccd5",
+					"text": "Moves: Keep authored actions and proven bodies for linked imports"
+				},
+				{
+					"sha": "52f245b4e85b31a0f725502b0437421fdff98340",
+					"text": "Moves: Keep paid registrations, saved actions and custom drafts intact"
+				},
+				{
+					"sha": "f97203c0c3a7ba8da7f7ebc074daa70b969e12cb",
+					"text": "Mcp: Require an accepted warning to finish a look requested before its backup"
+				},
+				{
+					"sha": "7784ea6130f3412fabc23574de1196b1588e256e",
+					"text": "Try-on: Keep fallback notes on their own row beside Create"
+				},
+				{
+					"sha": "9b1f6ea390ae5b9e4cb3f470c329348dacee7217",
+					"text": "Spent: Count a Try on finish kept in a backup once"
+				},
+				{
+					"sha": "aba4cc01f4e6cd1b7797e5effd02dd40337500c1",
+					"text": "Try-on: Warn before rebuying a finish sent before a backup and name the model and count beside Create"
+				},
+				{
+					"sha": "873a16c04249e6d8b644c0285b6f849fbed281f2",
+					"text": "Spent: Count Try on looks kept before and after a backup as one purchase"
+				},
+				{
+					"sha": "c3554592f2367943ce97c823033bf961bdb1ad85",
+					"text": "Try-on: Fit the longest Inpaint V3, Pro and Pro Flash look requests with margin"
+				},
+				{
+					"sha": "16a34cfce7a0e476a99824f4326ab5c04783398e",
+					"text": "Try-on: Keep the longest Pro and Pro Flash look requests within 2,000 characters"
+				},
+				{
+					"sha": "9cf7aa3761a5f40afb895a1679d98010f0d197e0",
+					"text": "States: Show the remaining views' price and possible USD charge beside Generate remaining views"
+				},
+				{
+					"sha": "8b4e72dfbbc0072bc556c88d751aca9b6512e1cd",
+					"text": "Studio: Show a blank Connect form after forgetting a key rejected at the purchase confirmation"
+				},
+				{
+					"sha": "2c39dcdca50b1dcef5bd42a37fcb563e457e5bb5",
+					"text": "Studio: Stop a held Enter confirming a purchase, price draft retries in Connect and keep State suggestions in view"
+				},
+				{
+					"sha": "0f26773fe852c5efd1e927d8398a109af38ad5d6",
+					"text": "Sync: Say an interrupted sign-in may have connected"
+				},
+				{
+					"sha": "e0d9f692186e4050e7a3002e37aba92e3ade2414",
+					"text": "Studio: Keep Play, a long move name and its warning on one row"
+				},
+				{
+					"sha": "6ac0caf7c7ff60e127a7ecc60afeccc656a47b0b",
+					"text": "Sync: Find a first Cloud Sync connection saved just before a reload"
+				},
+				{
+					"sha": "b49f019f7713095868769989f9d28f2c67a29e28",
+					"text": "Studio: Keep the character in view above a wrapped playback bar"
+				},
+				{
+					"sha": "9a51891fbdedf84d13c1cc75b16271d5ed74a26a",
+					"text": "Sync: Remember a new Cloud Sync connection before its sign-in counts as finished"
+				},
+				{
+					"sha": "e1c581981bf4ac40905b6343b6813ab4695ac711",
+					"text": "Studio: Close the last gaps in New character, sign-in and short landscape"
+				},
+				{
+					"sha": "d975f8c860aa148b97cc8fcb2bd3b12e4dc6dc7b",
+					"text": "Studio: Keep New character work safe across reloads, tabs and Edit setup"
+				},
+				{
+					"sha": "1c2622c8893b593a7fd045c04bc70a6085cd38bd",
+					"text": "Mount: Export the mount that was loaded, and share its revision with folder publishing"
+				},
+				{
+					"sha": "2dc251ccda98180f830fbe47ed6851cab62cb69d",
+					"text": "Mount: Tell a deleted mount from an unread list everywhere, and finish a published create whose results were cleared"
+				},
+				{
+					"sha": "2b92a9a8bba6554d53cd64b56a27dac915943d81",
+					"text": "Mount: Name gear Stow hides on the mount, ask to reload an unreadable one, and load it for scripted playback"
+				},
+				{
+					"sha": "54427906c549d4c6245a1cd59194c672f1b77950",
+					"text": "Create: Draw an animal in the size guide for a four-legged body"
+				},
+				{
+					"sha": "bc5143d2dc495d46a6fe764e8e029e1c0671c061",
+					"text": "Backup: Bring a rider back beside its restored mount when the saved one rides the edited mount"
+				},
+				{
+					"sha": "fd543b65d14cd067efc554aea2638308a3944764",
+					"text": "Create: Hide a four-legged create from builds that would finish it as a humanoid, and never rebuy its cleared results"
+				},
+				{
+					"sha": "d05a844a39d00906b11d69f8261208c14e33096f",
+					"text": "Mount: Offer Stow when only the mount holds something"
+				},
+				{
+					"sha": "729f2a9e3038c2d9d82bea62900f35dda1a03f25",
+					"text": "Mount: Put a mount's held gear away with its rider's, and translate the mount notices"
+				},
+				{
+					"sha": "231f324ec62baa679a82c432f18d27371b0cda85",
+					"text": "Mount: Reopen the Griffin after a reload, undo a body change, and refuse settings before writing any"
+				},
+				{
+					"sha": "fc9aa2d6332509023d8bcd101535239259ff62e1",
+					"text": "Mount: Keep another tab's mount choice, and let only four-legged creates wait in older builds"
+				},
+				{
+					"sha": "c6c140f8c9f422ee85a6b96be7b613605ea98c36",
+					"text": "Mount: Keep a restored rider on its own mount and private links out of shared files"
+				},
+				{
+					"sha": "438512791a299a59a1f03adf8d701d44da415d33",
+					"text": "Mount: Say why a mount is missing, keep focus, and let go of flight with the view"
+				},
+				{
+					"sha": "b91a66394e36a30bc292b083d9702fa1f683b8e9",
+					"text": "Export: Say in mount.json when a clip is held, and name the mount by its export ID"
+				},
+				{
+					"sha": "26af564038450679296aa38ca9956345203816be",
+					"text": "Mount: Seat the rider on the frame drawn, and fly by the standing body"
+				},
+				{
+					"sha": "6787d931ce7e93431b09b49ee8e48ae5aeb741c7",
+					"text": "Follow: Keep a half-drawn frame's other half as stored"
+				},
+				{
+					"sha": "c282bd93b8dd7a5f64531573e9471cc69b288930",
+					"text": "Follow: Keep held gear whole across canvases, half-drawn facings and exports"
+				},
+				{
+					"sha": "083c396b53fe5bbc87dff298eca07e06109af9e3",
+					"text": "Stow: Save a drawing and end its ticket in one transaction"
+				},
+				{
+					"sha": "70b12fe49751746e627822aeb3b82d185e1d31a9",
+					"text": "Stow: Draw and settle stowed looks only under a lock"
+				},
+				{
+					"sha": "e92dcc4b54fc437d506754ef5e45ed6fd7bc040b",
+					"text": "Stow: Never lose, repeat or silently replace a paid drawing"
+				},
+				{
+					"sha": "7e2d37d21cb22d9c8bb9edb4583631d24ea747cf",
+					"text": "Stow: Give a wide look its own layer so it never moves another item's"
+				},
+				{
+					"sha": "82b253fdda792c49363485cabe6b2d4869b95bf7",
+					"text": "Stow: Never enlarge a speck or half an item into a look"
+				},
+				{
+					"sha": "2500a144540e478f152123c6120573ee1d513e20",
+					"text": "Studio: Stop held Enter from a closing sheet pressing Wardrobe tiles"
+				},
+				{
+					"sha": "915c3d5c40e81e4904318ebac25a7e9cd6816382",
+					"text": "Studio: Stop held Enter reaching paid actions and keep focus when slots reflow"
+				},
+				{
+					"sha": "92f19c3797c123b30eed6b54fc322153e7a0518b",
+					"text": "Studio: Show the keyboard hint only when a tile has focus"
+				},
+				{
+					"sha": "f762e971bda30cbc942757de047110fe92163c02",
+					"text": "Studio: Route live-view arrows between tiles and the character"
+				},
+				{
+					"sha": "6e97b90099fb0ea5f27a57f5940bbaec44c8274f",
+					"text": "Stow: Turn only clear crossguards and accept only whole items"
+				},
+				{
+					"sha": "2ada374d0a5e09a6cd0f2510f384b237a2b513eb",
+					"text": "Follow: Keep capes and stowed looks in moves without joints"
+				},
+				{
+					"sha": "792ab495154f370f057621476382165866b1373e",
+					"text": "Stow: Keep paid looks drawn over the reference or upside down"
+				},
+				{
+					"sha": "91718aac8310092cfd99cba9f322b476d826ed84",
+					"text": "Stow: Finish a paid stowed look after a reload"
+				},
+				{
+					"sha": "9a99f1d83952028441c46c82481e5c836cfdd2f4",
+					"text": "Stow: Keep a stowed shield visible from the side and guard saved looks"
+				},
+				{
+					"sha": "3b2426006f69409d7f569859a70828f1f726b971",
+					"text": "Stow: Refuse a stale first draw and crop stowed look previews"
+				},
+				{
+					"sha": "b1d514fb9078fe8d3dfb273a937d62e57f1aec82",
+					"text": "Stow: Lean long-hanging swords, classify kite shields, keep off-size results"
+				},
+				{
+					"sha": "317d744d69413d7d0f2ab35ab6603787cf1326da",
+					"text": "Mounts: Seat riders by the mount's body and refresh them in every tab"
+				},
+				{
+					"sha": "c53d8dfba78c554ca27564907711cfd2d124c4c3",
+					"text": "Mounts: Sit riders steadily on the mount's back, behind its head from the front"
+				},
+				{
+					"sha": "fe3b07479aabee4dbc4f72635b3655e003cbb86a",
+					"text": "Demo: Remove a stray white line above the walking Griffin"
+				},
+				{
+					"sha": "800ce480999984b911ad6db083423ac9bb289a39",
+					"text": "Mounts: Redraw the Characters screen when Flying changes"
+				},
+				{
+					"sha": "aafaabc6af7b9df4d97afe1b8a2366da0ac2cdde",
+					"text": "Create: Keep older tabs from resuming a four-legged create as a humanoid"
+				},
+				{
+					"sha": "2d55b6627e075619a61f91e1c69790ec1cbb2806",
+					"text": "Mounts: Reload a ridden character after its artwork is edited"
+				},
+				{
+					"sha": "38b466cead9e4b19c2ba9b7ad7a0a4ba58c4d35b",
+					"text": "Mounts: Export a renamed mount under its new name"
+				},
+				{
+					"sha": "4b1cf05fb8b1a469226bc4996330f526ed17c976",
+					"text": "Mounts: Reload a saved mount everywhere it is ridden or exported"
+				},
+				{
+					"sha": "bafd4751f3e8641903080be1e2ba8a5df0a30dc1",
+					"text": "Mounts: Seat exported riders on their pivot and handle linked mounts consistently"
+				},
+				{
+					"sha": "9d94633ec3251abb9fe39a2fb1846d00b8ff45dc",
+					"text": "Studio: Keep phone feet below the horizon when the toolbar wraps"
+				},
+				{
+					"sha": "8b926339299c6bf768725adbb6a5f050737780e3",
+					"text": "Studio: Tie a submitted New character draft to its attempt"
+				},
+				{
+					"sha": "814760c8bdb1c223408cec2bb64924bc9465283d",
+					"text": "Studio: Keep unsent drafts behind attempts and the world's scale across panels"
+				},
+				{
+					"sha": "d467edaa1a329509610f52cd0d085295790e7008",
+					"text": "Studio: Keep the world still, center the loading spinner and save New character drafts"
+				},
+				{
+					"sha": "08b693e7a194c7dd7702ff65050c7b4f976eb638",
+					"text": "Studio: Finish the review follow-ups for opening on the last screen"
+				},
+				{
+					"sha": "28aedade99a186400b6ef3e0bb8e59a403c5efd9",
+					"text": "Studio: Steady the loading screen and keep sign-in codes out of history"
+				},
+				{
+					"sha": "5fdad25b0f6e8309eecc832fe9d8eef40fed0bf7",
+					"text": "Studio: Load Characters without a dimmed logo or an empty button"
+				},
+				{
+					"sha": "688ed4f5ea3ec1a516f318d55910a013b8a5a521",
+					"text": "Studio: Keep Back and newer tabs ahead of a restored screen"
+				},
+				{
+					"sha": "4997b23c0359a2edd4a98ec8937e7a493ce748df",
+					"text": "Studio: Disclose USD credits on move recovery and clarify PixMiniMax tiers"
+				},
+				{
+					"sha": "ded1a1a2aaea897d62b7d73207aeaa0c469bd45c",
+					"text": "Studio: Align Trial and starting-State features with main"
+				},
+				{
+					"sha": "87a8e44cc4846ebec02d9d315250b141545089b7",
+					"text": "Studio: Disclose possible USD use before balance loads"
+				},
+				{
+					"sha": "8be3a1d91c5ed14d71b934a9271730ae297ccd28",
+					"text": "Studio: Reject blank or competing Move starting poses"
+				},
+				{
+					"sha": "d10a333a4ca7eab917ff0cb448115cae1f8fb83e",
+					"text": "Studio: Disclose Trial USD funding on follow-up actions"
+				},
+				{
+					"sha": "7f746f86cc70ad1880acd0e257bdb4d3301edd6c",
+					"text": "Studio: Confirm possible USD funding on Trial"
+				},
+				{
+					"sha": "f486ca639ec621d7412e7fe9c09e39da2a4c6715",
+					"text": "Studio: Allow reviewed Pro edits on Trial"
+				},
+				{
+					"sha": "25953e80a9b48107a88c57ca2d650ee80cb1b0ea",
+					"text": "Studio: Clarify competing move openings"
+				},
+				{
+					"sha": "2d2acbc3ce5302d25a75ff8fc5f5c13b330beb40",
+					"text": "Studio: Respect corrected opening poses"
+				},
+				{
+					"sha": "9cbb62fe4bd0ca4d6b8f36bdaebf2036dbdd612c",
+					"text": "Studio: Keep the AI model field to two lines on phones"
+				},
+				{
+					"sha": "5487723154df67158176eb6a0c4515fcff0001fd",
+					"text": "Try-on: Keep Tier 1 working on large frames and show each model's look count"
+				},
+				{
+					"sha": "e56596996511d6956b13d7e2bcdb27ee8f0b0b43",
+					"text": "Mcp: Keep saved wording in described redraws and describe moves whose PixelLab link is gone"
+				},
+				{
+					"sha": "065004b751d36832a1e3f4d54438aa1fc0976390",
+					"text": "Studio: Group the action picker and never send a humanoid clip to an animal"
+				},
+				{
+					"sha": "6828b4308598f76541af3745daa1c69f66966167",
+					"text": "Studio: Keep described redraws and linked characters without matching views working"
+				},
+				{
+					"sha": "2dae532d044e31bdff688020a736c6e5cc27dcd4",
+					"text": "Studio: Draw ready-made actions from a description when PixelLab can't run them"
+				},
+				{
+					"sha": "f9667936c239f31f7b6643bcf550978fd35d8919",
+					"text": "Studio: Keep the copied start and chosen model when switching actions"
+				},
+				{
+					"sha": "d316ded6ad0b3e253cc11c38ddd9ecf9cd3942b1",
+					"text": "Studio: Keep preset quotes, registrations and saved move choices consistent"
+				},
+				{
+					"sha": "91262b815afe9829a613355cdbc3142ec985e677",
+					"text": "Studio: Restore paid presets when regenerating moves"
+				},
+				{
+					"sha": "b216a52545ecafc79e29b88770f3f98366848319",
+					"text": "Studio: Preserve motion when customizing preset wording"
+				},
+				{
+					"sha": "03de1d7466d72450c7044c5f2425de97d07843b2",
+					"text": "Mcp: Clarify custom artwork requirements for redraws"
+				},
+				{
+					"sha": "ec77d4edb72dda39ca8dcfc683c192e620700644",
+					"text": "Studio: Preserve saved actions in MCP redraws"
+				},
+				{
+					"sha": "6dc95efe8873dd153a1767332631580581c8f69a",
+					"text": "Studio: Harden action routing and preserve custom drafts"
+				},
+				{
+					"sha": "0addc166237a4c9a0507d2313db665722d4f73e0",
+					"text": "Studio: Drop a picture still being read once its page or character is left"
+				},
+				{
+					"sha": "b5ad0ada875b7d462ac86ccd7983f3f8e6841e71",
+					"text": "Studio: Keep a late import from replacing an open drawing"
+				},
+				{
+					"sha": "03ce08d058a1189843e358606b04ec23ea159bf8",
+					"text": "Studio: Keep the form under Draw, guard drawn saves and guide imported art"
+				},
+				{
+					"sha": "ce212155882ddf24ad8b8ff3a2f62b335b0c9669",
+					"text": "Studio: Check a drawn move against the character its import plan read"
+				},
+				{
+					"sha": "23e6f5fc030f56a392c2eece6c52b8edbe1aea66",
+					"text": "Studio: Protect open drawings from reloads, name clashes and characters changed in another tab"
+				},
+				{
+					"sha": "bc30d1d52463b6b97826035367c5e48deff2c1c8",
+					"text": "Items: Keep waiting Try on items usable when the character changes"
+				},
+				{
+					"sha": "f73d28f5253a1fc65d12e19e317b4b0ae3498913",
+					"text": "Studio: Save body edits while Try on items wait instead of blocking them"
+				},
+				{
+					"sha": "6159548f4bb4dc5200d7d48bb0b7085c80d8d91c",
+					"text": "Studio: Say once, in plain words, that a move may cut the character off"
+				},
+				{
+					"sha": "d3674785ac6d8cd9dbbc14201f0334625b2f159e",
+					"text": "I18n: Use each locale's form of address in the image editor's save messages"
+				},
+				{
+					"sha": "42ed17c5caf9a4dc80132c2424bbf42aee5aa7e7",
+					"text": "Studio: Keep creation input through Back, tab handoff and sign-in"
+				},
+				{
+					"sha": "2c1dd3fa3ca92d69368cbdc19d396929b2727c85",
+					"text": "Items: Judge extra parts without freezing and keep cleanup edits off Edited by you"
+				},
+				{
+					"sha": "89f947ed6f5e45b46f1cec38b7dcf2a8d7458b4d",
+					"text": "Studio: Hide failure toasts only for the storage-warning Cancel and keep Forget ahead of Remember"
+				},
+				{
+					"sha": "47237dedf1ee6c7dd3e46c5c08177adc25d349ff",
+					"text": "Studio: Offer Remember key before Export's GitHub sign-in and explain items with no standing design"
+				},
+				{
+					"sha": "cc502fb6ed9aca19d93edb561ef38ee86e919bc0",
+					"text": "Studio: Word the item Standing note for followed frames and skip turned body frames"
+				},
+				{
+					"sha": "18bbae098dc72d80b8cb012b21b74cc2f0dfeb23",
+					"text": "Editor: Say when the fitting record cannot be checked instead of frames changed"
+				},
+				{
+					"sha": "047ec556fff4aaa7fb66fd9824365e9a075fbf61",
+					"text": "Editor: Save body edits on characters with body history older than their fitting"
+				},
+				{
+					"sha": "89bdf3fa2fc779b5c250b3713c113a677d8c07fc",
+					"text": "Studio: Flag body moves that lose a standing part and explain item Standing edits"
+				},
+				{
+					"sha": "9b72fec2283b976af8854c61382c3eeb9c211494",
+					"text": "Studio: Keep the storage-warning Cancel quiet everywhere and harden Remember key"
+				},
+				{
+					"sha": "b08310f45cbbe7be17d43fec033403a25af319a6",
+					"text": "Studio: Treat a storage-warning Cancel as the user's choice and keep the key through Cloud Sync sign-in"
+				},
+				{
+					"sha": "f4e3897bed43d435b381f8e0b8930190139642fb",
+					"text": "Studio: Show Remove extra parts only for characters with eligible items"
+				},
+				{
+					"sha": "fd8ee104a6d002e1c2010cd1b2116b1cc17beda1",
+					"text": "Items: Remove extra parts from worn items made before the trim"
+				},
+				{
+					"sha": "6cb32c758e1be197ed79d16300f6729780053477",
+					"text": "Studio: Keep new items' colors through the first save"
+				},
+				{
+					"sha": "c1151691fcea7235385eaf764d3e705e43c00f35",
+					"text": "Studio: Answer the storage warning before a creation screen closes"
+				},
+				{
+					"sha": "7ed6b8ae845b183c558f8ed59f8f4164d30d6d4d",
+					"text": "Studio: Open a blocked move's recovery from New move and let a cleared character draft go"
+				},
+				{
+					"sha": "62ac6c9b17e6fd21c16818c5af3db8c63714654a",
+					"text": "Studio: Keep creator drafts, explain standing-first items and correct the creation lock notice"
+				},
+				{
+					"sha": "f5ed880f53726d4d22ce42a0c3885310e0de7905",
+					"text": "Studio: Keep creator choices, focus and purchase details accurate on small screens"
+				},
+				{
+					"sha": "4c08d4e212793bb1aab2d0be126a55c72c523ef1",
+					"text": "Studio: Harden creation previews and approvals"
+				}
+			]
+		}
+	]
+}

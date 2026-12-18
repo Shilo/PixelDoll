@@ -1,0 +1,33 @@
+{
+	"headline": "Mais formas de moldar heróis em pixel art",
+	"intro": "Há mais espaço para transformar suas ideias em realidade, seja ajustando um detalhe mínimo ou experimentando algo totalmente novo. Seu trabalho fica mais seguro enquanto você experimenta.",
+	"highlights": [
+		{
+			"title": "Monte em outro personagem salvo",
+			"text": "Configurações da montaria agora permite vincular qualquer personagem salvo como montaria, com uma chave Voando e Voar/Pousar nas visualizações ao vivo para montarias voadoras. Uma nova demo de grifo mostra estados no chão e voando."
+		},
+		{
+			"title": "Uma tela para cada criação",
+			"text": "Novo personagem, Novo item, Nova animação, Novo estado e Experimentar agora abrem em uma tela de criação compartilhada e mantêm um rascunho enquanto você trabalha. Novos personagens também podem escolher um corpo de quatro patas."
+		},
+		{
+			"title": "Desenhe e importe sua própria arte",
+			"text": "Agora você pode desenhar arte à mão e importar Objetos do PixelLab e arte da galeria Creator no Studio."
+		},
+		{
+			"title": "Aparências guardadas ficam inteiras e eretas",
+			"text": "Uma aparência guardada agora é desenhada como o item inteiro, ereto nas costas, para acompanhar as animações sem lacunas no formato do corpo. Itens largos ficam por fora dos finos e itens compridos se inclinam."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Segurar Enter no Guarda-roupa agora age uma vez e não chega mais a ações pagas."
+		},
+		{
+			"text": "Novos itens agora mantêm suas cores no primeiro salvamento."
+		},
+		{
+			"text": "Quem monta não quica mais ao andar nem cobre a cabeça da montaria quando ela está de frente para você."
+		}
+	]
+}

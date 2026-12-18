@@ -1,0 +1,33 @@
+{
+	"headline": "Mehr Möglichkeiten, Pixelhelden zu gestalten",
+	"intro": "Du hast mehr Spielraum, deine Ideen Wirklichkeit werden zu lassen, egal ob du an einem winzigen Detail feilst oder etwas völlig Neues ausprobierst. Deine Arbeit bleibt sicherer, während du experimentierst.",
+	"highlights": [
+		{
+			"title": "Auf einer anderen gespeicherten Figur reiten",
+			"text": "Mit den Reittier-Einstellungen kannst du jetzt jede gespeicherte Figur als Reittier verknüpfen, mit einem Schalter für Fliegen und Fliegen/Landen in Live-Ansichten für fliegende Reittiere. Eine neue Griffin-Demo zeigt Zustände am Boden und im Flug."
+		},
+		{
+			"title": "Ein Bildschirm für jede Kreation",
+			"text": "Neue Figur, Neuer Gegenstand, Neue Animation, Neuer Zustand und Anprobe öffnen jetzt einen gemeinsamen Erstellungsbildschirm und behalten während deiner Arbeit einen Entwurf. Neue Figuren können außerdem einen vierbeinigen Körper wählen."
+		},
+		{
+			"title": "Eigene Grafik zeichnen und importieren",
+			"text": "Du kannst jetzt Grafik von Hand zeichnen und PixelLab-Objekte sowie Creator-Galerie-Grafiken im Studio importieren."
+		},
+		{
+			"title": "Verstaute Outfits bleiben vollständig und aufrecht",
+			"text": "Ein verstautes Outfit wird jetzt als ganzer Gegenstand gezeichnet, aufrecht auf dem Rücken, sodass es Animationen ohne körperförmige Lücken folgt. Breite Gegenstände hängen außerhalb schmaler und lange Gegenstände lehnen."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Das Halten von Enter in der Garderobe löst jetzt nur einmal aus und führt nicht mehr zu kostenpflichtigen Aktionen."
+		},
+		{
+			"text": "Neue Gegenstände behalten jetzt ihre Farben beim ersten Speichern."
+		},
+		{
+			"text": "Reiter hüpfen beim Gehen nicht mehr und verdecken nicht mehr den Kopf des Reittiers, wenn sie zu dir schauen."
+		}
+	]
+}

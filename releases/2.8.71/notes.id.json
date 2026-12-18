@@ -1,0 +1,33 @@
+{
+	"headline": "Lebih banyak cara membentuk pahlawan piksel",
+	"intro": "Ada ruang ekstra untuk mewujudkan ide Anda, baik saat menyempurnakan detail kecil maupun mencoba hal yang benar-benar baru. Karya Anda tetap lebih aman saat bereksperimen.",
+	"highlights": [
+		{
+			"title": "Tunggangi karakter tersimpan lainnya",
+			"text": "Pengaturan tunggangan kini memungkinkan Anda menautkan karakter tersimpan mana pun sebagai tunggangan, dengan sakelar Terbang serta Terbang/Mendarat di tampilan langsung untuk tunggangan yang bisa terbang. Demo Griffin baru menunjukkan status di darat dan terbang."
+		},
+		{
+			"title": "Satu layar untuk setiap kreasi",
+			"text": "Karakter baru, Item baru, Animasi baru, Status baru, dan Coba pakai kini terbuka di layar pembuatan bersama dan menyimpan draf selama Anda bekerja. Karakter baru juga dapat memilih tubuh berkaki empat."
+		},
+		{
+			"title": "Gambar dan impor karya Anda sendiri",
+			"text": "Anda kini dapat menggambar karya dengan tangan dan mengimpor Objek PixelLab serta karya galeri Creator di Studio."
+		},
+		{
+			"title": "Tampilan tersimpan tetap utuh dan tegak",
+			"text": "Tampilan tersimpan kini digambar sebagai item utuh, tegak di punggung, sehingga mengikuti animasi tanpa celah berbentuk tubuh. Item lebar menggantung di luar item tipis dan item panjang miring."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Menahan Enter di Lemari kini hanya bertindak sekali dan tidak lagi menjangkau tindakan berbayar."
+		},
+		{
+			"text": "Item baru kini mempertahankan warnanya saat pertama kali disimpan."
+		},
+		{
+			"text": "Penunggang tidak lagi memantul saat berjalan atau menutupi kepala tunggangan saat menghadap Anda."
+		}
+	]
+}

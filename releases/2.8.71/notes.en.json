@@ -1,0 +1,33 @@
+{
+	"headline": "More ways to shape pixel heroes",
+	"intro": "There is extra room to make your ideas real, whether you are fine-tuning a tiny detail or trying something completely new. Your work stays safer while you experiment.",
+	"highlights": [
+		{
+			"title": "Ride another saved character",
+			"text": "Mount settings now lets you link any saved character as a mount, with a Flying switch and Fly/Land in live views for flying mounts. A new Griffin demo shows grounded and flying states."
+		},
+		{
+			"title": "One screen for every creation",
+			"text": "New character, New item, New move, New state and Try on now open in a shared creation screen and keep a draft while you work. New characters can also choose a four-legged body."
+		},
+		{
+			"title": "Draw and import your own art",
+			"text": "You can now draw art by hand and import PixelLab objects and Creator gallery art in the Studio."
+		},
+		{
+			"title": "Stowed looks stay whole and upright",
+			"text": "A stowed look is now drawn as the whole item, upright on the back, so it follows moves without body-shaped gaps. Wide items hang outside thin ones and long items lean."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Holding Enter in the Wardrobe now acts once and no longer reaches paid actions."
+		},
+		{
+			"text": "New items now keep their colors through the first save."
+		},
+		{
+			"text": "Riders no longer bounce while walking or cover the mount's head when facing you."
+		}
+	]
+}

@@ -1,0 +1,33 @@
+{
+	"headline": "Piksel kahramanları şekillendirmenin daha fazla yolu",
+	"intro": "Küçük bir ayrıntıyı ince ayarlıyor ya da tamamen yeni bir şey deniyorsanız fikirlerinizi hayata geçirmek için daha fazla alan var. Denemeler yaparken çalışmalarınız daha güvende kalır.",
+	"highlights": [
+		{
+			"title": "Başka bir kayıtlı karakteri binek yapın",
+			"text": "Binek ayarları artık herhangi bir kayıtlı karakteri binek olarak bağlamanıza olanak tanır; uçan binekler için Uçuş anahtarı ve canlı görünümlerde Uç/İn bulunur. Yeni bir Griffin demosu yerde ve uçuşta durumlarını gösterir."
+		},
+		{
+			"title": "Her oluşturma için tek ekran",
+			"text": "Yeni karakter, Yeni eşya, Yeni animasyon, Yeni durum ve Üzerinde dene artık ortak bir oluşturma ekranında açılır ve siz çalışırken bir taslağı korur. Yeni karakterler ayrıca dört ayaklı bir temel gövde seçebilir."
+		},
+		{
+			"title": "Kendi sanatınızı çizin ve içe aktarın",
+			"text": "Artık Çiz aracıyla elle sanat çizebilir ve Studio'da PixelLab nesnelerini ve Creator galerisindeki sanatı içe aktarabilirsiniz."
+		},
+		{
+			"title": "Saklanan görünümler bütün ve dik kalır",
+			"text": "Saklanan bir görünüm artık eşyanın tamamı olarak, sırtta dik biçimde çizilir; böylece vücut biçimli boşluklar olmadan animasyonları izler. Geniş eşyalar ince olanların dışına sarkar ve uzun eşyalar eğik durur."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Gardırop'ta Enter tuşunu basılı tutmak artık bir kez işlem yapar ve ücretli eylemlere ulaşmaz."
+		},
+		{
+			"text": "Yeni eşyalar artık ilk kayıt sırasında renklerini korur."
+		},
+		{
+			"text": "Binenler artık yürürken zıplamaz ve size dönükken bineğin kafasını örtmez."
+		}
+	]
+}

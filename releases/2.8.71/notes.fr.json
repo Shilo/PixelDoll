@@ -1,0 +1,33 @@
+{
+	"headline": "Plus de façons de façonner des héros pixel",
+	"intro": "Vous avez plus de latitude pour concrétiser vos idées, que vous peaufiniez un petit détail ou essayiez quelque chose de tout nouveau. Votre travail reste mieux protégé pendant vos essais.",
+	"highlights": [
+		{
+			"title": "Montez un autre personnage enregistré",
+			"text": "Réglages de la monture vous permet désormais d'associer n'importe quel personnage enregistré comme monture, avec un interrupteur En vol et Voler/Atterrir dans les vues en direct pour les montures volantes. Une nouvelle démo Griffin montre les états au sol et en vol."
+		},
+		{
+			"title": "Un seul écran pour chaque création",
+			"text": "Nouveau personnage, Nouvel objet, Nouvelle animation, Nouvel état et Essayer s'ouvrent désormais dans un écran de création commun et conservent un brouillon pendant que vous travaillez. Les nouveaux personnages peuvent aussi choisir un corps à quatre pattes."
+		},
+		{
+			"title": "Dessinez et importez vos propres œuvres",
+			"text": "Vous pouvez désormais dessiner à la main et importer des Objets PixelLab et des œuvres de la galerie Creator dans le Studio."
+		},
+		{
+			"title": "Les apparences rangées restent entières et droites",
+			"text": "Une apparence rangée est désormais dessinée comme l'objet entier, droit dans le dos, afin de suivre les animations sans espaces en forme de corps. Les objets larges pendent à l'extérieur des plus fins et les objets longs s'inclinent."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Maintenir Entrée dans la Garde-robe n'a désormais qu'un seul effet et ne déclenche plus d'actions payantes."
+		},
+		{
+			"text": "Les nouveaux objets conservent désormais leurs couleurs lors du premier enregistrement."
+		},
+		{
+			"text": "Les cavaliers ne rebondissent plus en marchant et ne masquent plus la tête de la monture lorsqu'ils vous font face."
+		}
+	]
+}

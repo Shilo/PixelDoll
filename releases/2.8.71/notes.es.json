@@ -1,0 +1,33 @@
+{
+	"headline": "Más formas de moldear héroes pixel",
+	"intro": "Tienes más margen para hacer realidad tus ideas, tanto si ajustas un pequeño detalle como si pruebas algo completamente nuevo. Tu trabajo está más protegido mientras experimentas.",
+	"highlights": [
+		{
+			"title": "Monta otro personaje guardado",
+			"text": "Ajustes de montura ahora te permite vincular cualquier personaje guardado como montura, con un interruptor Volando y Volar/Aterrizar en las vistas en vivo para monturas voladoras. Una nueva demo de grifo muestra estados en tierra y en vuelo."
+		},
+		{
+			"title": "Una pantalla para cada creación",
+			"text": "Nuevo personaje, Nuevo objeto, Nueva animación, Nuevo estado y Probar ahora se abren en una pantalla de creación compartida y conservan un borrador mientras trabajas. Los nuevos personajes también pueden elegir un cuerpo de cuatro patas."
+		},
+		{
+			"title": "Dibuja e importa tu propio arte",
+			"text": "Ahora puedes dibujar arte a mano e importar Objetos de PixelLab y arte de la galería de Creator en el Studio."
+		},
+		{
+			"title": "Los atuendos guardados se mantienen enteros y erguidos",
+			"text": "Un atuendo guardado ahora se dibuja como el objeto completo, erguido en la espalda, así sigue las animaciones sin huecos con forma de cuerpo. Los objetos anchos cuelgan por fuera de los delgados y los largos se inclinan."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Mantener pulsado Enter en el Armario ahora actúa una sola vez y ya no llega a las acciones de pago."
+		},
+		{
+			"text": "Los objetos nuevos ahora conservan sus colores tras el primer guardado."
+		},
+		{
+			"text": "Los jinetes ya no rebotan al caminar ni cubren la cabeza de la montura cuando están de frente a ti."
+		}
+	]
+}
