@@ -442,11 +442,12 @@ async function addDrawnClip(projectId: string, clip: DrawnClip, basis: string) {
 	return added.id;
 }
 
-/** The New character form's choices to draw with: the open form, or the draft it saved before a reload, else its saved
- *  settings. A size or facings this version cannot make come from the settings instead, so nothing is drawn too large. */
-function drawnCharacter() {
+/** The New character form's choices to draw with: the open form's, else the draft it left or saved before a reload, else
+ *  its saved settings. A size or facings this version cannot make come from the settings instead, so nothing is drawn
+ *  too large. */
+function drawnCharacter(open?: CharacterDraft) {
 	const settings = characterDraftWithDefaults(openingCreationSettings('characters'));
-	const draft: CharacterDraft = formDrafts.character ?? peekCreatorDraft() ?? settings;
+	const draft: CharacterDraft = open ?? formDrafts.character ?? peekCreatorDraft() ?? settings;
 	const faced = facingErrors(facingOf(draft)).length ? settings : draft;
 	return {
 		name: draft.name.trim() || t('drawing.characterName'),
@@ -456,10 +457,10 @@ function drawnCharacter() {
 	};
 }
 
-/** A new character drawn by hand, sized and faced by the New character form, then reviewed and named in the character
- *  import before it is saved. */
-export function drawNewCharacter() {
-	const { name, size, directions, view } = drawnCharacter();
+/** A new character drawn by hand, sized and faced by the New character form (`open` when it shows), then reviewed and
+ *  named in the character import before it is saved. */
+export function drawNewCharacter(open?: CharacterDraft) {
+	const { name, size, directions, view } = drawnCharacter(open);
 	const problem = facingErrors(directions)[0];
 	if (problem) {
 		toast(errorMessage(problem), { tone: 'danger', error: problem });

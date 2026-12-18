@@ -492,7 +492,7 @@
 				{:else if action.open}
 					{@render importButton()}
 				{:else}
-					<NewCharacterButton importTrigger={importButton} />
+					<NewCharacterButton importTrigger={importButton} draw={action.draw} />
 				{/if}
 			{/if}
 		{:else}

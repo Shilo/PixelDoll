@@ -38,6 +38,7 @@
 	import type { EnhanceSpec } from '../promptEnhance.ts';
 	import { createPlan } from '../apiPlans.ts';
 	import { formDrafts } from '../formDrafts.ts';
+	import { drawNewCharacter } from '../drawing.svelte.ts';
 	import {
 		clearCreatorDraft,
 		readCreatorDraft,
@@ -875,7 +876,9 @@
 		oninspect={() => void showChoice('directions')}
 		importShortcut={() => ({
 			label: t('import.importCharacter'),
-			disabled: enhancing || referenceLoading
+			disabled: enhancing || referenceLoading,
+			// Drawn from what this form shows, never another tab's saved draft.
+			draw: () => drawNewCharacter($state.snapshot(d))
 		})}
 		{sections}
 		{section}

@@ -913,12 +913,26 @@ test('New character leaves by Escape and browser Back, keeps its draft, and a re
 	await expect(panel).toHaveCount(0);
 	await open(page, false);
 	await expect(details).toHaveValue('A kept knight');
-	await page
+	const importCharacter = page
 		.locator('.experience-header')
-		.getByRole('button', { name: 'Import character', exact: true })
-		.click();
+		.getByRole('button', { name: 'Import character', exact: true });
 	const menu = page.getByRole('menu', { name: 'Import character', exact: true });
-	await expect(menu.getByRole('menuitem')).toHaveText(['From file…', 'From PixelLab…']);
+	// Draw… draws what this form shows, even after another tab saved a different draft.
+	await panel
+		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+		.fill('Knight');
+	await page.evaluate((key) => {
+		const saved = JSON.parse(localStorage.getItem(key)!);
+		localStorage.setItem(key, JSON.stringify({ ...saved, name: 'Archer' }));
+	}, 'pixeldoll.studio.creatorDraft');
+	await importCharacter.click();
+	await expect(menu.getByRole('menuitem')).toHaveText(['Draw…', 'From file…', 'From PixelLab…']);
+	await menu.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
+	const drawing = page.getByRole('dialog', { name: 'Draw Knight', exact: true });
+	await expect(drawing).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(drawing).toHaveCount(0);
+	await importCharacter.click();
 	await menu.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const importer = page.getByRole('dialog', { name: 'Import from file', exact: true });
 	await importer.getByRole('button', { name: 'Close', exact: true }).click();

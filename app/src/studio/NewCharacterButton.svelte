@@ -12,8 +12,16 @@
 	import { cloudSyncConnected } from './cloudSyncAttention.svelte.ts';
 	import { acknowledgeCloudSyncSetup } from './cloudSyncReminder.svelte.ts';
 	import { openSettings } from './settingsNavigation.svelte.ts';
-	let { row = false, importTrigger }: { row?: boolean; importTrigger?: Snippet<[string]> } =
-		$props();
+	let {
+		row = false,
+		importTrigger,
+		draw = () => drawNewCharacter()
+	}: {
+		row?: boolean;
+		importTrigger?: Snippet<[string]>;
+		/** Draw…: the open New character screen draws from its own form. */
+		draw?: () => void;
+	} = $props();
 	const id = $props.id();
 	let menu: HTMLElement;
 	let opener = $state<HTMLElement>();
@@ -89,7 +97,7 @@
 			data-trail="newCharacter.draw"
 			onclick={() => {
 				closeMenus();
-				drawNewCharacter();
+				draw();
 			}}
 			><Brush size={18} aria-hidden="true" /><span class="row-name"
 				>{openerLabel(t('drawing.drawNew'))}</span
