@@ -622,22 +622,29 @@
 			: undefined;
 	});
 
-	// What the price buys, said beside it on every receipt: a model other than the default, and the drawing.
-	const scope = $derived([
-		...(modelId === 'v3' ? [] : [modelName(pickerOption('character', modelId)!)]),
+	/** What the price buys, said beside it on every receipt: a Four-legged body, a model other than the default, and the
+	 *  drawing. */
+	const buys = (model: CharacterModel, fourLegged: boolean) => [
+		...(fourLegged ? [t('create.form.bodyType.fourLegged')] : []),
+		...(model === 'v3' ? [] : [modelName(pickerOption('character', model)!)]),
 		t('costSheet.standingOnly')
-	]);
+	];
+	const scope = $derived(buys(modelId, !!bodyTypeOf(d).bodyType));
 	const camera = $derived(CAMERAS.find(({ view }) => view === d.view) ?? CAMERAS[0]);
+	/** The receipt of the request itself, so Connect, a retry and Generate again name what is bought, not the form. */
 	function purchaseScope(spec: CreateSpec) {
 		const camera = CAMERAS.find((option) => option.view === spec.view);
-		return characterRecap({
-			directions: spec.directions.length,
-			unique: spec.directions.length === 8 && spec.directions.every((d) => !d.mirrorOf),
-			camera: camera ? t(camera.label) : '',
-			size: spec.size,
-			edited: false
-		})
-			.values.map((value) => value.text)
+		const shown = presetOf(draftFromSpec(spec));
+		return [
+			...characterRecap({
+				directions: spec.directions.length,
+				unique: shown === 'unique',
+				camera: camera ? t(camera.label) : '',
+				size: spec.size,
+				edited: !shown
+			}).values.map((value) => value.text),
+			...buys(spec.model ?? 'v3', !!spec.bodyType)
+		]
 			.filter(Boolean)
 			.join(' · ');
 	}
@@ -1213,8 +1220,8 @@
 			<Info size={16} /><span>{t('creation.lockNotice')}</span>
 		</p>
 	{:else if sectionId === 'body'}
-		<div class="field">
-			<Help title={t('create.form.bodyType.label')} text={t('create.form.bodyType.help')} />
+		<!-- The section's own heading names this choice, so only its help stays beside it. -->
+		<div class="body-type">
 			<SegmentedControl
 				label={t('create.form.bodyType.label')}
 				options={[
@@ -1227,6 +1234,11 @@
 					detailsField?.clearUndo();
 					d.humanoidChoices = writeBodyType(d, selection as BodyType, d.humanoidChoices);
 				}}
+			/>
+			<Help
+				iconOnly
+				title={t('create.form.bodyType.label')}
+				text={t('create.form.bodyType.help')}
 			/>
 		</div>
 		{#if !d.bodyType}
@@ -1680,6 +1692,15 @@
 {/snippet}
 
 <style>
+	.body-type {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.body-type > :global(.bu-segmented) {
+		flex: 1;
+		min-width: 0;
+	}
 	.field {
 		display: grid;
 		gap: 6px;

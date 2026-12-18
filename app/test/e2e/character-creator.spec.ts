@@ -1559,9 +1559,28 @@ test('canceling the connection keeps the input and drops the pending paid action
 		.fill('A friendly elf');
 	await sheet.getByRole('button', { name: 'Enhance', exact: true }).click();
 	await connectSheet.getByRole('button', { name: 'Close', exact: true }).click();
+	// Choices beyond the defaults are named on the receipt and carried into Connect from the request itself.
+	await sheet.getByRole('radio', { name: 'Four-legged', exact: true }).click();
+	await advanced(sheet);
+	await modelPicker(sheet).selectOption('pro');
+	await customPreset(sheet, 'Direction presets').click();
+	await sheet
+		.locator('#creation-game')
+		.getByRole('group', { name: 'Facing directions', exact: true })
+		.getByRole('button', { name: 'N direction', exact: true })
+		.click();
+	const bought = /7 directions · .+ · Facings edited · Four-legged · [^·]*Pro[^·]* · Standing only/;
+	const recap = sheet.locator('.creation-recap');
+	await expect(recap.getByRole('button', { name: 'Facings edited', exact: true })).toBeVisible();
+	await expect(recap.locator('.creation-scope')).toHaveText([
+		'Four-legged',
+		/Pro/,
+		'Standing only'
+	]);
 	// Create waits for Connect the same way: canceling keeps New character and its input, and pays nothing.
 	await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 	await expect(connectSheet).toBeVisible();
+	await expect(connectSheet).toContainText(bought);
 	await connectSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(
 		sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
