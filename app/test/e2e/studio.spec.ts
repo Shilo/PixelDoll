@@ -5362,9 +5362,13 @@ test('New move switches actions and compatible models without losing the custom 
 	page,
 	context
 }, info) => {
-	await context.route('https://api.pixellab.ai/**', (route) => {
+	const posts: string[] = [];
+	// Set to hold the free character read that names the body, until the test releases it.
+	let heldProbe: Promise<void> | undefined;
+	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const request = route.request(),
 			path = new URL(request.url()).pathname;
+		if (request.method() === 'POST') posts.push(path);
 		if (path.endsWith('/balance'))
 			return route.fulfill({
 				json: {
@@ -5372,8 +5376,10 @@ test('New move switches actions and compatible models without losing the custom 
 					credits: { usd: 1 }
 				}
 			});
-		if (request.method() === 'GET' && path.includes('/characters/'))
+		if (request.method() === 'GET' && path.includes('/characters/')) {
+			await heldProbe;
 			return route.fulfill({ json: templateFixtureDetail });
+		}
 		return route.abort();
 	});
 	await page.addInitScript(() => {
@@ -5541,6 +5547,31 @@ test('New move switches actions and compatible models without losing the custom 
 	await expect(seated).toHaveAttribute('aria-checked', 'false');
 	await expect(description).toHaveValue(prompt);
 	await expect(offer).toHaveCount(0);
+
+	// An untouched Redraw on a character whose body only the free probe names keeps this unsent draft: the saved move
+	// the probe restores by itself is no edit.
+	let releaseProbe = () => {};
+	heldProbe = new Promise((resolve) => (releaseProbe = resolve));
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await expect(move).toHaveCount(0);
+	const probe = page.waitForRequest(
+		(request) => request.method() === 'GET' && request.url().includes('/characters/')
+	);
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	const clipWindow = await openClipTool(page, /^Redraw/);
+	const redraw = creationPanel(page, 'Redraw Walk');
+	const replaceWalk = redraw.getByRole('button', { name: /^Replace Walk views/ });
+	await probe;
+	// The body is unknown until the probe answers, so the saved move waits for it.
+	await expect(replaceWalk).toBeDisabled();
+	releaseProbe();
+	await expect(replaceWalk).toBeEnabled();
+	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
+	await clipWindow.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await expect(description).toHaveValue(prompt);
+	await expect(standing).toHaveAttribute('aria-checked', 'true');
+	expect(posts).toEqual([]);
 });
 
 test('a picked template registers an unlinked character before requesting motion', async ({
