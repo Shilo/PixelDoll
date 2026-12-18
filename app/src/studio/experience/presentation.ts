@@ -10,6 +10,7 @@ import {
 } from '../../lib/compose/compose.ts';
 import { prepareBodyFitting } from '../../lib/frames/body-fitting.ts';
 import { followView } from '../../lib/compose/follow.ts';
+import { heldActionView } from '../../lib/compose/heldAction.ts';
 import { stowView } from '../../lib/compose/stow.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
@@ -906,7 +907,12 @@ export function renderPresentation(
 			result.attackFallback = 'fitting';
 		} else {
 			const layered = composeLayeredAction(
-				project,
+				stowed
+					? project
+					: heldActionView(project, [walk.clip], [clip], lower.waist, {
+							facing: direction,
+							worn: worn.map((item) => item.id)
+						}),
 				filtered,
 				walk,
 				// The cells this sequence plays: an attack made from the walk's frames plays only a few of them.

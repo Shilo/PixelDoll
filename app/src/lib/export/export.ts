@@ -43,7 +43,8 @@ import { checkExportIdentity } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
 import { projectBodyFittingForExport } from './body-fitting.ts';
-import { followInfo, materializeFollow } from '../compose/follow.ts';
+import { followInfo, followView, materializeFollow } from '../compose/follow.ts';
+import { heldActionView } from '../compose/heldAction.ts';
 import {
 	knownStowChecks,
 	materializeStow,
@@ -449,16 +450,34 @@ export async function exportFiles(
 		? new Map(m.items.filter(hasAppearanceReview).map(({ id }) => [id, new Set<string>()]))
 		: undefined;
 	const opts = o.actionLayering;
+	const layered = opts && o.engines.some((engine) => ACTION_LAYER_ENGINES.includes(engine));
+	let held: Project | undefined;
+	if (layered) {
+		// Follow recipes still distinguish authored rear art here, before content hashes merge identical cells.
+		const view = followView(engineSource);
+		const adjusted = heldActionView(
+			view,
+			opts.walk,
+			opts.attacks.map((id) => derivedSpecs.find((clip) => clip.id === id)?.source ?? id),
+			opts.waist
+		);
+		if (adjusted !== view)
+			held = projectExportIdentity(addDerivedClips(adjusted, derivedSpecs).project, o.itemIds);
+	}
 	delete m.actionLayers;
 	for (const item of m.items) for (const layer of item.layers) delete layer.actionSheets;
-	const fragments =
-		opts && o.engines.some((engine) => ACTION_LAYER_ENGINES.includes(engine))
-			? actionSheets(p, m, {
+	const fragments = layered
+		? actionSheets(
+				p,
+				m,
+				{
 					waist: opts.waist,
 					walk: opts.walk.flatMap((id) => identities.get(id) ?? []),
 					attacks: opts.attacks.flatMap((id) => identities.get(derivedIds.get(id) ?? id) ?? [])
-				})
-			: [];
+				},
+				held
+			)
+		: [];
 	// Action sheets use the editable tracks above. Portable tracks require a point at every index of an included row.
 	for (const track of Object.values(m.rig.anchors ?? {}))
 		for (const rows of Object.values(track ?? {}))

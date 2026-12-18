@@ -2,6 +2,7 @@
 // rows baked), cols = cells. Transparent cells stay in the grid. Each layer uses its own cell (v1.3.1 oversize); baked sheets use
 // bakedFrame() (the union of every layer around the pivot).
 import { makeImg, type Img } from '../image/png.ts';
+import { hasHeldAction } from '../compose/heldAction.ts';
 import {
 	actionFragment,
 	actionGearComplete,
@@ -101,12 +102,18 @@ export interface ActionSheetOptions {
 }
 
 /** Source-color sheets reuse each layer's atlas grid and pivot. Registration and gear checks are baked once. */
-export function actionSheets(p: Project, manifest: Manifest, options: ActionSheetOptions) {
+export function actionSheets(
+	p: Project,
+	manifest: Manifest,
+	options: ActionSheetOptions,
+	held?: Project
+) {
 	const files: { name: string; data: Img }[] = [];
 	const data: ActionLayers = { planes: [], pairs: [] };
 	const { rig } = p.manifest;
 	const base = rigFrame(rig);
 	const items = new Map(p.manifest.items.map((item) => [item.id, item]));
+	const heldItems = new Map(held?.manifest.items.map((item) => [item.id, item]));
 	function prepare(clip: string, part: 'lower' | 'upper') {
 		const move = manifest.rig.animations.find(({ id }) => id === clip);
 		if (!move) return undefined;
@@ -140,6 +147,13 @@ export function actionSheets(p: Project, manifest: Manifest, options: ActionShee
 				layer.actionSheets ??= {};
 				const paths = (layer.actionSheets[part] ??= {});
 				if (!body) {
+					const adjusted = heldItems.get(item.id)?.layers.find((l) => l.id === layer.id);
+					if (held && part === 'upper' && adjusted && hasHeldAction(adjusted, clip)) {
+						const name = sheetPath(item, layer, clip, part);
+						paths[clip] = name;
+						files.push({ name, data: layerSheet(held, adjusted, clip) });
+						continue;
+					}
 					paths[clip] = ownValue(layer.sourceSheets, clip) ?? layer.sheets![clip];
 					continue;
 				}
