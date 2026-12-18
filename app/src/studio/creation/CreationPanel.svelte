@@ -254,7 +254,7 @@
 	>
 		<div
 			class={['creation-fields', { 'creation-page': !stacked, 'bu-edge-fade': !stacked, compact }]}
-			style:--bu-fade-end={fadeEnd && !typing ? '8px' : '0px'}
+			style:--bu-fade-end={fadeEnd && !typing ? 'var(--bu-fade-size)' : '0px'}
 			bind:this={fields}
 			onscroll={spy}
 			onpointerdowncapture={holdIndex}
@@ -328,11 +328,13 @@
 {/if}
 
 <style>
+	/* The pinned receipt stands apart from the page scrolling above it: the page fades out before it, with a gap. */
 	.creation-body:not(.stacked) {
 		display: flex;
 		flex-direction: column;
 		flex: 1;
 		min-height: 0;
+		gap: 4px;
 	}
 	.receipt {
 		flex: none;
