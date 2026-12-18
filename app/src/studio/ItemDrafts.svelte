@@ -329,10 +329,16 @@
 	let artInput = $state<HTMLInputElement>();
 	// Which opening of New previews a picture is for: closing it, or leaving Try on, drops one still being read.
 	let artOpen = 0;
-	function draw(files: readonly File[] = [], source?: string) {
+	/** `current`: art from PixelLab still belongs to the connection it was read with. */
+	function draw(files: readonly File[] = [], source?: string, current = () => true) {
 		const named = form.name.trim() || artName(files, source) || itemNameFrom(form.prompt) || label;
 		const opened = artOpen;
-		void drawItem(slot, named, files, () => mounted && form.open && opened === artOpen);
+		void drawItem(
+			slot,
+			named,
+			files,
+			() => mounted && form.open && opened === artOpen && current()
+		);
 	}
 	// From PixelLab: its picker, after connecting when needed.
 	let pickingArt = $state(false);
@@ -1142,9 +1148,9 @@
 		/>
 		{#if pickingArt}<PixelLabArtSheet
 				onclose={() => (pickingArt = false)}
-				onpick={(files, source) => {
+				onpick={(files, source, current) => {
 					pickingArt = false;
-					draw(files, source);
+					draw(files, source, current);
 				}}
 			/>{/if}
 	{/if}

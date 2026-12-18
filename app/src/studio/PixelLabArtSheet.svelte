@@ -49,8 +49,9 @@
 	}: {
 		/** Opened over a sheet (New item), which keeps the screen's busy state. */
 		overlay?: boolean;
-		/** The chosen art's pictures, named after their facing ("east.png") or one unnamed picture. */
-		onpick: (files: File[], name: string) => void;
+		/** The chosen art's pictures, named after their facing ("east.png") or one unnamed picture. `current` stays true
+		 *  while they still belong to the connection they were read with, for the launch that reads them on. */
+		onpick: (files: File[], name: string, current: () => boolean) => void;
 		onclose: () => void;
 	} = $props();
 
@@ -73,11 +74,13 @@
 		readRevision = getKeyRevision();
 	}
 	// The list is one account's, and a pick is placed in the facings the open character draws: Forget, another account
-	// (here or in another tab) or another character closes it.
+	// (here or in another tab, even the same key connected again) or another character closes it.
 	const key = app.key,
+		revision = getKeyRevision(),
 		projectId = doc.id;
+	const current = () => getKeyRevision() === revision && app.key === key;
 	$effect(() => {
-		if (app.key !== key || doc.id !== projectId) onclose();
+		if (!current() || doc.id !== projectId) onclose();
 	});
 	// Opened straight from the stage (Try on) it is the open sheet, so browser Back closes it.
 	$effect(() => {
@@ -179,8 +182,8 @@
 				files = [new File([frame], 'gallery.png', { type: frame.type })];
 			}
 			// Picked for the character then open, in the facings it draws.
-			if (!reads.signal.aborted && app.key === key && doc.id === projectId)
-				onpick(files, entry.given);
+			if (!reads.signal.aborted && current() && doc.id === projectId)
+				onpick(files, entry.given, current);
 		} catch (e) {
 			if (reads.signal.aborted) return;
 			pickError = errorMessage(e);

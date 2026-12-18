@@ -349,11 +349,13 @@ ${name}` !== typedAtStart || reference !== openedReference
 	let importing = $state(!!opening);
 	// Pictures of the item open in the drawing surface, to line up on the character before it is added.
 	const importer = new ItemImporter((files) => draw(files));
-	function draw(files: readonly File[] = [], source?: string) {
+	/** `current`: art from PixelLab still belongs to the connection it was read with. */
+	function draw(files: readonly File[] = [], source?: string, current?: () => boolean) {
 		void drawItem(
 			slot,
 			name.trim() || artName(files, source) || itemNameFrom(prompt) || slotLabel(m, group),
-			files
+			files,
+			current
 		);
 	}
 	if (opening?.files) void importer.read(opening.files);
@@ -862,9 +864,9 @@ ${name}` !== typedAtStart || reference !== openedReference
 {#if pickingArt}<PixelLabArtSheet
 		overlay
 		onclose={() => (pickingArt = false)}
-		onpick={(files, source) => {
+		onpick={(files, source, current) => {
 			pickingArt = false;
-			draw(files, source);
+			draw(files, source, current);
 		}}
 	/>{/if}
 

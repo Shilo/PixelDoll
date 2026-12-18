@@ -35,13 +35,13 @@ export function changedFacings(
 	return kept;
 }
 
-/** The character as saved plus one hand-drawn clip, as the move import reads a character ZIP. Facings left out show as
- *  missing frames there, as an imported move missing a direction does. A name already in use gets its own id here, so the
- *  import keeps both instead of mixing the drawing with the saved clip's timing, joints and equipment. */
 /** How long each frame of a drawn clip shows, while drawing and once saved. */
 export const drawnFrameMs = (kind: DrawnClip['kind'], id: string) =>
 	kind === 'move' ? defaultMs(id) : 100;
 
+/** The character as saved plus one hand-drawn clip, as the move import reads a character ZIP. Facings left out show as
+ *  missing frames there, as an imported move missing a direction does. A name already in use gets its own id here, so the
+ *  import keeps both instead of mixing the drawing with the saved clip's timing, joints and equipment. */
 export async function withDrawnClip(
 	rec: StoredProject,
 	images: ReadonlyMap<string, Img>,

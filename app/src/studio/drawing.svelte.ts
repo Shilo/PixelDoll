@@ -246,16 +246,18 @@ async function openItemDrawing(launch: Launch, slot: string, name: string, files
 			imported: placed.size > 0,
 			async save(art) {
 				const standing = await checkBasis();
-				const { item, notes } = await addHandItem(
+				const { item, notes, worn } = await addHandItem(
 					projectId,
 					{ name, slot, art: new Map([...art].map(([at, [image]]) => [at, image])) },
 					standing
 				);
 				toast(
-					[message('drawing.itemAdded', { name: item.name }), ...notes, ...itemGaps(item, art)],
-					{
-						tone: 'success'
-					}
+					[
+						message(worn ? 'drawing.itemAdded' : 'itemDrafts.added', { name: item.name }),
+						...notes,
+						...itemGaps(item, art, worn)
+					],
+					{ tone: 'success' }
 				);
 			}
 		},
@@ -278,8 +280,9 @@ function showsInMoves(project: Project, itemId: string) {
 	);
 }
 
-/** Where a new item does not show: facings left blank, and moves when none can carry it. */
-function itemGaps(item: Item, art: ReadonlyMap<DirectionName, Img[]>): Message[] {
+/** Where a new item does not show: facings left blank, and moves when none can carry it, judged on the character in view
+ *  (`shown`) only. */
+function itemGaps(item: Item, art: ReadonlyMap<DirectionName, Img[]>, shown: boolean): Message[] {
 	const gaps: Message[] = [];
 	const blank = [...art].flatMap(([at, [image]]) =>
 		hasPixels(image) ? [] : [displayDirection(at)]
@@ -290,9 +293,8 @@ function itemGaps(item: Item, art: ReadonlyMap<DirectionName, Img[]>): Message[]
 				facings: intl('ListFormat', undefined, getLocale()).format(blank)
 			})
 		);
-	// Judged only on the character in view: another is not loaded here.
-	if (store.project && store.project.manifest.items.some(({ id }) => id === item.id))
-		if (!showsInMoves(store.project, item.id)) gaps.push(message('drawing.standingOnly'));
+	if (shown && store.project && !showsInMoves(store.project, item.id))
+		gaps.push(message('drawing.standingOnly'));
 	return gaps;
 }
 
@@ -403,10 +405,12 @@ async function openClipDrawing(
 					);
 				const basis = await checkBasis();
 				const id = await addDrawnClip(projectId, { id: clipId, name, kind, frames: kept }, basis);
-				if (doc.id === projectId) ui.anim = id;
+				const shown = doc.id === projectId;
+				if (shown) ui.anim = id;
 				toast(
 					message('moveImport.imported', {
-						names: displayMove(id, store.project?.manifest.rig.animations ?? [])
+						// Another character in view does not have it: the name it was saved with.
+						names: shown ? displayMove(id, store.project?.manifest.rig.animations ?? []) : name
 					}),
 					{ tone: 'success' }
 				);

@@ -5726,7 +5726,7 @@ export async function addHandItem(
 	input: Omit<HandItemInput, 'id'>,
 	/** The Standing art it was drawn on (standingArt). */
 	standing: string
-): Promise<{ item: Item; notes: Message[] }> {
+): Promise<{ item: Item; notes: Message[]; worn: boolean }> {
 	if (shared.adding) throw new LocalizedError('Wait for the item being added.', 'itemImport.busy');
 	shared.adding = 'draw';
 	let item: Item;
@@ -5765,14 +5765,16 @@ export async function addHandItem(
 	forgetFits();
 	if (viewing(projectId)) await openProject(projectId, { quiet: true });
 	else void syncStoredProject(projectId);
-	if (viewing(projectId)) {
+	// Worn only on the character still in view: another one picked meanwhile keeps its outfit.
+	const worn = viewing(projectId);
+	if (worn) {
 		const note = wear(item.id, true);
 		if (note) notes.push(note);
 		const shown = revealSlot(item.slot);
 		if (shown) notes.push(shown);
 	}
 	void refreshShared();
-	return { item, notes };
+	return { item, notes, worn };
 }
 
 /** Where an import starts: the New item, New move or New State sheet opens on its Import page, reading a dropped ZIP. */
