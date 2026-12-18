@@ -2400,13 +2400,13 @@ describe('desktop paid tools', () => {
 			expect(refusal).toMatchObject({
 				started: false,
 				status: 'already_started',
-				existingActivityId: activityId,
-				requestId: args.requestId
+				existingActivityId: activityId
 			});
+			expect(refusal).not.toHaveProperty('requestId');
 			expect(refusal).not.toHaveProperty('quote');
 			expect(await carriedFrom('client-b')).toBe(5);
 			expect(fixture.start).toHaveBeenCalledOnce();
-			// A reconnected client cannot replay the earlier requestId, so a quoted start must not buy it again either.
+			// Another connection can follow the activity without being given its replay ID.
 			const { data: dry } = await paidTools.create_character(
 				{ ...args, requestId: fixtureId(426), dryRun: true },
 				signal(),
@@ -2417,6 +2417,7 @@ describe('desktop paid tools', () => {
 				nextAction: expect.stringMatching(/wait until/)
 			});
 			expect(dry).not.toHaveProperty('quote');
+			expect(dry).not.toHaveProperty('requestId');
 			await expect(
 				paidTools.create_character(reviewed, signal(), 'client-b')
 			).resolves.toMatchObject({
@@ -2797,7 +2798,7 @@ describe('desktop paid tools', () => {
 		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 
-	test('a dry run after a lost start reply offers that start’s requestId instead of a new purchase', async () => {
+	test('after a lost start reply the owner can recover its requestId and other connections can follow Activity', async () => {
 		await approve();
 		let finish!: () => void;
 		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
@@ -2817,13 +2818,16 @@ describe('desktop paid tools', () => {
 		);
 		const { activityId } = begin.data as { activityId: string };
 		try {
-			for (const session of ['client-a', 'client-b'])
-				expect(await dryRun(session)).toMatchObject({
-					requestId: first.requestId,
-					existingActivityId: activityId,
-					pendingReceipt: { outcome: 'queued' },
-					nextAction: expect.stringContaining('already started')
-				});
+			const owner = await dryRun('client-a');
+			expect(owner).toMatchObject({
+				requestId: first.requestId,
+				existingActivityId: activityId,
+				pendingReceipt: { outcome: 'queued' },
+				nextAction: expect.stringContaining('already started')
+			});
+			const otherConnection = await dryRun('client-b');
+			expect(otherConnection).toMatchObject({ existingActivityId: activityId });
+			expect(otherConnection).not.toHaveProperty('requestId');
 			// A different request still gets its own fresh id.
 			const other = (
 				await paidTools.create_character(

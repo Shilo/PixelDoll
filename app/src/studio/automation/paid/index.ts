@@ -1418,7 +1418,8 @@ const ALREADY_STARTED =
 	'This exact request already started. Follow it with get_activity and existingActivityId; to buy another copy, wait until this one finishes.';
 
 /** The newest receipt for the same kind and arguments (from any connection) that is running, lost, or finished in the
- *  last 30 minutes. Only running work refuses a reviewed quote; lost or finished work allows another copy. Its requestId is offered only where a start with it replays the receipt instead of buying again. */
+ *  last 30 minutes. Only running work refuses a reviewed quote; lost or finished work allows another copy. Its replay ID
+ *  is disclosed only to its owner. A reconnect that already knows that ID can still replay its exact call. */
 async function startedEarlier(fingerprint: string, owner: string) {
 	const rows = Object.values(requireReceiptRecords(await readReceipts()))
 		.filter((row): row is StoredReceipt => isStoredReceipt(row) && row.fingerprint === fingerprint)
@@ -1449,11 +1450,10 @@ async function startedEarlier(fingerprint: string, owner: string) {
 				status: 'lost',
 				nextAction: LOST_EARLIER
 			};
-		const replays = !!row.requestId && (row.owner === owner || row.replayByRequestId === true);
 		return {
 			existingActivityId: current.activityId,
 			pendingReceipt,
-			...(replays && { requestId: row.requestId }),
+			...(row.owner === owner && row.requestId && { requestId: row.requestId }),
 			status: 'already_started',
 			nextAction: ALREADY_STARTED
 		};
