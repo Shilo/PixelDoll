@@ -7,16 +7,25 @@ import { DIRECTIONS, type DirectionName, type Rig } from '../rig/rig.ts';
 import { zip } from '../store/zip.ts';
 import { drawSomething } from './item.ts';
 
-/** A ZIP the character import reads as a PixelLab character with these standing views. */
+/** A ZIP the character import reads as a PixelLab character with these standing views, on PixelLab's body `template`
+ *  when it is not the import's default mannequin. */
 export async function standingArchive(
 	name: string,
 	views: ReadonlyMap<DirectionName, Img>,
-	view?: Rig['view']
+	view?: Rig['view'],
+	template?: string
 ): Promise<Uint8Array> {
 	if (!views.size) throw drawSomething();
 	const width = Math.max(...[...views.values()].map((im) => im.w)),
 		height = Math.max(...[...views.values()].map((im) => im.h));
-	const metadata = { character: { name, size: { width, height }, ...(view ? { view } : {}) } };
+	const metadata = {
+		character: {
+			name,
+			size: { width, height },
+			...(view ? { view } : {}),
+			...(template ? { template_id: template } : {})
+		}
+	};
 	const entries = [
 		{ name: 'metadata.json', data: new TextEncoder().encode(JSON.stringify(metadata)) },
 		...(await Promise.all(
