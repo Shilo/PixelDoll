@@ -1,13 +1,15 @@
-import { expect, test } from 'vitest';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { expect, test, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { godotFiles, paperdollTscn, spriteFramesTres } from '../../src/lib/export/godot.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
-import type { Item, Manifest, Project } from '../../src/lib/store/manifest.ts';
+import type { Item, Manifest, Project, Sha256 } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
+import { bodyOnly, equipmentFixture } from './equipment-fixture.ts';
 
 async function fixture(): Promise<Project> {
 	const im = makeImg(64, 64);
@@ -181,11 +183,87 @@ const nativeBodyId = 'base';
 const nativeHatId = 'alt_hat'.padEnd(40, 'a');
 const nativeCapeId = 'woven_cape'.padEnd(40, 'c');
 
+async function mountedExports() {
+	// Use Studio's automatic clip choices without opening a tab.
+	vi.doMock('../../src/studio/experience/state.svelte.ts', () => ({
+		experience: { liveRoles: {}, ridingPoses: {} }
+	}));
+	const { mountPair } = await import('../../src/studio/experience/mountExport.ts');
+	const rider = bodyOnly(await equipmentFixture());
+	const horse = bodyOnly(await equipmentFixture());
+	for (const project of [horse, rider]) {
+		const riding = project === rider;
+		const { rig, items } = project.manifest;
+		const id = riding ? 'ride' : 'walk';
+		project.manifest.exportId = riding ? 'rider' : 'horse';
+		rig.animations = [
+			{
+				id,
+				exportId: riding ? 'seated' : 'trot',
+				cells: 2,
+				loop: true,
+				frames: riding
+					? [
+							{ cell: 0, ms: 160 },
+							{ cell: 1, ms: 160 }
+						]
+					: [
+							{ cell: 1, ms: 80 },
+							{ cell: 0, ms: 180 }
+						]
+			}
+		];
+		rig.directions.push({ id: 'east' });
+		const rows: Record<'south' | 'east', Sha256[]> = { south: [], east: [] };
+		items[0].layers[0].cells = { [id]: rows };
+		for (const facing of ['south', 'east'] as const) {
+			const hip = facing === 'south' ? 25 : 28;
+			if (riding) {
+				rig.anchors ??= { hip: { ride: {} } };
+				rig.anchors.hip!.ride[facing] = [
+					[hip, 40],
+					[hip, 40]
+				];
+			}
+			for (const cell of [0, 1]) {
+				// Top-left ink marks the hip or the back. Only the mount bobs.
+				const image = makeImg(64, 64);
+				const x = riding ? hip : 32;
+				const y = riding ? 40 : (facing === 'south' ? 34 : 32) - 3 * cell;
+				for (const pixel of [y * 64 + x, (y + 1) * 64 + x + (riding ? cell : 0)])
+					image.data.set([180, 120, 90, 255], pixel * 4);
+				const hash = await cellHash(image);
+				project.images.set(hash, image);
+				rows[facing].push(hash);
+			}
+		}
+	}
+	rider.manifest.rig.mount = { character: 'horse' };
+	const mount = mountPair('rider', rider, rider.manifest.presets[0].items, {
+		kind: 'character',
+		mount: { id: 'horse', name: 'Horse', project: horse, items: horse.manifest.presets[0].items }
+	});
+	if (!mount) throw new Error('No mounted playback exported');
+	const entries = [];
+	for (const project of [horse, rider]) {
+		const output = await exportFiles(project, {
+			engines: ['godot'],
+			baked: false,
+			mount: project === rider ? mount : undefined
+		});
+		expect(output.errors).toEqual([]);
+		for (const { name, data } of output.entries)
+			entries.push({ name: project.manifest.exportId + '/' + name, data });
+	}
+	return entries;
+}
+
 // Opt-in native smoke/regression: GODOT_BIN=<Godot console executable> npm test -- godot-export
 test.skipIf(!process.env.GODOT_BIN)(
-	'Godot natively imports and runs palettes, presets, ownership, links and equipment guards',
-	async () => {
-		const directory = resolve('test-results/godot-export');
+	'Godot natively runs palettes, presets, ownership, links, equipment guards and mounted playback',
+	async ({ onTestFinished }) => {
+		const directory = mkdtempSync(join(tmpdir(), 'pixeldoll-godot-export-'));
+		onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
 		const project = await fixture();
 		const body = project.images.get(
 			project.manifest.items[0].layers[0].cells!['walk-fast']!.south![0]!
@@ -405,7 +483,8 @@ test.skipIf(!process.env.GODOT_BIN)(
 				};
 		for (const entry of [
 			...output.entries.filter((entry) => !entry.name.startsWith('godot/')),
-			...godotFiles(m)
+			...godotFiles(m),
+			...(await mountedExports())
 		]) {
 			const path = join(directory, entry.name);
 			mkdirSync(dirname(path), { recursive: true });
@@ -451,7 +530,7 @@ test.skipIf(!process.env.GODOT_BIN)(
 		expect(readFileSync(join(directory, 'native.log'), 'utf8')).toContain('GODOT_EXPORT_PASS');
 		writeFileSync(
 			join(directory, 'export_presets.cfg'),
-			'[preset.0]\nname="Regression"\nplatform="Windows Desktop"\nrunnable=true\nexport_filter="scenes"\nexport_files=PackedStringArray("res://godot/Paperdoll.tscn")\ninclude_filter=""\nexclude_filter=""\n[preset.0.options]\nbinary_format/architecture="x86_64"\n'
+			'[preset.0]\nname="Regression"\nplatform="Windows Desktop"\nrunnable=true\nexport_filter="scenes"\nexport_files=PackedStringArray("res://godot/Paperdoll.tscn", "res://horse/godot/Paperdoll.tscn", "res://rider/godot/Paperdoll.tscn")\ninclude_filter="rider/mount.json"\nexclude_filter=""\n[preset.0.options]\nbinary_format/architecture="x86_64"\n'
 		);
 		const pack = join(directory, 'regression.pck');
 		const packaged = spawnSync(
@@ -499,9 +578,50 @@ func state_marked(doll: Node, slot: String, x: int) -> bool:
 	var image := node.sprite_frames.get_frame_texture(node.animation, node.frame).get_image()
 	# The displayed pixel: a mirrored view shows its source's frame through flip_h.
 	return image.get_pixel(image.get_width() - 1 - x if node.flip_h else x, 5) == Color8(0, 200, 0)
+func ink_bounds(body: AnimatedSprite2D) -> Rect2:
+	check(body.is_visible_in_tree() and not body.centered and not body.flip_h, "Mounted artwork draws from the authored top left")
+	var image := body.sprite_frames.get_frame_texture(body.animation, body.frame).get_image()
+	var ink := image.get_used_rect()
+	return Rect2(body.to_global(body.offset + Vector2(ink.position)), Vector2(ink.size))
+func check_mounted() -> void:
+	var pair = JSON.parse_string(FileAccess.get_file_as_string("res://rider/mount.json"))
+	var horse = load("res://horse/godot/Paperdoll.tscn").instantiate()
+	var rider = load("res://rider/godot/Paperdoll.tscn").instantiate()
+	root.add_child(horse)
+	root.add_child(rider)
+	check(horse.name == pair.mount.exportId, "The mounted character links the exported horse")
+	var mode = pair.facings.south.walk
+	check(horse.play_anim(mode.mount.clip, mode.mount.direction, true), "Start the horse")
+	check(rider.play_anim(mode.rider.clip, mode.rider.direction, true), "Start the rider")
+	var ground := Vector2(100, 200)
+	var steps := []
+	for tick in 30:
+		var state := Vector2i(horse.body.frame, rider.body.frame)
+		if steps.is_empty() or steps.back() != state:
+			steps.append(state)
+		if state.y == 1:
+			mode = pair.facings.east.walk
+			check(horse.set_direction(mode.mount.direction) and rider.set_direction(mode.rider.direction), "Turn both actors mid-stride")
+		var step = mode.frames[horse.body.frame]
+		horse.position = ground + Vector2(mode.mount.offset.x, mode.mount.offset.y)
+		rider.position = ground + Vector2(step.rider.x, step.rider.y)
+		var seat := ink_bounds(horse.body).position + Vector2.DOWN
+		var pose := ink_bounds(rider.body)
+		check(pose.position == seat, "The rider hip follows the drawn seat at tick %d" % tick)
+		check(pose.size.x == 1 + state.y, "The rider shows its own pose through the turn")
+		if state.y == 1:
+			check(horse.body.animation == "trot_east" and rider.body.animation == "seated_east", "Both sprites face east")
+			check(seat == ground + Vector2(0, -23), "Turning preserves the second step and shows the east artwork")
+			break
+		check(seat == ground + Vector2(0, -24 if state.x == 0 else -21), "The south gait moves the seat three pixels")
+		await process_frame
+	check(steps == [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1)], "The horse steps before the rider changes pose: %s" % [steps])
+	horse.queue_free()
+	rider.queue_free()
 func _initialize() -> void:
 	run.call_deferred()
 func run() -> void:
+	await check_mounted()
 	var doll = load("res://godot/Paperdoll.tscn").instantiate()
 	root.add_child(doll)
 	await process_frame
