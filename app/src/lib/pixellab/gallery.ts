@@ -176,30 +176,47 @@ async function firstFrame(
 const frames = new Map<string, Promise<Blob>>();
 /** Another account's images are never reused. */
 export const forgetGalleryFrames = () => frames.clear();
-const waiting: (() => void)[] = [];
+const waiting: { id: string; go: () => void }[] = [];
 let reading = 0;
-async function inTurn<T>(signal: AbortSignal | undefined, read: () => Promise<T>): Promise<T> {
-	while (reading >= 2) await new Promise<void>((go) => waiting.push(go));
+/** Moves the read of `id` to the front, when it is waiting. */
+function promote(id: string) {
+	const at = waiting.findIndex((entry) => entry.id === id);
+	if (at > 0) waiting.unshift(...waiting.splice(at, 1));
+}
+async function inTurn<T>(
+	id: string,
+	first: boolean,
+	signal: AbortSignal | undefined,
+	read: () => Promise<T>
+): Promise<T> {
+	while (reading >= 2)
+		await new Promise<void>((go) => {
+			waiting.push({ id, go });
+			if (first) promote(id);
+		});
 	reading++;
 	try {
 		signal?.throwIfAborted();
 		return await read();
 	} finally {
 		reading--;
-		waiting.shift()?.();
+		waiting.shift()?.go();
 	}
 }
 
-/** A gallery image's first frame, read once per session; a failed or abandoned read is tried again next time. */
+/** A gallery image's first frame, read once per session; a failed or abandoned read is tried again next time. `first`:
+ *  the image picked, read before thumbnails still waiting. */
 export function galleryFrame(
 	key: string,
 	id: string,
 	signal?: AbortSignal,
-	context: ActivityContext = {}
+	context: ActivityContext = {},
+	first = false
 ): Promise<Blob> {
 	let frame = frames.get(id);
+	if (frame && first) promote(id);
 	if (!frame) {
-		frame = inTurn(signal, () =>
+		frame = inTurn(id, first, signal, () =>
 			firstFrame(key, id, signal, { label: 'Open gallery image', background: false, ...context })
 		);
 		frames.set(id, frame);

@@ -52,7 +52,10 @@ export async function readArtFile(file: File): Promise<Img> {
 			throw unreadable();
 		});
 	}
-	checkSize(await headerSize(file));
+	// Unknown size: decoding could unpack more pixels than a tab has memory for.
+	const size = await headerSize(file);
+	if (!size) throw unreadable();
+	checkSize(size);
 	const bitmap = await createImageBitmap(file, {
 		premultiplyAlpha: 'none',
 		colorSpaceConversion: 'none'

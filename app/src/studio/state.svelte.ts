@@ -2850,6 +2850,7 @@ export function updateBlocker(allowAbout?: () => boolean): LocalizedError | unde
 		ui.sheetBusy ||
 		ui.imageEditorIntent ||
 		ui.drawing ||
+		ui.artPicker ||
 		ui.settingsOverlay ||
 		ui.releaseOverlay ||
 		(ui.sheet && !(allowAbout?.() && ui.sheet === 'settings' && !canReturnToCreator()))
@@ -5762,8 +5763,9 @@ export async function addHandItem(
 	notifyLibraryChanged(projectId);
 	const notes: Message[] = [];
 	forgetFits();
-	await openProject(projectId, { quiet: true });
-	if (doc.id === projectId) {
+	if (viewing(projectId)) await openProject(projectId, { quiet: true });
+	else void syncStoredProject(projectId);
+	if (viewing(projectId)) {
 		const note = wear(item.id, true);
 		if (note) notes.push(note);
 		const shown = revealSlot(item.slot);

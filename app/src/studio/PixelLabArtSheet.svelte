@@ -40,7 +40,7 @@
 		listGallery,
 		type GalleryImage
 	} from '../lib/pixellab/gallery.ts';
-	import { store, ui } from './state.svelte.ts';
+	import { doc, store, ui } from './state.svelte.ts';
 
 	let {
 		overlay = false,
@@ -72,10 +72,12 @@
 		forgetGalleryFrames();
 		readRevision = getKeyRevision();
 	}
-	// The list is one account's: Forget or another account, here or in another tab, closes it.
-	const key = app.key;
+	// The list is one account's, and a pick is placed in the facings the open character draws: Forget, another account
+	// (here or in another tab) or another character closes it.
+	const key = app.key,
+		projectId = doc.id;
 	$effect(() => {
-		if (app.key !== key) onclose();
+		if (app.key !== key || doc.id !== projectId) onclose();
 	});
 	// Opened straight from the stage (Try on) it is the open sheet, so browser Back closes it.
 	$effect(() => {
@@ -173,10 +175,12 @@
 				);
 			} else {
 				// A gallery image may be several frames; its first is the picture.
-				const frame = await galleryFrame(key, entry.id, reads.signal, { activityScope });
+				const frame = await galleryFrame(key, entry.id, reads.signal, { activityScope }, true);
 				files = [new File([frame], 'gallery.png', { type: frame.type })];
 			}
-			if (!reads.signal.aborted && app.key === key) onpick(files, entry.given);
+			// Picked for the character then open, in the facings it draws.
+			if (!reads.signal.aborted && app.key === key && doc.id === projectId)
+				onpick(files, entry.given);
 		} catch (e) {
 			if (reads.signal.aborted) return;
 			pickError = errorMessage(e);

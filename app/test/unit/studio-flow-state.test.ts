@@ -250,6 +250,10 @@ test('an open drawing blocks a PixelDoll reload until it closes', async () => {
 	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
 	closeDrawing(false);
 	expect(s.updateBlocked()).toBe('');
+	// So does Try on's PixelLab picker, opened over no sheet.
+	s.ui.artPicker = true;
+	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
+	s.ui.artPicker = false;
 });
 
 test('Draw character starts from the New character draft saved before a reload, and its valid choices only', async () => {
@@ -328,9 +332,9 @@ test('a picture still being read opens no drawing once it is no longer wanted', 
 		};
 		return { file, read: () => read() };
 	};
-	const launch = async (during: () => void, content = bytes) => {
+	const launch = async (during: () => void, content = bytes, still?: () => boolean) => {
 		const { file, read } = slow(content);
-		const opened = drawItem('head', 'Late hat', [file]);
+		const opened = drawItem('head', 'Late hat', [file], still);
 		during();
 		read();
 		await opened;
@@ -344,6 +348,15 @@ test('a picture still being read opens no drawing once it is no longer wanted', 
 	expect(await launch(cancelLaunch)).toBeUndefined();
 	expect(await launch(() => (s.doc.loading = true))).toBeUndefined();
 	s.doc.loading = false;
+	// What asked closed without changing the sheet (Try on's New previews).
+	let asked = true;
+	expect(
+		await launch(
+			() => (asked = false),
+			bytes,
+			() => asked
+		)
+	).toBeUndefined();
 	// A newer launch opened first: its drawing stays, and a failed older picture says nothing over it.
 	const newer = () => void drawItem('head', 'New hat');
 	expect(await launch(newer)).toBe('New hat');
@@ -2126,6 +2139,35 @@ describe('undo history', () => {
 	) => s.recordArtworkStep(o.projectId, await s.prepareArtworkStep(o, new Map()));
 	const itemIn = (record: any, id: string) =>
 		record.manifest.items.find((item: { id: string }) => item.id === id);
+
+	test('an item drawn on one character and saved after switching to another leaves the other in view', async () => {
+		const { s, saved } = await opened('rig-a', 'rig-b');
+		const { manifest } = saved.get('rig-a');
+		manifest.rig.animations.push({
+			id: 'default',
+			cells: 1,
+			loop: true,
+			frames: [{ cell: 0, ms: 100 }]
+		});
+		const { drawnFacings, standingArt } = await import('../../src/lib/handmade/item.ts');
+		const write = mocks.updateCharacter.getMockImplementation()!;
+		mocks.updateCharacter.mockImplementationOnce(async (...args: Parameters<typeof write>) => {
+			await s.openProject('rig-b');
+			return write(...args);
+		});
+		const { w, h } = manifest.rig.cell;
+		const art = { w, h, data: new Uint8ClampedArray(w * h * 4) };
+		art.data.set([200, 40, 40, 255], (h / 2) * w * 4 + w * 2);
+		await s.addHandItem(
+			'rig-a',
+			{ name: 'Hat', slot: 'head', art: new Map([[drawnFacings(manifest)[0], art]]) },
+			standingArt(manifest)
+		);
+		expect(itemIn(saved.get('rig-a'), saved.get('rig-a').manifest.items.at(-1).id).name).toBe(
+			'Hat'
+		);
+		expect(s.doc.id).toBe('rig-b');
+	});
 
 	test('reopening the open character keeps its history, and each character keeps its own until it is deleted', async () => {
 		const { s } = await opened('rig-a', 'rig-b');

@@ -37,7 +37,7 @@
 		replaceDestination
 	} from './startupDestination.ts';
 	import { closeUnifiedEditor, unifiedEditorLaunch } from './unifiedEditorLaunch.svelte.ts';
-	import { closeDrawing, drawing } from './drawing.svelte.ts';
+	import { closeDrawing, drawing, takeCharacterImport } from './drawing.svelte.ts';
 	import RenameSheet from './RenameSheet.svelte';
 	import DeleteSheet from './DeleteSheet.svelte';
 	import DirectionsSheet from './DirectionsSheet.svelte';
@@ -151,6 +151,11 @@
 	};
 
 	const editorOpen = () => !!unifiedEditorLaunch.intent || !!drawing.request;
+	// A drawn character is handed to the character import it opened. Leaving that sheet before it took the files drops them,
+	// so a later From file never opens on them.
+	$effect(() => {
+		if (ui.sheet !== 'importZip') takeCharacterImport();
+	});
 
 	// Studio prefetches the sheets above. The Pixiful editors wait for an edit or drawing request.
 	async function loadEditor<T>(load: () => Promise<T>) {

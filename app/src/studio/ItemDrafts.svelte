@@ -327,9 +327,12 @@
 	const suggestedName = $derived(itemNameFrom(form.prompt) || label);
 	// Drawn or imported instead of previewed: a real item for this slot, worn at once.
 	let artInput = $state<HTMLInputElement>();
+	// Which opening of New previews a picture is for: closing it, or leaving Try on, drops one still being read.
+	let artOpen = 0;
 	function draw(files: readonly File[] = [], source?: string) {
-		const named = form.name.trim() || itemNameFrom(form.prompt);
-		void drawItem(slot, named || artName(files, source) || label, files);
+		const named = form.name.trim() || artName(files, source) || itemNameFrom(form.prompt) || label;
+		const opened = artOpen;
+		void drawItem(slot, named, files, () => mounted && form.open && opened === artOpen);
 	}
 	// From PixelLab: its picker, after connecting when needed.
 	let pickingArt = $state(false);
@@ -425,6 +428,7 @@
 	}
 	onDestroy(() => {
 		request++;
+		artOpen++;
 		mounted = false;
 		clearItemVariationPreview();
 	});
@@ -496,6 +500,7 @@
 		document.getElementById(createId + '-title')?.focus();
 	}
 	async function closeCreate() {
+		artOpen++;
 		form.open = false;
 		await tick();
 		const opener = [createOpener, createButton].find(

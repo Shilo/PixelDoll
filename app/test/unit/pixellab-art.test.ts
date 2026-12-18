@@ -106,3 +106,70 @@ describe('object art', () => {
 		);
 	});
 });
+
+describe('art files', () => {
+	test('a picture whose size cannot be read first is refused before it is decoded', async () => {
+		const decoded: unknown[] = [];
+		globalThis.URL.createObjectURL ??= () => 'blob:art';
+		globalThis.URL.revokeObjectURL ??= () => {};
+		const stubs = {
+			Image: class {
+				onerror?: () => void;
+				set src(_: string) {
+					queueMicrotask(() => this.onerror?.());
+				}
+			},
+			createImageBitmap: async (file: unknown) => {
+				decoded.push(file);
+				return { width: 100_000, height: 100_000, close() {} };
+			}
+		};
+		const { readArtFile } = await import('../../src/studio/artFile.ts');
+		const saved = Object.fromEntries(
+			Object.keys(stubs).map((name) => [name, (globalThis as Record<string, unknown>)[name]])
+		);
+		Object.assign(globalThis, stubs);
+		try {
+			await expect(
+				readArtFile(new File(['GIF89a'], 'huge.gif', { type: 'image/gif' }))
+			).rejects.toMatchObject({ translation: { key: 'reference.unreadable' } });
+			expect(decoded).toEqual([]);
+		} finally {
+			Object.assign(globalThis, saved);
+		}
+	});
+});
+
+describe('gallery images', () => {
+	test('the image picked is read before thumbnails still waiting', async () => {
+		const { forgetGalleryFrames, galleryFrame } = await import('../../src/lib/pixellab/gallery.ts');
+		forgetGalleryFrames();
+		const asked: string[] = [];
+		const answers: (() => void)[] = [];
+		const reply = JSON.stringify({
+			result: { content: [{ type: 'image', data: btoa('png'), mimeType: 'image/png' }] }
+		});
+		const fetching = globalThis.fetch;
+		globalThis.fetch = (async (_url: string, init: RequestInit) => {
+			asked.push(JSON.parse(String(init.body)).params.arguments.job_id);
+			await new Promise<void>((answer) => answers.push(answer));
+			return new Response(reply, { status: 200 });
+		}) as typeof fetch;
+		const settle = () => new Promise((done) => setTimeout(done, 0));
+		try {
+			const thumbnails = ['a', 'b', 'c', 'd'].map((id) => galleryFrame('key', id));
+			galleryFrame('key', 'd', undefined, {}, true);
+			await settle();
+			expect(asked).toEqual(['a', 'b']);
+			answers.shift()!();
+			await settle();
+			expect(asked).toEqual(['a', 'b', 'd']);
+			for (const answer of answers.splice(0)) answer();
+			await settle();
+			answers.splice(0).forEach((answer) => answer());
+			await Promise.all(thumbnails);
+		} finally {
+			globalThis.fetch = fetching;
+		}
+	});
+});

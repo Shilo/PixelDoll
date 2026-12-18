@@ -121,7 +121,8 @@ interface Launch {
 	/** What focus returns to when the drawing closes, whatever is pressed while the picture is read. */
 	trigger: HTMLElement | null;
 }
-function launching(): Launch {
+/** `open`: whether what asked is still open, for one a sheet change does not show (Try on's New previews). */
+function launching(open: () => boolean): Launch {
 	const launch = ++launches,
 		projectId = doc.id,
 		sheet = ui.sheet;
@@ -131,7 +132,8 @@ function launching(): Launch {
 			!drawing.request &&
 			!doc.loading &&
 			doc.id === projectId &&
-			ui.sheet === sheet,
+			ui.sheet === sheet &&
+			open(),
 		trigger: openingTrigger()
 	};
 }
@@ -170,8 +172,8 @@ function shownFacing(facings: readonly DirectionName[]) {
 }
 
 /** A picture that cannot be read or placed says why, and nothing opens. One no longer wanted says nothing. */
-async function opening(open: (launch: Launch) => Promise<void>) {
-	const launch = launching();
+async function opening(open: (launch: Launch) => Promise<void>, still = () => true) {
+	const launch = launching(still);
 	try {
 		await open(launch);
 	} catch (error) {
@@ -205,8 +207,12 @@ function openCharacter() {
 }
 
 /** Draw an item for `slot` on the open character, or line up an imported picture of one. */
-export const drawItem = (slot: string, name: string, files: readonly File[] = []) =>
-	opening((launch) => openItemDrawing(launch, slot, name, files));
+export const drawItem = (
+	slot: string,
+	name: string,
+	files: readonly File[] = [],
+	still?: () => boolean
+) => opening((launch) => openItemDrawing(launch, slot, name, files), still);
 async function openItemDrawing(launch: Launch, slot: string, name: string, files: readonly File[]) {
 	const { project, projectId, facings } = openCharacter();
 	const { cell } = project.manifest.rig;
@@ -280,8 +286,9 @@ function itemGaps(item: Item, art: ReadonlyMap<DirectionName, Img[]>): Message[]
 				facings: intl('ListFormat', undefined, getLocale()).format(blank)
 			})
 		);
-	if (store.project && !showsInMoves(store.project, item.id))
-		gaps.push(message('drawing.standingOnly'));
+	// Judged only on the character in view: another is not loaded here.
+	if (store.project && store.project.manifest.items.some(({ id }) => id === item.id))
+		if (!showsInMoves(store.project, item.id)) gaps.push(message('drawing.standingOnly'));
 	return gaps;
 }
 
@@ -393,7 +400,7 @@ async function openClipDrawing(
 					{ id: clipNameId(name) || kind, name, kind, frames: kept },
 					basis
 				);
-				ui.anim = id;
+				if (doc.id === projectId) ui.anim = id;
 				toast(
 					message('moveImport.imported', {
 						names: displayMove(id, store.project?.manifest.rig.animations ?? [])

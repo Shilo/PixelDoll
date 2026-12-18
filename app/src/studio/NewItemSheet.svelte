@@ -350,7 +350,11 @@ ${name}` !== typedAtStart || reference !== openedReference
 	// Pictures of the item open in the drawing surface, to line up on the character before it is added.
 	const importer = new ItemImporter((files) => draw(files));
 	function draw(files: readonly File[] = [], source?: string) {
-		void drawItem(slot, suggestedName || artName(files, source) || slotLabel(m, group), files);
+		void drawItem(
+			slot,
+			name.trim() || artName(files, source) || itemNameFrom(prompt) || slotLabel(m, group),
+			files
+		);
 	}
 	if (opening?.files) void importer.read(opening.files);
 	// From PixelLab: its picker over this sheet. Connecting first replaces the sheet, which then opens again on it.
