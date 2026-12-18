@@ -13,6 +13,8 @@ import {
 const key = workspaceKeys.creatorDraft;
 /** What this tab last saved or restored. Another tab's newer draft is never cleared by this one. */
 let own: string | null = null;
+/** A kept draft shown over another tab's saved one: saving it again is no edit, but the saved one stays the other tab's. */
+let shown: string | null = null;
 
 function serialize(draft: CharacterDraft) {
 	const { reference, ...kept } = draft;
@@ -26,10 +28,11 @@ function serialize(draft: CharacterDraft) {
 export function saveCreatorDraft(draft: CharacterDraft) {
 	if (workspaceCopy) return;
 	const value = serialize(draft);
-	if (value === own) return;
+	if (value === own || value === shown) return;
 	try {
 		localStorage.setItem(key, value);
 		own = value;
+		shown = null;
 	} catch {
 		// Site storage is optional: the open form still has everything.
 	}
@@ -51,6 +54,7 @@ export function readCreatorDraft(): CharacterDraft | undefined {
 	const saved = stored();
 	if (!saved) return undefined;
 	own = saved.value;
+	shown = null;
 	delete saved.draft.reference;
 	return saved.draft;
 }
@@ -59,7 +63,7 @@ export function readCreatorDraft(): CharacterDraft | undefined {
  *  another tab saved since stays until this one is edited; otherwise the shown one is saved for a reload. */
 export function showCreatorDraft(draft: CharacterDraft) {
 	if (workspaceCopy) return;
-	if (stored()) own = serialize(draft);
+	if (stored()) shown = serialize(draft);
 	else saveCreatorDraft(draft);
 }
 
@@ -76,7 +80,7 @@ export function replaceCreatorDraft(draft: CharacterDraft): (() => void) | undef
 	if (workspaceCopy) return () => {};
 	const waiting = waitingCreatorDraft(),
 		before = own;
-	own = null;
+	own = shown = null;
 	saveCreatorDraft(draft);
 	const replaced = own;
 	if (replaced === null) {
@@ -106,11 +110,12 @@ export function clearCreatorDraft(saved = own) {
 		// Nothing was saved without site storage.
 	}
 	if (own === saved) own = null;
+	shown = null;
 }
 
 /** Delete local work removes it whichever tab saved it. */
 export function deleteCreatorDraft() {
-	own = null;
+	own = shown = null;
 	try {
 		localStorage.removeItem(key);
 	} catch {

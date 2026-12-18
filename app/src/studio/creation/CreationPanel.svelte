@@ -169,7 +169,8 @@
 			if (page !== scroller || request !== jumpRequest) return;
 		}
 		const row = entry.disclosure ? document.getElementById(`creation-${id}-row`) : undefined;
-		(target ?? row ?? heading(id))?.focus({ preventScroll: true, focusVisible: true });
+		const landing = target ?? row ?? heading(id);
+		landing?.focus({ preventScroll: true, focusVisible: true });
 		// Focusing a field on a short panel can hide the index and resize the page before the jump.
 		await tick();
 		if (page !== scroller || request !== jumpRequest) return;
@@ -179,6 +180,8 @@
 		target?.scrollIntoView({ block: 'nearest' });
 		landedAt = scroller.scrollTop;
 		jumping = '';
+		// Focus moved on during the scroll (a rotation can resize the page meanwhile): the control now focused stays in view.
+		if (document.activeElement !== landing) revealField();
 		spy();
 	}
 

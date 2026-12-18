@@ -259,8 +259,8 @@
 			};
 			connected = true;
 			if (browserForgetsLibrary()) void readStoredResults().then(noteStoredAtStartup);
-			// Back may have left the destination while saved work opened.
-			const returning = experience.screen === 'studio' ? returningProject : '';
+			// Back may have left the destination while saved work opened. A creation screen over it still stands on it.
+			const returning = overStudio() ? returningProject : '';
 			if (returning) await restoreCharacter(returning);
 			else restoringCharacter = false;
 			const listed = await refreshProjects();
@@ -354,6 +354,12 @@
 		return () => clearTimeout(t);
 	});
 
+	/** The Studio shows, or a creation screen stands over it: New character opened from Characters stands over Characters,
+	 *  every other creation screen over the Studio. */
+	const overStudio = () =>
+		experience.screen === 'studio' ||
+		(experience.screen === 'creation' &&
+			(experience.creation?.flow !== 'character' || experience.creation.returnTo === 'studio'));
 	/** History levels: the Studio over Characters, a creation screen over the screen it opened from, a sheet on top. */
 	type ViewEntry = { studio: boolean; creation?: boolean; sheet: boolean };
 	// History belongs to the tab and survives a reload. The character ID is a hint until the library can open it.
@@ -389,7 +395,7 @@
 		createPresentation.id = destination.creator!;
 	}
 	const currentScreen = () => ({
-		project: experience.screen === 'studio' ? openProjectId() : '',
+		project: overStudio() ? openProjectId() : '',
 		creator: openCreator()
 	});
 	// The next new tab or launch opens on the screen the person last moved to. Arriving writes nothing: it must not replace
@@ -461,7 +467,7 @@
 
 	async function restoreCharacter(id: string) {
 		const request = ++restoreRequest;
-		if (experience.screen !== 'studio') customize();
+		if (!overStudio()) customize();
 		restoringProject = id;
 		restoringCharacter = true;
 		try {
@@ -476,11 +482,7 @@
 
 	function syncViewHistory() {
 		const creation = experience.screen === 'creation';
-		// New character opened from Characters stands over Characters; every other creation screen over the Studio.
-		const studio =
-			experience.screen === 'studio' ||
-			(creation &&
-				(experience.creation?.flow !== 'character' || experience.creation.returnTo === 'studio'));
+		const studio = overStudio();
 		const sheet = sheetOpen();
 		const imageEditor = editorOpen();
 		// Read before any early return: the effect tracks only what its last run read, and a character opened after a sheet

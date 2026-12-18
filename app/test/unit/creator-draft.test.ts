@@ -94,6 +94,17 @@ test('a draft kept after leaving shows again without replacing one saved since, 
 	first.saveCreatorDraft({ ...kept, name: 'Edited' });
 	expect((await tab()).readCreatorDraft()?.name).toBe('Edited');
 
+	// The same text saved by the other tab is still that tab's: leaving the shown copy unedited keeps it.
+	const third = await tab(),
+		fourth = await tab();
+	third.saveCreatorDraft(kept);
+	third.clearCreatorDraft();
+	fourth.saveCreatorDraft(kept);
+	third.showCreatorDraft(kept);
+	third.saveCreatorDraft(kept);
+	third.clearCreatorDraft();
+	expect((await tab()).readCreatorDraft()?.name).toBe('Kept');
+
 	stored.clear();
 	const alone = await tab();
 	alone.showCreatorDraft(kept);
