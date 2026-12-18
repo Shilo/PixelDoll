@@ -28,9 +28,6 @@ export type PublishOutcome =
 	| { kind: 'stopped' }
 	| { kind: 'failed'; reason: FailureReason; error: unknown; written: number };
 
-/** SHA-256 of no bytes: the file a browser creates when PixelDoll opens a new path for writing. */
-export const EMPTY_HASH = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
-
 export async function sha256(data: Uint8Array): Promise<string> {
 	const digest = new Uint8Array(
 		await crypto.subtle.digest('SHA-256', data as Uint8Array<ArrayBuffer>)
@@ -276,16 +273,9 @@ export async function publishFiles(
 				);
 			} catch (error) {
 				if (!(error instanceof Stopped)) fail(a.path, error);
-				// The swap only happens when a write completes, so the file still holds its previous bytes. A new path
-				// this write created (the browser creates it empty on opening) stays pending, whether that file is still
-				// there or someone removed it meanwhile: it is the user's to delete or approve, never one PixelDoll
-				// recreates unasked.
-				// Given up only because another file failed: if the file this write created is still exactly the empty one
-				// it made, it is PixelDoll's, so the next publish may fill it rather than ask about it.
-				const untouched =
-					error instanceof Stopped && (await samePlaceholder?.().catch(() => false));
-				const left = previous === null && created;
-				const restore = untouched ? EMPTY_HASH : left ? PENDING : previous;
+				// Even an intact placeholder can be replaced by another empty file before the next publish.
+				// Its hash cannot prove ownership across attempts. Require approval for any abandoned creation.
+				const restore = created ? PENDING : previous;
 				await o.onRecord(a.path, restore).catch((recordError: unknown) => {
 					console.warn('Could not restore the project folder record', recordError);
 				});

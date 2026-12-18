@@ -402,6 +402,7 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 
 - **Pause game editor saves while publishing to a project folder.** PixelDoll rechecks the destination after
   recording a new path, compares existing bytes again after hashing, and checks for changes during staging.
+  A retry asks before filling an empty file left by an interrupted write.
   Browsers cannot reserve a new path or make that final check and replacement one operation. An empty file
   created at the same instant, an indistinguishable empty replacement, or an edit after the last check can
   still be overwritten. Keep a backup of external edits.

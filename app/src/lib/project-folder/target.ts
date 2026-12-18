@@ -11,7 +11,7 @@ export interface FolderTarget {
 	 *  false cancels the write and throws ChangedError, leaving the file as it was. `existing` says the caller saw a file
 	 *  there, so a file that has gone since throws ChangedError instead of being created again. `created` is told as
 	 *  soon as this write creates the file. Where available it supplies a check that the placeholder is still ours
-	 *  after staging or abort. Without that evidence a leftover file stays untrusted.
+	 *  after staging. After abort any leftover file stays untrusted.
 	 *  There is deliberately no delete. */
 	write(
 		path: string,

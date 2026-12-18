@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DELETED, NOT_A_FILE, planPublish } from '../../src/lib/project-folder/plan.ts';
+import { DELETED, NOT_A_FILE, PENDING, planPublish } from '../../src/lib/project-folder/plan.ts';
 import {
 	failureReason,
 	hashFiles,
@@ -369,7 +369,7 @@ describe('folderSupport', () => {
 	});
 });
 
-it('records a new file left empty by a write given up after another file failed, so the next publish fills it', async () => {
+it('trusts completed sibling writes but requires approval to fill an abandoned placeholder', async () => {
 	const folder = memoryFolder({ 'a.png': 'old' });
 	folder.record.written['a.png'] = await hash('old');
 	// a.png is edited in the game while its new bytes are staged. b.png is written at the same time: whether it finished
@@ -382,14 +382,20 @@ it('records a new file left empty by a write given up after another file failed,
 		conflicts: [{ path: 'a.png' }]
 	});
 	folder.onStage = undefined;
-	// b.png's record says exactly what it holds (its new bytes, or the empty file it created), never PENDING.
-	expect(folder.record.written['b.png']).toBe(await hash(folder.text('b.png') ?? ''));
-	expect(
-		await folder.publish(
-			{ 'a.png': 'game edit', 'b.png': 'new b' },
-			new Map([['a.png', await hash('game edit')]])
-		)
-	).toMatchObject({ kind: expect.stringMatching(/published|unchanged/) });
+	const approvals = new Map([['a.png', await hash('game edit')]]);
+	if (folder.text('b.png') === '') {
+		expect(folder.record.written['b.png']).toBe(PENDING);
+		expect(
+			await folder.publish({ 'a.png': 'game edit', 'b.png': 'new b' }, approvals)
+		).toMatchObject({ kind: 'blocked', conflicts: [{ path: 'b.png' }] });
+		approvals.set('b.png', await hash(''));
+	} else {
+		expect(folder.text('b.png')).toBe('new b');
+		expect(folder.record.written['b.png']).toBe(await hash('new b'));
+	}
+	expect(await folder.publish({ 'a.png': 'game edit', 'b.png': 'new b' }, approvals)).toMatchObject(
+		{ kind: expect.stringMatching(/published|unchanged/) }
+	);
 	expect(folder.text('b.png')).toBe('new b');
 });
 

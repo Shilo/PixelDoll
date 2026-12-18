@@ -411,55 +411,60 @@ describe('round two', () => {
 });
 
 describe('browser adapter final check', () => {
-	it('does not claim a replaced placeholder when a sibling write stops the publish', async () => {
-		const { record } = memoryFolder();
-		let modified = 0;
-		const opened = Promise.withResolvers<void>(),
-			stopped = Promise.withResolvers<void>();
-		const root = {
-			async *keys() {},
-			async getFileHandle(name: string, options?: FileSystemGetFileOptions) {
-				if (name === other) {
-					if (!options?.create) throw domError('NotFoundError');
-					await opened.promise;
-					throw domError('QuotaExceededError');
-				}
-				if (!modified && !options?.create) throw domError('NotFoundError');
-				modified ||= 1;
-				return {
-					async getFile() {
-						return new File([], name, { lastModified: modified });
-					},
-					async createWritable() {
-						return {
-							async write() {
-								modified = 2;
-								opened.resolve();
-								await stopped.promise;
-							},
-							async abort() {},
-							async close() {
-								throw Error('unexpected replacement');
-							}
-						};
+	it.each(['during staging', 'between publishes'])(
+		'does not claim a placeholder replaced %s after a sibling fails',
+		async (when) => {
+			const { record } = memoryFolder();
+			let modified = 0;
+			let open!: () => void, stop!: () => void;
+			const opened = new Promise<void>((resolve) => (open = resolve));
+			const stopped = new Promise<void>((resolve) => (stop = resolve));
+			const root = {
+				async *keys() {},
+				async getFileHandle(name: string, options?: FileSystemGetFileOptions) {
+					if (name === other) {
+						if (!options?.create) throw domError('NotFoundError');
+						await opened;
+						throw domError('QuotaExceededError');
 					}
-				};
-			}
-		} as unknown as FileSystemDirectoryHandle;
-		const publish = () =>
-			publishFiles(directoryTarget(root), files({ [sprite]: after, [other]: after }), {
-				record: structuredClone(record),
-				onRecord: async (path, value) => {
-					if (value === null) {
-						delete record.written[path];
-						if (path === other) stopped.resolve();
-					} else record.written[path] = value;
+					if (!modified && !options?.create) throw domError('NotFoundError');
+					modified ||= 1;
+					return {
+						async getFile() {
+							return new File([], name, { lastModified: modified });
+						},
+						async createWritable() {
+							return {
+								async write() {
+									if (when === 'during staging') modified = 2;
+									open();
+									await stopped;
+								},
+								async abort() {},
+								async close() {
+									throw Error('unexpected replacement');
+								}
+							};
+						}
+					};
 				}
-			});
-		expect(await publish()).toMatchObject({ kind: 'failed' });
-		expect(record.written[sprite]).toBe(PENDING);
-		expect(await publish()).toMatchObject({ kind: 'blocked', conflicts: [{ path: sprite }] });
-	});
+			} as unknown as FileSystemDirectoryHandle;
+			const publish = () =>
+				publishFiles(directoryTarget(root), files({ [sprite]: after, [other]: after }), {
+					record: structuredClone(record),
+					onRecord: async (path, value) => {
+						if (value === null) {
+							delete record.written[path];
+							if (path === other) stop();
+						} else record.written[path] = value;
+					}
+				});
+			expect(await publish()).toMatchObject({ kind: 'failed' });
+			if (when === 'between publishes') modified = 2;
+			expect(await publish()).toMatchObject({ kind: 'blocked', conflicts: [{ path: sprite }] });
+			expect(record.written[sprite]).toBe(PENDING);
+		}
+	);
 
 	it('leaves a newly created empty file alone when another editor replaces it during staging', async () => {
 		let modified = 0;
