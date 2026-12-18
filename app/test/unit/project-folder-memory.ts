@@ -38,8 +38,11 @@ export function memoryFolder(initial: Record<string, string> = {}) {
 			// Like the browser, opening a missing file for writing creates it empty.
 			const createdHere = !files.has(path);
 			if (createdHere && existing) throw new ChangedError(path);
-			if (createdHere) created?.();
-			if (createdHere) files.set(path, new Uint8Array());
+			if (createdHere) {
+				const placeholder = new Uint8Array();
+				files.set(path, placeholder);
+				created?.(async () => files.get(path) === placeholder);
+			}
 			onStage?.(path);
 			if (unchanged && !(await unchanged(createdHere))) throw new ChangedError(path);
 			files.set(path, data.slice());

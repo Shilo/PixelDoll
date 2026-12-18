@@ -10,14 +10,15 @@ export interface FolderTarget {
 	 *  bytes are staged, just before they replace the file, and learns whether this write created the (still empty) file;
 	 *  false cancels the write and throws ChangedError, leaving the file as it was. `existing` says the caller saw a file
 	 *  there, so a file that has gone since throws ChangedError instead of being created again. `created` is told as
-	 *  soon as this write creates the file, so a caller knows a file may be left behind even if the write then fails.
+	 *  soon as this write creates the file. Where available it supplies a check that the placeholder is still ours
+	 *  after staging or abort. Without that evidence a leftover file stays untrusted.
 	 *  There is deliberately no delete. */
 	write(
 		path: string,
 		data: Uint8Array,
 		unchanged?: (createdHere: boolean) => Promise<boolean>,
 		existing?: boolean,
-		created?: () => void
+		created?: (samePlaceholder?: () => Promise<boolean>) => void
 	): Promise<void>;
 }
 
@@ -102,6 +103,7 @@ export function directoryTarget(
 			const name = parts.at(-1)!;
 			let file: FileSystemFileHandle;
 			let createdHere = false;
+			let before: File | undefined;
 			try {
 				file = await dir.getFileHandle(name);
 			} catch (error) {
@@ -114,11 +116,16 @@ export function directoryTarget(
 				// The API has no exclusive create. A competing empty file created inside this gap is indistinguishable.
 				file = await dir.getFileHandle(name, { create: true });
 				createdHere = true;
-				created?.();
+				created?.(async () => {
+					if (!before || before.size !== 0) return false;
+					const current = await dir.getFileHandle(name);
+					const now = await current.getFile();
+					return now.size === 0 && now.lastModified === before.lastModified;
+				});
 			}
 			// Watch for edits during staging as well as hashing. Request a single web writer where supported.
 			// An external game editor is outside the browser's lock.
-			const before = unchanged && (await file.getFile());
+			if (unchanged) before = await file.getFile();
 			const options = { keepExistingData: false, mode: 'exclusive' };
 			const out = await file.createWritable(options);
 			try {

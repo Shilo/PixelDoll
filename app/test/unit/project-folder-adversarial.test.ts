@@ -2,7 +2,7 @@
 // truncated or deleted unless the user approved replacing exactly those bytes. Scenarios first written by an independent
 // reviewer against the previous design, ported to the trusted record kept outside the folder.
 import { describe, expect, it } from 'vitest';
-import { DELETED } from '../../src/lib/project-folder/plan.ts';
+import { DELETED, PENDING } from '../../src/lib/project-folder/plan.ts';
 import { publishFiles, sha256 } from '../../src/lib/project-folder/publish.ts';
 import { directoryTarget } from '../../src/lib/project-folder/target.ts';
 import { domError, files, memoryFolder } from './project-folder-memory.ts';
@@ -81,8 +81,7 @@ describe('edits at every moment', () => {
 		expect(folder.text(sprite)).toBe('');
 	});
 
-	// A target with no identity or timestamp cannot distinguish two empty files at the same path.
-	it.fails('cannot see an indistinguishable empty file swapped in after opening', async () => {
+	it('preserves a replacement empty file when the target can identify its placeholder', async () => {
 		const folder = memoryFolder();
 		folder.onStage = (path) => {
 			if (path !== sprite) return;
@@ -330,7 +329,7 @@ describe('round two', () => {
 		expect(folder.text(sprite)).toBe(before);
 	});
 
-	it('preserves an empty user file inserted between the browser adapter’s lookup and create', async () => {
+	async function insertedEmptyFile(atLookup: number) {
 		const folder = memoryFolder();
 		let lookups = 0;
 		const root = {
@@ -339,7 +338,7 @@ describe('round two', () => {
 			},
 			async getFileHandle(name: string, options?: FileSystemGetFileOptions) {
 				if (!options?.create && !folder.files.has(name)) {
-					if (++lookups === 2) folder.set(name, '');
+					if (++lookups === atLookup) folder.set(name, '');
 					throw domError('NotFoundError');
 				}
 				return {
@@ -365,9 +364,21 @@ describe('round two', () => {
 			record: folder.record,
 			onRecord: async () => {}
 		});
-		expect(lookups).toBe(2);
-		expect(folder.text(sprite)).toBe('');
+		expect(lookups).toBe(atLookup);
+		return folder.text(sprite);
+	}
+
+	it('preserves an empty user file inserted after the preflight read but before opening the path', async () => {
+		expect(await insertedEmptyFile(2)).toBe('');
 	});
+
+	// getFileHandle({ create: true }) does not tell us whether it created the empty file.
+	it.fails(
+		'cannot distinguish an empty file created between the final lookup and create',
+		async () => {
+			expect(await insertedEmptyFile(3)).toBe('');
+		}
+	);
 
 	it('does not reuse approval after an approved replacement was written but could not be recorded', async () => {
 		const folder = await published();
@@ -400,6 +411,56 @@ describe('round two', () => {
 });
 
 describe('browser adapter final check', () => {
+	it('does not claim a replaced placeholder when a sibling write stops the publish', async () => {
+		const { record } = memoryFolder();
+		let modified = 0;
+		const opened = Promise.withResolvers<void>(),
+			stopped = Promise.withResolvers<void>();
+		const root = {
+			async *keys() {},
+			async getFileHandle(name: string, options?: FileSystemGetFileOptions) {
+				if (name === other) {
+					if (!options?.create) throw domError('NotFoundError');
+					await opened.promise;
+					throw domError('QuotaExceededError');
+				}
+				if (!modified && !options?.create) throw domError('NotFoundError');
+				modified ||= 1;
+				return {
+					async getFile() {
+						return new File([], name, { lastModified: modified });
+					},
+					async createWritable() {
+						return {
+							async write() {
+								modified = 2;
+								opened.resolve();
+								await stopped.promise;
+							},
+							async abort() {},
+							async close() {
+								throw Error('unexpected replacement');
+							}
+						};
+					}
+				};
+			}
+		} as unknown as FileSystemDirectoryHandle;
+		const publish = () =>
+			publishFiles(directoryTarget(root), files({ [sprite]: after, [other]: after }), {
+				record: structuredClone(record),
+				onRecord: async (path, value) => {
+					if (value === null) {
+						delete record.written[path];
+						if (path === other) stopped.resolve();
+					} else record.written[path] = value;
+				}
+			});
+		expect(await publish()).toMatchObject({ kind: 'failed' });
+		expect(record.written[sprite]).toBe(PENDING);
+		expect(await publish()).toMatchObject({ kind: 'blocked', conflicts: [{ path: sprite }] });
+	});
+
 	it('leaves a newly created empty file alone when another editor replaces it during staging', async () => {
 		let modified = 0;
 		let closed = false;

@@ -242,6 +242,7 @@ export async function publishFiles(
 				return fail(a.path, error);
 			}
 			let created = false;
+			let samePlaceholder: (() => Promise<boolean>) | undefined;
 			try {
 				// Recording PENDING can take time. Refuse a newly occupied path before opening it for creation,
 				// including an empty file, which would look like our own placeholder afterwards.
@@ -257,14 +258,21 @@ export async function publishFiles(
 						if (stop) throw new Stopped();
 						const snapshot = await target.read(a.path);
 						// The desktop stages a new file off-path. A browser opens an empty placeholder.
-						if (expected === null) return createdHere && (!snapshot || snapshot.length === 0);
+						if (expected === null) {
+							if (!createdHere) return false;
+							if (!samePlaceholder) return snapshot === null;
+							return (await samePlaceholder()) && snapshot?.length === 0;
+						}
 						if (!snapshot || (await sha256(snapshot)) !== expected) return false;
 						// Even a same-length edit on a coarse timestamp filesystem can land during the digest.
 						const latest = await target.read(a.path);
 						return latest !== null && sameBytes(snapshot, latest);
 					},
 					expected !== null,
-					() => (created = true)
+					(check) => {
+						created = true;
+						samePlaceholder = check;
+					}
 				);
 			} catch (error) {
 				if (!(error instanceof Stopped)) fail(a.path, error);
@@ -275,9 +283,7 @@ export async function publishFiles(
 				// Given up only because another file failed: if the file this write created is still exactly the empty one
 				// it made, it is PixelDoll's, so the next publish may fill it rather than ask about it.
 				const untouched =
-					error instanceof Stopped &&
-					created &&
-					(await hashAt(target, a.path).catch(() => null)) === EMPTY_HASH;
+					error instanceof Stopped && (await samePlaceholder?.().catch(() => false));
 				const left = previous === null && created;
 				const restore = untouched ? EMPTY_HASH : left ? PENDING : previous;
 				await o.onRecord(a.path, restore).catch((recordError: unknown) => {
