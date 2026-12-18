@@ -1,6 +1,24 @@
 {
 	"releases": [
 		{
+			"version": "2.8.71",
+			"date": "2026-12-18",
+			"features": 24,
+			"banner": true,
+			"headline": {
+				"en": "More ways to shape pixel heroes",
+				"de": "Mehr Möglichkeiten, Pixelhelden zu gestalten",
+				"es": "Más formas de moldear héroes pixel",
+				"fr": "Plus de façons de façonner des héros pixel",
+				"id": "Lebih banyak cara membentuk pahlawan piksel",
+				"ja": "ピクセルヒーローを形にする方法がさらに増えました",
+				"ko": "픽셀 히어로를 만드는 더 많은 방법",
+				"pt-BR": "Mais formas de moldar heróis em pixel art",
+				"tr": "Piksel kahramanları şekillendirmenin daha fazla yolu",
+				"zh-Hans": "塑造像素英雄的更多方式"
+			}
+		},
+		{
 			"version": "2.6.47",
 			"date": "2026-12-16",
 			"features": 12,
