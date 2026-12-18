@@ -283,10 +283,10 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   gloves) follow one side, so feet and other risky slots are off by default. A State or move without joints keeps the
   item hidden there, except that a back item and a stowed look follow the body outline in such a move. A mirrored facing with its own item art keeps the body pixels its source facing hides, even in
   followed frames, since body cuts exist only for drawn facings.
-- **An attack while walking can still cut a held item at the legs.** The split fits the attack frame's own body,
-  but a walking character takes its legs from the current walk frame. A leg reaching past the attack's outline can cover
-  item pixels kept behind the body. One split per attack frame cannot fit every walk frame. Fixing this needs matching
-  changes in the runtime and every engine export.
+- **Check held items while walking and attacking.** For a single connected weapon that follows the hand and lies
+  entirely behind a single body layer, PixelDoll brings the pixels crossed by walking legs forward in the layered attack.
+  The upper sheet is shared across walking frames, so those pixels may appear above clothing too. Authored and
+  hand-edited layers, disconnected artwork and partial follows keep their original split and may still clip.
 - **Small held objects can vanish behind the body in the back view.** Held items are no longer forced to point down: a red
   dot on the intended wrist picks the hand and the item's own description decides how it is held (a candle stays upright).
   A small object carried in front of the body can then be hidden in the standing back view, and the back-view moves may
