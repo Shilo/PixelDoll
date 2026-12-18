@@ -54,6 +54,9 @@ export function readCreatorDraft(): CharacterDraft | undefined {
 	return { ...saved.draft, tab: 'appearance' };
 }
 
+/** The saved draft, read without taking it over: clearing or replacing it stays with the tab that saved it. */
+export const peekCreatorDraft = (): CharacterDraft | undefined => stored()?.draft;
+
 /** Names the draft saved now, whichever tab saved it, without taking it over. */
 export const waitingCreatorDraft = () => stored()?.value ?? null;
 

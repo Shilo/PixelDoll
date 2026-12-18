@@ -30,7 +30,14 @@ import { clipNameId } from './clipName.ts';
 import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
 import { displayMove } from './displayMove.ts';
 import { planZipMoves } from './moveImporter.svelte.ts';
-import { facingOf, type CharacterDraft } from './characterConfig.ts';
+import {
+	facingErrors,
+	facingOf,
+	PRESETS,
+	validBodySize,
+	type CharacterDraft
+} from './characterConfig.ts';
+import { peekCreatorDraft } from './creatorDraft.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 import { formDrafts } from './formDrafts.ts';
 import { itemNameFrom } from './model.ts';
@@ -417,16 +424,30 @@ async function addDrawnClip(projectId: string, clip: DrawnClip, basis: string) {
 	return added.id;
 }
 
-/** A new character drawn by hand, sized and faced by the New character form's saved settings or its draft, then reviewed
- *  and named in the character import before it is saved. */
+/** The New character form's choices to draw with: the open form, or the draft it saved before a reload, else its saved
+ *  settings. A size or facings this version cannot make come from the settings instead, so nothing is drawn too large. */
+function drawnCharacter() {
+	const settings = characterDraftWithDefaults(openingCreationSettings('characters'));
+	const draft: CharacterDraft = formDrafts.character ?? peekCreatorDraft() ?? settings;
+	const faced = facingErrors(facingOf(draft)).length ? settings : draft;
+	return {
+		name: draft.name.trim() || t('drawing.characterName'),
+		size: validBodySize(draft.body, draft.model) ? draft.body! : settings.body!,
+		directions: facingOf(faced),
+		view: PRESETS.some(({ view }) => view === faced.view) ? faced.view : settings.view
+	};
+}
+
+/** A new character drawn by hand, sized and faced by the New character form, then reviewed and named in the character
+ *  import before it is saved. */
 export function drawNewCharacter() {
-	const draft: CharacterDraft =
-		formDrafts.character ?? characterDraftWithDefaults(openingCreationSettings('characters'));
-	const size = draft.body ?? 64;
-	const directions = facingOf(draft);
+	const { name, size, directions, view } = drawnCharacter();
+	const problem = facingErrors(directions)[0];
+	if (problem) {
+		toast(errorMessage(problem), { tone: 'danger', error: problem });
+		return;
+	}
 	const facings = directions.filter(({ mirrorOf }) => !mirrorOf).map(({ id }) => id);
-	if (!facings.length) return;
-	const name = draft.name.trim() || t('drawing.characterName');
 	const guide = characterGuide(size);
 	openDrawing({
 		title: t('drawing.characterTitle', { name }),
@@ -445,7 +466,7 @@ export function drawNewCharacter() {
 			const views = new Map(
 				[...art].flatMap(([at, [image]]) => (hasPixels(image) ? [[at, image] as const] : []))
 			);
-			const bytes = await standingArchive(name, views, draft.view);
+			const bytes = await standingArchive(name, views, view);
 			openCharacterImport(
 				[new File([bytes as Uint8Array<ArrayBuffer>], `${name}.zip`, { type: 'application/zip' })],
 				directions.filter(({ id, mirrorOf }) => views.has(mirrorOf ?? id))

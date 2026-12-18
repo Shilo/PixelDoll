@@ -37,6 +37,16 @@ test('keeps text and choices, but never the image or a pending paid Enhance', as
 	expect((await tab()).readCreatorDraft()).toEqual({ ...draft, referenceMissing: true });
 });
 
+test('a saved draft can be read without taking it over', async () => {
+	const draft = { ...newCharacterDraft(), name: 'Mica' };
+	(await tab()).saveCreatorDraft(draft);
+	const reader = await tab();
+	expect(reader.peekCreatorDraft()).toMatchObject({ name: 'Mica' });
+	// Nothing this tab saved, so clearing its own draft leaves the waiting one.
+	reader.clearCreatorDraft();
+	expect(stored.has(key)).toBe(true);
+});
+
 test('a four-legged draft stays one, and going back to Humanoid still finds its choices', async () => {
 	const draft = newCharacterDraft();
 	writeTrait(draft, 'skin', 'Tan');

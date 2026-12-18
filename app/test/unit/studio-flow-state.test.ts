@@ -252,6 +252,47 @@ test('an open drawing blocks a PixelDoll reload until it closes', async () => {
 	expect(s.updateBlocked()).toBe('');
 });
 
+test('Draw character starts from the New character draft saved before a reload, and its valid choices only', async () => {
+	const saved = new Map<string, string>();
+	vi.stubGlobal('localStorage', {
+		getItem: (name: string) => saved.get(name) ?? null,
+		setItem: (name: string, value: string) => void saved.set(name, value),
+		removeItem: (name: string) => void saved.delete(name)
+	});
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { newCharacterDraft } = await import('../../src/studio/characterConfig.ts');
+	const { saveCreatorDraft } = await import('../../src/studio/creatorDraft.ts');
+	const { closeDrawing, drawing, drawNewCharacter } =
+		await import('../../src/studio/drawing.svelte.ts');
+	s.startupResumed();
+	s.doc.loading = false;
+	const draft = {
+		...newCharacterDraft(),
+		name: 'Mica',
+		body: 80,
+		bodyPreset: null,
+		selected: ['north' as const, 'south' as const],
+		mirrors: {}
+	};
+	const drawn = () => {
+		drawNewCharacter();
+		const request = drawing.request;
+		closeDrawing(false);
+		return request && { name: request.art.name, size: request.width, facings: request.facings };
+	};
+
+	saveCreatorDraft(draft);
+	expect(drawn()).toEqual({ name: 'Mica', size: 80, facings: ['south', 'north'] });
+	// Choices this version cannot draw fall back to the saved New character settings.
+	saveCreatorDraft({ ...draft, body: 5000, selected: [] });
+	const defaults = newCharacterDraft();
+	expect(drawn()).toEqual({
+		name: 'Mica',
+		size: defaults.body,
+		facings: defaults.selected.filter((id) => !(id in defaults.mirrors))
+	});
+});
+
 test('a picture still being read opens no drawing once it is no longer wanted', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const { cancelLaunch, closeDrawing, drawing, drawItem } =
