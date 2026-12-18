@@ -1002,15 +1002,17 @@ async function prepareContinuation(projectId: string, token: string) {
 		throw changed();
 	const batches = stateContinuationBatches(attempt, await db.all<JobRec>('jobs'));
 	if (!batches) throw unfinished();
-	if (batches.records.length) {
+	// A stopped batch has no views to validate and is still excluded from the purchase.
+	const finished = batches.records.filter(({ record }) => record.state === 'done');
+	if (finished.length) {
 		const keptPlan = {
 			...attempt.plan,
-			batches: batches.records.map(({ index }) => attempt.plan.batches[index])
+			batches: finished.map(({ index }) => attempt.plan.batches[index])
 		};
 		await readReview(
 			projectId,
 			{ ...attempt, plan: keptPlan },
-			batches.records.map(({ record }) => record)
+			finished.map(({ record }) => record)
 		);
 	}
 	let reference: ImageReference | undefined;
@@ -1055,10 +1057,8 @@ async function prepareContinuation(projectId: string, token: string) {
 		token: attempt.token,
 		keyRevision,
 		missing: batches.missing,
-		// Only finished batches keep views; a stopped one is never resent and is not counted as kept.
-		keptViews: batches.records.reduce(
-			(count, { index, record }) =>
-				count + (record.state === 'done' ? attempt.plan.batches[index].facingIds.length : 0),
+		keptViews: finished.reduce(
+			(count, { index }) => count + attempt.plan.batches[index].facingIds.length,
 			0
 		),
 		remainingViews: remainingPlan.batches.reduce(

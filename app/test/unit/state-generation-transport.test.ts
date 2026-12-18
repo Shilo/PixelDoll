@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, vi } from 'vitest';
+import { sha256 } from '../../src/lib/image/hash.ts';
 import { base64ToBytes, bytesToBase64, makeImg } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { png, type B64Image } from '../../src/lib/pixellab/routes.ts';
@@ -20,11 +21,16 @@ import { ridingStateJoints, ridingStatePlan } from '../../src/studio/ridingState
 import {
 	continueState,
 	prepareState,
+	quoteStateContinuation,
 	startState,
 	type PreparedState
 } from '../../src/studio/stateGeneration.ts';
-import type { StateGenerationSource } from '../../src/studio/stateGenerationSource.ts';
+import {
+	stateGenerationSource,
+	type StateGenerationSource
+} from '../../src/studio/stateGenerationSource.ts';
 import { decodeStateBatch, stateRequests } from '../../src/studio/stateGenerationTransport.ts';
+import { equipmentFixture } from './equipment-fixture.ts';
 
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-test' },
@@ -104,6 +110,102 @@ test('State generation and continuation recheck local ownership before preparing
 		).rejects.toMatchObject(changed);
 	} finally {
 		queue.role = role;
+	}
+});
+
+test('after the first State batch fails, fresh approval buys only the unsent view', async () => {
+	const facingIds = ['south', 'east'] as const;
+	const { plan, source } = setup({ model: 'pixen', cellSize: square(160), facingIds });
+	const project = await equipmentFixture();
+	const { rig, items } = project.manifest;
+	rig.cell = { w: 160, h: 160 };
+	rig.directions = facingIds.map((id) => ({ id }));
+	for (const { direction, image, hash } of source.views) {
+		project.images.set(hash, image);
+		items[0].layers[0].cells!.rest[direction] = [hash];
+	}
+	const frame = { clip: 'rest', frame: 0 };
+	const rec: projects.StoredProject = {
+		id: 'rig-test',
+		savedAt: '',
+		origin: 'studio',
+		manifest: project.manifest,
+		stateGenerations: {
+			attempt: {
+				token: 'attempt',
+				id: 'crowned',
+				source: frame,
+				sourceVersion: stateGenerationSource(project, frame)!.version,
+				plan: { ...plan, cost: plan.cost! },
+				continuation: {
+					model: 'pixen',
+					description,
+					seed: controls.seed,
+					credential: await sha256('attempt:test-account'),
+					unqueued: [1]
+				}
+			}
+		}
+	};
+	const failed: JobRec = {
+		id: 'south',
+		label: 'State',
+		tag: 'studio-state',
+		activityScope: 'state:attempt:0',
+		method: 'POST',
+		endpoint: plan.endpoint,
+		requestHash: 'south',
+		state: 'failed',
+		params: {},
+		inputs: [],
+		jobs: [],
+		attempts: 1,
+		nextAt: 0,
+		createdAt: 0,
+		gens: 1,
+		usd: 0
+	};
+	const jobs = [failed];
+	vi.stubGlobal('navigator', {
+		locks: {
+			request: (_name: string, _options: unknown, run: (lock: object) => unknown) => run({})
+		}
+	});
+	vi.spyOn(projects, 'loadProject').mockResolvedValue({ project, rec });
+	vi.spyOn(db, 'all').mockResolvedValue(jobs);
+	vi.spyOn(create, 'imagesOf').mockResolvedValue([{ label: '0', img: source.views[1].image }]);
+	const draw = vi.spyOn(create, 'run').mockImplementation(async (...args) => {
+		const done: JobRec = {
+			...failed,
+			id: 'east',
+			requestHash: 'east',
+			activityScope: args[6],
+			state: 'done'
+		};
+		args[8]!.admit(rec, jobs, done);
+		jobs.push(done);
+		return done;
+	});
+	try {
+		const quote = await quoteStateContinuation(rec.id, 'attempt');
+		expect(quote).toMatchObject({
+			missing: [1],
+			keptViews: 0,
+			remainingViews: 1,
+			cost: { kind: 'fixed', minGenerations: 1, maxGenerations: 1 }
+		});
+		await expect(continueState({ ...quote, missing: [0, 1] })).rejects.toMatchObject({
+			translation: { key: 'stateGeneration.changed' }
+		});
+		expect(draw).not.toHaveBeenCalled();
+		const review = await continueState(quote);
+		expect(draw).toHaveBeenCalledTimes(1);
+		expect(jobs[1].activityScope).toBe('state:attempt:1');
+		expect(review.views.map(({ direction }) => direction)).toEqual(['east']);
+		expect(review.missing).toEqual(['south']);
+	} finally {
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
 	}
 });
 
