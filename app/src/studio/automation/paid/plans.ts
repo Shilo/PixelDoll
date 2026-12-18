@@ -34,6 +34,7 @@ import { unzip } from '../../../lib/store/zip.ts';
 import { LocalizedError, message, PreflightWarning, type Message } from '../../../lib/message.ts';
 import { handSide } from '../../../lib/compose/compose.ts';
 import { MOVE_TEMPLATES } from '../../../lib/pixellab/routes.ts';
+import { captureSubmitCredential } from '../../../lib/pixellab/queue.ts';
 import { moveLooks } from '../../appearanceDescription.ts';
 import {
 	autoFrame,
@@ -67,6 +68,7 @@ import {
 	movePreflightWarnings,
 	partialMoveFrameIssue,
 	reservedMove,
+	stateHoldsMoveName,
 	type CreateSpec,
 	type MoveSpec
 } from '../../create.ts';
@@ -82,6 +84,8 @@ import { itemRoute, newItemSpec, standingCoverage, type NewItemInput } from '../
 import {
 	defaultMoveFrameCount,
 	moveFrameCounts,
+	characterActionTemplate,
+	gaitTemplate,
 	type MoveFrameReferences,
 	moveTemplatePrompt,
 	templateLoops,
@@ -99,10 +103,14 @@ import {
 	moveEstimate,
 	moveFrames,
 	moveTemplate,
+	pricesOnRegisteredCanvas,
+	STANDING_REGISTRATION_GENS,
 	partialMoveTemplateIssue,
 	moveModelFitsBody,
 	redrawModelFitsSource,
-	retainedTemplateRoutes
+	retainedTemplateRoutes,
+	characterMoveActions,
+	savedRigAction
 } from '../../movePricing.ts';
 import {
 	moveReferenceView,
@@ -121,6 +129,13 @@ import {
 	namesOffHandItem
 } from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
+import {
+	actionModels,
+	describedAction,
+	presetFallbackModel,
+	savedTemplateClip
+} from '../../moveActions.ts';
+import { standingRegistrationPlan, standingRegistrationSeed } from '../../moveRegistration.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
 import { currentItemDrawing } from '../../settingsDefaults.svelte.ts';
@@ -866,8 +881,48 @@ export async function movePlan(
 	const action = text(args.action);
 	const redraw = text(args.redraw);
 	const prompt = text(args.prompt);
-	if ((action && redraw) || (!action && !redraw && !prompt))
-		throw new AgentError('Provide an action, a prompt, or a move to redraw.');
+	const presetId = text(args.preset);
+	const savedClip = redraw ? manifest.rig.animations.find((move) => move.id === redraw) : undefined;
+	const hasSavedPreset = !!(
+		savedTemplateClip(savedClip) ||
+		Object.values(savedClip?.sources ?? {}).some((source) =>
+			/^(?:template-action:|managed-(?:skeleton-v3|template):)/.test(source.motion ?? '')
+		)
+	);
+	const presetAccess =
+		(presetId || (hasSavedPreset && !prompt)) && rec.character?.id && app.key && !app.keyRejected
+			? await managedMoveAccess(app.key, rec.character, project, signal)
+			: undefined;
+	const actions = characterMoveActions(rec, presetAccess?.bodyTemplate);
+	const selectedPreset = presetId
+		? actions.find(({ id }) => id === presetId)
+		: hasSavedPreset && !prompt && !args.startFrom && !args.frameZip
+			? savedRigAction(actions, rec, savedClip)
+			: undefined;
+	const savedWording =
+		text(args.presetWording) ||
+		(!presetId && selectedPreset?.skeleton ? (savedClip?.source?.action_description ?? '') : '');
+	if (presetId && !selectedPreset)
+		throw new AgentError('Choose a preset from inspect_character with section actionPresets.');
+	if (hasSavedPreset && !selectedPreset && !prompt)
+		throw new AgentError(
+			args.startFrom || args.frameZip
+				? 'Supply a custom prompt to redraw a saved action with custom starting or ending artwork.'
+				: 'This saved action is unavailable. Choose a compatible preset or supply a custom prompt.'
+		);
+	if (
+		selectedPreset &&
+		(action || prompt || args.startFrom || args.frameZip || args.frames !== undefined)
+	)
+		throw new AgentError(
+			'A preset defines its own motion and frames. Omit action, prompt, startFrom, frameZip and frames.'
+		);
+	if (
+		(!selectedPreset && savedWording) ||
+		(action && redraw) ||
+		(!selectedPreset && !action && !redraw && !prompt)
+	)
+		throw new AgentError('Provide a preset, an action, a prompt, or a move to redraw.');
 	const name = text(args.name);
 	if (name && redraw)
 		throw new AgentError('A redraw keeps the Move’s name. Rename it with edit_identity.');
@@ -876,7 +931,7 @@ export async function movePlan(
 		redraw ||
 		(name
 			? clipNameId(name).slice(0, 24)
-			: action ||
+			: (selectedPreset ? selectedPreset.id : action) ||
 				clipNameId(prompt.split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(0, 24));
 	if (!id) throw new AgentError('Choose a move name with letters or numbers.');
 	const prior = manifest.rig.animations.find((move) => move.id === id);
@@ -886,6 +941,8 @@ export async function movePlan(
 		);
 	const reserved = reservedMove(id, !!prior);
 	if (reserved) throw reserved;
+	if (!redraw && stateHoldsMoveName(rec, id))
+		throw new AgentError('A State or a State being made has that name. Choose another name.');
 	if (
 		Object.hasOwn(rec.moveReviews ?? {}, id) ||
 		pendingMoves(characterId).some((move) => move.id === id)
@@ -903,6 +960,23 @@ export async function movePlan(
 	const dirs = requested.length
 		? drawn.filter((direction) => requested.includes(direction))
 		: drawn;
+	// As in Studio, a saved action PixelLab cannot run on this character is redrawn from its description.
+	const describedPreset =
+		!presetId &&
+		selectedPreset &&
+		!selectedPreset.authored &&
+		(!rec.character?.id ||
+			(presetAccess &&
+				!presetAccess.templateError &&
+				!dirs.every((direction) =>
+					(presetAccess.actionTemplateDirections ?? presetAccess.templateDirections).includes(
+						direction
+					)
+				)))
+			? selectedPreset
+			: undefined;
+	const preset = describedPreset ? undefined : selectedPreset;
+	const wording = describedPreset ? '' : savedWording;
 	// Items to fit once the move is kept: Studio reviews a move body-only first, then fits the chosen items in one purchase.
 	const itemIds = ((args.itemIds as string[] | undefined) ?? []).map(text);
 	for (const itemId of itemIds) {
@@ -923,7 +997,7 @@ export async function movePlan(
 	}
 	const startFrom = selectedSource
 		? resolveMoveSource(manifest, selectedSource, dirs, false, rec.bodyFitting)
-		: redraw
+		: redraw && !preset
 			? savedReplacementSource(manifest, id, dirs)
 			: undefined;
 	if (selectedSource && !startFrom) {
@@ -947,14 +1021,31 @@ export async function movePlan(
 	const looping =
 		typeof args.loop === 'boolean'
 			? args.loop
-			: (prior?.moveLoop ?? prior?.loop ?? templateLoops(action || redraw));
+			: (prior?.moveLoop ??
+				prior?.loop ??
+				(preset ? preset.loop : templateLoops(action || redraw)));
 	const canonical = moveTemplatePrompt(action || redraw, looping);
 	const suggested = promptSuggestions('move').find(
 		(suggestion) => suggestion.action === action
 	)?.prompt;
-	const description = prompt || prior?.source?.action_description || suggested || canonical;
-	const builtIn = (action || redraw) && description.trim() === canonical;
-	const motionAction = builtIn ? action || redraw : undefined;
+	const description = preset
+		? preset.prompt
+		: prompt ||
+			// A plain walk or run keeps PixelDoll's own gait text.
+			(describedPreset &&
+				!(describedPreset.id === redraw && gaitTemplate(redraw) && !savedWording) &&
+				describedAction(describedPreset, savedWording)) ||
+			(!prior?.source?.template_animation_id && prior?.source?.action_description) ||
+			suggested ||
+			canonical;
+	const builtIn = (action || (redraw && !prompt)) && description.trim() === canonical;
+	const motionAction = preset
+		? preset.authored
+			? preset.id
+			: undefined
+		: builtIn
+			? action || redraw
+			: undefined;
 	const keptFrames = prior && dirs.length < drawn.length ? prior.cells : undefined;
 	const priorModels = dirs.flatMap((dir) => {
 		const route = moveModels.find((option) => option === prior?.sources?.[dir]?.route);
@@ -973,6 +1064,11 @@ export async function movePlan(
 		: settingsFit
 			? 'settings'
 			: 'bodyFallback';
+	const presetModels = preset ? actionModels(preset) : undefined;
+	if (presetModels && !presetModels.includes(defaultModel)) {
+		defaultModel = presetFallbackModel(presetModels);
+		defaultSource = 'sourceFallback';
+	}
 	if (selectedSource && prior) {
 		const targetFrames =
 			keptFrames ?? moveFrames(manifest, { action: motionAction, frames: prior.cells });
@@ -986,20 +1082,34 @@ export async function movePlan(
 		defaultSource = priorModels.includes(defaultModel) ? 'retained' : 'sourceFallback';
 	}
 	const model = explicitModel ?? defaultModel;
+	const managedPreset = !!(preset && (preset.native || preset.skeleton));
 	const linkedFor = (option: MoveAnimationModel) =>
-		option === 'skeleton-v3' &&
-		// Refused below for a body it cannot pose, without asking PixelLab first.
-		moveModelFitsBody(option, manifest.rig) &&
-		!startFrom &&
-		!startImages &&
-		manifest.rig.sideFacingAngle !== 22.5 &&
-		(!isAuthoredAction(motionAction) || Object.hasOwn(MOVE_TEMPLATES, motionAction))
+		managedPreset ||
+		(option === 'skeleton-v3' &&
+			// Refused below for a body it cannot pose, without asking PixelLab first.
+			moveModelFitsBody(option, manifest.rig) &&
+			!startFrom &&
+			!startImages &&
+			manifest.rig.sideFacingAngle !== 22.5 &&
+			(!isAuthoredAction(motionAction) || Object.hasOwn(MOVE_TEMPLATES, motionAction)))
 			? rec.character
 			: undefined;
 	const linked = linkedFor(model);
+	const registration =
+		managedPreset && !rec.character?.id && !redraw
+			? standingRegistrationPlan(rec, project, dirs)
+			: undefined;
 	if (linked?.id && (!app.key || app.keyRejected))
 		throw new NotConnectedError(' It is needed to check the saved character skeleton.');
-	const access = linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined;
+	const access =
+		presetAccess ??
+		(linked?.id ? await managedMoveAccess(app.key, linked, project, signal) : undefined);
+	const templateCredential =
+		managedPreset && app.key && !app.keyRejected
+			? await captureSubmitCredential(app.key)
+			: undefined;
+	const registrationSeed =
+		registration && (await standingRegistrationSeed(characterId, registration.requestInput));
 	const remoteVerification = !access
 		? undefined
 		: access.source === 'managed' && !access.templateError && access.templateDirections.length
@@ -1013,7 +1123,9 @@ export async function movePlan(
 	)
 		throw new AgentError('Choose a whole number of frames.');
 	const preferredFrames = (option: MoveAnimationModel) =>
-		!prior && !builtIn ? resolveMoveFramePreference(option, preferences.frames, canvas) : undefined;
+		!prior && !builtIn && !preset
+			? resolveMoveFramePreference(option, preferences.frames, canvas)
+			: undefined;
 	// Another model keeps the request's frame count where it can, otherwise its nearest supported count.
 	const alternativeFrames = (option: MoveAnimationModel) =>
 		keptFrames ??
@@ -1024,7 +1136,7 @@ export async function movePlan(
 	// Prices and checks one model for this exact job, as Studio would submit it.
 	const evaluate = (option: MoveAnimationModel, frames: number | undefined) => {
 		// Only the resolved model's linked access was verified; any other model is priced standalone.
-		const optionAccess = option === model ? access : undefined;
+		const optionAccess = option === model || managedPreset ? access : undefined;
 		const spec: MoveSpec = {
 			id,
 			action: motionAction,
@@ -1033,6 +1145,15 @@ export async function movePlan(
 			animation: {
 				model: option,
 				loop: looping,
+				...(preset && option === 'skeleton-v3' && preset.skeleton
+					? { skeletonPreset: preset.skeleton, ...(wording ? { templatePrompt: wording } : {}) }
+					: {}),
+				...(preset && characterActionTemplate(option, preset.native)
+					? { templateAction: preset.native }
+					: {}),
+				...(managedPreset
+					? { templateCell: optionAccess?.templateCell ?? (registration && manifest.rig.cell) }
+					: {}),
 				...(frames !== undefined ? { frameCount: frames } : {}),
 				// As Studio's form: Skeleton V3 takes no end frame (end frames make it ineligible below).
 				...(frameImages && {
@@ -1044,7 +1165,8 @@ export async function movePlan(
 					)
 				})
 			},
-			motionSource: optionAccess?.source ?? 'standalone',
+			motionSource: managedPreset ? 'managed' : (optionAccess?.source ?? 'standalone'),
+			...(managedPreset ? { templateCredential, templateCharacterId: linked?.id } : {}),
 			startFrom,
 			items: [],
 			replace: !!redraw,
@@ -1059,6 +1181,9 @@ export async function movePlan(
 			moveTemplate(spec) &&
 			((spec.replace && retainedTemplateRoutes(manifest, id, dirs).includes(null)) ||
 				(optionAccess &&
+					(optionAccess.skeletonBody ?? 'mannequin') !==
+						(spec.animation?.skeletonPreset?.body ?? 'mannequin')) ||
+				(optionAccess &&
 					dirs.some((direction) => !optionAccess.templateDirections.includes(direction))))
 		)
 			delete spec.action;
@@ -1071,25 +1196,55 @@ export async function movePlan(
 		const supported = counts.length
 			? `${name} supports ${counts.join(', ')} frames on this ${canvas} px canvas.`
 			: `${name} cannot animate this ${canvas} px canvas.`;
+		const selectedPresetAvailable =
+			optionAccess?.source === 'managed' &&
+			!optionAccess.templateError &&
+			(!pricesOnRegisteredCanvas(spec) || !!optionAccess.templateCell) &&
+			(!spec.animation?.skeletonPreset ||
+				optionAccess.skeletonBody === spec.animation.skeletonPreset.body) &&
+			dirs.every((direction) =>
+				(spec.animation?.templateAction
+					? optionAccess.actionTemplateDirections
+					: optionAccess.templateDirections
+				)?.includes(direction)
+			);
 		const issue =
-			endImages && option === 'skeleton-v3'
+			presetModels && (!presetModels.includes(option) || (wording && option !== 'skeleton-v3'))
 				? new AgentError(
-						`${name} takes no end frame. Choose pixminimax or v3, or leave end frames out of frameZip.`
+						'Choose a compatible model for this preset. Additional wording requires a skeleton preset.'
 					)
-				: frames !== undefined && keptFrames !== undefined && frames !== keptFrames
-					? new AgentError(
-							`A partial redraw keeps the saved ${keptFrames} frames. Omit frames or pass ${keptFrames}.`
-						)
-					: frames !== undefined && !counts.includes(frames)
+				: wording && !spec.animation?.skeletonPreset
+					? new AgentError('Additional wording requires a skeleton preset.')
+					: managedPreset && !registration && !selectedPresetAvailable
 						? new AgentError(
-								keptFrames === undefined
-									? supported
-									: `${name} cannot keep this Move's ${keptFrames} frames in a partial redraw. ${supported}`
+								'This preset needs matching standing views on PixelLab. Use a custom prompt for this character.'
 							)
-						: (bodyMoveIssue(manifest, spec) ??
-							partialMoveTemplateIssue(manifest, spec, dirs) ??
-							partialMoveFrameIssue(manifest, spec, dirs.length));
-		return { option, frames, spec, issue, quote: issue ? undefined : moveEstimate(manifest, spec) };
+						: endImages && option === 'skeleton-v3'
+							? new AgentError(
+									`${name} takes no end frame. Choose pixminimax or v3, or leave end frames out of frameZip.`
+								)
+							: frames !== undefined && keptFrames !== undefined && frames !== keptFrames
+								? new AgentError(
+										`A partial redraw keeps the saved ${keptFrames} frames. Omit frames or pass ${keptFrames}.`
+									)
+								: frames !== undefined && !counts.includes(frames)
+									? new AgentError(
+											keptFrames === undefined
+												? supported
+												: `${name} cannot keep this Move's ${keptFrames} frames in a partial redraw. ${supported}`
+										)
+									: (bodyMoveIssue(manifest, spec) ??
+										partialMoveTemplateIssue(manifest, spec, dirs) ??
+										partialMoveFrameIssue(manifest, spec, dirs.length));
+		const quote = issue ? undefined : moveEstimate(manifest, spec);
+		if (registration && registrationSeed !== undefined && quote)
+			spec.templateRegistration = {
+				input: registration.input,
+				moveGens: quote.gens,
+				scope: `move-registration:${characterId}:${registrationSeed}`,
+				seed: registrationSeed
+			};
+		return { option, frames, spec, issue, quote };
 	};
 	const chosen = evaluate(model, chosenFrames);
 	const spec = chosen.spec;
@@ -1100,7 +1255,8 @@ export async function movePlan(
 				)
 			: [];
 	const retryWith = (option: MoveAnimationModel, frames: number | undefined) =>
-		retryArgs(args, { model: option, ...(frames !== undefined && { frames }) });
+		// A preset sets its own frames, so a retry that names them would be refused.
+		retryArgs(args, { model: option, ...(frames !== undefined && !preset && { frames }) });
 	let correction: ModelSelectionInput['correction'];
 	if (chosen.issue) {
 		// Nearest first: the same model at its closest frame count, then a model that keeps the requested frames.
@@ -1130,9 +1286,14 @@ export async function movePlan(
 	const modelOptions =
 		args.dryRun === true || chosen.issue
 			? evaluated.map(({ option, frames, issue, quote, spec: optionSpec }) => {
-					const frameCounts = moveFrameCounts(option, canvas).filter(
-						(count) => keptFrames === undefined || count === keptFrames
-					);
+					const frameCounts =
+						preset && preset.frames !== undefined
+							? issue
+								? []
+								: [quote!.frames]
+							: moveFrameCounts(option, canvas).filter(
+									(count) => keptFrames === undefined || count === keptFrames
+								);
 					return {
 						...modelChoice('move', option),
 						default: option === defaultModel,
@@ -1142,7 +1303,9 @@ export async function movePlan(
 							? { ineligibleReason: issue.message }
 							: {
 									frames: quote!.frames,
-									generations: Math.ceil(quote!.gens),
+									generations: registration
+										? +(quote!.gens + STANDING_REGISTRATION_GENS).toFixed(2)
+										: Math.ceil(quote!.gens),
 									minimumTier: moveMinimumTier(manifest, optionSpec),
 									retry: retryWith(option, frames)
 								}),
@@ -1181,15 +1344,16 @@ export async function movePlan(
 				]),
 		{ model: 'Estimate Skeleton', role: 'Measures output joints.' }
 	];
+	const builtInAction = preset?.id ?? motionAction;
 	const fit = {
-		job: `${chosen.quote?.frames ?? chosenFrames ?? 'default'} frames in ${dirs.length} ${dirs.length === 1 ? 'direction' : 'directions'} from ${selectedSource ? `${selectedSource.clip} cell ${selectedSource.cell}` : startFrom ? 'the saved Move’s starting pose' : 'Standing'}, ${builtIn ? `built-in ${motionAction} motion` : 'described motion'}`,
+		job: `${chosen.quote?.frames ?? chosenFrames ?? 'default'} frames in ${dirs.length} ${dirs.length === 1 ? 'direction' : 'directions'} from ${selectedSource ? `${selectedSource.clip} cell ${selectedSource.cell}` : startFrom ? 'the saved Move’s starting pose' : 'Standing'}, ${builtInAction ? `built-in ${builtInAction} motion` : 'described motion'}`,
 		source: selectedSource
 			? { clip: selectedSource.clip, cell: selectedSource.cell }
 			: startFrom
 				? 'savedMove'
 				: 'standing',
-		action: motionAction ?? null,
-		motion: builtIn ? 'builtIn' : 'described',
+		action: builtInAction ?? null,
+		motion: builtInAction ? 'builtIn' : 'described',
 		frames: chosen.quote?.frames ?? chosenFrames ?? null,
 		directions: dirs,
 		canvas
@@ -1291,7 +1455,9 @@ export async function movePlan(
 			: [])
 	];
 	const quote = chosen.quote!;
-	const maximum = Math.ceil(quote.gens);
+	const maximum = registration
+		? +(quote.gens + STANDING_REGISTRATION_GENS).toFixed(2)
+		: Math.ceil(quote.gens);
 	const minimumTier = moveMinimumTier(manifest, spec);
 	const price: Record<string, Json> = {
 		moveId: id,
@@ -1302,6 +1468,8 @@ export async function movePlan(
 		minimumTier,
 		warnings
 	};
+	if (preset) price.preset = preset.id;
+	if (registration) price.registration = STANDING_REGISTRATION_GENS;
 	if (itemIds.length) {
 		const fit = itemFitEstimate(
 			manifest,
@@ -1391,15 +1559,25 @@ function bodyMovePlan({
 }): Plan {
 	const id = spec.id;
 	const version = moveRigVersion(rec);
+	// The credential is salted afresh for every plan, so binding it would change the quote each time it is rechecked.
+	const { templateCredential: _credential, ...quoted } = spec;
+	// A registration bought with the move is one purchase with it, under the same activity.
+	const scoped = (activityScope: string): MoveSpec => ({
+		...spec,
+		activityScope,
+		...(spec.templateRegistration && {
+			templateRegistration: { ...spec.templateRegistration, scope: activityScope }
+		})
+	});
 	return {
 		...priced,
 		kind: 'move',
 		characterId,
 		moveId: id,
 		name: id,
-		binding: { characterId, version, spec: { ...spec, seed: null } },
+		binding: { characterId, version, spec: { ...quoted, seed: null } },
 		admit: requireMoveWorkAvailable,
-		moveSpecs: (activityScope) => [{ ...spec, activityScope }],
+		moveSpecs: (activityScope) => [scoped(activityScope)],
 		async start({ receipt }) {
 			const now = await db.get<StoredProject>('projects', characterId);
 			requireMoveWorkAvailable();
@@ -1413,12 +1591,7 @@ function bodyMovePlan({
 				pendingMoves(characterId).some((move) => move.id === id)
 			)
 				throw changed();
-			await startMove(
-				characterId,
-				{ ...spec, activityScope: receipt.activityId },
-				false,
-				requireMoveWorkAvailable
-			);
+			await startMove(characterId, scoped(receipt.activityId), false, requireMoveWorkAvailable);
 		}
 	};
 }
@@ -1428,6 +1601,8 @@ function bodyMovePlan({
 export async function importedMotionPlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const mixed = [
 		'action',
+		'preset',
+		'presetWording',
 		'prompt',
 		'redraw',
 		'name',

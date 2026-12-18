@@ -661,26 +661,22 @@ test('Add a move queues behind the running move and runs it next', async ({ page
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
 	await expect(page.getByRole('button', { name: /Add idle \+ walk/i })).toHaveCount(0);
-	await move.getByRole('button', { name: 'Walk', exact: true }).click();
-	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('walk');
 	await move.getByRole('button', { name: /^Generate / }).click();
 	await expect(move).not.toContainText('Queued next: Idle');
 	await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
 	// The form keeps Walk applied, so it says Walk is already queued.
-	await expect(move.getByRole('button', { name: 'Walk', exact: true })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	await expect(move.getByRole('combobox', { name: 'Action', exact: true })).toHaveValue('walk');
 	await expect(move).toContainText('Walk is already queued.');
 	await expect(move.getByRole('button', { name: /^Queue Walk/ })).toBeDisabled();
 	await expect(move.getByRole('button', { name: 'Inspect API calls', exact: true })).toHaveCount(0);
-	await move.getByRole('button', { name: 'Idle', exact: true }).click();
-	await expect(move.getByRole('button', { name: /^Advanced/ })).toContainText('Pose-guided motion');
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('idle');
 	await expect(move).toContainText('It waits for the move in progress, then runs by itself.');
 	await move.getByRole('button', { name: /^Queue Idle/ }).click();
 	await expect(move).toContainText('Queued next: Idle');
 	await expect(page.locator('.move-row', { hasText: 'Idle' })).toContainText('Queued');
 	await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('custom');
 	const draft = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await draft.fill('jump softly');
 	held = false;
@@ -748,11 +744,12 @@ test('a failed required measurement stops the queued idle without paying for an 
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
+	await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('idle');
 	await chooseSkeletonMove(move);
 	await move.getByRole('button', { name: /^Generate / }).click();
 	try {
 		await move.getByRole('button', { name: 'Queue another move', exact: true }).click();
-		await move.getByRole('button', { name: 'Walk', exact: true }).click();
+		await move.getByRole('combobox', { name: 'Action', exact: true }).selectOption('walk');
 		await move.getByRole('button', { name: /^Queue Walk/ }).click();
 	} finally {
 		releaseMeasurement();
@@ -1882,11 +1879,17 @@ function offlineCreation(config: CreationCase) {
 						await expect(page.getByRole('button', { name: 'More actions for Idle' })).toBeVisible();
 					}
 					await page.getByRole('button', { name: 'New move…', exact: true }).click();
-					await move.getByRole('button', { name, exact: true }).click();
+					await move
+						.getByRole('combobox', { name: 'Action', exact: true })
+						.selectOption(name.toLowerCase());
 					await chooseSkeletonMove(move);
 					if (name === 'Idle')
 						await expect(move.getByText(/gens for starting joints/i)).toBeVisible();
 					else await expect(move.getByText(/gens for starting joints/i)).toHaveCount(0);
+					// These views can't be registered with PixelLab, so Walk is drawn from its description instead of being blocked.
+					await expect(move.getByText('so this action is drawn from a description')).toHaveCount(
+						name === 'Walk' ? 1 : 0
+					);
 					await move.getByRole('button', { name: /^Generate / }).click();
 					if (name === 'Walk') await connect(page);
 					const row = page.getByRole('button', { name: `${name} Review move`, exact: true });

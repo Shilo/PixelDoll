@@ -297,7 +297,95 @@ const moveNameKeys: Readonly<Record<string, WhisperKey>> = {
 	run: 'moveNames.run',
 	'getting-up': 'moveNames.gettingUp',
 	'scary-walk': 'moveNames.scaryWalk',
-	'running-jump': 'moveNames.runningJump'
+	'running-jump': 'moveNames.runningJump',
+	sprint: 'moveNames.sprint',
+	'breathing-idle': 'moveNames.breathingIdle',
+	'right-punch': 'moveNames.rightPunch',
+	'left-punch': 'moveNames.leftPunch',
+	'high-kick': 'moveNames.highKick',
+	'swoop-kick': 'moveNames.swoopKick',
+	'two-punch-combo': 'moveNames.twoPunchCombo',
+	uppercut: 'moveNames.uppercut',
+	backflip: 'moveNames.backflip',
+	'cross-punch': 'moveNames.crossPunch',
+	'crouched-walking': 'moveNames.crouchedWalking',
+	crouching: 'moveNames.crouching',
+	drinking: 'moveNames.drinking',
+	'falling-back-death': 'moveNames.fallingBackDeath',
+	'fight-stance-idle': 'moveNames.fightStanceIdle',
+	fireball: 'moveNames.fireball',
+	'flying-kick': 'moveNames.flyingKick',
+	'front-flip': 'moveNames.frontFlip',
+	'hurricane-kick': 'moveNames.hurricaneKick',
+	'lead-jab': 'moveNames.leadJab',
+	'leg-sweep': 'moveNames.legSweep',
+	'picking-up': 'moveNames.pickingUp',
+	'pull-heavy-object': 'moveNames.pullHeavyObject',
+	pushing: 'moveNames.pushing',
+	'roundhouse-kick': 'moveNames.roundhouseKick',
+	running: 'moveNames.running',
+	'running-slide': 'moveNames.runningSlide',
+	'sad-walk': 'moveNames.sadWalk',
+	'surprise-uppercut': 'moveNames.surpriseUppercut',
+	'taking-punch': 'moveNames.takingPunch',
+	'throw-object': 'moveNames.throwObject',
+	jump: 'moveNames.jump',
+	walking: 'moveNames.walking',
+	slash: 'moveNames.slash',
+	cast: 'moveNames.cast',
+	hurt: 'moveNames.hurt',
+	death: 'moveNames.death',
+	angry: 'moveNames.angry',
+	'attack-left': 'moveNames.attackLeft',
+	'attack-right': 'moveNames.attackRight',
+	eating: 'moveNames.eating',
+	'going-to-sleep': 'moveNames.goingToSleep',
+	'idle-long': 'moveNames.idleLong',
+	'idle-resting': 'moveNames.idleResting',
+	'idle-sitting': 'moveNames.idleSitting',
+	'jump-attack': 'moveNames.jumpAttack',
+	'sitting-down': 'moveNames.sittingDown',
+	'stand-on-hind-legs': 'moveNames.standOnHindLegs',
+	'standing-up': 'moveNames.standingUp',
+	'waking-getting-up': 'moveNames.wakingGettingUp',
+	licking: 'moveNames.licking',
+	'seated-on-belly-idle': 'moveNames.seatedOnBellyIdle',
+	sitting: 'moveNames.sitting',
+	'sitting-on-belly': 'moveNames.sittingOnBelly',
+	'slow-run': 'moveNames.slowRun',
+	'rise-to-standing': 'moveNames.riseToStanding',
+	'standing-from-belly': 'moveNames.standingFromBelly',
+	yawning: 'moveNames.yawning',
+	bark: 'moveNames.bark',
+	'fast-walk': 'moveNames.fastWalk',
+	sneaking: 'moveNames.sneaking',
+	attack: 'moveNames.attack',
+	'attack-back': 'moveNames.attackBack',
+	dying: 'moveNames.dying',
+	'eat-end': 'moveNames.eatEnd',
+	'eat-start': 'moveNames.eatStart',
+	'hit-left': 'moveNames.hitLeft',
+	'hit-right': 'moveNames.hitRight',
+	'idle-shaking-head': 'moveNames.idleShakingHead',
+	'lie-down': 'moveNames.lieDown',
+	'rest-cycle': 'moveNames.restCycle',
+	'rest-idle': 'moveNames.restIdle',
+	'running-headbutt': 'moveNames.runningHeadbutt',
+	'running-turn-left': 'moveNames.runningTurnLeft',
+	'running-turn-right': 'moveNames.runningTurnRight',
+	'sleep-cycle': 'moveNames.sleepCycle',
+	'stand-up': 'moveNames.standUp',
+	'start-sleep': 'moveNames.startSleep',
+	swimming: 'moveNames.swimming',
+	'wake-up': 'moveNames.wakeUp',
+	'walk-turn-left': 'moveNames.walkTurnLeft',
+	'walk-turn-right': 'moveNames.walkTurnRight'
+};
+// PixelLab numbers its takes of one action: "walking-3" reads "Walking 3" in every language.
+const numberedMoveKeys: Readonly<Record<string, WhisperKey>> = {
+	walk: 'moveNames.walkNumber',
+	walking: 'moveNames.walkingNumber',
+	jumping: 'moveNames.jumpingNumber'
 };
 /** The move's name as words for a Message: a built-in move's catalog name, else its label (a name the user gave it stays as
  *  typed). Free of the i18n runtime, so flows can name a move in an error that follows a language switch. */
@@ -306,9 +394,10 @@ export function moveName(id: string, moves: readonly MoveRef[] = []): Message | 
 	const named = moves.some(
 		(move) => typeof move !== 'string' && move.id === id && move.name !== undefined
 	);
-	return !named && Object.hasOwn(moveNameKeys, id) && label === moveLabel(id)
-		? message(moveNameKeys[id])
-		: label;
+	if (named || label !== moveLabel(id)) return label;
+	if (Object.hasOwn(moveNameKeys, id)) return message(moveNameKeys[id]);
+	const [, base, n] = id.match(/^(walk|walking|jumping)-(\d+)$/) ?? [];
+	return base ? message(numberedMoveKeys[base], { n }) : label;
 }
 export function moveLabel(id: string, moves: readonly MoveRef[] = []): string {
 	const readable = (value: string) => {

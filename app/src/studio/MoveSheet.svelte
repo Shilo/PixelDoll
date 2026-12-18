@@ -7,16 +7,25 @@
 	// re-rendered through raw skeleton-v3).
 	import { MediaQuery } from 'svelte/reactivity';
 	import PromptField from './PromptField.svelte';
-	import PromptSuggestions from './PromptSuggestions.svelte';
-	import { promptSuggestionDefaults } from './promptSuggestionDefaults.ts';
-	import { promptSuggestions } from './promptSuggestions.svelte.ts';
-	import type { PromptSuggestion } from './promptSuggestions.ts';
+	import { defaultSuggestions, promptSuggestions } from './promptSuggestions.svelte.ts';
+	import {
+		actionModels,
+		mannequinClipsToReview,
+		moveActions,
+		savedClipAction,
+		savedMoveAction,
+		describedAction,
+		groupMoveActions,
+		presetFallbackModel,
+		skeletonPresetMode,
+		type MoveAction
+	} from './moveActions.ts';
 	import type { EnhanceSpec } from './promptEnhance.ts';
 	import Sheet from './Sheet.svelte';
 	import DirectionCompass from './DirectionCompass.svelte';
 	import Help from './Help.svelte';
 	import ModelPicker from './ModelPicker.svelte';
-	import { choiceLabel, type OptionPrice } from './modelPickers.ts';
+	import { choiceLabel, choiceModel, type OptionPrice } from './modelPickers.ts';
 	import Sprite from './Sprite.svelte';
 	import SourcePreview from './SourcePreview.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
@@ -28,6 +37,8 @@
 	import PaidReview from './PaidReview.svelte';
 	import {
 		automaticMoveEnd,
+		characterActionTemplate,
+		gaitTemplate,
 		defaultMoveFrameCount,
 		moveTemplatePrompt,
 		moveReferenceEnd,
@@ -107,6 +118,8 @@
 		moveFrames,
 		moveMotionFrames,
 		moveTemplate,
+		usesMoveTemplate,
+		pricesOnRegisteredCanvas,
 		partialMoveTemplateIssue,
 		redrawModelFitsSource,
 		retainedTemplateRoutes,
@@ -114,6 +127,11 @@
 		itemFitEstimate,
 		moveEstimate,
 		moveModelFitsBody,
+		rigMoveActions,
+		savedRigAction,
+		characterBody,
+		characterMoveActions,
+		humanoidBody,
 		STANDING_REGISTRATION_GENS
 	} from './movePricing.ts';
 	import { MOVE_TEMPLATES } from '../lib/pixellab/routes.ts';
@@ -128,6 +146,7 @@
 		settingUp,
 		startMove,
 		studioRetrySpec,
+		activityScopeFor,
 		queueMoves,
 		keepMoveBody,
 		matchMoveBodyColors,
@@ -228,15 +247,17 @@
 		new Set(sourceClips.filter((a) => a.kind === 'state').map((a) => a.key))
 	);
 	const pendingIds = $derived(pendingMoves(doc.id).map((s) => s.id));
-	// Default is the standing views themselves: nothing to generate or replace.
-	const options = $derived(
-		promptSuggestionDefaults.move.flatMap(({ action }) =>
-			action && !stateIds.has(action) && !have.has(action) && !reservedMove(action) ? [action] : []
-		)
-	);
-	const suggestions = $derived(
-		promptSuggestions('move').filter(({ action }) => !action || options.includes(action))
-	);
+	const suggestions = $derived(promptSuggestions('move'));
+	const savedPrompts = $derived.by(() => {
+		const defaults = defaultSuggestions('move');
+		return suggestions.filter(
+			(entry) =>
+				!defaults.some(
+					(base) =>
+						base.id === entry.id && base.prompt === entry.prompt && base.title === entry.title
+				)
+		);
+	});
 	const redrawTarget = untrack(() => ui.redrawMove);
 	const copyTarget = untrack(() => ui.copyMove);
 	ui.copyMove = '';
@@ -353,6 +374,7 @@
 	if (reopen) delete draft.reopen;
 	const redrawFallbackModel: MoveAnimationModel = 'pixminimax';
 	const preferences = !draft && !redrawTarget ? openingCreationSettings('moves') : undefined;
+	const modelPreference = draft?.modelPreference ?? preferences?.model;
 	const advancedId = $props.id();
 	let startField = $state.raw<HTMLDivElement>();
 	// Advanced is a second column on a centered sheet with room for two, and an accordion otherwise.
@@ -376,52 +398,22 @@
 		first?.scrollIntoView({ block: 'nearest' });
 		first?.focus();
 	}
-	let modelChoice = $state<MoveAnimationModel | undefined>(draft?.animation?.model);
+	let modelChoice = $state<MoveAnimationModel | undefined>(
+		draft?.picker === undefined ? draft?.animation?.model : draft.modelChoice
+	);
+	let picker = $state(draft?.picker ?? (copyOf || draft?.text ? 'custom' : ''));
+	let templatePrompt = $state(draft?.animation?.templatePrompt ?? '');
 	const savedCustomFrames =
 		draft?.savedCustomFrames ??
 		(typeof preferences?.frames === 'number' ? preferences.frames : undefined);
 	let frameChoice = $state<number | null | undefined>(
 		draft?.frameChoice === undefined ? draft?.animation?.frameCount : draft.frameChoice
 	);
-	let action = $state(
-		draft?.action ??
-			(copyOf ? '' : (untrack(() => suggestions.find((entry) => entry.action)?.action) ?? ''))
-	);
+	let action = $state(draft?.action ?? '');
 	let replaceSelected = $state(draft?.replace ?? false);
-	let text = $state(
-		draft?.text ??
-			(initialCopy
-				? savedMotionPrompt(initialCopy.sources, initialCopy.id) ||
-					initialCopy.source?.action_description ||
-					moveTemplatePrompt(initialCopy.id, initialCopy.moveLoop ?? initialCopy.loop)
-				: untrack(() => templateText(action)))
-	);
-	// Only text the user typed counts as unsaved: a chosen template or a loaded move prompt does not.
+	let text = $state(draft?.text ?? '');
+	// Only text the user typed counts as unsaved: a chosen action or a loaded move prompt does not.
 	let textTyped = $state(false);
-	// A template opened on its customized prompt counts as picked, as if its pill had been pressed.
-	let templatePicked = $state(
-		!!draft?.action || untrack(() => !!action && text !== moveTemplatePrompt(action))
-	);
-	// Advanced includes a qualified template when no pill offers its original motion.
-	const pickerTemplates = $derived(
-		Object.entries(MOVE_TEMPLATES).filter(
-			([key]) =>
-				!suggestions.some(
-					(entry) => entry.action === key && entry.prompt === moveTemplatePrompt(key)
-				) &&
-				!have.has(key) &&
-				!stateIds.has(key)
-		)
-	);
-	// The chosen template keeps a pill of its own, so an edited prompt can show it as described and pressing it again
-	// releases the move, exactly like a suggestion.
-	const shownSuggestions = $derived(
-		action &&
-			pickerTemplates.some(([key]) => key === action) &&
-			!suggestions.some((entry) => entry.action === action)
-			? [...suggestions, { id: action, title: displayMove(action), prompt: text.trim(), action }]
-			: suggestions
-	);
 	let loopChoice = $state<boolean | undefined>(
 		draft?.loop ?? initialCopy?.moveLoop ?? initialCopy?.loop
 	);
@@ -436,9 +428,49 @@
 	let customStartAcknowledged = false;
 	const replacing = $derived(!copyOf && replaceSelected && have.has(action));
 	const savedMove = $derived(m?.rig.animations.find((a) => a.id === action));
+	const catalogAccess = $derived(accessFor(rec?.character?.id));
+	// A linked character whose body PixelDoll never recorded (an import) offers only PixelLab's native actions until the
+	// free probe names its body, so nothing listed or restored belongs to another body. Saved moves restore after it.
+	// The probe names the body; before it, the rig's own record or the body its saved PixelLab clips prove through the
+	// current link, which only the record holds: until it loads, only the rig's own record counts.
+	const bodyUnknown = $derived(
+		rec
+			? !!rec.character?.id && !characterBody(rec, catalogAccess?.access?.bodyTemplate)
+			: !m?.rig.template
+	);
+	const catalog = $derived(
+		rec
+			? characterMoveActions(rec, catalogAccess?.access?.bodyTemplate)
+			: bodyUnknown
+				? moveActions(undefined, humanoidBody(m?.rig ?? {}))
+				: rigMoveActions(m?.rig ?? {})
+	);
+	// A saved move opened for redraw waits for the character and its probe. A probe that cannot name the body restores it
+	// as a custom action carrying its saved wording, and typing in the meantime keeps the custom action.
+	let restoreOnBody = $state(draft?.restoreOnBody);
+	$effect(() => {
+		const id = restoreOnBody;
+		if (!id || !rec || (bodyUnknown && !catalogAccess)) return;
+		restoreOnBody = undefined;
+		untrack(() => {
+			if (action !== id || !replacing) return;
+			picker = restoredPicker(id);
+			restoreSaved(id);
+			if (picker === 'custom' && templatePrompt.trim()) text = `${text}\n${templatePrompt.trim()}`;
+		});
+	});
+	const savedAction = (clip?: RigAnimation) =>
+		rec ? savedRigAction(catalog, rec, clip) : savedMoveAction(catalog, clip);
+	const actionOptions = $derived(
+		catalog.filter(({ id }) => !stateIds.has(id) && !reservedMove(id))
+	);
+	const preset = $derived(actionOptions.find((entry) => entry.id === picker));
+	const ownStart = $derived(!!(preset?.skeleton || preset?.native));
+	const customMode = $derived(!!picker && !preset);
 	const looping = $derived(
 		loopChoice ??
 			(replacing ? (savedMove?.moveLoop ?? savedMove?.loop) : undefined) ??
+			preset?.loop ??
 			templateLoops(action)
 	);
 	const draftRegeneration = $derived.by(() => {
@@ -449,16 +481,14 @@
 			return reference;
 	});
 	// Ids allow only a-z, 0-9, - and _ (rig.ts): a description in another script gets the first free "move-N".
+	const moveIdTaken = (id: string) =>
+		have.has(id) ||
+		stateIds.has(id) ||
+		pendingIds.includes(id) ||
+		Object.hasOwn(store.moveReviews, id);
 	const freeMoveId = () => {
-		if (draftRegeneration && text.trim() === draft?.text?.trim()) return draftRegeneration.id;
 		let n = 1;
-		while (
-			have.has(`move-${n}`) ||
-			stateIds.has(`move-${n}`) ||
-			pendingIds.includes(`move-${n}`) ||
-			Object.hasOwn(store.moveReviews, `move-${n}`)
-		)
-			n++;
+		while (moveIdTaken(`move-${n}`)) n++;
 		return `move-${n}`;
 	};
 	const copyId = $derived(clipNameId(copyName));
@@ -471,28 +501,36 @@
 				...stateAttempts(rec).map(({ id }) => id)
 			])
 	);
-	const id = $derived(
-		copyOf
-			? text.trim()
-				? copyId
-				: ''
-			: ((replaceSelected ||
-					templatePicked ||
-					text.trim() === moveTemplatePrompt(action, looping)) &&
-					action) ||
-					(text.trim() &&
-						(clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(
-							0,
-							24
-						) ||
-							freeMoveId()))
-	);
+	const id = $derived.by(() => {
+		if (copyOf) return text.trim() ? copyId : '';
+		if (replacing) return action;
+		if (
+			draftRegeneration &&
+			draft &&
+			(draft.skeletonRetry ||
+				(picker === draft.picker && (preset || text.trim() === draft.text.trim())))
+		)
+			return draftRegeneration.id;
+		if (preset) return preset.id;
+		if (!text.trim()) return '';
+		const name = clipNameId(text.trim().split(/[,.]/)[0].split(/\s+/).slice(0, 2).join(' ')).slice(
+			0,
+			24
+		);
+		if (!name) return freeMoveId();
+		// A ready-made action's own name stays free for that action.
+		if (have.has(name) || !catalog.some((entry) => entry.id === name)) return name;
+		const custom = `${name.slice(0, 17)}-custom`;
+		return moveIdTaken(custom) ? freeMoveId() : custom;
+	});
 	const availableDirs = $derived(
 		m?.rig.directions.filter((d) => !d.mirrorOf).map((d) => d.id) ?? []
 	);
 	let selectedDirs = $state<DirectionName[]>(draft?.dirs ?? untrack(() => [...availableDirs]));
 	const targetDirs = $derived(
-		replacing ? availableDirs.filter((d) => selectedDirs.includes(d)) : availableDirs
+		replacing || draftRegeneration?.id === id
+			? availableDirs.filter((d) => selectedDirs.includes(d))
+			: availableDirs
 	);
 	const standingInputs = $derived(
 		rec && recFor === doc.id ? moveStandingInputs(rec, {}, targetDirs) : undefined
@@ -507,11 +545,13 @@
 			? undefined
 			: { clip: selectedSource, cell: selectedCell }
 	);
-	const explicitFrame = $derived(sourceSelection && selectedSource !== DEFAULT_MOVE);
+	const explicitFrame = $derived(!ownStart && sourceSelection && selectedSource !== DEFAULT_MOVE);
+	let startFromMove = $state(draft?.startFromMove);
+	const savedStartMove = $derived(copyOf || (replacing ? action : startFromMove));
 	const startFrom = $derived(
-		m
-			? ((sourceId === undefined && (copyOf || replacing)
-					? savedReplacementSource(m, copyOf || action, targetDirs)
+		!ownStart && m
+			? ((sourceId === undefined && savedStartMove
+					? savedReplacementSource(m, savedStartMove, targetDirs)
 					: undefined) ??
 					(explicitFrame && sourceSelection
 						? resolveMoveSource(
@@ -609,7 +649,46 @@
 					.join(', ')
 			: ''
 	);
-	const describing = $derived(!action || text.trim() !== moveTemplatePrompt(action, looping));
+	const templateStartBlocked = $derived(
+		!!startFrom ||
+			(!ownStart && targetDirs.some((direction) => !!frameReferences[direction]?.start))
+	);
+	const standingMotionId = $derived(
+		!templateStartBlocked && rec?.manifest.rig.sideFacingAngle !== 22.5
+			? rec?.character?.id
+			: undefined
+	);
+	const registrationPlan = $derived(
+		rec &&
+			store.project &&
+			!rec.character?.id &&
+			!replacing &&
+			!draftRegeneration &&
+			!templateStartBlocked
+			? standingRegistrationPlan(rec, store.project, targetDirs)
+			: undefined
+	);
+	// PixelLab can't run its own action here: the linked character lacks these views, or there is none and they can't be
+	// registered. The action is then drawn from its description, as any custom action is.
+	const describesPreset = $derived.by(() => {
+		if (!ownStart || !rec || registrationPlan) return false;
+		if (!standingMotionId) return true;
+		const access = accessFor(standingMotionId)?.access;
+		return (
+			!!access &&
+			!access.templateError &&
+			!targetDirs.every((direction) => access.actionTemplateDirections?.includes(direction))
+		);
+	});
+	const managedPreset = $derived(describesPreset ? undefined : preset);
+	// A described action is drawn like any custom action, so every model can draw it.
+	const presetModels = $derived(managedPreset ? actionModels(managedPreset) : undefined);
+	const describing = $derived(
+		!preset &&
+			((customMode && !draft?.skeletonRetry) ||
+				!action ||
+				text.trim() !== moveTemplatePrompt(action, looping))
+	);
 	const canvas = $derived(m?.rig.cell.w ?? 0);
 	// The frame count the core falls back to: a replaced clip's cells, otherwise PixelDoll's 8-frame preset.
 	const baseFrames = $derived(replacing ? (savedMove?.cells ?? 8) : 8);
@@ -618,17 +697,32 @@
 		replacing && targetDirs.length !== availableDirs.length ? savedMove?.cells : undefined
 	);
 	const fitsKept = (option: MoveAnimationModel) =>
-		keptFrames === undefined || moveFrameCounts(option, canvas).includes(keptFrames);
+		keptFrames === undefined ||
+		(managedPreset?.frames !== undefined
+			? option === 'skeleton-v3' && managedPreset.skeleton
+				? managedPreset.frames >= keptFrames
+				: managedPreset.frames === keptFrames
+			: moveFrameCounts(option, canvas).includes(keptFrames));
 	const fitsSource = (option: MoveAnimationModel) =>
 		(!m || moveModelFitsBody(option, m.rig)) &&
 		redrawModelFitsSource(option, !!startFrom, describing ? undefined : action);
 	const model = $derived.by((): MoveAnimationModel => {
+		if (presetModels?.length) {
+			if (modelChoice && presetModels.includes(modelChoice) && fitsKept(modelChoice))
+				return modelChoice;
+			const preferred = modelPreference;
+			if (preferred && presetModels.includes(preferred) && fitsKept(preferred)) return preferred;
+			// As add_move does: a body that cannot take the preferred model falls back to V3 when the action offers it.
+			const automatic = automaticModel();
+			if (presetModels.includes(automatic) && fitsKept(automatic)) return automatic;
+			return presetFallbackModel(presetModels.filter(fitsKept)) ?? presetModels[0];
+		}
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
 		return automaticModel();
 	});
 	function automaticModel(): MoveAnimationModel {
 		if (!replacing) {
-			const preferred = preferences?.model ?? creationDefaults.moves.model;
+			const preferred = modelPreference ?? creationDefaults.moves.model;
 			return m && !moveModelFitsBody(preferred, m.rig) ? 'v3' : preferred;
 		}
 		const preferred =
@@ -645,6 +739,9 @@
 			: (moveModels.find((option) => fitsSource(option) && fitsPreferred(option)) ??
 					redrawFallbackModel);
 	}
+	const templateChoice = $derived(managedPreset?.native);
+	const actionTemplate = $derived(characterActionTemplate(model, templateChoice));
+	const selectedSkeleton = $derived(model === 'skeleton-v3' ? managedPreset?.skeleton : undefined);
 	const offersFit = $derived(
 		model === 'skeleton-v3' &&
 			isGeneratedState(sourceClip) &&
@@ -654,14 +751,45 @@
 			!resolveMoveSource(m, sourceSelection, targetDirs, true, bodyFitting)
 	);
 	const usesSavedFrames = $derived(!replacing && describing && frameChoice === undefined);
+	const describedTarget = $derived(
+		describesPreset && preset?.frames !== undefined
+			? replacing
+				? (savedMove?.cells ?? preset.frames)
+				: preset.frames
+			: undefined
+	);
 	// Model-valid counts for this character's actual canvas; the same object prices and submits the move.
 	function framesFor(option: MoveAnimationModel) {
+		// A described action keeps its own length, a redraw the saved clip's as add_move does, or the nearest this model
+		// draws.
+		if (describedTarget !== undefined) {
+			const counts = moveFrameCounts(option, canvas);
+			return {
+				counts: [],
+				user: undefined,
+				chosen:
+					keptFrames === undefined
+						? defaultMoveFrameCount(option, canvas, describedTarget)
+						: counts.includes(keptFrames)
+							? keptFrames
+							: undefined
+			};
+		}
+		if (managedPreset?.frames !== undefined)
+			return {
+				counts: [],
+				user: undefined,
+				chosen:
+					keptFrames !== undefined && option === 'skeleton-v3' && fitsKept(option)
+						? keptFrames
+						: undefined
+			};
 		const counts = moveFrameCounts(option, canvas);
 		const user =
 			keptFrames === undefined
 				? resolveMoveFramePreference(
 						option,
-						(usesSavedFrames ? savedCustomFrames : frameChoice) ?? 'auto',
+						(ownStart ? undefined : usesSavedFrames ? savedCustomFrames : frameChoice) ?? 'auto',
 						canvas
 					)
 				: undefined;
@@ -678,14 +806,22 @@
 		usesSavedFrames && savedCustomFrames !== undefined && userFrameCount === undefined
 	);
 	const chosenFrameCount = $derived(modelFrames.chosen);
+	const describedFrames = $derived(describedTarget === undefined ? undefined : chosenFrameCount);
 	const animationFor = (
 		option: MoveAnimationModel,
 		frameCount = framesFor(option).chosen
 	): MoveAnimationOptions => ({
 		model: option,
 		loop: looping,
+		...(characterActionTemplate(option, templateChoice) ? { templateAction: templateChoice } : {}),
+		...(option === 'skeleton-v3' && managedPreset?.skeleton
+			? {
+					skeletonPreset: managedPreset.skeleton,
+					...(templatePrompt.trim() ? { templatePrompt: templatePrompt.trim() } : {})
+				}
+			: {}),
 		...(frameCount === undefined ? {} : { frameCount }),
-		...(Object.keys(frameReferences).length
+		...(!ownStart && Object.keys(frameReferences).length
 			? {
 					references: Object.fromEntries(
 						targetDirs.flatMap((direction) => {
@@ -722,31 +858,28 @@
 		cause?: unknown;
 	}>();
 	let motionProbe = $state(0);
-	const templateStartBlocked = $derived(
-		!!startFrom || targetDirs.some((direction) => !!frameReferences[direction]?.start)
-	);
-	const standingMotionId = $derived(
-		!templateStartBlocked && rec?.manifest.rig.sideFacingAngle !== 22.5
-			? rec?.character?.id
-			: undefined
-	);
 	const managedMotionId = $derived(
-		(describing || !isAuthoredAction(action) || !!MOVE_TEMPLATES[action]) && !draft?.skeletonRetry
+		(preset?.skeleton ||
+			(!preset && (describing || !isAuthoredAction(action) || !!MOVE_TEMPLATES[action]))) &&
+			!draft?.skeletonRetry
 			? standingMotionId
 			: undefined
 	);
 	const managedFor = (option: MoveAnimationModel) =>
-		option === 'skeleton-v3' ? managedMotionId : undefined;
+		option === 'skeleton-v3'
+			? managedMotionId
+			: characterActionTemplate(option, templateChoice)
+				? standingMotionId
+				: undefined;
 	const managedId = $derived(managedFor(model));
-	// Check access for the picker even when the selected pill uses local poses and needs no PixelLab character.
-	const templateAccessId = $derived(
-		model === 'skeleton-v3' && advancedOpen && !replacing ? standingMotionId : undefined
-	);
+	// One free probe supplies both canvas and the registered body catalog.
+	const catalogAccessId = $derived(rec?.character?.id);
 	// The open Model list prices Skeleton V3 too, which needs the same free motion check.
 	let pricingModels = $state(false);
 	$effect(() => {
-		const id =
-			managedId ?? templateAccessId ?? (pricingModels ? managedFor('skeleton-v3') : undefined);
+		// Only the form reads PixelLab: a failed move, a review or Import shown in its place reads nothing.
+		const formShown = ok && !skeletonReview && !progress && !importPage && !isDemo();
+		const id = formShown ? (catalogAccessId ?? managedId) : undefined;
 		const key = app.key;
 		const project = store.project;
 		const character = rec?.character;
@@ -769,45 +902,26 @@
 		);
 		return () => controller.abort();
 	});
-	const accessFor = (managed: string | undefined) =>
-		managedMotion?.id === managed && managedMotion?.key === app.key ? managedMotion : undefined;
+	function accessFor(managed: string | undefined) {
+		return managedMotion?.id === managed && managedMotion?.key === app.key
+			? managedMotion
+			: undefined;
+	}
 	const motionAccess = $derived(accessFor(managedId));
-	const templateAccess = $derived(accessFor(templateAccessId));
-	const templateFits = (access: ManagedMoveAccess | undefined) =>
+	const accessError = $derived(
+		motionAccess?.cause ?? (ownStart ? motionAccess?.access?.templateError : undefined)
+	);
+	const templateFits = (access: ManagedMoveAccess | undefined, native = false) =>
 		access?.source === 'managed' &&
+		(!native || !!access.templateCell) &&
 		targetDirs.length > 0 &&
-		targetDirs.every((direction) => access.templateDirections.includes(direction));
-	const registrationPlan = $derived(
-		rec &&
-			store.project &&
-			!rec.character?.id &&
-			!replacing &&
-			!draftRegeneration &&
-			!templateStartBlocked
-			? standingRegistrationPlan(rec, store.project, targetDirs)
-			: undefined
-	);
-	const templatesAvailable = $derived(!!registrationPlan || templateFits(templateAccess?.access));
-	const templateError = $derived(
-		templateAccess?.error ??
-			(templateAccess?.access?.templateError
-				? displayError(templateAccess.access.templateError)
-				: undefined)
-	);
-	const templateNote = $derived.by(() => {
-		if (recFor !== doc.id || !advancedOpen || templatesAvailable || templateError) return;
-		if (rec?.manifest.rig.sideFacingAngle === 22.5)
-			return 'moveSheet.templateUnavailableSlightTurn';
-		if (templateStartBlocked) return 'moveSheet.templateNeedsStanding';
-		if (!standingMotionId) return;
-		if (!app.key || app.keyRejected) return 'moveSheet.templateConnect';
-		if (templateAccess?.access?.source === 'standalone') return 'moveSheet.templateAccessDenied';
-		if (templateAccess?.access) return 'moveSheet.templateScope';
-		return 'moveSheet.templateChecking';
-	});
+		targetDirs.every((direction) =>
+			(native ? access.actionTemplateDirections : access.templateDirections)?.includes(direction)
+		);
 	const advancedNote = $derived(
 		[
 			choiceLabel('move', model),
+			choiceModel('move', model),
 			targetDirs.some(
 				(direction) =>
 					frameReferences[direction]?.start ||
@@ -827,27 +941,53 @@
 	const motionFor = (option: MoveAnimationModel, animation = animationFor(option)) => {
 		const managed = managedFor(option);
 		const access = accessFor(managed)?.access;
+		const native = !!animation.templateAction;
+		const explicitPreset = native || !!animation.skeletonPreset;
 		const spec = {
 			id,
-			motionSource:
-				managed && app.key && !app.keyRejected ? access?.source : ('standalone' as const),
-			action: describing ? undefined : action,
-			text: text.trim(),
+			motionSource: explicitPreset
+				? ('managed' as const)
+				: managed && app.key && !app.keyRejected
+					? access?.source
+					: ('standalone' as const),
+			action: draft?.skeletonRetry
+				? draft.skeletonRetry.review.action
+				: preset
+					? preset.authored || (describesPreset && gaitTemplate(preset.id))
+						? preset.id
+						: undefined
+					: describing
+						? undefined
+						: action,
+			text: preset
+				? describesPreset
+					? describedAction(preset, templatePrompt)
+					: preset.prompt
+				: text.trim(),
 			frames: baseFrames,
 			replace: replacing,
-			animation,
+			animation: pricesOnRegisteredCanvas({ animation })
+				? {
+						...animation,
+						templateCell: access?.templateCell ?? (registrationPlan ? m?.rig.cell : undefined)
+					}
+				: animation,
 			startFrom
 		};
-		if (registrationPlan && templatePicked && moveTemplate({ ...spec, motionSource: 'managed' }))
-			return { ...spec, motionSource: 'managed' as const };
+		if (explicitPreset) return spec;
 		// Only when the template would take over the redrawn views; any other route already matches the kept ones.
-		return moveTemplate(spec) && (keepsDescribedRoute || (access && !templateFits(access)))
+		// These actions name mannequin clips, which another registered body cannot run.
+		return moveTemplate(spec) &&
+			(keepsDescribedRoute ||
+				(access && (access.skeletonBody !== 'mannequin' || !templateFits(access))))
 			? { ...spec, action: undefined }
 			: spec;
 	};
 	const motion = $derived(motionFor(model, animationOptions));
+	// Only a custom action has an opening to match: a ready-made one brings its own start.
 	const startingPose = $derived(
-		sourceId === undefined &&
+		customMode &&
+			sourceId === undefined &&
 			!replacing &&
 			!draft?.skeletonRetry &&
 			!startFrom?.replacement &&
@@ -872,41 +1012,17 @@
 	}
 
 	const selectedRegistration = $derived(
-		motion.motionSource === 'managed' && moveTemplate(motion) ? registrationPlan : undefined
+		motion.motionSource === 'managed' && usesMoveTemplate(motion) ? registrationPlan : undefined
 	);
 	// Resolve the same route as the request, without an explicit count.
-	const defaultFrames = $derived(m ? moveFrames(m, motionFor(model, { model })) : baseFrames);
-	const shownFrames = $derived(userFrameCount ?? defaultFrames);
-	// The picker shows a template only while that template is the route, so editing the prompt or passing its frame
-	// count leaves the field empty and picking the same template again works.
-	const pickerValue = $derived(
-		templatesAvailable &&
-			action &&
-			moveTemplate(motion) &&
-			pickerTemplates.some(([key]) => key === action)
-			? action
-			: ''
+	const defaultFrames = $derived(
+		managedPreset?.frames ??
+			describedFrames ??
+			(m ? moveFrames(m, motionFor(model, { model })) : baseFrames)
 	);
+	const shownFrames = $derived(userFrameCount ?? defaultFrames);
 	const regeneration = $derived(draftRegeneration?.id === id ? draftRegeneration : undefined);
 	const skeletonRetry = draft?.skeletonRetry;
-	// A suggestion's own motion is only claimed once the route is known: a template waits for the managed character
-	// probe, which decides whether one can run, and a Skeleton V3 retry replays the reviewed move instead of this form.
-	const suggestionRoute = $derived.by(() => {
-		if (!action || skeletonRetry) return undefined;
-		if (describing) return 'described';
-		if (managedId && app.key && !app.keyRejected && !motionAccess?.access) return undefined;
-		return builtInMotion(motion) ? 'built-in' : 'described';
-	});
-	// The pill says which route it has in a tooltip and to screen readers; its fill and dashes carry it in the form.
-	const suggestionHint = $derived(
-		suggestionRoute
-			? t(
-					suggestionRoute === 'built-in'
-						? 'moveSheet.suggestionBuiltIn'
-						: 'moveSheet.suggestionDescribed'
-				)
-			: undefined
-	);
 	function motionIssueFor(option: MoveAnimationModel, motion: ReturnType<typeof motionFor>) {
 		const manifest = m;
 		if (copyOf && !copySource) return t('moveSheet.changedDuringEdit');
@@ -914,15 +1030,26 @@
 		if (action && replaceSelected !== have.has(action)) return t('moveSheet.changedDuringEdit');
 		if (Object.hasOwn(store.moveReviews, id) && !regeneration)
 			return t('moveSheet.checkpoint.ready', { move: nice(id) });
-		if (
-			describing &&
-			!templatePicked &&
-			!replacing &&
-			id &&
-			suggestions.some((entry) => entry.action === id)
-		)
-			return t('moveSheet.duplicateOption', { move: nice(id) });
 		if (!manifest || !id) return '';
+		if (motion.animation.templateAction || motion.animation.skeletonPreset) {
+			const native = !!motion.animation.templateAction;
+			if (!fitsKept(option)) return t('moveSheet.templateRedrawAll');
+			if (!registrationPlan) {
+				const probe = accessFor(standingMotionId);
+				if (
+					app.key &&
+					!app.keyRejected &&
+					(!templateFits(probe?.access, native) ||
+						(pricesOnRegisteredCanvas(motion) && !probe?.access?.templateCell) ||
+						(!native && probe?.access?.skeletonBody !== motion.animation.skeletonPreset?.body))
+				)
+					return (
+						probe?.error ||
+						(probe?.access?.templateError && displayError(probe.access.templateError)) ||
+						t(probe?.access ? 'moveSheet.actionUnavailable' : 'moveSheet.templateChecking')
+					);
+			}
+		}
 		const templateIssue = partialMoveTemplateIssue(manifest, motion, targetDirs);
 		if (templateIssue) return displayError(templateIssue);
 		if (
@@ -1020,7 +1147,7 @@
 						...motion,
 						items: [],
 						seed: 0,
-						...(replacing ? { dirs: [...targetDirs] } : {})
+						...(replacing || regeneration ? { dirs: [...targetDirs] } : {})
 					},
 					checkedUploads?.input === uploadedStarts ? checkedUploads.images : undefined
 				)
@@ -1043,6 +1170,7 @@
 	const formEstimate = $derived(estimateFor(model, motion) ?? null);
 	const startChecks = $derived(m ? dirsToCheckStart(m, { ...motion, dirs: targetDirs }) : []);
 	function modelPrice(option: MoveAnimationModel): OptionPrice | undefined {
+		if (presetModels && !presetModels.includes(option)) return;
 		// Like Generate, a managed character's Skeleton V3 price waits for a connection to check its motion.
 		if (managedFor(option) && (!app.key || app.keyRejected)) return { kind: 'connect' };
 		const estimate = estimateFor(option);
@@ -1272,8 +1400,7 @@
 		)
 	);
 	const stepIx = $derived(steps.findIndex((step) => step.id === moving.progress?.step));
-	const nice = (s: string) =>
-		displayMove(s, [...(m?.rig.animations ?? []), ...options, ...stateIds]);
+	const nice = (s: string) => displayMove(s, [...(m?.rig.animations ?? []), ...stateIds]);
 	const jobName = (spec: MoveSpec) => displayMoveJob(nice(spec.id), spec, m?.items, directionLabel);
 	const decimal = (n: number) =>
 		formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -1464,9 +1591,10 @@
 			}, retryTier);
 			return;
 		}
+		const retried = studioRetrySpec(approved);
 		const spec: MoveSpec = {
-			...studioRetrySpec(approved),
-			templateRegistration: resumeRegistration ? retrySpec.templateRegistration : undefined,
+			...retried,
+			templateRegistration: resumeRegistration ? retried.templateRegistration : undefined,
 			attempt: undefined,
 			seed:
 				resumeRegistration && !registerAgain
@@ -1474,7 +1602,7 @@
 					: 1 + Math.floor(Math.random() * 1_000_000)
 		};
 		if (registerAgain && spec.templateRegistration) {
-			const scope = `move:${spec.seed}:${crypto.randomUUID()}`;
+			const scope = activityScopeFor('move', spec.seed);
 			spec.activityScope = scope;
 			spec.templateRegistration = {
 				...spec.templateRegistration,
@@ -1557,7 +1685,12 @@
 			copyOf,
 			copyName: copyOf ? copyName : undefined,
 			copyBack,
+			startFromMove,
 			advancedOpen,
+			picker,
+			restoreOnBody,
+			modelChoice,
+			modelPreference,
 			savedCustomFrames,
 			frameChoice,
 			regeneration,
@@ -1570,7 +1703,7 @@
 			source: sourceSelection,
 			frameReferences: $state.snapshot(frameReferences),
 			loop: loopChoice,
-			animation: { model }
+			animation: { ...animationOptions, model }
 		};
 	}
 	function connectForMove(projectId = doc.id) {
@@ -1585,6 +1718,11 @@
 	function go() {
 		if (fitBusy) return;
 		const projectId = doc.id;
+		// A saved move waits until its body is known, so it is never bought as another action.
+		if (restoreOnBody && !skeletonReview) {
+			if (!app.key || app.keyRejected) connectForMove(projectId);
+			return;
+		}
 		if (skeletonReview && moving.spec) {
 			const offer = skeletonReview;
 			if (
@@ -1638,7 +1776,7 @@
 		if (
 			model === 'skeleton-v3' &&
 			!customStartAcknowledged &&
-			targetDirs.some((direction) => frameReferences[direction]?.start)
+			targetDirs.some((direction) => motion.animation.references?.[direction]?.start)
 		) {
 			pickStart(go);
 			return;
@@ -1653,7 +1791,8 @@
 			approvedStartChecks: startChecks,
 			approvedStartImages: moveStartImages(m, motion, targetDirs),
 			approvedStandingInputs: motion.startFrom ? undefined : standingInputs,
-			...(replacing ? { dirs: [...targetDirs] } : { approvedDirs: [...targetDirs] }),
+			...(replacing || regeneration ? { dirs: [...targetDirs] } : {}),
+			...(!replacing ? { approvedDirs: [...targetDirs] } : {}),
 			...(preflight.length ? { acceptedWarnings: preflight.map((warning) => warning.id) } : {})
 		};
 		// Fitting Standing can change an automatic preset's frame count. A resumed request keeps the quoted count.
@@ -1742,7 +1881,7 @@
 					return;
 				}
 			}
-			if (spec.motionSource === 'managed' && moveTemplate(spec)) {
+			if (spec.motionSource === 'managed' && usesMoveTemplate(spec)) {
 				if (!quotedKey || app.key !== quotedKey) throw new Error(t('connectSheet.reconnect'));
 				const [credential, registrationSeed] = await Promise.all([
 					captureSubmitCredential(quotedKey),
@@ -1758,7 +1897,7 @@
 				spec.templateCredential = credential;
 				spec.templateCharacterId = quotedCharacter;
 				if (registration && registrationSeed !== undefined) {
-					const scope = `move:${spec.seed}:${crypto.randomUUID()}`;
+					const scope = activityScopeFor('move', spec.seed);
 					spec.activityScope = scope;
 					spec.templateRegistration = {
 						input: registration.input,
@@ -1792,11 +1931,35 @@
 			.map((source) => source?.motion?.match(/^(?:v3|pixminimax):(.+)$/s)?.[1])
 			.find((prompt) => prompt && prompt !== id);
 	}
+	function copiedPrompt(clip: RigAnimation) {
+		const saved = savedClipAction(clip);
+		const wording = clip.source?.action_description;
+		return (
+			savedMotionPrompt(clip.sources, clip.id) ||
+			(saved && describedAction(saved, wording)) ||
+			wording ||
+			moveTemplatePrompt(clip.id, clip.moveLoop ?? clip.loop)
+		);
+	}
+	// The model and optional wording a saved ready-made action was made with. A described move keeps each view's own model.
+	function restoreSaved(id: string) {
+		const clip = m?.rig.animations.find((entry) => entry.id === id);
+		const route = Object.values(clip?.sources ?? {}).find(
+			(source) => source.route !== 'import'
+		)?.route;
+		if (route && route !== 'import' && savedAction(clip)) modelChoice = route;
+		templatePrompt =
+			clip?.source?.mode === 'skeleton-v3' || clip?.source?.mode === 'template'
+				? (clip.source.action_description ?? '')
+				: '';
+	}
 	function chooseAction(next: string) {
-		templatePicked = !!next;
+		picker = next ? restoredPicker(next) : 'custom';
 		const replace = have.has(next);
+		restoreOnBody = replace && bodyUnknown ? next : undefined;
 		const clip = m?.rig.animations.find((entry) => entry.id === next);
 		const savedPrompt = replace ? savedMotionPrompt(clip?.sources, next) : undefined;
+		if (replace) restoreSaved(next);
 		const prompt = savedPrompt || moveTemplatePrompt(next, clip?.moveLoop ?? clip?.loop);
 		if (action === next && replaceSelected === replace) {
 			// The same move keeps its Loop choice, so its text follows it.
@@ -1826,7 +1989,11 @@
 		ui.moveFormOpen = true;
 		if (untrack(() => have.has(redrawTarget))) chooseAction(redrawTarget);
 	}
-	if (copyOf) ui.moveFormOpen = true;
+	// A copy is a custom action that starts from the whole motion of its source.
+	if (copyOf) {
+		ui.moveFormOpen = true;
+		if (!draft && initialCopy) text = untrack(() => copiedPrompt(initialCopy));
+	}
 	// The character's quality checks load after the sheet opens; pick the failed views once they arrive.
 	let redrawChecks = !!redrawTarget;
 	$effect(() => {
@@ -1834,46 +2001,94 @@
 		redrawChecks = false;
 		if (replacing) selectedDirs = untrack(() => redrawDirs(action));
 	});
-	// Picking the applied template again lets the text stand as a custom move, keeping what was typed. The template the
-	// sheet opened on was never picked, so pressing it just picks it.
-	function pickSuggestion(suggestion: PromptSuggestion) {
-		const template = suggestion.action;
-		if (!template || action !== template || !templatePicked) {
-			chooseAction(template ?? '');
-			// An unedited template keeps the text chooseAction gave it, which follows the move's loop choice.
-			if (!template || suggestion.prompt !== moveTemplatePrompt(template)) text = suggestion.prompt;
-			return;
-		}
-		const kept = text;
-		chooseAction('');
-		text = kept;
+	function restoredPicker(id: string) {
+		const clip = m?.rig.animations.find((entry) => entry.id === id);
+		return savedAction(clip)?.id ?? 'custom';
 	}
-	// The template's text as the user customized it in Settings.
+	let modelBeforeRedraw: { model?: MoveAnimationModel } | undefined;
+	// What was typed for the custom action, and the optional wording of each action, kept while others are browsed. An
+	// action's wording is sent only with that action.
+	let customText: string | undefined;
+	const wordings: Record<string, string> = {};
+	// A saved move stays selected while it is redrawn, even as a custom action with its own description.
+	const shownAction = $derived(
+		preset || picker.startsWith('prompt:')
+			? picker
+			: replaceSelected && actionOptions.some((entry) => entry.id === action)
+				? action
+				: picker
+					? 'custom'
+					: ''
+	);
+	function pickAction(next: string) {
+		if (next === shownAction) return;
+		const prompt = savedPrompts.find((entry) => `prompt:${entry.id}` === next);
+		const leavingRedraw = replaceSelected;
+		// Only a new custom action's text is kept; a redraw's description belongs to its saved move.
+		if (picker === 'custom' && !leavingRedraw) customText = text;
+		if (picker) wordings[picker] = templatePrompt;
+		restoreOnBody = undefined;
+		picker = next;
+		action = next === 'custom' || prompt ? '' : next;
+		if (prompt) text = prompt.prompt;
+		else if (next === 'custom' && (customText !== undefined || leavingRedraw))
+			text = customText ?? '';
+		// Leaving a redraw brings back the model chosen before it.
+		if (modelBeforeRedraw) ({ model: modelChoice } = modelBeforeRedraw);
+		modelBeforeRedraw = undefined;
+		templatePrompt = wordings[next] ?? '';
+		replaceSelected = have.has(action);
+		loopChoice = undefined;
+		selectedDirs = [...availableDirs];
+		// A saved move picked here redraws as its own Redraw does: one made another way reopens as a custom action with its
+		// saved description, so this action's preset is never bought in its place.
+		if (replaceSelected) {
+			modelBeforeRedraw = { model: modelChoice };
+			restoreSaved(next);
+			if (Object.hasOwn(wordings, next)) templatePrompt = wordings[next];
+			selectedDirs = redrawDirs(next);
+			if (restoredPicker(next) !== next) {
+				const clip = m?.rig.animations.find((entry) => entry.id === next);
+				// As its own Redraw does, the saved views' route picks the model, not the model last chosen here.
+				modelChoice = undefined;
+				picker = 'custom';
+				restoreOnBody = bodyUnknown ? next : undefined;
+				text =
+					savedMotionPrompt(clip?.sources, next) ||
+					moveTemplatePrompt(next, clip?.moveLoop ?? clip?.loop);
+			}
+		}
+		if (next === 'custom' || prompt) focusPrompt();
+	}
+	function customize() {
+		if (!preset) return;
+		const prompt = describedAction(preset, templatePrompt);
+		const loop = looping;
+		if (replacing) {
+			picker = 'custom';
+		} else pickAction('custom');
+		loopChoice = loop;
+		text = prompt;
+		textTyped = true;
+		if (replacing) focusPrompt();
+	}
+	function focusPrompt() {
+		void tick().then(() => document.getElementById('move-description')?.focus());
+	}
 	function templateText(template: string) {
 		return (
 			suggestions.find((entry) => entry.action === template)?.prompt ?? moveTemplatePrompt(template)
 		);
 	}
-	// A template chosen in Advanced behaves like its missing pill: it names the move and sets the prompt, Loop and Frames.
-	function chooseTemplate(key: string) {
-		if (!key) {
-			const kept = text;
-			chooseAction('');
-			text = kept;
-			return;
-		}
-		chooseAction(key);
-		// A frame count left from another move would push the template past its own frames and drop it.
-		frameChoice = undefined;
-	}
 	function inputMotion(value: string) {
-		if (!templatePicked && !replacing && action) chooseAction('');
 		text = value;
 		textTyped = true;
+		restoreOnBody = undefined;
 	}
 	function chooseModel(next: MoveAnimationModel) {
+		if (presetModels && !presetModels.includes(next)) return;
 		modelChoice = next;
-		if (typeof frameChoice === 'number' && keptFrames === undefined)
+		if (typeof frameChoice === 'number' && keptFrames === undefined && !preset)
 			frameChoice = defaultMoveFrameCount(next, canvas, frameChoice);
 	}
 	function changeFrame(
@@ -2037,6 +2252,16 @@
 			replaceSelected = !!spec.replace;
 			text = spec.text ?? templateText(action);
 			modelChoice = spec.animation?.model ?? 'skeleton-v3';
+			picker =
+				spec.animation?.templateAction ??
+				catalog.find(
+					({ skeleton }) =>
+						skeleton &&
+						skeleton.body === spec.animation?.skeletonPreset?.body &&
+						skeleton.clip === spec.animation.skeletonPreset.clip
+				)?.id ??
+				(spec.action && isAuthoredAction(spec.action) ? spec.action : 'custom');
+			templatePrompt = spec.animation?.templatePrompt ?? '';
 			frameChoice = spec.animation ? (spec.animation.frameCount ?? null) : spec.frames;
 			loopChoice = spec.animation?.loop;
 			selectedDirs = [...(spec.dirs ?? availableDirs)];
@@ -2258,7 +2483,9 @@
 		{@const replace = review ? review.replace : replacing}
 		{@const move = review?.id ?? id}
 		{@const needsConnection =
-			!review && (managedId || selectedRegistration) && (!app.key || app.keyRejected)}
+			!review &&
+			(managedId || selectedRegistration || restoreOnBody) &&
+			(!app.key || app.keyRejected)}
 		{@const showStartChecks = est && !needsConnection && startChecks.length > 0 && !review}
 		{#if est && !needsConnection}
 			<span class="foot-note move-cost-note">
@@ -2289,6 +2516,7 @@
 					startLoading ||
 					endLoading ||
 					(!review && !!addAccess.error) ||
+					(!review && !!restoreOnBody && !!app.key && !app.keyRejected) ||
 					(!!settingUp.spec && !settingUp.done && !settingUp.error) ||
 					(!needsConnection && tierBlocked(requiredTier))}
 				aria-describedby={[
@@ -2340,6 +2568,137 @@
 	{/if}
 {/snippet}
 
+{#snippet moveStart()}
+	<div class="move-start" bind:this={startField}>
+		<PlaybackPicker
+			clips={startClips}
+			moveRefs={m?.rig.animations ?? []}
+			selected={startFrom?.replacement ? '' : selectedSource}
+			field={t('moveSheet.startFrom.label')}
+			valueLabel={startFrom?.replacement ? t('moveSheet.startFrom.savedSource') : undefined}
+			disabled={fitBusy}
+			thumbnail={(key) =>
+				store.project &&
+				(key === DEFAULT_MOVE ? restArt(ui.dir) : bodyClipThumbnail(store.project, key, ui.dir))}
+			onselect={selectSource}
+		/>
+		{#if !startFrom?.replacement}
+			<SourcePreview
+				previews={startPreviews}
+				source={nice(selectedSource)}
+				frame={Math.max(0, sourceFrames.indexOf(startCell ?? -1))}
+				frames={sourceFrames.length}
+				disabled={fitBusy}
+				onstep={(delta) => {
+					const at = Math.max(0, sourceFrames.indexOf(startCell ?? -1));
+					sourceCell = sourceFrames[Math.max(0, Math.min(sourceFrames.length - 1, at + delta))];
+				}}
+			/>
+		{/if}
+		{#if offersFit}
+			<div class="fit-panel" aria-busy={fitBusy}>
+				{#if fitReview}
+					<p class="small" role="status">{t('stateJointFit.review')}</p>
+					<div class="fit-views">
+						{#each fitReview.views as view (view.direction)}
+							{@const label = directionLabel(view.direction)}
+							<div>
+								<div class="fit-overlay">
+									<Sprite
+										img={store.project?.images.get(view.hash) ?? null}
+										k={2}
+										limit={112}
+										{label}
+									/>
+									<svg viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="none">
+										{#each view.keypoints as point (point.label)}
+											<circle cx={point.x * 100} cy={point.y * 100} r="1.7" fill="currentColor" />
+										{/each}
+									</svg>
+								</div>
+								<div class="small">{label}</div>
+								{#each [...view.qa.fails, ...(view.qa.warnings ?? [])] as finding, index (index)}
+									<p class="small">{displayMessage(plainReasonMessage(finding))}</p>
+								{/each}
+							</div>
+						{/each}
+					</div>
+					{#if fitReview.unchecked.length}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
+						>
+							{t('stateJointFit.notChecked', {
+								directions: displayDirectionList(fitReview.unchecked)
+							})}
+						</p>{/if}
+					{#if fitReview.notFitted.length}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
+						>
+							{t('stateJointFit.notFitted', {
+								directions: displayDirectionList(fitReview.notFitted)
+							})}
+						</p>{/if}
+					<button
+						class="bu-action"
+						data-variant="primary"
+						disabled={fitBusy}
+						data-trail="move.saveFit"
+						onclick={saveFit}
+					>
+						{t('stateJointFit.save')}
+					</button>
+					<button class="bu-action" data-variant="outline" onclick={() => (fitReview = null)}>
+						{t('moveSheet.skeleton.back')}
+					</button>
+				{:else if fitQuote}
+					{@const funding = fitQuote.generations > 0 && showUsdFunding()}
+					{#if funding}<p class="muted small" id={`${advancedId}-fit-funding`}>
+							{t('tierNotice.usdFunding')}
+						</p>{/if}
+					<button
+						class="bu-action"
+						data-variant="primary"
+						data-trail="move.measureFit"
+						aria-describedby={funding ? `${advancedId}-fit-funding` : undefined}
+						onclick={measureFit}
+					>
+						{t('stateJointFit.measure')}
+						<span class="cost"
+							>{fitQuote.generations
+								? t('moves.estimate', { gens: formatNumber(fitQuote.generations) })
+								: t('stateCapture.noCredits')}</span
+						>
+					</button>
+				{:else}
+					<button
+						class="bu-action"
+						data-variant="outline"
+						disabled={fitBusy}
+						data-trail="move.checkFitCost"
+						onclick={checkFitCost}
+					>
+						{t(
+							fitBusy
+								? 'activity.waitingForPixelLab'
+								: app.key && !app.keyRejected
+									? 'stateJointFit.quote'
+									: 'connectSheet.titleConnectPixelLab'
+						)}
+					</button>
+				{/if}
+				{#if fitError}<p class="bu-notice" data-size="compact" data-tone="neutral" role="alert">
+						{displayNestedMessage(fitError)}
+					</p>{/if}
+			</div>
+		{/if}
+	</div>
+{/snippet}
+
 {#snippet advancedFields()}
 	<div class="advanced-field">
 		<div class="advanced-label">
@@ -2353,76 +2712,45 @@
 			prices={modelPrices}
 			unavailable={Object.fromEntries(
 				moveModels
-					.filter((option) => option !== model && !fitsKept(option))
+					.filter(
+						(option) =>
+							option !== model &&
+							(!fitsKept(option) || (presetModels && !presetModels.includes(option)))
+					)
 					.map((option) => [
 						option,
-						t('modelPicker.keptFrames', { count: formatNumber(keptFrames ?? 0) })
+						presetModels && !presetModels.includes(option)
+							? t('moveSheet.actionModelUnavailable')
+							: t('modelPicker.keptFrames', { count: formatNumber(keptFrames ?? 0) })
 					])
 			)}
 			onopen={() => (pricingModels = true)}
 			onpick={chooseModel}
 		/>
 	</div>
-	{#if model === 'skeleton-v3' && !replacing && !isDemo()}
+	{#if selectedSkeleton && keptFrames === undefined}
 		<div class="advanced-field">
-			<div class="advanced-label">
-				<label for={`${advancedId}-template`}>{t('moveSheet.moreTemplates')}</label>
-				<Help
-					iconOnly
-					title={t('moveSheet.moreTemplates')}
-					text={t('moveSheet.moreTemplatesHelp')}
-				/>
-			</div>
-			<select
-				id={`${advancedId}-template`}
-				class="bu-select input"
-				value={pickerValue}
-				disabled={!templatesAvailable}
-				aria-describedby={templateNote || templateError ? `${advancedId}-template-note` : undefined}
-				onchange={(event) => chooseTemplate(event.currentTarget.value)}
-			>
-				<option value="">{t('moveSheet.chooseTemplate')}</option>
-				{#each pickerTemplates as [key, entry] (key)}
-					<option value={key}
-						>{nice(key)} · {t('moveSheet.framesValue', { count: entry.frames })}</option
-					>
-				{/each}
-			</select>
-			{#if templateError}
-				<p
-					class="bu-notice"
-					data-size="compact"
-					data-tone="warning"
-					id={`${advancedId}-template-note`}
-					role="status"
-				>
-					<CircleAlert size={14} />{templateError}
-				</p>
-				{#if !motionAccess?.error}
-					<button class="bu-action" type="button" data-variant="quiet" onclick={() => motionProbe++}
-						>{t('common.tryAgain')}</button
-					>
-				{/if}
-			{:else if templateNote}
-				<p class="muted small" id={`${advancedId}-template-note`} role="status">
-					{t(templateNote)}
-				</p>
-				{#if templateNote === 'moveSheet.templateConnect'}
-					<button
-						class="bu-action template-recovery"
-						type="button"
-						data-variant="outline"
-						aria-describedby={`${advancedId}-template-note`}
-						onclick={() => connectForMove()}
-					>
-						{t('toolbar.connectPixelLab2')}
-						<ChevronRight size={16} aria-hidden="true" />
-					</button>
-				{/if}
-			{/if}
+			<label for="{advancedId}-action-detail">{t('moveSheet.actionDetail')}</label>
+			<input
+				id="{advancedId}-action-detail"
+				class="bu-input input"
+				maxlength={900}
+				aria-describedby="{advancedId}-action-detail-hint"
+				value={templatePrompt}
+				oninput={(event) => {
+					templatePrompt = event.currentTarget.value;
+					textTyped = true;
+				}}
+			/>
+			<p class="faint small" id="{advancedId}-action-detail-hint">
+				{t('moveSheet.actionDetailHint')}
+			</p>
 		</div>
 	{/if}
-	{#if frameDirection && m}
+	{#if skeletonPresetMode(selectedSkeleton) === 'template'}
+		<p class="faint small">{t('moveSheet.animalActionMotion')}</p>
+	{/if}
+	{#if frameDirection && m && !ownStart && (customMode || replacing || preset?.authored)}
 		{@const direction = frameDirection}
 		{@const size = { width: m.rig.cell.w, height: m.rig.cell.h }}
 		{@const startName = startFrom
@@ -2630,7 +2958,7 @@
 		!progress &&
 		!skeletonReview &&
 		!repairReview &&
-		((textTyped && !!text.trim()) || copyName !== initialCopyName)}
+		((textTyped && !!(text.trim() || templatePrompt.trim())) || copyName !== initialCopyName)}
 	footer={importPage
 		? importer.ready
 			? importFoot
@@ -3113,148 +3441,71 @@
 						})}
 					</p>
 				{/if}
-				<div class="move-start" bind:this={startField}>
-					<PlaybackPicker
-						clips={startClips}
-						moveRefs={m?.rig.animations ?? []}
-						selected={startFrom?.replacement ? '' : selectedSource}
-						field={t('moveSheet.startFrom.label')}
-						valueLabel={startFrom?.replacement ? t('moveSheet.startFrom.savedSource') : undefined}
-						disabled={fitBusy}
-						thumbnail={(key) =>
-							store.project &&
-							(key === DEFAULT_MOVE
-								? restArt(ui.dir)
-								: bodyClipThumbnail(store.project, key, ui.dir))}
-						onselect={selectSource}
-					/>
-					{#if !startFrom?.replacement}
-						<SourcePreview
-							previews={startPreviews}
-							source={nice(selectedSource)}
-							frame={Math.max(0, sourceFrames.indexOf(startCell ?? -1))}
-							frames={sourceFrames.length}
-							disabled={fitBusy}
-							onstep={(delta) => {
-								const at = Math.max(0, sourceFrames.indexOf(startCell ?? -1));
-								sourceCell =
-									sourceFrames[Math.max(0, Math.min(sourceFrames.length - 1, at + delta))];
-							}}
-						/>
-					{/if}
-					{#if offersFit}
-						<div class="fit-panel" aria-busy={fitBusy}>
-							{#if fitReview}
-								<p class="small" role="status">{t('stateJointFit.review')}</p>
-								<div class="fit-views">
-									{#each fitReview.views as view (view.direction)}
-										{@const label = directionLabel(view.direction)}
-										<div>
-											<div class="fit-overlay">
-												<Sprite
-													img={store.project?.images.get(view.hash) ?? null}
-													k={2}
-													limit={112}
-													{label}
-												/>
-												<svg viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="none">
-													{#each view.keypoints as point (point.label)}
-														<circle
-															cx={point.x * 100}
-															cy={point.y * 100}
-															r="1.7"
-															fill="currentColor"
-														/>
-													{/each}
-												</svg>
-											</div>
-											<div class="small">{label}</div>
-											{#each [...view.qa.fails, ...(view.qa.warnings ?? [])] as finding, index (index)}
-												<p class="small">{displayMessage(plainReasonMessage(finding))}</p>
-											{/each}
-										</div>
+				{#if !redrawTarget && !copyOf && !skeletonRetry}
+					<div class="field">
+						<label class="label" for="{advancedId}-action">{t('moveSheet.actionLabel')}</label>
+						<select
+							id="{advancedId}-action"
+							class="bu-select input"
+							bind:value={() => shownAction, pickAction}
+						>
+							<option value="" disabled>{t('moveSheet.chooseAction')}</option>
+							<option value="custom">{t('moveSheet.customAction')}</option>
+							{#if savedPrompts.length}
+								<optgroup label={t('moveSheet.savedActions')}>
+									{#each savedPrompts as prompt (prompt.id)}
+										<option value="prompt:{prompt.id}">{prompt.title}</option>
 									{/each}
-								</div>
-								{#if fitReview.unchecked.length}<p
-										class="bu-notice"
-										data-size="compact"
-										data-tone="warning"
-										role="status"
-									>
-										{t('stateJointFit.notChecked', {
-											directions: displayDirectionList(fitReview.unchecked)
-										})}
-									</p>{/if}
-								{#if fitReview.notFitted.length}<p
-										class="bu-notice"
-										data-size="compact"
-										data-tone="warning"
-										role="status"
-									>
-										{t('stateJointFit.notFitted', {
-											directions: displayDirectionList(fitReview.notFitted)
-										})}
-									</p>{/if}
-								<button
-									class="bu-action"
-									data-variant="primary"
-									disabled={fitBusy}
-									data-trail="move.saveFit"
-									onclick={saveFit}
-								>
-									{t('stateJointFit.save')}
-								</button>
-								<button class="bu-action" data-variant="outline" onclick={() => (fitReview = null)}>
-									{t('moveSheet.skeleton.back')}
-								</button>
-							{:else if fitQuote}
-								{@const funding = fitQuote.generations > 0 && showUsdFunding()}
-								{#if funding}<p class="muted small" id={`${advancedId}-fit-funding`}>
-										{t('tierNotice.usdFunding')}
-									</p>{/if}
-								<button
-									class="bu-action"
-									data-variant="primary"
-									data-trail="move.measureFit"
-									aria-describedby={funding ? `${advancedId}-fit-funding` : undefined}
-									onclick={measureFit}
-								>
-									{t('stateJointFit.measure')}
-									<span class="cost"
-										>{fitQuote.generations
-											? t('moves.estimate', { gens: formatNumber(fitQuote.generations) })
-											: t('stateCapture.noCredits')}</span
-									>
-								</button>
-							{:else}
-								<button
-									class="bu-action"
-									data-variant="outline"
-									disabled={fitBusy}
-									data-trail="move.checkFitCost"
-									onclick={checkFitCost}
-								>
-									{t(
-										fitBusy
-											? 'activity.waitingForPixelLab'
-											: app.key && !app.keyRejected
-												? 'stateJointFit.quote'
-												: 'connectSheet.titleConnectPixelLab'
-									)}
-								</button>
+								</optgroup>
 							{/if}
-							{#if fitError}<p
-									class="bu-notice"
-									data-size="compact"
-									data-tone="neutral"
-									role="alert"
-								>
-									{displayNestedMessage(fitError)}
-								</p>{/if}
-						</div>
-					{/if}
-				</div>
-				<div class="move-edit">
+							{#each groupMoveActions(actionOptions, have) as { group, entries } (group)}
+								<optgroup label={t(`moveSheet.actionGroups.${group}`)}>
+									{#each entries as entry (entry.id)}
+										{@const name =
+											entry.skeleton?.clip === 'walking'
+												? `${nice(entry.clipName ?? entry.name)} (${t('appearance.original')})`
+												: nice(entry.clipName ?? entry.name)}
+										<option value={entry.id}>
+											{have.has(entry.id)
+												? t('moveSheet.existingAction', { name })
+												: name}{entry.frames
+												? ` · ${t('moveSheet.framesValue', { count: entry.frames })}`
+												: ''}
+										</option>
+									{/each}
+								</optgroup>
+							{/each}
+						</select>
+					</div>
+				{/if}
+				{#if preset && !skeletonRetry}
+					<div class="action-summary">
+						{#if actionTemplate && !actionTemplate.loop}
+							<p class="bu-notice" data-size="compact" data-tone="warning">
+								<CircleAlert size={14} />{t('moveSheet.actionTemplateAttackEffects')}
+							</p>
+						{:else if selectedSkeleton?.body === 'mannequin' && mannequinClipsToReview.has(selectedSkeleton.clip)}
+							<p class="bu-notice" data-size="compact" data-tone="warning">
+								<CircleAlert size={14} />{t('moveSheet.actionReviewFrames')}
+							</p>
+						{/if}
+						{#if describesPreset}
+							<p class="faint small">{t('moveSheet.actionDescribed')}</p>
+							{#if describedFrames !== undefined && keptFrames === undefined && describedFrames !== describedTarget}
+								<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+									<CircleAlert size={14} />{t('moveSheet.actionFramesChanged', {
+										frames: describedTarget,
+										count: describedFrames
+									})}
+								</p>
+							{/if}
+						{/if}
+						<button type="button" class="bu-action" data-variant="quiet" onclick={customize}>
+							{t('moveSheet.customizeAction')}
+						</button>
+					</div>
+				{/if}
+				{#if !preset && (customMode || replacing)}
 					{#if copyOf}
 						<label class="field">
 							<span class="label">{t('common.name')}</span>
@@ -3277,11 +3528,7 @@
 							id="move-description"
 							value={text}
 							onvalue={inputMotion}
-							onreplace={(motion) => {
-								// Enhancing the template the sheet opened on keeps it, like picking it would.
-								if (action) templatePicked = true;
-								text = motion;
-							}}
+							onreplace={inputMotion}
 							spec={enhanceSpec}
 							activity={{ scope: enhanceScope, label: 'Enhance animation prompt' }}
 							maxOutput={900}
@@ -3315,22 +3562,17 @@
 								{/each}
 							</div>
 						{/if}
-						<!-- A redraw keeps its saved move, so it offers no templates. -->
-						{#if !replacing}
-							<PromptSuggestions
-								label={t('moveSheet.templates')}
-								value={text}
-								active={action}
-								described={suggestionRoute === 'described'}
-								hint={suggestionHint}
-								suggestions={shownSuggestions}
-								onpick={pickSuggestion}
-							/>
-						{/if}
 						<p class="faint small" id="move-description-hint">
 							{t('moveSheet.motionOnly')}
 						</p>
 					</div>
+				{/if}
+				<!-- Beside the motion it starts, where the starting State advice points. -->
+				{#if !ownStart && (customMode || replacing || preset?.authored)}
+					{@render moveStart()}
+				{/if}
+
+				<div class="move-edit" hidden={!picker && !replacing && !skeletonRetry}>
 					{#if replacing}
 						<div class="field">
 							<span class="label">{t('moveSheet.redrawDirections')}</span>
@@ -3383,48 +3625,52 @@
 						/>
 					</label>
 					<div class="frame-settings">
-						<div class="advanced-field frames-field">
-							<div class="advanced-label">
-								{#if keptFrames === undefined && frameCounts.length}
-									<label for={`${advancedId}-frames`}>{t('moveSheet.frames')}</label>
-								{:else}
-									<span>{t('moveSheet.frames')}</span>
-								{/if}
-								<Help
-									iconOnly
-									title={t('moveSheet.frames')}
-									text={t('moveSheet.framesHelp', { canvas: formatNumber(canvas) })}
-								/>
-								{#if keptFrames === undefined && frameCounts.length}
-									<button
-										type="button"
-										class="bu-action btn plain frame-default"
-										data-variant="quiet"
-										aria-disabled={userFrameCount === undefined}
-										onclick={() => (frameChoice = null)}
-										>{t('moveSheet.framesDefault', { count: defaultFrames })}</button
-									>
+						{#if !ownStart || describesPreset || keptFrames !== undefined || redrawTarget}
+							<div class="advanced-field frames-field">
+								<div class="advanced-label">
+									{#if keptFrames === undefined && frameCounts.length}
+										<label for={`${advancedId}-frames`}>{t('moveSheet.frames')}</label>
+									{:else}
+										<span>{t('moveSheet.frames')}</span>
+									{/if}
+									<Help
+										iconOnly
+										title={t('moveSheet.frames')}
+										text={t('moveSheet.framesHelp', { canvas: formatNumber(canvas) })}
+									/>
+									{#if keptFrames === undefined && frameCounts.length}
+										<button
+											type="button"
+											class="bu-action btn plain frame-default"
+											data-variant="quiet"
+											aria-disabled={userFrameCount === undefined}
+											onclick={() => (frameChoice = null)}
+											>{t('moveSheet.framesDefault', { count: defaultFrames })}</button
+										>
+									{/if}
+								</div>
+								{#if keptFrames !== undefined}
+									<span class="faint">{t('moveSheet.framesKept', { count: keptFrames })}</span>
+								{:else if managedPreset?.frames !== undefined || describedFrames !== undefined}
+									<span class="faint">{t('moveSheet.framesValue', { count: shownFrames })}</span>
+								{:else if frameCounts.length}
+									<div class="frame-controls">
+										<input
+											id={`${advancedId}-frames`}
+											type="range"
+											aria-valuetext={t('moveSheet.framesValue', { count: shownFrames })}
+											min={0}
+											max={frameCounts.length - 1}
+											value={frameCounts.indexOf(shownFrames)}
+											oninput={(e) => (frameChoice = frameCounts[e.currentTarget.valueAsNumber])}
+										/>
+										<span class="frame-value"
+											>{t('moveSheet.framesValue', { count: shownFrames })}</span
+										>
+									</div>
 								{/if}
 							</div>
-							{#if keptFrames !== undefined}
-								<span class="faint">{t('moveSheet.framesKept', { count: keptFrames })}</span>
-							{:else if frameCounts.length}
-								<div class="frame-controls">
-									<input
-										id={`${advancedId}-frames`}
-										type="range"
-										aria-valuetext={t('moveSheet.framesValue', { count: shownFrames })}
-										min={0}
-										max={frameCounts.length - 1}
-										value={frameCounts.indexOf(shownFrames)}
-										oninput={(e) => (frameChoice = frameCounts[e.currentTarget.valueAsNumber])}
-									/>
-									<span class="frame-value"
-										>{t('moveSheet.framesValue', { count: shownFrames })}</span
-									>
-								</div>
-							{/if}
-						</div>
+						{/if}
 						{#if sideBySide}
 							<button
 								type="button"
@@ -3449,10 +3695,11 @@
 							</details>
 						{/if}
 					</div>
-					{#if motionAccess?.error}
-						<p class="bu-notice" data-size="compact" data-tone="warning">
-							<CircleAlert size={14} />{motionAccess.error}<ReportButton
-								error={motionAccess.cause}
+
+					{#if accessError}
+						<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+							<CircleAlert size={14} />{displayError(accessError)}<ReportButton
+								error={accessError}
 								tone="warning"
 							/>
 						</p>
@@ -3469,7 +3716,12 @@
 							data-tone="warning"
 						>
 							<CircleAlert size={14} />{displayError(reservedMove(id, replacing))}
-						</p>{:else if motionIssue}<p class="bu-notice" data-size="compact" data-tone="warning">
+						</p>{:else if motionIssue && !(accessError && motionIssue === displayError(accessError))}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
+						>
 							<CircleAlert size={14} />{displayError(motionIssue)}
 						</p>{:else if uploadIssue}<p
 							class="bu-notice"
@@ -3530,13 +3782,19 @@
 							<div>
 								<p class="faint small">
 									{[
-										moveTemplate(motion)
-											? t('moveSheet.pipeline.template', {
-													template: moveTemplate(motion)!.template
-												})
-											: builtInMotion(motion)
-												? t('moveSheet.pipeline.authored')
-												: t('moveSheet.pipeline.described'),
+										actionTemplate
+											? `${nice(templateChoice!)} · ${choiceModel('move', model)}`
+											: model !== 'skeleton-v3'
+												? t('moveSheet.pipeline.direct', { model: choiceModel('move', model) })
+												: skeletonPresetMode(motion.animation.skeletonPreset) === 'template'
+													? moveTemplate(motion)?.template
+													: moveTemplate(motion)
+														? t('moveSheet.pipeline.template', {
+																template: moveTemplate(motion)!.template
+															})
+														: builtInMotion(motion)
+															? t('moveSheet.pipeline.authored')
+															: t('moveSheet.pipeline.described'),
 										affectedMirrors
 											? t('moveSheet.pipeline.gridMirrored', {
 													frames: est.frames,
@@ -3582,11 +3840,14 @@
 {/if}
 
 <style>
-	.template-recovery {
-		min-block-size: 44px;
+	.action-summary {
+		display: grid;
+		gap: 4px;
+	}
+	.action-summary .bu-action {
 		justify-self: start;
-		text-align: start;
-		gap: 8px;
+		min-block-size: 44px;
+		margin-inline-start: -12px;
 	}
 
 	.move-main,
@@ -3597,6 +3858,9 @@
 		gap: 12px;
 		align-content: start;
 		min-inline-size: 0;
+	}
+	.move-edit[hidden] {
+		display: none;
 	}
 	/* Open Advanced widens the sheet into a second column beside the move. */
 	:global(dialog.sheet.center:has(.move-form.split)) {
@@ -3625,7 +3889,8 @@
 	}
 	.advanced-toggle {
 		justify-self: start;
-		min-block-size: 36px;
+		min-block-size: 44px;
+		margin-inline-start: -12px;
 		gap: 6px;
 	}
 	.advanced-toggle[aria-expanded='true'] :global(svg) {

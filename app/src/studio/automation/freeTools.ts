@@ -1,6 +1,10 @@
 import { LocalizedError, message } from '../../lib/message.ts';
+import { app } from '../../lib/app.svelte.ts';
 import { displayMessage } from '../../lib/i18n.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
+import { actionModels } from '../moveActions.ts';
+import { characterMoveActions } from '../movePricing.ts';
+import { managedMoveAccess } from '../pixelLabCharacterLink.ts';
 import { makeImg } from '../../lib/image/png.ts';
 import { sha256, stableStringify } from '../../lib/image/hash.ts';
 import {
@@ -888,6 +892,23 @@ export const freeTools: Record<string, ToolHandler> = {
 			? { canAdd: true }
 			: { canAdd: false, code: addMove.code, reason: addMove.reason };
 		const sections = characterSections(args);
+		if (args.section === 'actionPresets') {
+			const access =
+				record?.character?.id && app.key && !app.keyRejected
+					? await managedMoveAccess(app.key, record.character, c.source, signal)
+					: undefined;
+			sections.add(
+				'actionPresets',
+				characterMoveActions(record ?? { manifest: m }, access?.bodyTemplate),
+				(action) => ({
+					id: action.id,
+					group: action.group,
+					frames: action.frames ?? null,
+					loop: action.loop,
+					models: actionModels(action)
+				})
+			);
+		}
 		const itemExportIds = projectItemExportIds(m.items, m.rig.baseItem);
 		const clipExportIds = new Map(playbackClips(m.rig.animations).map(({ key, id }) => [key, id]));
 		const roleChoices = currentLiveRoleChoices(c.id);

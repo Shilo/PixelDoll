@@ -26,7 +26,11 @@ import { hasCompleteCells } from '../lib/dress/dress.ts';
 import { itemAnimationSlot } from '../lib/items/slots.ts';
 import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import { characterReference, costBody } from './characterConfig.ts';
-import { defaultMoveFrameCount, type MoveAnimationModel } from './moveAnimationOptions.ts';
+import {
+	characterActionTemplate,
+	defaultMoveFrameCount,
+	type MoveAnimationModel
+} from './moveAnimationOptions.ts';
 import { LocalizedError } from '../lib/message.ts';
 import {
 	MOVE_TEMPLATES,
@@ -37,6 +41,14 @@ import {
 import { moveReferenceView } from './moveSource.ts';
 import { FACING_ROTATION_GENS, sideRotationDirections } from './facingRotation.ts';
 import { EST } from '../lib/pixellab/plans.ts';
+import {
+	moveActions,
+	savedClipsBody,
+	savedMoveAction,
+	skeletonPreset,
+	skeletonPresetMode,
+	type MoveAction
+} from './moveActions.ts';
 
 export { EST };
 /** Registering finished Standing views with PixelLab (create-character-v3 with every view supplied), which a template move
@@ -132,6 +144,37 @@ export const isAuthoredAction = (action?: string): action is string =>
 /** Skeleton V3 poses only a humanoid skeleton, so it is never the automatic model for another body (bodyMoveIssue). */
 export const moveModelFitsBody = (model: MoveAnimationModel, rig: Pick<Rig, 'template'>) =>
 	model !== 'skeleton-v3' || humanoidBody(rig);
+/** The ready-made actions offered for this rig, from the body PixelLab registered when known. A generated four-legged
+ *  rig takes no Skeleton V3, so it offers native actions only. A linked animal whose rig.template is unset keeps its
+ *  animal clips (docs/research/2026-12-11-pixellab-move-templates.md); their frames get humanoid joint checks. */
+export const rigMoveActions = (rig: Pick<Rig, 'template'>, registeredBody?: string) =>
+	moveActions(registeredBody ?? rig.template ?? 'mannequin', humanoidBody(rig));
+type LinkedRecord = { manifest: Manifest; character?: { id?: string } };
+const clipOrigin = (rec: LinkedRecord) => ({
+	link: rec.character?.id,
+	provenance:
+		rec.manifest.items.find(({ id }) => id === rec.manifest.rig.baseItem)?.provenance ?? []
+});
+/** The ready-made action a saved move of this character was made with, while the link that drew it is current. */
+export const savedRigAction = (
+	actions: readonly MoveAction[],
+	rec: LinkedRecord,
+	clip?: RigAnimation
+) => savedMoveAction(actions, clip, clipOrigin(rec));
+/** The registered body this character's saved PixelLab clips prove through its current link. */
+export const savedRigBody = (rec: LinkedRecord) =>
+	savedClipsBody(rec.manifest.rig.animations, clipOrigin(rec));
+/** The body a character's ready-made actions follow: the probed one, else the rig's record or what its saved clips
+ *  prove. A linked character whose body none of these names (an import) offers only actions that need no registered
+ *  body, PixelLab's native ones and PixelDoll's authored ones, so nothing offered belongs to another body. */
+export const characterBody = (rec: LinkedRecord, probed?: string) =>
+	probed ?? rec.manifest.rig.template ?? savedRigBody(rec);
+export const characterMoveActions = (rec: LinkedRecord, probed?: string) => {
+	const body = characterBody(rec, probed);
+	return !body && rec.character?.id
+		? moveActions(undefined, humanoidBody(rec.manifest.rig))
+		: rigMoveActions(rec.manifest.rig, body);
+};
 
 export const redrawModelFitsSource = (
 	model: MoveAnimationModel,
@@ -144,7 +187,11 @@ export const redrawModelFitsSource = (
  *  joints, at Automatic or at most the template's own frame count: its poses are then sampled down to the move's frames,
  *  while more frames than the template has would be invented in-betweens, so those take the move's other route. */
 export function moveTemplate(spec: MoveFrameSpec): BaseAnim | undefined {
-	const template = spec.action ? MOVE_TEMPLATES[spec.action] : undefined;
+	const template = spec.animation?.skeletonPreset
+		? skeletonPreset(spec.animation.skeletonPreset)
+		: spec.action && Object.hasOwn(MOVE_TEMPLATES, spec.action)
+			? MOVE_TEMPLATES[spec.action]
+			: undefined;
 	if (
 		!template ||
 		moveAnimationModel(spec) !== 'skeleton-v3' ||
@@ -171,7 +218,9 @@ export function retainedTemplateRoutes(
 		if (mirrorOf || redraw.includes(direction) || !cells?.[direction]?.some(Boolean)) return [];
 		const source = clip?.sources?.[direction];
 		const template = source
-			? source.motion?.match(/^managed-skeleton-v3:(.+)$/)?.[1]
+			? (source.motion?.match(/^managed-skeleton-v3:(.+)$/)?.[1] ??
+				(source.motion?.startsWith('managed-template:') ? source.motion : undefined) ??
+				(source.motion?.startsWith('template-action:') ? source.motion : undefined))
 			: clip?.source?.template_animation_id;
 		return [template ?? null];
 	});
@@ -183,8 +232,21 @@ export function partialMoveTemplateIssue(
 	directions: readonly DirectionName[]
 ) {
 	if (!spec.replace) return;
-	const intended = moveTemplate(spec)?.template ?? null;
-	if (retainedTemplateRoutes(manifest, spec.id, directions).some((route) => route !== intended))
+	const template = moveTemplate(spec);
+	const intended = template
+		? skeletonPresetMode(spec.animation?.skeletonPreset) === 'template'
+			? `managed-template:${template.template}`
+			: template.template
+		: (nativeTemplateMotion(spec) ?? null);
+	const kept = retainedTemplateRoutes(manifest, spec.id, directions);
+	const savedWording = manifest.rig.animations.find(({ id }) => id === spec.id)?.source
+		?.action_description;
+	// One clip holds one wording, so views drawn with other wording cannot join the kept ones.
+	const wordingChanged =
+		!!spec.animation?.skeletonPreset &&
+		kept.length > 0 &&
+		(spec.animation.templatePrompt ?? '') !== (savedWording ?? '');
+	if (wordingChanged || kept.some((route) => route !== intended))
 		return new LocalizedError(
 			'The kept directions use a different motion. Select all directions to redraw this move.',
 			'moveSheet.templateRedrawAll'
@@ -198,7 +260,9 @@ export const fixedPoses = (spec: MoveFrameSpec) =>
 /** A suggestion's own motion runs on Skeleton V3: PixelLab's template or PixelDoll's authored keypoints, never the
  *  prompt. Any other model draws the motion from the text, and an authored action means nothing to a native model. */
 export const builtInMotion = (spec: MoveFrameSpec) =>
-	!!moveTemplate(spec) || (moveAnimationModel(spec) === 'skeleton-v3' && fixedPoses(spec));
+	!!nativeMoveTemplate(spec) ||
+	!!moveTemplate(spec) ||
+	(moveAnimationModel(spec) === 'skeleton-v3' && fixedPoses(spec));
 /** ClipSource.motion of a move drawn in another body's imported joints. */
 export const IMPORTED_MOTION = 'imported-motion';
 export type MoveFrameSpec = Pick<
@@ -206,6 +270,25 @@ export type MoveFrameSpec = Pick<
 	'action' | 'frames' | 'animation' | 'motionSource' | 'startFrom' | 'poses'
 >;
 export const moveAnimationModel = (spec: MoveFrameSpec) => spec.animation?.model ?? 'skeleton-v3';
+
+export const nativeMoveTemplate = (spec: MoveFrameSpec) =>
+	characterActionTemplate(moveAnimationModel(spec), spec.animation?.templateAction);
+
+export const nativeTemplateMotion = (spec: MoveFrameSpec) =>
+	nativeMoveTemplate(spec) &&
+	`template-action:${moveAnimationModel(spec)}:${spec.animation!.templateAction}`;
+
+export const usesMoveTemplate = (spec: MoveFrameSpec) =>
+	!!(moveTemplate(spec) || nativeMoveTemplate(spec));
+
+/** A resized local cell still uses the original PixelLab canvas for a managed template request. */
+export const nativeMoveCell = (m: Manifest, spec: MoveFrameSpec) =>
+	(nativeMoveTemplate(spec) && spec.animation?.templateCell) || m.rig.cell;
+
+/** Legacy template renders can charge per batch on a large original canvas. */
+export const pricesOnRegisteredCanvas = ({ animation }: Pick<MoveFrameSpec, 'animation'>) =>
+	(!!animation && !!characterActionTemplate(animation.model, animation.templateAction)) ||
+	skeletonPresetMode(animation?.skeletonPreset) === 'template';
 
 /** Managed motions start from the registered compass view. A slight turn uses its own frozen artwork. */
 export function moveSpecForFacing<T extends MoveFrameSpec>(manifest: Manifest, spec: T): T {
@@ -244,6 +327,8 @@ export const moveMotionSource = (spec: MoveFrameSpec): MoveSpec['motionSource'] 
 		? 'standalone'
 		: spec.motionSource;
 export const moveFrames = (m: Manifest, s: MoveFrameSpec) => {
+	const nativeTemplate = nativeMoveTemplate(s);
+	if (nativeTemplate) return nativeTemplate.frames;
 	const dir = m.rig.directions.find((d) => !d.mirrorOf && m.rig.rest?.[d.id])?.id;
 	const r = dir && m.rig.rest?.[dir];
 	const template = moveTemplate(s);
@@ -334,6 +419,10 @@ export function moveMotionFrames(m: Manifest, spec: MoveFrameSpec): number {
 /** A template motion bills like a raw skeleton-v3 call of its frames (2-3 gens per view in the 2026-11-24 study). */
 export function moveMotionGens(m: Manifest, spec: MoveFrameSpec): number {
 	const template = moveTemplate(spec);
+	if (template && skeletonPresetMode(spec.animation?.skeletonPreset) === 'template') {
+		const { w, h } = spec.animation?.templateCell ?? m.rig.cell;
+		return Math.max(w, h) <= 96 ? 1 : template.frames;
+	}
 	return template
 		? poseCallGens(template.frames)
 		: nativeMoveGens('pixminimax', m.rig.cell, moveMotionFrames(m, spec));
@@ -379,7 +468,7 @@ export function moveEstimate(
 			? dirs *
 					(measured * EST +
 						(model !== 'skeleton-v3'
-							? nativeMoveGens(model, m.rig.cell, n)
+							? nativeMoveGens(model, nativeMoveCell(m, s), n)
 							: poseCallGens(n) +
 								(fixedPoses(s) ? 0 : moveMotionGens(m, s) + moveMotionFrames(m, s) * EST))) +
 				dirsToCheckStart(m, s).length * EST

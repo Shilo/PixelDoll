@@ -33,6 +33,8 @@ import {
 	moveMotionGens,
 	moveSpecForFacing,
 	nativeMoveGens,
+	nativeMoveCell,
+	humanoidBody,
 	STANDING_REGISTRATION_GENS
 } from './movePricing.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
@@ -465,7 +467,9 @@ export function movePlan(
 		if (bodyMoveIssue(m, spec) || partialMoveFrameIssue(m, spec, generatedDirections.length))
 			return [];
 		if (!rec.character?.id && (registration || spec.templateRegistration))
-			calls.push(standingRegistrationCall(registration?.looks, registration?.directions));
+			calls.push(
+				standingRegistrationCall(registration?.looks, registration?.directions, m.rig.template)
+			);
 		const authored = fixedPoses(spec);
 		for (const direction of generatedDirections) {
 			const customStart = spec.animation?.references?.[direction]?.start;
@@ -504,7 +508,7 @@ export function movePlan(
 								: moveMotionRequest(rec, spec, direction, undefined, true)),
 							label: `Create motion · ${direction}`,
 							generations: native
-								? nativeMoveGens(model, m.rig.cell, frames)
+								? nativeMoveGens(model, nativeMoveCell(m, spec), frames)
 								: moveMotionGens(m, spec),
 							note: spec.seed === undefined ? `Known fields only. ${selectedSeed}` : undefined
 						},
@@ -577,7 +581,12 @@ export function movePlan(
 							})}`
 					)
 				);
-			for (let frame = 0; frame < frames; frame++)
+			// A four-legged body's native frames are not measured, as moveEstimate prices them.
+			for (
+				let frame = 0;
+				(model === 'skeleton-v3' || humanoidBody(m.rig)) && frame < frames;
+				frame++
+			)
 				calls.push(
 					shown(
 						{
@@ -750,7 +759,11 @@ export function movePlan(
 	}
 	return [...calls, ...lifecycle()];
 }
-function standingRegistrationCall(looks?: string, directions?: number): PeekCall {
+function standingRegistrationCall(
+	looks?: string,
+	directions?: number,
+	body = 'mannequin'
+): PeekCall {
 	return shown(
 		{
 			method: 'POST',
@@ -760,7 +773,7 @@ function standingRegistrationCall(looks?: string, directions?: number): PeekCall
 			body: {
 				description: looks?.trim(),
 				n_directions: directions,
-				template_id: 'mannequin',
+				template_id: body,
 				no_background: true
 			},
 			note: `Known fields only. Existing standing reference images and camera view are added on submission. ${selectedSeed} Existing artwork is preserved.`

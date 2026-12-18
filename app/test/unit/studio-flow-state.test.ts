@@ -1032,6 +1032,24 @@ test('a fresh attempt of a failed move waits while one of its requests is still 
 	ledger.jobs = [];
 });
 
+test('a Studio retry of an AI app move runs its registration under the activity the move runs under', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const registration = { input: 'standing', moveGens: 3, scope: 'paid:move-approval', seed: 7 };
+	mocks.move.mockResolvedValue({ warnings: [] });
+	await s.startMove(
+		'project',
+		s.studioRetrySpec({
+			...recoverySpec,
+			activityScope: 'paid:move-approval',
+			templateRegistration: registration
+		})
+	);
+	// The worker refuses a registration on another activity; its same seed lets the queue reuse the bought result.
+	const sent = mocks.move.mock.calls[0][1];
+	expect(sent.activityScope).toMatch(/^move:2438:/);
+	expect(sent.templateRegistration).toEqual({ ...registration, scope: sent.activityScope });
+});
+
 test('an AI move retains its paid scope after the last assistant chat closes', async () => {
 	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
 	const chat = beginAssistantSession();

@@ -7,6 +7,7 @@
 import { components } from '../image/chroma.ts';
 import type { Img } from '../image/png.ts';
 import { opaqueBox } from '../rig/normalize.ts';
+import { savedCharacterActionTemplate } from '../pixellab/routes.ts';
 import {
 	DEFAULT_MOVE,
 	baseHashOf,
@@ -42,7 +43,8 @@ export function isNativeMoveDirection(rig: Rig, anim: string, dir: DirectionName
 	const source = rig.animations.find((move) => move.id === anim)?.sources?.[sourceDir];
 	return (
 		(source?.route === 'v3' || source?.route === 'pixminimax') &&
-		source.motion?.startsWith(`${source.route}:`) === true
+		(source.motion?.startsWith(`${source.route}:`) === true ||
+			!!savedCharacterActionTemplate(source.motion, source.route))
 	);
 }
 

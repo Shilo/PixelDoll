@@ -29,8 +29,16 @@
 	import { itemOfferAccess } from './itemOfferAccess.ts';
 	import { pendingClipItems } from './savedClipItemGeneration.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
-	import { moveAnimationModel, moveFrames } from './movePricing.ts';
+	import {
+		builtInMotion,
+		moveAnimationModel,
+		moveFrames,
+		moveTemplate,
+		nativeMoveTemplate,
+		rigMoveActions
+	} from './movePricing.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+	import { savedMoveAction } from './moveActions.ts';
 	import { moveTemplatePrompt } from './moveAnimationOptions.ts';
 	import {
 		moveCandidateHasStructuralFailure,
@@ -67,6 +75,12 @@
 	const candidate = untrack(() =>
 		Object.hasOwn(store.moveReviews, id) ? store.moveReviews[id] : undefined
 	);
+	const reviewPrompt = candidate
+		? nativeMoveTemplate(candidate.spec) || moveTemplate(candidate.spec)
+			? candidate.spec.animation?.templatePrompt
+			: (candidate.spec.text ??
+				moveTemplatePrompt(candidate.spec.action ?? id, !!candidate.spec.animation?.loop))
+		: undefined;
 	const project = $derived(doc.id === projectId ? store.project : null);
 	const manifest = $derived(project?.manifest);
 	const record = $derived(activeStoredProject(projectId));
@@ -191,7 +205,15 @@
 	function regenerate(skeletonRetry?: typeof skeletonOffer) {
 		if (!candidate || blocked) return;
 		const { spec } = candidate;
-		const animation = skeletonRetry?.review.animation;
+		const retry = skeletonRetry?.review;
+		const animation = retry?.animation;
+		const preset =
+			!retry && builtInMotion(spec)
+				? savedMoveAction(
+						rigMoveActions(manifest?.rig ?? {}, spec.animation?.skeletonPreset?.body),
+						candidate.animation
+					)
+				: undefined;
 		const saved = manifest?.rig.animations.find((move) => move.id === id);
 		const picked = (reference: ImageReference, kind: 'startFrame' | 'endFrame') => ({
 			...reference,
@@ -201,6 +223,8 @@
 		formDrafts.move = {
 			projectId,
 			reopen: true,
+			picker: preset?.id ?? 'custom',
+			modelChoice: moveAnimationModel(retry ?? spec),
 			regeneration: { id, seed: spec.seed, activityScope: spec.activityScope },
 			skeletonRetry,
 			action: spec.replace ? id : (spec.action ?? ''),
@@ -216,6 +240,7 @@
 					: skeletonRetry && !spec.startFrom && spec.replace
 						? { clip: DEFAULT_MOVE }
 						: undefined,
+			startFromMove: spec.startFrom?.replacement && !spec.replace ? spec.startFrom.clip : undefined,
 			animation: animation ??
 				spec.animation ?? {
 					model: moveAnimationModel(spec),
@@ -530,10 +555,7 @@
 				/>
 			{/if}
 		</div>
-		<PromptLine
-			text={candidate.spec.text ??
-				moveTemplatePrompt(candidate.spec.action ?? id, !!candidate.spec.animation?.loop)}
-		/>
+		{#if reviewPrompt}<PromptLine text={reviewPrompt} />{/if}
 		{#if !candidate.spec.replace && !hardFailure}
 			<p class="checkpoint-note muted small">
 				{t('moveSheet.checkpoint.reviewNote', { move: name })}

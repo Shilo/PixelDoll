@@ -32,7 +32,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { unzip, zip } from '../../src/lib/store/zip.ts';
 import { projectEntries } from '../../src/lib/store/import.ts';
-import { CURRENT_FORMAT, type Manifest } from '../../src/lib/store/manifest.ts';
+import { CURRENT_FORMAT, type DirectionName, type Manifest } from '../../src/lib/store/manifest.ts';
 import { base64ToBytes, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { over } from '../../src/lib/compose/compose.ts';
@@ -5162,10 +5162,7 @@ test('New item Enhance describes the item alone at its canvas size, then Undo re
 	await expect(slot).not.toHaveAccessibleName('Where does it go?: Head');
 });
 
-test('Enhance keeps the template a new move opened with, and its settings', async ({
-	page,
-	context
-}, info) => {
+test('Enhance keeps a custom move and its settings', async ({ page, context }, info) => {
 	await context.route('https://api.pixellab.ai/**', async (route) => {
 		const path = new URL(route.request().url()).pathname;
 		if (path.endsWith('/balance'))
@@ -5198,29 +5195,20 @@ test('Enhance keeps the template a new move opened with, and its settings', asyn
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	const applied = move
-		.getByRole('group', { name: 'Move templates', exact: true })
-		.getByRole('button', { pressed: true });
-	await expect(applied).toHaveCount(1);
-	const template = (await applied.textContent())!.trim();
+	const action = move.getByRole('combobox', { name: 'Action', exact: true });
+	await action.selectOption('custom');
+	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
+	await description.fill('Sway gently');
 	const loop = move.getByRole('switch', { name: 'Loop', exact: true });
 	const looping = await loop.isChecked();
 	await loop.click();
 	await move.getByRole('button', { name: 'Enhance', exact: true }).click();
-	await expect(move.getByRole('textbox', { name: 'Describe the motion', exact: true })).toHaveValue(
-		'Sway gently, weight shifting side to side'
-	);
-	// Enhancing is not typing: the opened template and the Loop change both stay.
-	await expect(applied).toHaveText(template);
+	await expect(description).toHaveValue('Sway gently, weight shifting side to side');
+	await expect(action).toHaveValue('custom');
 	await expect(loop).toBeChecked({ checked: !looping });
-	await expect(
-		move.getByRole('button', { name: new RegExp(`^Generate ${template}`) })
-	).toBeVisible();
 });
 
-test('New move opens on the customized template prompt, and an added suggestion is a custom move', async ({
-	page
-}, info) => {
+test('New move offers edited and added prompts in the action picker', async ({ page }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
@@ -5247,22 +5235,26 @@ test('New move opens on the customized template prompt, and an added suggestion 
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	const templates = move.getByRole('group', { name: 'Move templates', exact: true });
+	const action = move.getByRole('combobox', { name: 'Action', exact: true });
 	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
-	await expect(templates.getByRole('button', { pressed: true })).toHaveCount(1);
-	await expect(description).toHaveValue(/^[a-z]+, edited$/);
-	// Its text names the template's own move, which must not count as a duplicate of it.
-	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
-	await templates.getByRole('button', { name: 'Hop', exact: true }).click();
-	// No template applies; the added suggestion shows as pressed only because the text is its prompt.
-	await expect(templates.getByRole('button', { pressed: true })).toHaveText(['Hop']);
+	await expect(action).toHaveValue('');
+	await expect(description).toHaveCount(0);
+	await action.selectOption('prompt:run');
+	await expect(description).toHaveValue('run, edited');
+	await action.selectOption('prompt:u_hop');
 	await expect(description).toHaveValue('hop in place');
 	await expect(move.getByRole('button', { name: /^Generate move/ })).toBeVisible();
+	// Browsing a saved prompt and a ready-made action keeps what was typed for the custom action.
+	await action.selectOption('custom');
+	await description.fill('spin twice');
+	await action.selectOption('prompt:u_hop');
+	await expect(description).toHaveValue('hop in place');
+	await action.selectOption('sprint');
+	await action.selectOption('custom');
+	await expect(description).toHaveValue('spin twice');
 });
 
-test('picking the opening gait template after turning Loop off keeps the template', async ({
-	page
-}, info) => {
+test('turning Loop off keeps the chosen gait action', async ({ page }, info) => {
 	await page.addInitScript(() => {
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		localStorage.setItem(
@@ -5284,16 +5276,10 @@ test('picking the opening gait template after turning Loop off keeps the templat
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	const run = move
-		.getByRole('group', { name: 'Move templates', exact: true })
-		.getByRole('button', { name: 'Run', exact: true });
-	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
-	await expect(run).toHaveAttribute('aria-pressed', 'true');
+	const action = move.getByRole('combobox', { name: 'Action', exact: true });
+	await action.selectOption('run');
 	await move.getByRole('switch', { name: 'Loop', exact: true }).uncheck();
-	await run.click();
-	// The text follows Loop off, so the move stays the Run template rather than a described move.
-	await expect(run).toHaveAttribute('aria-pressed', 'true');
-	await expect(description).toHaveValue('running');
+	await expect(action).toHaveValue('run');
 	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
 	await expect(move.getByRole('button', { name: /^Generate Run/ })).toBeVisible();
 });
@@ -5301,12 +5287,13 @@ test('picking the opening gait template after turning Loop off keeps the templat
 const templateFixtureDetail = {
 	id: 'offline-repair-fixture',
 	template_id: 'mannequin',
+	size: { width: 64, height: 64 },
 	rotation_urls: Object.fromEntries(
 		DIRECTIONS.map((dir) => [dir, `https://example.com/${dir}.png`])
 	)
 };
 
-test('Advanced picks a qualified template for a registered character and shows its route', async ({
+test('New move switches actions and compatible models without losing the custom draft', async ({
 	page,
 	context
 }, info) => {
@@ -5372,39 +5359,93 @@ test('Advanced picks a qualified template for a registered character and shows i
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	await move.getByRole('button', { name: /^Advanced/ }).click();
-	const picker = move.getByRole('combobox', { name: 'More templates', exact: true });
-	await expect(picker).toBeEnabled();
-	await picker.selectOption('getting-up');
+	const picker = move.getByRole('combobox', { name: 'Action', exact: true });
 	const description = move.getByRole('textbox', { name: 'Describe the motion', exact: true });
-	await expect(description).toHaveValue('getting up from the ground');
-	await expect(description).not.toHaveAccessibleDescription(/start in\?/);
-	await expect(move.getByRole('slider', { name: 'Frames', exact: true })).toHaveAttribute(
-		'aria-valuetext',
-		'5 frames'
-	);
-	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
-	// The chosen template keeps a pill of its own, filled while it is the motion that will run.
-	const pill = move
-		.getByRole('group', { name: 'Move templates', exact: true })
-		.getByRole('button', { name: 'Getting up', exact: true });
-	await expect(pill).toHaveAttribute('aria-pressed', 'true');
-	await expect(pill).not.toHaveAttribute('data-described');
-	await move.locator('summary', { hasText: 'Details' }).click();
-	await expect(move.getByText(/getting-up skeleton-v3 template/)).toBeVisible();
-	// Editing the prompt makes it a described move without releasing the pill.
-	await description.fill('getting up slowly');
-	await expect(pill).toHaveAttribute('data-described', '');
-	await expect(move.getByText(/pixminimax motion/)).toBeVisible();
-	// The field does not claim the template while the prompt is described, so choosing it again restores it.
+	await expect(picker).toHaveValue('');
+	await expect(move.getByRole('button', { name: /^Generate / })).toBeDisabled();
 	await picker.selectOption('getting-up');
-	await expect(description).toHaveValue('getting up from the ground');
-	await expect(pill).not.toHaveAttribute('data-described');
-	await expect(move.getByText(/getting-up skeleton-v3 template/)).toBeVisible();
-	// The picker belongs to Skeleton V3 alone.
-	await modelPicker(move).selectOption('pixminimax');
-	await expect(move.getByRole('combobox', { name: 'More templates', exact: true })).toHaveCount(0);
+	await expect(picker.locator('option:checked')).toHaveText('Getting up · 5 frames');
+	await expect(description).toHaveCount(0);
+	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).not.toBeChecked();
+	await move.getByRole('button', { name: /^Advanced/ }).click();
+	await move
+		.getByRole('textbox', { name: 'Animation wording (optional)', exact: true })
+		.fill('Eyes looking down');
+	await expect(move.getByRole('button', { name: /^Generate Getting up/ })).toBeEnabled();
+	await move.getByRole('button', { name: 'Use as custom action', exact: true }).click();
+	await expect(description).toHaveValue(/.+\nEyes looking down/);
+	await picker.selectOption('two-punch-combo');
+	await expect(picker.locator('option:checked')).toHaveText('Two-punch combo · 16 frames');
+	const model = modelPicker(move);
+	await model.open();
+	await expect(model.menu.locator('[value="v3"]')).toHaveAttribute('aria-disabled', 'true');
+	await page.keyboard.press('Escape');
+	await expect(picker).toHaveValue('two-punch-combo');
+	await picker.selectOption('sprint');
+	// Without a Skeleton V3 clip, Sprint defaults to V3, which held its facing where PixMiniMax turned side-on.
+	await expect(model).toHaveAttribute('value', 'v3');
+	await model.selectOption('pixminimax');
+	await model.selectOption('v3');
+	await expect(picker).toHaveValue('sprint');
+	await model.selectOption('pixminimax');
+	await expect(picker).toHaveValue('sprint');
+	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).toBeChecked();
+	await move.getByRole('button', { name: 'Use as custom action', exact: true }).click();
+	await expect(picker).toHaveValue('custom');
+	await expect(description).toHaveValue('full sprinting');
+	await expect(move.getByRole('switch', { name: 'Loop', exact: true })).toBeChecked();
+	await description.fill('softly spring left');
+	await picker.selectOption('two-punch-combo');
+	await expect(description).toHaveCount(0);
+	await picker.selectOption('custom');
+	await expect(description).toHaveValue('softly spring left');
 
+	// Picking a saved move restores the model it was made with, and leaving it keeps the custom draft.
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const { store } = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+		const walk = store.project!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+		for (const source of Object.values(walk.sources!))
+			Object.assign(source!, { route: 'v3', motion: 'template-action:v3:walk' });
+	});
+	await model.selectOption('pixminimax');
+	await picker.selectOption('walk');
+	const redraw = modelPicker(page.getByRole('dialog', { name: 'Redraw Walk', exact: true }));
+	await expect(redraw).toHaveAccessibleName(/V3/);
+	await expect(redraw).not.toHaveAccessibleName(/Skeleton/);
+	await page
+		.getByRole('dialog', { name: 'Redraw Walk', exact: true })
+		.getByRole('combobox', { name: 'Action', exact: true })
+		.selectOption('custom');
+	await expect(model).toHaveAccessibleName(/PixMiniMax/);
+	await expect(description).toHaveValue('softly spring left');
+	// A Walk drawn from its own description redraws from that description, never PixelLab's Walk, and stays selected
+	// while its text is edited; Custom action then brings back the new move.
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const { store } = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+		const walk = store.project!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+		for (const source of Object.values(walk.sources!))
+			Object.assign(source!, { route: 'v3', motion: 'v3:walking backwards with head down' });
+	});
+	await picker.selectOption('walk');
+	const described = page.getByRole('dialog', { name: 'Redraw Walk', exact: true });
+	const describedAction = described.getByRole('combobox', { name: 'Action', exact: true });
+	const replacement = described.getByRole('textbox', {
+		name: 'Describe the replacement',
+		exact: true
+	});
+	await expect(describedAction).toHaveValue('walk');
+	await expect(replacement).toHaveValue('walking backwards with head down');
+	await expect(described.getByRole('button', { name: /^Advanced/ })).toContainText(
+		'Short moves · V3'
+	);
+	await replacement.fill('walking backwards with head held low');
+	await expect(describedAction).toHaveValue('walk');
+	await describedAction.selectOption('custom');
+	await expect(description).toHaveValue('softly spring left');
+
+	// A custom action asks how it starts and offers a matching State beside the text.
 	const offer = move.getByRole('button', { name: 'Start from Seated', exact: true });
 	const start = move.getByRole('button', { name: /^Start from: / });
 	await description.fill('Start seated: Actually start standing, then sit.');
@@ -5518,8 +5559,7 @@ test('a picked template registers an unlinked character before requesting motion
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const move = page.getByRole('dialog', { name: 'New move', exact: true });
-	const picker = move.getByRole('combobox', { name: 'More templates', exact: true });
-	await move.getByRole('button', { name: /^Advanced/ }).click();
+	const picker = move.getByRole('combobox', { name: 'Action', exact: true });
 	await picker.selectOption('getting-up');
 	await expect(
 		move.getByText('Includes 0.25 gens to register this character with PixelLab.')
@@ -5528,7 +5568,6 @@ test('a picked template registers an unlinked character before requesting motion
 	expect(registrations).toBe(0);
 	expect(motionBodies).toHaveLength(0);
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	if (!(await picker.isVisible())) await move.getByRole('button', { name: /^Advanced/ }).click();
 	await picker.selectOption('getting-up');
 	const generate = move.getByRole('button', { name: /^Generate Getting up/ });
 	const fullPrice = (await generate.locator('.cost').innerText()).trim();
@@ -6258,53 +6297,26 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'New move', exact: true })).toBeVisible();
 	const move = page.getByRole('dialog', { name: /^(New move|Redraw .+)$/ });
-	await expect(move.getByRole('textbox', { name: /^Describe the motion$/ })).toBeVisible();
+	const action = move.getByRole('combobox', { name: 'Action', exact: true });
+	await expect(action).toBeVisible();
 	expect(
 		await page.evaluate(() => (window as unknown as { setupNoticeSeen?: boolean }).setupNoticeSeen)
 	).toBe(false);
+	await action.selectOption('cast');
 	const description = move.getByRole('textbox', { name: /^Describe the (motion|replacement)$/ });
-	// Templates are suggestions under the prompt: pressed while applied.
-	const templates = move.getByRole('group', { name: 'Move templates', exact: true });
-	const cast = templates.getByRole('button', { name: 'Cast', exact: true });
-	const applied = templates.getByRole('button', { pressed: true });
-	await expect(description).toBeVisible();
-	await expect(applied).toHaveCount(1);
-	await cast.click();
-	await description.focus();
-	await expect(cast).toHaveAttribute('aria-pressed', 'true');
-	// Cast's authored keyframes run while its prompt stands; editing the prompt outlines the pill.
-	await expect(cast).not.toHaveAttribute('data-described');
-	await expect(cast).toHaveAttribute('title', "Uses this move's built-in motion.");
-	const describedBy = await cast.getAttribute('aria-describedby');
-	await expect(move.locator(`#${describedBy}`)).toHaveText("Uses this move's built-in motion.");
-	// The fill is the visible signal, so the two states must actually paint differently.
-	await expect(cast).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+	await expect(description).toHaveCount(0);
+	await move.getByRole('button', { name: 'Use as custom action', exact: true }).click();
+	await expect(action).toHaveValue('custom');
 	await description.fill('cast with a wide overhead sweep');
-	await expect(cast).toHaveAttribute('data-described', '');
-	await expect(cast).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-	await expect(move.locator(`#${describedBy}`)).toHaveText(
-		'PixelLab animates this move from your prompt instead of its built-in motion.'
-	);
-	await expect(move.getByRole('button', { name: /^Generate Cast/ })).toBeEnabled();
-	// Pressing the applied template again lets the text stand as a custom move.
-	await cast.click();
-	await expect(applied).toHaveCount(0);
-	await expect(description).toHaveValue('cast with a wide overhead sweep');
-	await description.fill('walk');
-	await expect(move.getByRole('button', { name: /^Generate / })).toBeDisabled();
+	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
 	await expect(move.getByText('Directions to redraw')).toHaveCount(0);
-	await expect(move).toContainText('Walk is already a move option.');
 	await description.fill('jumping in place');
-	await expect(applied).toHaveCount(0);
-	const first = templates.getByRole('button').first();
-	await first.press('Enter');
-	await expect(first).toHaveAttribute('aria-pressed', 'true');
-	await expect(description).not.toHaveValue('jumping in place');
-	await first.click();
-	await description.fill('jumping in place');
+	await action.selectOption('cast');
+	await expect(description).toHaveCount(0);
+	await action.selectOption('custom');
+	await expect(description).toHaveValue('jumping in place');
 	await description.clear();
 	await expect(move.getByRole('button', { name: /^Generate / })).toBeDisabled();
-	await expect(applied).toHaveCount(0);
 	await description.fill('jumping in place');
 	const advanced = move.getByRole('button', { name: /^Advanced/ });
 	await advanced.click();
@@ -6369,20 +6381,14 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await expect(description).toHaveValue('jumping in place');
 	await expect(model).toHaveAttribute('value', 'skeleton-v3');
 	await expect(move.getByRole('checkbox', { name: new RegExp(vest.name) })).toHaveCount(0);
-	await expect(applied).toHaveCount(0);
-	await cast.click();
-	await expect(description).toBeEnabled();
-	await expect(description).toHaveValue('cast');
-	await expect(move.getByRole('button', { name: /^Generate / })).toBeEnabled();
-	await expect(cast).toHaveAttribute('aria-pressed', 'true');
-	await expect(advanced).toHaveCount(1);
-	await expect(templates.getByRole('button', { name: 'Ride', exact: true })).toHaveCount(0);
+	await expect(action.locator('option[value="ride"]')).toHaveCount(0);
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await action.selectOption('custom');
 	await description.fill('A jump that starts low');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
-	await cast.click();
+	await action.selectOption('cast');
 	await expect(slider).toHaveAttribute('aria-valuetext', '8 frames');
 	await move.getByRole('button', { name: /^Generate / }).click();
 	await page
@@ -6390,9 +6396,9 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		.getByRole('button', { name: 'Close', exact: true })
 		.click();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await expect(cast).toHaveAttribute('aria-pressed', 'true');
+	await expect(action).toHaveValue('cast');
 	await expect(slider).toHaveAttribute('aria-valuetext', '8 frames');
-	await cast.click();
+	await action.selectOption('custom');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
 	await advanced.click();
 	await expect(model).toHaveAttribute('value', 'v3');
@@ -6401,13 +6407,15 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await model.selectOption('v3');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
 	await slider.press('Home');
-	await cast.click();
+	await action.selectOption('cast');
+	await action.selectOption('custom');
 	await expect(slider).toHaveAttribute('aria-valuetext', '4 frames');
 	await model.selectOption('pixminimax');
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await action.selectOption('custom');
 	await description.fill('A jump that starts low');
 	await expect(slider).toHaveAttribute('aria-valuetext', '6 frames');
 	await move.getByRole('button', { name: 'Close', exact: true }).click();
@@ -8914,9 +8922,14 @@ test('moves waiting behind another character’s failed move point to it', async
 	page,
 	context
 }, info) => {
+	// Free reads only: the balance, and the linked character once the New move form needs its catalog.
+	const reads: string[] = [];
 	await context.route('https://api.pixellab.ai/**', (route) => {
+		const path = new URL(route.request().url()).pathname;
 		expect(route.request().method()).toBe('GET');
-		expect(new URL(route.request().url()).pathname).toBe('/v2/balance');
+		expect(['/v2/balance', '/v2/characters/offline-repair-fixture']).toContain(path);
+		reads.push(path);
+		if (path !== '/v2/balance') return route.fulfill({ json: templateFixtureDetail });
 		return route.fulfill({
 			json: {
 				subscription: { type: 'generations', status: 'trial', generations: 0, total: 40 },
@@ -8999,10 +9012,13 @@ test('moves waiting behind another character’s failed move point to it', async
 		expect(Math.abs(center(cancelBox) - center(startNewBox))).toBeLessThan(1);
 		expect(Math.abs(center(cancelBox) - center(retryBox))).toBeLessThan(1);
 	}
+	// The failed move and its retry read nothing but the balance.
+	expect(reads.filter((path) => path !== '/v2/balance')).toEqual([]);
 	await startNew.click();
-	await expect(sheet.getByRole('textbox', { name: 'Describe the motion' })).toBeVisible();
+	await expect(sheet.getByRole('combobox', { name: 'Action', exact: true })).toBeVisible();
 	await expect(sheet.getByText('Cast stopped')).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toHaveCount(0);
+	await expect.poll(() => reads).toContain('/v2/characters/offline-repair-fixture');
 });
 
 test('the priced rig setup preflight names a move it will skip for an empty frame', async ({
@@ -9566,7 +9582,9 @@ async function generateNewSkeletonMove(page: Page, template: string) {
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
-	await sheet.getByRole('button', { name: template, exact: true }).click();
+	await sheet
+		.getByRole('combobox', { name: 'Action', exact: true })
+		.selectOption(template.toLowerCase());
 	await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await modelPicker(sheet).selectOption('skeleton-v3');
 	await sheet.getByRole('button', { name: /^Generate / }).click();
@@ -9626,7 +9644,7 @@ test('a new move whose one view stopped saves its finished views for free and en
 	expect(saved).toEqual({ views: ['south', 'east', 'north'], hold: false, record: null });
 	// No failed-move hold: a new move opens on a fresh form.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
-	await expect(sheet.getByRole('textbox', { name: 'Describe the motion' })).toBeVisible();
+	await expect(sheet.getByRole('combobox', { name: 'Action', exact: true })).toBeVisible();
 	await expect(sheet.getByRole('region', { name: 'Paid results', exact: true })).toHaveCount(0);
 });
 
@@ -9990,8 +10008,10 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await redraw('Cross punch');
 	const sheet = page.getByRole('dialog', { name: /^Redraw / });
 	await expect(sheet).toHaveAccessibleName('Redraw Cross punch');
-	await expect(sheet.getByRole('group', { name: 'Move templates', exact: true })).toHaveCount(0);
+	await expect(sheet.getByRole('combobox', { name: 'Action', exact: true })).toHaveCount(0);
 	const replacePunch = sheet.getByRole('button', { name: /^Replace Cross punch views/ });
+	// Cross punch was made from a ready-made action, so its redraw repeats that until it is turned into a description.
+	await sheet.getByRole('button', { name: 'Use as custom action', exact: true }).click();
 	await sheet.getByRole('textbox', { name: 'Describe the replacement', exact: true }).fill('');
 	await expect(replacePunch).toBeDisabled();
 	await sheet
@@ -10036,10 +10056,12 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	);
 	await expect(replace).toBeEnabled();
 	const advanced = sheet.getByRole('button', { name: /^Advanced/ });
+	// Closed, Advanced still names the model the redraw will use.
 	await expect(advanced).toContainText('Short moves');
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
 	await expect(modelPicker(sheet)).not.toBeVisible();
 	await advanced.click();
+	await expect(advanced).toContainText('Short moves');
 	await expect(sheet.getByRole('slider', { name: 'Frames', exact: true })).toHaveCount(0);
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
 	const model = modelPicker(sheet);
@@ -10081,6 +10103,7 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await page.getByRole('combobox', { name: 'Action', exact: true }).selectOption('custom');
 	const custom = page.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await custom.fill('jumping in place');
 	const add = page.getByRole('dialog', { name: 'New move', exact: true });
@@ -10172,8 +10195,9 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	await expect(loop).not.toBeChecked();
 	await expect(end).toContainText('No end frame');
 	await expect(add.getByRole('button', { name: 'Ride', exact: true })).toHaveCount(0);
-	for (const name of ['Walk', 'Run']) {
-		await add.getByRole('button', { name, exact: true }).click();
+	for (const action of ['walk', 'run']) {
+		await add.getByRole('combobox', { name: 'Action', exact: true }).selectOption(action);
+		await add.getByRole('button', { name: 'Use as custom action', exact: true }).click();
 		await expect(custom).toHaveValue(/continuous even strides/);
 		await expect(loop).toBeChecked();
 		await expect(end).toContainText('Same as start');
@@ -10311,6 +10335,8 @@ test('targeted move replacement scopes views, estimates and retained drafts befo
 	await expect(sheet.getByRole('button', { name: /^Replace Walk views/ })).toContainText(
 		'Connect PixelLab'
 	);
+	// Walk was made from a ready-made action, so its redraw repeats that until it is turned into a description.
+	await sheet.getByRole('button', { name: 'Use as custom action', exact: true }).click();
 	const model = modelPicker(sheet);
 	if (!(await model.isVisible())) await sheet.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(
@@ -10496,6 +10522,21 @@ test('a Move menu makes a reviewed copy while keeping the original motion', asyn
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
 	await targetedRepairFixture(page, true);
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts',
+			dbPath = '/src/lib/store/db.ts';
+		const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
+		const rec = (await db.get('projects', s.doc.id)) as StoredProject;
+		const { animations, rest } = rec.manifest.rig;
+		const { sources } = animations.find(({ id }) => id === 'walk')!;
+		for (const [dir, source] of Object.entries(sources!)) {
+			const view = rest![dir as DirectionName]!;
+			Object.assign(source!, { reference: view.image, referenceKeypoints: view.keypoints });
+		}
+		await db.put('projects', s.doc.id, rec);
+		await s.openProject(s.doc.id);
+	});
 	const posts = await skeletonMoveApi(page, context, {});
 	const frames = () =>
 		page.evaluate(async () => {
@@ -10526,9 +10567,41 @@ test('a Move menu makes a reviewed copy while keeping the original motion', asyn
 	await page.getByRole('button', { name: /Brisk walk copy.*Review/ }).click({ timeout: 45_000 });
 	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
 	await expect(review.getByRole('button', { name: 'Replace move', exact: true })).toHaveCount(0);
+	// Another attempt at the copy keeps the original's starting artwork.
+	await review.getByRole('button', { name: 'Regenerate…', exact: true }).click();
+	const again = page.getByRole('dialog', { name: 'New move', exact: true });
+	await expect(again.getByRole('button', { name: /^Start from: / })).toHaveAccessibleName(
+		'Start from: Original starting frame'
+	);
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: /Brisk walk copy.*Review/ }).click();
 	await review.getByRole('button', { name: 'Save move', exact: true }).click();
 	await expect.poll(async () => !!(await frames())?.['brisk-walk-copy']).toBe(true);
 	expect((await frames())!.walk).toEqual(original);
+
+	await page
+		.getByRole('dialog', { name: 'Generate items', exact: true })
+		.getByRole('button', { name: 'Close', exact: true })
+		.click();
+
+	// A preset saves its template and optional wording, so its copy starts from both as one prompt.
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const { store } = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+		const walk = store.project!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+		for (const source of Object.values(walk.sources!))
+			source!.motion = 'managed-skeleton-v3:backflip';
+		walk.source = {
+			endpoint: '/animate-character',
+			mode: 'skeleton-v3',
+			template_animation_id: 'backflip',
+			action_description: 'tuck the knees'
+		};
+	});
+	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Make copy with new motion…', exact: true }).click();
+	await expect(dialog.getByRole('combobox', { name: 'Action', exact: true })).toHaveCount(0);
+	await expect(description).toHaveValue(/backflip[^]*\ntuck the knees$/i);
 });
 
 test('a State menu makes a reviewed copy while keeping the original pose', async ({
@@ -10706,6 +10779,8 @@ test('targeted move replacement names mirrored effects without offering a separa
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await openClipTool(page, /^Redraw/);
+	// Walk was made from a ready-made action, so its redraw repeats that until it is turned into a description.
+	await page.getByRole('button', { name: 'Use as custom action', exact: true }).click();
 	await expect(
 		page
 			.getByRole('dialog', { name: 'Redraw Walk', exact: true })
@@ -10720,6 +10795,7 @@ test('targeted move replacement names mirrored effects without offering a separa
 	});
 	// A redraw starts from its original frame, and Standing stays a real choice away from it.
 	const start = page.getByRole('button', { name: /^Start from: / });
+	if (!(await start.isVisible())) await page.getByRole('button', { name: /^Advanced/ }).click();
 	await expect(start).toHaveAccessibleName('Start from: Original starting frame');
 	await start.click();
 	await page
@@ -10769,7 +10845,9 @@ test('stage makes all missing item views while explicit repair stays on the curr
 				}
 			});
 		else {
-			posts.push(r.request().method());
+			// New move reads the linked character for free to learn which ready-made actions fit it.
+			if (!(r.request().method() === 'GET' && /\/v2\/characters\/[^/]+$/.test(r.request().url())))
+				posts.push(r.request().method());
 			await r.abort();
 		}
 	});
@@ -13291,7 +13369,9 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 				}
 			});
 		else {
-			posts.push(r.request().method());
+			// New move reads the linked character for free to learn which ready-made actions fit it.
+			if (!(r.request().method() === 'GET' && /\/v2\/characters\/[^/]+$/.test(r.request().url())))
+				posts.push(r.request().method());
 			await r.abort();
 		}
 	});
@@ -13736,7 +13816,9 @@ test('bounded body color correction discloses changed checks and equipment cost 
 				}
 			});
 		else {
-			posts.push(r.request().method());
+			// New move reads the linked character for free to learn which ready-made actions fit it.
+			if (!(r.request().method() === 'GET' && /\/v2\/characters\/[^/]+$/.test(r.request().url())))
+				posts.push(r.request().method());
 			await r.abort();
 		}
 	});
@@ -13971,7 +14053,9 @@ test('standing-first items quote standing and draw selected custom moves togethe
 				}
 			});
 		else {
-			posts.push(r.request().method());
+			// The move window reads the linked character for free to learn which ready-made actions fit it.
+			if (!(r.request().method() === 'GET' && /\/v2\/characters\/[^/]+$/.test(r.request().url())))
+				posts.push(r.request().method());
 			await r.abort();
 		}
 	});
@@ -14490,6 +14574,124 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	expect(posts).toEqual([]);
 });
 
+const seedMoveReview = (page: Page, seed: number, preset?: 'walk' | 'sprint') =>
+	page.evaluate(
+		async ({ seed, preset }) => {
+			const statePath = '/src/studio/state.svelte.ts';
+			const dbPath = '/src/lib/store/db.ts';
+			const replacePath = '/src/studio/replaceMove.ts';
+			const s = await import(statePath);
+			const db = await import(dbPath);
+			const { moveCandidateInput } = await import(replacePath);
+			const rec = await db.get('projects', s.doc.id);
+			const rig = rec.manifest.rig;
+			const base = rec.manifest.items.find((item: { id: string }) => item.id === rig.baseItem);
+			const animation = rig.animations.find((move: { id: string }) => move.id === 'walk');
+			animation.frames[0].ms = 137;
+			const cells = { ...base.layers[0].cells.walk };
+			delete cells.west;
+			const id = preset ?? 'walk';
+			const newMove = id === 'sprint';
+			const dirs = preset
+				? rig.directions
+						.filter((d: { mirrorOf?: string }) => !d.mirrorOf)
+						.map((d: { id: string }) => d.id)
+				: ['east'];
+			const reviewed = { ...structuredClone(animation), id };
+			if (preset)
+				reviewed.sources = Object.fromEntries(
+					dirs.map((dir: string) => [
+						dir,
+						{
+							...reviewed.sources?.[dir],
+							route: 'pixminimax',
+							motion: `template-action:pixminimax:${id}`
+						}
+					])
+				);
+			rec.moveReviews = {
+				[id]: {
+					spec: {
+						id,
+						...(newMove ? { text: 'full sprinting' } : { action: 'walk' }),
+						seed,
+						replace: !newMove,
+						reviewBeforePublish: true,
+						items: [],
+						animation: {
+							model: 'pixminimax',
+							loop: false,
+							...(preset ? { templateAction: preset } : { frameCount: 8 })
+						}
+					},
+					input: moveCandidateInput(rec, id),
+					dirs,
+					animation: reviewed,
+					basePlayback: { loop: animation.loop, moveLoop: animation.moveLoop },
+					cells,
+					provenance: [],
+					provenanceStart: base.provenance.length,
+					anchors: {},
+					skeletons: {},
+					checks: {
+						[`${id}/east`]: { feetDrift: 4, paletteFit: 1, border: 0, fails: [], warnings: [] }
+					},
+					warnings: ['walk/east: silhouette bottom differs up to 4 px from standing reference'],
+					itemsBlocked: true
+				}
+			};
+			if (seed === 76) animation.loop = animation.moveLoop = true;
+			await db.put('projects', s.doc.id, rec);
+		},
+		{ seed, preset }
+	);
+
+test('regenerating a PixelLab preset keeps the action and model', async ({ page }, info) => {
+	await page.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem(
+			'pixeldoll.tips',
+			'["add-item","add-move","add-state","customize","export","gear","generate-items","new-character","pixellab"]'
+		);
+		localStorage.setItem('pixeldoll.visited', '1');
+	});
+	await openStudio(
+		page,
+		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
+	);
+	await targetedRepairFixture(page, true);
+	await seedMoveReview(page, 78, 'walk');
+	await reloadStudio(page);
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: /Walk Review move/ }).click();
+	const review = page.getByRole('dialog', { name: 'Review move', exact: true });
+	await review.getByRole('button', { name: 'Regenerate…', exact: true }).click();
+	const replacement = page.getByRole('dialog', { name: /^Redraw / });
+	await expect(replacement.getByRole('combobox', { name: 'Action' })).toHaveValue('walk');
+	await expect(replacement.getByRole('textbox', { name: 'Describe the motion' })).toHaveCount(0);
+	const model = modelPicker(replacement);
+	if (!(await model.isVisible()))
+		await replacement.getByRole('button', { name: /^Advanced/ }).click();
+	await expect(model).toHaveAttribute('value', 'pixminimax');
+	await expect(replacement.getByRole('button', { name: /^Replace Walk views/ })).toBeEnabled();
+
+	await seedMoveReview(page, 79, 'sprint');
+	await reloadStudio(page);
+	await equipmentMode(page, 'Moves');
+	const sprintReview = page.getByRole('button', { name: /Full sprint Review move/ });
+	await sprintReview.click();
+	await review.getByRole('button', { name: 'Regenerate…', exact: true }).click();
+	const replay = page.getByRole('dialog', { name: 'New move', exact: true });
+	await expect(replay.getByRole('combobox', { name: 'Action' })).toHaveValue('sprint');
+	const generate = replay.getByRole('button', { name: /^Generate / });
+	await expect(generate).toBeEnabled();
+	await replay.getByRole('button', { name: 'Close', exact: true }).click();
+	await sprintReview.click();
+	await review.getByRole('button', { name: /^Review Skeleton V3/ }).click();
+	await expect(generate).toBeEnabled();
+	await expect(generate).toContainText(/gens/);
+});
+
 test('move review gates item selection and shows live estimates without spending', async ({
 	page,
 	context
@@ -14518,53 +14720,12 @@ test('move review gates item selection and shows live estimates without spending
 		(await import(path)).ui.sheet = 'move';
 	});
 	const sheet = page.getByRole('dialog', { name: 'New move', exact: true });
+	await sheet.getByRole('combobox', { name: 'Action', exact: true }).selectOption('custom');
+	await sheet
+		.getByRole('textbox', { name: 'Describe the motion', exact: true })
+		.fill('wave slowly');
 	await expect(sheet.getByRole('checkbox')).toHaveCount(0);
 	await expect(sheet.getByRole('button', { name: /^Generate / })).toBeEnabled();
-	const seedReview = (seed: number) =>
-		page.evaluate(async (seed) => {
-			const statePath = '/src/studio/state.svelte.ts';
-			const dbPath = '/src/lib/store/db.ts';
-			const replacePath = '/src/studio/replaceMove.ts';
-			const s = await import(statePath);
-			const db = await import(dbPath);
-			const { moveCandidateInput } = await import(replacePath);
-			const rec = await db.get('projects', s.doc.id);
-			const rig = rec.manifest.rig;
-			const base = rec.manifest.items.find((item: { id: string }) => item.id === rig.baseItem);
-			const animation = rig.animations.find((move: { id: string }) => move.id === 'walk');
-			animation.frames[0].ms = 137;
-			const cells = { ...base.layers[0].cells.walk };
-			delete cells.west;
-			rec.moveReviews = {
-				walk: {
-					spec: {
-						id: 'walk',
-						action: 'walk',
-						seed,
-						replace: true,
-						reviewBeforePublish: true,
-						items: [],
-						animation: { model: 'pixminimax', frameCount: 8, loop: false }
-					},
-					input: moveCandidateInput(rec, 'walk'),
-					dirs: ['east'],
-					animation: structuredClone(animation),
-					basePlayback: { loop: animation.loop, moveLoop: animation.moveLoop },
-					cells,
-					provenance: [],
-					provenanceStart: base.provenance.length,
-					anchors: {},
-					skeletons: {},
-					checks: {
-						'walk/east': { feetDrift: 4, paletteFit: 1, border: 0, fails: [], warnings: [] }
-					},
-					warnings: ['walk/east: silhouette bottom differs up to 4 px from standing reference'],
-					itemsBlocked: true
-				}
-			};
-			if (seed === 76) animation.loop = animation.moveLoop = true;
-			await db.put('projects', s.doc.id, rec);
-		}, seed);
 	const savedPlayback = () =>
 		page.evaluate(async () => {
 			const statePath = '/src/studio/state.svelte.ts';
@@ -14577,7 +14738,7 @@ test('move review gates item selection and shows live estimates without spending
 			);
 			return { loop, moveLoop, firstMs: frames[0].ms };
 		});
-	await seedReview(75);
+	await seedMoveReview(page, 75);
 	await reloadStudio(page);
 	// A finished move waiting for its review stays in Activity and opens from there.
 	await page.evaluate(async () => {
@@ -14794,7 +14955,7 @@ test('move review gates item selection and shows live estimates without spending
 	await expect(picker).not.toBeVisible();
 	await expect(page.getByRole('button', { name: /Walk Review move/ })).toHaveCount(0);
 	expect(posts).toEqual([]);
-	await seedReview(76);
+	await seedMoveReview(page, 76);
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
@@ -14816,7 +14977,7 @@ test('move review gates item selection and shows live estimates without spending
 		.getByRole('dialog', { name: 'Connect PixelLab', exact: true })
 		.getByRole('button', { name: 'Close', exact: true })
 		.click();
-	await seedReview(77);
+	await seedMoveReview(page, 77);
 	await reloadStudio(page);
 	await equipmentMode(page, 'Moves');
 	const walkReview = page.getByRole('button', { name: /Walk Review move/ });

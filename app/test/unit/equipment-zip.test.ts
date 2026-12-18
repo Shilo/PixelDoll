@@ -77,7 +77,7 @@ test('a PixelLab link follows matching artwork through padding, and requires eve
 	expect(registrationOffsets(picked, same)).toBeUndefined();
 });
 
-test('an uploaded ZIP can use templates only for matching registered mannequin views', async () => {
+test('an uploaded ZIP verifies standing artwork for both template families', async () => {
 	const bytes = await characterZip(body(100));
 	const { project, extra } = await readCharacterZip(bytes, id);
 	const remote = {
@@ -89,8 +89,14 @@ test('an uploaded ZIP can use templates only for matching registered mannequin v
 	const access = () =>
 		managedMoveAccess('test-key', extra.character, project, new AbortController().signal);
 
-	fetch.mockResolvedValueOnce(Response.json({ ...remote, template_id: 'quadruped' }));
-	expect(await access()).toMatchObject({ source: 'managed', templateDirections: [] });
+	fetch
+		.mockResolvedValueOnce(Response.json({ ...remote, template_id: 'quadruped' }))
+		.mockResolvedValueOnce(new Response(Buffer.from(bytes)));
+	expect(await access()).toMatchObject({
+		source: 'managed',
+		templateDirections: [],
+		actionTemplateDirections: ['east']
+	});
 	fetch
 		.mockResolvedValueOnce(Response.json(remote))
 		.mockResolvedValueOnce(new Response(Buffer.from(bytes)));
@@ -98,7 +104,11 @@ test('an uploaded ZIP can use templates only for matching registered mannequin v
 	fetch
 		.mockResolvedValueOnce(Response.json(remote))
 		.mockResolvedValueOnce(new Response(Buffer.from(await characterZip(body(200)))));
-	expect(await access()).toMatchObject({ source: 'managed', templateDirections: [] });
+	expect(await access()).toMatchObject({
+		source: 'managed',
+		templateDirections: [],
+		actionTemplateDirections: []
+	});
 });
 
 test('link verification matches standing artwork after Studio marks its garment colors', async () => {

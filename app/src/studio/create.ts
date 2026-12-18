@@ -36,6 +36,7 @@ import {
 	frameOrder,
 	png,
 	routes,
+	savedCharacterActionTemplate,
 	type Direction,
 	type Req,
 	type SubmitResponse
@@ -289,9 +290,15 @@ import {
 	dirsToCheckStart,
 	humanoidBody,
 	moveTemplate,
+	nativeMoveTemplate,
+	nativeTemplateMotion,
+	usesMoveTemplate,
 	nativeMoveGens,
+	nativeMoveCell,
+	pricesOnRegisteredCanvas,
 	type MoveFrameSpec
 } from './movePricing.ts';
+import { skeletonPresetMode } from './moveActions.ts';
 import { activityStateMessage } from './generationStatus.ts';
 import type { WhisperKey } from 'whisper-i18n/svelte';
 import en from '../locales/en.json';
@@ -955,7 +962,13 @@ interface ClipJob {
 	action: string;
 	paletteRepair?: boolean;
 	authored?: boolean;
-	native?: { request: Req; model: 'v3' | 'pixminimax'; frames: number; words: ViewWords };
+	native?: {
+		request: Req;
+		model: 'v3' | 'pixminimax';
+		frames: number;
+		words: ViewWords;
+		offset: number;
+	};
 	/** Rows each motion frame was lifted by with the user's consent; disclosed with the clip's checks. */
 	lifts?: readonly number[];
 	/** What the clip's frames may not show as asked (an inferred pose, a missing echo); disclosed with its checks. */
@@ -1028,7 +1041,8 @@ async function renderClip(j: ClipJob): Promise<ClipOut> {
 			j.dir,
 			j.native.frames,
 			j.nativeStart ?? j.rest,
-			j.native.model
+			j.native.model,
+			j.native.offset
 		));
 	const normalized = nativeFrames
 		? []
@@ -1411,7 +1425,7 @@ export const artMapping = (rig: Pick<Manifest['rig'], 'artOffset'>, dir: Directi
  *  sends no such flag) and that view need not match ours (Fix frames, Adjust frame, an outfit drawn at creation; known
  *  issues). Matching its pixels would make a paid motion a dead end that a re-roll repeats, so its overlap with our
  *  standing is recorded as evidence instead. */
-type MotionEchoRule = 'required-leading' | 'optional-leading';
+type MotionEchoRule = 'required-leading' | 'optional-leading' | 'exact';
 const motionEchoRule = (spec: MoveFrameSpec): MotionEchoRule =>
 	moveMotionSource(spec) === 'standalone' ? 'required-leading' : 'optional-leading';
 async function normalizeMotionFrames(
@@ -1427,7 +1441,7 @@ async function normalizeMotionFrames(
 	echo: MotionEchoRule = 'optional-leading',
 	lifts?: readonly number[],
 	step = 'motion',
-	/** Rows our standing art sits below the registered view (artMapping): managed motion only, never native moves. */
+	/** Rows our standing art sits below the registered view, for motion or body frames drawn from that view. */
 	below = 0
 ): Promise<{ frames: Img[]; motionEcho?: ClipSource['motionEcho']; short?: true }> {
 	const rejected = (failure: PaidFailure) => ({ step, failure, recordId: r.id });
@@ -1447,7 +1461,7 @@ async function normalizeMotionFrames(
 			{ ...words, returned, expected },
 			rejected('frame-count')
 		);
-	const startKept = returned === expected + 1 && !!standing;
+	const startKept = echo !== 'exact' && returned === expected + 1 && !!standing;
 	if (returned !== expected && !startKept) throw mismatch;
 	// Exactly N for a documented N + 1 is ambiguous (echo or last frame left out), never a reason to lose a paid result: the
 	// frames are used in returned order and the ambiguity is disclosed. Any other count still stops; nothing is truncated.
@@ -1493,8 +1507,10 @@ async function normalizeNativeMoveFrames(
 	dir: Direction,
 	count: number,
 	rest: Img,
-	model: 'v3' | 'pixminimax'
+	model: 'v3' | 'pixminimax',
+	offset = 0
 ): Promise<{ frames: Img[]; short?: true }> {
+	const template = !!(record.params as { template_action?: string } | undefined)?.template_action;
 	return normalizeMotionFrames(
 		record,
 		outputs.map((out) => out.img),
@@ -1504,9 +1520,10 @@ async function normalizeNativeMoveFrames(
 		count,
 		rest.w,
 		rest,
-		model === 'pixminimax' ? 'required-leading' : 'optional-leading',
+		template ? 'exact' : model === 'pixminimax' ? 'required-leading' : 'optional-leading',
 		undefined,
-		'render'
+		'render',
+		offset
 	);
 }
 
@@ -2423,6 +2440,14 @@ export const MOVE_STEPS = [
 	{ id: 'joints', label: message('setup.steps.joints') },
 	{ id: 'items', label: message('create.moveSteps.items') }
 ];
+/** Whether a new move's name belongs to a saved State or a State being made (names compare as clip names). */
+export const stateHoldsMoveName = (
+	rec: Pick<StoredProject, 'manifest' | 'stateGenerations'>,
+	id: string
+) =>
+	!rec.manifest.rig.animations.some((clip) => clip.kind !== 'state' && clip.id === id) &&
+	(stateAttempts(rec).some((attempt) => sameClipName(attempt.id, id)) ||
+		rec.manifest.rig.animations.some((clip) => clip.kind === 'state' && sameClipName(clip.id, id)));
 /** Why a move can't take this id: Default is every character's standing views, never generated or replaced. */
 export const reservedMove = (id: string, existingMove = false) =>
 	id === DEFAULT_MOVE || (id === 'standing' && !existingMove)
@@ -3038,7 +3063,8 @@ async function inspectMeasurementRecovery(
 					d,
 					framesRequested,
 					start ?? restImg,
-					model
+					model,
+					nativeMoveTemplate(spec) ? artMapping(rig, d) : 0
 				));
 			const normalized = nativeFrames ? [] : outputs.map((out) => context.normalize(out.img));
 			if (normalized.some((n) => n.cutPx || !opaqueBox(n.img)))
@@ -3261,6 +3287,32 @@ export function bodyMoveIssue(
 	const frames = moveFrames(m, s);
 	const model = moveAnimationModel(s);
 	const suffix = blocked ? ' No generation was requested.' : '';
+	const template = nativeMoveTemplate(s);
+	const skeleton = moveTemplate(s);
+	if (
+		(s.animation?.skeletonPreset &&
+			(!skeleton ||
+				s.motionSource !== 'managed' ||
+				m.rig.sideFacingAngle === 22.5 ||
+				(s.animation.frameCount !== undefined && s.animation.frameCount > skeleton.frames) ||
+				Object.values(s.animation.references ?? {}).some(
+					(reference) => reference?.end !== undefined
+				))) ||
+		(s.animation?.templateAction &&
+			(!template ||
+				s.motionSource !== 'managed' ||
+				m.rig.sideFacingAngle === 22.5 ||
+				s.poses ||
+				s.startFrom ||
+				(s.animation.frameCount !== undefined && s.animation.frameCount !== template.frames) ||
+				Object.values(s.animation.references ?? {}).some(
+					(reference) => reference?.start || reference?.end !== undefined
+				)))
+	)
+		return new LocalizedError(
+			'Choose Standing and reset the start and end frames to use a template.',
+			'moveSheet.actionTemplateNeedsStanding'
+		);
 	if (!moveFrameCounts(model, m.rig.cell.w).includes(frames))
 		return new LocalizedError(
 			`Choose a frame count supported by this animation model and canvas. This move has ${frames}.${suffix}`,
@@ -3283,7 +3335,7 @@ export function bodyMoveIssue(
 		)
 	)
 		return moveReferenceIssue(m.rig.cell);
-	return gaitTemplate(s.action) || fixedPoses(s) || s.text?.trim()
+	return template || skeleton || gaitTemplate(s.action) || fixedPoses(s) || s.text?.trim()
 		? undefined
 		: new LocalizedError(
 				`Describe this move before generating it.${suffix}`,
@@ -3349,7 +3401,7 @@ export function skeletonMoveReview(
 	try {
 		const input = moveCandidateInput(rec, spec.id);
 		if (candidate && !moveCandidateMatches(rec, candidate)) return;
-		const dirs = draftWarning
+		const failedDirs = draftWarning
 			? candidate.dirs
 			: bodyRejected
 				? approvedMoveDirections(manifest, spec)
@@ -3357,12 +3409,20 @@ export function skeletonMoveReview(
 						const route = saved?.sources?.[dir]?.route;
 						return qualityDirs.includes(dir) && (route === 'pixminimax' || route === 'v3');
 					});
-		if (!dirs.length || (bodyRejected && !!saved !== !!spec.replace)) return;
+		if (!failedDirs.length || (bodyRejected && !!saved !== !!spec.replace)) return;
+		const dirs =
+			!draftWarning &&
+			!bodyRejected &&
+			failedDirs.some((dir) => savedCharacterActionTemplate(saved?.sources?.[dir]?.motion))
+				? genDirs(manifest).filter((dir) => saved?.sources?.[dir]?.motion !== undefined)
+				: failedDirs;
 		if (bodyRejected && !moveStartMatches(rec, spec, dirs)) return;
 		const motions = new Set(
 			dirs.map((dir) => {
 				const source = saved?.sources?.[dir];
 				if (source?.route !== 'v3' && source?.route !== 'pixminimax') return;
+				const template = savedCharacterActionTemplate(source.motion, source.route);
+				if (template) return moveTemplatePrompt(template);
 				const prefix = `${source.route}:`;
 				if (source.motion?.startsWith(prefix)) return source.motion.slice(prefix.length);
 			})
@@ -3421,6 +3481,7 @@ export function skeletonMoveReview(
 		if (
 			dirs.some((dir) => !moveReferenceView(manifest, review, dir)) ||
 			bodyMoveIssue(manifest, review) ||
+			partialMoveTemplateIssue(manifest, review, dirs) ||
 			partialMoveFrameIssue(manifest, review, dirs.length)
 		)
 			return;
@@ -4136,14 +4197,7 @@ async function addMoveUnlocked(
 			'This move has frames waiting in its review. Save or discard them first. No request was made.',
 			'moveSheet.checkpoint.reviewWaiting'
 		);
-	if (
-		!spec.itemsOnly &&
-		!rec.manifest.rig.animations.some((clip) => clip.kind !== 'state' && clip.id === spec.id) &&
-		(stateAttempts(rec).some((attempt) => sameClipName(attempt.id, spec.id)) ||
-			rec.manifest.rig.animations.some(
-				(clip) => clip.kind === 'state' && sameClipName(clip.id, spec.id)
-			))
-	)
+	if (!spec.itemsOnly && stateHoldsMoveName(rec, spec.id))
 		throw new LocalizedError('That State name is unavailable.', 'stateCapture.takenName');
 	if (spec.reviewBeforePublish) {
 		if (spec.items.length || spec.itemsOnly || spec.itemMethod)
@@ -4654,13 +4708,20 @@ export function moveMotionRequest(
 	const direction = artFacing(rec.manifest.rig, dir);
 	return routes.animateCharacter(
 		template
-			? baseAnimation(
-					'skeleton-v3',
-					rec.character?.id ?? '',
-					template,
-					[direction],
-					viewSeed(spec, dir, 'motion')
-				)
+			? {
+					...baseAnimation(
+						'skeleton-v3',
+						rec.character?.id ?? '',
+						template,
+						[direction],
+						viewSeed(spec, dir, 'motion')
+					),
+					mode: skeletonPresetMode(spec.animation?.skeletonPreset),
+					...(spec.animation?.skeletonPreset ? { animation_name: spec.id } : {}),
+					...(spec.animation?.templatePrompt
+						? { action_description: spec.animation.templatePrompt }
+						: {})
+				}
 			: {
 					character_id: rec.character?.id ?? '',
 					mode: 'pixminimax',
@@ -4692,9 +4753,19 @@ export function nativeMoveRequest(
 	first: string,
 	preview = false
 ): Req {
-	const motion = moveMotionText(spec);
 	const rig = rec.manifest.rig;
 	const direction = artFacing(rig, dir);
+	const template = nativeMoveTemplate(spec);
+	if (template)
+		return routes.animateCharacter({
+			character_id: rec.character?.id ?? '',
+			mode: model,
+			template_action: template.action,
+			directions: [direction],
+			animation_name: spec.id,
+			seed: viewSeed(spec, dir, 'motion')
+		});
+	const motion = moveMotionText(spec);
 	const retainAngle =
 		rig.sideFacingAngle === 22.5 && isHorizontalFacing(dir)
 			? ', keep the slight turn toward the viewer from the starting frame'
@@ -4959,6 +5030,7 @@ async function bodyClip(
 				request: nativeMoveRequest(rec, spec, d, model, await b64(restImg)),
 				model,
 				frames: n,
+				offset: nativeMoveTemplate(spec) ? artMapping(rig, d) : 0,
 				words: viewWords(m, spec.id, d)
 			}
 		});
@@ -5316,7 +5388,8 @@ function unpaidGens({ rec, spec, model, authored, n }: BodyClipPlan, e: Unpaid):
 	if (model !== 'skeleton-v3')
 		return e.path === 'render-joints'
 			? 0
-			: (e.running ? 0 : nativeMoveGens(model, m.rig.cell, n)) + (humanoidBody(m.rig) ? checks : 0);
+			: (e.running ? 0 : nativeMoveGens(model, nativeMoveCell(m, spec), n)) +
+					(humanoidBody(m.rig) ? checks : 0);
 	if (e.path === 'render-joints') return 0;
 	if (e.path === '/animate-with-skeleton-v3') return (e.running ? 0 : render) + checks;
 	if (e.path === 'motion-joints' || authored) return render + checks;
@@ -5391,16 +5464,24 @@ async function makeRoomOption(
 		m = rec.manifest,
 		size = m.rig.cell.w,
 		spec = resumeSpec(plan.spec, { motionLift: undefined });
+	const model = plan.model;
+	const actionTemplate = nativeMoveTemplate(spec);
 	const boxes: { y0: number; y1: number; x0: number; x1: number }[] = [];
-	if (plan.model === 'skeleton-v3' && !plan.authored)
+	if (actionTemplate || (model === 'skeleton-v3' && !plan.authored))
 		for (const d of dirs) {
-			const hash = (await requestIdentity(moveMotionRequest(rec, spec, d))).requestHash,
+			const request =
+				model === 'skeleton-v3'
+					? moveMotionRequest(rec, spec, d)
+					: nativeMoveRequest(rec, spec, d, model, '');
+			const hash = (await requestIdentity(request)).requestHash,
 				cached = queue
 					.snapshot()
 					.jobs.find((job) => job.requestHash === hash && job.state === 'done');
 			if (!cached) continue;
 			const images = (await imagesOf(cached)).map((out) => out.img);
-			for (const img of motionFramesOf(images, moveMotionFrames(m, spec))) {
+			for (const img of actionTemplate
+				? images
+				: motionFramesOf(images, moveMotionFrames(m, spec))) {
 				const box = opaqueAt(img, 128);
 				if (!box) continue;
 				const x = Math.floor((size - img.w) / 2),
@@ -5451,9 +5532,9 @@ async function makeRoomOption(
 	return {
 		id: 'enlarge-frame',
 		label: message('moveReview.makeRoom'),
-		// A native model draws from the standing frame, so the changed frame is drawn again in every view (priced above).
+		// Raw native requests use the resized standing image. Managed templates reuse the same registered input.
 		detail: message(
-			plan.model === 'skeleton-v3'
+			model === 'skeleton-v3' || actionTemplate
 				? 'moveReview.makeRoomDetail'
 				: 'moveReview.makeRoomDetailRedraw',
 			{ change: frameChangeText(size, change) }
@@ -5835,7 +5916,7 @@ async function addBodyClip(
 			!credential ||
 			spec.replace ||
 			spec.motionSource !== 'managed' ||
-			!moveTemplate(spec) ||
+			!usesMoveTemplate(spec) ||
 			!moveStartMatches(rec, spec, dirs) ||
 			dirsToCheckStart(m, { ...spec, dirs }).some(
 				(direction) => !spec.approvedStartChecks?.includes(direction)
@@ -5848,7 +5929,13 @@ async function addBodyClip(
 			templatePurchases.set(signal, credential);
 			onProgress({ step: 'register', done: 0, total: 1, recIds: [] });
 			const managed = await run(
-				await standingRegistrationRequest(plan.views, plan.looks, plan.view, registration.seed),
+				await standingRegistrationRequest(
+					plan.views,
+					plan.looks,
+					plan.view,
+					registration.seed,
+					plan.body
+				),
 				{
 					text: `${m.name} · PixelLab`,
 					title: message('apiPeek.plan.registerExisting')
@@ -6020,7 +6107,7 @@ async function addBodyClip(
 		cacheOnly ||
 		spec.measurementRecovery?.keep ||
 		spec.moveReplay?.views.every(({ gens }) => gens === 0);
-	if (spec.motionSource === 'managed' && moveTemplate(spec) && queue.key && !noNewCalls) {
+	if (spec.motionSource === 'managed' && usesMoveTemplate(spec) && queue.key && !noNewCalls) {
 		const revision = queue.credentialRevision;
 		const access = await managedMoveAccess(
 			queue.key,
@@ -6029,9 +6116,21 @@ async function addBodyClip(
 			AbortSignal.timeout(120_000)
 		);
 		if (access.templateError) throw access.templateError;
+		const canvas = spec.animation?.templateCell;
+		const available = nativeMoveTemplate(spec)
+			? access.actionTemplateDirections
+			: access.templateDirections;
 		if (
 			revision !== queue.credentialRevision ||
-			dirs.some((dir) => !access.templateDirections.includes(dir))
+			dirs.some((dir) => !available?.includes(dir)) ||
+			// An action named without its body, such as Walk, uses a mannequin clip.
+			(!nativeMoveTemplate(spec) &&
+				(spec.animation?.skeletonPreset?.body ?? 'mannequin') !== access.skeletonBody) ||
+			(pricesOnRegisteredCanvas(spec) &&
+				(!canvas ||
+					!access.templateCell ||
+					canvas.w !== access.templateCell.w ||
+					canvas.h !== access.templateCell.h))
 		)
 			throw new LocalizedError(
 				'PixelLab template access changed. Open New move to review the estimate again.',
@@ -6159,10 +6258,12 @@ async function addBodyClip(
 	const original = rec.manifest.rig.animations.find((animation) => animation.id === spec.id);
 	const basePlayback = original && { loop: original.loop, moveLoop: original.moveLoop };
 	const frameMs = defaultMs(spec.id);
+	const skeletonPreset = moveTemplate(spec);
 	const referenceCount =
-		model === 'skeleton-v3' && (authored || moveTemplate(spec))
+		skeletonPreset?.frames ??
+		(model === 'skeleton-v3' && authored
 			? moveFrames(m, { action: spec.action, frames: spec.frames, poses: spec.poses })
-			: n;
+			: n);
 	const durationMs = referenceCount * frameMs;
 	const anim: RigAnimation = {
 		...old,
@@ -6178,6 +6279,19 @@ async function addBodyClip(
 					})),
 		sources: { ...old?.sources }
 	};
+	if (dirs.length === genDirs(m).length) {
+		if (skeletonPreset) {
+			anim.source = {
+				endpoint: routes.animateCharacter({ character_id: '' }).path,
+				mode: skeletonPresetMode(spec.animation?.skeletonPreset),
+				template_animation_id: skeletonPreset.template,
+				...(spec.animation?.templatePrompt
+					? { action_description: spec.animation.templatePrompt }
+					: {})
+			};
+		} else if (anim.source?.mode === 'skeleton-v3' || anim.source?.mode === 'template')
+			delete anim.source;
+	}
 	for (const d of affected) delete anim.sources![d];
 	const keep = spec.measurementRecovery?.keep;
 	let staged = !!spec.reviewBeforePublish;
@@ -6254,15 +6368,16 @@ async function addBodyClip(
 					: {}),
 			keypoints: c.keypoints,
 			motion:
-				model !== 'skeleton-v3'
+				nativeTemplateMotion(spec) ??
+				(model !== 'skeleton-v3'
 					? `${model}:${spec.text?.trim() || spec.action || spec.id}`
 					: moveTemplate(spec)
-						? `managed-skeleton-v3:${moveTemplate(spec)!.template}`
+						? `managed-${skeletonPresetMode(spec.animation?.skeletonPreset)}:${moveTemplate(spec)!.template}`
 						: spec.poses
 							? IMPORTED_MOTION
 							: authored
 								? `authored:${spec.action}`
-								: `pixminimax:${spec.text?.trim() || spec.action || spec.id}`,
+								: `pixminimax:${spec.text?.trim() || spec.action || spec.id}`),
 			measured: c.out.measured.map((x) => x ?? []),
 			...(c.out.processing ? { processing: c.out.processing } : {}),
 			...(c.motionEcho ? { motionEcho: c.motionEcho } : {}),
