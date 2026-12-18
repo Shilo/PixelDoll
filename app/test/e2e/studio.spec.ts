@@ -11188,20 +11188,23 @@ test('targeted move replacement names mirrored effects without offering a separa
 	await expect(directions).not.toHaveAccessibleDescription(/Mirrored views also change/);
 
 	// A copy keeps its original starting frame, so its description suggests no State to replace it.
-	await page.evaluate(async () => {
-		const path = '/src/studio/state.svelte.ts',
-			s = await import(path);
-		s.ui.sheet = null;
-	});
+	// Back returns to Walk's window, which the copy is made from the move list beside.
+	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
+	await expect(redraw).toHaveCount(0);
+	const clipWindow = page.locator('dialog.clip-window[open]');
+	await clipWindow.getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(clipWindow).toHaveCount(0);
 	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'Make copy with new motion…', exact: true }).click();
-	const copy = page.getByRole('dialog', { name: 'Make copy with new motion', exact: true });
-	await expect(copy.getByRole('button', { name: /^Start from: / })).toHaveAccessibleName(
-		'Start from: Original starting frame'
+	const copy = creationPanel(page, 'Make copy with new motion');
+	const copyStart = copy.getByRole('radiogroup', { name: 'Starting pose', exact: true });
+	await expect(copyStart.getByRole('radio', { checked: true })).toHaveAccessibleName(
+		'Original starting frame'
 	);
 	const motion = copy.getByRole('textbox', { name: 'Describe the motion', exact: true });
 	await motion.fill('Start seated, then wave one hand.');
 	await expect(motion).not.toHaveAccessibleDescription(/opening pose/);
+	await expect(copy.getByRole('button', { name: /^Start from / })).toHaveCount(0);
 });
 
 async function openFrameReplacement(details: Locator) {
