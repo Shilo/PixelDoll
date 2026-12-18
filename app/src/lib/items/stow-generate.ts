@@ -45,6 +45,7 @@ import {
 	masterPrompt,
 	overhang,
 	resize,
+	resizeMaster,
 	trim,
 	type MasterCanvas,
 	type Point
@@ -480,7 +481,7 @@ export async function finishStow(
 			(drawn < STOW_CHECKS.length[0] * length || drawn > STOW_CHECKS.length[1] * length);
 	const fit = offSize ? (STOW_GRIP * length) / drawn : 1;
 	const master = offSize
-		? resize(
+		? resizeMaster(
 				snapped.image,
 				Math.max(1, Math.round(snapped.image.w * fit)),
 				Math.max(1, Math.round(snapped.image.h * fit))

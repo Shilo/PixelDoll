@@ -99,6 +99,21 @@ export function resize(im: Img, w: number, h: number): Img {
 	return o;
 }
 
+/** When shrinking the extracted master, a thin stroke can fall between samples. Project its source pixels into
+ *  still-empty cells only. Keep ordinary sampling for the reference panel so the request artwork stays unchanged. */
+export function resizeMaster(im: Img, w: number, h: number): Img {
+	const out = resize(im, w, h);
+	if (w >= im.w && h >= im.h) return out;
+	for (let y = 0; y < im.h; y++)
+		for (let x = 0; x < im.w; x++) {
+			const s = px(im, x, y);
+			if (!im.data[s + 3]) continue;
+			const dest = px(out, Math.floor(((x + 0.5) * w) / im.w), Math.floor(((y + 0.5) * h) / im.h));
+			if (!out.data[dest + 3]) out.data.set(im.data.subarray(s, s + 4), dest);
+		}
+	return out;
+}
+
 const same = (im: Img, i: number, j: number) =>
 	im.data[i] === im.data[j] &&
 	im.data[i + 1] === im.data[j + 1] &&
@@ -317,8 +332,11 @@ export function bakeStow(
 			sprite = dir === 'east' ? profile : flipH(profile);
 			const edgeSpan = rowSpan(body, backPt.y);
 			const cx = edgeSpan ? (dir === 'east' ? edgeSpan[0] : edgeSpan[1] + 1) : backPt.x;
+			// Round the middle column outward on both sides. An odd-width profile otherwise buries its
+			// one-pixel shaft under the east-facing body, leaving only the wider ends visible.
+			const outside = wide ? sprite.w : Math.ceil(sprite.w / 2);
 			at = {
-				x: Math.round(wide ? (dir === 'east' ? cx - sprite.w : cx) : cx - sprite.w / 2),
+				x: Math.round(cx) + (dir === 'east' ? -outside : outside - sprite.w),
 				y: Math.round(centered ? backPt.y - sprite.h / 2 : shoulderY - up)
 			};
 		} else {

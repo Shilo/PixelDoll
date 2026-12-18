@@ -17,6 +17,7 @@ import { validate } from '../../src/lib/export/generic.ts';
 import { jointPair } from '../../src/lib/compose/follow.ts';
 import { layerCell, missingCells, resolveZ } from '../../src/lib/runtime/paperdoll.js';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { bakeStow, resizeMaster } from '../../src/lib/items/stow-bake.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash, DEFAULT_MOVE, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
@@ -88,6 +89,35 @@ const shifted = (points: string[], dx: number, dy: number) =>
 		.sort();
 const h = (c: string) => `sha256:${c.repeat(64)}` as Sha256;
 const BLADE = [200, 200, 210, 255];
+
+test('one-pixel stowed shafts stay visible along either edge of the body, including below a wider tip', () => {
+	const body = makeImg(32, 32);
+	fill(body, 12, 2, 8, 28, [80, 60, 40, 255]);
+	const master = makeImg(3, 14);
+	fill(master, 0, 0, 3, 2, BLADE);
+	fill(master, 1, 2, 1, 12, BLADE);
+	const baked = bakeStow(master, 'right', { east: { body }, west: { body } });
+	for (const dir of ['east', 'west'] as const) {
+		const { sprite, at } = baked[dir]!;
+		const x = (dir === 'east' ? 11 : 20) - at.x;
+		for (let y = 0; y < master.h; y++)
+			expect([...sprite.data.slice((y * sprite.w + x) * 4, (y * sprite.w + x + 1) * 4)]).toEqual(
+				BLADE
+			);
+	}
+});
+
+test('shrinking a thin curved master keeps every occupied row in profile without filling real gaps', () => {
+	const bow = makeImg(4, 24);
+	for (let y = 0; y < bow.h; y++)
+		if (y !== 12 && y !== 13)
+			fill(bow, Math.min(3, Math.floor(Math.min(y, 23 - y) / 3)), y, 1, 1, BLADE);
+	const body = makeImg(32, 32);
+	fill(body, 12, 2, 8, 28, [80, 60, 40, 255]);
+	const { sprite } = bakeStow(resizeMaster(bow, 2, 12), 'right', { east: { body } }).east!;
+	const rows = new Set(opaque(sprite).map((pixel) => Number(pixel.split(',')[1])));
+	expect(rows).toEqual(new Set([0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11]));
+});
 
 /** A 64 px character facing south, east, west (mirroring east) and north (no frames), with a standing Default and a
  *  two-frame walk whose second frame moves the body 3 px right and 2 px down. A sword in the main hand has hand art in

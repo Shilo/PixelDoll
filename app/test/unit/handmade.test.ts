@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { followView, placePairs } from '../../src/lib/compose/follow.ts';
+import { cellImg } from '../../src/lib/runtime/paperdoll.js';
+import { SLOTS } from '../../src/lib/items/slots.ts';
 import { changedFacings, withDrawnClip } from '../../src/lib/handmade/clip.ts';
 import {
 	facingFromName,
@@ -153,6 +156,77 @@ test('a drawing no longer fits once its frame or one of its facings is gone', as
 });
 
 describe('hand-drawn moves and States', () => {
+	test('an incomplete Standing track cannot disable outline placement for back gear in a move', async () => {
+		const project = await hero();
+		const rig = project.manifest.rig;
+		rig.anchors = { head: { default: { south: [[16, 9]] } } };
+		rig.rest!.south!.keypoints = [];
+		const drawn = await withDrawnClip(record(project), project.images, {
+			id: 'hop',
+			name: 'Hop',
+			kind: 'move',
+			frames: new Map([['south', [bodyArt(), rect(14, 5, 21, 27)]]])
+		});
+		const placed = placePairs(
+			drawn.project,
+			'back',
+			'south',
+			['default', 0],
+			[
+				['hop', 0],
+				['hop', 1]
+			],
+			true
+		);
+		expect(placed?.approximate).toBe(true);
+	});
+
+	test('a hat follows a translated Standing move and State after import, without changing the originals', async () => {
+		const project = await hero();
+		const { manifest, images } = project;
+		manifest.slots.push(SLOTS.find((s) => s.id === 'head')!);
+		manifest.rig.anchors = { head: { default: { east: [[16, 9]] } } };
+		manifest.rig.rest!.east!.keypoints = [];
+		const hat = rect(12, 4, 19, 7);
+		const drawn = await handItem(manifest, {
+			id: 'hat',
+			name: 'Hat',
+			slot: 'head',
+			art: new Map([
+				['south', hat],
+				['east', hat]
+			])
+		});
+		manifest.items.push(drawn.item);
+		for (const [hash, im] of drawn.images) images.set(hash, im);
+		const before = structuredClone(manifest);
+		const target = { record: { manifest }, images };
+		for (const kind of ['move', 'state'] as const) {
+			const dir = kind === 'move' ? 'south' : 'east';
+			const shifted = rect(14, 5, 21, 27);
+			const imported = await withDrawnClip(record(project), images, {
+				id: 'up',
+				name: 'Up',
+				kind,
+				frames: new Map([[dir, kind === 'move' ? [bodyArt(), shifted] : [shifted]]])
+			});
+			const plan = await planMoveImport(target, imported, {
+				label: (id) => id,
+				idOf: (name) => name.toLowerCase()
+			});
+			const next = await applyMoveImport(target, plan, ['up']);
+			const view = followView({
+				manifest: next.record.manifest,
+				images: new Map([...images, ...next.images])
+			});
+			const layer = view.manifest.items.find((it) => it.id === 'hat')!.layers[0];
+			if (kind === 'move') expect(cellImg(view, layer, 'up', dir, 0)).toEqual(hat);
+			else expect(view.manifest.rig.anchors?.head?.up?.west).toEqual([[13, 6]]);
+			expect(cellImg(view, layer, 'up', dir, kind === 'move' ? 1 : 0)).toEqual(rect(14, 1, 21, 4));
+			expect(manifest).toEqual(before);
+		}
+	});
+
 	test('facings left as Standing or blank are left out', () => {
 		const stand = bodyArt();
 		const kept = changedFacings(
@@ -185,6 +259,8 @@ describe('hand-drawn moves and States', () => {
 		const { record: next } = await applyMoveImport(target, plan, ['hop']);
 		const hop = next.manifest.rig.animations.find(({ id }) => id === 'hop');
 		expect(hop).toMatchObject({ name: 'Hop', kind: 'move', cells: 2, loop: true });
+		// A matching first frame cannot qualify a facing whose next frame was repainted.
+		expect(hop?.sources?.south).toBeUndefined();
 		const cells = next.manifest.items[0].layers[0].cells!.hop!;
 		expect(Object.keys(cells)).toEqual(['south']);
 		expect(cells.south).toEqual(await Promise.all(frames.map(cellHash)));
