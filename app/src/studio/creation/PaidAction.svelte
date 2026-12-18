@@ -197,6 +197,8 @@
 	.creation-action {
 		/* Bronze extends shortcut hit areas on touch. Keep the whole action above them. */
 		z-index: 1;
+		/* The pinned receipt grows upward: a summary that gains or loses a line leaves the action where it was. */
+		align-self: flex-end;
 		flex: 1 1 max-content;
 		flex-wrap: wrap;
 		min-width: min(100%, 12em);
