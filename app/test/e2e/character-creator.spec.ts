@@ -52,6 +52,13 @@ async function open(page: Page, navigate = true) {
 	await expect(panel).toBeVisible();
 	return panel;
 }
+async function characterImportMenu(page: Page) {
+	await page
+		.locator('.experience-header')
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
+	return page.getByRole('menu', { name: 'Import character', exact: true });
+}
 /** Leaves New character by its Back control: to Characters, or to the character it was opened from. */
 const back = (page: Page) => page.getByRole('button', { name: /^Back to / }).click();
 /** Opens New character's Advanced section (model, frame, seed, exact prompt) unless it is open. */
@@ -184,6 +191,81 @@ offlineCreation({ preset: 'Unique 8', size: 128, frame: 256, reverse: false, row
 
 test.describe('creation safety', () => {
 	test.use({ baseURL: `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}` });
+
+	for (const [body, template, humanoid] of [
+		['Four-legged', 'lion', false],
+		['Humanoid', 'mannequin', true]
+	] as const) {
+		test(`Draw preserves the ${body} rig, saddle and Skeleton V3 eligibility after import and reload`, async ({
+			page
+		}) => {
+			const requests: string[] = [];
+			await page.route('https://*.pixellab.ai/**', (route) => {
+				requests.push(route.request().method());
+				return route.abort();
+			});
+			const panel = await open(page);
+			const name = 'Juniper';
+			await panel
+				.getByRole('textbox', { name: 'Character name (optional)', exact: true })
+				.fill(name);
+			await panel.getByRole('link', { name: 'Body', exact: true }).click();
+			await panel.getByRole('radio', { name: body, exact: true }).click();
+			const menu = await characterImportMenu(page);
+			await menu.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
+			await expect(page.getByRole('dialog', { name: `Draw ${name}`, exact: true })).toBeVisible();
+			// Supply the strokes at the editor boundary. Save builds the real ZIP for the import preview.
+			await page.evaluate(async () => {
+				const drawingPath = '/src/studio/drawing.svelte.ts',
+					imagePath = '/src/lib/image/png.ts';
+				const { drawing, closeDrawing } = (await import(
+					drawingPath
+				)) as typeof import('../../src/studio/drawing.svelte.ts');
+				const { makeImg } = (await import(
+					imagePath
+				)) as typeof import('../../src/lib/image/png.ts');
+				const request = drawing.request!;
+				const sprite = makeImg(request.width, request.height);
+				for (let y = 16; y < 28; y++)
+					sprite.data.fill(255, (y * sprite.w + 12) * 4, (y * sprite.w + 30) * 4);
+				await request.save(new Map(request.facings.map((dir) => [dir, [sprite]])));
+				closeDrawing(true);
+			});
+			const importer = page.getByRole('dialog', { name: 'Import from file', exact: true });
+			await expect(importer.getByLabel('Character name', { exact: true })).toHaveValue(name);
+			await importer.getByRole('button', { name: 'Import character', exact: true }).click();
+			await expect(importer).toHaveCount(0);
+			const savedBody = () =>
+				page.evaluate(async (name) => {
+					const statePath = '/src/studio/state.svelte.ts',
+						mountPath = '/src/studio/experience/mountPlacement.ts',
+						pricingPath = '/src/studio/movePricing.ts';
+					const { store } = (await import(
+						statePath
+					)) as typeof import('../../src/studio/state.svelte.ts');
+					const project = store.project;
+					if (project?.manifest.name !== name) return null;
+					const { fitsTestSaddle } = (await import(
+						mountPath
+					)) as typeof import('../../src/studio/experience/mountPlacement.ts');
+					const { moveModelFitsBody } = (await import(
+						pricingPath
+					)) as typeof import('../../src/studio/movePricing.ts');
+					const { rig } = project.manifest;
+					return {
+						template: rig.template,
+						saddle: fitsTestSaddle(project),
+						skeletonV3: moveModelFitsBody('skeleton-v3', rig)
+					};
+				}, name);
+			const expected = { template, saddle: humanoid, skeletonV3: humanoid };
+			await expect.poll(savedBody).toEqual(expected);
+			await page.reload();
+			await expect.poll(savedBody, { timeout: 15_000 }).toEqual(expected);
+			expect(requests).toEqual([]);
+		});
+	}
+
 	test('all quality notes remain visible and failed clips come first', async ({
 		page,
 		context
@@ -913,10 +995,6 @@ test('New character leaves by Escape and browser Back, keeps its draft, and a re
 	await expect(panel).toHaveCount(0);
 	await open(page, false);
 	await expect(details).toHaveValue('A kept knight');
-	const importCharacter = page
-		.locator('.experience-header')
-		.getByRole('button', { name: 'Import character', exact: true });
-	const menu = page.getByRole('menu', { name: 'Import character', exact: true });
 	// Draw… draws what this form shows, even after another tab saved a different draft.
 	await panel
 		.getByRole('textbox', { name: 'Character name (optional)', exact: true })
@@ -925,14 +1003,14 @@ test('New character leaves by Escape and browser Back, keeps its draft, and a re
 		const saved = JSON.parse(localStorage.getItem(key)!);
 		localStorage.setItem(key, JSON.stringify({ ...saved, name: 'Archer' }));
 	}, 'pixeldoll.studio.creatorDraft');
-	await importCharacter.click();
+	const menu = await characterImportMenu(page);
 	await expect(menu.getByRole('menuitem')).toHaveText(['Draw…', 'From file…', 'From PixelLab…']);
 	await menu.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
 	const drawing = page.getByRole('dialog', { name: 'Draw Knight', exact: true });
 	await expect(drawing).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(drawing).toHaveCount(0);
-	await importCharacter.click();
+	await characterImportMenu(page);
 	await menu.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const importer = page.getByRole('dialog', { name: 'Import from file', exact: true });
 	await importer.getByRole('button', { name: 'Close', exact: true }).click();

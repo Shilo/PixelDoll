@@ -5358,10 +5358,9 @@ const templateFixtureDetail = {
 	)
 };
 
-test('New move switches actions and compatible models without losing the custom draft', async ({
-	page,
-	context
-}, info) => {
+const savedWalkV3 = { route: 'v3', motion: 'template-action:v3:walk' };
+
+async function openTemplateMoves(page: Page, context: BrowserContext, info: TestInfo) {
 	const posts: string[] = [];
 	// Set to hold the free character read that names the body, until the test releases it.
 	let heldProbe: Promise<void> | undefined;
@@ -5396,6 +5395,130 @@ test('New move switches actions and compatible models without losing the custom 
 		info.config.projects.find((p) => p.name === 'browser-selftests')!.use.baseURL!
 	);
 	await targetedRepairFixture(page);
+
+	// The demo's clips name the PixelLab templates they were made from, which prove a body. An edit lands in the shown and
+	// the stored character alike, since the screens read both; it answers which clips still prove one.
+	const editRig = (change: 'unproven body' | 'Walk saved with V3') =>
+		page.evaluate(
+			async ({ change, savedWalk }) => {
+				const statePath = '/src/studio/state.svelte.ts',
+					dbPath = '/src/lib/store/db.ts';
+				const { doc, flushSave, store } = (await import(
+					statePath
+				)) as typeof import('../../src/studio/state.svelte.ts');
+				const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
+				const edit = ({ rig }: StoredProject['manifest']) => {
+					for (const clip of rig.animations)
+						if (change === 'unproven body') delete clip.source?.template_animation_id;
+						else if (clip.id === 'walk')
+							for (const source of Object.values(clip.sources!)) Object.assign(source!, savedWalk);
+				};
+				await flushSave();
+				const record = (await db.get<StoredProject>('projects', doc.id))!;
+				edit(record.manifest);
+				await db.put('projects', doc.id, record);
+				const manifest = structuredClone(store.project!.manifest);
+				edit(manifest);
+				store.project = { ...store.project!, manifest };
+				await flushSave();
+				const stored = (await db.get<StoredProject>('projects', doc.id))!;
+				return [store.project, stored].flatMap(({ manifest }) =>
+					manifest.rig.animations
+						.filter((clip) => clip.source?.template_animation_id)
+						.map(({ id }) => id)
+				);
+			},
+			{ change, savedWalk: savedWalkV3 }
+		);
+	const redraw = creationPanel(page, 'Redraw Walk');
+	const replaceWalk = redraw.getByRole('button', { name: /^Replace Walk views/ });
+	const openRedraw = async () => {
+		await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
+		return openClipTool(page, /^Redraw/);
+	};
+	const closeRedraw = async (clipWindow: Locator) => {
+		await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
+		await clipWindow.getByRole('button', { name: 'Close', exact: true }).click();
+	};
+	const openHeldRedraw = async () => {
+		let release!: () => void;
+		heldProbe = new Promise<void>((resolve) => (release = resolve));
+		const probe = page.waitForRequest(
+			(request) =>
+				request.method() === 'GET' &&
+				new URL(request.url()).pathname.endsWith(`/characters/${templateFixtureDetail.id}`)
+		);
+		const clipWindow = await openRedraw();
+		const request = await probe;
+		await expect(replaceWalk).toBeDisabled();
+		return {
+			clipWindow,
+			answer: async () => {
+				release();
+				const response = await request.response();
+				expect(response?.ok()).toBe(true);
+				await response!.finished();
+			}
+		};
+	};
+	return { posts, editRig, redraw, replaceWalk, openRedraw, closeRedraw, openHeldRedraw };
+}
+
+async function expectRedrawChoice(
+	fixture: Awaited<ReturnType<typeof openTemplateMoves>>,
+	choice: 'model' | 'custom'
+) {
+	const { posts, redraw, replaceWalk, openRedraw, closeRedraw, openHeldRedraw } = fixture;
+	const { clipWindow, answer } = await openHeldRedraw();
+	let expectChoice: () => Promise<void>;
+	if (choice === 'model') {
+		const model = modelPicker(redraw);
+		if (!(await model.isVisible())) await redraw.getByRole('button', { name: /^Advanced/ }).click();
+		await model.selectOption('pixminimax');
+		await expect(replaceWalk).toBeDisabled();
+		expectChoice = () => expect(model).toHaveAttribute('value', 'pixminimax');
+		await expectChoice();
+	} else {
+		await redraw.getByRole('button', { name: 'Use as custom action', exact: true }).click();
+		const description = redraw.getByRole('textbox', {
+			name: 'Describe the replacement',
+			exact: true
+		});
+		await expect(description).toBeVisible();
+		const prompt = await description.inputValue();
+		expect(prompt.trim()).not.toBe('');
+		expectChoice = () => expect(description).toHaveValue(prompt);
+	}
+	await answer();
+	// Neither choice can be mixed with the kept views of the saved V3 Walk.
+	await expect(replaceWalk).toBeDisabled();
+	await expect(replaceWalk).toHaveAccessibleDescription(
+		/The kept directions use a different motion/
+	);
+	await expectChoice();
+	const directions = redraw.getByRole('group', { name: 'Directions to redraw' });
+	const selected = directions.getByRole('button', { pressed: true });
+	await expect(selected).toHaveCount(2);
+	for (const name of ['North direction', 'South direction'])
+		await directions.getByRole('button', { name, exact: true }).click();
+	const expectAllViews = async () => {
+		await expect(selected).toHaveCount(4);
+		await expect(replaceWalk).toBeEnabled();
+		await expectChoice();
+	};
+	await expectAllViews();
+	await closeRedraw(clipWindow);
+	const reopened = await openRedraw();
+	await expectAllViews();
+	await closeRedraw(reopened);
+	expect(posts).toEqual([]);
+}
+
+test('New move switches actions and compatible models without losing the custom draft', async ({
+	page,
+	context
+}, info) => {
+	const fixture = await openTemplateMoves(page, context, info);
 	await page.evaluate(async () => {
 		const path = '/src/studio/state.svelte.ts';
 		const { store } = await import(path);
@@ -5472,13 +5595,12 @@ test('New move switches actions and compatible models without losing the custom 
 	await expect(description).toHaveValue('softly spring left');
 
 	// Picking a saved move restores the model it was made with, and leaving it keeps the custom draft.
-	await page.evaluate(async () => {
+	await page.evaluate(async (savedWalk) => {
 		const path = '/src/studio/state.svelte.ts';
 		const { store } = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
 		const walk = store.project!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
-		for (const source of Object.values(walk.sources!))
-			Object.assign(source!, { route: 'v3', motion: 'template-action:v3:walk' });
-	});
+		for (const source of Object.values(walk.sources!)) Object.assign(source!, savedWalk);
+	}, savedWalkV3);
 	await model.selectOption('pixminimax');
 	await picker.selectOption('walk');
 	// Picking a saved move redraws it on the same screen.
@@ -5550,104 +5672,34 @@ test('New move switches actions and compatible models without losing the custom 
 
 	// An untouched Redraw on a character whose body only the free probe names keeps this unsent draft: the saved move
 	// the probe restores by itself is no edit.
-	let releaseProbe = () => {};
-	heldProbe = new Promise((resolve) => (releaseProbe = resolve));
 	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(move).toHaveCount(0);
-	// The demo's clips name the PixelLab templates they were made from, which prove a body. An edit lands in the shown and
-	// the stored character alike, since the screens read both; it answers which clips still prove one.
-	const editRig = (change: 'unproven body' | 'Walk saved with V3') =>
-		page.evaluate(async (change) => {
-			const statePath = '/src/studio/state.svelte.ts',
-				dbPath = '/src/lib/store/db.ts';
-			const { doc, flushSave, store } = (await import(
-				statePath
-			)) as typeof import('../../src/studio/state.svelte.ts');
-			const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
-			const edit = ({ rig }: StoredProject['manifest']) => {
-				for (const clip of rig.animations)
-					if (change === 'unproven body') delete clip.source?.template_animation_id;
-					else if (clip.id === 'walk')
-						for (const source of Object.values(clip.sources!))
-							Object.assign(source!, { route: 'v3', motion: 'template-action:v3:walk' });
-			};
-			await flushSave();
-			const record = (await db.get<StoredProject>('projects', doc.id))!;
-			edit(record.manifest);
-			await db.put('projects', doc.id, record);
-			const manifest = structuredClone(store.project!.manifest);
-			edit(manifest);
-			store.project = { ...store.project!, manifest };
-			await flushSave();
-			const stored = (await db.get<StoredProject>('projects', doc.id))!;
-			return [store.project, stored].flatMap(({ manifest }) =>
-				manifest.rig.animations
-					.filter((clip) => clip.source?.template_animation_id)
-					.map(({ id }) => id)
-			);
-		}, change);
-	expect(await editRig('unproven body')).toEqual([]);
-	const probe = page.waitForRequest(
-		(request) => request.method() === 'GET' && request.url().includes('/characters/')
-	);
-	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
-	const clipWindow = await openClipTool(page, /^Redraw/);
-	const redraw = creationPanel(page, 'Redraw Walk');
-	const replaceWalk = redraw.getByRole('button', { name: /^Replace Walk views/ });
-	await probe;
-	// The body is unknown until the probe answers, so the saved move waits for it.
-	await expect(replaceWalk).toBeDisabled();
-	releaseProbe();
-	await expect(replaceWalk).toBeEnabled();
-	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
-	await clipWindow.getByRole('button', { name: 'Close', exact: true }).click();
+	expect(await fixture.editRig('unproven body')).toEqual([]);
+	const { clipWindow, answer } = await fixture.openHeldRedraw();
+	await answer();
+	await expect(fixture.replaceWalk).toBeEnabled();
+	await fixture.closeRedraw(clipWindow);
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	await expect(description).toHaveValue(prompt);
 	await expect(standing).toHaveAttribute('aria-checked', 'true');
-	expect(posts).toEqual([]);
+	expect(fixture.posts).toEqual([]);
 
 	// A model picked while the probe is held stays picked: restoring a Walk saved with V3 does not undo it.
-	expect(await editRig('Walk saved with V3')).toEqual([]);
-	heldProbe = new Promise((resolve) => (releaseProbe = resolve));
+	expect(await fixture.editRig('Walk saved with V3')).toEqual([]);
 	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(move).toHaveCount(0);
-	const heldAgain = page.waitForRequest(
-		(request) => request.method() === 'GET' && request.url().includes('/characters/')
-	);
-	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
-	const pickedWindow = await openClipTool(page, /^Redraw/);
-	await heldAgain;
-	await expect(replaceWalk).toBeDisabled();
-	const redrawModel = modelPicker(redraw);
-	if (!(await redrawModel.isVisible()))
-		await redraw.getByRole('button', { name: /^Advanced/ }).click();
-	await redrawModel.selectOption('pixminimax');
-	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
-	const answered = page.waitForResponse(
-		(response) => response.request().method() === 'GET' && response.url().includes('/characters/')
-	);
-	releaseProbe();
-	await answered;
-	// Once the body is known the pick still stands, and PixMiniMax cannot redraw only some views of a V3 Walk.
-	await expect(replaceWalk).toBeDisabled();
-	await expect(replaceWalk).toHaveAccessibleDescription(
-		/The kept directions use a different motion/
-	);
-	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
-	const directions = redraw.locator('.redraw-directions');
-	for (const name of ['North direction', 'South direction'])
-		await directions.getByRole('button', { name, exact: true }).click();
-	await expect(replaceWalk).toBeEnabled();
-	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
-	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
-	await pickedWindow.getByRole('button', { name: 'Close', exact: true }).click();
-	await page.getByRole('button', { name: 'More actions for Walk', exact: true }).click();
-	const reopened = await openClipTool(page, /^Redraw/);
-	await expect(replaceWalk).toBeEnabled();
-	await expect(redrawModel).toHaveAttribute('value', 'pixminimax');
-	await page.getByRole('button', { name: 'Back to Walk', exact: true }).click();
-	await reopened.getByRole('button', { name: 'Close', exact: true }).click();
-	expect(posts).toEqual([]);
+	await expectRedrawChoice(fixture, 'model');
+});
+
+test('Redraw keeps a custom action chosen before the character lookup finishes and after reopening', async ({
+	page,
+	context
+}, info) => {
+	const fixture = await openTemplateMoves(page, context, info);
+	expect(await fixture.editRig('unproven body')).toEqual([]);
+	expect(await fixture.editRig('Walk saved with V3')).toEqual([]);
+	await equipmentMode(page, 'Moves');
+	await expectRedrawChoice(fixture, 'custom');
 });
 
 test('a picked template registers an unlinked character before requesting motion', async ({
