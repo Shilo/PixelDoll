@@ -4461,7 +4461,7 @@ test('studio demo: Create without a key opens Connect, Escape restores focus and
 	await expect(
 		page.getByRole('button', { name: 'Connect', exact: true })
 	).toHaveAccessibleDescription(
-		/^Connecting starts generation for Elf archer\. 8 directions · Low top-down · 64 px Estimated .+ gens$/
+		/^Connecting starts generation for Elf archer\. 8 directions · Low top-down · 64 px · Standing only Estimated .+ gens$/
 	);
 	step('Create without a key opens Connect (P0 sheet chaining)');
 	await page.keyboard.press('Escape');
