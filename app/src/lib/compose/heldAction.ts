@@ -5,6 +5,7 @@ import { hasPixels } from '../rig/normalize.ts';
 import {
 	actionFragment,
 	cellImg,
+	compareDraws,
 	layerFrame,
 	layerOffset,
 	resolveZ,
@@ -78,6 +79,7 @@ export function heldActionView(
 	const body = m.items.find((it) => it.id === rig.baseItem);
 	if (!body || body.layers.length !== 1) return project;
 	const base = body.layers[0];
+	const order = compareDraws(m);
 	const bodySlot = m.slots.find((s) => s.id === body.slot);
 	const images = new FollowImages(project.images);
 	const layerImages = new Map(project.layerImages);
@@ -128,11 +130,18 @@ export function heldActionView(
 					const top = actionFragment(project, { clip, direction, cell }, waist, 'upper');
 					if (!top) return;
 					if (!lower.has(direction)) lower.set(direction, legs(direction));
-					const behindZ = resolveZ(slot, back, clip, direction, cell);
-					const frontZ = resolveZ(slot, front, clip, direction, cell);
+					const behind = { item, layer: back, z: resolveZ(slot, back, clip, direction, cell) };
+					const aheadOfBody = {
+						item,
+						layer: front,
+						z: resolveZ(slot, front, clip, direction, cell)
+					};
 					const gaits = lower
 						.get(direction)!
-						.filter(({ z }) => behindZ < z && z < frontZ)
+						.filter(({ z }) => {
+							const leg = { item: body, layer: base, z };
+							return order(behind, leg) < 0 && order(leg, aheadOfBody) < 0;
+						})
 						.map(({ fragment }) => {
 							const offset = layerOffset(fragment, top);
 							return {

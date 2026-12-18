@@ -437,7 +437,7 @@ test('Live shares shaped body trimming and keeps the attack sword and walk boots
 	).toBe('direction');
 });
 
-test('a walking knee cannot cut a followed blade, but still covers a drawn rear blade', async () => {
+test.each([25, 10])('a knee covers only the drawn rear blade at depth %i', async (depth) => {
 	const p = await fixture();
 	const { rig, items, slots } = p.manifest;
 	const [body] = items[0].layers;
@@ -473,7 +473,7 @@ test('a walking knee cannot cut a followed blade, but still covers a drawn rear 
 		{
 			id: 'fg',
 			role: 'fg',
-			z: 25,
+			z: depth,
 			cells: { default: { south: [null] }, slash: { south: [null, null] } }
 		},
 		{
