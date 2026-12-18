@@ -339,8 +339,8 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **The authored east axe is an experimental import.** Its full clip can now be opened and inspected in Studio, but only one body/view is supported and rear-foot contact is unknown in two merged poses. The source PNGs and Studio's garment-tagged images have distinct pixel identities. See the [Studio integration evidence](research/2026-11-02-studio-axe-integration.md); it is not a universal preset.
 - **Stowed looks (Stow) are an MVP.** See [the implementation log](research/2026-12-07-weapon-holstering/implementation-log.md).
   - A mirrored west facing mirrors east, so the hilt shows over the other shoulder there.
-  - Side views show the item edge-on, a thin strip baked from the drawn item rather than a drawn side view. A thin
-    curved item (a bow with its string) can break into loose pieces there; Edit image repairs a facing for free.
+  - Side views show the item edge-on. New stowed looks preserve thin strokes when shrinking the artwork.
+    Gaps in the original can still show. Use Edit image for a free repair or Redraw to update a saved look.
   - On very small bodies (32 px frames) the resized item can look rough; Redraw or Edit image.
   - A look moves with the back but does not tilt with the torso.
   - A move with no joints in a facing (every move of the demo's copy) places the look, and a cape that follows the back, by

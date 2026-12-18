@@ -5278,7 +5278,7 @@
 		"protected": "{layer} es una guía y no se guarda. Dibuja en {art}.",
 		"itemAdded": "Se añadió {name} y se equipó.",
 		"placeHint": "Mueve la imagen a su sitio y luego guarda.",
-		"noJoints": "La mayoría de los objetos equipados no se verán en este dibujo: no tiene articulaciones que seguir.",
+		"noJoints": "Si en cada fotograma solo desplazas la pose De pie, el equipo puede seguir sus articulaciones. Al redibujar la pose, puede dejar de verse.",
 		"blankFacings": "Todavía sin dibujo para: {facings}.",
 		"standingOnly": "Solo se ve De pie, no en las animaciones.",
 		"error": {

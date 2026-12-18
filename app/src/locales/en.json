@@ -5278,7 +5278,7 @@
 		"protected": "{layer} is a guide and is not saved. Draw on {art}.",
 		"itemAdded": "Added {name} and put it on.",
 		"placeHint": "Move the picture into place, then Save.",
-		"noJoints": "Most worn items won’t show in this drawing: it has no joints to follow.",
+		"noJoints": "Gear can follow the joints of the Standing pose if every frame only shifts it. Redrawing the pose may hide gear.",
 		"blankFacings": "No artwork yet for: {facings}.",
 		"standingOnly": "It shows in Standing only, not in moves.",
 		"error": {

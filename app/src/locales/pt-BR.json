@@ -5286,7 +5286,7 @@
 		"protected": "{layer} é um guia e não é salvo. Desenhe em {art}.",
 		"itemAdded": "{name} adicionado e vestido.",
 		"placeHint": "Mova a imagem para o lugar e depois salve.",
-		"noJoints": "A maioria dos itens equipados não vai aparecer neste desenho: ele não tem articulações para seguir.",
+		"noJoints": "Se você só deslocar a pose Em pé em cada quadro, o equipamento poderá acompanhar as articulações. Redesenhar a pose pode ocultar o equipamento.",
 		"blankFacings": "Ainda sem desenho para: {facings}.",
 		"standingOnly": "Aparece só Em pé, não nas animações.",
 		"error": {
