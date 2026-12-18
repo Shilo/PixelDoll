@@ -231,6 +231,92 @@ describe('cost estimate', () => {
 		expect(result.item(1).gens).toBe(5);
 		expect(result.item(2).gens).toBe(0);
 		expect(characterCost(c, { ...seed, items: 4 }).items).toEqual({ gens: 15, toGo: 5 });
+		// Pro Flash sheets and multi-frame Pro edits also share one charge across the looks they made.
+		for (const endpoint of ['/edit-image-pro-flash', '/edit-animation-v2']) {
+			const looks = call(endpoint, 6, { jobId: `looks-${endpoint}` });
+			const shared = of(
+				manifest({
+					cell: 64,
+					directions: [{ id: 'south' }],
+					items: [
+						{ id: 'hat', route: 'ea2-anchor', extra: { provenance: [looks] } },
+						{ id: 'coat', route: 'ea2-anchor', extra: { provenance: [{ ...looks }] } }
+					]
+				})
+			);
+			const cost = characterCost(shared, firstPass(seedInputs(shared)));
+			expect(cost.items.gens, endpoint).toBe(6);
+			expect(cost.item(0).gens, endpoint).toBe(3);
+		}
+		// One look kept from a Pro Flash sheet carries the whole sheet's charge, not a single-image estimate.
+		const sheet = call('/edit-image-pro-flash', 6, { jobId: 'one-look' });
+		const kept = of(
+			manifest({
+				cell: 64,
+				directions: [{ id: 'south' }],
+				items: [{ id: 'hat', route: 'ea2-anchor', extra: { provenance: [sheet] } }]
+			})
+		);
+		expect(characterCost(kept, firstPass(seedInputs(kept))).item(0).gens).toBe(6);
+		// A backup blanks the provider job ID of Try on looks but keeps their request's local receipt ID: a look kept before
+		// the backup and one kept after it share one purchase in both the estimate and Spent.
+		const looksOf = (...receipts: Provenance[]) =>
+			manifest({
+				cell: 64,
+				directions: [{ id: 'south' }],
+				items: receipts.map((receipt, index) => ({
+					id: `look-${index}`,
+					route: 'ea2-anchor' as const,
+					extra: { provenance: [receipt] }
+				}))
+			});
+		// Spent beyond the fixture's own body receipts.
+		const spent = (m: Manifest) => {
+			const [cost, body] = [characterRecordedCost(m), characterRecordedCost(looksOf())];
+			return {
+				generations: cost.generations - body.generations,
+				usd: cost.usd - body.usd,
+				calls: cost.calls - body.calls
+			};
+		};
+		const before = call('/edit-image-pro-flash', 6, { jobId: 'sheet-job', lookRequest: 'sheet' });
+		const after = { ...before, jobId: '' };
+		const mixed = looksOf(before, after);
+		expect(characterCost(of(mixed), firstPass(seedInputs(of(mixed)))).items.gens).toBe(6);
+		expect(spent(mixed)).toMatchObject({ generations: 6, calls: 1 });
+		// Two purchases with the same request (same hash, a repeated seed) stay two purchases, with or without job IDs.
+		for (const ids of [
+			[{ lookRequest: 'first' }, { lookRequest: 'second' }],
+			[{ jobId: 'first-job' }, { jobId: 'second-job' }],
+			[{}, {}]
+		]) {
+			const twice = looksOf(...ids.map((id) => call('/edit-image-pro-flash', 6, id)));
+			expect(characterCost(of(twice), firstPass(seedInputs(of(twice)))).items.gens).toBe(12);
+			expect(spent(twice)).toMatchObject({ generations: 12, calls: 2 });
+		}
+		const paidInUsd = call('/edit-animation-v2', 0, {
+			lookRequest: 'usd',
+			usage: { usd: 0.03 }
+		});
+		expect(spent(looksOf(paidInUsd, { ...paidInUsd }))).toMatchObject({
+			usd: 0.03,
+			calls: 1
+		});
+		// A USD-only receipt is not a free design.
+		const usd = of(
+			manifest({
+				cell: 64,
+				directions: [{ id: 'south' }],
+				items: [
+					{
+						id: 'hat',
+						route: 'ea2-anchor',
+						extra: { provenance: [call('/edit-image-pro-flash', 0, { usage: { usd: 0.03 } })] }
+					}
+				]
+			})
+		);
+		expect(characterCost(usd, firstPass(seedInputs(usd))).item(0).gens).toBeGreaterThan(0);
 	});
 
 	test('prices standing items with the current model preference and Studio fallback', () => {

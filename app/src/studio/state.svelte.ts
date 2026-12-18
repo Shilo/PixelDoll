@@ -534,7 +534,15 @@ export const ui = $state({
 	toastProblem: null as Problem | null,
 	waitingForTab: false // a spending action waits for the other tab that runs the jobs
 });
-type ConnectionPurchase = { name: string; estimate: Message; includesReference?: boolean };
+export type ConnectionPurchase = {
+	name: string;
+	estimate: Message;
+	includesReference?: boolean;
+	/** What the purchase makes, such as its model and count, when the name alone does not say. */
+	detail?: string;
+	/** A risk to read before paying, such as buying again what may already be charged. */
+	warning?: Message;
+};
 export function generationPurchase(name: string, gens: number): ConnectionPurchase {
 	return {
 		name,

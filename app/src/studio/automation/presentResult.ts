@@ -123,7 +123,7 @@ function shortQuote(data: Row): Row {
 	const options = Array.isArray(guidance.options) ? guidance.options : [];
 	const routes = Array.isArray(guidance.routes) ? guidance.routes : [];
 	const models = options.map((option) =>
-		pick(row(option), 'id model generations eligible frameCounts lookCounts reason correction')
+		pick(row(option), 'id model generations eligible frameCounts counts reason correction')
 	);
 	return {
 		...quote,

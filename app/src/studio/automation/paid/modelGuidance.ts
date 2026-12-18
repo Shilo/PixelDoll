@@ -35,6 +35,20 @@ export function modelChoice(picker: Picker, id: string) {
 	};
 }
 
+/** A Try On model choice, described for several looks as in Studio's New looks picker. */
+export function tryOnModelChoice(id: string) {
+	const choice = modelChoice('itemStanding', id);
+	if (id === 'pro')
+		return { ...choice, tradeoff: english('modelPicker.itemStanding.proLooksLimit') };
+	if (id === 'pro-flash')
+		return {
+			...choice,
+			bestFor: english('modelPicker.itemStanding.flashLooksDetail'),
+			tradeoff: english('modelPicker.itemStanding.flashLooksLimit')
+		};
+	return choice;
+}
+
 function fitGuidance(methods: Json | undefined) {
 	if (!Array.isArray(methods)) return [];
 	return methods.flatMap((id) => {
@@ -91,7 +105,7 @@ const workflows = {
 	equipment:
 		'Fit a saved item to an existing body Move. Studio selects eligible routes for missing coverage and retains verified batches. To fix frames that already exist, pass fix (repair or redraw) and the facings in directions.',
 	variation:
-		'Generate Try On previews before fitting a whole item. Use automatic for multiple looks; review and select one before finishing.',
+		'Generate Try On previews before fitting a whole item. Every model draws several looks per request; automatic uses the most reliable one. Review and select one before finishing. For a single item, use create_item.',
 	variationFinish:
 		'Fit the selected Try On preview to remaining standing views. If it is free to keep, use accept_try_on_look.',
 	state:
@@ -140,7 +154,8 @@ const defaultReasons: Record<DefaultSource, string> = {
 		'The first model that fits the saved starting pose, its motion and the kept frame count.',
 	bodyFallback:
 		'The default from Studio Settings for Moves, Skeleton V3, needs a humanoid body. This is V3, or PixMiniMax when only it keeps the saved frame count.',
-	automatic: 'The Try On default. Automatic picks the route that can draw the requested count.',
+	automatic:
+		'The Try On default. Automatic uses Inpaint V3, the most reliable route for several looks, or Pro when Inpaint V3 does not fit the frame or plan.',
 	characterDefault:
 		'V3 is the default: it keeps the character looking the same from every angle, which moves, items and the skeleton rig rely on.',
 	appearance:
@@ -200,7 +215,7 @@ export function variationSteps(endpoint: string | undefined) {
 					role:
 						resolved === 'inpaintV3'
 							? 'Draws several preview looks together on one grid.'
-							: 'Draws the preview look on the standing view.'
+							: 'Draws the preview looks on the standing view.'
 				}
 			]
 		: [];
@@ -315,9 +330,7 @@ export function modelGuidance(
 				typeof price.endpoint === 'string' ? variantModels[price.endpoint] : undefined;
 			return {
 				...base,
-				...(typeof price.model === 'string' && {
-					choice: modelChoice('itemStanding', price.model)
-				}),
+				...(typeof price.model === 'string' && { choice: tryOnModelChoice(price.model) }),
 				...(resolved && {
 					resolvedModel: MODEL_NAMES[resolved],
 					...(resolved === 'inpaintV3' && {

@@ -579,10 +579,12 @@ export function identifiedOutputs(d: Draft, k: number, r: JobRec) {
 			index >= plan.count
 		)
 			return undefined;
+		// Pro edits return one frame per look after the reference frame, and at least the endpoint's minimum.
+		const refs = Number(!!plan.referenceCell);
 		const output =
 			plan.layout || plan.endpoint === '/edit-image-pro-flash'
 				? indexedOutputs(r, 1)?.[0]
-				: indexedOutputs(r, EDIT_MIN_FRAMES)?.[index + Number(!!plan.referenceCell)];
+				: indexedOutputs(r, Math.max(EDIT_MIN_FRAMES, plan.count + refs))?.[index + refs];
 		return output ? [output] : undefined;
 	}
 	const anchor = Number(hasAnchor(k, c));
@@ -640,7 +642,9 @@ function cutVariantFrame(variation: NonNullable<Draft['variation']>, image: Img)
 	const looks = Array.from({ length: plan.count }, (_, look) =>
 		cutGridCell(image, look + offset, w, h, layout.cols)
 	);
-	if (plan.spec.key !== 'none') dropRepeatedWhite(looks, plan.spec.key);
+	// Only Inpaint V3 grids showed this artifact. On other sheets a repeated white px can be the design's own.
+	if (plan.endpoint === '/inpaint-v3' && plan.spec.key !== 'none')
+		dropRepeatedWhite(looks, plan.spec.key);
 	return looks[index];
 }
 
@@ -2338,6 +2342,7 @@ function draftProvenance(d: Draft): { provenance: Provenance[]; index: Map<numbe
 		if (r?.state !== 'done') return [];
 		index.set(k, index.size);
 		const provenance = toProv(r, c);
+		if (d.variation) provenance.lookRequest = r.id;
 		if (d.variation)
 			for (const { from, to } of d.variation.standingAliases ?? d.variation.plan.aliases)
 				if (c.cells.includes(from) && inItemScope(d.spec, to)) provenance.produced.push(to);

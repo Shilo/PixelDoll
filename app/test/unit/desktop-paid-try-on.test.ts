@@ -19,7 +19,7 @@ const fixture = vi.hoisted(() => ({
 	jobs: [] as Partial<JobRec>[],
 	listeners: new Set<(snapshot: unknown) => void>(),
 	app: { key: 'fake-credential', keyRejected: false, balance: null },
-	quote: vi.fn(),
+	choices: vi.fn(),
 	startVariations: vi.fn(),
 	finishQuote: vi.fn(),
 	finish: vi.fn(),
@@ -37,11 +37,14 @@ const quoted = {
 	gens: 3,
 	tier: 1,
 	key: 'rest/south/0',
-	count: 1,
-	counts: [1, 4],
+	count: 3,
+	counts: [3, 6],
 	version: 'v1',
 	size: { w: 48, h: 40 }
 };
+/** What a model offers: no route makes one look. */
+const offers = (counts: number[], extra: Record<string, unknown> = {}) =>
+	counts.map((count) => ({ ...quoted, count, counts, ...extra }));
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({
 	app: fixture.app,
@@ -87,11 +90,14 @@ vi.mock('../../src/studio/model.ts', async (importOriginal) => ({
 	itemNameFrom: (text: string) => text.slice(0, 8)
 }));
 vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
-	itemVariationQuote: fixture.quote,
+	itemVariationChoices: fixture.choices,
+	pickItemVariation: (choices: { count: number }[], count?: number) =>
+		choices.find((choice) => choice.count === count) ?? choices[0],
 	startItemVariations: fixture.startVariations,
 	itemVariationFinishQuote: fixture.finishQuote,
 	finishItemVariation: fixture.finish,
-	itemVariationBatches: () => fixture.batches
+	itemVariationBatches: () => fixture.batches,
+	FINISH_SENT_BEFORE_BACKUP: 'May already be charged.'
 }));
 vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 	const { AgentError } = await import('../../src/studio/automation/contract.ts');
@@ -135,7 +141,7 @@ beforeEach(() => {
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.listeners.clear();
-	fixture.quote.mockReset().mockReturnValue(quoted);
+	fixture.choices.mockReset().mockReturnValue(offers([3, 6]));
 	fixture.startVariations.mockReset().mockResolvedValue(true);
 	fixture.finishQuote.mockReset().mockResolvedValue(offer);
 	fixture.finish.mockReset().mockResolvedValue(true);
@@ -168,7 +174,7 @@ async function approve(generations = 5) {
 }
 
 test('a dry run quotes the Studio preview and never reaches the send', async () => {
-	const result = await tryOn({ dryRun: true, count: 1 });
+	const result = await tryOn({ dryRun: true });
 	expect(result.data).toMatchObject({
 		started: false,
 		dryRun: true,
@@ -182,40 +188,42 @@ test('a dry run quotes the Studio preview and never reaches the send', async () 
 			selection: {
 				eligible: true,
 				default: { source: 'automatic' },
-				summary: expect.stringMatching(/^Pro Flash for 1 Try On look in the head category\. /)
+				summary: expect.stringMatching(/^Pro Flash for 3 Try On looks in the head category\. /)
 			},
 			dryRun: { submitsGeneration: false, remoteVerification: null }
 		}
 	});
-	expect(fixture.quote).toHaveBeenCalledWith('head', 1, false, 'automatic');
+	expect(fixture.choices).toHaveBeenCalledWith('head', false, 'automatic');
 	expect(fixture.startVariations).not.toHaveBeenCalled();
 	expect(fixture.records.size).toBe(0);
 });
 
 test('a multi-look dry run only prices models that can draw the requested count', async () => {
-	fixture.quote.mockImplementation((_slot, count, _reference, model) => {
-		if (model === 'automatic') return { ...quoted, model, count, endpoint: '/inpaint-v3' };
-		return model === 'pro' && count === 1
-			? { ...quoted, model, count, counts: [1], endpoint: '/edit-animation-v2' }
-			: null;
-	});
-	const result = await tryOn({ dryRun: true, count: 4 });
+	fixture.choices.mockImplementation((_slot, _reference, model) =>
+		model === 'automatic'
+			? offers([3, 16], { model, endpoint: '/inpaint-v3' })
+			: model === 'pro'
+				? offers([3, 9], { model, endpoint: '/edit-animation-v2' })
+				: []
+	);
+	const result = await tryOn({ dryRun: true, count: 16 });
 	expect(result.data).toMatchObject({
 		modelGuidance: {
 			resolvedModel: 'Inpaint V3',
 			options: expect.arrayContaining([
 				expect.objectContaining({
 					id: 'automatic',
-					counts: [1, 4],
+					counts: [3, 16],
 					eligible: true,
 					generations: 3,
-					retry: { ...args, count: 4, model: 'automatic', dryRun: true }
+					retry: { ...args, count: 16, model: 'automatic', dryRun: true }
 				}),
 				expect.objectContaining({
 					id: 'pro',
-					counts: [1],
+					counts: [3, 9],
 					eligible: false,
-					ineligibleReason: 'Pro cannot draw 4 looks here. It supports 1.'
+					tradeoff: 'Looks can resemble each other.',
+					ineligibleReason: 'Pro cannot draw 16 looks here. It supports 3, 9.'
 				}),
 				expect.objectContaining({ id: 'pro-flash', counts: [], eligible: false })
 			]),
@@ -223,7 +231,7 @@ test('a multi-look dry run only prices models that can draw the requested count'
 				eligible: true,
 				resolvedModels: ['Inpaint V3'],
 				default: { source: 'automatic' },
-				fit: { slot: 'head', count: 4 }
+				fit: { slot: 'head', count: 16 }
 			}
 		}
 	});
@@ -237,15 +245,15 @@ test('a multi-look dry run only prices models that can draw the requested count'
 	).toEqual(['automatic']);
 	const correction = {
 		model: 'automatic',
-		count: 4,
-		retry: { ...args, model: 'automatic', count: 4, dryRun: true }
+		count: 16,
+		retry: { ...args, model: 'automatic', count: 16, dryRun: true }
 	};
-	const wrong = await tryOn({ dryRun: true, model: 'pro', count: 4 });
+	const wrong = await tryOn({ dryRun: true, model: 'pro', count: 16 });
 	expect(wrong.data).toMatchObject({
 		started: false,
 		dryRun: true,
 		eligible: false,
-		reason: 'Pro cannot draw 4 looks here. It supports 1.',
+		reason: 'Pro cannot draw 16 looks here. It supports 3, 9.',
 		correction,
 		modelGuidance: {
 			selection: { eligible: false, default: { source: 'explicit' }, correction },
@@ -254,7 +262,7 @@ test('a multi-look dry run only prices models that can draw the requested count'
 	});
 	// A real start with the same choice refuses before any approval or send, with the same correction.
 	const start = await tryOn(
-		{ model: 'pro', count: 4, expectedQuote: 'f'.repeat(64) },
+		{ model: 'pro', count: 16, expectedQuote: 'f'.repeat(64) },
 		'00000000-0000-4000-8000-000000000105'
 	);
 	expect(start.data).toMatchObject({ started: false, eligible: false, correction });
@@ -263,18 +271,28 @@ test('a multi-look dry run only prices models that can draw the requested count'
 });
 
 test('a count no model can draw suggests the nearest count the chosen model supports', async () => {
-	fixture.quote.mockImplementation((_slot, count, _reference, model) =>
-		model === 'pro' && count === 1
-			? { ...quoted, model, count, counts: [1], endpoint: '/edit-animation-v2' }
-			: model === 'automatic' && [1, 4].includes(count)
-				? { ...quoted, model, count, counts: [1, 4], endpoint: '/inpaint-v3' }
-				: null
+	fixture.choices.mockImplementation((_slot, _reference, model) =>
+		model === 'pro'
+			? offers([3, 9], { model, endpoint: '/edit-animation-v2' })
+			: model === 'automatic'
+				? offers([3, 6], { model, endpoint: '/inpaint-v3' })
+				: []
 	);
-	const result = await tryOn({ dryRun: true, count: 6 });
+	const result = await tryOn({ dryRun: true, count: 7 });
 	expect(result.data).toMatchObject({
 		eligible: false,
-		correction: { model: 'automatic', count: 4 },
+		correction: { model: 'automatic', count: 6 },
 		modelGuidance: { selection: { default: { source: 'automatic' } } }
+	});
+	// One look is a single item, which create_item makes.
+	expect((await tryOn({ dryRun: true, count: 1 })).data).toMatchObject({
+		eligible: false,
+		reason: 'Automatic cannot draw 1 look here. It supports 3, 6.',
+		correction: {
+			text: 'For one item, use create_item. For several looks, retry as a dry run with Automatic for 3 looks.',
+			model: 'automatic',
+			count: 3
+		}
 	});
 });
 
@@ -291,7 +309,7 @@ test('a reference ZIP is sized to the look, priced with a reference and bound in
 		expect.any(AbortSignal)
 	);
 	expect(fixture.readReference).toHaveBeenCalledWith(file, { width: 48, height: 40 }, false);
-	expect(fixture.quote).toHaveBeenCalledWith('head', 1, true, 'automatic');
+	expect(fixture.choices).toHaveBeenCalledWith('head', true, 'automatic');
 	expect(result.data).toMatchObject({ reference: { width: 30, height: 40 } });
 	expect((result.data as { quote: string }).quote).not.toBe(
 		(plain.data as { quote: string }).quote
@@ -309,7 +327,7 @@ test('base slots and unsupported counts are refused before any price is offered'
 	);
 	await expect(tryOn({ dryRun: true, count: 1.5 })).rejects.toThrow(/whole number/);
 	await expect(tryOn({ dryRun: true, model: 'legacy' })).rejects.toThrow(/supported Try On model/);
-	fixture.quote.mockReturnValue(null);
+	fixture.choices.mockReturnValue([]);
 	await expect(tryOn({ dryRun: true, count: 9 })).rejects.toMatchObject({ code: 'unsupported' });
 });
 
@@ -344,7 +362,7 @@ test.each([false, true])('keeps Try On receipts (trashed first: %s)', async (tra
 		expect.objectContaining({ clientName: 'AI app', maximum: expect.any(Number) })
 	);
 	const [, quote, , , automation] = fixture.startVariations.mock.calls[0];
-	expect(quote).toBe(quoted);
+	expect(quote).toEqual(quoted);
 	expect(automation).toEqual({
 		activityScope: scope,
 		characterId,
@@ -354,7 +372,7 @@ test.each([false, true])('keeps Try On receipts (trashed first: %s)', async (tra
 	expect(fixture.startVariations.mock.calls[0][0]).toMatchObject({
 		slot: 'head',
 		prompt: 'A brown hood',
-		count: 1,
+		count: 3,
 		model: 'automatic'
 	});
 	await vi.waitFor(() => expect(fixture.listeners.size).toBe(1));
@@ -495,6 +513,30 @@ test('a finish enforces a supplied cap and quote, and a free look is refused', a
 	fixture.batches = [{ id: 'batch-1', candidates: [{ id: 'cand-1', phase: 'complete' }] }];
 	await expect(finishTool({ dryRun: true })).rejects.toMatchObject({ code: 'unsupported' });
 	expect(fixture.finish).not.toHaveBeenCalled();
+});
+
+test('a finish requested before its backup needs the reviewed quote and accepted warning, even with a budget', async () => {
+	await approve();
+	fixture.finishQuote.mockResolvedValue({ ...offer, sentBeforeBackup: true });
+	const dry = (await finishTool({ dryRun: true })).data as { quote: string; warnings: string[] };
+	expect(dry.warnings).toEqual(['May already be charged.']);
+	for (const [extra, requestId] of [
+		[{}, '00000000-0000-4000-8000-000000000111'],
+		[{ acceptWarnings: true }, '00000000-0000-4000-8000-000000000112'],
+		[{ expectedQuote: dry.quote }, '00000000-0000-4000-8000-000000000113']
+	] as const)
+		await expect(finishTool(extra, requestId)).resolves.toMatchObject({
+			data: { started: false, status: 'warnings_required' }
+		});
+	expect(fixture.finish).not.toHaveBeenCalled();
+	expect(fixture.records.size).toBe(0);
+	await expect(
+		finishTool(
+			{ expectedQuote: dry.quote, acceptWarnings: true },
+			'00000000-0000-4000-8000-000000000114'
+		)
+	).resolves.toMatchObject({ data: { started: true, kind: 'variationFinish' } });
+	await vi.waitFor(() => expect(fixture.finish).toHaveBeenCalled());
 });
 
 test('an approved finish sends under its exact paid scope and records the outcome', async () => {

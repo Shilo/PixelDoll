@@ -11565,15 +11565,19 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 			.click();
 		const quantity = form.getByRole('slider', { name: 'How many looks?', exact: true });
 		await expect(quantity).toHaveAttribute('aria-valuetext', rememberedCount);
+		// The model and count stay beside Create while Advanced and the slider are out of view.
 		await expect(
 			form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
 		).toBeVisible();
+		await expect(
+			form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
+		).toHaveAccessibleDescription(new RegExp(`^Inpaint V3 \\(${rememberedCount} looks\\)`));
 		if (rememberedCount === '16') {
 			await expect(form.getByRole('textbox', { name: 'Item name', exact: true })).toBeHidden();
 			await quantity.press('End');
 			await expect(tierNotice).toBeHidden();
 			await quantity.press('Home');
-			await quantity.press('ArrowRight');
+			await expect(quantity).toHaveAttribute('aria-valuetext', '3');
 			await quantity.press('ArrowRight');
 			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
 			await form.locator('input[type="file"]').setInputFiles({
@@ -11590,24 +11594,31 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 				'aria-disabled',
 				'true'
 			);
-			const pro = models.getByRole('menuitemradio', { name: /Gear for any character, Pro/ });
-			await expect(pro).toHaveAttribute('aria-disabled', 'true');
-			await expect(
-				pro.getByText('Makes one look at a time. Set How many looks? to 1 to use it.')
-			).toBeVisible();
-			await page.keyboard.press('Escape');
-			await quantity.press('Home');
-			await model.click();
 			await expect(
 				models
 					.getByRole('menuitemradio', { name: /Pro Flash/ })
 					.getByText('Remove the picture to use this model.')
 			).toBeVisible();
+			// Pro makes several looks too, one frame per look after the reference.
+			const pro = models.getByRole('menuitemradio', { name: /Gear for any character, Pro/ });
+			await expect(pro).not.toHaveAttribute('aria-disabled', 'true');
+			await expect(pro.getByText('Looks can resemble each other.')).toBeVisible();
+			await expect(pro.getByText('Pro (6 looks)')).toBeVisible();
 			await pro.click();
-			await expect(quantity).toHaveAttribute('aria-valuetext', '1');
+			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
+			await quantity.press('End');
+			await expect(quantity).toHaveAttribute('aria-valuetext', '8');
+			await expect(
+				form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
+			).toBeVisible();
+			await expect(
+				form.getByRole('button', { name: 'Create looks · ~10 gens', exact: true })
+			).toHaveAccessibleDescription(/^Pro \(8 looks\)/);
+			await quantity.press('Home');
+			await expect(quantity).toHaveAttribute('aria-valuetext', '3');
 			await model.click();
 			await models.getByRole('menuitemradio', { name: /Choose for me/ }).click();
-			await quantity.press('ArrowRight');
+			await expect(quantity).toHaveAttribute('aria-valuetext', '3');
 			await quantity.press('ArrowRight');
 			await expect(quantity).toHaveAttribute('aria-valuetext', '6');
 			await form.getByText('Advanced', { exact: true }).click();
@@ -11643,8 +11654,9 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	await requestPreviews('16');
 	await expect(connect).toContainText(`Connecting starts generation for ${batchName}.`);
 	await expect(connect).toContainText('PixelLab will receive your reference image.');
+	await expect(connect).toContainText('Inpaint V3 (6 looks)');
 	await expect(connect.getByRole('button', { name: /^Connect/ })).toHaveAccessibleDescription(
-		/PixelLab will receive your reference image/
+		/Inpaint V3 \(6 looks\).*PixelLab will receive your reference image/
 	);
 	await connect.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(batch).toHaveCount(0);
@@ -12489,10 +12501,19 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	const createDrafts = form.getByRole('button', { name: /^Create looks/ });
 	await expect(tierNotice).toBeVisible();
 	await expect(createDrafts).toBeDisabled();
+	// The model, count and Tier lines sit together left of the action, centered on it.
+	const planGroup = form.locator('.draft-plan');
+	await expect(planGroup.getByText('PixelLab Tier 2 required', { exact: true })).toBeVisible();
+	await expect(planGroup.getByText(/^(Inpaint V3|Pro Flash|Pro) \(\d+ looks\)$/)).toBeVisible();
+	await expect(createDrafts).toHaveAccessibleDescription(/PixelLab Tier 2 required/);
+	const planBox = (await planGroup.boundingBox())!;
 	const noticeBox = (await tierNotice.boundingBox())!;
 	const actionBox = (await createDrafts.boundingBox())!;
+	expect(planBox.x + planBox.width).toBeLessThan(actionBox.x);
 	expect(noticeBox.x + noticeBox.width).toBeLessThan(actionBox.x);
-	expect(noticeBox.y + noticeBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
+	expect(planBox.y + planBox.height / 2).toBeCloseTo(actionBox.y + actionBox.height / 2, 0);
+	expect(noticeBox.y).toBeGreaterThanOrEqual(actionBox.y);
+	expect(noticeBox.y + noticeBox.height).toBeLessThanOrEqual(actionBox.y + actionBox.height);
 	for (const tier of ['Tier 2', 'Tier 3']) {
 		plan = tier;
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
@@ -12557,12 +12578,17 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 			const id = posts.length === 1 ? 'preview' : 'paid-finish';
 			const { description, frames } = request.postDataJSON() as EditAnimationV2;
 			const directions =
-				id === 'preview' ? (['south', 'south'] as const) : (['south', 'east', 'north'] as const);
+				id === 'preview'
+					? (['south', 'south', 'south', 'south'] as const)
+					: (['south', 'east', 'north'] as const);
 			expect(frames).toHaveLength(directions.length);
-			if (id === 'preview') expect(description).toContain('Frame 1 shows the reference item only.');
+			if (id === 'preview')
+				expect(description).toMatch(
+					/^Frame 1 shows the reference item only\..* Each remaining frame shows/
+				);
 			expect(description).toContain(
 				id === 'preview'
-					? '1 cells default facing south (front view).'
+					? 'pixel art mannequin facing south (front view).'
 					: '1 cells default facing east (side view), 1 cells default facing north (back view).'
 			);
 			outputs.set(
@@ -12570,7 +12596,12 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 				await Promise.all(
 					frames.map(async ({ image }, index) => {
 						const result = await decodePngBytes(base64ToBytes(image.base64));
-						if (id !== 'preview' || index > 0) over(result, jeans(directions[index], 0));
+						const look = structuredClone(jeans(directions[index], 0));
+						// Try on skips repeated looks, so each look after the first gets its own shade.
+						if (id === 'preview')
+							for (let i = 0; i < look.data.length; i += 4)
+								if (look.data[i + 3]) look.data[i] = (look.data[i] + (index - 1) * 16) % 256;
+						if (id !== 'preview' || index > 0) over(result, look);
 						return {
 							type: 'base64',
 							base64: Buffer.from(await encodePngBytes(result)).toString('base64')
@@ -12682,6 +12713,8 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await page.setViewportSize(viewport);
 	await shop.click();
 	const draftCase = page.locator('button[data-item-draft-case]').filter({ hasText: name });
+	// Several looks are numbered; the test finishes and saves the first.
+	const firstLook = `${name} 1`;
 	const panel = page
 		.getByRole('region', { name, exact: true })
 		.and(page.locator('[data-item-draft-panel]'));
@@ -12696,6 +12729,12 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await form.getByText('Advanced', { exact: true }).click();
 	await form.getByRole('textbox', { name: 'Item name', exact: true }).fill(name);
 	await form.getByRole('textbox', { name: 'What is this?', exact: true }).fill('blue jeans');
+	// Pro makes one frame per look, with the reference as an extra first frame.
+	await form.getByRole('button', { name: /^AI model:/ }).click();
+	await page
+		.getByRole('menu', { name: 'AI model', exact: true })
+		.getByRole('menuitemradio', { name: /Gear for any character, Pro/ })
+		.click();
 	await form.getByRole('slider', { name: 'How many looks?', exact: true }).press('Home');
 	await form.locator('input[type="file"]').setInputFiles({
 		name: 'jeans.png',
@@ -12704,7 +12743,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	});
 	await expect(form.getByText('PixelLab will receive your reference image.')).toBeVisible();
 	await form.getByRole('button', { name: /^Create looks/ }).click();
-	await expect(draftCase).toHaveAccessibleDescription('1 look');
+	await expect(draftCase).toHaveAccessibleDescription('3 looks');
 	await draftCase.click({ button: 'right' });
 	const keepReady = page.getByRole('menuitem', { name: 'Keep ready looks', exact: true });
 	await expect(keepReady).toHaveAttribute('aria-disabled', 'true');
@@ -12716,31 +12755,46 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		'true'
 	);
 	const beforeComparison = await framing();
-	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click();
+	await drafts
+		.getByRole('button', { name: /^Finished trousers\b/ })
+		.first()
+		.click();
 	await expect(stage).toHaveAttribute('data-lineup', 'south');
 	await expect.poll(framing).toEqual(beforeComparison);
 	const addLook = panel.getByRole('button', {
-		name: 'Finish Finished trousers · ~10 gens',
+		name: `Finish ${firstLook} · ~10 gens`,
 		exact: true
 	});
 	await addLook.evaluate((button) => button.setAttribute('data-test-original-action', ''));
-	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click();
+	await drafts
+		.getByRole('button', { name: /^Finished trousers\b/ })
+		.first()
+		.click();
 	await expect(addLook).toHaveAttribute('aria-busy', 'false');
 	await expect(addLook).toHaveAttribute('data-test-original-action', '');
 	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
-	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click({ button: 'right' });
+	await drafts
+		.getByRole('button', { name: /^Finished trousers\b/ })
+		.first()
+		.click({ button: 'right' });
 	await page.getByRole('menuitem', { name: 'Select…', exact: true }).click();
-	await drafts.getByRole('checkbox', { name: /^Finished trousers\b/ }).click();
+	await drafts
+		.getByRole('checkbox', { name: /^Finished trousers\b/ })
+		.first()
+		.click();
 	const bulk = page.getByRole('group', { name: 'Edit', exact: true });
 	await expect(
-		drafts.getByRole('checkbox', { name: /^Finished trousers\b/ })
+		drafts.getByRole('checkbox', { name: /^Finished trousers\b/ }).first()
 	).toHaveAccessibleDescription(/Needs Finish/);
 	await expect(bulk.getByRole('button', { name: 'Keep ready looks', exact: true })).toBeDisabled();
 	await bulk.getByRole('button', { name: 'Done', exact: true }).click();
-	await drafts.getByRole('button', { name: /^Finished trousers\b/ }).click({ button: 'right' });
+	await drafts
+		.getByRole('button', { name: /^Finished trousers\b/ })
+		.first()
+		.click({ button: 'right' });
 	await page.getByRole('menuitem', { name: 'Finish…', exact: true }).click();
 	const finish = page.getByRole('dialog', {
-		name: 'Finish Finished trousers',
+		name: `Finish ${firstLook}`,
 		exact: true
 	});
 	await expect(finish).toContainText(
@@ -12785,12 +12839,12 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 				throw new DOMException('Fixture publish failure', 'QuotaExceededError');
 			return put.call(this, value, key);
 		};
-	}, name);
+	}, firstLook);
 	finishSettled = true;
 	await shop.click();
 	await draftCase.click();
 	const normalFacing = (await stage.getAttribute('data-facing'))!;
-	const look = drafts.getByRole('button', { name: /^Finished trousers\b/ });
+	const look = drafts.getByRole('button', { name: firstLook, exact: true });
 	await look.click();
 	const frame = panel.getByRole('combobox', { name: 'Frame', exact: true });
 	const eastJeans = jeans('east', 0);
@@ -12811,7 +12865,8 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await equipmentGroup(page, 'Legs');
 	await expect(saved).toHaveCount(1);
 	await shop.click();
-	await expect(draftCase).toHaveCount(0);
+	// The two looks that were not finished stay in Try on.
+	await expect(draftCase).toHaveAccessibleDescription('2 looks');
 	expect(posts).toEqual(['/v2/edit-animation-v2', '/v2/edit-animation-v2']);
 	const persisted = await page.evaluate(
 		({ projectName, itemName }) =>
@@ -12835,10 +12890,10 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 					};
 				};
 			}),
-		{ projectName: manifest.name, itemName: name }
+		{ projectName: manifest.name, itemName: firstLook }
 	);
 	expect(persisted.rig.animations.map(({ id }) => id)).toEqual(['default', 'walk', 'crouch']);
-	const item = persisted.items.find((item) => item.name === name)!;
+	const item = persisted.items.find((item) => item.name === firstLook)!;
 	expect(item.coverage?.slice().sort()).toEqual([
 		'default/east/0',
 		'default/north/0',

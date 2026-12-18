@@ -4,9 +4,9 @@
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { defaultItemVariantCount } from '../lib/items/variations.ts';
+	import type { StandingItemModel } from '../lib/items/items.ts';
 	import { message } from '../lib/message.ts';
-	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import { live, queue } from '../lib/pixellab/queue.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
@@ -34,10 +34,10 @@
 		itemVariationReviewPoses,
 		itemVariationBatches,
 		itemVariationEligible,
+		itemVariationChoices,
 		itemVariationFlashReason,
 		itemVariationHandUnguided,
 		itemVariationFinishQuote,
-		itemVariationQuote,
 		itemVariationPreview,
 		itemVariationSaving,
 		openItemVariationFinish,
@@ -46,6 +46,8 @@
 		randomItemVariationColors,
 		previewDirectionFit,
 		previewEmptyItemSlot,
+		pickItemVariation,
+		quotedLooks,
 		saveDirectionFit,
 		startItemVariations,
 		trashItemVariation,
@@ -259,69 +261,57 @@
 	let request = 0;
 	let enhancing = $state(false);
 	const preferredModel = $derived(form.model ?? form.defaultModel ?? 'automatic');
-	const automaticSingle = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference) : null
+	const lookChoices = (choiceModel: StandingItemModel) =>
+		form.open ? itemVariationChoices(slot, !!form.reference, choiceModel) : [];
+	const automaticChoices = $derived(lookChoices('automatic'));
+	const flashChoices = $derived(lookChoices('pro-flash'));
+	const proChoices = $derived(lookChoices('pro'));
+	const automaticQuote = $derived(pickItemVariation(automaticChoices, form.count));
+	const flashQuote = $derived(pickItemVariation(flashChoices, form.count));
+	const proQuote = $derived(pickItemVariation(proChoices, form.count));
+	const flashUnavailable = $derived(
+		form.open ? itemVariationFlashReason(slot, !!form.reference) : undefined
 	);
-	const automaticChoices = $derived.by(() => {
-		if (!automaticSingle) return [];
-		return automaticSingle.counts.flatMap(
-			(count) =>
-				(count === 1 ? automaticSingle : itemVariationQuote(slot, count, !!form.reference)) ?? []
-		);
-	});
-	const flashQuote = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro-flash') : null
-	);
-	const proQuote = $derived(
-		form.open ? itemVariationQuote(slot, 1, !!form.reference, 'pro') : null
-	);
-	const defaultCount = $derived(
-		defaultItemVariantCount(automaticChoices, accountTier(app.balance), proQuote?.gens)
-	);
-	const automaticQuote = $derived(
-		automaticChoices.find((choice) => choice.count === form.count) ??
-			automaticChoices.find((choice) => choice.count === defaultCount)
-	);
-	const multipleLooks = $derived((automaticQuote?.count ?? 1) > 1);
 	const savedModelUnavailable = $derived(
-		!form.model &&
-			preferredModel !== 'automatic' &&
-			(multipleLooks || (preferredModel === 'pro-flash' && !flashQuote))
+		!form.model && preferredModel === 'pro-flash' && !!flashUnavailable
 	);
-	const model = $derived(multipleLooks || savedModelUnavailable ? 'automatic' : preferredModel);
-	const flashReason = $derived(
-		multipleLooks
-			? t('modelPicker.itemStanding.oneLookOnly')
-			: !flashQuote
-				? t(
-						itemVariationFlashReason(slot, !!form.reference) ??
-							'modelPicker.itemStanding.unavailable'
-					)
-				: undefined
+	const model = $derived(savedModelUnavailable ? 'automatic' : preferredModel);
+	const flashReason = $derived(flashUnavailable && t(flashUnavailable));
+	const choices = $derived(
+		model === 'automatic' ? automaticChoices : model === 'pro-flash' ? flashChoices : proChoices
 	);
 	const quote = $derived(
 		model === 'automatic' ? automaticQuote : model === 'pro-flash' ? flashQuote : proQuote
 	);
-	const choiceIndex = $derived(automaticQuote ? automaticChoices.indexOf(automaticQuote) : -1);
+	const choiceIndex = $derived(quote ? choices.indexOf(quote) : -1);
 	const modelPrices = $derived({
 		automatic: standingModelPrice(automaticQuote?.gens),
-		'pro-flash': standingModelPrice(multipleLooks ? undefined : flashQuote?.gens),
-		pro: standingModelPrice(multipleLooks ? undefined : proQuote?.gens)
+		'pro-flash': flashUnavailable
+			? ({ kind: 'unavailable' } as const)
+			: standingModelPrice(flashQuote?.gens),
+		pro: standingModelPrice(proQuote?.gens)
 	});
-	const automaticModel = $derived(
-		!automaticQuote
-			? undefined
-			: automaticQuote.endpoint === '/edit-image-pro-flash'
-				? MODEL_NAMES.proFlash
-				: automaticQuote.endpoint === '/inpaint-v3'
-					? `${MODEL_NAMES.inpaintV3} (${draftCount(automaticQuote.count)})`
-					: MODEL_NAMES.pro
-	);
+	/** Models make different numbers of looks for their price, so each one names its count. */
+	const withLooks = (name: string, choice: typeof quote) => (choice ? quotedLooks(choice) : name);
+	const plannedModels = $derived({
+		automatic: {
+			model: withLooks(MODEL_NAMES.inpaintV3, automaticQuote)
+		},
+		'pro-flash': {
+			model: withLooks(MODEL_NAMES.proFlash, flashQuote),
+			detail: 'modelPicker.itemStanding.flashLooksDetail' as const,
+			con: 'modelPicker.itemStanding.flashLooksLimit' as const
+		},
+		pro: {
+			model: withLooks(MODEL_NAMES.pro, proQuote),
+			con: 'modelPicker.itemStanding.proLooksLimit' as const
+		}
+	});
 	const referenceIssue = $derived(
 		form.reference &&
-			automaticSingle &&
-			(form.reference.width > automaticSingle.size.w ||
-				form.reference.height > automaticSingle.size.h)
+			automaticQuote &&
+			(form.reference.width > automaticQuote.size.w ||
+				form.reference.height > automaticQuote.size.h)
 			? t('itemRoute.errors.referenceNoFit')
 			: ''
 	);
@@ -335,8 +325,8 @@
 		slot,
 		name: form.name.trim() || suggestedName,
 		prompt: form.prompt.trim(),
-		model,
-		count: quote?.count ?? 1,
+		model: quote?.model ?? model,
+		count: quote?.count ?? 0,
 		reference: form.reference && {
 			base64: form.reference.base64,
 			width: form.reference.width,
@@ -354,6 +344,7 @@
 	const countId = createId + '-count';
 	const costId = createId + '-cost';
 	const tierId = createId + '-tier';
+	const plannedId = createId + '-planned';
 	const referenceId = createId + '-reference';
 	const enhanceScope = `item-draft-enhance:${crypto.randomUUID()}`;
 	const estimate = (gens: number) => t('moves.estimate', { gens: formatNumber(gens) });
@@ -1143,24 +1134,23 @@
 			{@render categoryPicker()}
 			{#if handUnguided}<p class="muted small">{t('itemDrafts.heldNoJoints')}</p>{/if}
 
-			{#if automaticQuote}
+			{#if quote}
 				<div class="pose-line">
 					<label for={countId}>{t('itemDrafts.quantity')}</label>
-					<span aria-hidden="true">{formatNumber(automaticQuote.count)}</span>
+					<span aria-hidden="true">{formatNumber(quote.count)}</span>
 				</div>
 				<input
 					id={countId}
 					class="bu-focus draft-count"
 					type="range"
 					min={0}
-					max={automaticChoices.length - 1}
+					max={choices.length - 1}
 					step={1}
 					value={choiceIndex}
-					aria-valuetext={formatNumber(automaticQuote.count)}
+					aria-valuetext={formatNumber(quote.count)}
 					aria-describedby={costId}
-					disabled={form.creating || automaticChoices.length < 2}
-					oninput={(event) =>
-						(form.count = automaticChoices[event.currentTarget.valueAsNumber]?.count)}
+					disabled={form.creating || choices.length < 2}
+					oninput={(event) => (form.count = choices[event.currentTarget.valueAsNumber]?.count)}
 				/>
 				<p id={costId} class="muted small">{quote ? estimate(quote.gens) : ''}</p>
 			{/if}
@@ -1179,11 +1169,11 @@
 					rows={2}
 				/>
 			</div>
-			{#if automaticSingle}
+			{#if automaticQuote}
 				<ReferenceField
 					bind:value={form.reference}
 					bind:loading={form.referenceLoading}
-					max={{ width: automaticSingle.size.w, height: automaticSingle.size.h }}
+					max={{ width: automaticQuote.size.w, height: automaticQuote.size.h }}
 					sideBySide
 					hint={t('newItem.referenceHint')}
 					issue={referenceIssue}
@@ -1207,11 +1197,9 @@
 						id={createId + '-model'}
 						value={model}
 						prices={modelPrices}
-						planned={automaticModel ? { automatic: { model: automaticModel } } : undefined}
-						unavailable={{
-							'pro-flash': flashReason,
-							pro: multipleLooks ? t('modelPicker.itemStanding.oneLookOnly') : undefined
-						}}
+						planned={plannedModels}
+						compare={flashQuote?.count === proQuote?.count}
+						unavailable={{ 'pro-flash': flashReason }}
 						disabled={form.creating}
 						onpick={(next) => (form.model = next)}
 					/>
@@ -1235,25 +1223,33 @@
 						})}
 					</p>
 				{/if}
-				{#if automaticSingle && !quote && model === 'pro-flash'}
+				{#if automaticQuote && !quote && model === 'pro-flash'}
 					<p class="muted small" role="status">
 						{flashReason}
 						{t('modelPicker.itemStanding.choose')}
 					</p>
 				{/if}
-				<p
-					id={tierId}
-					class="draft-tier muted small"
-					class:reserved={!tierBlocked}
-					aria-hidden={!tierBlocked}
-				>
-					{#if quote}{t('tierNotice.requiredTitle', { tier: quote.tier })}{/if}
-				</p>
+				<div class="draft-plan">
+					<!-- The model and count stay beside Create, also when Advanced and the slider are out of view. -->
+					{#if quote}<p id={plannedId} class="muted small">{quotedLooks(quote)}</p>{/if}
+					<p
+						id={tierId}
+						class="draft-tier muted small"
+						class:reserved={!tierBlocked}
+						aria-hidden={!tierBlocked}
+					>
+						{#if quote}{t('tierNotice.requiredTitle', { tier: quote.tier })}{/if}
+					</p>
+				</div>
 				<button
 					class="bu-action"
 					data-variant="primary"
 					type="submit"
-					aria-describedby={[tierBlocked && tierId, form.reference && referenceId]
+					aria-describedby={[
+						quote && plannedId,
+						tierBlocked && tierId,
+						form.reference && referenceId
+					]
 						.filter(Boolean)
 						.join(' ') || undefined}
 					disabled={!quote ||
@@ -1535,6 +1531,18 @@
 		grid-template-columns: minmax(0, 1fr) fit-content(65%);
 		align-items: center;
 		gap: 8px;
+	}
+	/* Fallback notes take their own row, so the plan and Create keep theirs. */
+	.draft-actions > p {
+		grid-column: 1 / -1;
+	}
+	.draft-plan {
+		display: grid;
+		gap: 2px;
+		min-width: 0;
+	}
+	.draft-plan p {
+		margin: 0;
 	}
 	.draft-tier {
 		overflow-wrap: anywhere;
