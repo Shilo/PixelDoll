@@ -34,6 +34,7 @@ import {
 	moveSpecForFacing,
 	nativeMoveGens,
 	nativeMoveCell,
+	humanoidBody,
 	STANDING_REGISTRATION_GENS
 } from './movePricing.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
@@ -580,7 +581,12 @@ export function movePlan(
 							})}`
 					)
 				);
-			for (let frame = 0; frame < frames; frame++)
+			// A four-legged body's native frames are not measured, as moveEstimate prices them.
+			for (
+				let frame = 0;
+				(model === 'skeleton-v3' || humanoidBody(m.rig)) && frame < frames;
+				frame++
+			)
 				calls.push(
 					shown(
 						{

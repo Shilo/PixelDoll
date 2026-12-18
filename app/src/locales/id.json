@@ -3065,6 +3065,7 @@
 			"described": "Gerakan pixminimax (tanpa senjata, properti, atau efek) → sendi → skeleton-v3 langsung pada tampilan pose awal",
 			"template": "Templat skeleton-v3 {template} → sendi → skeleton-v3 langsung pada tampilan pose awal",
 			"authored": "Titik sendi dibuat dari pose awal → skeleton-v3 langsung",
+			"direct": "gerakan {model} dari deskripsi, tanpa kerangka",
 			"grid": "{frames} frame × {dirs} arah",
 			"gridMirrored": "{frames} frame × {dirs} arah ({mirrored} dicerminkan)"
 		},
@@ -3073,6 +3074,7 @@
 		"actionTemplateAttackEffects": "Aksi ini dapat menggambar efek gerak pada gambar tubuh.",
 		"actionTemplateNeedsStanding": "Pilih Berdiri dan reset frame awal dan akhir untuk memakai templat.",
 		"actionDescribed": "Versi siap pakai PixelLab tidak dapat digunakan di sini, jadi aksi ini digambar dari deskripsi.",
+		"actionFramesChanged": "Model ini tidak dapat menggambar {frames} frame, jadi aksi ini memakai {count} frame.",
 		"registrationCost": "Termasuk {gens} generasi untuk mendaftarkan karakter ini di PixelLab.",
 		"registrationUnverified": "PixelLab tidak dapat memverifikasi tampilan berdiri yang didaftarkan. Gerakan templat belum dimulai.",
 		"registrationStopped": "Tinjau pendaftaran sebelumnya di Aktivitas sebelum mendaftar ulang.",

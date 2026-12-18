@@ -3065,6 +3065,7 @@
 			"described": "pixminimax 运动（徒手、无道具、无特效）→ 关节 → 在静止视图上运行原始 skeleton-v3",
 			"template": "skeleton-v3 模板 {template} → 关节 → 在静止视图上运行原始 skeleton-v3",
 			"authored": "从静止姿势创作关键点 → 原始 skeleton-v3",
+			"direct": "根据描述生成的 {model} 动作，无骨架",
 			"grid": "{frames} 帧 × {dirs} 个朝向",
 			"gridMirrored": "{frames} 帧 × {dirs} 个朝向（{mirrored} 个镜像）"
 		},
@@ -3073,6 +3074,7 @@
 		"actionTemplateAttackEffects": "此动作可能会将动态效果画进身体图像。",
 		"actionTemplateNeedsStanding": "要使用模板，请选择站立姿势，并重置起始帧和结束帧。",
 		"actionDescribed": "此处无法使用 PixelLab 的现成版本，因此将根据描述绘制此动作。",
+		"actionFramesChanged": "此模型无法绘制 {frames} 帧，因此此动作使用 {count} 帧。",
 		"registrationCost": "包含在 PixelLab 注册角色所需的 {gens} 次生成。",
 		"registrationUnverified": "PixelLab 无法验证已注册的站立视图。模板动作尚未开始。",
 		"registrationStopped": "再次注册前，请在活动中查看上一次注册记录。",

@@ -171,6 +171,11 @@ export function actionModels(action: MoveAction): MoveAnimationModel[] {
 	];
 }
 
+/** A ready-made action's model when the preferred one cannot run it: V3 where offered, which held the facing in the
+ *  December study where PixMiniMax turned Full sprint almost side-on, else the action's first model. */
+export const presetFallbackModel = (models: readonly MoveAnimationModel[]) =>
+	models.includes('v3') ? 'v3' : models[0];
+
 /** The PixelLab template a clip was imported with, until any of its views is redrawn with a motion of its own. */
 export const savedTemplateClip = (clip?: RigAnimation) =>
 	Object.values(clip?.sources ?? {}).some((source) => source.motion)
@@ -191,6 +196,26 @@ const bodiesWith = (clip: string) =>
 	Object.keys(skeletonCatalogs).filter((body) =>
 		skeletonCatalogs[body].some(([id]) => id === clip)
 	);
+
+/** The body a saved `managed-<mode>:<clip>` motion was drawn on. A Skeleton V3 clip names the mannequin; an animal
+ *  template uses the rig's own body when it holds the clip, else (a linked rig names no body) one holding the clip with the
+ *  saved length, then one at least that long, as a template only samples its frames down. A shortened clip's body is a
+ *  guess, so its quote may be off by the difference between bodies. */
+export function savedPresetBody(
+	mode: string,
+	clip: string,
+	frames: number,
+	rigBody?: string
+): SkeletonPreset | undefined {
+	if (mode === 'skeleton-v3') return { body: 'mannequin', clip };
+	const bodies = bodiesWith(clip).filter((body) => body !== 'mannequin');
+	const body =
+		bodies.find((body) => body === rigBody) ??
+		bodies.find((body) => skeletonPreset({ body, clip })?.frames === frames) ??
+		bodies.find((body) => (skeletonPreset({ body, clip })?.frames ?? 0) >= frames) ??
+		bodies[0];
+	return body ? { body, clip } : undefined;
+}
 
 /** The registered body a character's saved PixelLab clips prove: the one body whose catalog holds every clip they name (a
  *  Skeleton V3 clip names the mannequin). Clips drawn through another link prove nothing. */

@@ -227,6 +227,25 @@ test('described move lists each generated direction and measurement at the displ
 	expect(bodyAction({ id: 'idle' })).toBe('breathing idle');
 });
 
+test('a four-legged native move lists no joint checks, as its price has none', async () => {
+	const project = await equipmentFixture(),
+		rec = { manifest: project.manifest, character: { id: 'managed-id', looks: 'gray wolf' } };
+	project.manifest.rig.template = 'lion';
+	const spec = {
+		id: 'trot',
+		text: 'trot in place',
+		frames: 8,
+		items: [],
+		seed: 72,
+		animation: { model: 'pixminimax' as const, frameCount: 8 }
+	};
+	const plan = movePlan(rec, spec);
+	expect(plan.some((c) => c.path === '/estimate-skeleton')).toBe(false);
+	expect(plan.reduce((sum, call) => sum + (call.generations ?? 0), 0)).toBeCloseTo(
+		moveEstimate(project.manifest, spec).gens
+	);
+});
+
 test('ride body render asks for a seated rider with no mount, animal, saddle or props', () => {
 	const seated =
 		'seated astride, empty hands, no mount, no animal, no saddle, no props, no effects';

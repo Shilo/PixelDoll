@@ -129,7 +129,12 @@ import {
 	namesOffHandItem
 } from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
-import { actionModels, describedAction, savedTemplateClip } from '../../moveActions.ts';
+import {
+	actionModels,
+	describedAction,
+	presetFallbackModel,
+	savedTemplateClip
+} from '../../moveActions.ts';
 import { standingRegistrationPlan, standingRegistrationSeed } from '../../moveRegistration.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
@@ -1061,7 +1066,7 @@ export async function movePlan(
 			: 'bodyFallback';
 	const presetModels = preset ? actionModels(preset) : undefined;
 	if (presetModels && !presetModels.includes(defaultModel)) {
-		defaultModel = presetModels[0];
+		defaultModel = presetFallbackModel(presetModels);
 		defaultSource = 'sourceFallback';
 	}
 	if (selectedSource && prior) {

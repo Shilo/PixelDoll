@@ -691,6 +691,12 @@ test('a native action quote binds its provider route, original canvas and compat
 		animation: { model: 'v3', templateAction: 'sprint', templateCell: { w: 80, h: 80 } }
 	});
 	expect(probe).toHaveBeenCalledOnce();
+	// Without Skeleton V3, Full sprint defaults to V3: PixMiniMax turned frames almost side-on in the December study.
+	const unchosen = await movePlan({ characterId, preset: 'sprint', dryRun: true }, signal);
+	expect(unchosen).toMatchObject({
+		plan: { price: { model: 'v3' } },
+		modelSelection: { default: { source: 'sourceFallback' } }
+	});
 });
 
 test('a new Move is refused before a quote when a State or a State being made has its name', async () => {

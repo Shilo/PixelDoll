@@ -5382,6 +5382,9 @@ test('New move switches actions and compatible models without losing the custom 
 	await page.keyboard.press('Escape');
 	await expect(picker).toHaveValue('two-punch-combo');
 	await picker.selectOption('sprint');
+	// Without a Skeleton V3 clip, Sprint defaults to V3, which held its facing where PixMiniMax turned side-on.
+	await expect(model).toHaveAttribute('value', 'v3');
+	await model.selectOption('pixminimax');
 	await model.selectOption('v3');
 	await expect(picker).toHaveValue('sprint');
 	await model.selectOption('pixminimax');
@@ -5415,6 +5418,31 @@ test('New move switches actions and compatible models without losing the custom 
 		.getByRole('combobox', { name: 'Action', exact: true })
 		.selectOption('custom');
 	await expect(model).toHaveAccessibleName(/PixMiniMax/);
+	await expect(description).toHaveValue('softly spring left');
+	// A Walk drawn from its own description redraws from that description, never PixelLab's Walk, and stays selected
+	// while its text is edited; Custom action then brings back the new move.
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const { store } = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+		const walk = store.project!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+		for (const source of Object.values(walk.sources!))
+			Object.assign(source!, { route: 'v3', motion: 'v3:walking backwards with head down' });
+	});
+	await picker.selectOption('walk');
+	const described = page.getByRole('dialog', { name: 'Redraw Walk', exact: true });
+	const describedAction = described.getByRole('combobox', { name: 'Action', exact: true });
+	const replacement = described.getByRole('textbox', {
+		name: 'Describe the replacement',
+		exact: true
+	});
+	await expect(describedAction).toHaveValue('walk');
+	await expect(replacement).toHaveValue('walking backwards with head down');
+	await expect(described.getByRole('button', { name: /^Advanced/ })).toContainText(
+		'Short moves · V3'
+	);
+	await replacement.fill('walking backwards with head held low');
+	await expect(describedAction).toHaveValue('walk');
+	await describedAction.selectOption('custom');
 	await expect(description).toHaveValue('softly spring left');
 
 	// A custom action asks how it starts and offers a matching State beside the text.
@@ -8894,9 +8922,14 @@ test('moves waiting behind another character’s failed move point to it', async
 	page,
 	context
 }, info) => {
+	// Free reads only: the balance, and the linked character once the New move form needs its catalog.
+	const reads: string[] = [];
 	await context.route('https://api.pixellab.ai/**', (route) => {
+		const path = new URL(route.request().url()).pathname;
 		expect(route.request().method()).toBe('GET');
-		expect(new URL(route.request().url()).pathname).toBe('/v2/balance');
+		expect(['/v2/balance', '/v2/characters/offline-repair-fixture']).toContain(path);
+		reads.push(path);
+		if (path !== '/v2/balance') return route.fulfill({ json: templateFixtureDetail });
 		return route.fulfill({
 			json: {
 				subscription: { type: 'generations', status: 'trial', generations: 0, total: 40 },
@@ -8979,10 +9012,13 @@ test('moves waiting behind another character’s failed move point to it', async
 		expect(Math.abs(center(cancelBox) - center(startNewBox))).toBeLessThan(1);
 		expect(Math.abs(center(cancelBox) - center(retryBox))).toBeLessThan(1);
 	}
+	// The failed move and its retry read nothing but the balance.
+	expect(reads.filter((path) => path !== '/v2/balance')).toEqual([]);
 	await startNew.click();
 	await expect(sheet.getByRole('combobox', { name: 'Action', exact: true })).toBeVisible();
 	await expect(sheet.getByText('Cast stopped')).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: 'Connect PixelLab' })).toHaveCount(0);
+	await expect.poll(() => reads).toContain('/v2/characters/offline-repair-fixture');
 });
 
 test('the priced rig setup preflight names a move it will skip for an empty frame', async ({
@@ -10020,8 +10056,8 @@ test('a custom move replacement keeps its name and reviews eligible equipment an
 	);
 	await expect(replace).toBeEnabled();
 	const advanced = sheet.getByRole('button', { name: /^Advanced/ });
-	// The model stays out of sight until Advanced is open.
-	await expect(advanced).not.toContainText('Short moves');
+	// Closed, Advanced still names the model the redraw will use.
+	await expect(advanced).toContainText('Short moves');
 	await expect(sheet.getByText('Kept: 8 frames', { exact: true })).toBeVisible();
 	await expect(modelPicker(sheet)).not.toBeVisible();
 	await advanced.click();

@@ -43,7 +43,7 @@ import {
 } from '../lib/store/generation.ts';
 import { spentUsd, usdOf, type Rate } from '../lib/pixellab/plans.ts';
 import { proFlashImageGens, savedCharacterActionTemplate } from '../lib/pixellab/routes.ts';
-import { skeletonPreset } from './moveActions.ts';
+import { savedPresetBody, skeletonPreset } from './moveActions.ts';
 import {
 	EST,
 	estimate,
@@ -186,8 +186,8 @@ function savedMove(m: Manifest, a: RigAnimation): CostMove {
 		const source = a.sources?.[dir];
 		const motion = source?.motion ?? '';
 		const authored = /^authored:(.+)$/.exec(motion)?.[1];
-		const template = /^managed-(?:skeleton-v3|template):(.+)$/.exec(motion)?.[1];
-		const preset = template ? { body: m.rig.template ?? 'mannequin', clip: template } : undefined;
+		const managed = /^managed-(skeleton-v3|template):(.+)$/.exec(motion);
+		const preset = managed && savedPresetBody(managed[1], managed[2], frames, m.rig.template);
 		const model = source?.route ?? 'import';
 		const described = (model: MoveAnimationModel): BodySpec => ({
 			id: a.id,

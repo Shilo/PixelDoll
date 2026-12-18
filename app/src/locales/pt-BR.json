@@ -3155,6 +3155,7 @@
 			"described": "Movimento com pixminimax (sem armas, objetos ou efeitos) → articulações → skeleton-v3 direto na vista de repouso",
 			"template": "Modelo skeleton-v3 {template} → articulações → skeleton-v3 direto na vista de repouso",
 			"authored": "Pontos-chave criados a partir da pose de repouso → skeleton-v3 direto",
+			"direct": "movimento do {model} a partir da descrição, sem esqueleto",
 			"grid": "{frames} quadros × {dirs} direções",
 			"gridMirrored": "{frames} quadros × {dirs} direções ({mirrored} espelhadas)"
 		},
@@ -3163,6 +3164,7 @@
 		"actionTemplateAttackEffects": "Esta ação pode desenhar efeitos de movimento sobre o corpo.",
 		"actionTemplateNeedsStanding": "Escolha Em pé e redefina os quadros inicial e final para usar um modelo.",
 		"actionDescribed": "A versão pronta do PixelLab não pode ser usada aqui, então esta ação é desenhada a partir de uma descrição.",
+		"actionFramesChanged": "Este modelo não consegue desenhar {frames} quadros, então esta ação usa {count} quadros.",
 		"registrationCost": "Inclui {gens} gerações para registrar este personagem no PixelLab.",
 		"registrationUnverified": "O PixelLab não conseguiu verificar as vistas em pé registradas. O movimento de modelo ainda não começou.",
 		"registrationStopped": "Confira o registro anterior em Atividade antes de registrar novamente.",

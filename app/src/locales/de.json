@@ -3147,6 +3147,7 @@
 			"described": "pixminimax-Bewegung (unbewaffnet, keine Requisiten oder Effekte) → Gelenke → skeleton-v3 ohne Nachbearbeitung auf der Ruheansicht",
 			"template": "skeleton-v3-Vorlage {template} → Gelenke → skeleton-v3 ohne Nachbearbeitung auf der Ruheansicht",
 			"authored": "Aus der Ruhepose erstellte Gelenkpunkte → skeleton-v3 ohne Nachbearbeitung",
+			"direct": "{model}-Bewegung aus der Beschreibung, ohne Skelett",
 			"grid": "{frames} Frames × {dirs} Blickrichtungen",
 			"gridMirrored": "{frames} Frames × {dirs} Blickrichtungen ({mirrored} gespiegelt)"
 		},
@@ -3155,6 +3156,7 @@
 		"actionTemplateAttackEffects": "Bei dieser Aktion können Bewegungseffekte ins Körperbild gezeichnet werden.",
 		"actionTemplateNeedsStanding": "Wähle Stehen und setze das Start- und Endbild zurück, um eine Vorlage zu verwenden.",
 		"actionDescribed": "Die fertige Version von PixelLab ist hier nicht verfügbar. Diese Aktion wird deshalb anhand einer Beschreibung gezeichnet.",
+		"actionFramesChanged": "Dieses Modell kann keine {frames} Frames zeichnen. Diese Aktion verwendet deshalb {count} Frames.",
 		"registrationCost": "Enthält {gens} Generationen für die Registrierung dieser Figur bei PixelLab.",
 		"registrationUnverified": "PixelLab konnte die registrierten Standansichten nicht überprüfen. Die Vorlagenbewegung wurde noch nicht gestartet.",
 		"registrationStopped": "Prüfe die vorherige Registrierung unter Aktivität, bevor du erneut registrierst.",

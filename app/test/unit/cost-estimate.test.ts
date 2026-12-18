@@ -436,10 +436,26 @@ describe('cost estimate', () => {
 	});
 
 	test('re-prices a saved template move as its template and a saved authored move as authored', () => {
-		const priced = (motion: string, id: string) => {
-			const m = manifest({ cell: 64, directions: FOUR, moves: [{ id, cells: 8, motion }] });
+		const priced = (motion: string, id: string, cells = 8) => {
+			const m = manifest({ cell: 64, directions: FOUR, moves: [{ id, cells, motion }] });
 			return { m, gens: characterCost(of(m), firstPass(seedInputs(of(m)))).moves.gens };
 		};
+		// A linked animal's rig may not name its body; the saved clip's mode still says it was an animal template, and its
+		// length picks the body among those sharing the clip name (Eating is 11 frames for a bear, 7 for a cat or lion).
+		const eat = priced('managed-template:eating', 'eat', 7);
+		expect(eat.gens).toBeCloseTo(
+			moveEstimate(eat.m, {
+				id: 'eat',
+				frames: 7,
+				motionSource: 'managed',
+				animation: {
+					model: 'skeleton-v3',
+					frameCount: 7,
+					skeletonPreset: { body: 'cat', clip: 'eating' }
+				},
+				items: []
+			}).body
+		);
 		const run = priced('managed-skeleton-v3:running-8-frames', 'run');
 		const template = moveEstimate(run.m, {
 			id: 'run',

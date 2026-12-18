@@ -50,6 +50,12 @@ export const choiceLabel = (picker: Picker, id: string) => {
 	return option ? t(option.label) : id;
 };
 
+/** The real model name of a saved choice, for summaries; an unknown saved value shows as stored. */
+export const choiceModel = (picker: Picker, id: string) => {
+	const option = pickerOption(picker, id);
+	return option ? modelName(option) : id;
+};
+
 /** The real model name of a choice: Automatic resolves to the method its plan will use when known. */
 export function modelName(option: PickerOption, resolved?: Method): string {
 	if (option.model !== 'automatic') return MODEL_NAMES[option.model];

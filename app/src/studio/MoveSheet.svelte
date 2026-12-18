@@ -16,6 +16,7 @@
 		savedMoveAction,
 		describedAction,
 		groupMoveActions,
+		presetFallbackModel,
 		skeletonPresetMode,
 		type MoveAction
 	} from './moveActions.ts';
@@ -24,7 +25,7 @@
 	import DirectionCompass from './DirectionCompass.svelte';
 	import Help from './Help.svelte';
 	import ModelPicker from './ModelPicker.svelte';
-	import { choiceLabel, type OptionPrice } from './modelPickers.ts';
+	import { choiceLabel, choiceModel, type OptionPrice } from './modelPickers.ts';
 	import Sprite from './Sprite.svelte';
 	import SourcePreview from './SourcePreview.svelte';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
@@ -465,7 +466,6 @@
 	const preset = $derived(actionOptions.find((entry) => entry.id === picker));
 	const ownStart = $derived(!!(preset?.skeleton || preset?.native));
 	const customMode = $derived(!!picker && !preset);
-	const presetModels = $derived(preset ? actionModels(preset) : undefined);
 	const looping = $derived(
 		loopChoice ??
 			(replacing ? (savedMove?.moveLoop ?? savedMove?.loop) : undefined) ??
@@ -680,6 +680,8 @@
 		);
 	});
 	const managedPreset = $derived(describesPreset ? undefined : preset);
+	// A described action is drawn like any custom action, so every model can draw it.
+	const presetModels = $derived(managedPreset ? actionModels(managedPreset) : undefined);
 	const describing = $derived(
 		!preset &&
 			((customMode && !draft?.skeletonRetry) ||
@@ -712,7 +714,7 @@
 			// As add_move does: a body that cannot take the preferred model falls back to V3 when the action offers it.
 			const automatic = automaticModel();
 			if (presetModels.includes(automatic) && fitsKept(automatic)) return automatic;
-			return presetModels[0];
+			return presetFallbackModel(presetModels.filter(fitsKept)) ?? presetModels[0];
 		}
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
 		return automaticModel();
@@ -750,6 +752,20 @@
 	const usesSavedFrames = $derived(!replacing && describing && frameChoice === undefined);
 	// Model-valid counts for this character's actual canvas; the same object prices and submits the move.
 	function framesFor(option: MoveAnimationModel) {
+		// A described action keeps its own length, or the nearest this model draws.
+		if (describesPreset && preset?.frames !== undefined) {
+			const counts = moveFrameCounts(option, canvas);
+			return {
+				counts: [],
+				user: undefined,
+				chosen:
+					keptFrames === undefined
+						? defaultMoveFrameCount(option, canvas, preset.frames)
+						: counts.includes(keptFrames)
+							? keptFrames
+							: undefined
+			};
+		}
 		if (managedPreset?.frames !== undefined)
 			return {
 				counts: [],
@@ -781,6 +797,9 @@
 		usesSavedFrames && savedCustomFrames !== undefined && userFrameCount === undefined
 	);
 	const chosenFrameCount = $derived(modelFrames.chosen);
+	const describedFrames = $derived(
+		describesPreset && preset?.frames !== undefined ? chosenFrameCount : undefined
+	);
 	const animationFor = (
 		option: MoveAnimationModel,
 		frameCount = framesFor(option).chosen
@@ -846,8 +865,10 @@
 				? standingMotionId
 				: undefined;
 	const managedId = $derived(managedFor(model));
-	// One free probe supplies both canvas and the registered body catalog.
-	const catalogAccessId = $derived(rec?.character?.id);
+	// One free probe supplies both canvas and the registered body catalog. Only the form needs it: a failed move or a
+	// review shown in its place reads nothing from PixelLab.
+	const formShown = $derived(ok && !skeletonReview && !progress && !isDemo());
+	const catalogAccessId = $derived(formShown ? rec?.character?.id : undefined);
 	// The open Model list prices Skeleton V3 too, which needs the same free motion check.
 	let pricingModels = $state(false);
 	$effect(() => {
@@ -892,7 +913,8 @@
 		);
 	const advancedNote = $derived(
 		[
-			...(advancedOpen ? [choiceLabel('move', model)] : []),
+			choiceLabel('move', model),
+			choiceModel('move', model),
 			targetDirs.some(
 				(direction) =>
 					frameReferences[direction]?.start ||
@@ -987,7 +1009,9 @@
 	);
 	// Resolve the same route as the request, without an explicit count.
 	const defaultFrames = $derived(
-		managedPreset?.frames ?? (m ? moveFrames(m, motionFor(model, { model })) : baseFrames)
+		managedPreset?.frames ??
+			describedFrames ??
+			(m ? moveFrames(m, motionFor(model, { model })) : baseFrames)
 	);
 	const shownFrames = $derived(userFrameCount ?? defaultFrames);
 	const regeneration = $derived(draftRegeneration?.id === id ? draftRegeneration : undefined);
@@ -1979,16 +2003,29 @@
 	// action's wording is sent only with that action.
 	let customText: string | undefined;
 	const wordings: Record<string, string> = {};
+	// A saved move stays selected while it is redrawn, even as a custom action with its own description.
+	const shownAction = $derived(
+		preset || picker.startsWith('prompt:')
+			? picker
+			: replaceSelected && actionOptions.some((entry) => entry.id === action)
+				? action
+				: picker
+					? 'custom'
+					: ''
+	);
 	function pickAction(next: string) {
-		if (next === picker) return;
+		if (next === shownAction) return;
 		const prompt = savedPrompts.find((entry) => `prompt:${entry.id}` === next);
-		if (picker === 'custom') customText = text;
+		const leavingRedraw = replaceSelected;
+		// Only a new custom action's text is kept; a redraw's description belongs to its saved move.
+		if (picker === 'custom' && !leavingRedraw) customText = text;
 		if (picker) wordings[picker] = templatePrompt;
 		restoreOnBody = undefined;
 		picker = next;
 		action = next === 'custom' || prompt ? '' : next;
 		if (prompt) text = prompt.prompt;
-		else if (next === 'custom' && customText !== undefined) text = customText;
+		else if (next === 'custom' && (customText !== undefined || leavingRedraw))
+			text = customText ?? '';
 		// Leaving a redraw brings back the model chosen before it.
 		if (modelBeforeRedraw) ({ model: modelChoice } = modelBeforeRedraw);
 		modelBeforeRedraw = undefined;
@@ -1996,12 +2033,23 @@
 		replaceSelected = have.has(action);
 		loopChoice = undefined;
 		selectedDirs = [...availableDirs];
-		// A saved move picked here redraws as its own Redraw does, unless it was made another way.
-		if (replaceSelected && restoredPicker(next) === next) {
+		// A saved move picked here redraws as its own Redraw does: one made another way reopens as a custom action with its
+		// saved description, so this action's preset is never bought in its place.
+		if (replaceSelected) {
 			modelBeforeRedraw = { model: modelChoice };
 			restoreSaved(next);
 			if (Object.hasOwn(wordings, next)) templatePrompt = wordings[next];
 			selectedDirs = redrawDirs(next);
+			if (restoredPicker(next) !== next) {
+				const clip = m?.rig.animations.find((entry) => entry.id === next);
+				// As its own Redraw does, the saved views' route picks the model, not the model last chosen here.
+				modelChoice = undefined;
+				picker = 'custom';
+				restoreOnBody = bodyUnknown ? next : undefined;
+				text =
+					savedMotionPrompt(clip?.sources, next) ||
+					moveTemplatePrompt(next, clip?.moveLoop ?? clip?.loop);
+			}
 		}
 		if (next === 'custom' || prompt) focusPrompt();
 	}
@@ -3392,10 +3440,7 @@
 						<select
 							id="{advancedId}-action"
 							class="bu-select input"
-							bind:value={
-								() => (preset || picker.startsWith('prompt:') ? picker : picker ? 'custom' : ''),
-								pickAction
-							}
+							bind:value={() => shownAction, pickAction}
 						>
 							<option value="" disabled>{t('moveSheet.chooseAction')}</option>
 							<option value="custom">{t('moveSheet.customAction')}</option>
@@ -3439,6 +3484,14 @@
 						{/if}
 						{#if describesPreset}
 							<p class="faint small">{t('moveSheet.actionDescribed')}</p>
+							{#if describedFrames !== undefined && keptFrames === undefined && describedFrames !== preset.frames}
+								<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+									<CircleAlert size={14} />{t('moveSheet.actionFramesChanged', {
+										frames: preset.frames,
+										count: describedFrames
+									})}
+								</p>
+							{/if}
 						{/if}
 						<button type="button" class="bu-action" data-variant="quiet" onclick={customize}>
 							{t('moveSheet.customizeAction')}
@@ -3565,7 +3618,7 @@
 						/>
 					</label>
 					<div class="frame-settings">
-						{#if !ownStart || keptFrames !== undefined || redrawTarget}
+						{#if !ownStart || describesPreset || keptFrames !== undefined || redrawTarget}
 							<div class="advanced-field frames-field">
 								<div class="advanced-label">
 									{#if keptFrames === undefined && frameCounts.length}
@@ -3591,7 +3644,7 @@
 								</div>
 								{#if keptFrames !== undefined}
 									<span class="faint">{t('moveSheet.framesKept', { count: keptFrames })}</span>
-								{:else if managedPreset?.frames !== undefined}
+								{:else if managedPreset?.frames !== undefined || describedFrames !== undefined}
 									<span class="faint">{t('moveSheet.framesValue', { count: shownFrames })}</span>
 								{:else if frameCounts.length}
 									<div class="frame-controls">
@@ -3723,16 +3776,18 @@
 								<p class="faint small">
 									{[
 										actionTemplate
-											? `${nice(templateChoice!)} · ${choiceLabel('move', model)}`
-											: skeletonPresetMode(motion.animation.skeletonPreset) === 'template'
-												? moveTemplate(motion)?.template
-												: moveTemplate(motion)
-													? t('moveSheet.pipeline.template', {
-															template: moveTemplate(motion)!.template
-														})
-													: builtInMotion(motion)
-														? t('moveSheet.pipeline.authored')
-														: t('moveSheet.pipeline.described'),
+											? `${nice(templateChoice!)} · ${choiceModel('move', model)}`
+											: model !== 'skeleton-v3'
+												? t('moveSheet.pipeline.direct', { model: choiceModel('move', model) })
+												: skeletonPresetMode(motion.animation.skeletonPreset) === 'template'
+													? moveTemplate(motion)?.template
+													: moveTemplate(motion)
+														? t('moveSheet.pipeline.template', {
+																template: moveTemplate(motion)!.template
+															})
+														: builtInMotion(motion)
+															? t('moveSheet.pipeline.authored')
+															: t('moveSheet.pipeline.described'),
 										affectedMirrors
 											? t('moveSheet.pipeline.gridMirrored', {
 													frames: est.frames,

@@ -3147,6 +3147,7 @@
 			"described": "mouvement pixminimax (sans arme, sans accessoire, sans effet) → articulations → skeleton-v3 brut sur la vue de repos",
 			"template": "modèle skeleton-v3 {template} → articulations → skeleton-v3 brut sur la vue de repos",
 			"authored": "points clés définis à partir de la pose de repos → skeleton-v3 brut",
+			"direct": "mouvement {model} à partir de la description, sans squelette",
 			"grid": "{frames} images × {dirs} directions",
 			"gridMirrored": "{frames} images × {dirs} directions ({mirrored} en miroir)"
 		},
@@ -3155,6 +3156,7 @@
 		"actionTemplateAttackEffects": "Cette action peut dessiner des effets de mouvement sur le corps.",
 		"actionTemplateNeedsStanding": "Choisis la pose debout et réinitialise les images de début et de fin pour utiliser un modèle.",
 		"actionDescribed": "La version prête à l’emploi de PixelLab n’est pas utilisable ici. Cette action est donc dessinée à partir d’une description.",
+		"actionFramesChanged": "Ce modèle ne peut pas dessiner {frames} images. Cette action utilise donc {count} images.",
 		"registrationCost": "Inclut {gens} générations pour inscrire ce personnage sur PixelLab.",
 		"registrationUnverified": "PixelLab n’a pas pu vérifier les vues debout enregistrées. Le mouvement du modèle n’a pas commencé.",
 		"registrationStopped": "Vérifiez l’inscription précédente dans Activité avant de recommencer.",

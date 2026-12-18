@@ -3147,6 +3147,7 @@
 			"described": "pixminimax motion (unarmed, no props, no effects) → joints → raw skeleton-v3 on the rest view",
 			"template": "{template} skeleton-v3 template → joints → raw skeleton-v3 on the rest view",
 			"authored": "keypoints authored from the rest pose → raw skeleton-v3",
+			"direct": "{model} motion from the description, no skeleton",
 			"grid": "{frames} frames × {dirs} directions",
 			"gridMirrored": "{frames} frames × {dirs} directions ({mirrored} mirrored)"
 		},
@@ -3155,6 +3156,7 @@
 		"actionTemplateAttackEffects": "This action can draw motion effects into the body art.",
 		"actionTemplateNeedsStanding": "Choose Standing and reset the start and end frames to use a template.",
 		"actionDescribed": "PixelLab’s ready-made version can’t be used here, so this action is drawn from a description.",
+		"actionFramesChanged": "This model can’t draw {frames} frames, so this action uses {count} frames.",
 		"registrationCost": "Includes {gens} gens to register this character with PixelLab.",
 		"registrationUnverified": "PixelLab could not verify the registered standing views. The template move has not started.",
 		"registrationStopped": "Review the previous registration in Activity before registering again.",

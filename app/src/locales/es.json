@@ -3147,6 +3147,7 @@
 			"described": "movimiento pixminimax (sin armas, sin accesorios, sin efectos) → articulaciones → skeleton-v3 sin procesar en la vista de reposo",
 			"template": "plantilla skeleton-v3 {template} → articulaciones → skeleton-v3 sin procesar en la vista de reposo",
 			"authored": "keypoints creados a partir de la pose de reposo → skeleton-v3 sin procesar",
+			"direct": "movimiento de {model} a partir de la descripción, sin esqueleto",
 			"grid": "{frames} fotogramas × {dirs} direcciones",
 			"gridMirrored": "{frames} fotogramas × {dirs} direcciones ({mirrored} reflejadas)"
 		},
@@ -3155,6 +3156,7 @@
 		"actionTemplateAttackEffects": "Esta acción puede dibujar efectos de movimiento sobre el cuerpo.",
 		"actionTemplateNeedsStanding": "Elige De pie y restablece los fotogramas inicial y final para usar una plantilla.",
 		"actionDescribed": "Aquí no se puede usar la versión predefinida de PixelLab, así que esta acción se dibuja a partir de una descripción.",
+		"actionFramesChanged": "Este modelo no puede dibujar {frames} fotogramas, así que esta acción usa {count} fotogramas.",
 		"registrationCost": "Incluye {gens} generaciones para registrar este personaje en PixelLab.",
 		"registrationUnverified": "PixelLab no pudo verificar las vistas de pie registradas. El movimiento de plantilla aún no ha comenzado.",
 		"registrationStopped": "Revisa el registro anterior en Actividad antes de volver a registrar.",

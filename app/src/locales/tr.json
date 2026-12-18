@@ -3147,6 +3147,7 @@
 			"described": "pixminimax hareketi (silahsız, aksesuarsız, efektsiz) → eklemler → dinlenme görünümünde ham skeleton-v3",
 			"template": "skeleton-v3 şablonu {template} → eklemler → dinlenme görünümünde ham skeleton-v3",
 			"authored": "dinlenme pozundan oluşturulan anahtar noktalar → ham skeleton-v3",
+			"direct": "açıklamadan {model} hareketi, iskelet yok",
 			"grid": "{frames} kare × {dirs} yön",
 			"gridMirrored": "{frames} kare × {dirs} yön ({mirrored} aynalanmış)"
 		},
@@ -3155,6 +3156,7 @@
 		"actionTemplateAttackEffects": "Bu hareket, gövde görseline hareket efektleri ekleyebilir.",
 		"actionTemplateNeedsStanding": "Şablon kullanmak için Ayakta duruşu seç ve başlangıç ile bitiş karelerini sıfırla.",
 		"actionDescribed": "PixelLab’in hazır sürümü burada kullanılamadığı için bu hareket bir açıklamadan çizilir.",
+		"actionFramesChanged": "Bu model {frames} kare çizemediği için bu hareket {count} kare kullanır.",
 		"registrationCost": "Bu karakteri PixelLab’e kaydetmek için {gens} üretim dahildir.",
 		"registrationUnverified": "PixelLab kayıtlı duruş görünümlerini doğrulayamadı. Şablon hareketi henüz başlamadı.",
 		"registrationStopped": "Yeniden kaydetmeden önce önceki kaydı Etkinlik bölümünde inceleyin.",
