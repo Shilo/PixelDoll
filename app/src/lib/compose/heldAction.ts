@@ -11,7 +11,7 @@ import {
 	resolveZ,
 	type Frame
 } from '../runtime/paperdoll.js';
-import type { DirectionName, Layer, Project, Sha256 } from '../store/manifest.ts';
+import type { CellKey, DirectionName, Layer, Project, Sha256 } from '../store/manifest.ts';
 import { FollowImages } from './follow.ts';
 
 const views = new WeakMap<Project, Map<string, Project>>();
@@ -108,7 +108,7 @@ export function heldActionView(
 		const ff = layerFrame(rig, front),
 			fb = layerFrame(rig, back);
 		let changed: Layer[] | undefined;
-		let coverage: Set<string> | undefined;
+		let coverage: Set<CellKey> | undefined;
 		for (const clip of clips)
 			for (const { id: direction, mirrorOf } of directions) {
 				// Inherit the follow recipe, but evaluate depth and knee overlap in the actual facing.
