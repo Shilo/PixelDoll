@@ -5554,6 +5554,31 @@ test('New move switches actions and compatible models without losing the custom 
 	heldProbe = new Promise((resolve) => (releaseProbe = resolve));
 	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(move).toHaveCount(0);
+	// The demo's clips name the PixelLab templates they were made from, which prove a body. Without them, in the shown
+	// and the stored character alike, only the probe can name it.
+	const provenBy = await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts',
+			dbPath = '/src/lib/store/db.ts';
+		const { doc, flushSave, store } = (await import(
+			statePath
+		)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
+		await flushSave();
+		const record = (await db.get<StoredProject>('projects', doc.id))!;
+		for (const clip of record.manifest.rig.animations) delete clip.source?.template_animation_id;
+		await db.put('projects', doc.id, record);
+		const manifest = structuredClone(store.project!.manifest);
+		for (const clip of manifest.rig.animations) delete clip.source?.template_animation_id;
+		store.project = { ...store.project!, manifest };
+		await flushSave();
+		const stored = await db.get<StoredProject>('projects', doc.id);
+		return [store.project, stored!].flatMap(({ manifest }) =>
+			manifest.rig.animations
+				.filter((clip) => clip.source?.template_animation_id)
+				.map(({ id }) => id)
+		);
+	});
+	expect(provenBy).toEqual([]);
 	const probe = page.waitForRequest(
 		(request) => request.method() === 'GET' && request.url().includes('/characters/')
 	);
