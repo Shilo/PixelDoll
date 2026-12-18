@@ -12766,6 +12766,8 @@ test('item drafts share one paid request and saved looks survive backup, adding 
 	} finally {
 		await copy.close();
 	}
+	// The copy has its own context; the original page must not have sent anything else meanwhile.
+	expect(posts).toEqual(['/v2/inpaint-v3']);
 });
 
 test('saved Try on looks hold up in the overview, phone and landscape, live views, Trash, Activity, Keep, Tier changes and reload', async ({
@@ -12837,7 +12839,7 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
 	await expect(batch).toHaveAccessibleDescription('3 looks', { timeout: 15_000 });
 	expect(posts).toEqual(['/v2/inpaint-v3']);
-	// The first test leaves the folder open with no look on; start from there.
+	// Start where the first test ends: the folder open with no look selected.
 	await batch.click();
 	await expect(review).toBeVisible();
 	await expect(selectedLook).toHaveCount(0);
