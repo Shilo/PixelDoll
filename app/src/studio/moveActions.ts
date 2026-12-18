@@ -6,7 +6,8 @@ import {
 	type CharacterActionTemplate,
 	type MoveTemplate
 } from '../lib/pixellab/routes.ts';
-import type { Provenance, RigAnimation } from '../lib/rig/rig.ts';
+import type { RigAnimation } from '../lib/rig/rig.ts';
+import type { Provenance } from '../lib/store/manifest.ts';
 import { moveTemplatePrompt, type MoveAnimationModel } from './moveAnimationOptions.ts';
 
 export type SkeletonPreset = { body: string; clip: string };
@@ -197,8 +198,13 @@ export function savedMoveAction(
 			return;
 		const native = savedCharacterActionTemplate(source.motion);
 		if (native) return actions.find((action) => action.native === native);
-		const skeleton = source.motion?.match(/^managed-(?:skeleton-v3|template):(.+)$/)?.[1];
-		if (skeleton) return actions.find((action) => action.skeleton?.clip === skeleton);
+		const managed = source.motion?.match(/^managed-(skeleton-v3|template):(.+)$/);
+		// The mode names the body kind: a mannequin clip is never an animal's of the same name, nor the reverse.
+		if (managed)
+			return actions.find(
+				(action) =>
+					action.skeleton?.clip === managed[2] && skeletonPresetMode(action.skeleton) === managed[1]
+			);
 		if (source.motion === `authored:${clip.id}`)
 			return actions.find((action) => action.authored && action.id === clip.id);
 	}

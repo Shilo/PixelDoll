@@ -68,6 +68,7 @@ import {
 	movePreflightWarnings,
 	partialMoveFrameIssue,
 	reservedMove,
+	stateHoldsMoveName,
 	type CreateSpec,
 	type MoveSpec
 } from '../../create.ts';
@@ -935,6 +936,8 @@ export async function movePlan(
 		);
 	const reserved = reservedMove(id, !!prior);
 	if (reserved) throw reserved;
+	if (!redraw && stateHoldsMoveName(rec, id))
+		throw new AgentError('A State or a State being made has that name. Choose another name.');
 	if (
 		Object.hasOwn(rec.moveReviews ?? {}, id) ||
 		pendingMoves(characterId).some((move) => move.id === id)

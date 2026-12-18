@@ -7884,9 +7884,21 @@ async function persistFlowFailure(
 }
 
 // ---------- create character ----------
-/** An explicitly approved Studio retry buys work independently of the AI app's original grant. */
-export function studioRetrySpec<T extends { activityScope?: string }>(spec: T): T {
-	return spec.activityScope?.startsWith('paid:') ? { ...spec, activityScope: undefined } : spec;
+/** An explicitly approved Studio retry buys work independently of the AI app's original grant. A move's standing
+ *  registration moves to a Studio activity of its own with the move: the worker requires one activity for both, and the
+ *  queue reuses a registration already bought with the same credential, so it is not bought again. */
+export function studioRetrySpec<
+	T extends { activityScope?: string; seed?: number; templateRegistration?: { scope: string } }
+>(spec: T): T {
+	if (!spec.activityScope?.startsWith('paid:')) return spec;
+	if (!spec.templateRegistration || spec.seed === undefined)
+		return { ...spec, activityScope: undefined };
+	const scope = activityScopeFor('move', spec.seed);
+	return {
+		...spec,
+		activityScope: scope,
+		templateRegistration: { ...spec.templateRegistration, scope }
+	};
 }
 /** Generate again for a failed creation: a new seed and character, with none of the stopped attempt's recovery. */
 export const createRetrySpec = (spec: CreateSpec): CreateSpec => ({
@@ -7897,17 +7909,19 @@ export const createRetrySpec = (spec: CreateSpec): CreateSpec => ({
 });
 
 // Persist the inspector identity with the resumable spec. A new seed starts a distinct run.
+/** A new activity of one run: startMove, startCreate and startSetup keep a scope only while it names their seed. */
+export const activityScopeFor = (kind: string, seed: number) =>
+	`${kind}:${seed}:${crypto.randomUUID()}`;
 function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	spec: T,
 	kind: string
 ): T {
 	if (spec.activityScope?.startsWith('paid:')) return { ...spec };
-	const prefix = `${kind}:${spec.seed}:`;
 	return {
 		...spec,
-		activityScope: spec.activityScope?.startsWith(prefix)
+		activityScope: spec.activityScope?.startsWith(`${kind}:${spec.seed}:`)
 			? spec.activityScope
-			: `${prefix}${crypto.randomUUID()}`
+			: activityScopeFor(kind, spec.seed)
 	};
 }
 /** `views`: the standing views, shown while the rest of creation finishes (not persisted: a resume re-reads the cached draw). */

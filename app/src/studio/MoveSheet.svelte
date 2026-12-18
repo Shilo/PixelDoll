@@ -11,6 +11,7 @@
 	import {
 		actionModels,
 		mannequinClipsToReview,
+		moveActions,
 		savedMoveAction,
 		describedAction,
 		groupMoveActions,
@@ -140,6 +141,7 @@
 		settingUp,
 		startMove,
 		studioRetrySpec,
+		activityScopeFor,
 		queueMoves,
 		keepMoveBody,
 		matchMoveBodyColors,
@@ -421,9 +423,31 @@
 	let customStartAcknowledged = false;
 	const replacing = $derived(!copyOf && replaceSelected && have.has(action));
 	const savedMove = $derived(m?.rig.animations.find((a) => a.id === action));
-	const catalog = $derived(
-		rigMoveActions(m?.rig ?? {}, accessFor(rec?.character?.id)?.access?.bodyTemplate)
+	const catalogAccess = $derived(accessFor(rec?.character?.id));
+	// A linked character whose body PixelDoll never recorded (an import) offers only PixelLab's native actions until the
+	// free probe names its body, so nothing listed or restored belongs to another body. Saved moves restore after it.
+	const bodyUnknown = $derived(
+		!rec || (!!rec.character?.id && !m?.rig.template && !catalogAccess?.access?.bodyTemplate)
 	);
+	const catalog = $derived(
+		bodyUnknown
+			? moveActions(undefined, false)
+			: rigMoveActions(m?.rig ?? {}, catalogAccess?.access?.bodyTemplate)
+	);
+	// A saved move opened for redraw waits for the character and its probe. A probe that cannot name the body restores it
+	// as a custom action carrying its saved wording, and typing in the meantime keeps the custom action.
+	let restoreOnBody = $state(draft?.restoreOnBody);
+	$effect(() => {
+		const id = restoreOnBody;
+		if (!id || !rec || (bodyUnknown && !catalogAccess)) return;
+		restoreOnBody = undefined;
+		untrack(() => {
+			if (action !== id || !replacing) return;
+			picker = restoredPicker(id);
+			restoreSaved(id);
+			if (picker === 'custom' && templatePrompt.trim()) text = `${text}\n${templatePrompt.trim()}`;
+		});
+	});
 	const savedAction = (clip?: RigAnimation) =>
 		rec ? savedRigAction(catalog, rec, clip) : savedMoveAction(catalog, clip);
 	const actionOptions = $derived(
@@ -676,6 +700,9 @@
 				return modelChoice;
 			const preferred = modelPreference;
 			if (preferred && presetModels.includes(preferred) && fitsKept(preferred)) return preferred;
+			// As add_move does: a body that cannot take the preferred model falls back to V3 when the action offers it.
+			const automatic = automaticModel();
+			if (presetModels.includes(automatic) && fitsKept(automatic)) return automatic;
 			return presetModels[0];
 		}
 		if (modelChoice && fitsKept(modelChoice)) return modelChoice;
@@ -942,8 +969,6 @@
 
 	async function useMatchingState(clip: string) {
 		selectSource(clip);
-		// The starting pose picker is in Advanced.
-		advancedOpen = true;
 		await tick();
 		startField?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.focus();
 	}
@@ -1526,9 +1551,10 @@
 			}, retryTier);
 			return;
 		}
+		const retried = studioRetrySpec(approved);
 		const spec: MoveSpec = {
-			...studioRetrySpec(approved),
-			templateRegistration: resumeRegistration ? retrySpec.templateRegistration : undefined,
+			...retried,
+			templateRegistration: resumeRegistration ? retried.templateRegistration : undefined,
 			attempt: undefined,
 			seed:
 				resumeRegistration && !registerAgain
@@ -1536,7 +1562,7 @@
 					: 1 + Math.floor(Math.random() * 1_000_000)
 		};
 		if (registerAgain && spec.templateRegistration) {
-			const scope = `move:${spec.seed}:${crypto.randomUUID()}`;
+			const scope = activityScopeFor('move', spec.seed);
 			spec.activityScope = scope;
 			spec.templateRegistration = {
 				...spec.templateRegistration,
@@ -1622,6 +1648,7 @@
 			startFromMove,
 			advancedOpen,
 			picker,
+			restoreOnBody,
 			modelChoice,
 			modelPreference,
 			savedCustomFrames,
@@ -1651,6 +1678,11 @@
 	function go() {
 		if (fitBusy) return;
 		const projectId = doc.id;
+		// A saved move waits until its body is known, so it is never bought as another action.
+		if (restoreOnBody && !skeletonReview) {
+			if (!app.key || app.keyRejected) connectForMove(projectId);
+			return;
+		}
 		if (skeletonReview && moving.spec) {
 			const offer = skeletonReview;
 			if (
@@ -1825,7 +1857,7 @@
 				spec.templateCredential = credential;
 				spec.templateCharacterId = quotedCharacter;
 				if (registration && registrationSeed !== undefined) {
-					const scope = `move:${spec.seed}:${crypto.randomUUID()}`;
+					const scope = activityScopeFor('move', spec.seed);
 					spec.activityScope = scope;
 					spec.templateRegistration = {
 						input: registration.input,
@@ -1884,6 +1916,7 @@
 	function chooseAction(next: string) {
 		picker = next ? restoredPicker(next) : 'custom';
 		const replace = have.has(next);
+		restoreOnBody = replace && bodyUnknown ? next : undefined;
 		const clip = m?.rig.animations.find((entry) => entry.id === next);
 		const savedPrompt = replace ? savedMotionPrompt(clip?.sources, next) : undefined;
 		if (replace) restoreSaved(next);
@@ -1933,24 +1966,32 @@
 		return savedAction(clip)?.id ?? 'custom';
 	}
 	let modelBeforeRedraw: { model?: MoveAnimationModel } | undefined;
+	// What was typed for the custom action, and the optional wording of each action, kept while others are browsed. An
+	// action's wording is sent only with that action.
+	let customText: string | undefined;
+	const wordings: Record<string, string> = {};
 	function pickAction(next: string) {
 		if (next === picker) return;
 		const prompt = savedPrompts.find((entry) => `prompt:${entry.id}` === next);
+		if (picker === 'custom') customText = text;
+		if (picker) wordings[picker] = templatePrompt;
+		restoreOnBody = undefined;
 		picker = next;
 		action = next === 'custom' || prompt ? '' : next;
 		if (prompt) text = prompt.prompt;
-		startFromMove = undefined;
+		else if (next === 'custom' && customText !== undefined) text = customText;
 		// Leaving a redraw brings back the model chosen before it.
 		if (modelBeforeRedraw) ({ model: modelChoice } = modelBeforeRedraw);
 		modelBeforeRedraw = undefined;
+		templatePrompt = wordings[next] ?? '';
 		replaceSelected = have.has(action);
 		loopChoice = undefined;
-		templatePrompt = '';
 		selectedDirs = [...availableDirs];
 		// A saved move picked here redraws as its own Redraw does, unless it was made another way.
 		if (replaceSelected && restoredPicker(next) === next) {
 			modelBeforeRedraw = { model: modelChoice };
 			restoreSaved(next);
+			if (Object.hasOwn(wordings, next)) templatePrompt = wordings[next];
 			selectedDirs = redrawDirs(next);
 		}
 		if (next === 'custom' || prompt) focusPrompt();
@@ -1978,6 +2019,7 @@
 	function inputMotion(value: string) {
 		text = value;
 		textTyped = true;
+		restoreOnBody = undefined;
 	}
 	function chooseModel(next: MoveAnimationModel) {
 		if (presetModels && !presetModels.includes(next)) return;
@@ -2377,7 +2419,9 @@
 		{@const replace = review ? review.replace : replacing}
 		{@const move = review?.id ?? id}
 		{@const needsConnection =
-			!review && (managedId || selectedRegistration) && (!app.key || app.keyRejected)}
+			!review &&
+			(managedId || selectedRegistration || restoreOnBody) &&
+			(!app.key || app.keyRejected)}
 		{@const showStartChecks = est && !needsConnection && startChecks.length > 0 && !review}
 		{#if est && !needsConnection}
 			<span class="foot-note move-cost-note">
@@ -2408,6 +2452,7 @@
 					startLoading ||
 					endLoading ||
 					(!review && !!addAccess.error) ||
+					(!review && !!restoreOnBody && !!app.key && !app.keyRejected) ||
 					(!!settingUp.spec && !settingUp.done && !settingUp.error) ||
 					(!needsConnection && tierBlocked(requiredTier))}
 				aria-describedby={[
@@ -2640,9 +2685,6 @@
 	{/if}
 	{#if skeletonPresetMode(selectedSkeleton) === 'template'}
 		<p class="faint small">{t('moveSheet.animalActionMotion')}</p>
-	{/if}
-	{#if !ownStart && (customMode || replacing || preset?.authored)}
-		{@render moveStart()}
 	{/if}
 	{#if frameDirection && m && !ownStart && (customMode || replacing || preset?.authored)}
 		{@const direction = frameDirection}
@@ -3455,6 +3497,10 @@
 							{t('moveSheet.motionOnly')}
 						</p>
 					</div>
+				{/if}
+				<!-- Beside the motion it starts, where the starting State advice points. -->
+				{#if !ownStart && (customMode || replacing || preset?.authored)}
+					{@render moveStart()}
 				{/if}
 
 				<div class="move-edit" hidden={!picker && !replacing && !skeletonRetry}>

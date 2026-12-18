@@ -2440,6 +2440,14 @@ export const MOVE_STEPS = [
 	{ id: 'joints', label: message('setup.steps.joints') },
 	{ id: 'items', label: message('create.moveSteps.items') }
 ];
+/** Whether a new move's name belongs to a saved State or a State being made (names compare as clip names). */
+export const stateHoldsMoveName = (
+	rec: Pick<StoredProject, 'manifest' | 'stateGenerations'>,
+	id: string
+) =>
+	!rec.manifest.rig.animations.some((clip) => clip.kind !== 'state' && clip.id === id) &&
+	(stateAttempts(rec).some((attempt) => sameClipName(attempt.id, id)) ||
+		rec.manifest.rig.animations.some((clip) => clip.kind === 'state' && sameClipName(clip.id, id)));
 /** Why a move can't take this id: Default is every character's standing views, never generated or replaced. */
 export const reservedMove = (id: string, existingMove = false) =>
 	id === DEFAULT_MOVE || (id === 'standing' && !existingMove)
@@ -4189,14 +4197,7 @@ async function addMoveUnlocked(
 			'This move has frames waiting in its review. Save or discard them first. No request was made.',
 			'moveSheet.checkpoint.reviewWaiting'
 		);
-	if (
-		!spec.itemsOnly &&
-		!rec.manifest.rig.animations.some((clip) => clip.kind !== 'state' && clip.id === spec.id) &&
-		(stateAttempts(rec).some((attempt) => sameClipName(attempt.id, spec.id)) ||
-			rec.manifest.rig.animations.some(
-				(clip) => clip.kind === 'state' && sameClipName(clip.id, spec.id)
-			))
-	)
+	if (!spec.itemsOnly && stateHoldsMoveName(rec, spec.id))
 		throw new LocalizedError('That State name is unavailable.', 'stateCapture.takenName');
 	if (spec.reviewBeforePublish) {
 		if (spec.items.length || spec.itemsOnly || spec.itemMethod)

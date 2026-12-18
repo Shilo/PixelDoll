@@ -59,6 +59,8 @@ export const formDrafts: {
 		startFromMove?: string;
 		advancedOpen?: boolean;
 		picker?: string;
+		/** A saved move to redraw whose ready-made action is restored once the character's body is known. */
+		restoreOnBody?: string;
 		modelChoice?: import('./moveAnimationOptions.ts').MoveAnimationModel;
 		modelPreference?: import('./moveAnimationOptions.ts').MoveAnimationModel;
 		savedCustomFrames?: number;

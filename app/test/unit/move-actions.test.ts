@@ -247,4 +247,13 @@ test('a rig without Skeleton V3 offers native actions only, and an animal clip m
 	const lion = moveActions('lion');
 	expect(savedMoveAction(lion, graze, { link: 'drawn-by', provenance })?.id).toBe('eating');
 	expect(savedMoveAction(lion, graze, { link: 'relinked', provenance })).toBeUndefined();
+	// An animal clip never restores as the mannequin clip of the same name.
+	const drink = (mode: string) =>
+		({
+			...graze,
+			sources: { south: { ...graze.sources!.south!, motion: `managed-${mode}:drinking` } }
+		}) as RigAnimation;
+	const mannequin = moveActions('mannequin');
+	expect(savedMoveAction(mannequin, drink('template'))).toBeUndefined();
+	expect(savedMoveAction(mannequin, drink('skeleton-v3'))?.id).toBe('drinking');
 });

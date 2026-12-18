@@ -5244,6 +5244,14 @@ test('New move offers edited and added prompts in the action picker', async ({ p
 	await action.selectOption('prompt:u_hop');
 	await expect(description).toHaveValue('hop in place');
 	await expect(move.getByRole('button', { name: /^Generate move/ })).toBeVisible();
+	// Browsing a saved prompt and a ready-made action keeps what was typed for the custom action.
+	await action.selectOption('custom');
+	await description.fill('spin twice');
+	await action.selectOption('prompt:u_hop');
+	await expect(description).toHaveValue('hop in place');
+	await action.selectOption('sprint');
+	await action.selectOption('custom');
+	await expect(description).toHaveValue('spin twice');
 });
 
 test('turning Loop off keeps the chosen gait action', async ({ page }, info) => {

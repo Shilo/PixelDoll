@@ -693,6 +693,25 @@ test('a native action quote binds its provider route, original canvas and compat
 	expect(probe).toHaveBeenCalledOnce();
 });
 
+test('a new Move is refused before a quote when a State or a State being made has its name', async () => {
+	fixture.record!.stateGenerations = {
+		pending: { id: 'sprint' } as NonNullable<StoredProject['stateGenerations']>[string]
+	};
+	await expect(
+		movePlan(
+			{
+				characterId,
+				prompt: 'Sprint forward in place',
+				name: 'Sprint',
+				acceptWarnings: true,
+				dryRun: true
+			},
+			signal
+		)
+	).rejects.toThrow(/State/);
+	delete fixture.record!.stateGenerations;
+});
+
 test('add_move names a new Move from name, and a redraw keeps its name', async () => {
 	const named = await movePlan(
 		{ characterId, prompt: 'Draw and loose an arrow', name: 'Bow shot', acceptWarnings: true },
