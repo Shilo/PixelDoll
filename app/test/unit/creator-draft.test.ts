@@ -176,6 +176,22 @@ test("discarding in one tab keeps another tab's newer draft", async () => {
 	expect(second.readCreatorDraft()?.name).toBe('New');
 	second.clearCreatorDraft();
 	expect(second.readCreatorDraft()).toBeUndefined();
+
+	// Two tabs typing the same text (their images differ, and neither is kept) each own only their own save.
+	const third = await tab(),
+		fourth = await tab();
+	const same = { ...newCharacterDraft(), name: 'Twin' };
+	third.saveCreatorDraft({ ...same, reference: { base64: 'left' } as never });
+	fourth.saveCreatorDraft({ ...same, reference: { base64: 'right' } as never });
+	expect(stored.get(key)).not.toMatch(/left|right/);
+	third.clearCreatorDraft();
+	expect((await tab()).peekCreatorDraft()).toEqual({ ...same, referenceMissing: true });
+	// Saving the same text again is no edit, so it writes nothing.
+	const kept = stored.get(key);
+	fourth.saveCreatorDraft({ ...same, reference: { base64: 'right' } as never });
+	expect(stored.get(key)).toBe(kept);
+	fourth.clearCreatorDraft();
+	expect(stored.has(key)).toBe(false);
 });
 
 test('a submitted draft is cleared once its attempt is saved, but not one typed since', async () => {

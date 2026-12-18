@@ -11,10 +11,16 @@ import {
 // The text and choices typed into New character, so closing or reloading PixelDoll keeps them. It stays on this device
 // and out of backups, sync and problem reports. The reference image is too large for this storage: only its absence is kept.
 const key = workspaceKeys.creatorDraft;
-/** What this tab last saved or restored. Another tab's newer draft is never cleared by this one. */
+/** What this tab last saved or restored, as stored. Each save carries its own write ID, so another tab's save is never
+ *  this tab's, even with the same text. */
 let own: string | null = null;
+/** The text and choices of `own`: saving them again is no edit. */
+let ownContent: string | null = null;
 /** A kept draft shown over another tab's saved one: saving it again is no edit, but the saved one stays the other tab's. */
 let shown: string | null = null;
+
+/** Names one save, and is never part of the draft read back. */
+const WRITE = 'write';
 
 function serialize(draft: CharacterDraft) {
 	const { reference, ...kept } = draft;
@@ -27,11 +33,13 @@ function serialize(draft: CharacterDraft) {
 /** Saves what was typed or chosen. Showing a draft again saves nothing, so it never replaces one another tab saved since. */
 export function saveCreatorDraft(draft: CharacterDraft) {
 	if (workspaceCopy) return;
-	const value = serialize(draft);
-	if (value === own || value === shown) return;
+	const content = serialize(draft);
+	if (content === ownContent || content === shown) return;
+	const value = JSON.stringify({ ...JSON.parse(content), [WRITE]: crypto.randomUUID() });
 	try {
 		localStorage.setItem(key, value);
 		own = value;
+		ownContent = content;
 		shown = null;
 	} catch {
 		// Site storage is optional: the open form still has everything.
@@ -43,7 +51,9 @@ function stored(): { value: string; draft: CharacterDraft } | undefined {
 	try {
 		const value = localStorage.getItem(key);
 		const draft = JSON.parse(value ?? 'null');
-		return value !== null && valid(draft) ? { value, draft } : undefined;
+		if (value === null || !valid(draft)) return undefined;
+		delete (draft as Record<string, unknown>)[WRITE];
+		return { value, draft };
 	} catch {
 		return undefined;
 	}
@@ -54,6 +64,7 @@ export function readCreatorDraft(): CharacterDraft | undefined {
 	const saved = stored();
 	if (!saved) return undefined;
 	own = saved.value;
+	ownContent = serialize(saved.draft);
 	shown = null;
 	delete saved.draft.reference;
 	return saved.draft;
@@ -79,17 +90,20 @@ export function replaceCreatorDraft(draft: CharacterDraft): (() => void) | undef
 	// A copy keeps nothing past this page, its attempts included, so the open form is as safe as they are.
 	if (workspaceCopy) return () => {};
 	const waiting = waitingCreatorDraft(),
-		before = own;
-	own = shown = null;
+		before = own,
+		beforeContent = ownContent;
+	own = ownContent = shown = null;
 	saveCreatorDraft(draft);
 	const replaced = own;
 	if (replaced === null) {
 		own = before;
+		ownContent = beforeContent;
 		return undefined;
 	}
 	return () => {
 		clearCreatorDraft(replaced);
 		own = before;
+		ownContent = beforeContent;
 		try {
 			if (waiting !== null && localStorage.getItem(key) === null)
 				localStorage.setItem(key, waiting);
@@ -109,13 +123,13 @@ export function clearCreatorDraft(saved = own) {
 	} catch {
 		// Nothing was saved without site storage.
 	}
-	if (own === saved) own = null;
+	if (own === saved) own = ownContent = null;
 	shown = null;
 }
 
 /** Delete local work removes it whichever tab saved it. */
 export function deleteCreatorDraft() {
-	own = shown = null;
+	own = ownContent = shown = null;
 	try {
 		localStorage.removeItem(key);
 	} catch {

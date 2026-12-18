@@ -6,7 +6,7 @@ import { invoke, isDesktop } from '../../desktop/native.ts';
 import { writeDetails } from '../characterConfig.ts';
 import { formDrafts } from '../formDrafts.ts';
 import { creatingCharacter } from '../experience/state.svelte.ts';
-import { readCreatorDraft } from '../creatorDraft.ts';
+import { peekCreatorDraft } from '../creatorDraft.ts';
 import { createPresentation, creates, openNewCharacter, ui } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import { AgentError, checkAbort, type ToolHandler, type ToolResult } from './contract.ts';
@@ -73,7 +73,7 @@ export const prepareCharacterReference: ToolHandler = async (args, signal): Prom
 			'New character is already open. Ask the user to create that character, or clear what they entered and go back, before preparing a reference.',
 			'busy'
 		);
-	if (formDrafts.character || readCreatorDraft())
+	if (formDrafts.character || peekCreatorDraft())
 		throw new AgentError(
 			'New character keeps an unfinished draft this would replace. Ask the user to open New character and create it, or clear what they entered and go back, before preparing a reference.',
 			'busy'
