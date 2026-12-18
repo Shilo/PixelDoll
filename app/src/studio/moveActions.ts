@@ -6,7 +6,7 @@ import {
 	type CharacterActionTemplate,
 	type MoveTemplate
 } from '../lib/pixellab/routes.ts';
-import type { RigAnimation } from '../lib/rig/rig.ts';
+import type { Provenance, RigAnimation } from '../lib/rig/rig.ts';
 import { moveTemplatePrompt, type MoveAnimationModel } from './moveAnimationOptions.ts';
 
 export type SkeletonPreset = { body: string; clip: string };
@@ -70,7 +70,9 @@ export function skeletonPreset(preset: SkeletonPreset): MoveTemplate | undefined
 	};
 }
 
-export function moveActions(body: string | undefined): MoveAction[] {
+/** The ready-made actions of a registered body. A rig that cannot take Skeleton V3 (a generated four-legged one, whose
+ *  rig.template names its body) gets no skeleton clips: its actions are the native templates alone. */
+export function moveActions(body: string | undefined, skeletons = true): MoveAction[] {
 	const options: MoveAction[] = [];
 	for (const [key, action] of Object.entries(CHARACTER_ACTION_TEMPLATES)) {
 		options.push({
@@ -83,7 +85,8 @@ export function moveActions(body: string | undefined): MoveAction[] {
 			native: key as CharacterActionTemplate
 		});
 	}
-	const catalog = body && Object.hasOwn(skeletonCatalogs, body) ? skeletonCatalogs[body] : [];
+	const catalog =
+		skeletons && body && Object.hasOwn(skeletonCatalogs, body) ? skeletonCatalogs[body] : [];
 	for (const [clip, frames, group, loop, name = clip] of catalog) {
 		const skeleton = { body: body!, clip };
 		const matching = options.find((action) => action.name === name);
@@ -107,7 +110,7 @@ export function moveActions(body: string | undefined): MoveAction[] {
 			skeleton
 		});
 	}
-	if (body === 'mannequin' || !body) {
+	if (skeletons && (body === 'mannequin' || !body)) {
 		for (const [id, group] of [
 			['idle', 'rests'],
 			['slash', 'combat'],
@@ -173,9 +176,25 @@ export const savedTemplateClip = (clip?: RigAnimation) =>
 		? undefined
 		: clip?.source?.template_animation_id;
 
-export function savedMoveAction(actions: readonly MoveAction[], clip?: RigAnimation) {
+/** The ready-made action a saved move was made with. Pass the character's link to match an animal clip only while the
+ *  link that drew it is current: animal bodies share clip names, so a clip from another link may be another body's. */
+export function savedMoveAction(
+	actions: readonly MoveAction[],
+	clip?: RigAnimation,
+	origin?: { link?: string; provenance: readonly Provenance[] }
+) {
 	if (!clip) return;
 	for (const source of Object.values(clip.sources ?? {})) {
+		if (
+			origin?.link &&
+			source.motion?.startsWith('managed-template:') &&
+			source.provenance.some((index) => {
+				const drawnBy = (origin.provenance[index]?.params as { character_id?: unknown } | undefined)
+					?.character_id;
+				return typeof drawnBy === 'string' && drawnBy !== origin.link;
+			})
+		)
+			return;
 		const native = savedCharacterActionTemplate(source.motion);
 		if (native) return actions.find((action) => action.native === native);
 		const skeleton = source.motion?.match(/^managed-(?:skeleton-v3|template):(.+)$/)?.[1];

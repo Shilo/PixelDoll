@@ -5,9 +5,20 @@ import { bytesToBase64, type Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { itemReferenceFrame, type ImageReference } from '../image/reference.ts';
 import { LocalizedError } from '../message.ts';
-import { INPAINT_TIER_ONE_SIDE, inpaintTier } from '../pixellab/plans.ts';
+import {
+	INPAINT_TIER_ONE_SIDE,
+	inpaintTier,
+	STANDING_ITEM_FLASH_MINIMUM_TIER
+} from '../pixellab/plans.ts';
 import { requestIdentity } from '../pixellab/queue.ts';
-import { editFrameCap, png, routes, type InpaintV3, type Req } from '../pixellab/routes.ts';
+import {
+	editFrameCap,
+	png,
+	proFlashImageGens,
+	routes,
+	type InpaintV3,
+	type Req
+} from '../pixellab/routes.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
 import { cellKey, matchesStanding, PORTRAIT_FACINGS, rigArtworkVersion } from '../rig/rig.ts';
@@ -18,10 +29,10 @@ import {
 	anchorChunks,
 	bandMask,
 	bandOf,
-	cellsNote,
 	dressItem,
+	facing as cellFacing,
 	editGens,
-	facing as facingPrompt,
+	flashViewReason,
 	gridEstimate,
 	gridFits,
 	heldPhrase,
@@ -36,7 +47,6 @@ import {
 	padImg,
 	padOf,
 	planGens,
-	standingItemFlashEligibility,
 	standingItemFlashUnavailable,
 	type ItemSpec,
 	type StandingItemModel
@@ -311,6 +321,62 @@ function variantCapacities({ w, h }: { w: number; h: number }, refs: number) {
 	return counts.values();
 }
 
+/** Pro Flash look sheets stop at the largest side that passed live (192 px, 2026-12-04): 240 and 256 px sheets
+ *  misregistered or repainted the mannequin in 4 of 9 and 5 of 16 cells. */
+export const FLASH_SHEET_SIDE = 192;
+
+/** The cheapest Pro Flash edit canvas for these looks: a native 32-192 px size in 4 px steps, never resized or padded,
+ *  because cutVariantFrame needs exact cells. */
+function flashLayout(size: { w: number; h: number }, count: number) {
+	return Array.from({ length: count }, (_, index) => index + 1)
+		.map((cols) => ({ cols, w: cols * size.w, h: Math.ceil(count / cols) * size.h }))
+		.filter(
+			({ w, h }) =>
+				w >= 32 && h >= 32 && w <= FLASH_SHEET_SIDE && h <= FLASH_SHEET_SIDE && !(w % 4) && !(h % 4)
+		)
+		.map((layout) => ({
+			...layout,
+			gens: proFlashImageGens(Math.max(layout.w, layout.h)),
+			spare: layout.cols * Math.ceil(count / layout.cols) - count
+		}))
+		.sort(
+			(a, b) => a.gens - b.gens || a.spare - b.spare || Math.abs(a.w - a.h) - Math.abs(b.w - b.h)
+		)[0];
+}
+
+/** The most looks the live tests (docs/research/2026-12-04-try-on-models) covered: 9 Pro frames and 9 Flash sheet cells.
+ *  Every Pro frame passed; 64 px Flash sheets passed, but 80 px sheets flagged some looks for review. */
+const MODEL_LOOK_FRAMES = 9;
+
+/** Look counts each model can make in one request. One look is New item's job: every route makes several looks at the
+ *  same or a lower price per look. */
+function variantCounts(size: { w: number; h: number }, refs: number, model: StandingItemModel) {
+	const stops = new Set([3, 6]);
+	if (model === 'pro') {
+		const cap = Math.min(MODEL_LOOK_FRAMES, editFrameCap(Math.max(size.w, size.h))) - refs;
+		return [...stops, cap]
+			.filter((count, i, all) => count >= 2 && count <= cap && all.indexOf(count) === i)
+			.sort((a, b) => a - b);
+	}
+	if (model === 'pro-flash') {
+		if (refs) return [];
+		const best = new Map<number, number>();
+		for (let cols = 1; cols * size.w <= FLASH_SHEET_SIDE; cols++)
+			for (let rows = 1; rows * size.h <= FLASH_SHEET_SIDE; rows++) {
+				const layout = cols * rows >= 2 ? flashLayout(size, cols * rows) : undefined;
+				if (layout) best.set(layout.gens, Math.max(cols * rows, best.get(layout.gens) ?? 0));
+			}
+		for (const count of best.values()) stops.add(Math.min(MODEL_LOOK_FRAMES, count));
+		return [...stops]
+			.filter((count) => count <= MODEL_LOOK_FRAMES && flashLayout(size, count))
+			.sort((a, b) => a - b);
+	}
+	for (const count of variantCapacities(size, refs)) stops.add(count);
+	return [...stops]
+		.filter((count) => count > 1 && variantLayout(size, count, refs))
+		.sort((a, b) => a - b);
+}
+
 const variantCountError = () =>
 	new LocalizedError(
 		'Choose a variation count that fits this equipment frame.',
@@ -364,7 +430,12 @@ export function variantStandingTargets(
 	return { aliases, batches };
 }
 
-function variantOptions(ctx: RigCtx, id: string, hasReference = false) {
+function variantOptions(
+	ctx: RigCtx,
+	id: string,
+	hasReference = false,
+	model: StandingItemModel = 'automatic'
+) {
 	const canvas = variantCanvas(ctx, id);
 	const { slot, size } = canvas;
 	const { rig } = ctx.rec.manifest;
@@ -402,18 +473,8 @@ function variantOptions(ctx: RigCtx, id: string, hasReference = false) {
 	const keypoints = standingCellKeypoints(ctx, cell);
 	const skeleton =
 		ctx.rec.skeletons?.[cell] ?? (hasAll(keypoints) ? fromApi(keypoints!, rig.cell) : undefined);
-	const refs = Number(hasReference);
-	const batches = new Set([3, 6, ...variantCapacities(size, refs)]);
-	counts.push(
-		1,
-		...[...batches]
-			.filter((count) => count > 1 && variantLayout(size, count, refs))
-			.sort((a, b) => a - b)
-	);
+	counts.push(...variantCounts(size, Number(hasReference), model));
 	return { ...options, source: { cell, base }, skeleton };
-}
-export function itemVariantCounts(ctx: RigCtx, slot: string): number[] {
-	return variantOptions(ctx, slot).counts;
 }
 
 /** Inpaint mask for a marked held look: the empty canvas and the marked hand stay editable, the rest of the body is
@@ -446,52 +507,79 @@ export function itemVariantHandUnguided(ctx: RigCtx, slot: string) {
 	);
 }
 
+/** Look counts the model can make for this slot; empty when Try on cannot dress it. */
+export function itemVariantCounts(
+	ctx: RigCtx,
+	slot: string,
+	hasReference = false,
+	model: StandingItemModel = 'automatic'
+) {
+	const { counts, source } = variantOptions(ctx, slot, hasReference, model);
+	return source ? counts : [];
+}
+
+/** Why Pro Flash cannot make these looks. It draws one view without a picture, on a sheet that fits two looks. */
 export function itemVariantFlashReason(ctx: RigCtx, slot: string, hasReference: boolean) {
-	return standingItemFlashEligibility(
-		ctx.rec.manifest.rig,
-		availableStandingCoverage(ctx),
-		variantCanvas(ctx, slot).slot,
-		hasReference
-	).reason;
+	const view = flashViewReason(ctx.rec.manifest.rig, availableStandingCoverage(ctx));
+	if (view) return view;
+	// Held looks on a Flash sheet were never checked against a real grip rig, so Flash stays with worn and rigid gear.
+	const { class: kind } = requireSlot(ctx.rec.manifest, slot);
+	if (kind !== 'worn' && kind !== 'rigid') return 'modelPicker.itemStanding.categoryLimit' as const;
+	if (hasReference) return 'modelPicker.removePicture' as const;
+	if (!variantCounts(variantCanvas(ctx, slot).size, 0, 'pro-flash').length)
+		return 'modelPicker.itemStanding.sizeLimit' as const;
+	return undefined;
 }
 
 export function defaultItemVariantCount(
 	choices: readonly { count: number; gens: number; tier: number }[],
-	accountTier: number | null,
-	singleLookProGens?: number
+	accountTier: number | null
 ): number | undefined {
 	const tier = Math.max(1, accountTier ?? 1);
-	// The single-look discount changes the route for a chosen quantity, not the initial quantity.
-	const price = (choice: (typeof choices)[number]) =>
-		choice.count === 1 ? (singleLookProGens ?? choice.gens) : choice.gens;
 	return choices
 		.filter((choice) => choice.tier <= tier)
-		.sort((a, b) => price(a) - price(b) || b.count - a.count)[0]?.count;
+		.sort((a, b) => a.gens - b.gens || b.count - a.count)[0]?.count;
 }
 
 /** Quote the same source, canvas and tier used to construct the paid request. */
 export function quoteItemVariants(
 	ctx: RigCtx,
 	slot: string,
-	count = 1,
+	count: number,
 	hasReference = false,
 	model: StandingItemModel = 'automatic'
 ) {
-	const { counts, source, size, scope, slot: category } = variantOptions(ctx, slot, hasReference);
+	const { counts, source, size } = variantOptions(ctx, slot, hasReference, model);
 	if (!counts.includes(count) || !source) return null;
-	const flash = standingItemFlashEligibility(
-		ctx.rec.manifest.rig,
-		scope,
-		category,
-		hasReference
-	).gens;
-	if ((model !== 'automatic' && count !== 1) || (model === 'pro-flash' && !flash)) return null;
+	if (model === 'pro-flash' && itemVariantFlashReason(ctx, slot, hasReference)) return null;
 	return {
-		counts: model === 'automatic' ? counts : [1],
+		counts,
 		size,
 		cell: source.cell,
-		...variantRoute(size, source.cell, count, hasReference, model === 'pro' ? undefined : flash)
+		...variantRoute(size, source.cell, count, hasReference, model)
 	};
+}
+
+/** Every look count a model can make in one request, priced like its paid request. Automatic uses Inpaint V3, or Pro when
+ *  no Inpaint V3 count fits the frame or the account: above 128 px every one needs Tier 2, while Pro still runs on Tier 1. */
+export function itemVariantChoices(
+	ctx: RigCtx,
+	slot: string,
+	hasReference = false,
+	model: StandingItemModel = 'automatic',
+	accountTier: number | null = null
+) {
+	const offered = (option: StandingItemModel) =>
+		itemVariantCounts(ctx, slot, hasReference, option).flatMap((count) => {
+			const quoted = quoteItemVariants(ctx, slot, count, hasReference, option);
+			return quoted ? [{ ...quoted, model: option, count }] : [];
+		});
+	const tier = Math.max(1, accountTier ?? 1);
+	const choices = offered(model);
+	if (model !== 'automatic' || choices.some(({ minimumTier }) => minimumTier <= tier))
+		return choices;
+	const pro = offered('pro');
+	return !choices.length || pro.some(({ minimumTier }) => minimumTier <= tier) ? pro : choices;
 }
 
 function variantRoute(
@@ -499,17 +587,21 @@ function variantRoute(
 	cell: CellKey,
 	count: number,
 	hasReference: boolean,
-	flashGens?: number
+	model: StandingItemModel
 ): Pick<ItemVariantPlan, 'endpoint' | 'layout' | 'gens' | 'minimumTier' | 'referenceCell'> {
 	const reference = hasReference ? { referenceCell: true as const } : {};
-	if (count === 1 && flashGens)
+	if (model === 'pro-flash') {
+		const choice = flashLayout(size, count);
+		if (!choice) throw variantCountError();
+		const { w, h, cols, gens } = choice;
 		return {
 			endpoint: '/edit-image-pro-flash',
-			layout: null,
-			gens: flashGens,
-			minimumTier: itemPlanMinimumTier([{ kind: 'edit', cells: [cell], flashGens }], size)
+			layout: { w, h, cols },
+			gens,
+			minimumTier: STANDING_ITEM_FLASH_MINIMUM_TIER
 		};
-	if (count === 1)
+	}
+	if (model === 'pro')
 		return {
 			...reference,
 			endpoint: '/edit-animation-v2',
@@ -545,12 +637,96 @@ export function itemVariationFit(slot: Slot) {
 	return `Fit the gear to the mannequin at its original pixel scale. Keep the coverage and silhouette requested for the gear. ${fitRegion[behaviorOf(slot)] ?? 'Keep the design attached to the intended part of the body.'}`;
 }
 
+/** A look's fit wording in the facing its mannequin is drawn: back gear seen from the front hangs behind the body. */
+export const lookFit = (slot: Slot, facing: string) =>
+	behaviorOf(slot) === 'back' && ['south', 'south-east', 'south-west'].includes(facing)
+		? `${itemVariationFit(slot)} ${FRONT_BACK_GEAR_FIT}`
+		: itemVariationFit(slot);
+
 const FRONT_BACK_GEAR_FIT =
 	'Keep the mannequin facing exactly as shown. The gear hangs behind the torso and arms, with only the edges and fastenings visible where they would actually show from this angle. Keep the original front of the character visible unless the requested design wraps around it.';
 
+/** The edit-animation-v2 and edit-image-pro-flash description limit (pixellab-openapi-v2.json). */
+const MAX_DESCRIPTION = 2000;
+
 const REFERENCE_FIT = 'Use the reference for the design and colors. Size it for the mannequin.';
 
-function variationGridPrompt(
+/** One direction per look keeps looks from the same request apart; the first six are the Inpaint V3 grid's. */
+const LOOK_DESIGNS = [
+	'clean construction with minimal detail',
+	'practical construction with functional details',
+	'clearly defined seams and trim',
+	'a distinct accent',
+	'classic construction with understated texture',
+	'distinct finishing details',
+	'a bold silhouette',
+	'a slim, streamlined shape',
+	'layered construction',
+	'ornate decoration',
+	'a rugged, worn look',
+	'small metal fittings',
+	'asymmetric detailing',
+	'rounded, soft shapes',
+	'angular, sharp shapes',
+	'a simple pattern'
+];
+
+/** Pro Flash edits the whole sheet, so the prompt names each look's cell. Live 2026-12-04: every cell of the 64 px sheets
+ *  up to 192 px passed, but 80 px sheets flagged some looks for review (docs/research/2026-12-04-try-on-models). */
+function flashSheetPrompt(item: string, color: string, count: number, cols: number, fit: string) {
+	const rows = Math.ceil(count / cols);
+	const cells = LOOK_DESIGNS.slice(0, count)
+		.map((design, i) => `Row ${Math.floor(i / cols) + 1}, column ${(i % cols) + 1}: ${design}.`)
+		.join(' ');
+	const prompt = (keep: string, follow = true) =>
+		`This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin. ` +
+		`Draw only ${item} on each mannequin, an independent design per cell for the same request. ${cells} ` +
+		`${follow ? 'Follow the requested colors and features. ' : ''}${fit} Keep all artwork within its own cell. ${keep} Do not use ${color} for the equipment.`;
+	const full = prompt(
+		'Preserve the mannequin color, pose, scale, outline and transparent background. Leave every mannequin pixel unchanged.'
+	);
+	// The typed request and category hint are never cut (editLooksPrompt).
+	return full.length <= MAX_DESCRIPTION
+		? full
+		: prompt('Leave every mannequin pixel and the transparent background unchanged.', false);
+}
+
+/** Pro Edit Animation keeps frames alike unless told the frames are separate options: with this wording and a numbered
+ *  design per frame four swords differed, without it they repeated (live 2026-12-04). Every look shares one cell, so one
+ *  facing phrase describes them all and the reference frame is never counted among the looks. */
+function editLooksPrompt(
+	item: string,
+	color: string,
+	count: number,
+	refs: number,
+	fit: string,
+	facing: string
+) {
+	const designs = LOOK_DESIGNS.slice(0, count);
+	const mannequin = `the same ${color} pixel art mannequin ${facing}`;
+	const full =
+		(refs
+			? `Frame 1 shows the reference item only. ${REFERENCE_FIT} Leave frame 1 unchanged. Edit each remaining numbered frame separately. Each remaining frame`
+			: 'Edit each numbered frame separately. Each frame') +
+		` shows ${mannequin}. Add only ${item} to each mannequin. ` +
+		`${designs.map((design, i) => `Frame ${i + 1 + refs}: ${design}.`).join(' ')} ` +
+		`These are separate design options, not an animation: make every edited frame clearly different in shape, proportions, colors within the request and details. ` +
+		`Follow the requested colors and features. ${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
+	if (full.length <= MAX_DESCRIPTION) return full;
+	// The typed request (600 characters) and a category hint (120) are never cut: only this fixed wording shortens, keeping
+	// each design's frame number, so the longest held or cape request with a reference still fits.
+	return (
+		(refs
+			? 'Frame 1 is the reference: keep it and use its design and colors. Each remaining frame'
+			: 'Each frame') +
+		` shows ${mannequin}. Add to each mannequin only ${item}. ` +
+		`Frame designs: ${designs.map((design, i) => `${i + 1 + refs}: ${design}`).join('; ')}. ` +
+		`These are separate design options, not an animation: make each look clearly different in shape and details. ` +
+		`${fit} Keep the mannequin, its pose and the transparent background unchanged. Do not use ${color} for the equipment.`
+	);
+}
+
+export function variationGridPrompt(
 	item: string,
 	color: string,
 	count: number,
@@ -559,14 +735,7 @@ function variationGridPrompt(
 	fit: string
 ) {
 	const positions = cols === 2 ? ['left', 'right'] : ['left', 'center', 'right'];
-	const designs = [
-		'clean construction with minimal detail',
-		'practical construction with functional details',
-		'clearly defined seams and trim',
-		'a distinct accent',
-		'classic construction with understated texture',
-		'distinct finishing details'
-	];
+	const designs = LOOK_DESIGNS;
 	const rows = Math.ceil((count + refs) / cols);
 	const directions =
 		rows === 2 && (cols === 2 || cols === 3)
@@ -579,14 +748,26 @@ function variationGridPrompt(
 					})
 					.join(' ')
 			: 'Vary construction, details, accents and trim across all of the masked cells.';
-	return (
+	const grid = refs
+		? `This is a ${cols}-column, ${rows}-row sprite grid.`
+		: `This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin.`;
+	const masked = `All masked cells show the same ${color} pixel art mannequin.`;
+	const full =
 		(refs
-			? `This is a ${cols}-column, ${rows}-row sprite grid. The first cell shows the equipment reference. ${REFERENCE_FIT} Vary details for each masked mannequin. Leave the reference cell untouched. All masked cells show the same ${color} pixel art mannequin. `
-			: `This ${cols}-column, ${rows}-row sprite grid repeats the same ${color} pixel art mannequin. `) +
+			? `${grid} The first cell shows the equipment reference. ${REFERENCE_FIT} Vary details for each masked mannequin. Leave the reference cell untouched. ${masked} `
+			: `${grid} `) +
 		`Draw only ${item} in each masked cell. Each position is an independent design for the same request. ` +
 		`Follow the requested colors and features. ${fit} ` +
 		`${directions} ` +
-		`Keep all artwork within its own cell. Preserve the mannequin color, pose, scale, unmasked pixels and transparent background. Do not use ${color} for the equipment.`
+		`Keep all artwork within its own cell. Preserve the mannequin color, pose, scale, unmasked pixels and transparent background. Do not use ${color} for the equipment.`;
+	if (full.length <= MAX_DESCRIPTION) return full;
+	// The typed request and category hint are never cut (editLooksPrompt).
+	return (
+		(refs
+			? `${grid} The first cell is the reference: keep it and use its design and colors. ${masked} `
+			: `${grid} `) +
+		`Draw only ${item} in each masked cell, an independent design per cell. ${fit} ${directions} ` +
+		`Keep all artwork within its own cell. Preserve the mannequin, unmasked pixels and transparent background. Do not use ${color} for the equipment.`
 	);
 }
 
@@ -596,7 +777,7 @@ export async function planItemVariants(
 	seed: number
 ): Promise<{ plan: ItemVariantPlan; request: Req }> {
 	const hasReference = !!input.reference;
-	const { slot, pad, size, counts, scope, source, skeleton } = variantOptions(
+	const { slot, pad, size, scope, source, skeleton } = variantOptions(
 		ctx,
 		input.slot,
 		hasReference
@@ -607,7 +788,6 @@ export async function planItemVariants(
 			'No independently drawn character frame is ready for equipment variations.',
 			'itemRoute.errors.variantSource'
 		);
-	if (!counts.includes(input.count)) throw variantCountError();
 	const { cell } = source;
 	const { aliases, batches } = variantStandingTargets(ctx, scope, cell, pad);
 	const reference = input.reference && (await itemReferenceFrame(input.reference, size));
@@ -625,8 +805,9 @@ export async function planItemVariants(
 	};
 	const quote = quoteItemVariants(ctx, input.slot, input.count, hasReference, input.model);
 	if (!quote) {
-		if (input.model === 'pro-flash' && input.count === 1)
-			throw standingItemFlashUnavailable(itemVariantFlashReason(ctx, input.slot, hasReference));
+		const flash =
+			input.model === 'pro-flash' && itemVariantFlashReason(ctx, input.slot, hasReference);
+		if (flash) throw standingItemFlashUnavailable(flash);
 		throw variantCountError();
 	}
 	const { counts: _counts, size: _size, cell: _cell, ...route } = quote;
@@ -639,16 +820,13 @@ export async function planItemVariants(
 	const { rig } = ctx.rec.manifest;
 	const [, direction] = cell.split('/') as [string, DirectionName];
 	const facing = artFacing(rig, direction);
-	const fit =
-		behaviorOf(slot) === 'back' && ['south', 'south-east', 'south-west'].includes(facing)
-			? `${itemVariationFit(slot)} ${FRONT_BACK_GEAR_FIT}`
-			: itemVariationFit(slot);
+	const fit = lookFit(slot, facing);
 	let request: Req;
-	if (route.layout) {
+	if (route.endpoint === '/inpaint-v3') {
 		const mask = marked
 			? heldLookMask(plain, marked)
 			: bandMask(bandOf(slot, skeleton, size.h, 'repair'), size.w, size.h);
-		const { cols, w, h } = route.layout;
+		const { cols, w, h } = route.layout!;
 		const copies = cols * Math.ceil((input.count + refs) / cols);
 		const grid = packGrid(
 			Array.from({ length: copies }, (_, index) =>
@@ -675,21 +853,33 @@ export async function planItemVariants(
 		};
 		request = routes.inpaintV3(body);
 	} else if (route.endpoint === '/edit-image-pro-flash') {
-		request = itemRoute.flash(
-			bytesToBase64(await encodePngBytes(mannequin)),
-			item,
-			key,
-			seed,
-			`The character is ${facingPrompt(direction, rig.sideFacingAngle)}. ${fit} `
-		);
+		const { cols } = route.layout!;
+		const sheet = packGrid(
+			Array.from({ length: input.count }, () => mannequin),
+			Array.from({ length: input.count }, () => null),
+			cols
+		).image;
+		request = routes.editImageProFlash({
+			image: png(bytesToBase64(await encodePngBytes(sheet))),
+			method: 'text',
+			description: flashSheetPrompt(item, color, input.count, cols, fit),
+			no_background: true,
+			seed
+		});
 	} else {
 		const image = bytesToBase64(await encodePngBytes(mannequin));
-		const frames = reference ? [bytesToBase64(await encodePngBytes(reference)), image] : [image];
-		const description =
-			(reference
-				? `Frame 1 shows the reference item only. Draw only ${item} on the ${color} pixel art mannequin in frame 2. ${REFERENCE_FIT} Frame 2 is the only target. ${cellsNote([cell], undefined, rig.sideFacingAngle, slot.class === 'held')}`
-				: `Draw only ${item} on this ${color} pixel art mannequin. Draw one equipment design, following the requested description. ${cellsNote([cell], undefined, rig.sideFacingAngle, slot.class === 'held')}All input frames show that same pose. `) +
-			`${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
+		const frames = [
+			...(reference ? [bytesToBase64(await encodePngBytes(reference))] : []),
+			...Array.from({ length: input.count }, () => image)
+		];
+		const description = editLooksPrompt(
+			item,
+			color,
+			input.count,
+			refs,
+			fit,
+			cellFacing(direction, rig.sideFacingAngle)
+		);
 		request = itemRoute.edit(frames, description, seed, size);
 	}
 	const remaining = batches.map((cells) => ({ kind: 'edit' as const, cells }));

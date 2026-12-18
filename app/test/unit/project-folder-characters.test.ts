@@ -22,9 +22,13 @@ const studio = vi.hoisted(() => ({
 	recordWritten: vi.fn(),
 	prepareWorkspaceExport: vi.fn(),
 	buildExport: vi.fn(),
+	exportMountPair: vi.fn(),
 	ui: { toast: null as unknown }
 }));
 
+vi.mock('../../src/studio/mountExportPair.ts', () => ({
+	exportMountPair: studio.exportMountPair
+}));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	...studio,
 	toast: (message: unknown) => {
@@ -262,6 +266,32 @@ async function linkedStudio(...ids: string[]) {
 	};
 	return { api, destination, lock, open, operations, replaced, settle };
 }
+
+it('keeps publishing while the linked mount cannot be read, leaving the mount.json already in the folder', async () => {
+	const { api, destination, settle } = await linkedStudio('hero');
+	studio.buildExport.mockImplementation(
+		async (_, { mount, look }: { mount?: unknown; look: { items: { hat: string } } }) => ({
+			kind: 'requested',
+			entries: files({
+				[sprite]: look.items.hat,
+				...(mount && typeof mount !== 'string' ? { 'mount.json': 'pair' } : {})
+			})
+		})
+	);
+	studio.exportMountPair.mockResolvedValue({ format: 'pixeldoll-mount' });
+	await api.publishProjectFolder();
+	expect(destination('hero').contents.get('mount.json')).toBe('pair');
+
+	studio.exportMountPair.mockResolvedValue('unreadable');
+	studio.doc.items.hat = 'new look';
+	api.scheduleFolderPublish();
+	await settle();
+	expect([...destination('hero').contents]).toEqual([
+		[sprite, 'new look'],
+		['mount.json', 'pair']
+	]);
+	expect(api.projectFolder.status.kind).toBe('done');
+});
 
 it('keeps both debounced publishes when switching between linked characters', async () => {
 	const { api, destination, open, settle } = await linkedStudio('hero', 'mage');

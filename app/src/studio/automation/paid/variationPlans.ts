@@ -4,17 +4,25 @@ import { itemNameFrom } from '../../model.ts';
 import { categories, slotLabelMessage } from '../../slots.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
 import {
+	FINISH_SENT_BEFORE_BACKUP,
 	finishItemVariation,
 	itemVariationBatches,
+	itemVariationChoices,
 	itemVariationFinishQuote,
-	itemVariationQuote,
+	pickItemVariation,
 	startItemVariations
 } from '../../itemVariations.svelte.ts';
 import { standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
 import { readReference } from '../../../lib/image/reference.ts';
 import { characterReference } from '../../characterConfig.ts';
 import { AgentError, checkAbort, requireSlotIn, tryOnLook } from '../contract.ts';
-import { modelChoice, modelSelection, retryArgs, variationSteps } from './modelGuidance.ts';
+import {
+	modelChoice,
+	modelSelection,
+	retryArgs,
+	tryOnModelChoice,
+	variationSteps
+} from './modelGuidance.ts';
 import { changed, characterTarget, referenceZipFile, text, type Planned } from './plans.ts';
 
 type Args = Record<string, unknown>;
@@ -49,7 +57,7 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 	// Studio's Try On form sizes a picked reference to the look's canvas.
 	let reference: { base64: string; width: number; height: number } | undefined;
 	if (args.referenceZip !== undefined) {
-		const sized = itemVariationQuote(slot, 1, true);
+		const [sized] = itemVariationChoices(slot, true);
 		if (!sized)
 			throw new AgentError('This category cannot be previewed with a reference.', 'unsupported');
 		const file = await referenceZipFile(args.referenceZip, characterReference.v3.max, signal);
@@ -62,23 +70,26 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 		reference = { base64, width, height };
 	}
 	const hasReference = !!reference;
-	const count = args.count === undefined ? 1 : args.count;
-	if (typeof count !== 'number' || !Number.isInteger(count))
-		throw new AgentError('Choose a whole number of variations.');
 	const model = args.model === undefined ? 'automatic' : args.model;
 	const chosen = standingItemModels.find((option) => option === model);
 	if (!chosen) throw new AgentError('Choose a supported Try On model.');
-	const quote = itemVariationQuote(slot, count, hasReference, chosen);
+	const choices = itemVariationChoices(slot, hasReference, chosen);
+	// Without a count, the same default as Studio's slider.
+	const count = args.count === undefined ? (pickItemVariation(choices)?.count ?? 1) : args.count;
+	if (typeof count !== 'number' || !Number.isInteger(count))
+		throw new AgentError('Choose a whole number of variations.');
+	const quote = choices.find((choice) => choice.count === count);
 	const dryRun = args.dryRun === true;
 	const evaluated =
 		dryRun || !quote
 			? standingItemModels.map((option) => {
-					const trial =
-						option === chosen ? quote : itemVariationQuote(slot, count, hasReference, option);
-					const counts = [
-						...((trial ?? itemVariationQuote(slot, 1, hasReference, option))?.counts ?? [])
-					];
-					return { option, trial, counts };
+					const offered =
+						option === chosen ? choices : itemVariationChoices(slot, hasReference, option);
+					return {
+						option,
+						trial: offered.find((choice) => choice.count === count),
+						counts: offered.map((choice) => choice.count)
+					};
 				})
 			: [];
 	const unsupported = (option: StandingItemModel, counts: number[]) => {
@@ -95,7 +106,7 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 	const defaultSource = args.model === undefined ? 'automatic' : 'explicit';
 	const modelOptions = dryRun
 		? evaluated.map(({ option, trial, counts }) => ({
-				...modelChoice('itemStanding', option),
+				...tryOnModelChoice(option),
 				default: option === 'automatic',
 				counts,
 				eligible: !!trial,
@@ -133,7 +144,7 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 			evaluated.find(({ option }) => option === chosen)?.counts ?? []
 		);
 		const correction = {
-			text: `Retry as a dry run with ${modelChoice('itemStanding', nearest.option).model} for ${correctedCount} ${correctedCount === 1 ? 'look' : 'looks'}.`,
+			text: `${count === 1 ? 'For one item, use create_item. For several looks, retry' : 'Retry'} as a dry run with ${modelChoice('itemStanding', nearest.option).model} for ${correctedCount} ${correctedCount === 1 ? 'look' : 'looks'}.`,
 			model: nearest.option,
 			count: correctedCount,
 			retry: retryArgs(args, { model: nearest.option, count: correctedCount })
@@ -221,6 +232,8 @@ export async function finishPlan(args: Args): Promise<Planned> {
 	if (offer.gens <= 0)
 		throw new AgentError('This look is free to keep. Use accept_try_on_look.', 'unsupported');
 	return {
+		// A finish that may already be charged elsewhere starts only from its reviewed quote with the warning accepted.
+		unacceptedWarnings: !!offer.sentBeforeBackup && args.acceptWarnings !== true,
 		plan: {
 			kind: 'variationFinish',
 			characterId,
@@ -239,7 +252,8 @@ export async function finishPlan(args: Args): Promise<Planned> {
 				candidateId,
 				generations: offer.gens,
 				frames: offer.frames,
-				minimumTier: offer.tier
+				minimumTier: offer.tier,
+				...(offer.sentBeforeBackup && { warnings: [FINISH_SENT_BEFORE_BACKUP] })
 			},
 			binding: { characterId, batchId, candidateId, offer },
 			async start({ receipt }) {

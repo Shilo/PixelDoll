@@ -16,7 +16,7 @@
 	import { popoverFocus } from './experience/focus.ts';
 	import { experience } from './experience/state.svelte.ts';
 	import { setStowed } from './mountPreview.ts';
-	import { holdsItem } from './experience/presentation.ts';
+	import { pairHoldsItem } from './experience/castMount.ts';
 	import { activeItemVariationComparison } from './itemVariations.svelte.ts';
 	import { showTipsAgain, tipsEnabled } from './tips/tips.svelte.ts';
 	import DemoCopyRow from './DemoCopyRow.svelte';
@@ -188,7 +188,7 @@
 				><SurfaceChevron /></button
 			>{/if}
 		<!-- Compact Preview bars move Stow here. A try-on comparison always shows the hand look, so Stow is not offered there. -->
-		{#if studio && !activeItemVariationComparison() && experience.mode === 'preview' && view.project && holdsItem(view.project.manifest, view.items)}<button
+		{#if studio && !activeItemVariationComparison() && experience.mode === 'preview' && view.project && pairHoldsItem(view.project, view.items)}<button
 				class="row bu-action mobile-stow"
 				data-trail="more.stow"
 				data-variant="quiet"

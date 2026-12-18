@@ -34,10 +34,11 @@
 		moveAnimationModel,
 		moveFrames,
 		moveTemplate,
-		nativeMoveTemplate
+		nativeMoveTemplate,
+		rigMoveActions
 	} from './movePricing.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
-	import { moveActions, savedMoveAction } from './moveActions.ts';
+	import { savedMoveAction } from './moveActions.ts';
 	import { moveTemplatePrompt } from './moveAnimationOptions.ts';
 	import {
 		moveCandidateHasStructuralFailure,
@@ -209,9 +210,7 @@
 		const preset =
 			!retry && builtInMotion(spec)
 				? savedMoveAction(
-						moveActions(
-							spec.animation?.skeletonPreset?.body ?? manifest?.rig.template ?? 'mannequin'
-						),
+						rigMoveActions(manifest?.rig ?? {}, spec.animation?.skeletonPreset?.body),
 						candidate.animation
 					)
 				: undefined;

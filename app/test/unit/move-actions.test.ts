@@ -7,7 +7,9 @@ import {
 	stateCaptureNameIssue,
 	stateId
 } from '../../src/studio/moveActions.svelte.ts';
-import { groupMoveActions, moveActions } from '../../src/studio/moveActions.ts';
+import { groupMoveActions, moveActions, savedMoveAction } from '../../src/studio/moveActions.ts';
+import type { Provenance } from '../../src/lib/store/manifest.ts';
+import type { RigAnimation } from '../../src/lib/rig/rig.ts';
 import { moveLabel } from '../../src/studio/model.ts';
 import { errorText, LocalizedError } from '../../src/lib/message.ts';
 import {
@@ -218,4 +220,31 @@ test('the picker lists every action once, with variations and saved moves apart'
 	const variations = ids('variations');
 	expect(variations).toContain('high-kick-7-frames');
 	expect(variations.indexOf('walking-2')).toBeLessThan(variations.indexOf('walking-10'));
+});
+
+test('a rig without Skeleton V3 offers native actions only, and an animal clip matches only its own link', () => {
+	const native = moveActions('lion', false);
+	expect(native.map(({ id }) => id)).toContain('walk');
+	expect(native.every((action) => action.native && !action.skeleton && !action.authored)).toBe(
+		true
+	);
+
+	const graze = {
+		id: 'graze',
+		cells: 7,
+		loop: false,
+		frames: [],
+		sources: {
+			south: {
+				route: 'skeleton-v3',
+				reference: 'sha256:start',
+				motion: 'managed-template:eating',
+				provenance: [0]
+			}
+		}
+	} as unknown as RigAnimation;
+	const provenance = [{ params: { character_id: 'drawn-by' } }] as unknown as Provenance[];
+	const lion = moveActions('lion');
+	expect(savedMoveAction(lion, graze, { link: 'drawn-by', provenance })?.id).toBe('eating');
+	expect(savedMoveAction(lion, graze, { link: 'relinked', provenance })).toBeUndefined();
 });

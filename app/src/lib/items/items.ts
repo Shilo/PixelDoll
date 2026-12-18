@@ -95,6 +95,7 @@ import {
 	inpaintTier,
 	STANDING_ITEM_FLASH_MINIMUM_TIER,
 	localizedPlanRestriction,
+	requestTier,
 	workflowTier
 } from '../pixellab/plans.ts';
 import { clipOf, summaryOf } from './qa-summary.ts';
@@ -328,6 +329,10 @@ export function repairGridLayout(
 	return layout;
 }
 
+/** Plan requirement shared by the reviewed item sheet and Redraw. */
+export const itemImageEditTier = () =>
+	requestTier({ method: 'POST', endpoint: '/edit-images-v2', params: null });
+
 export function repairGridPlan(
 	cell: { w: number; h: number },
 	frames: number,
@@ -351,7 +356,7 @@ export function repairGridPlan(
 				w: side,
 				h: side,
 				gens: side <= 256 ? 10 : side <= 341 ? 15 : 25,
-				tier: 1
+				tier: itemImageEditTier()
 			}
 		];
 	}
@@ -687,6 +692,23 @@ export interface ItemSpec {
 	standing?: string;
 }
 
+/** Pro Flash draws one view, so every facing and move must reuse a single independently drawn standing view. */
+export function flashViewReason(
+	rig: Rig,
+	scope: Pick<ItemSpec, 'dirs' | 'standing' | 'anims'> | undefined
+) {
+	if (
+		!scope?.standing ||
+		scope.dirs.length !== 1 ||
+		rig.directions.length > 2 ||
+		!rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === scope.dirs[0])
+	)
+		return 'modelPicker.itemStanding.viewLimit' as const;
+	if (!scope.anims.every((anim) => reusesStanding(rig, scope, anim, scope.dirs[0])))
+		return 'modelPicker.itemStanding.unavailable' as const;
+	return undefined;
+}
+
 /** Any square edit canvas Pro Flash offers (its 32-256 px custom sizes in 4 px steps), using one independently drawn
  *  standing view. Mirror aliases reuse it locally. Custom sizes from 48 to 256 px passed QA at the presets' rate
  *  (docs/research/2026-12-04-pro-flash-sizes/README.md). */
@@ -699,15 +721,8 @@ export function standingItemFlashEligibility(
 	const { w, h } = rig.cell;
 	if (w !== h || w < 32 || w > 256 || w % 4)
 		return { reason: 'modelPicker.itemStanding.sizeLimit' } as const;
-	if (
-		!scope?.standing ||
-		scope.dirs.length !== 1 ||
-		rig.directions.length > 2 ||
-		!rig.directions.every(({ id, mirrorOf }) => (mirrorOf ?? id) === scope.dirs[0])
-	)
-		return { reason: 'modelPicker.itemStanding.viewLimit' } as const;
-	if (!scope.anims.every((anim) => reusesStanding(rig, scope, anim, scope.dirs[0])))
-		return { reason: 'modelPicker.itemStanding.unavailable' } as const;
+	const view = flashViewReason(rig, scope);
+	if (view) return { reason: view } as const;
 	if (slot.class !== 'worn' && slot.class !== 'rigid')
 		return { reason: 'modelPicker.itemStanding.categoryLimit' } as const;
 	if (hasReference) return { reason: 'modelPicker.removePicture' } as const;
@@ -1249,9 +1264,6 @@ export function itemSheetLayout(cell: { w: number; h: number }, views: number, f
 		return undefined;
 	return { cols, rows: views, w, h, gens: editImagesGens(w, h) };
 }
-/** The plan tier the sheet's one edit-images-v2 request needs. */
-export const itemSheetTier = () =>
-	workflowTier([{ method: 'POST', endpoint: '/edit-images-v2', params: {} }]);
 /** The sheet's layout when it fits one canvas and its completed prompt (whose action text repeats once per row) fits the
  *  description limit; undefined otherwise, so the item is drawn another way. */
 export function itemSheetFits(

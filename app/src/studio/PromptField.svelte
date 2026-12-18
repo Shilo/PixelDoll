@@ -5,7 +5,7 @@
 	// text it replaced for Undo, and drops an answer that arrives after the text or its context changed.
 	import { onDestroy } from 'svelte';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { Check, Copy, Undo2, WandSparkles } from './icons.ts';
 	import {
@@ -93,6 +93,8 @@
 	const cost = $derived(
 		`${t('create.form.enhance')} · ${t('moves.estimate', { gens: formatNumber(0.05) })}`
 	);
+	const fundingId = $props.id();
+	const funding = $derived(!!spec && showUsdFunding());
 	const enhanceOff = $derived(
 		disabled ||
 			busy ||
@@ -247,6 +249,7 @@
 				type="button"
 				aria-label={t(busy ? 'create.form.enhancing' : 'create.form.enhance')}
 				title={cost}
+				aria-describedby={funding ? fundingId : undefined}
 				aria-busy={busy}
 				disabled={enhanceOff}
 				onclick={() => void enhance()}
@@ -257,6 +260,7 @@
 	</div>
 	<span class="sr" aria-live="polite">{copied ? t('toolbar.copiedPrompt') : ''}</span>
 </div>
+{#if funding}<p class="muted small" id={fundingId}>{cost}. {t('tierNotice.usdFunding')}</p>{/if}
 
 <style>
 	.prompt-field {

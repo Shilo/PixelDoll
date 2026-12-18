@@ -120,6 +120,42 @@ test('a scoped item export keeps its public ID when another item reserves a suff
 	]);
 });
 
+test('only a ZIP with every riding clip carries mount.json', async () => {
+	const source = await project();
+	const mount = {
+		format: 'pixeldoll-mount' as const,
+		version: 1 as const,
+		mount: { name: 'Horse' },
+		facings: {}
+	};
+	const options = {
+		engine: 'generic' as const,
+		baked: false,
+		look: { items: { body: 'base' }, variants: {} },
+		settings: defaultExportSettings(),
+		mount
+	};
+	const hasMount = async (scope?: { moveId: string }) =>
+		(await buildExport(source, { ...options, scope })).entries.some(
+			({ name }) => name === 'mount.json'
+		);
+	expect(await hasMount()).toBe(true);
+	expect(await hasMount({ moveId: 'idle' })).toBe(false);
+	// A mount left out says so, but only where its file would have been.
+	const warned = async (more: Partial<Parameters<typeof buildExport>[1]> = {}) => {
+		const built = await buildExport(source, { ...options, mount: 'unreadable', ...more });
+		return (
+			'warningMessages' in built &&
+			[...(built.warningMessages?.keys() ?? [])].some((text) =>
+				text.startsWith('The linked mount could not be read')
+			)
+		);
+	};
+	expect(await warned()).toBe(true);
+	expect(await warned({ scope: { moveId: 'idle' } })).toBe(false);
+	expect(await warned({ engine: 'rpg-maker' })).toBe(false);
+});
+
 test('Character ZIP keeps frame edit PNGs for Restore originals beside identical engine files', async () => {
 	const source = await project();
 	const body = source.manifest.items[0];

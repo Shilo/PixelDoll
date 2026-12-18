@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { openPlaybackPicker, playbackPicker, skipTips } from './immersive-helpers.ts';
+import { DEMO_COUNT, openPlaybackPicker, playbackPicker, skipTips } from './immersive-helpers.ts';
 
 // The zoom camera is easiest to seed and inspect against the dev server, as the other immersive specs do.
 // The production preview strips the state module this spec imports to build several library characters.
@@ -108,7 +108,7 @@ async function seedCharacters(page: Page, copies = 2) {
 		await openProject(store.projects[0].id);
 		return store.projects.map((entry: { id: string }) => entry.id);
 	}, copies);
-	await expect(page.locator('.character-row')).toHaveCount(copies + 1);
+	await expect(page.locator('.character-row')).toHaveCount(copies + DEMO_COUNT);
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await expect
 		.poll(() =>
@@ -162,7 +162,7 @@ async function seedFacingCharacters(page: Page, counts: number[]) {
 			.filter((entry: { name: string }) => entry.name.startsWith('Zoom facings '))
 			.map((entry: { id: string; name: string }) => ({ id: entry.id, name: entry.name }));
 	}, counts);
-	await expect(page.locator('.character-row')).toHaveCount(counts.length + 1);
+	await expect(page.locator('.character-row')).toHaveCount(counts.length + DEMO_COUNT);
 	for (const count of counts)
 		await expect(
 			page.locator('.character-row').filter({ hasText: `Zoom facings ${count}` })

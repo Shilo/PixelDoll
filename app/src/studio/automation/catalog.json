@@ -885,7 +885,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, and attack layering. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, and the mount it rides (another saved character, itself, or the test saddle). With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -919,6 +919,11 @@
 					"minimum": -4,
 					"maximum": 4,
 					"description": "Waist line for walkWhileAttacking, in px (negative raises; 0 is Automatic)."
+				},
+				"mount": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty links none: a humanoid then rides the test saddle, a four-legged character nothing. A mount with a Fly or Hover move flies while the mount.flying preference is on."
 				}
 			},
 			"additionalProperties": false
@@ -1572,6 +1577,11 @@
 					"type": "string",
 					"description": "Appearance of the base body (face, hair, build). Clothes and gear are items, added later.",
 					"maxLength": 2000
+				},
+				"body": {
+					"type": "string",
+					"enum": ["humanoid", "four-legged"],
+					"description": "humanoid (default) or four-legged: a creature such as a horse, wolf or griffin (a mount). Four-legged takes no underwear, kind or skin, and its moves use v3 or pixminimax, not skeleton-v3."
 				},
 				"name": {
 					"type": "string",
@@ -2453,7 +2463,12 @@
 				},
 				"stowed": {
 					"type": "boolean",
-					"description": "Draw itemId's stowed look (put away on the back) instead. fix redraw draws all views again."
+					"description": "Draw itemId's stowed look (put away on the back) instead. fix redraw replaces a saved one."
+				},
+				"keptLook": {
+					"type": "string",
+					"enum": ["use", "discard"],
+					"description": "With stowed, for a drawn look not saved yet: the user's choice. Free. Needs its dryRun quote as expectedQuote."
 				},
 				"acceptWarnings": {
 					"type": "boolean",
@@ -3800,7 +3815,7 @@
 	{
 		"name": "create_try_on_looks",
 		"title": "Create Try On looks",
-		"description": "Generate Try On wardrobe previews to choose from. Paid. An incompatible model or count returns eligible false with a correction. Use automatic for multiple looks, then inspect and choose one candidate to finish. Call it to start; PixelDoll gets approval before spending. Warnings are notes. Use trash_wardrobe_item to move looks to Trash.",
+		"description": "Generate Try On wardrobe previews to choose from. Paid. An incompatible model or count returns eligible false with a correction. Every model makes several looks; for one item use create_item. Inspect the looks, then choose one to finish. Call it to start; PixelDoll gets approval before spending. Warnings are notes. Use trash_wardrobe_item to move looks to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -3819,7 +3834,7 @@
 					"type": "string",
 					"description": "What the item looks like, including colors.",
 					"minLength": 1,
-					"maxLength": 2000
+					"maxLength": 600
 				},
 				"name": {
 					"type": "string",
@@ -3830,12 +3845,12 @@
 				"count": {
 					"type": "integer",
 					"minimum": 1,
-					"description": "Number of looks. Available counts depend on the item, canvas, and model. Omit for one."
+					"description": "Number of looks. Available counts depend on the item, canvas, and model. Omit for Studio's default."
 				},
 				"model": {
 					"type": "string",
 					"enum": ["automatic", "pro-flash", "pro"],
-					"description": "Default automatic picks the route that can draw the count."
+					"description": "Default automatic uses Inpaint V3, the most reliable for several looks, or Pro when the frame or plan needs it."
 				},
 				"referenceZip": {
 					"type": "object",
@@ -4024,7 +4039,7 @@
 	{
 		"name": "finish_try_on_look",
 		"title": "Finish a Try On look",
-		"description": "Fit the selected Try On preview to its remaining standing views. Paid. Use accept_try_on_look for a completed look. Call it to start; PixelDoll gets approval before spending. Warnings are notes. Use trash_wardrobe_item to move the look to Trash.",
+		"description": "Fit the selected Try On preview to its remaining standing views. Paid. Use accept_try_on_look for a completed look. Call it to start; PixelDoll gets approval before spending. A warned finish starts only with acceptWarnings true and its quote, after the user agrees. Use trash_wardrobe_item to move the look to Trash.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -4055,6 +4070,10 @@
 					"type": "string",
 					"minLength": 64,
 					"maxLength": 64
+				},
+				"acceptWarnings": {
+					"type": "boolean",
+					"description": "Finish past a warning from its dry run (the user should agree)."
 				},
 				"requestId": {
 					"type": "string",

@@ -159,10 +159,13 @@ test('the selection cast rides the mount on its feet, at the standing size, only
 		stills.set('cast-test', {
 			...plain,
 			look: '',
-			// Legs, Riding pose and the Live views Idle the rider falls back to, then Stow.
-			cast: { key: JSON.stringify([['none', '', ''], false]), still: mounted }
+			// Legs, Flying, Riding pose, the Live views Idle the rider falls back to and linked mount loads, then Stow.
+			cast: { key: JSON.stringify([['none', false, '', '', 0], false]), still: mounted }
 		});
 		expect(castStill('cast-test')).toBe(mounted);
+		experience.flying = true;
+		expect(castStill('cast-test')).toBe(stills.get('cast-test')); // landed and flying look different
+		experience.flying = false;
 		experience.mountLegs = 'both';
 		expect(castStill('cast-test')).toBe(stills.get('cast-test'));
 		expect(mountedStill('cast-test', project, items)).not.toBe(mounted);

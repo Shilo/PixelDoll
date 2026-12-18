@@ -123,6 +123,12 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 
 ## Generation and quality
 
+- **Animal actions depend on how the body was made.** A four-legged character created in PixelDoll records its body
+  (`rig.template`), so New move offers only PixelLab's native V3 and PixMiniMax actions, priced without joint checks;
+  Skeleton V3 and the animal skeleton clips stay unavailable. A linked PixelLab animal whose body PixelDoll never
+  recorded keeps the bear, cat, dog, horse and lion clips through the tested template path, but its frames get the
+  humanoid 18-joint checks, which may flag or misplace joints. A saved animal clip redraws as itself only while the
+  PixelLab link that drew it is current. [Template study](research/2026-12-11-pixellab-move-templates.md)
 - **Template moves are qualified on the mannequin body, in south, east and north only.** PixelLab template IDs are
   per body template. Every character PixelDoll creates is a `mannequin`, but an imported PixelLab character made from
   another body template may refuse any template the Studio offers (`MOVE_TEMPLATES` in `routes.ts`) with a free 422.
@@ -182,6 +188,13 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   gear. They do not establish matching design quality between Pro Flash and Pro across all categories or prompts. The
   AI model choice in Advanced offers Pro for the standing design. See the
   [live routing and item evidence](research/2026-12-01-low-direction-items/README.md).
+- **Try on looks from Pro and Pro Flash are less proven than Inpaint V3.** Choose for me keeps Inpaint V3 (or Pro where
+  no Inpaint V3 count fits the frame or the plan, such as Tier 1 above 128 px), which passed
+  every tested look. Pro edits and Pro Flash sheets stop at 9 looks, the most the live tests covered. Pro looks can
+  resemble each other. Pro Flash sheets stop at 192 px because 240 and 256 px sheets drifted, and at 80 px half the
+  looks on a 160 px sheet needed a look for changed body pixels. Pro Flash stays with worn and rigid gear until held
+  looks pass on a rigged character. Pro looks with a reference picture, and the shorter wording used when a long request
+  with a category hint would pass the 2,000-character limit, were not live tested. See the [Try on model tests](research/2026-12-04-try-on-models/README.md).
 - **Mirrored directions flip handedness and one-sided items** (west holds the sword in the left hand; an eyepatch, a single
   pauldron, a side part or a quiver on one shoulder moves to the other side). New forms default to Top-down 8, which
   mirrors the west views; Unique 8 or turning off a mirror gives independent views, and old projects stay mirrored.
@@ -268,8 +281,12 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   sway, grip changes, depth swaps (a blade drawn over the body in a backswing) and foreshortening are not drawn, and an
   attack swing can miss the real weapon path by 10 to 30 px. Only a generated move draws it exactly. Paired slots (boots,
   gloves) follow one side, so feet and other risky slots are off by default. A State or move without joints keeps the
-  item hidden there. A mirrored facing with its own item art keeps the body pixels its source facing hides, even in
+  item hidden there, except that a back item and a stowed look follow the body outline in such a move. A mirrored facing with its own item art keeps the body pixels its source facing hides, even in
   followed frames, since body cuts exist only for drawn facings.
+- **An attack while walking can still cut a held item at the legs.** The split fits the attack frame's own body,
+  but a walking character takes its legs from the current walk frame. A leg reaching past the attack's outline can cover
+  item pixels kept behind the body. One split per attack frame cannot fit every walk frame. Fixing this needs matching
+  changes in the runtime and every engine export.
 - **Small held objects can vanish behind the body in the back view.** Held items are no longer forced to point down: a red
   dot on the intended wrist picks the hand and the item's own description decides how it is held (a candle stays upright).
   A small object carried in front of the body can then be hidden in the standing back view, and the back-view moves may
@@ -322,13 +339,21 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 - **The authored east axe is an experimental import.** Its full clip can now be opened and inspected in Studio, but only one body/view is supported and rear-foot contact is unknown in two merged poses. The source PNGs and Studio's garment-tagged images have distinct pixel identities. See the [Studio integration evidence](research/2026-11-02-studio-axe-integration.md); it is not a universal preset.
 - **Stowed looks (Stow) are an MVP.** See [the implementation log](research/2026-12-07-weapon-holstering/implementation-log.md).
   - A mirrored west facing mirrors east, so the hilt shows over the other shoulder there.
-  - Thin items can break up or vanish in side views (a broken blade, a missing bow); Redraw or Edit image.
-  - On 8-direction characters the north diagonals are weaker than the other facings.
+  - Side views show the item edge-on, a thin strip baked from the drawn item rather than a drawn side view. A thin
+    curved item (a bow with its string) can break into loose pieces there; Edit image repairs a facing for free.
+  - On very small bodies (32 px frames) the resized item can look rough; Redraw or Edit image.
   - A look moves with the back but does not tilt with the torso.
-  - On a rig with no joints in a facing (the demo's copy), moves place the look by the body outline: approximate, and
-    flagged in item details and export notes. States without joints hide it.
-  - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor.
+  - A move with no joints in a facing (every move of the demo's copy) places the look, and a cape that follows the back, by
+    the body outline: approximate, and flagged in item details and export notes. Walks stay within 1 to 2 px of the joint
+    placement; a frame with an arm above the head can be 5 px off. States without joints, and moves with joints in only
+    some frames, hide it.
+  - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor (none is
+    installed on the workstation). The native Godot stow checks pass on Godot 4.7.2.
   - Copying an item to another character drops its stowed look.
+  - PixelLab sometimes draws a weapon upside down. A sword with a clear crossguard is turned for free; anything else (an
+    axe, a plain blade, a staff) keeps the drawn way up, so Redraw or Edit image.
+  - Placement improvements reach a saved look only when it is redrawn (paid), as only the placed art is stored. See
+    [why](research/2026-12-07-weapon-holstering/upright/design.md#why-the-master-is-not-saved).
   - By design, attacking never draws a stowed weapon (Studio Play and every runtime): the attack swings empty handed
     with the weapon on the back. A game that draws weapons to attack calls setStowed(false) first.
 - **Pixel edits stay on the frames they were made on.** The image editor and Fix frames change only the moves and
@@ -524,7 +549,9 @@ can lose unexported work.
 - Windows shorter than about 250 px (for example 320×240) hide the equipment panel until the window grows, so only the
   stage and playback remain.
 - Side-panel landscape sizes (844×390, 667×375, 568×320) shift the world image off-center when centering it on the
-  character would need more than 1.3× upscaling; the horizon still stays at eye level.
+  character would need more than 1.3× upscaling.
+- After PixelDoll reopens on Customize or New character, the browser's own Back may leave the site before the first click
+  or key press, because browsers skip history entries added without one. The in-app Back button always works.
 
 ## Testing scope
 
@@ -534,3 +561,12 @@ regression in Edge, including emulated phone and tablet layouts; no physical-dev
 - A full local end-to-end run at default parallelism can occasionally time out while the app is still starting (20 s),
   most recently in "standing-first items quote only standing…"; the same test passes when run alone (2026-11-11). Board
   card "Stop end-to-end startup timeouts under full parallel load".
+
+- While a tab from before character mounts is still open, saving a demo's outfit there drops the mount chosen for that
+  demo, which returns to its bundled link. Choose the mount again; saved characters keep theirs.
+
+- Character mounts (D36) have no part labels: facing the viewer the whole mount draws over the rider, so a tall head or
+  neck can hide a small one, and in other facings the whole mount is behind it, so a near wing that should cover part of
+  the rider in a side view does not. Engines receive placement data only (mount.json); leg hiding and pair playback
+  are theirs to implement. The mount turns to its nearest facing with art, so give it the rider's facings (mirror West
+  from East in Directions). Verified in Edge on the bundled Adventurer and Griffin only.

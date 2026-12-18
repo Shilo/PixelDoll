@@ -131,7 +131,8 @@
 	>
 		<span class="trigger-use" class:compact={!!triggerText}>{triggerText ?? shownValue}</span><span
 			class="trigger-model"
-			>{#each shownModel.split(' + ') as part, i (i)}{#if i}{' + '}{/if}<span>{part}</span
+			>{#each shownModel.split(/(?<=\+) | (?=\()/) as part, i (i)}{#if i}{' '}{/if}<span
+					>{part}</span
 				>{/each}</span
 		>
 		<ChevronDown size={16} aria-hidden="true" />
@@ -246,8 +247,9 @@
 	.trigger-use.compact {
 		font-weight: 400;
 	}
-	/* A model name such as Skeleton V3 never splits; a mixed batch still wraps between its models. */
+	/* A model name such as Skeleton V3 never splits; a mixed batch still wraps between its models, and a look count goes under its model. */
 	.trigger-model {
+		flex: 0 3 auto;
 		margin-inline-start: auto;
 		color: var(--bu-muted);
 		font-size: var(--fs-sm);

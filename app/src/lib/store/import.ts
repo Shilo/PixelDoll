@@ -38,6 +38,7 @@ import {
 	pruneHistory
 } from './artwork.ts';
 import { scopeBodyFitting, validateBodyFitting } from './body-fitting-archive.ts';
+import { portableMount } from '../rig/mount-link.ts';
 import { rebindStandingRevisions, validateStandingRevisions } from './standing-archive.ts';
 import { validAnimationJointObservations } from './animation-joint-archive.ts';
 import {
@@ -320,7 +321,11 @@ export async function projectEntries(
 				JSON.stringify({
 					format: editorState ? 'pixeldoll-project/3' : 'pixeldoll-project/1',
 					// JSON writes empty anchor cells as null. manifestShape restores their holes on import.
-					manifest: { ...p.manifest, items: itemsWithValidMirrorOwnership(p.manifest) },
+					manifest: {
+						...p.manifest,
+						rig: { ...p.manifest.rig, mount: portableMount(p.manifest.rig.mount) },
+						items: itemsWithValidMirrorOwnership(p.manifest)
+					},
 					...details,
 					...(editorState && { editorState })
 				})
@@ -594,6 +599,10 @@ async function editable(files: Map<string, Uint8Array>): Promise<ImportedCharact
 		);
 	const m = data.manifest as Manifest;
 	const { droppedStow } = manifestShape(m);
+	// Whatever wrote the file, it never links a character of this library.
+	const mount = portableMount(m.rig.mount);
+	if (mount) m.rig.mount = mount;
+	else delete m.rig.mount;
 	const refs = new Set<string>(m.items.flatMap(itemArtHashes));
 	for (const r of Object.values(m.rig.rest ?? {})) if (r) refs.add(r.image);
 	for (const hash of pinnedArtwork(m.rig)) refs.add(hash);

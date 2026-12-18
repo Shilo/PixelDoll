@@ -46,6 +46,9 @@ export function validShopBatch(
 		return false;
 	const removed = [...batch.accepted, ...(batch.discarded ?? [])];
 	return (
+		(batch.sentFinishes === undefined ||
+			(stringList(batch.sentFinishes) &&
+				batch.sentFinishes.every((candidate) => shopCandidateIndex(batch, candidate) >= 0))) &&
 		removed.length === new Set(removed).size &&
 		removed.every((candidate) => shopCandidateIndex(batch, candidate) >= 0) &&
 		Object.entries(batch.finishes).every(([candidate, finish]) => {

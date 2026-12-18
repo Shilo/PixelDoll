@@ -33,8 +33,9 @@
 	import { Copy, ExternalLink, RefreshCw, TriangleAlert } from './icons.ts';
 	import RichMessage from './RichMessage.svelte';
 	import NoticeLink from './NoticeLink.svelte';
-	import { accountTier, tierDecision } from '../lib/pixellab/plans.ts';
+	import { accountTier, tierDecision, trialMayUseUsd } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
+	import { ignoreKeyRepeat } from './twoStepConfirm.svelte.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 	import { readSavedKey, SAVED_KEY } from '../lib/shared-auth.ts';
 	import { agentConnect, endAgentConnect } from './agentConnect.svelte.ts';
@@ -56,6 +57,12 @@
 	let replacementError = $state<WhisperKey>();
 	let replacementFailure = $state<unknown>();
 	let limitedAccess = $state(false);
+	let fundingRevision = $state<number>();
+	let connectionInterrupted = $state(false);
+	const purchaseInterrupted = $derived(
+		connectionInterrupted || (fundingRevision !== undefined && fundingRevision !== getKeyRevision())
+	);
+	let confirmFundingButton = $state<HTMLButtonElement>();
 	let connectionFailed = $state(false);
 	let firstOpen = $state(false);
 	let guideIntro = $state<HTMLParagraphElement>();
@@ -68,7 +75,7 @@
 			? t('connectSheet.titleReplace')
 			: app.keyRejected
 				? t('connectSheet.reconnect')
-				: showForm || limitedAccess
+				: showForm || limitedAccess || purchaseInterrupted || fundingRevision !== undefined
 					? t('connectSheet.titleConnectPixelLab')
 					: t('usage.title')
 	);
@@ -77,12 +84,20 @@
 	const externalHint = $props.id();
 	const purchaseHint = `${externalHint}-purchase`;
 	const purchaseReference = `${externalHint}-reference`;
+	const purchaseDetail = `${externalHint}-detail`;
+	const purchaseWarning = `${externalHint}-warning`;
 	const formId = `${externalHint}-form`;
 	const purchaseCost = `${externalHint}-cost`;
 	const purchase = $derived(pendingConnectionPurchase());
 	const purchaseDescription = $derived(
 		purchase
-			? [purchaseHint, purchaseCost, purchase.includesReference ? purchaseReference : '']
+			? [
+					purchaseHint,
+					purchase.detail ? purchaseDetail : '',
+					purchaseCost,
+					purchase.includesReference ? purchaseReference : '',
+					purchase.warning ? purchaseWarning : ''
+				]
 					.filter(Boolean)
 					.join(' ')
 			: undefined
@@ -129,6 +144,8 @@
 	async function use(nextKey: string, save: boolean, fromStorage = false) {
 		checking = true;
 		connectionFailed = false;
+		// A confirmation belongs to the key it was asked about, which may since have been rejected.
+		fundingRevision = undefined;
 		replacementError = undefined;
 		key = '';
 		if (replacing) {
@@ -149,7 +166,18 @@
 						? 'connectSheet.keyRejected'
 						: 'connectSheet.balanceError';
 			}
-		} else await setKey(nextKey, save, activity);
+		} else {
+			const verification = setKey(nextKey, save, activity);
+			const revision = getKeyRevision();
+			await verification;
+			if (closed) return;
+			if (revision !== getKeyRevision()) {
+				checking = false;
+				clearPendingConnection();
+				connectionInterrupted = true;
+				return;
+			}
+		}
 		if (closed) return;
 		checking = false;
 		connectionFailed = !!app.balanceError && !app.keyRejected;
@@ -162,7 +190,21 @@
 		if (tier.kind === 'required') {
 			rejectedTier = { tier: tier.tier, revision: getKeyRevision() };
 			clearPendingConnection();
+		} else if (!limitedAccess && purchase && trialMayUseUsd(app.balance)) {
+			fundingRevision = getKeyRevision();
+			await tick();
+			confirmFundingButton?.focus();
 		} else if (!limitedAccess) finishConnection();
+	}
+	function confirmFunding() {
+		if (
+			fundingRevision !== getKeyRevision() ||
+			needsKey ||
+			app.balanceError ||
+			tierDecision(app.balance, { required: minimumTier }).kind === 'required'
+		)
+			return;
+		finishConnection();
 	}
 	function finishConnection() {
 		if (!closeSettingsAccount()) connected();
@@ -220,6 +262,8 @@
 	}
 	function forget() {
 		clearPendingConnection();
+		// Forgetting the key here ends its confirmation; it is not a connection that changed underneath it.
+		fundingRevision = undefined;
 		rejectedTier = undefined;
 		forgetKey();
 		replacing = false;
@@ -236,7 +280,7 @@
 
 <Sheet
 	{title}
-	footer={showForm ? connectFooter : undefined}
+	footer={showForm && !purchaseInterrupted ? connectFooter : undefined}
 	back={settingsNavigation.accountOpen ? closeSettingsAccount : undefined}
 	backTo={t('export.sheet.settings')}
 	onclose={() => (ui.sheet = null)}
@@ -271,7 +315,14 @@
 			)}
 		</p>
 	{/if}
-	{#if !showForm}
+	{#if purchaseInterrupted}
+		<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+			{t('connectSheet.connectionChanged')}
+		</p>
+		<button class="bu-action btn" data-variant="quiet" onclick={() => (ui.sheet = null)}
+			>{t('common.cancel')}</button
+		>
+	{:else if !showForm}
 		<PixelLabUsage detailed hideHeading>
 			{#snippet actions()}
 				<span class="api-action">
@@ -304,7 +355,42 @@
 			{t(app.remembered ? 'connectSheet.connectedRemembered' : 'connectSheet.connectedForTab')}
 		</p>
 		<TierNotice {minimumTier} feature={t('connectSheet.thisGeneration')} />
-		{#if accountTier(app.balance) === 0}
+		{#if fundingRevision !== undefined && purchase}
+			<p id={purchaseHint}><strong>{purchase.name}</strong></p>
+			{#if purchase.detail}<p class="small bu-muted" id={purchaseDetail}>{purchase.detail}</p>{/if}
+			{#if purchase.includesReference}<p class="small bu-muted" id={purchaseReference}>
+					{t('itemDrafts.referenceSent')}
+				</p>{/if}
+			{#if purchase.warning}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					id={purchaseWarning}
+				>
+					{displayMessage(purchase.warning)}
+				</p>{/if}
+			<p class="bu-notice" data-size="compact" data-tone="warning" id={purchaseCost}>
+				{t('tierNotice.usdFunding')}
+			</p>
+			<div class="field-row">
+				<button class="bu-action btn" data-variant="quiet" onclick={() => (ui.sheet = null)}
+					>{t('common.cancel')}</button
+				>
+				<button
+					class="bu-action btn"
+					data-variant="primary"
+					bind:this={confirmFundingButton}
+					aria-describedby={purchaseDescription}
+					data-trail="connect.confirmFunding"
+					onkeydown={ignoreKeyRepeat}
+					disabled={!!app.balanceError ||
+						tierDecision(app.balance, { required: minimumTier }).kind === 'required'}
+					onclick={confirmFunding}
+					>{t('connectSheet.confirmGeneration')}
+					<span class="cost">~{purchaseEstimate}</span></button
+				>
+			</div>
+		{:else if accountTier(app.balance) === 0}
 			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				{t('connectSheet.freePlanNotice')}
 			</p>
@@ -328,36 +414,36 @@
 				{/if}
 			</div>
 		{/if}
-		<div class="field-row">
-			<button
-				class="bu-action btn sm"
-				data-variant="outline"
-				bind:this={replaceButton}
-				aria-label={t('connectSheet.replaceKey')}
-				data-trail="connect.replaceKey"
-				onclick={() => {
-					replacing = true;
-					remember = app.remembered;
-					void focusKey();
-				}}>{t('connectSheet.replaceKey')}</button
-			>
-			<button
-				class="bu-action btn sm"
-				data-variant="outline"
-				data-trail="connect.forget"
-				onclick={forget}>{t('connectSheet.forgetKey')}</button
-			>
-		</div>
-		<a
-			class="small"
-			href={accountUrl}
-			data-trail="connect.openAccount"
-			target="_blank"
-			rel="noreferrer"
-			aria-describedby={externalHint}
-			>{t('connectSheet.openAccount')}
-			<ExternalLink size={16} aria-hidden="true" style="display:inline" /></a
-		>
+		{#if fundingRevision === undefined}<div class="field-row">
+				<button
+					class="bu-action btn sm"
+					data-variant="outline"
+					bind:this={replaceButton}
+					aria-label={t('connectSheet.replaceKey')}
+					data-trail="connect.replaceKey"
+					onclick={() => {
+						replacing = true;
+						remember = app.remembered;
+						void focusKey();
+					}}>{t('connectSheet.replaceKey')}</button
+				>
+				<button
+					class="bu-action btn sm"
+					data-variant="outline"
+					data-trail="connect.forget"
+					onclick={forget}>{t('connectSheet.forgetKey')}</button
+				>
+			</div>
+			<a
+				class="small"
+				href={accountUrl}
+				data-trail="connect.openAccount"
+				target="_blank"
+				rel="noreferrer"
+				aria-describedby={externalHint}
+				>{t('connectSheet.openAccount')}
+				<ExternalLink size={16} aria-hidden="true" style="display:inline" /></a
+			>{/if}
 	{:else}
 		{#snippet secret()}<strong>{t('connectSheet.secretLabel')}</strong>{/snippet}
 		{#snippet copy()}
@@ -489,9 +575,13 @@
 			tabindex={purchase.name.length > 120 ? 0 : undefined}
 		>
 			<span id={purchaseHint}>{t('connectSheet.resumePurchase', { name: purchase.name })}</span>
+			{#if purchase.detail}<div id={purchaseDetail}>{purchase.detail}</div>{/if}
 			{#if purchase.includesReference}
 				<div id={purchaseReference}>{t('itemDrafts.referenceSent')}</div>
 			{/if}
+			{#if purchase.warning}<div class="connect-warning" id={purchaseWarning}>
+					{displayMessage(purchase.warning)}
+				</div>{/if}
 		</div>
 	{/if}
 	<a
@@ -557,6 +647,9 @@
 		max-block-size: min(5em, 18dvh);
 		overflow: auto;
 		overflow-wrap: anywhere;
+	}
+	.connect-warning {
+		color: var(--warn);
 	}
 	.copy-label {
 		display: inline-flex;

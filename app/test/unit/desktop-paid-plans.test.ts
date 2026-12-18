@@ -1253,6 +1253,73 @@ test('Move guidance names the steps, the job it fits and where the default came 
 	);
 });
 
+test('a four-legged character never defaults to the humanoid-only Skeleton V3', async () => {
+	const { rig } = fixture.record!.manifest;
+	rig.template = 'lion';
+	for (const { sources } of rig.animations)
+		for (const source of Object.values(sources ?? {})) source!.route = 'skeleton-v3';
+	const args = { characterId, prompt: 'Trot forward in place', acceptWarnings: true, dryRun: true };
+	for (const request of [args, { redraw: 'walk', ...args }]) {
+		const plan = await movePlan(request, signal);
+		expect('plan' in plan && plan.plan.price.model).toBe('v3');
+		expect(plan.modelSelection).toMatchObject({ default: { source: 'bodyFallback' } });
+	}
+	const posed = await movePlan(
+		{ redraw: 'walk', ...args, startFrom: { clip: 'walk', cell: 1 } },
+		signal
+	);
+	expect('plan' in posed && posed.plan.price.model).not.toBe('skeleton-v3');
+	expect(posed).toHaveProperty('plan');
+
+	// Asked for by name on a linked character, it is refused before anything asks PixelLab or needs a connection.
+	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
+	const access = vi.spyOn(characterLink, 'managedMoveAccess');
+	const refused = await movePlan({ ...args, model: 'skeleton-v3' }, signal);
+	expect(refused).not.toHaveProperty('plan');
+	expect(access).not.toHaveBeenCalled();
+
+	// Its ready-made actions are PixelLab's native templates alone, quoted on the registered canvas without joint checks.
+	// A linked animal whose rig.template is unset keeps its animal clips and their humanoid joint checks.
+	fixture.app.key = 'offline-test-key';
+	access.mockResolvedValue({
+		source: 'managed',
+		bodyTemplate: 'lion',
+		skeletonBody: 'lion',
+		templateDirections: ['south'],
+		actionTemplateDirections: ['south'],
+		templateCell: { w: 80, h: 80 }
+	});
+	const sprint = { characterId, preset: 'sprint', model: 'v3', dryRun: true };
+	const native = await movePlan(sprint, signal);
+	if (!('plan' in native)) throw new Error('Expected a native action quote.');
+	expect(native.plan.price).toMatchObject({ preset: 'sprint', model: 'v3', frames: 8 });
+	expect(await movePlan({ characterId, preset: 'sprint', dryRun: true }, signal)).toMatchObject({
+		plan: { price: { model: 'v3' } }
+	});
+	const graze = { characterId, preset: 'eating', name: 'Graze', dryRun: true };
+	await expect(movePlan(graze, signal)).rejects.toThrow(/Choose a preset/);
+	delete rig.template;
+	const linkedAnimal = await movePlan(sprint, signal);
+	if (!('plan' in linkedAnimal)) throw new Error('Expected a linked animal quote.');
+	expect(Number(linkedAnimal.plan.price.generations)).toBeGreaterThan(
+		Number(native.plan.price.generations)
+	);
+	expect(await movePlan(graze, signal)).toHaveProperty('plan');
+	rig.template = 'lion';
+	delete fixture.record!.character;
+
+	// Twelve frames on a 256 px canvas: V3 cannot keep them when only one facing is redrawn, PixMiniMax can.
+	rig.cell = { w: 256, h: 256 };
+	const walk = rig.animations.find(({ id }) => id === 'walk')!;
+	walk.cells = 12;
+	rig.directions.push({ id: 'north' });
+	rig.rest!.north = rig.rest!.south;
+	for (const cells of Object.values(fixture.record!.manifest.items[0].layers[0].cells!))
+		cells.north = cells.south;
+	const partial = await movePlan({ redraw: 'walk', ...args, directions: ['south'] }, signal);
+	expect('plan' in partial && partial.plan.price.model).toBe('pixminimax');
+});
+
 test('a linked Skeleton V3 dry run discloses its free PixelLab verification', async () => {
 	fixture.app.key = 'offline-test-key';
 	fixture.record!.character = { id: 'linked-test', looks: '', verifyStanding: true };
@@ -1440,7 +1507,7 @@ test("pose_equipment repairs or redraws saved item frames with Studio's per-view
 		directions: ['south'],
 		facings: ['south']
 	});
-	expect(redraw.plan.price).toMatchObject({ fix: 'redraw', generations: 10, minimumTier: 1 });
+	expect(redraw.plan.price).toMatchObject({ fix: 'redraw', generations: 10, minimumTier: 0 });
 	// At this size both fixes cost the same; the quote still tells them apart.
 	expect(await quoteOf(redraw)).not.toBe(await quoteOf(repair));
 	expect(redraw.plan.purpose).toMatchObject({ key: 'desktop.generationPurpose.redrawEquipment' });

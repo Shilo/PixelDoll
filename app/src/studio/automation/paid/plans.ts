@@ -38,10 +38,13 @@ import { captureSubmitCredential } from '../../../lib/pixellab/queue.ts';
 import { moveLooks } from '../../appearanceDescription.ts';
 import {
 	autoFrame,
+	BODY_TYPES,
+	bodyTypeOf,
 	characterReference,
 	draftErrors,
 	facingOf,
 	freshSeed,
+	HUMANOID_TRAITS,
 	MODEL_IDS,
 	newCharacterDraft,
 	type CharacterDraft,
@@ -51,6 +54,7 @@ import {
 	styleOf,
 	TRAITS,
 	TRAIT_KEYS,
+	writeBodyType,
 	writeDetails,
 	writeNudeBase,
 	writeTrait
@@ -101,8 +105,11 @@ import {
 	pricesOnRegisteredCanvas,
 	STANDING_REGISTRATION_GENS,
 	partialMoveTemplateIssue,
+	moveModelFitsBody,
 	redrawModelFitsSource,
-	retainedTemplateRoutes
+	retainedTemplateRoutes,
+	rigMoveActions,
+	savedRigAction
 } from '../../movePricing.ts';
 import {
 	moveReferenceView,
@@ -121,13 +128,7 @@ import {
 	namesOffHandItem
 } from '../../model.ts';
 import { managedMoveAccess } from '../../pixelLabCharacterLink.ts';
-import {
-	actionModels,
-	describedAction,
-	moveActions,
-	savedMoveAction,
-	savedTemplateClip
-} from '../../moveActions.ts';
+import { actionModels, describedAction, savedTemplateClip } from '../../moveActions.ts';
 import { standingRegistrationPlan, standingRegistrationSeed } from '../../moveRegistration.ts';
 import { promptSuggestions } from '../../promptSuggestions.svelte.ts';
 import { moveRigVersion } from '../../replaceMove.ts';
@@ -179,8 +180,6 @@ type Start = {
 	receipt: Receipt;
 	revision: number;
 	setTarget: (id: string) => Promise<void>;
-	/** Records on the receipt what a run that saved left undone. */
-	note: (fields: Pick<Receipt, 'stowViews'>) => Promise<void>;
 };
 
 export interface Plan {
@@ -328,10 +327,18 @@ export function characterDraft(args: Args, details: string) {
 	}
 	if (typeof args.seed === 'number') draft.seed = String(args.seed);
 	if (typeof args.bodySize === 'number') draft.body = args.bodySize;
+	if (args.body !== undefined && !BODY_TYPES.some((type) => type === args.body))
+		throw new AgentError(`Choose a body: ${BODY_TYPES.join(', ')}.`);
+	const fourLegged = args.body === 'four-legged';
+	if (fourLegged && args.underwear !== undefined)
+		throw new AgentError('underwear applies to a humanoid body only.');
 	if (args.underwear === false) writeNudeBase(draft, true);
+	if (fourLegged) writeBodyType(draft, 'four-legged');
 	for (const [trait, value] of Object.entries(args.traits ?? {})) {
 		const key = TRAIT_KEYS.find((key) => key === trait);
 		if (!key) throw new AgentError(`Unknown character trait "${trait}".`);
+		if (fourLegged && HUMANOID_TRAITS.includes(key))
+			throw new AgentError(`The "${trait}" trait applies to a humanoid body only.`);
 		const option = TRAITS[key].options.find(
 			(option) => option.toLowerCase() === text(value).toLowerCase()
 		);
@@ -377,6 +384,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 			directions: facingOf(draft),
 			seed: seed ?? freshSeed(),
 			acceptedWarnings: warnings.map(({ id }) => id),
+			...bodyTypeOf(draft),
 			...styleOf({ model: option })
 		};
 		if (reference) {
@@ -438,6 +446,7 @@ export async function characterPlan(args: Args, signal: AbortSignal): Promise<Pl
 		directions: spec.directions.map(({ id }) => id),
 		frame,
 		camera: draft.view,
+		...(spec.bodyType && { body: spec.bodyType }),
 		generations: quote.gens,
 		maxGenerations: quote.maxGens,
 		minutes: quote.minutes,
@@ -878,11 +887,11 @@ export async function movePlan(
 		(presetId || (hasSavedPreset && !prompt)) && rec.character?.id && app.key && !app.keyRejected
 			? await managedMoveAccess(app.key, rec.character, project, signal)
 			: undefined;
-	const actions = moveActions(presetAccess?.bodyTemplate ?? manifest.rig.template ?? 'mannequin');
+	const actions = rigMoveActions(manifest.rig, presetAccess?.bodyTemplate);
 	const selectedPreset = presetId
 		? actions.find(({ id }) => id === presetId)
 		: hasSavedPreset && !prompt && !args.startFrom && !args.frameZip
-			? savedMoveAction(actions, savedClip)
+			? savedRigAction(actions, rec, savedClip)
 			: undefined;
 	const savedWording =
 		text(args.presetWording) ||
@@ -1032,13 +1041,21 @@ export async function movePlan(
 	const keptFrames = prior && dirs.length < drawn.length ? prior.cells : undefined;
 	const priorModels = dirs.flatMap((dir) => {
 		const route = moveModels.find((option) => option === prior?.sources?.[dir]?.route);
-		return route ? [route] : [];
+		return route && moveModelFitsBody(route, manifest.rig) ? [route] : [];
 	});
 	if (args.model !== undefined && !moveModels.some((option) => option === args.model))
 		throw new AgentError(`Choose a Move model: ${moveModels.join(', ')}.`);
 	const explicitModel = moveModels.find((option) => option === args.model);
-	let defaultModel = priorModels[0] ?? preferences.model;
-	let defaultSource: DefaultSource = priorModels.length ? 'retained' : 'settings';
+	const keepsFrames = (option: MoveAnimationModel) =>
+		keptFrames === undefined || moveFrameCounts(option, manifest.rig.cell.w).includes(keptFrames);
+	const settingsFit = moveModelFitsBody(preferences.model, manifest.rig);
+	let defaultModel =
+		priorModels[0] ?? (settingsFit ? preferences.model : keepsFrames('v3') ? 'v3' : 'pixminimax');
+	let defaultSource: DefaultSource = priorModels.length
+		? 'retained'
+		: settingsFit
+			? 'settings'
+			: 'bodyFallback';
 	const presetModels = preset ? actionModels(preset) : undefined;
 	if (presetModels && !presetModels.includes(defaultModel)) {
 		defaultModel = presetModels[0];
@@ -1050,6 +1067,7 @@ export async function movePlan(
 		defaultModel =
 			[...priorModels, 'skeleton-v3' as const, ...moveModels].find(
 				(option) =>
+					moveModelFitsBody(option, manifest.rig) &&
 					redrawModelFitsSource(option, true, motionAction) &&
 					moveFrameCounts(option, manifest.rig.cell.w).includes(targetFrames)
 			) ?? 'pixminimax';
@@ -1060,6 +1078,8 @@ export async function movePlan(
 	const linkedFor = (option: MoveAnimationModel) =>
 		managedPreset ||
 		(option === 'skeleton-v3' &&
+			// Refused below for a body it cannot pose, without asking PixelLab first.
+			moveModelFitsBody(option, manifest.rig) &&
 			!startFrom &&
 			!startImages &&
 			manifest.rig.sideFacingAngle !== 22.5 &&

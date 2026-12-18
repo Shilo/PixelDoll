@@ -49,6 +49,8 @@ export const currentLiveClips = (projectId: string, animations: readonly RigAnim
 	liveClips(animations, experience.liveRoles[projectId]);
 
 export const currentLiveRoleChoices = (projectId: string) => experience.liveRoles[projectId];
+/** The rider pose chosen for this character (riderPose.ts); undefined rides in the automatic one. */
+export const currentRidingPose = (projectId: string) => experience.ridingPoses[projectId];
 
 /** Each Play mode action's clips in fallback order, with the facings Play mode can play each in (the same candidates
  *  and body artwork checks as Play mode): what the export writes as `export.roles`. Editable clip ids. */

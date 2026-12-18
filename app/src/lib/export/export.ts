@@ -44,7 +44,13 @@ import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
 import { projectBodyFittingForExport } from './body-fitting.ts';
 import { followInfo, materializeFollow } from '../compose/follow.ts';
-import { materializeStow, stowGaps, stowInfo, stowStale } from '../compose/stow.ts';
+import {
+	knownStowChecks,
+	materializeStow,
+	stowGaps,
+	stowInfo,
+	stowStale
+} from '../compose/stow.ts';
 
 import {
 	actionSheets,
@@ -54,6 +60,7 @@ import {
 	type ActionSheetOptions
 } from './sheets.ts';
 import { acceptedAppearanceNotes, hasAppearanceReview } from './appearance.ts';
+import { mountPairFile, type MountPair } from './mount-pair.ts';
 
 /** Engines whose runtime consumes the pre-cut moving-attack fragments. */
 export const ACTION_LAYER_ENGINES: readonly Engine[] = [
@@ -113,6 +120,8 @@ export interface ExportOptions {
 	historyArtwork?: Project['images'];
 	/** The walk move RPG Maker sheets take their steps from; the first eligible one when unset or not eligible. */
 	rpgWalk?: string;
+	/** The character this one rides, written as mount.json (mount-pair.ts). */
+	mount?: MountPair;
 	/** Export IDs of item/clip/facing scopes whose original frames could not be recovered. */
 	damagedClips?: ReadonlySet<string>;
 }
@@ -410,7 +419,9 @@ export async function exportFiles(
 				`${item.name}: The stowed look was drawn from earlier art of the item.`,
 				message('export.gaps.stowStale', { item: item.name })
 			);
-		const facings = Object.keys(item.stow?.checks ?? {}) as DirectionName[];
+		const facings = (Object.keys(item.stow?.checks ?? {}) as DirectionName[]).filter(
+			(dir) => knownStowChecks(item.stow!.checks![dir]).length
+		);
 		if (facings.length)
 			stowNote(
 				`${item.name}: Check the stowed look facing ${facings.join(', ')}.`,
@@ -551,6 +562,7 @@ export async function exportFiles(
 		}
 	}
 	files.push(...agentFiles(o.engines, runtimePath));
+	if (o.mount && !rpg) files.push(mountPairFile(o.mount));
 	for (const engine of o.engines) {
 		const guide = files.find(({ name }) => name === `${engine}/README.txt`);
 		if (typeof guide?.data === 'string')

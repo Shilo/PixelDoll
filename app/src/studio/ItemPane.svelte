@@ -81,7 +81,7 @@
 	import { seeded, itemClipDrawn } from './itemGeneration.ts';
 	import { clipFitOffers, fitPriceLabel } from './itemFitLabels.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
-	import { app } from '../lib/app.svelte.ts';
+	import { app, showUsdFunding } from '../lib/app.svelte.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
 	import PoseIssues from './PoseIssues.svelte';
@@ -1608,6 +1608,9 @@
 								<div class="paid-action">
 									<p class="muted small" id="item-missing-help">
 										{selected.length ? t('itemPane.drawMovesHelp') : t('itemPane.drawMovesSelect')}
+										{#if missingOffer?.gens && !tierBlocked(missingTier) && showUsdFunding()}
+											{t('tierNotice.usdFunding')}
+										{/if}
 									</p>
 									<button
 										class="bu-action btn"
@@ -1886,7 +1889,10 @@
 													{...{
 														icon: choice.icon,
 														label: choice.label,
-														detail: choice.help,
+														detail:
+															choice.offer?.gens && !tierBlocked(choice.tier) && showUsdFunding()
+																? `${choice.help} ${t('tierNotice.usdFunding')}`
+																: choice.help,
 														aside:
 															choice.offer?.gens == null
 																? t('common.unavailable')

@@ -16,7 +16,8 @@ export interface NewLooksDraft {
 	referenceLoading: boolean;
 }
 
-// In-memory form values survive switching Studio tabs or opening Connect. Never persisted or exported.
+// In-memory form values survive switching Studio tabs or opening Connect. Never persisted or exported; New character
+// also saves its own text and choices (creatorDraft.ts).
 export const formDrafts: {
 	newLooks?: Map<string, NewLooksDraft>;
 	item?: {
