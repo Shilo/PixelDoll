@@ -29,7 +29,7 @@ import { repairBodyPalette } from '../../src/lib/rig/palette.ts';
 import { rawClip } from '../../src/lib/rig/clips.ts';
 import { reframeCharacter } from '../../src/lib/rig/reframe.ts';
 import { cellHash, type Keypoint } from '../../src/lib/rig/rig.ts';
-import { makeImg, base64ToBytes, decodePng } from '../../src/lib/image/png.ts';
+import { makeImg, base64ToBytes, bytesToBase64, decodePng } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import * as db from '../../src/lib/store/db.ts';
@@ -194,7 +194,7 @@ async function fixture(
 			blobs.set(sha, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
 			outputs.push({ label: String(i), sha });
 			expected.set(sha, keypoints[i]);
-			const measurement = await requestIdentity(routes.estimateSkeleton(png(await b64(frame))));
+			const measurement = await requestIdentity(routes.estimateSkeleton(png(bytesToBase64(bytes))));
 			if (d === 'west') {
 				const id = 'old-' + i;
 				lostIds.push(id);
@@ -238,7 +238,7 @@ async function fixture(
 				frame.data[(10 * 64 + 26) * 4] = 200 + di * 8 + index;
 				const bytes = await encodePngBytes(frame),
 					sha = await sha256(bytes),
-					measurement = routes.estimateSkeleton(png(await b64(frame))),
+					measurement = routes.estimateSkeleton(png(bytesToBase64(bytes))),
 					id = `motion-check-${d}-${index}`;
 				blobs.set(sha, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/png' }));
 				motionResults.push({ label: String(motionResults.length), sha });
