@@ -54,16 +54,23 @@ export async function testRelease(
 				return [file, `${release.build}-${file}`];
 			})
 	);
+	// Rewrite references in one pass instead of scanning every bundle once per asset.
+	const references = new RegExp(
+		[...renamed.keys()]
+			.sort((a, b) => b.length - a.length)
+			.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+			.join('|'),
+		'g'
+	);
 	const files = new Map<string, Buffer>();
 	for (const [path, bytes] of source) {
 		let content = bytes;
 		if (TEXT.test(path)) {
-			let text = bytes
+			const text = bytes
 				.toString()
 				.replaceAll(original.build, release.build)
 				.replaceAll(original.version, version);
-			for (const [before, after] of renamed) text = text.replaceAll(before, after);
-			content = Buffer.from(text);
+			content = Buffer.from(text.replace(references, (name) => renamed.get(name)!));
 		}
 		const target = path.startsWith('assets/')
 			? 'assets/' + renamed.get(path.slice('assets/'.length))!
