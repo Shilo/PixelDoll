@@ -5243,6 +5243,7 @@
 		"protected": "{layer} es una guía y no se guarda. Dibuja en {art}.",
 		"itemAdded": "Se añadió {name} y se equipó.",
 		"placeHint": "Mueve la imagen a su sitio y luego guarda.",
+		"noJoints": "La mayoría de los objetos equipados no se verán en este dibujo: no tiene articulaciones que seguir.",
 		"blankFacings": "Todavía sin dibujo para: {facings}.",
 		"standingOnly": "Solo se ve De pie, no en las animaciones.",
 		"error": {

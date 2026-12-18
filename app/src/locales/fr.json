@@ -5243,6 +5243,7 @@
 		"protected": "{layer} est un repère et n’est pas enregistré. Dessinez sur {art}.",
 		"itemAdded": "{name} ajouté et équipé.",
 		"placeHint": "Déplacez l’image à sa place, puis enregistrez.",
+		"noJoints": "La plupart des objets portés n’apparaîtront pas dans ce dessin : il n’a pas d’articulations à suivre.",
 		"blankFacings": "Pas encore de dessin pour : {facings}.",
 		"standingOnly": "Visible uniquement en pose Debout, pas dans les animations.",
 		"error": {

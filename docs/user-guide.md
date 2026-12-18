@@ -201,8 +201,8 @@ browser's storage only; export character ZIPs to keep backups or move characters
 **New item**, **New move**, **New state** and **Try on → New looks** have a **Your art** menu at the top: **From file…** imports your files, and **Draw…** opens Pixiful with your character underneath, free and without a PixelLab connection. For a character, choose **Add character… → Draw…**:
 
 - **Item:** draw it over the character in each facing. **Save** adds it to the Wardrobe and puts it on, and says where it does not show: facings left blank, and moves when it has no joint to follow.
-- **Move or State:** every frame starts as Standing; change the frames in any facing (a move can have 1 to 16 frames). Facings you leave as Standing are left out. **Save** adds it like an imported move.
-- **Character:** draw it standing on the floor line in each facing. The size and facings come from your New character settings. **Save** opens the import review to name and keep it.
+- **Move or State:** every frame starts as Standing; change the frames in any facing (a move can have 1 to 16 frames). Facings you leave as Standing are left out. **Save** adds it like an imported move. A drawn move or State has no joints, and drawing never buys them, so most worn items don't show in it; the editor says so.
+- **Character:** draw it standing on the floor line in each facing. The size, facings and camera view come from your New character form, including what it kept from before a reload, else from your New character settings. A size or facings the form holds that can't be drawn are taken from the settings instead. **Save** opens the import review to name and keep it.
 
 Closing without saving discards the drawing and returns to the window you came from. Mirrored facings follow the facing they mirror.
 

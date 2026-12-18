@@ -5243,6 +5243,7 @@
 		"protected": "{layer} ist eine Hilfe und wird nicht gespeichert. Zeichne auf {art}.",
 		"itemAdded": "{name} hinzugefügt und angezogen.",
 		"placeHint": "Schiebe das Bild an seinen Platz und speichere dann.",
+		"noJoints": "Die meisten getragenen Gegenstände sind in dieser Zeichnung nicht zu sehen: Sie hat keine Gelenke, denen sie folgen könnten.",
 		"blankFacings": "Noch kein Bild für: {facings}.",
 		"standingOnly": "Zu sehen nur in der Standpose, nicht in Animationen.",
 		"error": {

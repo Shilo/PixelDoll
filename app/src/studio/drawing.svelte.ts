@@ -22,7 +22,7 @@ import {
 import { placeImage } from '../lib/handmade/place.ts';
 import { hasPixels } from '../lib/rig/normalize.ts';
 import { readArtFile } from './artFile.ts';
-import type { DrawnClip } from '../lib/handmade/clip.ts';
+import { drawnFrameMs, type DrawnClip } from '../lib/handmade/clip.ts';
 import * as db from '../lib/store/db.ts';
 import type { Item, Project } from '../lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
@@ -59,6 +59,8 @@ import {
 /** One layer of the drawing, per facing and frame: its starting pixels (undefined: empty). */
 export interface DrawingLayer {
 	name: string;
+	/** Lines to draw by, not art: their colors stay out of the palette, which is then Pixiful's own. */
+	guide?: boolean;
 	image: (facing: DirectionName, frame: number) => Img | undefined;
 }
 export interface DrawingRequest {
@@ -68,6 +70,8 @@ export interface DrawingRequest {
 	saveLabel: string;
 	/** Shown until the first stroke: what to draw and what Save does. */
 	hint: string;
+	/** Shown with the hint, also for an imported picture: what the result cannot do. */
+	notice?: string;
 	width: number;
 	height: number;
 	/** The facings drawn, in order; the timeline names each. */
@@ -337,6 +341,7 @@ async function openClipDrawing(
 	files: readonly File[]
 ) {
 	const { project, projectId, facings } = openCharacter();
+	const clipId = clipNameId(name) || kind;
 	// What would refuse the Save says so now, before anything is drawn that could then only be discarded.
 	const blocked = moveImportBlocked(projectId);
 	if (blocked) throw blocked;
@@ -374,13 +379,15 @@ async function openClipDrawing(
 			title: t(kind === 'state' ? 'drawing.stateTitle' : 'drawing.moveTitle', { name }),
 			saveLabel: t('drawing.add', { name }),
 			hint: t(kind === 'state' ? 'drawing.stateHint' : 'drawing.moveHint'),
+			// Drawn frames have no measured joints, and drawing never buys them.
+			notice: t('drawing.noJoints'),
 			width: rig.cell.w,
 			height: rig.cell.h,
 			facings,
 			facing,
 			frames,
 			...(kind === 'move' ? { framesRange: MOVE_FRAMES } : {}),
-			frameMs: kind === 'move' ? 100 : 150,
+			frameMs: drawnFrameMs(kind, clipId),
 			art: {
 				name,
 				image: (at, frame) => (at === facing && placed[frame]) || standing(at)
@@ -395,11 +402,7 @@ async function openClipDrawing(
 						'drawing.error.unchanged'
 					);
 				const basis = await checkBasis();
-				const id = await addDrawnClip(
-					projectId,
-					{ id: clipNameId(name) || kind, name, kind, frames: kept },
-					basis
-				);
+				const id = await addDrawnClip(projectId, { id: clipId, name, kind, frames: kept }, basis);
 				if (doc.id === projectId) ui.anim = id;
 				toast(
 					message('moveImport.imported', {
@@ -467,7 +470,7 @@ export function drawNewCharacter() {
 		frames: 1,
 		frameMs: 100,
 		art: { name, image: () => undefined },
-		under: { name: t('drawing.guides'), image: () => guide },
+		under: { name: t('drawing.guides'), image: () => guide, guide: true },
 		async save(art) {
 			const { standingArchive } = await lazy(() => import('../lib/handmade/character.ts'));
 			const views = new Map(

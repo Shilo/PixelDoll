@@ -5112,6 +5112,7 @@
 		"protected": "{layer}是参考，不会保存。请在{art}上绘制。",
 		"itemAdded": "已添加并穿上{name}。",
 		"placeHint": "将图片移到合适的位置，然后保存。",
+		"noJoints": "此绘图没有可跟随的关节，大多数已穿戴的装备不会显示。",
 		"blankFacings": "以下朝向还没有图像：{facings}。",
 		"standingOnly": "仅在站立时显示，在动作中不显示。",
 		"error": {

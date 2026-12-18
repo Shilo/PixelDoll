@@ -103,7 +103,9 @@
 				: edited
 					? undefined
 					: {
-							text: request.imported ? t('drawing.placeHint') : request.hint,
+							text: [request.imported ? t('drawing.placeHint') : request.hint, request.notice]
+								.filter(Boolean)
+								.join(' '),
 							tone: 'info'
 						}
 		};
@@ -154,7 +156,7 @@
 					: []),
 				{ layer: ART, frame: frameKey(f, frame), width, height, data: artImages[i]?.data }
 			]),
-			palette: palette([...artImages, ...underImages]),
+			palette: palette([...artImages, ...(under?.guide ? [] : underImages)]),
 			target: { layer: ART, frame: frameKey(at, 0) }
 		};
 	}

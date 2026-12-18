@@ -5243,6 +5243,7 @@
 		"protected": "Bu katman bir kılavuzdur ve kaydedilmez: {layer}. Şu katmana çizin: {art}.",
 		"itemAdded": "Eklendi ve giydirildi: {name}.",
 		"placeHint": "Görseli yerine taşıyın, ardından kaydedin.",
+		"noJoints": "Giyilen eşyaların çoğu bu çizimde görünmez: izleyecekleri eklemleri yok.",
 		"blankFacings": "Henüz çizimi olmayan yönler: {facings}.",
 		"standingOnly": "Yalnızca Ayakta görünür, animasyonlarda görünmez.",
 		"error": {

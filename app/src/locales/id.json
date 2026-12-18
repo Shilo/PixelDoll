@@ -5112,6 +5112,7 @@
 		"protected": "{layer} adalah panduan dan tidak disimpan. Gambar di {art}.",
 		"itemAdded": "{name} ditambahkan dan dipakai.",
 		"placeHint": "Pindahkan gambar ke tempatnya, lalu simpan.",
+		"noJoints": "Sebagian besar item yang dipakai tidak akan terlihat di gambar ini: gambar ini tidak punya sendi untuk diikuti.",
 		"blankFacings": "Belum ada gambar untuk: {facings}.",
 		"standingOnly": "Hanya terlihat saat Berdiri, tidak dalam animasi.",
 		"error": {

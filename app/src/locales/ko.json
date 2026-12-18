@@ -5112,6 +5112,7 @@
 		"protected": "이 레이어는 가이드라서 저장되지 않아요: {layer}. 여기에 그리세요: {art}",
 		"itemAdded": "추가하고 착용했어요: {name}",
 		"placeHint": "이미지를 제자리로 옮긴 다음 저장하세요.",
+		"noJoints": "이 그림에는 따라갈 관절이 없어서 착용한 아이템 대부분이 보이지 않아요.",
 		"blankFacings": "아직 그림이 없는 방향: {facings}.",
 		"standingOnly": "서 있기에서만 보이고 동작에서는 보이지 않아요.",
 		"error": {
