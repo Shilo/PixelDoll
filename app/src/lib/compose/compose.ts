@@ -22,12 +22,14 @@ import {
 	cellImg,
 	over,
 	composeCell,
+	dollPixels,
 	tuck,
 	resolveZ,
 	drawList,
 	bakedFrame,
 	unionFrame,
-	shownItems
+	shownItems,
+	type Frame
 } from '../runtime/paperdoll.js';
 export {
 	actionHip,
@@ -86,6 +88,32 @@ const bodyCoverGroups = (m: Manifest) => {
 		.sort(([a], [b]) => a.localeCompare(b))
 		.map(([, items]) => items.sort((a, b) => a.id.localeCompare(b.id)));
 };
+/** Which drawn item shows each pixel of a `composeCell` image: the same draws in the same order, so the topmost opaque
+ *  layer owns a pixel. `items` lists the owners (null for the body), and `at` holds an index into it per pixel, or -1
+ *  where nothing is drawn. */
+export function pixelOwners(
+	p: Project,
+	items: Preset['items'],
+	anim: string,
+	dir: DirectionName,
+	cell: number,
+	frame: Frame,
+	stowed = false
+): { w: number; h: number; items: (Item | null)[]; at: Int32Array } {
+	const owners: (Item | null)[] = [],
+		at = new Int32Array(frame.w * frame.h).fill(-1);
+	for (const draw of dollPixels(p, items, anim, dir, cell, stowed)) {
+		const index = owners.push(draw.body ? null : draw.item) - 1,
+			{ image } = draw,
+			x = frame.x - draw.frame.x,
+			y = frame.y - draw.frame.y;
+		for (let sy = Math.max(0, -y); sy < Math.min(image.h, frame.h - y); sy++)
+			for (let sx = Math.max(0, -x); sx < Math.min(image.w, frame.w - x); sx++)
+				if (image.data[(sy * image.w + sx) * 4 + 3]) at[(y + sy) * frame.w + x + sx] = index;
+	}
+	return { w: frame.w, h: frame.h, items: owners, at };
+}
+
 export const bodyCutVariantCount = (m: Manifest) =>
 	bodyCoverGroups(m).reduce((count, group) => count * (group.length + 1), 1) - 1;
 export const bodyCutVariantLimit = (count: number) =>

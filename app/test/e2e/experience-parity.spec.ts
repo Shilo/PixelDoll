@@ -1142,6 +1142,44 @@ test('Moves preserves paused Preview and Side-scroller enters using an authored 
 	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });
 
+test('clicking an item drawn on the Preview hero selects its Wardrobe tile without wearing or turning', async ({
+	page
+}) => {
+	await landing(page);
+	await page.keyboard.press('Enter');
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await expect(world(page)).toHaveAttribute('data-facing', 'south');
+	// Find a pixel only the cape shows: the hover outline names the item under a mouse.
+	const point = await world(page).evaluate(async (stage) => {
+		const box = stage.getBoundingClientRect();
+		for (let y = box.top; y < box.bottom; y += 4)
+			for (let x = box.left; x < box.right; x += 4) {
+				stage.dispatchEvent(
+					new PointerEvent('pointermove', {
+						clientX: x,
+						clientY: y,
+						pointerType: 'mouse',
+						bubbles: true
+					})
+				);
+				if (stage.dataset.hoverItem === 'cape_red') return { x, y };
+			}
+		return null;
+	});
+	expect(point, 'the south hero draws the cape').not.toBeNull();
+	// A search that hides the cape's tile gives way, so the click still lands on it.
+	const search = page.getByRole('searchbox', { name: 'Search wardrobe' });
+	await search.fill('helmet');
+	const tile = page.locator('[data-tile="cape_red"]');
+	await expect(tile).toHaveCount(0);
+	await page.mouse.click(point!.x, point!.y);
+	await expect(search).toHaveValue('');
+	await expect(tile).toBeFocused();
+	await expect(tile).toBeInViewport();
+	await expect(tile).toHaveAttribute('aria-pressed', 'true');
+	await expect(world(page)).toHaveAttribute('data-facing', 'south');
+});
+
 test('one test-mount toggle follows facing and movement across Preview, Top-down and Side-scroller', async ({
 	page
 }) => {

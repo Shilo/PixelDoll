@@ -1017,6 +1017,24 @@
 		// Only Empty and New tiles: nothing to search, so never show the field even though the slots scroll.
 		canSearch: () => searchTotal > 0
 	});
+	$effect(() => {
+		// An item picked on the stage shows its tile even when the search or Favorites filter hides it.
+		const key = ui.wardrobeUnfilter;
+		if (!key) return;
+		ui.wardrobeUnfilter = '';
+		// The saved choice, not favoritesOnly: a panel still opening has no layout, so its filter reads as off.
+		untrack(() => {
+			if (favorites.only && !favorites.has(key)) favorites.setOnly(false);
+		});
+		void tick().then(() => {
+			if (
+				ui.selected === key &&
+				searching &&
+				!list?.querySelector(`[data-tile="${CSS.escape(key)}"]`)
+			)
+				setQuery('');
+		});
+	});
 	// A query belongs to the character whose items it filters.
 	$effect(() => {
 		void doc.id;
