@@ -61,7 +61,9 @@ test('every dry run says it submits nothing, names remote checks and lists Studi
 	// Paid-attempt review, queue resume, frame edits, queueing behind running moves and redrawing in an imported Move now
 	// have tools (review_paid_attempt, resume_queue, edit_frame_pixels, add_move and pose_equipment).
 	expect(modelGuidance('equipment', {}, false, {})).not.toHaveProperty('studioOnly');
-	expect(modelGuidance('move', {}, false, {})).not.toHaveProperty('studioOnly');
+	expect(modelGuidance('move', {}, false, {})).toMatchObject({
+		studioOnly: [expect.stringMatching(/canvas.*Studio/)]
+	});
 	expect(modelGuidance('setup', {}, false, {})).not.toHaveProperty('studioOnly');
 	const kinds: Kind[] = ['character', 'setup', 'item', 'move', 'equipment', 'variation', 'state'];
 	for (const kind of kinds) {
