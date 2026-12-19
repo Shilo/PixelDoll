@@ -15,6 +15,7 @@ import {
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
 import { discardKeptLook, stowOutcome } from '../../src/studio/automation/paid/stowPlan.ts';
+import { StowBusyError } from '../../src/studio/stowLook.svelte.ts';
 
 const fixture = vi.hoisted(() => ({
 	records: new Map<string, unknown>(),
@@ -393,6 +394,14 @@ test('discarding a drawn stowed look requires approval for the exact current dra
 	answerApproval(visible!.id, true);
 	await expect(approved).resolves.toMatchObject({ data: { discarded: true, generations: 0 } });
 	expect(fixture.discard).toHaveBeenCalledWith(fixture.kept);
+	fixture.discard.mockRejectedValueOnce(new StowBusyError());
+	const competing = discard(quote);
+	await vi.waitFor(() => expect(visible?.kind).toBe('irreversible'));
+	answerApproval(visible!.id, true);
+	await expect(competing).rejects.toMatchObject({
+		code: 'busy',
+		message: expect.stringMatching(/another tab/)
+	});
 	expect(fixture.run).not.toHaveBeenCalled();
 });
 

@@ -169,7 +169,18 @@ export const discardKeptLook: ToolHandler = async (args, signal, _session, clien
 	checkAbort(signal);
 	const latest = current();
 	if (latest.run.ticket.scope !== run.ticket.scope || latest.version !== version) throw changed();
-	if (!(await discardStowedLook(run)))
+	let discarded: boolean;
+	try {
+		discarded = await discardStowedLook(run);
+	} catch (error) {
+		if (error instanceof StowBusyError)
+			throw new AgentError(
+				'The drawing is being saved or discarded in another tab. Check get_activity before asking again.',
+				'busy'
+			);
+		throw error;
+	}
+	if (!discarded)
 		throw new AgentError(
 			'This drawing is no longer waiting to be discarded. Read inspect_item.',
 			'busy'
