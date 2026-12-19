@@ -226,7 +226,7 @@ function stateLockFree(token: string): Promise<boolean> {
 	return navigator.locks.request(stateLockName(token), { ifAvailable: true }, (lock) => !!lock);
 }
 
-function withStateLock<T>(token: string, work: () => Promise<T>): Promise<T> {
+export function withStateLock<T>(token: string, work: () => Promise<T>): Promise<T> {
 	if (!navigator.locks)
 		return Promise.reject(
 			error('This browser cannot lock paid State attempts.', 'locksUnavailable')
@@ -1233,8 +1233,15 @@ export async function pendingState(
 	}
 }
 
-export function discardState(projectId: string, token: string): Promise<void> {
-	return withStateLock(token, () => clearStateAttempt(projectId, token));
+export function discardState(
+	projectId: string,
+	token: string,
+	checkOwner?: () => Promise<void>
+): Promise<void> {
+	return withStateLock(token, async () => {
+		await checkOwner?.();
+		return clearStateAttempt(projectId, token);
+	});
 }
 
 async function clearStateAttempt(projectId: string, token: string): Promise<void> {
@@ -1250,14 +1257,23 @@ async function clearStateAttempt(projectId: string, token: string): Promise<void
 }
 
 /** `riding`: saved from the Riding template, so the notice says where to use it. */
-export async function saveState(review: StateReview, riding = false): Promise<void> {
+export async function saveState(
+	review: StateReview,
+	riding = false,
+	checkOwner?: () => Promise<void>
+): Promise<void> {
 	// With views never sent, no tab may be sending them while this save gives them up, and none may have bought them since
 	// this review was read: saving the older subset would delete those paid views with the attempt.
-	if (review.unmade.length)
+	if (review.unmade.length || checkOwner)
 		return withStateLock(review.token, async () => {
+			await checkOwner?.();
 			const attempt = (await db.get<StoredProject>('projects', review.projectId))
 				?.stateGenerations?.[review.token];
-			if (attempt && stateReviewReceipts(attempt, await db.all<JobRec>('jobs')) !== review.receipts)
+			if (
+				review.unmade.length &&
+				attempt &&
+				stateReviewReceipts(attempt, await db.all<JobRec>('jobs')) !== review.receipts
+			)
 				throw error(
 					'New views finished for this State. Review it again before saving. Nothing was saved or charged.',
 					'newViews'

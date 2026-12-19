@@ -2701,18 +2701,32 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 			'This operation changed while the user decided. Check get_activity before asking again.',
 			'busy'
 		);
-		const saved = await db.update<Record<string, unknown>>('projects', RECEIPTS, (value) => {
-			const rows = requireReceiptRecords(value);
-			const current = requireReceipt(rows[key]);
-			if (
-				current.activityId !== activityId ||
-				current.owner !== receipt.owner ||
-				!controllable(current)
-			)
-				throw changed;
-			return { ...rows, [key]: { ...current, owner } };
-		});
-		return granted('granted', requireReceipt(saved[key]));
+		const transfer = () =>
+			db.update<Record<string, unknown>>('projects', RECEIPTS, (value) => {
+				const rows = requireReceiptRecords(value);
+				const current = requireReceipt(rows[key]);
+				if (
+					current.activityId !== activityId ||
+					current.owner !== receipt.owner ||
+					!controllable(current)
+				)
+					throw changed;
+				return { ...rows, [key]: { ...current, owner } };
+			});
+		if (receipt.kind === 'state') {
+			const attempt = async () =>
+				paidStateAttempt(await db.get<StoredProject>('projects', receipt.characterId), activityId);
+			const initial = await attempt();
+			if (!initial) throw changed;
+			const { withStateLock } = await import('../../stateGeneration.ts');
+			const saved = await withStateLock(initial.token, async () => {
+				checkAbort(signal);
+				if ((await attempt())?.token !== initial.token) throw changed;
+				return transfer();
+			});
+			return granted('granted', requireReceipt(saved[key]));
+		}
+		return granted('granted', requireReceipt((await transfer())[key]));
 	} finally {
 		controlPrompts.delete(activityId);
 	}

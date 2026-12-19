@@ -361,6 +361,12 @@ test('a local State whose second batch stopped before the third was sent can sti
 	expect(review?.unmade).toEqual(['north']);
 
 	const { saveState } = await import('../../src/studio/stateGeneration.ts');
+	const moved = new Error('Another connection owns this review now.');
+	await expect(
+		saveState(review!, false, async () => {
+			throw moved;
+		})
+	).rejects.toBe(moved);
 	// Unchanged receipts pass the check (this fixture has no open character, so the save stops there).
 	await expect(saveState(review!)).rejects.toMatchObject({
 		translation: { key: 'stateGeneration.changed' }

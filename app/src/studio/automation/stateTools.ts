@@ -70,8 +70,11 @@ async function ownAttempt(args: Record<string, unknown>, session?: string) {
 			'unsupported'
 		);
 	const { requireDraftOwner } = await import('./paid/index.ts');
-	await requireDraftOwner(attempt.scope, session);
-	return { characterId, stateId, attempt };
+	const checkOwner = async () => {
+		await requireDraftOwner(attempt.scope, session);
+	};
+	await checkOwner();
+	return { characterId, stateId, attempt, checkOwner };
 }
 
 /** The views as saved now, or why they cannot be reviewed yet. */
@@ -187,7 +190,7 @@ const review_new_state: ToolHandler = async (args, signal, session) => {
 const accept_new_state: ToolHandler = async (args, signal, session, clientName) => {
 	await ready(signal);
 	await waitForDecision(args.waitSeconds, signal, () => setupWorkBlock() === 'running');
-	const { characterId, stateId, attempt } = await ownAttempt(args, session);
+	const { characterId, stateId, attempt, checkOwner } = await ownAttempt(args, session);
 	const review = await reviewOf(characterId, attempt);
 	if ((await candidateIdOf(review)) !== args.candidateId)
 		throw new AgentError(
@@ -201,7 +204,7 @@ const accept_new_state: ToolHandler = async (args, signal, session, clientName) 
 		);
 	checkAbort(signal);
 	try {
-		await saveState(args.grounded === false ? asDrawn(review) : review);
+		await saveState(args.grounded === false ? asDrawn(review) : review, false, checkOwner);
 	} catch (error) {
 		if (error instanceof LocalizedError) throw new AgentError(error.message, 'busy');
 		throw error;
@@ -231,10 +234,10 @@ const accept_new_state: ToolHandler = async (args, signal, session, clientName) 
 
 const delete_new_state: ToolHandler = async (args, signal, session) => {
 	await ready(signal);
-	const { characterId, stateId, attempt } = await ownAttempt(args, session);
+	const { characterId, stateId, attempt, checkOwner } = await ownAttempt(args, session);
 	checkAbort(signal);
 	try {
-		await discardState(characterId, attempt.token);
+		await discardState(characterId, attempt.token, checkOwner);
 	} catch (error) {
 		if (error instanceof LocalizedError)
 			throw new AgentError(`${error.message} Follow get_activity, then retry.`, 'busy');

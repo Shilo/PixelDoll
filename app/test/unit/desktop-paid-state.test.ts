@@ -78,6 +78,7 @@ vi.mock('../../src/studio/automation/stateTools.ts', () => ({
 	stateActivityCandidate: async () => 'state-candidate'
 }));
 vi.mock('../../src/studio/stateGeneration.ts', () => ({
+	withStateLock: vi.fn(async (_token: string, work: () => Promise<unknown>) => work()),
 	prepareState: fixture.prepare,
 	quoteStateContinuation: fixture.quoteContinuation,
 	// Studio's rule (stateModelInput): Pro Flash with a reference drops the prompt and Pixen takes no reference.
