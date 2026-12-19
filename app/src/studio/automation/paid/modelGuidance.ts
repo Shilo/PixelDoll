@@ -238,7 +238,11 @@ function pricedOptions(options: Json) {
 			? {
 					...option,
 					...(typeof option.generations === 'number' &&
-						usdFields(option.generations, 'approxMaxUsd'))
+						usdFields(
+							option.generations,
+							'approxMaxUsd',
+							typeof option.jointChecks === 'number' ? option.jointChecks : 0
+						))
 				}
 			: option
 	);

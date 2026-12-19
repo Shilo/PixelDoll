@@ -1193,7 +1193,12 @@ export function nextSteps(
 				tool: 'accept_new_state',
 				why:
 					data.savesWithoutViews === true
-						? 'Keep the State only if the user wants to give up the missing views. Follow nextAction for remaining views that can still be drawn.'
+						? 'Keep the State only if the user wants to give up the missing views.' +
+							(data.nextAction
+								? ' Follow nextAction for unsent views.'
+								: Array.isArray(data.unfetched) && data.unfetched.length
+									? ' Studio can try downloading finished views again.'
+									: '')
 						: 'Save the State if it looks right; otherwise delete_result.',
 				args: {
 					characterId,

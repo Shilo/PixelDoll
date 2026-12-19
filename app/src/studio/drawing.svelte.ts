@@ -22,7 +22,7 @@ import {
 import { placeImage } from '../lib/handmade/place.ts';
 import { hasPixels } from '../lib/rig/normalize.ts';
 import { placeArtFacings, readArtFile, standingImageArchive } from './artFile.ts';
-import { DRAWN_MOVE_FRAMES, drawnFrameMs, type DrawnClip } from '../lib/handmade/clip.ts';
+import type { DrawnClip } from '../lib/handmade/clip.ts';
 import * as db from '../lib/store/db.ts';
 import type { Item, Project } from '../lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
@@ -339,6 +339,9 @@ async function openClipDrawing(
 	const facing = shownFacing(facings);
 	if (kind === 'state' && files.length > 1)
 		throw new LocalizedError('Choose one image.', 'drawing.error.oneImage');
+	const { DRAWN_MOVE_FRAMES, drawnFrameMs, changedFacings } = await lazy(
+		() => import('../lib/handmade/clip.ts')
+	);
 	if (files.length > DRAWN_MOVE_FRAMES.max)
 		throw new LocalizedError(
 			`Choose up to ${DRAWN_MOVE_FRAMES.max} images, one for each frame.`,
@@ -376,7 +379,6 @@ async function openClipDrawing(
 			},
 			imported: placed.length > 0,
 			async save(art) {
-				const { changedFacings } = await lazy(() => import('../lib/handmade/clip.ts'));
 				const kept = changedFacings(art, standing);
 				if (!kept.size)
 					throw new LocalizedError(

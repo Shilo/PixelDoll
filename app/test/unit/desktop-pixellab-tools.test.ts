@@ -190,6 +190,18 @@ test('does not import a delayed Gallery image after reconnecting with the same k
 		await standingArchive('Body', new Map([['south', cell()]]))
 	);
 	h.loadProject.mockResolvedValue({ rec: { manifest: project.manifest } });
+	h.listGallery.mockResolvedValue({
+		total: 3,
+		images: [
+			{ id: 'gallery:unrecognized-id', description: 'Skip' },
+			{ id: `GALLERY:${ID}`, description: 'Cap' }
+		]
+	});
+	const listed = await sharedWardrobeTools.list_shared_items({ source: 'gallery' }, signal());
+	expect(listed.data).toMatchObject({
+		entries: [{ candidateId: `gallery:${ID}`, name: 'Cap' }],
+		nextCursor: '2'
+	});
 	h.readGalleryFrame.mockImplementationOnce(async () => {
 		h.revision++;
 		return new Blob();
@@ -199,14 +211,18 @@ test('does not import a delayed Gallery image after reconnecting with the same k
 			{
 				characterId: 'rig-a',
 				source: 'gallery',
-				candidateId: `gallery:${ID}`,
+				candidateId: `GALLERY:${ID}`,
 				name: 'Cap',
 				slot: 'head'
 			},
 			signal()
 		)
 	).rejects.toMatchObject({ code: 'not_ready' });
-	expect(h.readGalleryFrame).toHaveBeenCalledOnce();
+	expect(h.readGalleryFrame).toHaveBeenCalledExactlyOnceWith(
+		expect.any(String),
+		`gallery:${ID}`,
+		expect.any(AbortSignal)
+	);
 	expect(h.addHandItem).not.toHaveBeenCalled();
 });
 

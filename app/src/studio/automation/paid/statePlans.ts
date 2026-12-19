@@ -111,6 +111,23 @@ async function price(
 	}
 }
 
+function statePrice(
+	prepared: Extract<Priced, { prepared: unknown }>['prepared'],
+	fitJoints: boolean
+) {
+	const fitChecks = fitJoints
+		? prepared.plan.batches.reduce((sum, batch) => sum + batch.facingIds.length, 0)
+		: 0;
+	const checks =
+		fitChecks +
+		Math.round(((prepared.measureJoints ?? 0) + (prepared.jointFit?.quote.generations ?? 0)) / EST);
+	return {
+		fitChecks,
+		checks,
+		maximum: +(prepared.cost.maxGenerations + fitChecks * EST).toFixed(2)
+	};
+}
+
 /** A new State drawn from a saved frame in one or more requests under one quote, reviewed before it is saved
  *  (review_new_state, accept_new_state). */
 export async function statePlan(args: Args, signal: AbortSignal): Promise<Planned> {
@@ -163,18 +180,20 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 		else if (dryRun || !('prepared' in choice))
 			priced.push(await price(characterId, source, id, prompt, model, reference));
 	const modelOptions = dryRun
-		? priced.map((entry) => ({
-				...modelChoice('state', entry.model),
-				default: entry.model === chosen,
-				eligible: 'prepared' in entry,
-				...('prepared' in entry
-					? {
-							generations: entry.prepared.cost.maxGenerations,
-							minGenerations: entry.prepared.cost.minGenerations,
-							retry: retryArgs(args, { model: entry.model })
-						}
-					: { ineligibleReason: entry.reason })
-			}))
+		? priced.map((entry) => {
+				const option = { ...modelChoice('state', entry.model), default: entry.model === chosen };
+				if (!('prepared' in entry))
+					return { ...option, eligible: false, ineligibleReason: entry.reason };
+				const { maximum, checks } = statePrice(entry.prepared, args.fitJoints !== false);
+				return {
+					...option,
+					eligible: true,
+					generations: maximum,
+					jointChecks: checks,
+					minGenerations: entry.prepared.cost.minGenerations,
+					retry: retryArgs(args, { model: entry.model })
+				};
+			})
 		: undefined;
 	const fit: { job: string } & { [key: string]: Json } = {
 		job: `a "${id}" State from ${clip} frame ${cell}`,
@@ -211,8 +230,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 	const { prepared } = choice;
 	const { cost, plan } = prepared;
 	const directions = plan.batches.flatMap(({ facingIds }) => [...facingIds]);
-	const fitChecks = args.fitJoints === false ? 0 : directions.length;
-	const maximum = +(cost.maxGenerations + fitChecks * EST).toFixed(2);
+	const { fitChecks, checks, maximum } = statePrice(prepared, args.fitJoints !== false);
 	return {
 		modelOptions,
 		remoteVerification,
@@ -240,12 +258,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 			),
 			targetId: id,
 			maximum,
-			// Measuring the drawn facings and fitting worn items' joints are joint checks only.
-			checks:
-				fitChecks +
-				Math.round(
-					((prepared.measureJoints ?? 0) + (prepared.jointFit?.quote.generations ?? 0)) / EST
-				),
+			checks,
 			tier: 0,
 			price: {
 				stateId: id,

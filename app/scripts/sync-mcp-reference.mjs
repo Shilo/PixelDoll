@@ -5,11 +5,17 @@ const catalog = JSON.parse(
 	readFileSync(new URL('../src/studio/automation/catalog.json', import.meta.url), 'utf8')
 );
 const tools = new Map(catalog.map((tool) => [tool.name, tool]));
-const routing = readFileSync(new URL('../src/studio/automation/toolCatalog.ts', import.meta.url), 'utf8');
+const routing = readFileSync(
+	new URL('../src/studio/automation/toolCatalog.ts', import.meta.url),
+	'utf8'
+);
 const aliasBody = /export const ALIASES:.*?new Map\(\[([\s\S]*?)\n\]\)/.exec(routing)?.[1];
 if (!aliasBody) throw new Error('Cannot read the tool aliases from toolCatalog.ts.');
-const aliases = new Set([...aliasBody.matchAll(/\['([^']+)', '[^']+'\]/g)].map((match) => match[1]));
-const disclosureIcon = '<svg class="icon " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+const aliases = new Set(
+	[...aliasBody.matchAll(/\['([^']+)', '[^']+'\]/g)].map((match) => match[1])
+);
+const disclosureIcon =
+	'<svg class="icon " viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
 const escape = (value) =>
 	String(value).replace(
 		/[&<>"']/g,
@@ -44,7 +50,8 @@ const output = source.replace(
 	/<article class="tool" id="([^\"]+)" data-flags="([^\"]*)" data-search="[^\"]*">\n([\s\S]*?)<\/article>/g,
 	(_entry, name, flags, body) => {
 		const tool = tools.get(name);
-		if (!tool || aliases.has(name) || used.has(name)) throw new Error(`Unexpected tool card: ${name}`);
+		if (!tool || aliases.has(name) || used.has(name))
+			throw new Error(`Unexpected tool card: ${name}`);
 		used.add(name);
 		const header = /<header>[\s\S]*?<\/header>/.exec(body)?.[0];
 		if (!header) throw new Error(`Missing tool card header: ${name}`);
@@ -61,7 +68,8 @@ const output = source.replace(
 	}
 );
 const missing = catalog.filter(({ name }) => !aliases.has(name) && !used.has(name));
-if (missing.length) throw new Error(`Add reference cards for ${missing.map(({ name }) => name).join(', ')}.`);
+if (missing.length)
+	throw new Error(`Add reference cards for ${missing.map(({ name }) => name).join(', ')}.`);
 
 if (process.argv.includes('--check')) {
 	if (source !== output)

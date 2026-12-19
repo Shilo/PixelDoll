@@ -223,6 +223,19 @@ test('the owner approval names joint fitting after the State is kept', async () 
 			total: 100
 		}
 	};
+	const { data: plan } = await create({ dryRun: true });
+	expect(plan).toMatchObject({
+		approxMaxUsd: creditUsd(20.3, 3),
+		modelGuidance: {
+			options: expect.arrayContaining([
+				expect.objectContaining({
+					default: true,
+					generations: 20.3,
+					approxMaxUsd: creditUsd(20.3, 3)
+				})
+			])
+		}
+	});
 	await create({ requestId: crypto.randomUUID() });
 	expect(visible?.purpose).toMatchObject({
 		vars: {
@@ -264,7 +277,7 @@ test('a dry run prices every State model with the picker copy and explains the d
 					id: 'pro',
 					default: true,
 					eligible: true,
-					generations: 20,
+					generations: 20.3,
 					minGenerations: 10,
 					bestFor: expect.any(String),
 					tradeoff: expect.any(String),
@@ -274,10 +287,10 @@ test('a dry run prices every State model with the picker copy and explains the d
 					id: 'pro-flash',
 					model: 'Pro Flash',
 					eligible: true,
-					generations: 6
+					generations: 6.3
 				}),
 				// Several requests are bought under one quote, as Studio's single approval does.
-				expect.objectContaining({ id: 'pixen', eligible: true, generations: 4 })
+				expect.objectContaining({ id: 'pixen', eligible: true, generations: 4.3 })
 			]
 		}
 	});

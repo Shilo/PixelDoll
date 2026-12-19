@@ -109,7 +109,7 @@ async function settleKeptLook(
 			: `A look drawn earlier, by an AI app or in Studio, was not saved. ${SAVE_FREE} as one undo step; nothing new is drawn. It is kept until it is saved. Only if the user gives it up: ${choices}`
 	};
 	if (args.dryRun === true || (choice === undefined && conflict)) return waiting;
-	if (choice !== undefined && args.expectedQuote !== quote)
+	if ((choice !== undefined || args.expectedQuote !== undefined) && args.expectedQuote !== quote)
 		return { ...waiting, status: 'quote_changed' };
 	try {
 		const settled = await saveUnsavedStowedLook(kept, choice === 'use' ? shown : undefined);

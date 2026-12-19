@@ -858,6 +858,17 @@ test('a paid State leads to its review, its decision and the saved State, or fre
 	]);
 	expect(
 		nextSteps(
+			'review_new_state',
+			reviewed,
+			{ ...reviewed, savesWithoutViews: true, unfetched: ['north'] },
+			all
+		)[0]
+	).toMatchObject({
+		why: expect.stringMatching(/Studio can try downloading/),
+		args: { ...reviewed, withoutViews: true }
+	});
+	expect(
+		nextSteps(
 			'accept_new_state',
 			reviewed,
 			{ saved: true, characterId: 'rig-1', stateId: 'angry' },

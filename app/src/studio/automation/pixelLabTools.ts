@@ -56,6 +56,11 @@ import type { DirectionName } from '../../lib/rig/rig.ts';
 const PAGE = 20; // listCharacters always asks PixelLab for 20
 const NO_POST = 'GET only: nothing was generated or charged.';
 const artworkId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+function galleryArtworkId(id: string) {
+	return /^gallery:/i.test(id) && artworkId.test(id.slice(8))
+		? `gallery:${id.slice(8)}`
+		: undefined;
+}
 
 async function artworkConnection(signal: AbortSignal) {
 	await ready(signal);
@@ -158,19 +163,27 @@ export const pixelLabArtworkTools: Record<'list' | 'keep', ToolHandler> = {
 			check();
 			const page = await listGallery(key, offset, signal);
 			check();
-			const entries = page.images.slice(0, limit).map(({ id, description, width, height }) => ({
-				candidateId: id,
-				name: clip(description, 120),
-				width: width ?? null,
-				height: height ?? null
-			}));
-			const next = offset + entries.length;
+			const rows = page.images.slice(0, limit);
+			const entries = rows.flatMap(({ id, description, width, height }) => {
+				const candidateId = galleryArtworkId(id);
+				return candidateId
+					? [
+							{
+								candidateId,
+								name: clip(description, 120),
+								width: width ?? null,
+								height: height ?? null
+							}
+						]
+					: [];
+			});
+			const next = offset + rows.length;
 			return {
 				data: {
 					source,
 					entries,
 					total: page.total,
-					nextCursor: page.images.length && next < page.total ? String(next) : null
+					nextCursor: rows.length && next < page.total ? String(next) : null
 				}
 			};
 		} catch (error) {
@@ -182,9 +195,10 @@ export const pixelLabArtworkTools: Record<'list' | 'keep', ToolHandler> = {
 		const { key, check } = await artworkConnection(signal);
 		const target = String(args.characterId);
 		const source = args.source;
-		const id = String(args.candidateId);
-		const galleryId = source === 'gallery' && id.startsWith('gallery:') ? id.slice(8) : '';
-		if (!artworkId.test(source === 'objects' ? id : galleryId))
+		const supplied = String(args.candidateId);
+		const id =
+			source === 'objects' ? artworkId.test(supplied) && supplied : galleryArtworkId(supplied);
+		if (!id)
 			throw new AgentError('Choose a candidateId from list_shared_items for the same source.');
 		if (args.acknowledgeFit !== undefined)
 			throw new AgentError('acknowledgeFit applies to previews from another local character.');

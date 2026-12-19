@@ -311,6 +311,11 @@ test('a drawn look that was not saved is saved free by a real call; a dry run on
 		reason: expect.stringMatching(/maxGenerations 0 saves it at no charge/)
 	});
 	expect(fixture.saveUnsaved).not.toHaveBeenCalled();
+	expect((await pose({ expectedQuote: 'old quote', maxGenerations: 0 })).data).toMatchObject({
+		status: 'quote_changed',
+		unsaved: true
+	});
+	expect(fixture.saveUnsaved).not.toHaveBeenCalled();
 	const { data } = await pose({ expectedQuote: undefined, maxGenerations: 0 });
 	expect(data).toMatchObject({
 		started: false,
