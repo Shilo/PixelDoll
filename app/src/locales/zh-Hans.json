@@ -2358,6 +2358,13 @@
 		"inLine": "队列第 {position} 位",
 		"stopLabel": "停止{job}",
 		"stop": "停止",
+		"stopAll": "全部停止",
+		"stopAllTitle": {
+			"other": "停止全部 {count} 个任务？"
+		},
+		"stopAllBody": "已收到的图像会保留。已使用的生成次数不会退还，已发送的请求仍可能完成并扣费。",
+		"dontStop": "不停止",
+		"stopNoRefund": "停止会保留已收到的图像，但不会退还已使用的生成次数。",
 		"waiting": "等待中",
 		"waitingForReview": "等待你审核{name}",
 		"retryIn": "{seconds} 秒后重试",

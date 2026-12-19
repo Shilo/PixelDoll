@@ -316,6 +316,75 @@ test('a stop from a second tab says PixelLab did not confirm it when the running
 	expect(errors).toEqual([]);
 });
 
+test('Stop all from a second tab stops every running and waiting job after one cost warning', async ({
+	page,
+	context
+}) => {
+	const network: string[] = [],
+		errors: string[] = [];
+	// Second safety barrier: the fixture answers PixelLab in the page, so nothing may reach the network.
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		network.push(route.request().url());
+		return route.abort();
+	});
+	await page.goto('/test/fixtures/concurrency.html');
+	await expect(page.locator('#stats')).toContainText('leader');
+	const second = await context.newPage();
+	for (const tab of [page, second]) tab.on('pageerror', (e) => errors.push(e.message));
+	await second.goto('/test/fixtures/concurrency.html');
+	await expect(second.locator('#stats')).toContainText('follower');
+	await second.locator('#enqueue').click();
+	// Tier 3 runs 20 at once, so 5 of the 25 wait.
+	await expect(page.locator('#stats')).toContainText('20 remote', { timeout: 35_000 });
+	const deletes = await page.evaluateHandle(() => {
+		const sent: string[] = [],
+			fixtureFetch = window.fetch;
+		window.fetch = (input, init) => {
+			if (init?.method === 'DELETE') sent.push(String(input));
+			return fixtureFetch(input, init);
+		};
+		return sent;
+	});
+	const states = () =>
+		page.evaluate(async () => {
+			const queuePath = '/src/lib/pixellab/queue.ts';
+			const { queue } = (await import(
+				queuePath
+			)) as typeof import('../../src/lib/pixellab/queue.ts');
+			return queue
+				.snapshot()
+				.jobs.map((job) => job.state)
+				.sort()
+				.join(' ');
+		});
+	// Every accepted job has its receipt, so none is mid-submit when the confirmation counts them.
+	await expect
+		.poll(states, { timeout: 15_000 })
+		.toBe([...Array(5).fill('queued'), ...Array(20).fill('running')].join(' '));
+	const activity = second.getByRole('dialog', { name: 'Activity', exact: true });
+	await expect(activity.locator('.act-group').filter({ hasText: 'Waiting' })).toBeVisible();
+	await expect(
+		activity.getByText(
+			'Stopping keeps art that already arrived but does not refund generations already used.',
+			{ exact: true }
+		)
+	).toBeVisible();
+	await activity.getByRole('button', { name: 'Stop all', exact: true }).click();
+	const confirm = second.getByRole('alertdialog', { name: 'Stop all 25 jobs?', exact: true });
+	await expect(confirm).toContainText(
+		'Art that already arrived is kept. Generations already used are not refunded, and requests already sent may still finish and charge.'
+	);
+	await confirm.getByRole('button', { name: 'Stop all', exact: true }).click();
+	await expect(activity.locator('.act-group').filter({ hasText: 'Generating' })).toHaveCount(0);
+	await expect(activity.locator('.act-group').filter({ hasText: 'Waiting' })).toHaveCount(0);
+	await expect(activity.getByRole('button', { name: 'Stop all', exact: true })).toHaveCount(0);
+	// The leading tab stopped each running job with PixelLab; every job is canceled, none failed or resent.
+	expect(await deletes.evaluate((sent) => sent.length)).toBe(20);
+	await expect.poll(states).toBe(Array(25).fill('canceled').join(' '));
+	expect(network).toEqual([]);
+	expect(errors).toEqual([]);
+});
+
 test('a follower tab lists the move another tab is running in Moves, read-only, and shows its outcome', async ({
 	page,
 	context

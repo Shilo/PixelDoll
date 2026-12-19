@@ -2428,6 +2428,14 @@
 		"inLine": "N° {position} dans la file",
 		"stopLabel": "Arrêter {job}",
 		"stop": "Arrêter",
+		"stopAll": "Tout arrêter",
+		"stopAllTitle": {
+			"one": "Arrêter {count} tâche ?",
+			"other": "Arrêter les {count} tâches ?"
+		},
+		"stopAllBody": "Les images déjà reçues sont conservées. Les générations déjà utilisées ne sont pas remboursées, et les requêtes déjà envoyées peuvent encore aboutir et être facturées.",
+		"dontStop": "Ne pas arrêter",
+		"stopNoRefund": "L’arrêt conserve les images déjà reçues, mais ne rembourse pas les générations déjà utilisées.",
 		"waiting": "En attente",
 		"waitingForReview": "Attend que vous vérifiiez {name}",
 		"retryIn": "nouvel essai dans {seconds} s",

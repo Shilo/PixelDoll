@@ -2428,6 +2428,14 @@
 		"inLine": "Kuyruk sırası: {position}",
 		"stopLabel": "Şu işi durdurun: {job}",
 		"stop": "Durdurun",
+		"stopAll": "Tümünü durdurun",
+		"stopAllTitle": {
+			"one": "{count} işi durdurmak istiyor musunuz?",
+			"other": "{count} işin hepsini durdurmak istiyor musunuz?"
+		},
+		"stopAllBody": "Gelmiş görseller korunur. Kullanılmış üretim hakları iade edilmez ve gönderilmiş istekler yine de tamamlanıp ücretlendirilebilir.",
+		"dontStop": "Durdurmayın",
+		"stopNoRefund": "Durdurmak gelmiş görselleri korur ancak kullanılmış üretim haklarını iade etmez.",
 		"waiting": "Bekliyor",
 		"waitingForReview": "{name} incelemenizi bekliyor",
 		"retryIn": "{seconds} sn sonra tekrar denenecek",

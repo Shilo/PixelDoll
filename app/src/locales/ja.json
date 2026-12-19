@@ -2358,6 +2358,13 @@
 		"inLine": "{position}番目に待機中",
 		"stopLabel": "{job}を停止",
 		"stop": "停止",
+		"stopAll": "すべて停止",
+		"stopAllTitle": {
+			"other": "{count}件のジョブをすべて停止しますか？"
+		},
+		"stopAllBody": "すでに届いた画像は保持されます。消費済みの生成回数は戻らず、送信済みのリクエストは完了して料金が発生する場合があります。",
+		"dontStop": "停止しない",
+		"stopNoRefund": "停止しても、すでに届いた画像は保持されますが、消費済みの生成回数は戻りません。",
 		"waiting": "待機中",
 		"waitingForReview": "{name}の確認待ち",
 		"retryIn": "{seconds}秒後に再試行",

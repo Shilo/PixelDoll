@@ -2358,6 +2358,13 @@
 		"inLine": "Urutan #{position} dalam antrean",
 		"stopLabel": "Hentikan {job}",
 		"stop": "Hentikan",
+		"stopAll": "Hentikan semua",
+		"stopAllTitle": {
+			"other": "Hentikan semua {count} pekerjaan?"
+		},
+		"stopAllBody": "Gambar yang sudah diterima tetap disimpan. Generasi yang sudah digunakan tidak dikembalikan, dan permintaan yang sudah dikirim mungkin tetap selesai dan dikenai biaya.",
+		"dontStop": "Jangan hentikan",
+		"stopNoRefund": "Menghentikan tetap menyimpan gambar yang sudah diterima, tetapi tidak mengembalikan generasi yang sudah digunakan.",
 		"waiting": "Menunggu",
 		"waitingForReview": "Menunggu sampai Anda meninjau {name}",
 		"retryIn": "coba lagi dalam {seconds} dtk",

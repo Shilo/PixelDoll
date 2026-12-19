@@ -2428,6 +2428,14 @@
 		"inLine": "N.º {position} en la cola",
 		"stopLabel": "Detener {job}",
 		"stop": "Detener",
+		"stopAll": "Detener todo",
+		"stopAllTitle": {
+			"one": "¿Detener {count} tarea?",
+			"other": "¿Detener las {count} tareas?"
+		},
+		"stopAllBody": "Las imágenes que ya llegaron se conservan. Las generaciones ya consumidas no se devuelven, y las solicitudes ya enviadas todavía pueden terminar y generar cargos.",
+		"dontStop": "No detener",
+		"stopNoRefund": "Al detener se conservan las imágenes que ya llegaron, pero no se devuelven las generaciones ya consumidas.",
 		"waiting": "En espera",
 		"waitingForReview": "Espera a que revises {name}",
 		"retryIn": "reintento en {seconds} s",

@@ -2358,6 +2358,13 @@
 		"inLine": "대기열 {position}번째",
 		"stopLabel": "{job} 중지",
 		"stop": "중지",
+		"stopAll": "모두 중지",
+		"stopAllTitle": {
+			"other": "작업 {count}개를 모두 중지할까요?"
+		},
+		"stopAllBody": "이미 받은 이미지는 유지돼요. 이미 사용한 생성은 환불되지 않고, 이미 전송된 요청은 완료되어 요금이 청구될 수 있어요.",
+		"dontStop": "중지 안 함",
+		"stopNoRefund": "중지해도 이미 받은 이미지는 유지되지만, 이미 사용한 생성은 환불되지 않아요.",
 		"waiting": "대기 중",
 		"waitingForReview": "{name} 검토를 기다리는 중",
 		"retryIn": "{seconds}초 후 재시도",

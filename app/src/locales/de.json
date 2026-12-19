@@ -2428,6 +2428,14 @@
 		"inLine": "Position {position} in der Warteschlange",
 		"stopLabel": "{job} stoppen",
 		"stop": "Stoppen",
+		"stopAll": "Alle stoppen",
+		"stopAllTitle": {
+			"one": "{count} Auftrag stoppen?",
+			"other": "Alle {count} Aufträge stoppen?"
+		},
+		"stopAllBody": "Bereits eingetroffene Bilder bleiben erhalten. Bereits verbrauchte Generierungen werden nicht erstattet, und bereits gesendete Anfragen können noch fertig werden und Kosten verursachen.",
+		"dontStop": "Nicht stoppen",
+		"stopNoRefund": "Beim Stoppen bleiben bereits eingetroffene Bilder erhalten, bereits verbrauchte Generierungen werden aber nicht erstattet.",
 		"waiting": "Wartet",
 		"waitingForReview": "Wartet, bis du {name} prüfst",
 		"retryIn": "erneuter Versuch in {seconds} s",

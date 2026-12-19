@@ -2436,6 +2436,14 @@
 		"inLine": "{position}º na fila",
 		"stopLabel": "Interromper {job}",
 		"stop": "Interromper",
+		"stopAll": "Interromper tudo",
+		"stopAllTitle": {
+			"one": "Interromper {count} tarefa?",
+			"other": "Interromper as {count} tarefas?"
+		},
+		"stopAllBody": "As imagens que já chegaram são mantidas. As gerações já usadas não são reembolsadas, e solicitações já enviadas ainda podem terminar e ser cobradas.",
+		"dontStop": "Não interromper",
+		"stopNoRefund": "Interromper mantém as imagens que já chegaram, mas não reembolsa as gerações já usadas.",
 		"waiting": "Aguardando",
 		"waitingForReview": "Aguarda você revisar {name}",
 		"retryIn": "nova tentativa em {seconds} s",

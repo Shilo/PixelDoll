@@ -2428,6 +2428,14 @@
 		"inLine": "#{position} in line",
 		"stopLabel": "Stop {job}",
 		"stop": "Stop",
+		"stopAll": "Stop all",
+		"stopAllTitle": {
+			"one": "Stop {count} job?",
+			"other": "Stop all {count} jobs?"
+		},
+		"stopAllBody": "Art that already arrived is kept. Generations already used are not refunded, and requests already sent may still finish and charge.",
+		"dontStop": "Don’t stop",
+		"stopNoRefund": "Stopping keeps art that already arrived but does not refund generations already used.",
 		"waiting": "Waiting",
 		"waitingForReview": "Waits until you review {name}",
 		"retryIn": "retry in {seconds} s",
