@@ -7085,7 +7085,7 @@
 	{
 		"name": "delete_result",
 		"title": "Delete an unsaved result",
-		"description": "Permanently delete an unsaved paid result: draft (draftId and candidateId from inspect_item), move (moveId and candidateId from render_frames review true), state (stateId), item_fix (activityId, candidateId), appearance_edit (itemId for an item), failed_character (activityId only) or stowed_look (itemId and candidateId from pose_equipment stowed dryRun; asks for approval). Saved work is unaffected. Generations stay spent.",
+		"description": "Permanently delete an unsaved paid result: draft (draftId and candidateId from inspect_item), move (moveId and candidateId from render_frames review true), state (stateId), item_fix (activityId, candidateId), appearance_edit (itemId for an item), failed_character (activityId only) or stowed_look (itemId and candidateId from pose_equipment stowed dryRun; requires user approval). Saved work is unaffected. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["result"],
