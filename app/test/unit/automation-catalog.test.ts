@@ -277,6 +277,7 @@ test('only tools that can reach PixelLab are marked open world', () => {
 	expect(
 		catalog.filter(({ annotations }) => annotations.openWorldHint).map(({ name }) => name)
 	).toEqual([
+		'inspect_character',
 		'create_character',
 		'enhance_prompt',
 		'setup_character_rig',

@@ -93,7 +93,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Character summary. Pass section for a paged list or detail full for all sections. images true renders it.",
+		"description": "Character summary. Pass section for a paged list, detail full for saved facts, or images true to render it. Before choosing a Move, use section actionPresets, which can check the linked PixelLab body.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -164,7 +164,7 @@
 			"consequentialHint": false,
 			"untrustedContentHint": true,
 			"destructiveHint": false,
-			"openWorldHint": false
+			"openWorldHint": true
 		}
 	},
 	{
@@ -4904,7 +4904,7 @@
 			"properties": {
 				"artwork": {
 					"type": "object",
-					"description": "Plain artwork ZIP. For items, pass slot and root images named by facing. For moves, pass clipKind and consecutive files by facing, e.g. east/1.png. A State has one frame per facing.",
+					"description": "Plain PNG, JPEG, GIF or WebP ZIP. Items: pass slot and root images named by facing. One unnamed item image uses the first drawn facing. Moves and States: pass clipKind and name the files <facing>/1.png, <facing>/2.png, etc. Use 1–16 consecutive frames per Move facing, the same count per facing, or one per State facing. Clip art aligns to the floor of the body frame.",
 					"required": ["name"],
 					"properties": {
 						"name": { "type": "string", "minLength": 1, "maxLength": 60 },
