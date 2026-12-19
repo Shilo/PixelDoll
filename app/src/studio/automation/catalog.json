@@ -2467,8 +2467,8 @@
 				},
 				"keptLook": {
 					"type": "string",
-					"enum": ["use", "discard"],
-					"description": "With stowed, for a drawn look not saved yet: the user's choice. Free. Needs its dryRun quote as expectedQuote."
+					"enum": ["use"],
+					"description": "With stowed, save a drawn look that was not saved yet. Free. Needs its dryRun quote as expectedQuote. Use delete_result to discard it."
 				},
 				"acceptWarnings": {
 					"type": "boolean",
@@ -7085,14 +7085,22 @@
 	{
 		"name": "delete_result",
 		"title": "Delete an unsaved result",
-		"description": "Permanently delete an unsaved paid result, by result: draft (draftId; candidateId from inspect_item while in review), move (moveId, candidateId from render_frames review true), state (stateId), item_fix (activityId, candidateId), appearance_edit (itemId for an item) or failed_character (activityId only). Saved work is unaffected. Only when the user asked or it clearly fails their request; tell them. Generations stay spent.",
+		"description": "Permanently delete an unsaved paid result: draft (draftId and candidateId from inspect_item), move (moveId and candidateId from render_frames review true), state (stateId), item_fix (activityId, candidateId), appearance_edit (itemId for an item), failed_character (activityId only) or stowed_look (itemId and candidateId from pose_equipment stowed dryRun; asks for approval). Saved work is unaffected. Generations stay spent.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["result"],
 			"properties": {
 				"result": {
 					"type": "string",
-					"enum": ["draft", "move", "state", "item_fix", "appearance_edit", "failed_character"],
+					"enum": [
+						"draft",
+						"move",
+						"state",
+						"item_fix",
+						"appearance_edit",
+						"failed_character",
+						"stowed_look"
+					],
 					"description": "What to delete."
 				},
 				"characterId": {
@@ -7127,7 +7135,7 @@
 				},
 				"itemId": {
 					"type": "string",
-					"description": "Saved item an appearance edit changed.",
+					"description": "Saved item for an appearance edit or a stowed look.",
 					"minLength": 1,
 					"maxLength": 200
 				},
@@ -7145,7 +7153,8 @@
 			"consequentialHint": true,
 			"untrustedContentHint": true,
 			"destructiveHint": true,
-			"openWorldHint": false
+			"openWorldHint": false,
+			"desktop": { "timeout": "interactive" }
 		}
 	},
 	{

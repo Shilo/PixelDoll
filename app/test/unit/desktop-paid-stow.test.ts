@@ -14,7 +14,7 @@ import {
 	paidTools,
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
-import { stowOutcome } from '../../src/studio/automation/paid/stowPlan.ts';
+import { discardKeptLook, stowOutcome } from '../../src/studio/automation/paid/stowPlan.ts';
 
 const fixture = vi.hoisted(() => ({
 	records: new Map<string, unknown>(),
@@ -345,11 +345,13 @@ test('a kept look whose item changed waits for the user’s choice, bound to wha
 	const told = await call({ maxGenerations: 0 });
 	expect(told).toMatchObject({ unsaved: true, conflict: true, generations: 0 });
 	const { quote } = told;
-	for (const keptLook of ['use', 'discard'])
-		expect(await call({ keptLook })).toMatchObject({ status: 'quote_changed', quote });
+	expect(await call({ keptLook: 'use' })).toMatchObject({ status: 'quote_changed', quote });
+	await expect(call({ keptLook: 'discard', expectedQuote: quote })).rejects.toThrow(
+		/delete_result/
+	);
 	// Changed again since it was shown: the old quote no longer counts.
 	fixture.art = 'art-2';
-	expect(await call({ keptLook: 'discard', expectedQuote: quote })).toMatchObject({
+	expect(await call({ keptLook: 'use', expectedQuote: quote })).toMatchObject({
 		status: 'quote_changed'
 	});
 	expect(fixture.saveUnsaved).not.toHaveBeenCalled();
@@ -357,22 +359,36 @@ test('a kept look whose item changed waits for the user’s choice, bound to wha
 	const now = (await call({ dryRun: true })).quote;
 	expect(await call({ keptLook: 'use', expectedQuote: now })).toMatchObject({ saved: true });
 	expect(fixture.saveUnsaved).toHaveBeenCalledWith(fixture.kept, 'art-2');
-	expect(await call({ keptLook: 'discard', expectedQuote: now })).toMatchObject({
-		discarded: true
-	});
-	expect(fixture.discard).toHaveBeenCalledWith(fixture.kept);
-	// Another tab saved it first: nothing was discarded, and the agent is not told so.
-	fixture.discard.mockResolvedValue(false);
-	const late = await call({ keptLook: 'discard', expectedQuote: now });
-	expect(late).toMatchObject({
-		unsaved: false,
-		reason: expect.stringMatching(/no longer waiting/)
-	});
-	expect(late).not.toHaveProperty('discarded');
 	expect(fixture.run).not.toHaveBeenCalled();
 	fixture.kept = undefined;
 	await expect(call({ keptLook: 'use' })).rejects.toMatchObject({ code: 'not_found' });
 	await expect(call({ stowed: undefined, keptLook: 'use' })).rejects.toThrow(/needs stowed/);
+});
+
+test('discarding a drawn stowed look requires approval for the exact current drawing', async () => {
+	fixture.kept = keptRun('older art');
+	const { data } = await pose({ dryRun: true });
+	const { quote } = data as { quote: string };
+	const discard = (candidateId: string) =>
+		discardKeptLook({ characterId, itemId: 'sword', candidateId }, signal());
+	await expect(discard('old')).rejects.toThrow(/current quote/);
+	const rejected = discard(quote);
+	await vi.waitFor(() => expect(visible?.kind).toBe('irreversible'));
+	answerApproval(visible!.id, false);
+	await expect(rejected).rejects.toMatchObject({ code: 'needs_user' });
+	const changed = discard(quote);
+	await vi.waitFor(() => expect(visible?.kind).toBe('irreversible'));
+	fixture.art = 'art-2';
+	answerApproval(visible!.id, true);
+	await expect(changed).rejects.toMatchObject({ code: 'busy' });
+	expect(fixture.discard).not.toHaveBeenCalled();
+	fixture.art = 'art-1';
+	const approved = discard(quote);
+	await vi.waitFor(() => expect(visible?.kind).toBe('irreversible'));
+	answerApproval(visible!.id, true);
+	await expect(approved).resolves.toMatchObject({ data: { discarded: true, generations: 0 } });
+	expect(fixture.discard).toHaveBeenCalledWith(fixture.kept);
+	expect(fixture.run).not.toHaveBeenCalled();
 });
 
 test('the free save buys nothing when the kept look is gone', async () => {
