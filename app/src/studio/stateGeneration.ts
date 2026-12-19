@@ -1082,10 +1082,12 @@ export function quoteStateContinuation(projectId: string, token: string) {
 /** `scope`: the AI app's paid activity that bought this continuation; Studio's own sends under the attempt's scopes. */
 export function continueState(
 	approved: StateContinuationQuote,
-	scope?: string
+	scope?: string,
+	checkOwner?: () => Promise<void>
 ): Promise<StateReview> {
 	return withPaidStateOwnership(() =>
 		withStateLock(approved.token, async () => {
+			await checkOwner?.();
 			const { projectId, token, keyRevision } = approved;
 			if (!paidAccountCurrent(keyRevision)) throw changed();
 			const { quote, source, reference, attempt, saved } = await prepareContinuation(

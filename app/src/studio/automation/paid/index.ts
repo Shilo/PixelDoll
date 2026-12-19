@@ -2719,12 +2719,24 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 			const initial = await attempt();
 			if (!initial) throw changed;
 			const { withStateLock } = await import('../../stateGeneration.ts');
-			const saved = await withStateLock(initial.token, async () => {
-				checkAbort(signal);
-				if ((await attempt())?.token !== initial.token) throw changed;
-				return transfer();
-			});
-			return granted('granted', requireReceipt(saved[key]));
+			try {
+				const saved = await withStateLock(initial.token, async () => {
+					checkAbort(signal);
+					if ((await attempt())?.token !== initial.token) throw changed;
+					return transfer();
+				});
+				return granted('granted', requireReceipt(saved[key]));
+			} catch (error) {
+				if (
+					error instanceof LocalizedError &&
+					error.translation.key === 'stateGeneration.unfinished'
+				)
+					throw new AgentError(
+						'This State is in use. Follow get_activity until the review or requests settle, then ask again.',
+						'busy'
+					);
+				throw error;
+			}
 		}
 		return granted('granted', requireReceipt((await transfer())[key]));
 	} finally {

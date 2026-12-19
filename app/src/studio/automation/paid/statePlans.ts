@@ -330,7 +330,10 @@ export async function continueStatePlan(args: Args, session?: string): Promise<P
 	const stateId = text(args.stateId);
 	const { attempt, scope } = pausedAttempt(rec, stateId);
 	const { requireDraftOwner } = await import('./index.ts');
-	await requireDraftOwner(scope, session);
+	const checkOwner = async () => {
+		await requireDraftOwner(scope, session);
+	};
+	await checkOwner();
 	let quote: StateContinuationQuote;
 	try {
 		quote = await quoteStateContinuation(characterId, attempt.token);
@@ -369,8 +372,8 @@ export async function continueStatePlan(args: Args, session?: string): Promise<P
 			},
 			binding: { characterId, stateId, quote },
 			async start({ receipt }) {
-				// Studio checks the remaining batches and price again under the State's lock before it sends.
-				await continueStateRun(quote, stateId, receipt.activityId);
+				// Studio checks the owner, remaining batches and price under the State's lock before it sends.
+				await continueStateRun(quote, stateId, receipt.activityId, checkOwner);
 			}
 		}
 	};

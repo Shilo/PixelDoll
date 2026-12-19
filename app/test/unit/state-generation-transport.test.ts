@@ -166,9 +166,17 @@ test('after the first State batch fails, fresh approval buys only the unsent vie
 		usd: 0
 	};
 	const jobs = [failed];
+	let holdingStateLock = false;
 	vi.stubGlobal('navigator', {
 		locks: {
-			request: (_name: string, _options: unknown, run: (lock: object) => unknown) => run({})
+			async request(_name: string, _options: unknown, run: (lock: object) => unknown) {
+				holdingStateLock = true;
+				try {
+					return await run({});
+				} finally {
+					holdingStateLock = false;
+				}
+			}
 		}
 	});
 	vi.spyOn(projects, 'loadProject').mockResolvedValue({ project, rec });
@@ -194,6 +202,14 @@ test('after the first State batch fails, fresh approval buys only the unsent vie
 			remainingViews: 1,
 			cost: { kind: 'fixed', minGenerations: 1, maxGenerations: 1 }
 		});
+		const lostControl = new Error('Another connection owns this State now.');
+		await expect(
+			continueState(quote, 'paid:continuation', async () => {
+				expect(holdingStateLock).toBe(true);
+				throw lostControl;
+			})
+		).rejects.toBe(lostControl);
+		expect(draw).not.toHaveBeenCalled();
 		await expect(continueState({ ...quote, missing: [0, 1] })).rejects.toMatchObject({
 			translation: { key: 'stateGeneration.changed' }
 		});

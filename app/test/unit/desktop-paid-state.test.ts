@@ -464,21 +464,33 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 	const { activityId } = started.data as { activityId: string };
 	expect(activityId).not.toBe(original);
 	await vi.waitFor(() =>
-		expect(fixture.continueRun).toHaveBeenCalledWith(quote, 'angry', activityId)
+		expect(fixture.continueRun).toHaveBeenCalledWith(
+			quote,
+			'angry',
+			activityId,
+			expect.any(Function)
+		)
 	);
 	const again = await proceed({ expectedQuote, requestId });
 	expect(again.data).toMatchObject({ activityId, repeated: true });
 	expect(fixture.continueRun).toHaveBeenCalledTimes(1);
-	const takeOver = paidTools.request_operation_control(
-		{ characterId, activityId },
-		signal(),
-		'client-b'
-	);
+	const takeover = () =>
+		paidTools.request_operation_control({ characterId, activityId }, signal(), 'client-b');
+	vi.mocked(
+		(await import('../../src/studio/stateGeneration.ts')).withStateLock
+	).mockRejectedValueOnce(new LocalizedError('In use.', 'stateGeneration.unfinished'));
+	const contended = takeover();
+	await vi.waitFor(() => expect(visible?.kind).toBe('control'));
+	answerApproval(visible!.id, true);
+	await expect(contended).rejects.toMatchObject({ code: 'busy' });
+	const takeOver = takeover();
 	await vi.waitFor(() => expect(visible?.kind).toBe('control'));
 	answerApproval(visible!.id, true);
 	await expect(takeOver).resolves.toMatchObject({
 		data: { activityId: original, control: 'granted' }
 	});
+	const recheckOwner = fixture.continueRun.mock.calls[0][3];
+	await expect(recheckOwner()).rejects.toThrow(/another connection started/);
 	await expect(proceed({ dryRun: true }, 'client-b')).resolves.toMatchObject({
 		data: { continuationOf: original }
 	});
