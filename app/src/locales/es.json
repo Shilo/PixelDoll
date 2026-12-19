@@ -883,7 +883,7 @@
 		"updatePaused": "Actualización en pausa",
 		"yourBrowserIsReadyToInstallPixelDoll": "Tu navegador está listo para instalar la aplicación web de PixelDoll en este dispositivo.",
 		"installWebApp": "Instalar aplicación web",
-		"webAppNotice": "Se abre en su propia ventana. Las apps de IA necesitan PixelDoll Desktop.",
+		"webAppNotice": "Las apps de IA necesitan PixelDoll Desktop.",
 		"aBrowserInstallPromptIsnTAvailable": "No hay un aviso de instalación del navegador disponible en esta ventana. Si la aplicación web de PixelDoll ya está instalada, ábrela desde tus apps.",
 		"onIPhoneOrIPadOpenPixelDollIn": "En iPhone o iPad, abre PixelDoll en Safari, toca «Compartir» y luego «Agregar a la pantalla de inicio» y «Abrir como app web», si aparecen.",
 		"ifYourBrowserOffersInstallAppAdd": "Si tu navegador ofrece Instalar app, Agregar al Dock o Agregar a la pantalla de inicio, usa esa opción. También puedes abrir PixelDoll en un navegador que admita la instalación.",

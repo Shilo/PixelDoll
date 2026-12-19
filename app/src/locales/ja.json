@@ -857,7 +857,7 @@
 		"updatePaused": "更新を一時停止中",
 		"yourBrowserIsReadyToInstallPixelDoll": "ブラウザーでこのデバイスにPixelDollのウェブアプリをインストールできます。",
 		"installWebApp": "ウェブアプリをインストール",
-		"webAppNotice": "専用のウィンドウで開きます。AIアプリにはPixelDoll Desktopが必要です。",
+		"webAppNotice": "AIアプリにはPixelDoll Desktopが必要です。",
 		"aBrowserInstallPromptIsnTAvailable": "このウィンドウではブラウザーのインストール画面を表示できません。PixelDollのウェブアプリをインストール済みの場合は、アプリ一覧から開いてください。",
 		"onIPhoneOrIPadOpenPixelDollIn": "iPhoneまたはiPadでは、SafariでPixelDollを開き、［共有］をタップしてから［ホーム画面に追加］を選び、表示された場合は［Webアプリとして開く］をオンにしてください。",
 		"ifYourBrowserOffersInstallAppAdd": "ブラウザーに［アプリをインストール］、［Dockに追加］、［ホーム画面に追加］などのコマンドがあれば、それを使ってください。インストールに対応したブラウザーでPixelDollを開くこともできます。",

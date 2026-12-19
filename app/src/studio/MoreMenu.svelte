@@ -111,6 +111,53 @@
 			{/if}
 		</button>
 		<hr />
+		<button
+			class="row bu-action"
+			data-variant="quiet"
+			aria-haspopup="dialog"
+			aria-keyshortcuts={ariaShortcut(SETTINGS_KEYS)}
+			data-trail="more.settings"
+			onclick={() => {
+				closeOptions();
+				openSettings();
+			}}
+			><Settings2 size={18} aria-hidden="true" /><span class="row-name"
+				>{openerLabel(t('export.sheet.settings'))}</span
+			>{#if cloudSyncNeedsAttention()}<span class="attention-dot" aria-hidden="true"></span><span
+					class="sr">{t('cloudSync.attention')}</span
+				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
+			/></button
+		>
+		{#if !workspaceCopy && (isDesktop() || browserModelContext())}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				data-ai-apps-help
+				data-trail="more.aiApps"
+				aria-haspopup="dialog"
+				onclick={() => {
+					closeOptions();
+					openSettings('ai-apps');
+				}}
+			>
+				<Plug size={18} aria-hidden="true" />
+				<span class="row-name">{t('aiApps.title')}</span>
+				<SurfaceChevron />
+			</button>
+		{/if}
+		<LanguagePicker />
+		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>
+			{#snippet icon()}<Shirt size={18} aria-hidden="true" />{/snippet}
+			{#snippet aside()}
+				{#if sharedItemsHidden(doc.id)}
+					<span class="row-aside wardrobe-status faint small">{t('toolbar.ownItemsOnly')}</span>
+				{/if}
+			{/snippet}
+			<WardrobeVisibility />
+		</MenuDisclosure>
+		{#if hasToolbarOverflow}<hr
+				class={{ 'mobile-sep': !(studio && doc.id.startsWith('fixture:')) }}
+			/>{/if}
 		<!-- Character actions: demo editing and actions moved from the toolbar on smaller screens. -->
 		{#if studio}<DemoCopyRow id={doc.id} close={closeOptions} menuItem={false} />{/if}
 		{#if studio}<button
@@ -202,51 +249,6 @@
 					setStowed(!experience.stowed);
 				}}><Backpack size={18} /><span class="row-name">{t('liveViews.stow')}</span></button
 			>{/if}
-		{#if studio}<hr class={{ 'mobile-sep': !doc.id.startsWith('fixture:') }} />{/if}
-		<button
-			class="row bu-action"
-			data-variant="quiet"
-			aria-haspopup="dialog"
-			aria-keyshortcuts={ariaShortcut(SETTINGS_KEYS)}
-			data-trail="more.settings"
-			onclick={() => {
-				closeOptions();
-				openSettings();
-			}}
-			><Settings2 size={18} aria-hidden="true" /><span class="row-name"
-				>{openerLabel(t('export.sheet.settings'))}</span
-			>{#if cloudSyncNeedsAttention()}<span class="attention-dot" aria-hidden="true"></span><span
-					class="sr">{t('cloudSync.attention')}</span
-				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
-			/></button
-		>
-		{#if !workspaceCopy && (isDesktop() || browserModelContext())}
-			<button
-				class="row bu-action"
-				data-variant="quiet"
-				data-ai-apps-help
-				data-trail="more.aiApps"
-				aria-haspopup="dialog"
-				onclick={() => {
-					closeOptions();
-					openSettings('ai-apps');
-				}}
-			>
-				<Plug size={18} aria-hidden="true" />
-				<span class="row-name">{t('aiApps.title')}</span>
-				<SurfaceChevron />
-			</button>
-		{/if}
-		<LanguagePicker />
-		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>
-			{#snippet icon()}<Shirt size={18} aria-hidden="true" />{/snippet}
-			{#snippet aside()}
-				{#if sharedItemsHidden(doc.id)}
-					<span class="row-aside wardrobe-status faint small">{t('toolbar.ownItemsOnly')}</span>
-				{/if}
-			{/snippet}
-			<WardrobeVisibility />
-		</MenuDisclosure>
 		<hr />
 		{#if !workspaceCopy}
 			<LibraryBackupButton menu onbackup={downloadLibraryBackupWithFeedback} />
@@ -286,6 +288,7 @@
 				><SurfaceChevron /></button
 			>
 		{/if}
+		<hr />
 		<!-- App actions: installation, updates, and help. On a computer, PixelDoll Desktop comes first (AI apps connect only
 		     to it); the browser's web app is named apart so the two are never taken for each other. -->
 		<!-- Not gated on a published installer: checking would fetch the release feed on every start. Until a release

@@ -516,6 +516,9 @@
 .compact-playback :is(.mobile-inspect, .mobile-mount, .mobile-stow) {
 	display: flex !important;
 }
+.compact-playback .options-menu:has(.mobile-mount) .mobile-sep {
+	display: block !important;
+}
 .facing-cycle {
 	flex: none;
 }
