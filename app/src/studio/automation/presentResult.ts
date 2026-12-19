@@ -132,7 +132,7 @@ function shortQuote(data: Row, input: Record<string, unknown>): Row {
 		return {
 			...pick(
 				option,
-				'id model default generations approxUsd usdBasis minimumTier eligible frameCounts counts ineligibleReason'
+				'id model default generations approxMaxUsd usdBasis minimumTier eligible frameCounts counts ineligibleReason'
 			),
 			...(Object.keys(retryWith).length && { retryWith })
 		};

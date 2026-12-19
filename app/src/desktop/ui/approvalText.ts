@@ -54,7 +54,7 @@ export const approvalUsd = (usd: number, basis?: Approval['usdBasis']) => {
 		currency: 'USD',
 		maximumFractionDigits: usd > 0 && usd < 0.01 ? 4 : 2
 	});
-	return basis === 'credits'
-		? `${estimate} · ${t('tierNotice.usdFunding')}`
-		: t('desktop.usdEstimate', { usd: estimate });
+	return t(basis === 'credits' ? 'desktop.usdCreditEstimate' : 'desktop.usdEstimate', {
+		usd: estimate
+	});
 };

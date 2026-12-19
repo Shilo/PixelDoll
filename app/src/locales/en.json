@@ -4945,6 +4945,7 @@
 			"other": "{n} gens"
 		},
 		"usdEstimate": "Approx. {usd} monthly-plan equivalent",
+		"usdCreditEstimate": "About {usd} in USD credits",
 		"budgetScope": "This budget for {app} covers multiple paid requests in the same session for up to 15 minutes.",
 		"budgetCarried": "Includes {gens} gens left from the current budget for {app}, which this one replaces.",
 		"pixelLabSpending": "PixelLab spending",

@@ -1191,8 +1191,16 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_new_state',
-				why: `Save the State if it looks right; otherwise delete_result.`,
-				args: { characterId, stateId: data.stateId as Json, candidateId: data.candidateId }
+				why:
+					data.savesWithoutViews === true
+						? 'Keep the State only if the user wants to give up the missing views. Follow nextAction for remaining views that can still be drawn.'
+						: 'Save the State if it looks right; otherwise delete_result.',
+				args: {
+					characterId,
+					stateId: data.stateId as Json,
+					candidateId: data.candidateId,
+					...(data.savesWithoutViews === true && { withoutViews: true })
+				}
 			}
 		];
 	else if (tool === 'accept_new_state' && characterId && str(data.stateId))
@@ -1208,15 +1216,24 @@ export function nextSteps(
 				: []),
 			show(characterId, { clipId: data.stateId })
 		];
-	else if (tool === 'review_appearance_edit' && str(data.candidateId) && characterId)
+	else if (
+		tool === 'review_appearance_edit' &&
+		data.canKeep === true &&
+		str(data.candidateId) &&
+		characterId
+	)
 		steps = [
 			{
 				tool: 'accept_appearance_edit',
-				why: `Keep the copy if every facing looks right; otherwise delete_result.`,
+				why:
+					data.complete === false
+						? 'The copy keeps the original artwork in keptOriginalDirections. Keep it only after the user agrees.'
+						: 'Keep the copy if every facing looks right; otherwise delete_result.',
 				args: {
 					characterId,
 					...(str(input.itemId) ? { itemId: input.itemId! } : {}),
-					candidateId: data.candidateId
+					candidateId: data.candidateId,
+					...(data.complete === false && { acceptPartial: true })
 				}
 			}
 		];

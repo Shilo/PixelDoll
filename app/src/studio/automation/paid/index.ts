@@ -244,10 +244,11 @@ function approvalPurpose({
 	return message('desktop.generationPurpose.withEstimate', {
 		work: purpose,
 		cost: message('moves.estimate', { gens: maximum }),
-		usd:
-			!formatted || usdBasis === 'credits'
-				? formatted
-				: message('desktop.usdEstimate', { usd: formatted })
+		usd: formatted
+			? message(usdBasis === 'credits' ? 'desktop.usdCreditEstimate' : 'desktop.usdEstimate', {
+					usd: formatted
+				})
+			: ''
 	});
 }
 
@@ -329,13 +330,16 @@ async function requestBudget(
 	const generations = inline ? Math.max(0, inline.target - remainder) : requested;
 	const total = Math.round((generations + carried) * 100) / 100;
 	const nextGrant = carried || !grant ? new Grant(revision, total) : grant;
-	const { usd, usdBasis } = accountUsd(total);
+	const exactScope = inline && !carried && inline.maximum === total;
+	const { usd, usdBasis } = accountUsd(total, exactScope ? inline.checks : 0);
+	// A flexible credit budget can pay for checks or generations at different prices.
+	const estimate = usdBasis === 'credits' && !exactScope ? undefined : usd;
 	const request: Request = {
 		activityId: crypto.randomUUID(),
 		answer: 'pending',
 		generations: total,
 		...(carried && { carried }),
-		...(usd !== undefined && { approxUsd: usd }),
+		...(estimate !== undefined && { approxUsd: estimate }),
 		usdBasis
 	};
 	const controller = new AbortController();
@@ -707,8 +711,7 @@ async function observed(
 		)
 			return { ...receipt, ...charge, outcome: 'saved' as const, keptReviewId: kept.reviewId };
 	}
-	const stateActivity =
-		typeof receipt.price.continuationOf === 'string' ? receipt.price.continuationOf : activityId;
+	const stateActivity = stateStartId(receipt);
 	if (kind === 'state') {
 		const kept = await db.get<KeptStateReceipt>('projects', keptStateReceiptKey(stateActivity));
 		if (kept?.characterId === characterId && kept.stateId === receipt.targetId)
@@ -1090,11 +1093,7 @@ export async function paidActivity(
 				}
 				if (current.kind === 'state' && current.targetId) {
 					const rec = await db.get<StoredProject>('projects', current.characterId);
-					const attempt =
-						paidStateAttempt(rec, current.activityId) ??
-						(current.price.continuation === true
-							? Object.values(rec?.stateGenerations ?? {}).find(({ id }) => id === current.targetId)
-							: undefined);
+					const attempt = paidStateAttempt(rec, stateStartId(current));
 					if (attempt) {
 						const { stateActivityCandidate } = await import('../stateTools.ts');
 						const candidateId = await stateActivityCandidate(current.characterId, attempt);
@@ -2527,6 +2526,12 @@ async function operation(activityId: unknown) {
 	return [key, requireReceipt(value)] as const;
 }
 
+/** Continuations have separate charges and receipts, but the original attempt owns the review. */
+const stateStartId = (receipt: StoredReceipt) =>
+	receipt.kind === 'state' && typeof receipt.price.continuationOf === 'string'
+		? receipt.price.continuationOf
+		: receipt.activityId;
+
 async function ownedOperation(activityId: unknown, session: string) {
 	const owner = await sha256(session);
 	const found = await operation(activityId);
@@ -2606,7 +2611,12 @@ const requestOperationControl: ToolHandler = async (args, signal, session, clien
 	if (isBrowserToolSession(session))
 		throw new AgentError('Browser assistants cannot take over earlier work.', 'unsupported');
 	const owner = await sha256(session);
-	const found = await operation(args.activityId);
+	const requested = await operation(args.activityId);
+	const receiptOf = requested?.[1];
+	const found =
+		receiptOf && stateStartId(receiptOf) !== receiptOf.activityId
+			? await operation(stateStartId(receiptOf))
+			: requested;
 	if (!found || found[1].characterId !== args.characterId)
 		throw new AgentError('No matching operation for that character.', 'not_found');
 	const [key, stored] = found;

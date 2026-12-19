@@ -2708,7 +2708,8 @@ export async function importMoves(
 	id: string,
 	plan: MoveImportPlan,
 	ids: readonly string[],
-	expect: StoredProject
+	expect: StoredProject,
+	checkIntake?: () => void
 ): Promise<{ id: string; kind: 'move' | 'state' }[]> {
 	const blocked = () => {
 		const reason = moveImportBlocked(id);
@@ -2734,7 +2735,9 @@ export async function importMoves(
 	const next = { ...rec, ...record, savedAt: new Date().toISOString() };
 	carryTryOnLooks(rec, next);
 	blocked();
-	await duringCharacterEdit(() => db.saveIdleCharacter(rec, next, blobs, 'import moves into'));
+	await duringCharacterEdit(() =>
+		db.saveIdleCharacter(rec, next, blobs, 'import moves into', false, checkIntake)
+	);
 	if (leftLooksBehind(rec, next)) toast(message('itemDrafts.leftBehind'), { tone: 'warning' });
 	notifyLibraryChanged(id);
 	await refreshCharacterDirections(id);

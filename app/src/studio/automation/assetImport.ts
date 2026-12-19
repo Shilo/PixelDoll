@@ -3,7 +3,7 @@
 // the character as saved now and imports only rows that are still free to import, exactly as the Import pages save them.
 import { displayMessage } from '../../lib/i18n.ts';
 import { errorText } from '../../lib/message.ts';
-import { sha256 } from '../../lib/image/hash.ts';
+import { sha256, stableStringify } from '../../lib/image/hash.ts';
 import { standingArt } from '../../lib/handmade/item.ts';
 import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
 import { isDesktop } from '../../desktop/native.ts';
@@ -146,25 +146,30 @@ async function artworkImport(
 		signal
 	);
 	const { kind, artworkRevision, facings } = artwork;
-	const scope = { characterId, kind, archiveSha256, artworkRevision, facings };
-	checkAbort(signal);
-	importTarget(characterId);
-	if (ids && args.artworkRevision !== artworkRevision)
-		throw new AgentError('The artwork plan changed. Call plan_import again.', 'not_ready');
+	const checkTarget = () => {
+		checkAbort(signal);
+		importTarget(characterId);
+	};
+	const checkRevision = (revision: string) => {
+		checkTarget();
+		if (ids && args.artworkRevision !== revision)
+			throw new AgentError('The artwork plan changed. Call plan_import again.', 'not_ready');
+	};
 	const save = <T>(run: () => Promise<T>) =>
 		commit(() => {
-			checkAbort(signal);
-			importTarget(characterId);
+			checkTarget();
 			return run();
 		});
+	const scope = { characterId, kind, archiveSha256, artworkRevision, facings };
 	if (artwork.kind === 'items') {
+		checkRevision(artworkRevision);
 		const { slot, name } = artwork.input;
 		const id = 'artwork';
 		if (!ids) return { data: { ...scope, items: [{ id, name, slot, importable: true }] } };
 		if (ids.length !== 1 || ids[0] !== id)
 			throw new AgentError('Use the item ID from plan_import.');
 		const { item, notes, worn } = await save(() =>
-			addHandItem(characterId, artwork.input, standingArt(artwork.rec.manifest))
+			addHandItem(characterId, artwork.input, standingArt(artwork.rec.manifest), checkTarget)
 		);
 		return {
 			data: {
@@ -189,10 +194,15 @@ async function artworkImport(
 			'The character changed or cannot take this artwork. Call plan_import again.',
 			'not_ready'
 		);
+	const revision = await sha256(
+		stableStringify([artworkRevision, clip.action, clip.targetId, clip.targetName])
+	);
+	checkRevision(revision);
+	const clipScope = { ...scope, artworkRevision: revision };
 	if (!ids)
 		return {
 			data: {
-				...scope,
+				...clipScope,
 				frames: artwork.frameCount,
 				clips: [
 					{
@@ -207,8 +217,8 @@ async function artworkImport(
 		};
 	if (ids.length !== 1 || ids[0] !== clip.id)
 		throw new AgentError('Use the clip ID from plan_import.');
-	const added = await save(() => importMoves(characterId, plan, ids, rec));
-	return { data: { ...scope, added: added.map(({ id, kind }) => ({ clipId: id, kind })) } };
+	const added = await save(() => importMoves(characterId, plan, ids, rec, checkTarget));
+	return { data: { ...clipScope, added: added.map(({ id, kind }) => ({ clipId: id, kind })) } };
 }
 
 /** add_move importedMotion: a motion row of a planned ZIP, planned again against the character as saved now. */

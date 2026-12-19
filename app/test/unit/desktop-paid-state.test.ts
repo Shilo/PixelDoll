@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LocalizedError } from '../../src/lib/message.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { creditUsd } from '../../src/lib/pixellab/plans.ts';
+import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import {
 	answerApproval,
 	subscribeApproval,
@@ -19,7 +21,7 @@ import { nextSteps } from '../../src/studio/automation/next.ts';
 const fixture = vi.hoisted(() => ({
 	records: new Map<string, unknown>(),
 	jobs: [] as Partial<JobRec>[],
-	app: { key: 'fake-credential', keyRejected: false, balance: null },
+	app: { key: 'fake-credential', keyRejected: false, balance: null as Balance | null },
 	prepare: vi.fn(),
 	generate: vi.fn(),
 	quoteContinuation: vi.fn(),
@@ -169,6 +171,7 @@ let unsubscribe: () => void;
 beforeEach(() => {
 	fixture.records.clear();
 	fixture.jobs = [];
+	fixture.app.balance = null;
 	fixture.defaultModel = 'pro';
 	fixture.prepare
 		.mockReset()
@@ -183,6 +186,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	revokePaidSession('client-a');
+	revokePaidSession('client-b');
 	unsubscribe();
 	vi.unstubAllGlobals();
 });
@@ -209,16 +213,29 @@ test('a State for a character that is not open names open_character, not a chang
 });
 
 test('the owner approval names joint fitting after the State is kept', async () => {
+	fixture.app.balance = {
+		credits: { type: 'usd', usd: 1 },
+		subscription: {
+			type: 'generations',
+			status: 'active',
+			plan: 'Tier 2',
+			generations: 0,
+			total: 100
+		}
+	};
 	await create({ requestId: crypto.randomUUID() });
 	expect(visible?.purpose).toMatchObject({
 		vars: {
 			work: {
 				key: 'desktop.generationPurpose.chained',
 				vars: { parts: [{ key: 'desktop.generationPurpose.jointsAfterKeep' }] }
-			}
+			},
+			usd: { key: 'desktop.usdCreditEstimate' }
 		}
 	});
 	expect(visible?.generations).toBe(20.3);
+	expect(visible?.usd).toBeCloseTo(creditUsd(20.3, 3), 6);
+	expect(visible?.usdBasis).toBe('credits');
 });
 test('a dry run prices every State model with the picker copy and explains the default', async () => {
 	const { data } = await create({ dryRun: true });
@@ -438,17 +455,30 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 	const again = await proceed({ expectedQuote, requestId });
 	expect(again.data).toMatchObject({ activityId, repeated: true });
 	expect(fixture.continueRun).toHaveBeenCalledTimes(1);
+	const takeOver = paidTools.request_operation_control(
+		{ characterId, activityId },
+		signal(),
+		'client-b'
+	);
+	await vi.waitFor(() => expect(visible?.kind).toBe('control'));
+	answerApproval(visible!.id, true);
+	await expect(takeOver).resolves.toMatchObject({
+		data: { activityId: original, control: 'granted' }
+	});
+	await expect(proceed({ dryRun: true }, 'client-b')).resolves.toMatchObject({
+		data: { continuationOf: original }
+	});
 	fixture.records.set(characterId, {
 		manifest: { rig: { animations: [{ id: 'angry', kind: 'state' }] } }
 	});
 	fixture.records.set(keptStateReceiptKey(original), { characterId, stateId: 'angry' });
-	expect((await paidActivity('client-a', [original, activityId])).agentWork).toEqual(
-		expect.arrayContaining(
-			[original, activityId].map((id) =>
-				expect.objectContaining({ activityId: id, outcome: 'saved' })
-			)
-		)
-	);
+	for (const [session, id] of [
+		['client-b', original],
+		['client-a', activityId]
+	])
+		expect((await paidActivity(session, [id])).agentWork).toContainEqual(
+			expect.objectContaining({ activityId: id, outcome: 'saved' })
+		);
 });
 
 test('a reference ZIP is sent as Studio sends it and makes the prompt optional, except for Pixen', async () => {

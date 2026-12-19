@@ -1111,7 +1111,7 @@ test('an edited copy is reviewed, a failed one discarded to free its source, and
 		nextSteps(
 			'review_appearance_edit',
 			{ characterId: 'rig-1' },
-			{ candidateId: 'c'.repeat(64) },
+			{ candidateId: 'c'.repeat(64), canKeep: true },
 			all
 		)
 	).toEqual([
@@ -1120,6 +1120,11 @@ test('an edited copy is reviewed, a failed one discarded to free its source, and
 			args: { characterId: 'rig-1', candidateId: 'c'.repeat(64) }
 		})
 	]);
+	const partial = { canKeep: true, complete: false, candidateId: 'c'.repeat(64) };
+	const review = (data: Json) =>
+		nextSteps('review_appearance_edit', { characterId: 'rig-1' }, data, all);
+	expect(review(partial)[0]?.args).toMatchObject({ acceptPartial: true });
+	expect(review({ ...partial, canKeep: false })).toEqual([]);
 	const kept = (data: Json) =>
 		tools(nextSteps('accept_or_delete_appearance_edit', { characterId: 'rig-1' }, data, all));
 	expect(kept({ outcome: 'saved', characterId: 'rig-copy' })).toEqual(['open_character']);

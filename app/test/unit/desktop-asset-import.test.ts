@@ -281,6 +281,15 @@ test('indexes a drawn State on the current body and rejects missing frame number
 		planning.data,
 		() => true
 	)[0].args!;
+	mocks.planZipMoves.mockResolvedValueOnce({
+		rec,
+		plan: {
+			fit: { same: true },
+			rows: [{ id: 'ready', kind: 'state', action: 'copy', targetId: 'ready-2' }]
+		}
+	});
+	await expect(call(apply_import, args)).rejects.toMatchObject({ code: 'not_ready' });
+	expect(mocks.importMoves).not.toHaveBeenCalled();
 	mocks.importMoves.mockResolvedValueOnce([{ id: 'ready', kind: 'state' }]);
 	await expect(call(apply_import, args)).resolves.toMatchObject({
 		data: { added: [{ clipId: 'ready', kind: 'state' }] }

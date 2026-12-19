@@ -24,7 +24,7 @@ test('a short Try On quote explains model availability without repeating the req
 						id: 'pro',
 						eligible: true,
 						minimumTier: 1,
-						approxUsd: 0.05,
+						approxMaxUsd: 0.05,
 						usdBasis: 'credits',
 						retry: { ...input, model: 'pro' }
 					}
@@ -46,7 +46,7 @@ test('a short Try On quote explains model availability without repeating the req
 				id: 'pro',
 				eligible: true,
 				minimumTier: 1,
-				approxUsd: 0.05,
+				approxMaxUsd: 0.05,
 				usdBasis: 'credits',
 				retryWith: { model: 'pro' }
 			}
