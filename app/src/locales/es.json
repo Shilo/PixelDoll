@@ -2428,6 +2428,18 @@
 		"inLine": "N.º {position} en la cola",
 		"stopLabel": "Detener {job}",
 		"stop": "Detener",
+		"stopAll": "Detener todo",
+		"stopAllTitle": {
+			"one": "¿Detener {count} tarea?",
+			"other": "¿Detener las {count} tareas?"
+		},
+		"startedAfterStopAll": {
+			"one": "{count} tarea empezó después de elegir Detener todo y no se detuvo. Detenla en Actividad si no la quieres.",
+			"other": "{count} tareas empezaron después de elegir Detener todo y no se detuvieron. Detenlas en Actividad si no las quieres."
+		},
+		"stopAllBody": "Solo se detienen las tareas que aparecen ahora. Los pasos que empiecen después siguen en curso y pueden consumir más generaciones. Las imágenes que ya llegaron se conservan. Las generaciones ya consumidas no se devuelven, y las solicitudes ya enviadas todavía pueden terminar y generar cargos.",
+		"dontStop": "No detener",
+		"stopNoRefund": "Al detener se conservan las imágenes que ya llegaron, pero no se devuelven las generaciones ya consumidas.",
 		"waiting": "En espera",
 		"waitingForReview": "Espera a que revises {name}",
 		"retryIn": "reintento en {seconds} s",
@@ -2453,9 +2465,11 @@
 		"waitingBody": "Tu generación aún no ha empezado. Deja Actividad abierta y PixelDoll continuará aquí cuando la otra pestaña esté lista.",
 		"stopInRunningTab": "Detén esta tarea en la pestaña que la está ejecutando.",
 		"saving": "Guardando en este dispositivo…",
+		"stopping": "Deteniendo…",
 		"stopNoAnswer": "La pestaña que ejecuta esta tarea aún no ha confirmado la detención. Revisa Actividad en un momento; si sigue en curso, detenla en esa pestaña.",
 		"stopNotConfirmed": "PixelLab no confirmó la detención, así que la tarea podría seguir ejecutándose y cobrarse. Revisa Actividad.",
 		"pausedStorage": "No se pudieron leer ni guardar las tareas guardadas, así que no se envía nada nuevo. Reanuda para volver a intentarlo.",
+		"runningKept": "Las tareas en curso no se detuvieron, para que ninguna tarea en espera ocupe su lugar. Elige Detener todo otra vez.",
 		"cancelSaveFailed": "No se pudo guardar la cancelación. Esta pestaña no enviará la solicitud, pero otra pestaña o una recarga sí podrían enviarla.",
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} vista",

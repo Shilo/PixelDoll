@@ -6,6 +6,7 @@ import {
 	type Deps,
 	type JobRec
 } from '../../src/lib/pixellab/queue.ts';
+import { ApiError } from '../../src/lib/pixellab/client.ts';
 import { accountBalance } from './account-fixture.ts';
 
 /** Name-aware Web Locks stand-in: one holder per name, FIFO waiters, ifAvailable. */
@@ -264,6 +265,245 @@ test('Stop in a follower tab says so when PixelLab does not confirm the stop', a
 			translation: { key: 'activity.stopNotConfirmed' }
 		});
 		expect(f.store.get(rec.id)?.state).toBe('running'); // never shown as stopped while it may still charge
+	} finally {
+		f.close();
+	}
+});
+
+test('a stop PixelLab does not confirm still warns of a charge when saving the stop also fails', async () => {
+	const f = await twoTabs('leader-key');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'DELETE') throw new TypeError('Failed to fetch');
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 6 } },
+			{ tag: 'studio-move' }
+		);
+		await vi.waitFor(async () => {
+			f.advance(31_000);
+			await f.leader.tick();
+			expect(f.store.get(rec.id)?.state).toBe('running');
+		});
+		deps.put = async () => {
+			throw new Error('IndexedDB unavailable');
+		};
+		await expect(f.leader.cancel(rec.id)).rejects.toMatchObject({
+			translation: { key: 'activity.stopNotConfirmed' }
+		});
+	} finally {
+		f.close();
+	}
+});
+
+test('a follower that cannot save the cancel of a waiting job has the leader stop it, so it never starts', async () => {
+	const f = await twoTabs(''); // no key yet: the job waits
+	try {
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 4 } },
+			{ tag: 'studio-move' }
+		);
+		await vi.waitFor(() =>
+			expect(f.follower.snapshot().jobs.find((r) => r.id === rec.id)?.state).toBe('queued')
+		);
+		(f.follower as unknown as { deps: Deps }).deps.transition = async () => {
+			throw new Error('IndexedDB unavailable');
+		};
+		await f.follower.cancel(rec.id);
+		expect(f.store.get(rec.id)?.state).toBe('canceled');
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let posts = 0;
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') posts++;
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		f.leader.setKey('leader-key');
+		f.advance(31_000);
+		await f.leader.tick();
+		expect(posts).toBe(0);
+	} finally {
+		f.close();
+	}
+});
+
+test('a Stop that arrives while a job is starting but not yet sent sends nothing', async () => {
+	const f = await twoTabs('leader-key');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let posts = 0;
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') posts++;
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		let release!: () => void;
+		const loaded = new Promise<void>((resolve) => (release = resolve));
+		deps.getBlob = async () => {
+			await loaded; // the input image is still being read
+			return new Blob([new Uint8Array([1, 2, 3])]);
+		};
+		const rec = await f.leader.enqueue(
+			{
+				method: 'POST',
+				path: '/animate-with-skeleton-v3',
+				body: { image: { type: 'base64', $blob: 'input-1' } }
+			},
+			{ tag: 'studio-move' }
+		);
+		void f.leader.tick();
+		await vi.waitFor(() =>
+			expect(f.follower.snapshot().jobs.find((r) => r.id === rec.id)?.state).toBe('submitting')
+		);
+		const leaderCancel = vi.spyOn(f.leader, 'cancel');
+		const stop = f.follower.cancel(rec.id);
+		// The relayed stop reaches the leader before the input arrives.
+		await vi.waitFor(() => expect(leaderCancel).toHaveBeenCalledWith(rec.id));
+		leaderCancel.mockRestore();
+		release();
+		await stop;
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('canceled'));
+		expect(posts).toBe(0);
+		expect(f.store.get(rec.id)?.autoCanceledAttempts).toBeUndefined(); // the person's Stop, never reopened
+	} finally {
+		f.close();
+	}
+});
+
+test('a Stop still holds when sending stalls past its wait: nothing is sent once the input arrives', async () => {
+	const f = await twoTabs('leader-key');
+	const timeout = vi.spyOn(AbortSignal, 'timeout');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let posts = 0;
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') posts++;
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		let release!: () => void;
+		const loaded = new Promise<void>((resolve) => (release = resolve));
+		deps.getBlob = async () => {
+			await loaded;
+			return new Blob([new Uint8Array([1, 2, 3])]);
+		};
+		const rec = await f.leader.enqueue(
+			{
+				method: 'POST',
+				path: '/animate-with-skeleton-v3',
+				body: { image: { type: 'base64', $blob: 'input-1' } }
+			},
+			{ tag: 'studio-move' }
+		);
+		void f.leader.tick();
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('submitting'));
+		timeout.mockImplementation(() => AbortSignal.abort()); // the wait for the stop runs out at once
+		await expect(f.leader.cancel(rec.id)).rejects.toMatchObject({
+			translation: { key: 'activity.stopNotConfirmed' }
+		});
+		timeout.mockRestore();
+		release();
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('canceled'));
+		expect(posts).toBe(0);
+	} finally {
+		timeout.mockRestore();
+		f.close();
+	}
+});
+
+test('a job stopped while it was sent never goes back in line when PixelLab refuses it as busy', async () => {
+	const f = await twoTabs('leader-key');
+	const timeout = vi.spyOn(AbortSignal, 'timeout');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let refuse!: () => void,
+			posted = false;
+		const refused = new Promise<void>((resolve) => (refuse = resolve));
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') {
+				posted = true;
+				await refused;
+				// Conditional writes fail from here on: only a plain save can still land.
+				deps.transition = async () => {
+					throw new Error('IndexedDB unavailable');
+				};
+				throw new ApiError(429, 'retry', 'busy');
+			}
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 8 } },
+			{ tag: 'studio-move' }
+		);
+		void f.leader.tick();
+		await vi.waitFor(() => expect(posted).toBe(true));
+		timeout.mockImplementation(() => AbortSignal.abort()); // the wait for the receipt runs out at once
+		await expect(f.leader.cancel(rec.id)).rejects.toMatchObject({
+			translation: { key: 'activity.stopNotConfirmed' }
+		});
+		timeout.mockRestore();
+		refuse();
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).not.toBe('submitting'));
+		expect(f.store.get(rec.id)?.state).toBe('canceled'); // a reload must not send it again
+	} finally {
+		timeout.mockRestore();
+		f.close();
+	}
+});
+
+test('a leader that has not read a job never confirms a Stop of it', async () => {
+	const f = await twoTabs(''); // no key: the job waits
+	try {
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 7 } },
+			{ tag: 'studio-move' }
+		);
+		await vi.waitFor(() =>
+			expect(f.follower.snapshot().jobs.find((r) => r.id === rec.id)?.state).toBe('queued')
+		);
+		// The leader has not read the record yet, and the follower cannot save its cancel.
+		const leader = f.leader as unknown as { recs: Map<string, JobRec>; deps: Deps };
+		leader.recs.delete(rec.id);
+		leader.deps.get = async () => undefined;
+		(f.follower as unknown as { deps: Deps }).deps.transition = async () => {
+			throw new Error('IndexedDB unavailable');
+		};
+		await expect(f.follower.cancel(rec.id)).rejects.toMatchObject({
+			translation: { key: 'activity.stopNotConfirmed' }
+		});
+	} finally {
+		f.close();
+	}
+});
+
+test('a Stop that arrives while the job is being sent stops it once PixelLab accepts it', async () => {
+	const f = await twoTabs('leader-key');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let accept!: () => void;
+		const accepted = new Promise<void>((resolve) => (accept = resolve));
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') await accepted;
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 5 } },
+			{ tag: 'studio-move' }
+		);
+		void f.leader.tick();
+		await vi.waitFor(() =>
+			expect(f.follower.snapshot().jobs.find((r) => r.id === rec.id)?.state).toBe('submitting')
+		);
+		const stop = f.follower.cancel(rec.id);
+		accept();
+		await stop;
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('canceled'));
+		expect(f.deletes).toEqual(['leader:leader-key']);
 	} finally {
 		f.close();
 	}

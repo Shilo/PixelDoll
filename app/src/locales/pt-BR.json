@@ -2436,6 +2436,18 @@
 		"inLine": "{position}º na fila",
 		"stopLabel": "Interromper {job}",
 		"stop": "Interromper",
+		"stopAll": "Interromper tudo",
+		"stopAllTitle": {
+			"one": "Interromper {count} tarefa?",
+			"other": "Interromper as {count} tarefas?"
+		},
+		"startedAfterStopAll": {
+			"one": "{count} tarefa começou depois de você escolher Interromper tudo e não foi interrompida. Interrompa em Atividade se não quiser.",
+			"other": "{count} tarefas começaram depois de você escolher Interromper tudo e não foram interrompidas. Interrompa em Atividade se não quiser."
+		},
+		"stopAllBody": "Só as tarefas listadas agora são interrompidas. Etapas que começarem depois continuam e podem usar mais gerações. As imagens que já chegaram são mantidas. As gerações já usadas não são reembolsadas, e solicitações já enviadas ainda podem terminar e ser cobradas.",
+		"dontStop": "Não interromper",
+		"stopNoRefund": "Interromper mantém as imagens que já chegaram, mas não reembolsa as gerações já usadas.",
 		"waiting": "Aguardando",
 		"waitingForReview": "Aguarda você revisar {name}",
 		"retryIn": "nova tentativa em {seconds} s",
@@ -2461,9 +2473,11 @@
 		"waitingBody": "Sua geração ainda não começou. Mantenha o Atividade aberto e o PixelDoll continuará aqui quando a outra aba estiver pronta.",
 		"stopInRunningTab": "Interrompa esta tarefa na aba que a está executando.",
 		"saving": "Salvando neste dispositivo…",
+		"stopping": "Parando…",
 		"stopNoAnswer": "A aba que está executando esta tarefa ainda não confirmou a interrupção. Confira a Atividade em instantes; se ainda estiver em execução, interrompa-a nessa aba.",
 		"stopNotConfirmed": "O PixelLab não confirmou a interrupção, então a tarefa ainda pode rodar e ser cobrada. Confira a Atividade.",
 		"pausedStorage": "Não foi possível ler ou salvar as tarefas salvas, então nada novo é enviado. Retome para tentar de novo.",
+		"runningKept": "As tarefas em andamento não foram interrompidas, para que nenhuma tarefa em espera ocupe o lugar delas. Escolha Interromper tudo de novo.",
 		"cancelSaveFailed": "Não foi possível salvar o cancelamento. Esta aba não vai enviar a solicitação, mas outra aba ou um recarregamento pode enviar.",
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} vista",

@@ -433,6 +433,7 @@ export const ui = $state({
 	colorsFocus: null as { project: string; item: string } | null, // one Recolor shortcut to a section
 	group: 'head', // a Wardrobe category: its slot key
 	wardrobeOpenRevision: 0,
+	wardrobeUnfilter: '', // a tile the Wardrobe shows next, clearing its search or Favorites filter if they hide it
 	selected: '', // item id, or "gen:<draft id>"
 	moveReview: '',
 	itemGeneration: '', // the saved move or State whose missing equipment the item picker offers
@@ -6190,6 +6191,32 @@ function applySavedIdentity(
 			bump();
 		}
 	}
+}
+
+/** The Wardrobe tile of an item the stage draws: a worn draft, a shared item tried on, or a saved item (a stowed or tucked
+ *  copy stands for its owner). Null when no tile shows it. */
+export function wardrobeKey(item: Item): string | null {
+	const id = item.variantOf ?? item.id,
+		shown = sharedPreviews.slots[item.slot];
+	if (doc.drafts[item.slot] === id) return `gen:${id}`;
+	if (shown?.copy.item.id === id) return sharedKey(shown.entry);
+	return itemById(id) ? id : null;
+}
+
+/** Select the item drawn under the pointer on the stage: open the Wardrobe on its category and show its tile, never
+ *  wear it. */
+export function selectDrawn(item: Item): string | null {
+	const key = wardrobeKey(item);
+	if (!key) return null;
+	ui.tab = 'wardrobe';
+	setPanelOpen(true);
+	ui.group = itemById(item.variantOf ?? item.id)?.slot ?? item.slot;
+	ui.selected = key;
+	ui.wardrobeUnfilter = key;
+	// Reveal the tile again even when it was already selected and scrolled away.
+	ui.wardrobeOpenRevision++;
+	playAudioCue('press');
+	return key;
 }
 
 /** Wear an item if it is off and select it; a worn item stays on. Wardrobe tiles toggle with `wear` instead. */

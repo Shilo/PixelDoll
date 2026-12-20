@@ -2428,6 +2428,18 @@
 		"inLine": "N° {position} dans la file",
 		"stopLabel": "Arrêter {job}",
 		"stop": "Arrêter",
+		"stopAll": "Tout arrêter",
+		"stopAllTitle": {
+			"one": "Arrêter {count} tâche ?",
+			"other": "Arrêter les {count} tâches ?"
+		},
+		"startedAfterStopAll": {
+			"one": "{count} tâche a démarré après Tout arrêter et n’a pas été arrêtée. Arrêtez-la dans Activité si vous n’en voulez pas.",
+			"other": "{count} tâches ont démarré après Tout arrêter et n’ont pas été arrêtées. Arrêtez-les dans Activité si vous n’en voulez pas."
+		},
+		"stopAllBody": "Seules les tâches affichées maintenant s’arrêtent. Les étapes qui démarrent ensuite continuent et peuvent utiliser d’autres générations. Les images déjà reçues sont conservées. Les générations déjà utilisées ne sont pas remboursées, et les requêtes déjà envoyées peuvent encore aboutir et être facturées.",
+		"dontStop": "Ne pas arrêter",
+		"stopNoRefund": "L’arrêt conserve les images déjà reçues, mais ne rembourse pas les générations déjà utilisées.",
 		"waiting": "En attente",
 		"waitingForReview": "Attend que vous vérifiiez {name}",
 		"retryIn": "nouvel essai dans {seconds} s",
@@ -2453,9 +2465,11 @@
 		"waitingBody": "Votre génération n’a pas encore démarré. Gardez Activité ouverte et PixelDoll continuera ici dès que l’autre onglet sera prêt.",
 		"stopInRunningTab": "Arrêtez cette tâche depuis l’onglet qui l’exécute.",
 		"saving": "Enregistrement sur cet appareil…",
+		"stopping": "Arrêt en cours…",
 		"stopNoAnswer": "L’onglet qui exécute cette tâche n’a pas encore confirmé l’arrêt. Consultez l’Activité dans un instant ; si elle tourne encore, arrêtez-la depuis cet onglet.",
 		"stopNotConfirmed": "PixelLab n’a pas confirmé l’arrêt : la tâche peut encore s’exécuter et être facturée. Consultez l’Activité.",
 		"pausedStorage": "Les tâches enregistrées n’ont pas pu être lues ni enregistrées, donc rien de nouveau n’est envoyé. Reprenez pour réessayer.",
+		"runningKept": "Les tâches en cours n’ont pas été arrêtées, pour qu’aucune tâche en attente ne prenne leur place. Choisissez de nouveau Tout arrêter.",
 		"cancelSaveFailed": "L’annulation n’a pas pu être enregistrée. Cet onglet n’enverra pas la requête, mais un autre onglet ou un rechargement pourrait l’envoyer.",
 		"titleItemViews": {
 			"one": "{item} : {move}, {count} vue",

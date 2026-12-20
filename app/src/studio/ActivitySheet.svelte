@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Ring } from '@shilo/bronze-ui/svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 	import { onMount } from 'svelte';
 	import {
@@ -15,6 +16,7 @@
 	import Sheet from './Sheet.svelte';
 	import { isDesktop } from '../lib/renderer.ts';
 	import PixelLabUsage from './PixelLabUsage.svelte';
+	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { default as ApiPeek } from './ApiPeek.svelte';
 	import { balancePlan, cancelPlan, queuedPlan } from './apiPlans.ts';
 	import { live, queue, type JobRec } from '../lib/pixellab/queue.ts';
@@ -82,31 +84,65 @@
 				: t('activity.cleared', { jobs: t('activity.jobCount', { count: n.jobs }) })
 		);
 	}
-	import { ChevronRight, CircleAlert, CircleCheck, RefreshCw } from './icons.ts';
+	import { Ban, ChevronRight, CircleAlert, CircleCheck, RefreshCw } from './icons.ts';
 	import { errorMessage, LocalizedError, message } from '../lib/message.ts';
-	/** A cancel whose save fails stays canceled in this tab (nothing is sent from here); say so and offer to save it again. */
-	function cancelRecord(id: string) {
+	import { stopFailureNotices } from './stopFailures.ts';
+	/** Cancel jobs and report what failed in one notice: a cancel whose save fails stays canceled in this tab (nothing is
+	 *  sent from here), so it offers to save them again. Waiting jobs settle first, so none of them starts in a slot a
+	 *  stopped job frees meanwhile, even when the tab running them is another one: while any of their stops is unsure,
+	 *  the running jobs keep their slots and the notice says so. */
+	async function cancelRecords(waiting: string[], running: string[] = []) {
 		const target = otherQueueTab();
-		queue.cancel(id).catch((error: unknown) => {
-			console.error('cancel', error);
-			if (error instanceof LocalizedError)
-				toast(activityStopError(error, target), { tone: 'danger', error });
-			else cancelNotSaved(id);
+		const failures: { id: string; error: unknown }[] = [];
+		const settle = async (ids: string[]) =>
+			(await Promise.allSettled(ids.map((id) => queue.cancel(id)))).forEach((result, index) => {
+				if (result.status === 'rejected') failures.push({ id: ids[index], error: result.reason });
+			});
+		let kept = false;
+		for (const id of [...waiting, ...running]) stopping.add(id);
+		try {
+			await settle(waiting);
+			kept = failures.length > 0 && running.length > 0;
+			if (!kept) await settle(running);
+		} finally {
+			for (const id of [...waiting, ...running]) stopping.delete(id);
+		}
+		reportStopFailures(failures, (error) => activityStopError(error, target), kept);
+		return failures.length > 0;
+	}
+	// Stops still waiting on PixelLab or on the tab running them (up to 15 s): shown as Stopping and not offered again.
+	const stopping = new SvelteSet<string>();
+	function reportStopFailures(
+		failures: { id: string; error: unknown }[],
+		explain: (error: LocalizedError) => string,
+		kept = false
+	) {
+		for (const { error } of failures) console.error('cancel', error);
+		const { unsaved, unconfirmed } = stopFailureNotices(failures);
+		if (!unsaved.length && !unconfirmed) return;
+		// One notice, so no part replaces another: running jobs left running, a stop PixelLab did not confirm (it can still
+		// cost money, and saving again would not help) and cancels that only need saving again, with their Try again.
+		const said = [
+			...(kept ? [t('activity.runningKept')] : []),
+			...(unconfirmed ? [explain(unconfirmed)] : []),
+			...(unsaved.length ? [t('activity.cancelSaveFailed')] : [])
+		].join(' ');
+		toast(said, {
+			tone: 'danger',
+			error: unconfirmed,
+			...(unsaved.length
+				? { actionLabel: t('common.tryAgain'), action: () => saveCancelsAgain(unsaved) }
+				: {})
 		});
 	}
-	function cancelNotSaved(id: string) {
-		toast(t('activity.cancelSaveFailed'), {
-			tone: 'danger',
-			actionLabel: t('common.tryAgain'),
-			action: () =>
-				queue.retryCancelSave(id).catch((error: unknown) => {
-					console.error('cancel', error);
-					// A stop PixelLab did not confirm is not a failed save: say so instead of offering to save it again.
-					if (error instanceof LocalizedError)
-						toast(displayError(error), { tone: 'danger', error });
-					else cancelNotSaved(id);
-				})
-		});
+	async function saveCancelsAgain(ids: string[]) {
+		const failures: { id: string; error: unknown }[] = [];
+		(await Promise.allSettled(ids.map((id) => queue.retryCancelSave(id)))).forEach(
+			(result, index) => {
+				if (result.status === 'rejected') failures.push({ id: ids[index], error: result.reason });
+			}
+		);
+		reportStopFailures(failures, displayError);
 	}
 
 	let now = $state(Date.now());
@@ -165,6 +201,34 @@
 	const done = $derived(
 		jobs.filter((r) => !['running', 'submitting', 'queued'].includes(r.state)).slice(0, 12)
 	);
+	// What one Stop all reaches now: a submitting job waits for PixelLab's answer, and a saving one has already finished.
+	const stoppable = $derived(
+		[...queued, ...running.filter((r) => r.state === 'running' && !r.saving)].filter(
+			(r) => !stopping.has(r.id)
+		)
+	);
+	// The jobs the open Stop all confirmation names: exactly those are stopped, even if others start or finish meanwhile.
+	let stopAllTargets = $state.raw<JobRec[]>([]);
+	// Every live job when the confirmation opened. One that starts later, such as the next step of a job that finished
+	// meanwhile, was not approved: it keeps running, as the confirmation says, and the person is told afterward.
+	let stopAllSeen = new Set<string>();
+	function openStopAll() {
+		stopAllSeen = new Set(jobs.filter(live).map((r) => r.id));
+		stopAllTargets = stoppable;
+	}
+	async function stopAll() {
+		const targets = stopAllTargets,
+			seen = stopAllSeen;
+		stopAllTargets = [];
+		const failed = await cancelRecords(
+			targets.filter((r) => r.state === 'queued').map((r) => r.id),
+			targets.filter((r) => r.state !== 'queued').map((r) => r.id)
+		);
+		const later = jobs.filter((r) => live(r) && !seen.has(r.id));
+		// A failed stop's notice comes first: it can still cost money, and these jobs stay listed in Activity.
+		if (later.length && !failed)
+			toast(t('activity.startedAfterStopAll', { count: later.length }), { tone: 'warning' });
+	}
 	// Job labels are persisted English records; only the generated joint-check label is display text.
 	const creatingPending = $derived(creates.filter((run) => !run.projectId));
 	const movingPending = $derived(moving.spec && !moving.done ? moving.spec : null);
@@ -503,6 +567,17 @@
 					>{/if}
 			</p>
 		{/if}
+		{#if stoppable.length}
+			<div class="stop-all">
+				<p class="faint small">{t('activity.stopNoRefund')}</p>
+				{#if stoppable.length > 1}<button
+						class="bu-action btn sm"
+						data-variant="outline"
+						data-trail="activity.stopAll"
+						onclick={openStopAll}>{t('activity.stopAll')}</button
+					>{/if}
+			</div>
+		{/if}
 		{#if running.length}
 			<section class="act-group">
 				<span class="section-title">{t('activity.generating')}</span>
@@ -535,7 +610,9 @@
 							>
 							<span class="act-meta num"
 								>{r.submittedAt ? mins(now - r.submittedAt) : ''}<br /><span class="api-action"
-									>{#if r.saving}{t('activity.saving')}{:else}<button
+									>{#if r.saving}{t('activity.saving')}{:else if stopping.has(r.id)}<span
+											class="muted">{t('activity.stopping')}</span
+										>{:else}<button
 											class="bu-action btn link small"
 											data-variant="quiet"
 											disabled={r.state === 'submitting'}
@@ -543,7 +620,7 @@
 												? 'activity-submitting-stop'
 												: undefined}
 											data-trail="activity.stop"
-											onclick={() => cancelRecord(r.id)}>{t('activity.stop')}</button
+											onclick={() => void cancelRecords([r.id])}>{t('activity.stop')}</button
 										>{/if}</span
 								></span
 							>
@@ -574,12 +651,13 @@
 								></span
 							>
 							<span class="act-meta"
-								><button
-									class="bu-action btn link small"
-									data-variant="quiet"
-									data-trail="activity.cancelQueued"
-									onclick={() => cancelRecord(r.id)}>{t('common.cancel')}</button
-								></span
+								>{#if stopping.has(r.id)}<span class="muted">{t('activity.stopping')}</span
+									>{:else}<button
+										class="bu-action btn link small"
+										data-variant="quiet"
+										data-trail="activity.cancelQueued"
+										onclick={() => void cancelRecords([r.id])}>{t('common.cancel')}</button
+									>{/if}</span
 							>
 						</li>
 					{/each}
@@ -595,6 +673,9 @@
 							{#if r.state === 'done'}<CircleCheck
 									size={16}
 									style="color:var(--ok)"
+								/>{:else if r.state === 'canceled'}<Ban
+									size={16}
+									class="muted"
 								/>{:else}<CircleAlert size={16} style="color:var(--bad)" />{/if}
 							<span class="act-main"
 								><b>{nice(r)}</b>{@render modelNote(r)}
@@ -672,6 +753,18 @@
 	</div>
 </Sheet>
 
+{#if stopAllTargets.length}
+	<ConfirmDialog
+		title={t('activity.stopAllTitle', { count: stopAllTargets.length })}
+		action={t('activity.stopAll')}
+		cancel={t('activity.dontStop')}
+		oncancel={() => (stopAllTargets = [])}
+		onconfirm={stopAll}
+	>
+		<p>{t('activity.stopAllBody')}</p>
+	</ConfirmDialog>
+{/if}
+
 {#snippet switchTabCopy(text: string)}
 	{text}{#if $queue.role === 'follower'}
 		{@const tab = ownerTabTitle()}
@@ -708,6 +801,17 @@
 {/snippet}
 
 <style>
+	.stop-all {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.stop-all p {
+		flex: 1 1 16rem;
+		margin: 0;
+	}
 	.model-note {
 		display: block;
 		overflow-wrap: anywhere;
