@@ -2876,6 +2876,16 @@ describe('desktop paid tools', () => {
 					retrySignal,
 					'client-b'
 				);
+			if (budget === 'manual') {
+				const otherApproval = await request('client-a', 2);
+				const blockedId = crypto.randomUUID();
+				await expect(repeat(blockedId)).rejects.toMatchObject({ code: 'busy' });
+				await expect(repeat(blockedId)).resolves.toMatchObject({
+					data: { outcome: 'canceled', repeated: true, canceledBeforeSubmit: true }
+				});
+				expect(visible?.id).toBe(otherApproval);
+				answerApproval(otherApproval, false);
+			}
 			const declinedId = crypto.randomUUID();
 			const declined = repeat(declinedId);
 			await vi.waitFor(() =>
@@ -2904,6 +2914,21 @@ describe('desktop paid tools', () => {
 			await expect(aborted).resolves.toMatchObject({
 				data: { outcome: 'canceled', approvalAnswer: 'canceled' }
 			});
+			if (budget === 'manual') {
+				const declinedAgain = repeat(crypto.randomUUID());
+				await vi.waitFor(() => expect(visible).toMatchObject({ generations: 2 }));
+				answerApproval(visible!.id, false);
+				await expect(declinedAgain).resolves.toMatchObject({
+					data: { outcome: 'canceled', approvalAnswer: 'denied' }
+				});
+				await expect(repeat(crypto.randomUUID())).rejects.toMatchObject({
+					code: 'needs_user',
+					message: expect.stringMatching(/reconnect/)
+				});
+				expect(visible).toBeNull();
+				expect(fixture.start).toHaveBeenCalledOnce();
+				return;
+			}
 			const approved = repeat(crypto.randomUUID());
 			await vi.waitFor(() => expect(visible).toMatchObject({ generations: 2 }));
 			expect(fixture.start).toHaveBeenCalledOnce();
@@ -3788,6 +3813,37 @@ describe('paid moves queued behind running move work', () => {
 		fixture.admit.mockReset();
 		await expect(fixture.queued!.turn()).resolves.toBe(true);
 		expect(await receipt(activityId)).toMatchObject({ outcome: 'running', started: true });
+		fixture.queued!.settled();
+	});
+
+	test('a freshly approved lost Move repeat keeps its quote at the front of the queue', async () => {
+		await approve('client-a', 8);
+		fixture.start.mockImplementationOnce(async (options) => {
+			fixture.jobs = [
+				{
+					activityScope: options!.receipt!.activityId,
+					method: 'POST',
+					state: 'lost',
+					gens: 0,
+					jobs: []
+				}
+			] as unknown as JobRec[];
+		});
+		const args = { characterId: 'rig-fixture', action: 'walk' };
+		const first = await paidTools.add_move(args, signal(), 'client-a');
+		const { activityId } = first.data as { activityId: string };
+		await vi.waitFor(async () =>
+			expect(await receipt(activityId)).toMatchObject({ outcome: 'unknown' })
+		);
+		const repeat = await quoted('add_move', args);
+		fixture.admit.mockImplementation(busy);
+		const started = paidTools.add_move(repeat, signal(), 'client-a');
+		await vi.waitFor(() => expect(visible).toMatchObject({ generations: 2 }));
+		answerApproval(visible!.id, true);
+		const result = await started;
+		expect(result.data).toMatchObject({ outcome: 'queued', queuePosition: 1 });
+		fixture.admit.mockReset();
+		await expect(fixture.queued!.turn()).resolves.toBe(true);
 		fixture.queued!.settled();
 	});
 

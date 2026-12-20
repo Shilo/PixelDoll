@@ -192,6 +192,27 @@ function sessionFor(id: string) {
 	return session;
 }
 
+function checkSpendingRefusals(scope: Session) {
+	if (scope.refusals >= 2)
+		throw new AgentError(
+			'The user declined two spending requests, so this AI app connection cannot request spending again. Tell the user what was not made; spending can be requested again after they reconnect this AI app to PixelDoll.',
+			'needs_user'
+		);
+}
+
+function countUnanswered(scope: Session) {
+	scope.unanswered = (scope.unanswered ?? 0) + 1;
+}
+
+function recordSpendingAnswer(scope: Session, answer: Request['answer']) {
+	if (answer === 'denied') {
+		scope.refusals++;
+		scope.inlineRefused = true;
+	}
+	if (answer === 'timeout') countUnanswered(scope);
+	else if (answer === 'allowed' || answer === 'denied') scope.unanswered = 0;
+}
+
 const BUDGET_NEXT: Partial<Record<Request['answer'], string>> = {
 	pending:
 		'Wait for the answer with get_activity and this activityId. Start nothing until it is allowed.',
@@ -280,11 +301,7 @@ async function requestBudget(
 	preflight(0);
 	const scope = sessionFor(id);
 	// Only a new connection resets this, so the error names that instead of a retry that cannot work.
-	if (scope.refusals >= 2)
-		throw new AgentError(
-			'The user declined two budget requests, so this AI app connection cannot request spending again. Tell the user what was not made; spending can be requested again after they reconnect this AI app to PixelDoll.',
-			'needs_user'
-		);
+	checkSpendingRefusals(scope);
 	if (scope.pending || (!inline && scope.inlineStart))
 		throw new AgentError('A spending approval is already pending.', 'busy');
 	if (scope.admitting)
@@ -456,7 +473,6 @@ async function requestBudget(
 			? pendingSpending.result.hostLimit - pendingSpending.result.hostUsedToday
 			: 0;
 		const windowOnly = total > hostRoom;
-		const countUnanswered = () => (scope.unanswered = (scope.unanswered ?? 0) + 1);
 
 		const decision = askApproval(
 			{
@@ -530,7 +546,7 @@ async function requestBudget(
 					}
 				}),
 			cancelPending,
-			countUnanswered
+			() => countUnanswered(scope)
 		);
 		scope.request = request;
 		const decided = decision
@@ -543,12 +559,7 @@ async function requestBudget(
 					if (valid()) activate();
 				} else cancelPending();
 				// Only the user's own no counts: an unanswered or closed prompt never locks an unattended agent out.
-				if (request.answer === 'denied') {
-					scope.refusals++;
-					scope.inlineRefused = true;
-				}
-				if (request.answer === 'timeout') countUnanswered();
-				else if (request.answer === 'allowed' || request.answer === 'denied') scope.unanswered = 0;
+				recordSpendingAnswer(scope, request.answer);
 			})
 			.catch(failDecision)
 			.finally(finishDecision);
@@ -1393,7 +1404,7 @@ async function waitForStart(options: {
 		decide = (grant, answer, error) => resolve({ grant, answer, error });
 	});
 	const asked: Promise<ToolResult> = repeatGrant
-		? askRepeatApproval(activityId, plan, clientName, approval.signal).then((answer) => {
+		? askRepeatApproval(activityId, plan, clientName, approval.signal, scope).then((answer) => {
 				decide(answer === 'allowed' ? repeatGrant : undefined, answer);
 				return { data: { answer } };
 			})
@@ -1460,13 +1471,15 @@ async function waitForStart(options: {
 	}
 }
 
-function askRepeatApproval(
+async function askRepeatApproval(
 	activityId: string,
 	plan: Pick<Plan, 'purpose' | 'approvalDetails' | 'maximum' | 'checks'>,
 	clientName: string | undefined,
-	signal: AbortSignal
+	signal: AbortSignal,
+	scope: Session
 ) {
-	return askApproval(
+	checkSpendingRefusals(scope);
+	const answer = await askApproval(
 		{
 			id: activityId,
 			purpose: plan.purpose,
@@ -1474,11 +1487,17 @@ function askRepeatApproval(
 			generations: plan.maximum,
 			...accountUsd(plan.maximum, plan.checks),
 			clientLabel: cleanClientName(clientName) ?? 'AI app',
+			...((scope.unanswered ?? 0) >= QUIET_AFTER_UNANSWERED && { quiet: true }),
 			singleUse: true,
 			windowOnly: true
 		},
-		signal
+		signal,
+		undefined,
+		undefined,
+		() => countUnanswered(scope)
 	);
+	recordSpendingAnswer(scope, answer);
+	return answer;
 }
 
 const priorChargeWarning = () => message('itemMenu.generationsAlreadyUsedAreNotRefundedAnd');
@@ -1852,6 +1871,7 @@ function handler(
 		if (duplicateStatus && (!reviewed || running))
 			return { data: { ...estimate, started: false, status: duplicateStatus, ...pending } };
 		const lost = duplicateStatus === 'lost';
+		if (lost && scope) checkSpendingRefusals(scope);
 		const approvalPlan = lost
 			? { ...plan, approvalDetails: [...(plan.approvalDetails ?? []), priorChargeWarning()] }
 			: plan;
@@ -1998,7 +2018,8 @@ function handler(
 								receipt.activityId,
 								approvalPlan,
 								caller,
-								resumeSignal
+								resumeSignal,
+								scope
 							);
 							if (answer !== 'allowed') grant = undefined;
 						}
@@ -2203,14 +2224,9 @@ function handler(
 					view: canceledView,
 					/** Admits the queued start at the front of the queue: its quote must still hold, as at a new start. */
 					admit: async () => {
-						const again = await Promise.resolve(prepare(args, signal)).catch(() => undefined);
-						if (
-							!again ||
-							!('plan' in again) ||
-							again.unacceptedWarnings ||
-							(await planQuote(again.plan)) !== quote
-						)
-							return { outcome: 'quote_changed' } as const;
+						const again = await afterApproval(signal).catch(() => undefined);
+						if (!approved()) return bound.active ? UNSENT : BUDGET_EXPIRED;
+						if (!again) return { outcome: 'quote_changed' } as const;
 						try {
 							plan.admit?.();
 						} catch (error) {
@@ -3704,6 +3720,7 @@ const enhancePromptTool: ToolHandler = async (
 		throw new AgentError('The connection or PixelLab key changed before starting.', 'canceled');
 	const purpose = message('desktop.generationPurpose.enhance');
 	const lost = reviewed?.status === 'lost';
+	if (lost && scope) checkSpendingRefusals(scope);
 	const details = lost ? [priorChargeWarning()] : undefined;
 	const cost = { purpose, approvalDetails: details, maximum, checks: 0, tier: 0 };
 	const row: EnhanceReceipt = {
@@ -3829,7 +3846,8 @@ const enhancePromptTool: ToolHandler = async (
 					row.activityId,
 					cost,
 					clientName ?? contextOf(signal)?.client,
-					signal
+					signal,
+					scope!
 				);
 				if (row.approvalAnswer !== 'allowed') row.outcome = 'canceled';
 				else if (!(await afterApproval(signal))) row.outcome = 'quote_changed';
