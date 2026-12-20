@@ -4441,7 +4441,7 @@
 		"run": "Run",
 		"sprint": "Sprint",
 		"shiftKey": "Shift",
-		"attackKeys": "E or right-click",
+		"attackKeys": "Q, E, or right-click",
 		"automaticFaster": "Automatic: {clip}, faster",
 		"attack": "Attack",
 		"jump": "Jump",
@@ -4468,10 +4468,10 @@
 		"hintSideFly": "A/D or hold click to move, W to fly",
 		"flyHelp": "On a mount that flies, Jump becomes Fly: press it once to take off and again to land.",
 		"hintTouch": "Drag to move",
-		"stageTopDown": "Character test world. WASD, arrows, click or drag to move; Shift sprints. Right-click or E attacks, Space jumps, F mounts, R stows. Keys 1, 2, 3 switch views.",
-		"stageSide": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Right-click or E attacks; Space, W or the up arrow jumps; F mounts; R stows. Keys 1, 2, 3 switch views.",
-		"stageTopDownFly": "Character test world. WASD, arrows, click or drag to move; Shift sprints. Right-click or E attacks, Space takes off and lands, F mounts, R stows. Keys 1, 2, 3 switch views.",
-		"stageSideFly": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Right-click or E attacks; Space, W or the up arrow takes off and lands; F mounts; R stows. Keys 1, 2, 3 switch views.",
+		"stageTopDown": "Character test world. WASD, arrows, click or drag to move; Shift sprints. Q, E, or right-click attacks, Space jumps, F mounts, R stows. Keys 1, 2, 3 switch views.",
+		"stageSide": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Q, E, or right-click attacks; Space, W or the up arrow jumps; F mounts; R stows. Keys 1, 2, 3 switch views.",
+		"stageTopDownFly": "Character test world. WASD, arrows, click or drag to move; Shift sprints. Q, E, or right-click attacks, Space takes off and lands, F mounts, R stows. Keys 1, 2, 3 switch views.",
+		"stageSideFly": "Side-scroller test world. A/D, left and right arrows, click or drag to move; Shift sprints. Q, E, or right-click attacks; Space, W or the up arrow takes off and lands; F mounts; R stows. Keys 1, 2, 3 switch views.",
 		"stow": "Stow"
 	},
 	"search": {

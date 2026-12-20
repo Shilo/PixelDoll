@@ -769,7 +769,7 @@
 		}
 		previewFacing();
 	}
-	/** E attacks where the character travels, or along its facing while it stands. */
+	/** Q and E attack where the character travels, or along its facing while it stands. */
 	const keyAim = () => travel;
 	const playing = () => experience.mode !== 'preview' && !ui.sheet;
 	/** Up is free in Side-scroller, so W and Up jump there like Space; elsewhere they move. */
@@ -890,17 +890,19 @@
 		press(e: KeyboardEvent): void;
 		release?(e: KeyboardEvent): void;
 	};
+	const keyboardAttack: ActionKey = {
+		press(e) {
+			e.preventDefault();
+			if (!e.repeat) actions.hold(pressedKey(e), keyAim);
+		},
+		release: (e) => actions.release(pressedKey(e))
+	};
 	/** The game's keys beyond movement (MOVEMENT_KEYS) and jumps (jumpKey), each described once. The stage, focused
 	 *  controls (elsewhereKey, heldElsewhere) and key releases all read it, so a new game key goes here only. */
 	const ACTION_KEYS: Record<string, ActionKey> = {
 		shift: { press: (e) => shifts.add(e.code), release: (e) => shifts.delete(e.code) },
-		e: {
-			press(e) {
-				e.preventDefault();
-				if (!e.repeat) actions.hold('key', keyAim);
-			},
-			release: () => actions.release('key')
-		},
+		q: keyboardAttack,
+		e: keyboardAttack,
 		f: {
 			preview: true,
 			press(e) {
@@ -1392,7 +1394,8 @@
 	function releaseKeyActions() {
 		shifts.clear();
 		jumpKeys.clear();
-		actions.release('key');
+		actions.release('q');
+		actions.release('e');
 		releaseJump('key');
 	}
 	function endWalk() {

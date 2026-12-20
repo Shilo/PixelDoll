@@ -4441,7 +4441,7 @@
 		"run": "Koşma",
 		"sprint": "Hızlı koşu",
 		"shiftKey": "Shift",
-		"attackKeys": "E veya sağ tık",
+		"attackKeys": "Q, E veya sağ tık",
 		"automaticFaster": "Otomatik: {clip}, daha hızlı",
 		"attack": "Saldırı",
 		"jump": "Zıplama",
@@ -4468,10 +4468,10 @@
 		"hintSideFly": "Hareket için A/D veya tıklamayı basılı tutun, uçmak için W",
 		"flyHelp": "Uçabilen bir binekteyken Zıpla, Uç olur: havalanmak için bir kez, inmek için bir kez daha basın.",
 		"hintTouch": "Hareket etmek için sürükleyin",
-		"stageTopDown": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk zıplar, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
-		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk, W veya yukarı ok zıplar, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
-		"stageTopDownFly": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk havalanır ve iner, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
-		"stageSideFly": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Sağ tık veya E saldırır, Boşluk, W veya yukarı ok havalanır ve iner, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
+		"stageTopDown": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Q, E veya sağ tık saldırır, Boşluk zıplar, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
+		"stageSide": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Q, E veya sağ tık saldırır, Boşluk, W veya yukarı ok zıplar, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
+		"stageTopDownFly": "Karakter test dünyası. Hareket etmek için WASD, ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Q, E veya sağ tık saldırır, Boşluk havalanır ve iner, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
+		"stageSideFly": "Yandan kaydırmalı test dünyası. Hareket etmek için A/D, sol ve sağ ok tuşları, tıklama veya sürükleme kullanın; Shift hızlı koşturur. Q, E veya sağ tık saldırır, Boşluk, W veya yukarı ok havalanır ve iner, F biner veya iner, R kınına koyar. 1, 2, 3 tuşları görünümü değiştirir.",
 		"stow": "Kınına koy"
 	},
 	"search": {
