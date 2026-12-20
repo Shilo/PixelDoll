@@ -2974,7 +2974,18 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect.poll(scroll).toBe(originalScroll);
 	await add.click();
 	const form = addSheet.getByRole('form', { name: 'Create custom slot' });
-	await expect(form.getByRole('textbox', { name: 'Slot name', exact: true })).toBeVisible();
+	const name = form.getByRole('textbox', { name: 'Slot name', exact: true });
+	await expect(name).toBeVisible();
+	const closeButton = addSheet.getByRole('button', { name: 'Close', exact: true });
+	const closeBefore = (await closeButton.boundingBox())!;
+	await name.fill('Head');
+	await expect(name).toHaveAttribute('aria-invalid', 'true');
+	const validation = addSheet.locator('#slot-add-note');
+	await expect(validation).toBeVisible();
+	expect((await closeButton.boundingBox())!.y).toBeCloseTo(closeBefore.y, 0);
+	await name.clear();
+	await expect(validation).toBeHidden();
+	expect((await closeButton.boundingBox())!.y).toBeCloseTo(closeBefore.y, 0);
 	const createBounds = (await form
 		.getByRole('button', { name: 'Create slot', exact: true })
 		.boundingBox())!;
