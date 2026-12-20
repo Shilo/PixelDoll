@@ -100,6 +100,9 @@ export interface PlayFrame {
 	/** How far the mount's own ground clip advances: its Walk with travel, its Idle at its own pace, neither in a jump.
 	 *  A flying mount runs at its own pace instead (mountClockDelta). */
 	mountDelta: number;
+	/** How fast a flying mount flaps against its clip's own pace (mountClockDelta): 1 hovering and up to cruising
+	 *  speed, rising with any faster speed up to MOTION.sprintMultiplier at a full sprint. */
+	flightRate: number;
 }
 
 /** The facing the mount takes: the travel facing when it has one, else the rider's. */
@@ -194,11 +197,15 @@ export class PlayStep {
 					!!clip && (clip === scene.riderPose || clip === RIDE_MOVE || clip === RIDING_STATE)
 			)
 		});
-		const speed =
-			travelSpeed(side ? 'side' : 'topdown', mounted) *
-			(sprinting ? MOTION.sprintMultiplier : 1) *
-			attackScale;
+		const cruise = travelSpeed(side ? 'side' : 'topdown', mounted);
+		const speed = cruise * (sprinting ? MOTION.sprintMultiplier : 1) * attackScale;
 		const travelRate = speed / MOTION.walkSpeed.topdown;
+		// The commanded speed against this view's cruising speed, before arriving trims the last step, so a click's
+		// final step does not cut a wingbeat short. Hovering and cruising flap at the clip's own pace.
+		const flightRate = Math.min(
+			MOTION.sprintMultiplier,
+			Math.max(1, (speed / cruise) * Math.min(1, Math.hypot(velocity.x, velocity.y)))
+		);
 		let arrived = false;
 		if (goal && !paused) {
 			const reach = (speed * dt) / 1000;
@@ -304,7 +311,8 @@ export class PlayStep {
 				? 0
 				: velocity.x || velocity.y
 					? travelDelta(velocity, dt, travelRate)
-					: Math.max(0, dt)
+					: Math.max(0, dt),
+			flightRate
 		};
 	}
 

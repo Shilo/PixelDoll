@@ -161,7 +161,8 @@ export function runScript(
 						mount
 					)
 				: null;
-			if (place?.view) mountElapsed += mountClockDelta(place.view, frame.mountDelta, dt);
+			if (place?.view)
+				mountElapsed += mountClockDelta(place.view, frame.mountDelta, dt, frame.flightRate);
 			if (t < next - 1e-6) continue;
 			next += frameMs;
 			const result = rendered!;

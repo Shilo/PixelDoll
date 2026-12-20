@@ -1,9 +1,11 @@
-// The pair's timing in Play (playStep.ts, mounts.ts): a flying mount flaps at its clip's own pace at all times, a ground
+// The pair's timing in Play (playStep.ts, mounts.ts): a flying mount never stops flapping, at its clip's own pace hovering
+// and cruising and faster with a faster speed (a sprint), a ground
 // mount's Walk keeps pace with travel and its Idle with the clock, and on a mount the rider never plays its own Jump.
 import { readFile } from 'node:fs/promises';
 import { beforeAll, expect, test } from 'vitest';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { characterMountView } from '../../src/studio/experience/characterMount.ts';
+import { MOTION } from '../../src/studio/experience/config.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
 import { mountClockDelta, sampleMountFrame } from '../../src/studio/experience/mounts.ts';
 import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
@@ -29,21 +31,52 @@ beforeAll(async () => {
 const TICK = 1000 / 60;
 const still = { x: 0, y: 0 };
 
-test('a flying mount runs at its own pace standing still, at any stick strength and sprinting', () => {
+test('a flying mount flaps at its own pace hovering and cruising, and faster sprinting', () => {
+	for (const side of [false, true]) {
+		const play = new PlayStep();
+		const mounted = { ...scene, side, mounted: true };
+		const rate = (velocity: { x: number; y: number }, sprinting = false) => {
+			const frame = play.advance(mounted, { velocity, sprinting }, TICK);
+			const delta = mountClockDelta({ lift: 6 }, frame.mountDelta, TICK, frame.flightRate);
+			expect(delta).toBeCloseTo(TICK * frame.flightRate, 9);
+			return frame.flightRate;
+		};
+		// Hovering, a weak or a full stick: the clip's own pace, in both modes (not the Walk's travel rate).
+		expect(rate(still)).toBe(1);
+		expect(rate({ x: 0.15, y: 0 })).toBe(1);
+		expect(rate({ x: 0.6, y: 0.2 })).toBe(1);
+		expect(rate({ x: 1, y: 0 })).toBe(1);
+		// Sprinting: faster with the speed past cruising, up to the sprint multiplier at a full stick.
+		expect(rate({ x: 1, y: 0 }, true)).toBeCloseTo(MOTION.sprintMultiplier, 9);
+		expect(rate({ x: 0.8, y: 0 }, true)).toBeCloseTo(0.8 * MOTION.sprintMultiplier, 9);
+		expect(rate({ x: 0.5, y: 0 }, true)).toBe(1);
+		expect(rate(still, true)).toBe(1);
+		// Paused, it hovers at its own pace.
+		const paused = play.advance(
+			mounted,
+			{ velocity: { x: 1, y: 0 }, sprinting: true, paused: true },
+			TICK
+		);
+		expect(paused.flightRate).toBe(1);
+	}
+	expect(mountClockDelta({ lift: 6 }, 0, Number.NaN, 1.5)).toBe(0);
+	expect(mountClockDelta({ lift: 6 }, 0, -5, 1.5)).toBe(0);
+	expect(mountClockDelta({ lift: 6 }, 0, TICK, Number.NaN)).toBe(TICK);
+	expect(mountClockDelta({ lift: 6 }, 0, TICK, 0.2)).toBe(TICK);
+	// On the ground the rate does nothing: its Walk keeps pace with travel.
+	expect(mountClockDelta({ lift: 0 }, 7, TICK, 1.5)).toBe(7);
+});
+
+test('arriving at a clicked spot while sprinting keeps the sprint flap on the last step', () => {
 	const play = new PlayStep();
 	const mounted = { ...scene, mounted: true };
-	for (const [velocity, sprinting] of [
-		[still, false],
-		[{ x: 0.15, y: 0 }, false],
-		[{ x: 0.6, y: 0.2 }, false],
-		[{ x: 1, y: 0 }, false],
-		[{ x: 1, y: 0 }, true]
-	] as const) {
-		const frame = play.advance(mounted, { velocity, sprinting }, TICK);
-		expect(mountClockDelta({ lift: 6 }, frame.mountDelta, TICK)).toBe(TICK);
-	}
-	expect(mountClockDelta({ lift: 6 }, 0, Number.NaN)).toBe(0);
-	expect(mountClockDelta({ lift: 6 }, 0, -5)).toBe(0);
+	const frame = play.advance(
+		mounted,
+		{ velocity: { x: 1, y: 0 }, goal: { x: 0.01, y: 0 }, sprinting: true },
+		TICK
+	);
+	expect(frame.arrived).toBe(true);
+	expect(frame.flightRate).toBeCloseTo(MOTION.sprintMultiplier, 9);
 });
 
 test('a ground mount walks with travel, idles at its own pace and holds through a jump', () => {
@@ -90,7 +123,7 @@ test('on a mount the rider keeps its riding pose through a jump; on foot it play
 	}
 });
 
-test('the bundled Griffin flaps through its Fly clip at one pace: hovering, at a weak or full stick, and stopping', async () => {
+test('the bundled Griffin flaps through its Fly clip at one pace hovering, at a weak or full stick and stopping, and faster sprinting', async () => {
 	const griffin = await loadFixture((path) =>
 		readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
 	);
@@ -130,4 +163,20 @@ test('the bundled Griffin flaps through its Fly clip at one pace: hovering, at a
 	let clock = 0;
 	const expected = shown.map(() => sampleMountFrame(hover, (clock += TICK)));
 	expect(shown).toEqual(expected);
+
+	// A full sprint runs the same clip by the sprint multiplier: after as long, it is that much further on.
+	const sprint = new PlayStep();
+	let sprinted = 0;
+	const fast: number[] = [];
+	for (let i = 0; i < 60; i++) {
+		const frame = sprint.advance(mounted, { velocity: { x: 1, y: 0 }, sprinting: true }, TICK);
+		sprinted += mountClockDelta(view(true), frame.mountDelta, TICK, frame.flightRate);
+		fast.push(sampleMountFrame(travel, sprinted));
+	}
+	expect(sprinted).toBeCloseTo(60 * TICK * MOTION.sprintMultiplier, 6);
+	clock = 0;
+	expect(fast).toEqual(
+		fast.map(() => sampleMountFrame(travel, (clock += TICK * MOTION.sprintMultiplier)))
+	);
+	expect(fast).not.toEqual(expected.slice(0, 60));
 });

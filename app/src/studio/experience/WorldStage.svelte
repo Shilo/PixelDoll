@@ -2352,7 +2352,7 @@
 				if (nextStowNote !== stowNote) stowNote = nextStowNote;
 				if (mounted?.view && (live || !ui.sheet) && !document.hidden)
 					mountElapsed += step
-						? mountClockDelta(mounted.view, step.mountDelta, dt)
+						? mountClockDelta(mounted.view, step.mountDelta, dt, step.flightRate)
 						: ui.playing
 							? dt
 							: 0;

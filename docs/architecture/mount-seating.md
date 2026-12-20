@@ -70,7 +70,7 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   "Wing slam" counts as flight unless its **Fly** choice says otherwise. That choice, under **As a mount** in Play mode
   and on the mount's row in Mount settings, belongs to the mount character, so every rider flies the same. Automatic
   reads the words above; a chosen Move or State flies whatever its name and can still be its Idle or Walk on the ground; **Don't fly** keeps it on the ground, where
-  flight-named clips can then walk. Standing is never a Fly clip. Flight is one clip, hovering in place or travelling, and it flaps at its own pace at all times, whatever the travel speed or stick strength (`mountClockDelta`); on the ground the Walk keeps pace with travel and the Idle with the clock, and both hold through a jump. On a mount the rider never plays its own Jump: it keeps its riding pose. Fly has no fallback: a character with no flight clip
+  flight-named clips can then walk. Standing is never a Fly clip. Flight is one clip, hovering in place or travelling, and it never stops flapping: at its own pace hovering and up to cruising speed, and faster in proportion to any faster speed, up to the sprint multiplier at a full sprint (`PlayFrame.flightRate`, `mountClockDelta`); on the ground the Walk keeps pace with travel and the Idle with the clock, and both hold through a jump. On a mount the rider never plays its own Jump: it keeps its riding pose. Fly has no fallback: a character with no flight clip
   stays on the ground, and so does a flying mount toward a facing its flight clips have no art for. It is not a Play
   action, so `export.roles` never carries it: exports show it in `mount.json`'s `flyIdle` and `fly` modes. A mount
   with air clips offers
