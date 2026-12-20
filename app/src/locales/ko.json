@@ -4257,6 +4257,12 @@
 	"moveImport": {
 		"importMoves": "동작 가져오기",
 		"importStates": "상태 가져오기",
+		"pixelLabSource": "연결된 PixelLab 캐릭터에서",
+		"pixelLabSourceName": "PixelLab의 {name}에서",
+		"pixelLabChanged": "캐릭터 또는 PixelLab 연결이 변경되었어요. 다시 시도하세요.",
+		"pixelLabEmpty": "연결된 캐릭터에 가져올 수 있는 이 유형의 저장된 그림이 없어요.",
+		"pixelLabEquipment": "PixelLab 장비 일부를 불러오지 못했어요. 지금 가져오면 해당 장비는 빠져요.",
+		"pixelLabStatesLeftOut": "프레임 크기, 방향 또는 카메라 설정이 다른 상태는 제외돼요.",
 		"dropArea": "PixelDoll ZIP 놓기 영역",
 		"drop": "여기에 PixelDoll ZIP을 놓으세요",
 		"intro": "동작의 ZIP, 백업 또는 공유된 캐릭터. 이 캐릭터용으로 만든 것이면 무료예요.",
@@ -4283,7 +4289,7 @@
 			"stateUnavailable": "상태는 같은 몸이 필요해요",
 			"items": "{items} 포함",
 			"left": "{items} 제외 (이 캐릭터에 없음)",
-			"missing": "이 동작에는 아직 없어요: {items}"
+			"missing": "그림 필요: {items}"
 		},
 		"useMotion": "{move}(으)로 다시 그리기",
 		"free": "무료. 생성 없음.",

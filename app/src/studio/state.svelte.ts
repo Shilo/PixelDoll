@@ -5797,12 +5797,36 @@ export async function addHandItem(
 
 /** Where an import starts: Import items, Import moves or Import states opens, reading a dropped ZIP. */
 export type ImportKind = 'items' | 'moves' | 'states';
-let importOpening:
-	{ kind: ImportKind; projectId: string; files?: File[]; group?: string } | undefined;
+type ImportOpening = {
+	kind: ImportKind;
+	projectId: string;
+	files?: File[];
+	group?: string;
+	pixelLabId?: string;
+};
+let importOpening: ImportOpening | undefined;
 /** `group`: the category an imported item made new again goes to when the character has none of its own. */
 export function openImport(kind: ImportKind, files?: File[], group = ui.group) {
 	importOpening = { kind, projectId: doc.id, files, group };
 	ui.sheet = kind === 'items' ? 'importItems' : kind === 'moves' ? 'importMoves' : 'importStates';
+}
+/** Review saved artwork from the current character's link, including account-owned equipment. */
+export function openPixelLabClipImport(kind: 'moves' | 'states') {
+	const projectId = doc.id;
+	const pixelLabId = activeStoredProject(projectId)?.character?.id;
+	const screen = experience.creation;
+	if (!pixelLabId || !screen || isDemo()) return;
+	const open = () => {
+		if (
+			experience.creation !== screen ||
+			activeStoredProject(projectId)?.character?.id !== pixelLabId
+		)
+			return;
+		importOpening = { kind, projectId, pixelLabId };
+		ui.sheet = kind === 'moves' ? 'importMoves' : 'importStates';
+	};
+	if (app.key && !app.keyRejected) open();
+	else withKey(open);
 }
 /** Opens New move for the open character, or the form that redraws its saved move `redraw`. From the move's View and edit
  *  window (`returnTo`), Back returns there. Every sheet closes for it. */
@@ -5840,7 +5864,7 @@ export function leaveCreation(returnToOpener = true) {
 }
 /** The import a sheet of `kind` was opened for, or undefined. Every Import items, Import moves and Import states sheet takes it
  *  as it opens, so a request is used once and never resurfaces later, for another sheet or character. */
-export function takeImport(kind: ImportKind): { files?: File[]; group?: string } | undefined {
+export function takeImport(kind: ImportKind): ImportOpening | undefined {
 	const opening = importOpening;
 	importOpening = undefined;
 	return opening?.kind === kind && opening.projectId === doc.id && !isDemo() ? opening : undefined;

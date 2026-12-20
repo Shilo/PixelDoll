@@ -141,6 +141,7 @@
 		toast,
 		openFlow,
 		openImport,
+		openPixelLabClipImport,
 		openNewMove,
 		bodyMoveQueued,
 		queueMoves,
@@ -2004,6 +2005,9 @@
 						label: t('moveImport.importMoves'),
 						disabled: submitting || fitBusy,
 						open: () => openImport('moves'),
+						pixellab: activeStoredProject()?.character?.id
+							? () => openPixelLabClipImport('moves')
+							: undefined,
 						draw: () => void drawClip('move', id ? nice(id) : t('drawing.moveName'))
 					}}
 		bind:this={panel}

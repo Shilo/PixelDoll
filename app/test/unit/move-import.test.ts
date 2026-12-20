@@ -247,6 +247,47 @@ test('a move this character already has is offered as present, a different one w
 	expect(record.manifest.items[0].provenance[0].produced).toContain('walk-2/south/1');
 });
 
+test('a linked move first imported without equipment can be imported again with its equipment', async () => {
+	const hero = await character();
+	const zip = await walkZip(hero);
+	const linked = { ...options, compareEquipment: true };
+	expect((await planMoveImport(target(hero), zip, linked)).rows[0].action).toBe('present');
+	// The source also has Walk 2. A local copy must leave that incoming name available.
+	const source = zip.project.manifest;
+	source.rig.animations.push({
+		id: 'walk-2',
+		name: 'Walk 2',
+		cells: 1,
+		loop: true,
+		frames: [{ cell: 0, ms: 150 }]
+	});
+	const sourceBody = source.items.find((item) => item.id === source.rig.baseItem)!;
+	sourceBody.layers[0].cells!['walk-2'] = { south: [sourceBody.layers[0].cells!.walk.south![0]] };
+	const bare = { ...hero, manifest: structuredClone(hero.manifest) };
+	delete bare.manifest.items[1].layers[0].cells!.walk;
+	bare.manifest.items[1].coverage = bare.manifest.items[1].coverage?.filter(
+		(cell) => !cell.startsWith('walk/')
+	);
+	const plan = await planMoveImport(target(bare), zip, linked);
+	expect(plan.rows).toMatchObject([
+		{ id: 'walk', action: 'copy', items: ['hair'], targetId: 'walk-3' },
+		{ id: 'walk-2', action: 'add', targetId: 'walk-2' }
+	]);
+	const { record, images } = await applyMoveImport(target(bare), plan, ['walk', 'walk-2']);
+	expect(record.manifest.items[1].layers[0].cells!.walk).toBeUndefined();
+	expect(record.manifest.items[1].layers[0].cells!['walk-3']).toEqual(
+		hero.manifest.items[1].layers[0].cells!.walk
+	);
+	const saved = { record, images: new Map([...bare.images, ...images]) };
+	const again = await planMoveImport(saved, zip, linked);
+	expect(again.rows).toMatchObject([
+		{ action: 'present', targetId: 'walk-3' },
+		{ action: 'present', targetId: 'walk-2' }
+	]);
+	record.manifest.items[1].layers[0].cells!['walk-3'].south!.reverse();
+	expect((await planMoveImport(saved, zip, linked)).rows[0]).toMatchObject({ action: 'copy' });
+});
+
 test('a move made before Adjust frame lines up with the resized character', async () => {
 	const hero = await character();
 	const zip = await walkZip(hero);

@@ -4383,6 +4383,12 @@
 	"moveImport": {
 		"importMoves": "Importar animações",
 		"importStates": "Importar estados",
+		"pixelLabSource": "Do personagem vinculado do PixelLab",
+		"pixelLabSourceName": "De {name} no PixelLab",
+		"pixelLabChanged": "O personagem ou a conexão com o PixelLab mudou. Tente novamente.",
+		"pixelLabEmpty": "O personagem vinculado não tem nenhuma arte salva desse tipo para importar.",
+		"pixelLabEquipment": "Parte do equipamento do PixelLab não pôde ser carregada. Se importar agora, esse equipamento ficará de fora.",
+		"pixelLabStatesLeftOut": "Estados com tamanhos de quadro, direções ou configurações de câmera diferentes ficam de fora.",
 		"dropArea": "Área para soltar o ZIP do PixelDoll",
 		"drop": "Solte um ZIP do PixelDoll aqui",
 		"intro": "O ZIP de um movimento, um backup ou um personagem compartilhado. Grátis quando foi feito para este personagem.",
@@ -4410,7 +4416,7 @@
 			"stateUnavailable": "Estados precisam do mesmo corpo",
 			"items": "Com {items}",
 			"left": "Sem {items} (não está neste personagem)",
-			"missing": "Ainda não está nesta animação: {items}"
+			"missing": "Precisa de arte: {items}"
 		},
 		"useMotion": "Redesenhar como {move}",
 		"free": "Grátis. Sem gerações.",

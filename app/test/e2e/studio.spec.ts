@@ -7351,6 +7351,13 @@ test('New item’s Import items menu opens Import or the drawing surface, and ea
 	const prompt = sheet.getByRole('textbox', { name: 'Describe the item', exact: true });
 	await prompt.fill('a straw hat');
 	await opener.click();
+	const itemMenu = page.getByRole('menu', { name: 'Import items', exact: true });
+	await expect(itemMenu.getByRole('menuitem').or(itemMenu.getByRole('separator'))).toHaveText([
+		'From file…',
+		'From PixelLab…',
+		'',
+		'Draw…'
+	]);
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
 	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
@@ -7368,7 +7375,12 @@ test('New item’s Import items menu opens Import or the drawing surface, and ea
 	await equipmentMode(page, 'States');
 	await page.getByRole('button', { name: 'New state…', exact: true }).click();
 	await page.locator('.experience-header').getByRole('button', { name: 'Import states' }).click();
-	await expect(page.getByRole('menu', { name: 'Import states' })).toBeVisible();
+	const stateMenu = page.getByRole('menu', { name: 'Import states', exact: true });
+	await expect(stateMenu.getByRole('menuitem').or(stateMenu.getByRole('separator'))).toHaveText([
+		'From file…',
+		'',
+		'Draw…'
+	]);
 });
 
 test('New item’s From PixelLab opens a finished object in the drawing surface, without sending the token to its images', async ({
@@ -7504,6 +7516,12 @@ test('Changing a drawn move’s frame count is one Undo step that keeps the draw
 		.locator('.experience-header')
 		.getByRole('button', { name: 'Import moves', exact: true })
 		.click();
+	const moveMenu = page.getByRole('menu', { name: 'Import moves', exact: true });
+	await expect(moveMenu.getByRole('menuitem').or(moveMenu.getByRole('separator'))).toHaveText([
+		'From file…',
+		'',
+		'Draw…'
+	]);
 	await page.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
 	const drawing = page.getByRole('dialog', { name: /^Draw the move / });
 	await expect(drawing.getByRole('application')).toBeVisible();
@@ -13730,6 +13748,13 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		.locator('.experience-header')
 		.getByRole('button', { name: 'Import items', exact: true });
 	await importItems.click();
+	const importMenu = page.getByRole('menu', { name: 'Import items', exact: true });
+	await expect(importMenu.getByRole('menuitem').or(importMenu.getByRole('separator'))).toHaveText([
+		'From file…',
+		'From PixelLab…',
+		'',
+		'Draw…'
+	]);
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page
 		.getByRole('dialog', { name: 'Import items', exact: true })

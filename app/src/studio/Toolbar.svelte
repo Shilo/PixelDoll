@@ -445,6 +445,7 @@
 			<AudioSettingsButton />
 			{#if creationImport}
 				{@const action = creationImport}
+				{@const draw = canDraw() ? action.draw : undefined}
 				{#snippet importButton(menuId?: string)}
 					<button
 						class="bu-action creation-import"
@@ -463,9 +464,8 @@
 						<SurfaceChevron />
 					</button>
 				{/snippet}
-				{#if action.open && action.draw && canDraw()}
+				{#if action.open && (draw || action.pixellab)}
 					{@const open = action.open}
-					{@const draw = action.draw}
 					{@render importButton('creation-art-menu')}
 					<DrawImportMenu
 						id="creation-art-menu"

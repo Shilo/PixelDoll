@@ -4257,6 +4257,12 @@
 	"moveImport": {
 		"importMoves": "モーションを読み込む",
 		"importStates": "ステートを読み込む",
+		"pixelLabSource": "リンク済みのPixelLabキャラクターから",
+		"pixelLabSourceName": "PixelLabの{name}から",
+		"pixelLabChanged": "キャラクターまたはPixelLabの接続が変わりました。もう一度お試しください。",
+		"pixelLabEmpty": "リンク済みのキャラクターには、この種類のインポートできる画像が保存されていません。",
+		"pixelLabEquipment": "PixelLabの装備の一部を読み込めませんでした。今インポートすると、その装備は含まれません。",
+		"pixelLabStatesLeftOut": "フレームサイズ、向き、カメラ設定が異なるステートは除外されます。",
 		"dropArea": "PixelDoll ZIPのドロップエリア",
 		"drop": "PixelDoll ZIPをここにドロップ",
 		"intro": "モーションのZIP、バックアップ、共有されたキャラクター。このキャラクター用に作られたものなら無料です。",
@@ -4283,7 +4289,7 @@
 			"stateUnavailable": "ステートには同じ体が必要です",
 			"items": "{items}付き",
 			"left": "{items}なし（このキャラクターにはありません）",
-			"missing": "このモーションにはまだありません：{items}"
+			"missing": "画像が必要：{items}"
 		},
 		"useMotion": "{move}として描き直す",
 		"free": "無料。生成なし。",

@@ -8,7 +8,9 @@
 	import ReportButton from './ReportButton.svelte';
 	import ZipDrop from './ZipDrop.svelte';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
-	import { displayError } from '../lib/i18n.ts';
+	import { Ring } from '@shilo/bronze-ui/svelte';
+	import { ChevronRight } from './icons.ts';
+	import { displayError, displayMessage } from '../lib/i18n.ts';
 	import { message } from '../lib/message.ts';
 	import type { MoveImportRow } from '../lib/rig/moveImport.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
@@ -34,22 +36,27 @@
 	let {
 		importer,
 		art,
+		onreload,
 		onqueued
 	}: {
 		importer: MoveImporter;
 		/** What dropped images become, when the page takes images. */
 		art?: string;
+		onreload?: () => void;
 		/** A paid redraw was queued: show its progress. */
 		onqueued: () => void;
 	} = $props();
 	const review = $derived(importer.review);
 	const busy = $derived(importer.busy);
+	let sourceStatus = $state<HTMLParagraphElement>();
+	function retry() {
+		sourceStatus?.focus({ preventScroll: true });
+		onreload?.();
+	}
 
 	const label = (row: MoveImportRow) => displayMove(row.id, review?.clips ?? []);
 	const itemNames = (ids: readonly string[]) =>
-		formatList(
-			ids.map((id) => review?.rec.manifest.items.find((item) => item.id === id)?.name ?? id)
-		);
+		ids.map((id) => review?.rec.manifest.items.find((item) => item.id === id)?.name ?? id);
 	/** This character's items worn on its other moves that get no frames on an imported one (made later, like any move). */
 	function missing(row: MoveImportRow): string[] {
 		const m = review?.rec.manifest;
@@ -92,12 +99,13 @@
 	}
 	function useMotion(row: MoveImportRow) {
 		const offer = motionOffer(row);
-		if (!offer?.spec || !review) return;
+		if (!offer?.spec || !review || !importer.checkSource(review.source)) return;
 		const { spec, gens, tier } = offer;
-		const { projectId, rec, files } = review;
+		const { projectId, rec, source } = review;
 		const entry = ui.sheet === 'importStates' ? 'states' : 'moves';
 		withKey(
 			() => {
+				if (!importer.checkSource(source)) return;
 				const current = store.project?.manifest;
 				if (doc.id !== projectId || pendingMoves(projectId).some((entry) => entry.id === spec.id))
 					return;
@@ -107,7 +115,8 @@
 					moveEstimate(current, spec).gens !== gens ||
 					moveMinimumTier(current, spec) !== tier
 				) {
-					openImport(entry, files);
+					if ('files' in source) openImport(entry, source.files);
+					else onreload?.();
 					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 					return;
 				}
@@ -123,21 +132,46 @@
 <div
 	class="import-page"
 	role="presentation"
-	ondragenter={importer.drop.enter}
-	ondragleave={importer.drop.leave}
-	ondragover={importer.drop.over}
-	ondrop={importer.drop.drop}
+	ondragenter={onreload ? undefined : importer.drop.enter}
+	ondragleave={onreload ? undefined : importer.drop.leave}
+	ondragover={onreload ? undefined : importer.drop.over}
+	ondrop={onreload ? undefined : importer.drop.drop}
 >
-	<ZipDrop
-		{busy}
-		dragging={importer.dragging}
-		intro={t('moveImport.intro')}
-		compact={!!review}
-		{art}
-		onfiles={(files) => void importer.read(files)}
-	/>
+	{#if onreload}
+		<p
+			bind:this={sourceStatus}
+			tabindex="-1"
+			role="status"
+			class={busy && !review ? 'remote-status bu-notice' : 'muted small'}
+			data-size="compact"
+			data-tone="neutral"
+		>
+			{#if busy && !review}
+				<Ring size={16} />
+				{t('import.preparing')}
+			{:else}
+				{review
+					? t('moveImport.pixelLabSourceName', { name: review.sourceName })
+					: t('moveImport.pixelLabSource')}
+			{/if}
+		</p>
+	{:else}
+		<ZipDrop
+			{busy}
+			dragging={importer.dragging}
+			intro={t('moveImport.intro')}
+			compact={!!review}
+			{art}
+			onfiles={(files) => void importer.read(files)}
+		/>
+	{/if}
+	{#if importer.error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+			{displayTabMessage(importer.error)}{#if importer.cause}<ReportButton
+					error={importer.cause}
+				/>{/if}
+		</p>{/if}
 	{#if !review}
-		<p class="faint small">{t('moveImport.editHint')}</p>
+		{#if !onreload}<p class="faint small">{t('moveImport.editHint')}</p>{/if}
 	{:else}
 		{@const fit = review.plan.fit}
 		<p
@@ -156,7 +190,21 @@
 					? t('moveImport.fit.directions')
 					: t('moveImport.fit.body')}
 		</p>
-		{#if !importer.rows.length}<p class="muted">{t('moveImport.empty')}</p>{/if}
+		{#if !importer.rows.length}<p class="muted">
+				{t(onreload ? 'moveImport.pixelLabEmpty' : 'moveImport.empty')}
+			</p>{/if}
+		{#each importer.warnings as warning, i (i)}
+			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+				{typeof warning === 'string' ? warning : displayMessage(warning)}
+			</p>
+		{/each}
+	{/if}
+	{#if onreload && !busy && importer.retry}
+		<button class="bu-action btn retry" data-variant="outline" onclick={retry}>
+			{t('common.tryAgain')}
+		</button>
+	{/if}
+	{#if review}
 		<ul class="rows">
 			{#each importer.rows as row (row.id)}
 				{@const image = review.frames.get(row.id)}
@@ -201,15 +249,11 @@
 										: 'moveImport.row.unavailable'
 								)}{/if}
 						</span>
-						{#if importable(row) && row.items.length}<span class="muted small"
-								>{t('moveImport.row.items', { items: itemNames(row.items) })}</span
-							>{/if}
-						{#if importable(row) && row.left.length}<span class="muted small"
-								>{t('moveImport.row.left', { items: formatList(row.left) })}</span
-							>{/if}
-						{#if importable(row) && missing(row).length}<span class="muted small"
-								>{t('moveImport.row.missing', { items: itemNames(missing(row)) })}</span
-							>{/if}
+						{#if importable(row)}
+							{@render equipment('moveImport.row.items', itemNames(row.items))}
+							{@render equipment('moveImport.row.left', row.left)}
+							{@render equipment('moveImport.row.missing', itemNames(missing(row)))}
+						{/if}
 						{#if offer}
 							{#if offer.error}<span class="bu-notice" data-size="compact" data-tone="warning"
 									>{offer.error}</span
@@ -258,18 +302,38 @@
 			{#if queueTabBlock(importer.blocked)}<TabHandoff />{/if}
 		{/if}
 	{/if}
-	{#if importer.error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-			{displayTabMessage(importer.error)}{#if importer.cause}<ReportButton
-					error={importer.cause}
-				/>{/if}
-		</p>{/if}
 </div>
+
+{#snippet equipment(
+	key: 'moveImport.row.items' | 'moveImport.row.left' | 'moveImport.row.missing',
+	names: string[]
+)}
+	{#if onreload && names.length > 3}
+		<details class="disclosure muted small">
+			<summary>
+				<ChevronRight size={14} />
+				{t(key, { items: t('import.count.separateItems', { count: names.length }) })}
+			</summary>
+			<span>{formatList(names)}</span>
+		</details>
+	{:else if names.length}
+		<span class="muted small">{t(key, { items: formatList(names) })}</span>
+	{/if}
+{/snippet}
 
 <style>
 	.import-page {
 		display: grid;
 		gap: 12px;
 		min-width: 0;
+	}
+	.remote-status {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.retry {
+		justify-self: start;
 	}
 	.rows {
 		display: grid;

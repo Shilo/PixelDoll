@@ -16,9 +16,9 @@
 	}: {
 		id: string;
 		label: string;
-		ondraw: () => void;
+		ondraw?: () => void;
 		onimport: () => void;
-		/** An object or gallery image from PixelLab (PixelLabArtSheet.svelte). */
+		/** Read existing PixelLab artwork for this creation flow. */
 		onpixellab?: () => void;
 	} = $props();
 	let menu: HTMLElement;
@@ -64,17 +64,20 @@
 				><SurfaceChevron /></button
 			>
 		{/if}
-		<button
-			type="button"
-			class="row bu-action"
-			data-variant="quiet"
-			role="menuitem"
-			data-trail="drawing.open"
-			onclick={() => choose(ondraw)}
-			><Brush size={18} aria-hidden="true" /><span class="row-name"
-				>{openerLabel(t('drawing.drawNew'))}</span
-			><SurfaceChevron /></button
-		>
+		{#if ondraw}
+			<hr class="bu-separator" />
+			<button
+				type="button"
+				class="row bu-action"
+				data-variant="quiet"
+				role="menuitem"
+				data-trail="drawing.open"
+				onclick={() => choose(() => ondraw?.())}
+				><Brush size={18} aria-hidden="true" /><span class="row-name"
+					>{openerLabel(t('drawing.drawNew'))}</span
+				><SurfaceChevron /></button
+			>
+		{/if}
 	</div>
 </div>
 

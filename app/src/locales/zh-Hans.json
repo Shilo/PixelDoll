@@ -4257,6 +4257,12 @@
 	"moveImport": {
 		"importMoves": "导入动作",
 		"importStates": "导入状态",
+		"pixelLabSource": "来自已关联的 PixelLab 角色",
+		"pixelLabSourceName": "来自 PixelLab 上的 {name}",
+		"pixelLabChanged": "角色或 PixelLab 连接已更改。请重试。",
+		"pixelLabEmpty": "关联的角色没有此类型的已保存素材可供导入。",
+		"pixelLabEquipment": "部分 PixelLab 装备无法加载。现在导入将不包含这些装备。",
+		"pixelLabStatesLeftOut": "帧尺寸、方向或视角设置不同的状态将被排除。",
 		"dropArea": "PixelDoll ZIP 拖放区域",
 		"drop": "将 PixelDoll ZIP 拖放到此处",
 		"intro": "动作的 ZIP、备份或分享的角色。如果是为此角色制作的，则免费。",
@@ -4283,7 +4289,7 @@
 			"stateUnavailable": "状态需要相同的身体",
 			"items": "包含 {items}",
 			"left": "不含 {items}（此角色没有）",
-			"missing": "此动作中尚未包含：{items}"
+			"missing": "缺少图像：{items}"
 		},
 		"useMotion": "重新绘制为 {move}",
 		"free": "免费。不消耗生成次数。",

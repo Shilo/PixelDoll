@@ -127,6 +127,8 @@ Already have artwork? Use **Import character** in the top bar to choose a file o
 The same position offers **Import items** in New item and New try on, **Import moves** in New move and
 **Import states** in New state. On phones, look for the arrow pointing into a tray. Cancel to return to your draft.
 
+If your character is linked to PixelLab, **From PixelLab…** in **Import moves** previews the moves saved on the linked PixelLab State. The same option in **Import states** previews compatible sibling States from that character. Connect to read matching equipment too. Review the fit, then select the clips to import for free. The review shows any equipment it could not bring in. A motion redraw has its own priced action.
+
 1. In **Appearance**, describe the character or pick an idea. The empty **Character name** field previews the library name
    from your description. Type your own to override it. Clear the field to follow the prompt again. Your name stays
    out of the prompt. Drop an image on **Reference** or choose **Add image**. V3 starts from a front-facing sprite sized

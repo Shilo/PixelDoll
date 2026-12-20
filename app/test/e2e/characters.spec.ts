@@ -1733,6 +1733,203 @@ test('device import includes sibling moves and preserves explicit selections whe
 	await expect(page.getByRole('button', { name: /^(Pause|Play)$/ })).toHaveCount(0);
 });
 
+test('New move and New state import a linked character’s missing artwork from PixelLab for free', async ({
+	page,
+	context
+}) => {
+	const PUNCH = '1d2c3b4a-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+		STILL = '2e3d4c5b-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+	const im = makeImg(48, 48);
+	for (let y = 15; y < 44; y++) im.data.set([180, 100, 80, 255], (y * 48 + 24) * 4);
+	const sprite = await encodePngBytes(im);
+	const state = (id: string, name: string, animations: Record<string, unknown>) => ({
+		character: { id, name, view: 'low top-down' },
+		frames: { rotations: { south: 'sprite.png' }, animations }
+	});
+	const character = await zip([
+		{
+			name: 'metadata.json',
+			data: new TextEncoder().encode(
+				JSON.stringify({
+					states: [
+						state(ID, 'Base appearance', { walk: { south: ['sprite.png'] } }),
+						state(PUNCH, 'Punch appearance', { right_punch: { south: ['sprite.png'] } }),
+						state(STILL, 'Still appearance', {})
+					]
+				})
+			)
+		},
+		{ name: 'sprite.png', data: sprite }
+	]);
+	const calls: string[] = [];
+	let failNextZip = false;
+	let failNextEquipment = false;
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		const req = route.request(),
+			path = new URL(req.url()).pathname;
+		calls.push(`${req.method()} ${path}`);
+		if (req.method() !== 'GET') return route.abort();
+		if (path.endsWith('/equipment/export')) {
+			expect(req.headers().authorization).toBe('Bearer test-only-not-a-real-key');
+			if (failNextEquipment) {
+				failNextEquipment = false;
+				return route.fulfill({ status: 503, json: { detail: 'Equipment unavailable' } });
+			}
+			return route.fulfill({
+				status: 404,
+				json: { detail: 'This character has no equipment yet' }
+			});
+		}
+		if (path === `/v2/characters/${ID}/zip`) {
+			expect(req.headers().authorization).toBeUndefined();
+			if (failNextZip) {
+				failNextZip = false;
+				return route.fulfill({ status: 500, json: { detail: 'Server error' } });
+			}
+			return route.fulfill({ contentType: 'application/zip', body: Buffer.from(character) });
+		}
+		if (path === '/v2/characters') return route.fulfill({ json: { total: 0, characters: [] } });
+		if (path === '/v2/balance')
+			return route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+				}
+			});
+		return route.abort();
+	});
+	// The linked original arrives without its Walk move or its Still State, which PixelLab still has.
+	await openStudio(page, '/');
+	await page.locator('.project-btn').click();
+	await page
+		.locator('#project-menu')
+		.getByRole('button', { name: 'New character', exact: true })
+		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	const library = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
+	await library.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
+	await library.getByRole('button', { name: 'Preview character', exact: true }).click();
+	await expect(library.locator('.import-preview')).toContainText('2 moves');
+	const moves = library.getByRole('group', { name: 'Moves to import', exact: true });
+	await moves.getByRole('checkbox', { name: /^Base appearance/ }).uncheck();
+	await moves.getByRole('checkbox', { name: /^Punch appearance/ }).uncheck();
+	await library
+		.getByRole('group', { name: 'Also import as states', exact: true })
+		.getByRole('checkbox', { name: 'Still appearance', exact: true })
+		.uncheck();
+	await library.getByLabel('Character name', { exact: true }).fill('Linked hero');
+	await library.getByRole('button', { name: 'Import character', exact: true }).click();
+	await expect(page.locator('.project-btn')).toContainText('Linked hero');
+	const clips = async (names: string[]) => {
+		const picker = await openPlaybackPicker(page);
+		const found: number[] = [];
+		for (const name of names)
+			found.push(await picker.getByRole('menuitemradio', { name, exact: true }).count());
+		await page.keyboard.press('Escape');
+		return found;
+	};
+	expect(await clips(['Walk', 'Right punch', 'Punch appearance', 'Still appearance'])).toEqual([
+		0, 0, 1, 0
+	]);
+	const toolbar = page.locator('.experience-header');
+	const sameBody = 'Made for this character. Its frames fit as they are.';
+	// New move: From PixelLab… connects first, then offers only the standing State's own moves.
+	await equipmentMode(page, 'Moves');
+	await page.getByRole('button', { name: 'New move…', exact: true }).click();
+	await expect(creationPanel(page, 'New move')).toBeVisible();
+	await toolbar.getByRole('button', { name: 'Import moves', exact: true }).click();
+	const moveMenu = page.getByRole('menu', { name: 'Import moves', exact: true });
+	await expect(moveMenu.getByRole('menuitem').nth(0)).toHaveText('From file…');
+	await expect(moveMenu.getByRole('menuitem').nth(1)).toHaveText('From PixelLab…');
+	failNextZip = true;
+	await moveMenu.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
+	const key = page.getByLabel('Paste your Secret API key', { exact: true });
+	await key.fill('test-only-not-a-real-key');
+	await page
+		.getByRole('dialog')
+		.filter({ has: key })
+		.getByRole('button', { name: 'Connect', exact: true })
+		.click();
+	const moveSheet = page.getByRole('dialog', { name: 'Import moves', exact: true });
+	await expect(moveSheet).toContainText('From the linked PixelLab character');
+	// A failed download keeps the sheet open with a way to read it again.
+	failNextEquipment = true;
+	await moveSheet.getByRole('button', { name: 'Try again', exact: true }).click();
+	const equipmentWarning = moveSheet.getByText(
+		'Some PixelLab equipment could not be loaded. Importing now leaves that equipment out.'
+	);
+	await expect(equipmentWarning).toBeVisible();
+	await expect(
+		moveSheet.getByRole('status').filter({ hasText: 'From Base appearance' })
+	).toBeFocused();
+	await moveSheet.getByRole('button', { name: 'Try again', exact: true }).click();
+	await expect(moveSheet.getByRole('status').filter({ hasText: sameBody })).toBeVisible();
+	await expect(equipmentWarning).toHaveCount(0);
+	await expect(moveSheet).toContainText('From Base appearance on PixelLab');
+	await expect(moveSheet.getByRole('checkbox')).toHaveCount(1);
+	await expect(moveSheet.getByRole('checkbox', { name: 'Walk', exact: true })).toBeChecked();
+	await expect(moveSheet).not.toContainText('Right punch');
+	await expect(moveSheet).not.toContainText('Still appearance');
+	await expect(moveSheet.getByText('Free. No generations.', { exact: true })).toBeVisible();
+	expect(calls.filter((call) => call.endsWith('/equipment/export'))).toEqual([
+		`GET /v2/characters/${ID}/equipment/export`,
+		`GET /v2/characters/${ID}/equipment/export`
+	]);
+	await moveSheet.getByRole('button', { name: 'Import', exact: true }).click();
+	await expect(moveSheet).toBeHidden({ timeout: 30_000 });
+	await page.getByRole('button', { name: /^Back to / }).click();
+	// New state: already connected, it offers the compatible sibling State that is missing and names the one present.
+	await equipmentMode(page, 'States');
+	await page.getByRole('button', { name: 'New state…', exact: true }).click();
+	await toolbar.getByRole('button', { name: 'Import states', exact: true }).click();
+	await page
+		.getByRole('menu', { name: 'Import states', exact: true })
+		.getByRole('menuitem', { name: 'From PixelLab…', exact: true })
+		.click();
+	const stateSheet = page.getByRole('dialog', { name: 'Import states', exact: true });
+	await expect(stateSheet.getByRole('status').filter({ hasText: sameBody })).toBeVisible();
+	expect(calls).toEqual(
+		expect.arrayContaining([
+			`GET /v2/characters/${PUNCH}/equipment/export`,
+			`GET /v2/characters/${STILL}/equipment/export`
+		])
+	);
+	await expect(stateSheet.getByRole('checkbox')).toHaveCount(1);
+	await expect(
+		stateSheet.getByRole('checkbox', { name: 'Still appearance', exact: true })
+	).toBeChecked();
+	await expect(stateSheet.locator('.row').filter({ hasText: 'Punch appearance' })).toContainText(
+		'Already on this character'
+	);
+	await expect(stateSheet).not.toContainText('Walk');
+	const peer = await context.newPage();
+	await peer.goto(new URL('/__auth-peer', page.url()).href);
+	await peer.evaluate(() => localStorage.setItem('pixellabAuthForget', crypto.randomUUID()));
+	await peer.close();
+	await expect(stateSheet).toContainText(
+		'The character or PixelLab connection changed. Try again.'
+	);
+	await expect(stateSheet.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
+	await stateSheet.getByRole('button', { name: 'Try again', exact: true }).click();
+	await key.fill('test-only-not-a-real-key');
+	await page
+		.getByRole('dialog')
+		.filter({ has: key })
+		.getByRole('button', { name: 'Connect', exact: true })
+		.click();
+	await expect(stateSheet.getByRole('checkbox', { name: 'Still appearance' })).toBeChecked();
+	await stateSheet.getByRole('button', { name: 'Import', exact: true }).click();
+	await expect(stateSheet).toBeHidden({ timeout: 30_000 });
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await reloadStudio(page);
+	expect(await clips(['Walk', 'Right punch', 'Punch appearance', 'Still appearance'])).toEqual([
+		1, 0, 1, 1
+	]);
+	// Every PixelLab call was a free read: the ZIP, equipment and the connection check.
+	expect(calls.filter((call) => !call.startsWith('GET '))).toEqual([]);
+});
+
 test('character directions can be mirrored and unlinked on import and after saving', async ({
 	page
 }) => {
