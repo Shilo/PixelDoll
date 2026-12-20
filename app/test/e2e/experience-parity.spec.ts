@@ -2155,8 +2155,8 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 	const settings = page.getByRole('dialog', { name: 'Settings' });
 	const flying = settings.getByRole('switch', { name: 'Flying', exact: true });
 	const flyRow = (value: string) =>
-		settings.getByRole('button', { name: `Griffin (demo) flies with: ${value}`, exact: true });
-	const flyMenu = page.getByRole('menu', { name: 'Griffin (demo) flies with', exact: true });
+		settings.getByRole('button', { name: `Fly: ${value}`, exact: true });
+	const flyMenu = page.getByRole('menu', { name: 'Fly', exact: true });
 	const actions = page.getByRole('group', { name: 'Game actions', exact: true });
 	const topDown = async () => {
 		await page.keyboard.press('Escape');
@@ -2177,6 +2177,10 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 	// Shown, so the stage's Jump or Fly button answers to the mount.
 	await settings.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
 	await expect(world(page)).toHaveAttribute('data-mount', /^character /);
+	// The short row label fits any name; the help under it names the mount.
+	await expect(
+		settings.getByText('Griffin (demo) flies with this clip when ridden.')
+	).toBeVisible();
 	// Automatic names the clip it found; the menu offers Don't fly, then every clip but standing.
 	await flyRow('Automatic: Fly').click();
 	await expect(flyMenu.getByRole('menuitemradio')).toHaveText([

@@ -135,7 +135,7 @@
 						project={linked.mount.project}
 						items={linked.mount.items}
 						bodyFitting={linked.mount.bodyFitting}
-						label={t('toolbar.mountFly', { name: linked.mount.name })}
+						label={t('liveViews.fly')}
 					/>
 				{/key}
 				<p class="bu-muted small">{t('toolbar.mountFlyHelp', { name: linked.mount.name })}</p>
