@@ -3,8 +3,8 @@ import { appearanceFinding, clipAppearanceFindings } from '../items/appearance-f
 import { message } from '../message.ts';
 import { opaqueBox } from '../rig/normalize.ts';
 import { DEFAULT_MOVE, matchesStanding } from '../rig/rig.ts';
-import { cellImg, dollPixels } from '../runtime/paperdoll.js';
-import type { DirectionName, Manifest, Preset, Project } from '../store/manifest.ts';
+import { cellImg, dollPixels, layerCell } from '../runtime/paperdoll.js';
+import type { CellKey, DirectionName, Manifest, Preset, Project } from '../store/manifest.ts';
 
 type Cell = { anim: string; direction: DirectionName; cell: number };
 type DesignFinding = {
@@ -13,21 +13,23 @@ type DesignFinding = {
 	cell: number;
 	code: 'D1' | 'D2' | 'darkPatch';
 };
-const cellKey = ({ anim, direction, cell }: Cell) => `${anim}/${direction}/${cell}`;
+const cellKey = ({ anim, direction, cell }: Cell): CellKey => `${anim}/${direction}/${cell}`;
 
 /** Used by the composite-only formats after they pick the frames for the sheets they actually write. */
 export function recordCompositeAppearance(
 	delivered: Map<string, Set<string>>,
 	p: Project,
-	preset: Preset,
-	pose: Cell
+	items: Preset['items'],
+	pose: Cell,
+	followed?: Map<string, Set<CellKey>>
 ) {
-	const draws = [...dollPixels(p, preset.items, pose.anim, pose.direction, pose.cell)];
+	const draws = [...dollPixels(p, items, pose.anim, pose.direction, pose.cell)];
 	for (const [index, draw] of draws.entries()) {
-		const { item, image, frame } = draw;
+		const { item, image, frame, layer } = draw;
 		const owner = item.variantOf ?? item.id;
 		const cells = delivered.get(owner);
-		if (!cells || cells.has(cellKey(pose))) continue;
+		const sources = followed?.get(owner);
+		if ((!cells || cells.has(cellKey(pose))) && !sources) continue;
 		// A draw can be tucked away or completely overpainted in a baked sheet. Test alpha at the shared pivot.
 		const above = draws.slice(index + 1);
 		const visible = image.data.some((alpha, offset) => {
@@ -47,7 +49,12 @@ export function recordCompositeAppearance(
 				);
 			});
 		});
-		if (visible) cells.add(cellKey(pose));
+		if (!visible) continue;
+		cells?.add(cellKey(pose));
+		if (sources) {
+			const { source } = layerCell(p, layer, pose.anim, pose.direction, pose.cell);
+			if (source) sources.add(cellKey({ ...pose, direction: source }));
+		}
 	}
 }
 

@@ -2,6 +2,7 @@
 import type { Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import type {
+	CellKey,
 	DirectionName,
 	Engine,
 	Item,
@@ -40,7 +41,7 @@ import { addDerivedClips, deriveClip } from '../rig/derivedClips.ts';
 import { checkArchivePixels, projectEntries, type ImportedCharacter } from '../store/import.ts';
 import { EDITABLE_EXPORT_DIR, reservedPathSegment } from './paths.ts';
 import { errorTranslation, message, type Message } from '../message.ts';
-import { checkExportIdentity } from '../store/identity.ts';
+import { checkExportIdentity, projectItemExportIds } from '../store/identity.ts';
 import { playbackClips } from '../runtime/timeline.js';
 import { projectExportIdentity } from './identity.ts';
 import { projectBodyFittingForExport } from './body-fitting.ts';
@@ -257,7 +258,10 @@ export async function exportFiles(
 				)
 			].flatMap((id) => deriveClip(stowed, id) ?? []);
 	const { project: derivedSource, ids: derivedIds } = addDerivedClips(stowed, derivedSpecs);
-	const p = projectExportIdentity(await withTuckVariants(derivedSource), o.itemIds); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
+	const itemIds =
+		o.itemIds ??
+		projectItemExportIds(derivedSource.manifest.items, derivedSource.manifest.rig.baseItem);
+	const p = projectExportIdentity(await withTuckVariants(derivedSource), itemIds); // B14: hair under a helmet ships as a baked "<hair>~<helmet>" item; engines swap to it
 	const errors = validate(p, { exported: true });
 	const errorMessages: (Message | undefined)[] = errors.map(() => undefined);
 	if (errors.length) return { entries: [], warnings: [], errors };
@@ -352,35 +356,47 @@ export async function exportFiles(
 		}
 	}
 	if (!rpg) noteGearGaps(gaps);
-	// Followed frames are approximate. RPG Maker draws only a few poses, so it omits these clip-level follow notes.
-	for (const [id, { cells, checks }] of rpg ? [] : followInfo(followed)) {
-		const item = followed.manifest.items.find((it) => it.id === id);
-		if (!item) continue;
-		// Notes name shipped clips only, by the public ID the package uses (the display resolves the editable key).
-		const clips = [...new Set(cells.map((key) => key.split('/')[0]!))].filter((key) =>
-			identities.has(key)
-		);
-		if (!clips.length) continue;
-		warnings.push(
-			`${item.name}: Follows its joint in ${clips.map((key) => identities.get(key)).join(', ')} (approximate frames).`
-		);
-		warningMessages.set(
-			warnings.at(-1)!,
-			message('export.gaps.followed', {
-				item: item.name,
-				moves: clips.map((move) => ({ move }))
-			})
-		);
-		const flagged = Object.keys(checks).filter((key) => clips.includes(key.split('/')[0]!)).length;
-		if (!flagged) continue;
-		warnings.push(
-			`${item.name}: ${flagged} followed ${flagged === 1 ? 'frame needs' : 'frames need'} a look.`
-		);
-		warningMessages.set(
-			warnings.at(-1)!,
-			message('export.gaps.followedCheck', { item: item.name, count: flagged })
-		);
-	}
+	const noteFollowed = (delivered?: ReadonlyMap<string, Set<CellKey>>) => {
+		for (const [id, { cells, checks }] of followInfo(followed)) {
+			const item = followed.manifest.items.find((it) => it.id === id);
+			if (!item) continue;
+			const sourceCells = delivered?.get(itemIds.get(id) ?? id);
+			const selected = delivered
+				? cells.filter((key) => {
+						const slash = key.indexOf('/');
+						const clip = identities.get(key.slice(0, slash));
+						return clip && sourceCells?.has(`${clip}${key.slice(slash)}` as CellKey);
+					})
+				: cells;
+			// Notes name shipped clips only, by the public ID the package uses (the display resolves the editable key).
+			const clips = [...new Set(selected.map((key) => key.split('/')[0]!))].filter((key) =>
+				identities.has(key)
+			);
+			if (!clips.length) continue;
+			warnings.push(
+				`${item.name}: Follows its joint in ${clips.map((key) => identities.get(key)).join(', ')} (approximate frames).`
+			);
+			warningMessages.set(
+				warnings.at(-1)!,
+				message('export.gaps.followed', {
+					item: item.name,
+					moves: clips.map((move) => ({ move }))
+				})
+			);
+			const flagged = delivered
+				? selected.filter((key) => checks[key]).length
+				: Object.keys(checks).filter((key) => clips.includes(key.split('/')[0]!)).length;
+			if (!flagged) continue;
+			warnings.push(
+				`${item.name}: ${flagged} followed ${flagged === 1 ? 'frame needs' : 'frames need'} a look.`
+			);
+			warningMessages.set(
+				warnings.at(-1)!,
+				message('export.gaps.followedCheck', { item: item.name, count: flagged })
+			);
+		}
+	};
+	if (!rpg) noteFollowed();
 	// Stowed looks: where they cannot show, the ones whose checks flagged something, and the formats that bake only the hand.
 	const stowNote = (text: string, display: Message) => {
 		warnings.push(text);
@@ -541,6 +557,9 @@ export async function exportFiles(
 		try {
 			const walk = walkMove(source, o.rpgWalk);
 			const clips = playbackClips(source.rig.animations);
+			const followedCells = new Map(
+				[...followInfo(followed).keys()].map((id) => [itemIds.get(id) ?? id, new Set<CellKey>()])
+			);
 			const r = rpgMakerFiles(
 				p,
 				m,
@@ -549,12 +568,14 @@ export async function exportFiles(
 					publicWalkId: clips.find(({ key }) => key === walk?.id)?.id ?? null,
 					sourceKeys: new Map(clips.map(({ id, key }) => [id, key]))
 				},
-				composites
+				composites,
+				followedCells
 			);
 			rpgGuide = r.guide;
 			files.push(...r.files);
 			warnings.push(...r.warnings);
 			for (const [text, display] of r.warningMessages) warningMessages.set(text, display);
+			noteFollowed(followedCells);
 			const rpgGaps = gaps.filter(({ clip, direction, item }) =>
 				r.omittedGear.get(`${clip}/${direction}`)?.has(item.id)
 			);
