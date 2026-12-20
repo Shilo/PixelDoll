@@ -113,6 +113,32 @@ export function pixelOwners(
 	}
 	return { w: frame.w, h: frame.h, items: owners, at };
 }
+/** The item nearest pixel (x, y) within `reach` pixels of a `pixelOwners` map, for a finger that lands just beside a thin
+ *  item. Only empty pixels look around: a press on the body or an item keeps what is under it. */
+export function ownerNear(
+	{ w, h, items, at }: ReturnType<typeof pixelOwners>,
+	x: number,
+	y: number,
+	reach: number
+): Item | null {
+	if (x >= 0 && y >= 0 && x < w && y < h && at[y * w + x] >= 0) return items[at[y * w + x]];
+	let best: Item | null = null,
+		nearest = Infinity;
+	const r = Math.floor(reach);
+	for (let dy = -r; dy <= r; dy++)
+		for (let dx = -r; dx <= r; dx++) {
+			const px = x + dx,
+				py = y + dy,
+				distance = Math.hypot(dx, dy);
+			if (distance > reach || distance >= nearest || px < 0 || py < 0 || px >= w || py >= h)
+				continue;
+			const item = at[py * w + px] >= 0 ? items[at[py * w + px]] : null;
+			if (!item) continue;
+			best = item;
+			nearest = distance;
+		}
+	return best;
+}
 
 export const bodyCutVariantCount = (m: Manifest) =>
 	bodyCoverGroups(m).reduce((count, group) => count * (group.length + 1), 1) - 1;

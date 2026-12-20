@@ -58,6 +58,7 @@
 		rigFrame,
 		composeCell,
 		pixelOwners,
+		ownerNear,
 		settleHands,
 		unionFrame,
 		type Frame
@@ -974,8 +975,29 @@
 		direction: DirectionName;
 	} | null = null;
 	let owners: { result: object; map: ReturnType<typeof pixelOwners> } | null = null;
-	/** The item drawn on top at the hero's pixel under the pointer; null on bare body, empty pixels or off the hero. */
-	function heroPixel(e: PointerLocation) {
+	/** Who owns each pixel of the hero as drawn, kept until the art changes. */
+	function ownersOf(hit: NonNullable<typeof heroHit>) {
+		const composition = hit.result.composition!;
+		if (owners?.result !== hit.result)
+			owners = {
+				result: hit.result,
+				map: pixelOwners(
+					composition.project,
+					composition.items,
+					hit.clip,
+					hit.direction,
+					composition.cell,
+					hit.result.frame,
+					composition.stowed
+				)
+			};
+		return owners;
+	}
+	/**
+	 * The item drawn on top at the hero's pixel under the pointer; null on bare body, empty pixels or off the hero. A
+	 * finger covers several sprite pixels, so a touch on empty space takes the nearest item pixel within `slop` CSS px.
+	 */
+	function heroPixel(e: PointerLocation, slop = 0) {
 		const hit = heroHit,
 			composition = hit?.result.composition;
 		if (!hit || !composition || experience.mode !== 'preview' || ui.sheet) return null;
@@ -987,31 +1009,15 @@
 				x: anchor.x + (e.clientX - rect.left - offset.x - anchor.x) / value,
 				y: anchor.y + (e.clientY - rect.top - offset.y - anchor.y) / value
 			};
-		const frame = hit.result.frame,
-			x = Math.floor((art.x - hit.x) / hit.scale),
+		const x = Math.floor((art.x - hit.x) / hit.scale),
 			y = Math.floor((art.y - hit.y) / hit.scale);
-		if (x < 0 || y < 0 || x >= frame.w || y >= frame.h) return null;
-		if (owners?.result !== hit.result)
-			owners = {
-				result: hit.result,
-				map: pixelOwners(
-					composition.project,
-					composition.items,
-					hit.clip,
-					hit.direction,
-					composition.cell,
-					frame,
-					composition.stowed
-				)
-			};
-		const index = owners.map.at[y * frame.w + x];
-		return index < 0 ? null : owners.map.items[index];
+		return ownerNear(ownersOf(hit).map, x, y, slop / (hit.scale * value));
 	}
 	// The latest hero selection; an older one still waiting on layout gives way to it.
 	let selecting = 0;
 	/** Select the item drawn under a click on the hero, and move focus to its Wardrobe tile. Bare body selects nothing. */
-	async function selectAt(e: PointerLocation, pressed: string | null | undefined) {
-		const item = heroPixel(e);
+	async function selectAt(e: PointerEvent, pressed: string | null | undefined) {
+		const item = heroPixel(e, touchSlop(e));
 		// The frame can change under a held press: select only what was under it at both ends.
 		if (!item || !pressed || wardrobeKey(item) !== pressed) return;
 		const run = ++selecting;
@@ -1024,6 +1030,8 @@
 		}
 		const key = selectDrawn(item);
 		if (!key) return;
+		// Touch has no hover: mark the picked item on the hero for a moment so the tap shows what it chose.
+		flash = { item, until: performance.now() + FLASH_MS };
 		await tick();
 		// A panel that just opened lays its grids out again over the next frames, which can move the tile out of view.
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1035,9 +1043,14 @@
 		revealTile(tile);
 		tile.focus({ preventScroll: true });
 	}
-	const pressedTile = (e: PointerLocation) => {
-		const item = heroPixel(e);
-		return item && wardrobeKey(item);
+	// Half a 24 px fingertip: enough to land on a 2 px blade without taking a press meant for the body beside it.
+	const touchSlop = (e: PointerEvent) => (e.pointerType === 'mouse' ? 0 : 12);
+	const pressedTile = (e: PointerEvent) => {
+		const item = heroPixel(e, touchSlop(e)),
+			key = item && wardrobeKey(item);
+		// The item stays marked while pressed, so a finger or a held click sees what a release will select.
+		pressedItem = key ? item : null;
+		return key;
 	};
 	// Only Preview offers the character menu; in the live views a right press always attacks.
 	function openActorMenu(e: MouseEvent) {
@@ -1172,7 +1185,13 @@
 	let pointer: { clientX: number; clientY: number } | undefined;
 	// A mouse over an item drawn on the hero outlines it: clicking selects it in the Wardrobe.
 	let hoveredItem: Item | null = null,
+		pressedItem: Item | null = null,
+		flash: { item: Item; until: number } | null = null,
 		finePointer = false;
+	const FLASH_MS = 600;
+	/** The item marked on the hero this frame: the one under a mouse, else the one pressed, else the one just picked. */
+	const markedItem = (now: number) =>
+		hoveredItem ?? pressedItem ?? (flash && now < flash.until ? flash.item : null);
 	function updateHover() {
 		hovered = pointer ? picked(pointer) : undefined;
 		host.classList.toggle('pick', !!hovered || !!hoveredItem);
@@ -1198,8 +1217,10 @@
 		if (
 			pendingTap?.pointerId === e.pointerId &&
 			Math.hypot(e.clientX - pendingTap.x, e.clientY - pendingTap.y) > 8
-		)
+		) {
 			pendingTap = null;
+			pressedItem = null;
+		}
 		pointer = { clientX: e.clientX, clientY: e.clientY };
 		finePointer = e.pointerType === 'mouse';
 		updateHover();
@@ -1221,6 +1242,7 @@
 		}
 	}
 	function up(e: PointerEvent) {
+		pressedItem = null;
 		if (pendingTap?.pointerId === e.pointerId) {
 			const tap = pendingTap;
 			pendingTap = null;
@@ -1249,6 +1271,8 @@
 	function stop() {
 		interruptions++;
 		pendingTap = null;
+		pressedItem = null;
+		flash = null;
 		shifts.clear();
 		endWalk();
 		release();
@@ -2507,8 +2531,9 @@
 						};
 						// Hover reads this frame, so the outline never trails a frame behind the art.
 						updateItemHover();
-						if (hoveredItem && owners?.result === result)
-							outlineItem(owners.map, hoveredItem, x, y - lift, scale, zoom.value);
+						const markItem = markedItem(now);
+						if (markItem)
+							outlineItem(ownersOf(heroHit).map, markItem, x, y - lift, scale, zoom.value);
 					}
 					// Both item creators use the same slot target. Name it once, even on art without landmarks.
 					const marked: DirectionName[] = [];

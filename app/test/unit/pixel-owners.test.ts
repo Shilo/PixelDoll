@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bakedFrame, composeCell, pixelOwners } from '../../src/lib/compose/compose.ts';
+import { bakedFrame, composeCell, ownerNear, pixelOwners } from '../../src/lib/compose/compose.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { DirectionName, Item, Project } from '../../src/lib/store/manifest.ts';
@@ -110,4 +110,19 @@ test('the topmost drawn layer owns each pixel, the body owns none, and mirrored 
 	const image = composeCell(p, items, 'idle', 'east', 0, frame),
 		owners = pixelOwners(p, items, 'idle', 'east', 0, frame);
 	expect(owners.at.every((owner, i) => owner < 0 === !image.data[i * 4 + 3])).toBe(true);
+});
+
+test('a touch on empty space takes the nearest item within reach, but a press on the body keeps the body', async () => {
+	const p = await project();
+	const frame = bakedFrame(p.manifest),
+		owners = pixelOwners(p, p.manifest.presets[0].items, 'idle', 'east', 0, frame);
+	const near = (x: number, y: number, reach: number) =>
+		ownerNear(owners, x + frame.x - 32, y + frame.y - 60, reach)?.id ?? 'none';
+	// The shirt's last pixel is (12, 10): two pixels right of it is empty.
+	expect(near(14, 10, 1)).toBe('none');
+	expect(near(14, 10, 2)).toBe('shirt');
+	// Equally close to nothing but the sword below: (30, 20) is the sword's only pixel.
+	expect(near(30, 22, 2)).toBe('sword');
+	// The body's own pixel selects nothing, however close an item is.
+	expect(near(10, 10, 5)).toBe('none');
 });
