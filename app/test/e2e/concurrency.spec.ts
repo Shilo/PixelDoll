@@ -369,12 +369,13 @@ test('Stop all from a second tab stops every running, starting and waiting job a
 		.toBe([...Array(5).fill('queued'), ...Array(19).fill('running'), 'submitting'].join(' '));
 	const activity = second.getByRole('dialog', { name: 'Activity', exact: true });
 	// By section title: a starting job's row also says "Waiting for PixelLab" under Generating.
-	const section = (title: string) =>
+	const section = (title: RegExp) =>
 		activity
 			.locator('.act-group')
-			.filter({ has: second.locator('.section-title').getByText(title, { exact: true }) });
-	const generatingSection = section('Generating'),
-		waitingSection = section('Waiting');
+			.filter({ has: second.locator('.section-title').filter({ hasText: title }) });
+	const generatingSection = section(/^Generating$/),
+		waitingSection = section(/^Waiting$/);
+	await expect(generatingSection).toBeVisible();
 	await expect(waitingSection).toBeVisible();
 	// A starting job can be stopped too, and says that its stop may wait for PixelLab.
 	await expect(activity.locator('#activity-submitting-stop')).toHaveText(
