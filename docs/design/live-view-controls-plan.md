@@ -19,7 +19,7 @@ A mouse exposes one cursor even when two buttons are held. The left button sets 
 
 | Gesture                  | Result                                                                                                                                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Left click or hold       | Press sets a destination. While held, actual pointer motion updates it. Release keeps the last destination until arrival. A click near the character stops mouse travel.                                |
+| Left click or hold       | Press sets a destination. While held, the cursor keeps steering toward the floor beneath it. Release keeps the last destination until arrival. A click near the character's feet stops mouse travel. |
 | Right click or hold      | Press attacks toward the pointer and starts aim feedback. Hold to repeat after each completed attack using fresh aim. Release stops repeats. Near the actor, use the current or last locomotion facing. |
 | Left first, then right   | Keep walking toward the existing destination. Move the cursor independently to aim. After right releases, a fresh pointer movement can steer again if left is still held.                               |
 | Right first, then left   | The left press sets one destination at that point. Subsequent pointer motion aims until right releases. Either release order is valid.                                                                  |

@@ -819,8 +819,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "Karakter baru",
-		"createFromScratch": "Buat…",
-		"addCharacter": "Tambahkan karakter",
 		"fromFile": "Dari file…",
 		"fromPixelLab": "Dari PixelLab…",
 		"fromCloudSync": "Dari Sinkronisasi Cloud…"
@@ -4256,6 +4254,12 @@
 	"moveImport": {
 		"importMoves": "Impor animasi",
 		"importStates": "Impor status",
+		"pixelLabSource": "Dari karakter PixelLab yang ditautkan",
+		"pixelLabSourceName": "Dari {name} di PixelLab",
+		"pixelLabChanged": "Karakter atau koneksi PixelLab telah berubah. Coba lagi.",
+		"pixelLabEmpty": "Tidak ada gambar tersimpan dengan jenis ini yang dapat diimpor dari karakter yang ditautkan.",
+		"pixelLabEquipment": "Sebagian perlengkapan PixelLab tidak dapat dimuat. Mengimpor sekarang akan melewatkan perlengkapan tersebut.",
+		"pixelLabStatesLeftOut": "Status dengan ukuran bingkai, arah, atau pengaturan kamera yang berbeda tidak disertakan.",
 		"dropArea": "Area lepas ZIP PixelDoll",
 		"drop": "Lepaskan ZIP PixelDoll di sini",
 		"intro": "ZIP unduhan gerakan, cadangan, atau karakter yang dibagikan. Gratis jika dibuat untuk karakter ini.",
@@ -4282,7 +4286,7 @@
 			"stateUnavailable": "Status memerlukan tubuh yang sama",
 			"items": "Dengan {items}",
 			"left": "Tanpa {items} (tidak ada di karakter ini)",
-			"missing": "Belum ada di animasi ini: {items}"
+			"missing": "Perlu gambar: {items}"
 		},
 		"useMotion": "Gambar ulang sebagai {move}",
 		"free": "Gratis. Tanpa generasi.",
@@ -5131,7 +5135,6 @@
 		"openDesktop": "Buka PixelDoll"
 	},
 	"drawing": {
-		"yourArt": "Karya Anda",
 		"drawNew": "Gambar",
 		"importImage": "Impor gambar",
 		"dropArt": "Letakkan ZIP atau gambar di sini",

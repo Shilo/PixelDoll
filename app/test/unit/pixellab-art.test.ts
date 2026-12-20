@@ -1,4 +1,4 @@
-// Art from PixelLab for Your art: the Creator gallery's list text and an object's pictures as art files.
+// Importing art from PixelLab: the Creator gallery's list text and an object's pictures as art files.
 import { describe, expect, test } from 'vitest';
 import { parseGalleryList } from '../../src/lib/pixellab/gallery.ts';
 import { objectArt } from '../../src/lib/pixellab/library.ts';

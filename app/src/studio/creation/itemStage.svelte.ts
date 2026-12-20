@@ -3,6 +3,7 @@ import { t } from 'whisper-i18n/svelte';
 import { displayMessage } from '../../lib/i18n.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
 import { experience } from '../experience/state.svelte.ts';
+import { canDraw } from '../drawing.svelte.ts';
 import { slotLabelMessage } from '../slots.ts';
 import { isDemo, openImport, store, ui, withKey } from '../state.svelte.ts';
 
@@ -20,7 +21,7 @@ export function itemImportShortcut(
 		disabled,
 		open: () => openImport('items', undefined, slot),
 		draw,
-		pixellab: () => withKey(pixellab)
+		pixellab: canDraw() ? () => withKey(pixellab) : undefined
 	};
 }
 

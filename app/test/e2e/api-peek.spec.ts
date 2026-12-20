@@ -122,9 +122,8 @@ async function newCharacter(page: Page) {
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	await expect(characterPanel(page)).toBeVisible();
 }
 /** New character is a creation screen; its API calls sit in Advanced, which starts closed. */

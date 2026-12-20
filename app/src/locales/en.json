@@ -844,8 +844,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "New character",
-		"createFromScratch": "Create…",
-		"addCharacter": "Add character",
 		"fromFile": "From file…",
 		"fromPixelLab": "From PixelLab…",
 		"fromCloudSync": "From Cloud Sync…"
@@ -4374,6 +4372,12 @@
 	"moveImport": {
 		"importMoves": "Import moves",
 		"importStates": "Import states",
+		"pixelLabSource": "From the linked PixelLab character",
+		"pixelLabSourceName": "From {name} on PixelLab",
+		"pixelLabChanged": "The character or PixelLab connection changed. Try again.",
+		"pixelLabEmpty": "There is no saved artwork of this type to import from the linked character.",
+		"pixelLabEquipment": "Some PixelLab equipment could not be loaded. Importing now leaves that equipment out.",
+		"pixelLabStatesLeftOut": "States with different frame sizes, directions, or camera settings are left out.",
 		"dropArea": "PixelDoll ZIP drop area",
 		"drop": "Drop a PixelDoll ZIP here",
 		"intro": "A move’s Download ZIP, a backup or a shared character. Free when it was made for this character.",
@@ -4401,7 +4405,7 @@
 			"stateUnavailable": "States need the same body",
 			"items": "With {items}",
 			"left": "Without {items} (not on this character)",
-			"missing": "Not on this move yet: {items}"
+			"missing": "Needs artwork: {items}"
 		},
 		"useMotion": "Redraw as {move}",
 		"free": "Free. No generations.",
@@ -5264,7 +5268,6 @@
 		"openDesktop": "Open PixelDoll"
 	},
 	"drawing": {
-		"yourArt": "Your art",
 		"drawNew": "Draw",
 		"importImage": "Import image",
 		"dropArt": "Drop a ZIP or images here",

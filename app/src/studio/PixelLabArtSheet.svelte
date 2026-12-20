@@ -1,5 +1,5 @@
 <script module lang="ts">
-	// Art from PixelLab for Your art: an object from the Object Creator or an image from the Creator gallery, brought in
+	// Art from PixelLab: an object from the Object Creator or an image from the Creator gallery, brought in
 	// as pictures that open in Draw already placed, as From file does. Only reads, so nothing is spent.
 	// The connection the gallery images read so far belong to.
 	let readRevision = -1;

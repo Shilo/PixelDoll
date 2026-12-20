@@ -184,8 +184,7 @@ for (const theme of ['dark', 'light'] as const)
 				})
 			).toEqual([]);
 			await screenshot(page, `${size}-${theme}-characters`);
-			await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-			await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+			await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 			const creator = page.getByRole('region', { name: 'New character', exact: true });
 			await expect(creator.getByLabel('Describe the character', { exact: true })).toBeVisible();
 			// Fine pointers start typing the description; phones focus the screen's heading, so no keyboard opens on arrival.
@@ -461,10 +460,9 @@ test('creator validation stays real; Cancel and Escape restore the native opener
 	page
 }) => {
 	await landing(page);
-	const opener = page.getByRole('button', { name: 'Add character', exact: true }).first();
+	const opener = page.getByRole('button', { name: 'New character', exact: true }).first();
 	await opener.focus();
 	await page.keyboard.press('Enter');
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const creator = page.getByRole('region', { name: 'New character', exact: true });
 	const create = creator.locator('[data-trail="creation.action"]');
 	await creator.getByRole('button', { name: /^Advanced/, expanded: false }).click();
@@ -726,8 +724,9 @@ test('offline export and device import remain accessible production actions', as
 	await expect(sheet).toHaveCount(0);
 	await expect(exportButton).toBeFocused();
 	await page.getByRole('button', { name: 'Characters', exact: true }).click();
-	const importer = page.getByRole('button', { name: 'Add character', exact: true }).first();
+	const importer = page.getByRole('button', { name: 'New character', exact: true }).first();
 	await importer.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const importSheet = page.getByRole('dialog', { name: 'Import from file', exact: true });
 	await importSheet
@@ -745,9 +744,13 @@ test('offline export and device import remain accessible production actions', as
 	// Cancel must preserve Characters even when the selected project is a saved import.
 	await page.getByRole('button', { name: 'Characters', exact: true }).click();
 	await importer.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await expect(importSheet).toBeVisible();
 	await importSheet.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(importSheet).toHaveCount(0);
+	await expect(page.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeVisible();
 	await expect(world(page)).toHaveCount(0);
 	await expect(page.locator('.customize-action')).toContainText('Offline imported character');

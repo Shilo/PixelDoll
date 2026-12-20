@@ -71,9 +71,8 @@ async function setup(page: Page) {
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const sheet = creationPanel(page, 'New character');
 	await sheet
 		.getByRole('textbox', { name: 'Character name (optional)', exact: true })

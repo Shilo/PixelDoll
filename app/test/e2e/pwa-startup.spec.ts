@@ -288,8 +288,7 @@ FetchEvent.prototype.respondWith = function (response) {
 	let fresh: Page | undefined, held: ReturnType<typeof server.hold> | undefined;
 	try {
 		await cachedApp(page, server.url, a);
-		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 		const draft = page
 			.getByRole('region', { name: 'New character', exact: true })
 			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
@@ -631,8 +630,7 @@ test('trusted interaction during the startup opportunity preserves an unfinished
 		await expect(fresh.locator('.customize-action')).toBeVisible();
 		await held.requested;
 		await fresh.clock.fastForward(4_000);
-		await fresh.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await fresh.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await fresh.getByRole('button', { name: 'New character', exact: true }).first().click();
 		const name = fresh
 			.getByRole('region', { name: 'New character', exact: true })
 			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
@@ -714,8 +712,7 @@ test('an offline cached launch is interactive without waiting for an update chec
 		await context.setOffline(true);
 		await page.reload();
 		await expect(page.locator('.customize-action')).toBeVisible();
-		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 		const name = page
 			.getByRole('region', { name: 'New character', exact: true })
 			.getByRole('textbox', { name: 'Character name (optional)', exact: true });

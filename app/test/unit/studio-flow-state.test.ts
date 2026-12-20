@@ -245,9 +245,10 @@ test('desktop spending waits for the saved queue to finish recovering', async ()
 test('an open drawing blocks a PixelDoll reload until it closes', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const { closeDrawing, drawNewCharacter } = await import('../../src/studio/drawing.svelte.ts');
+	const { newCharacterDraft } = await import('../../src/studio/characterConfig.ts');
 	s.startupResumed();
 	s.doc.loading = false;
-	drawNewCharacter();
+	drawNewCharacter(newCharacterDraft());
 	expect(s.updateBlocked()).toMatchObject({ key: 'state.update.openPanel' });
 	closeDrawing(false);
 	expect(s.updateBlocked()).toBe('');
@@ -257,16 +258,9 @@ test('an open drawing blocks a PixelDoll reload until it closes', async () => {
 	s.ui.artPicker = false;
 });
 
-test('Draw character starts from the New character draft saved before a reload, and its valid choices only', async () => {
-	const saved = new Map<string, string>();
-	vi.stubGlobal('localStorage', {
-		getItem: (name: string) => saved.get(name) ?? null,
-		setItem: (name: string, value: string) => void saved.set(name, value),
-		removeItem: (name: string) => void saved.delete(name)
-	});
+test('Draw character uses the New character form and falls back for invalid size and facings', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const { newCharacterDraft } = await import('../../src/studio/characterConfig.ts');
-	const { saveCreatorDraft } = await import('../../src/studio/creatorDraft.ts');
 	const { closeDrawing, drawing, drawNewCharacter, takeCharacterImport } =
 		await import('../../src/studio/drawing.svelte.ts');
 	const { readCharacterZip } = await import('../../src/lib/store/import.ts');
@@ -280,19 +274,17 @@ test('Draw character starts from the New character draft saved before a reload, 
 		selected: ['north' as const, 'south' as const],
 		mirrors: {}
 	};
-	const drawn = () => {
-		drawNewCharacter();
+	const drawn = (form: typeof draft) => {
+		drawNewCharacter(form);
 		const request = drawing.request;
 		closeDrawing(false);
 		return request && { name: request.art.name, size: request.width, facings: request.facings };
 	};
 
-	saveCreatorDraft(draft);
-	expect(drawn()).toEqual({ name: 'Mica', size: 80, facings: ['south', 'north'] });
+	expect(drawn(draft)).toEqual({ name: 'Mica', size: 80, facings: ['south', 'north'] });
 	// Choices this version cannot draw fall back to the saved New character settings.
-	saveCreatorDraft({ ...draft, body: 5000, selected: [] });
 	const defaults = newCharacterDraft();
-	expect(drawn()).toEqual({
+	expect(drawn({ ...draft, body: 5000, selected: [] })).toEqual({
 		name: 'Mica',
 		size: defaults.body,
 		facings: defaults.selected.filter((id) => !(id in defaults.mirrors))
@@ -302,8 +294,7 @@ test('Draw character starts from the New character draft saved before a reload, 
 		['four-legged', 'lion'],
 		[undefined, 'mannequin']
 	] as const) {
-		saveCreatorDraft({ ...draft, ...(bodyType && { bodyType }) });
-		drawNewCharacter();
+		drawNewCharacter({ ...draft, ...(bodyType && { bodyType }) });
 		const request = drawing.request!;
 		const south = makeImg(request.width, request.height);
 		for (let y = Math.round(request.height * 0.25); y < request.height - 4; y++)

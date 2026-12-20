@@ -490,8 +490,7 @@ test('the Characters panel keeps its Customize button on the edge margin and the
 		const nameplate = (await page.locator('.selected-name').boundingBox())!;
 		expect(nameplate.x).toBeGreaterThan(library.x + library.width);
 		expect(Math.abs(nameplate.x + nameplate.width / 2 - g.feet.x)).toBeLessThanOrEqual(1);
-		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 		const panel = page.getByRole('region', { name: 'New character', exact: true });
 		await expect(panel).toBeVisible();
 		const creation = (await panel.boundingBox())!;
@@ -735,8 +734,7 @@ test('full screen stays reachable from the header or More on narrow and landscap
 	// New character moves only Full screen and Audio into More, so a phone's divider must not stand alone there.
 	for (const width of [320, 390]) {
 		await page.setViewportSize({ width, height: 844 });
-		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 		await expect(page.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		const surface = page.locator('#experience-options > .menu-surface');
@@ -1065,10 +1063,9 @@ test('screen transitions preserve world keyboard focus while creator fields rema
 	await expect(world(page)).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(selection(page)).toBeFocused();
-	const create = page.getByRole('button', { name: 'Add character', exact: true }).first();
+	const create = page.getByRole('button', { name: 'New character', exact: true }).first();
 	await create.focus();
 	await page.keyboard.press('Enter');
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const panel = page.getByRole('region', { name: 'New character', exact: true });
 	const name = panel.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 	await name.fill('Keyboard draft');
@@ -2255,9 +2252,10 @@ test('imported move names remain readable, distinct and contained in Preview and
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.first()
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const importing = page.getByRole('dialog', { name: 'Import from file', exact: true });
 	await importing.getByLabel('Character ZIP', { exact: true }).setInputFiles({
@@ -2480,7 +2478,18 @@ test('movement keys steer through clicks on controls, from focused controls and 
 	await expect(colors).toHaveAttribute('aria-selected', 'true');
 	const walked = await x();
 	await expect.poll(x).toBeGreaterThan(walked + 10);
-	// Another mouse button can open a native menu that keeps the key release from the page: the walk ends at the press.
+	// Studio's own context menu keeps the already-held key walking.
+	await page.keyboard.down('Shift');
+	await page.locator('[data-trail="toolbar.characterMenu"]').click({ button: 'right' });
+	const characterMenu = page.getByRole('menu', { name: 'Actions for Adventurer (demo)' });
+	await expect(characterMenu).toBeVisible();
+	await expect(world(page)).toHaveAttribute('data-sprint', 'true');
+	const underContextMenu = await x();
+	await expect.poll(x).toBeGreaterThan(underContextMenu + 10);
+	await page.keyboard.press('Escape');
+	await expect(characterMenu).toBeHidden();
+	await page.keyboard.up('Shift');
+	// The native menu can keep the key release from the page, so it ends the walk.
 	await colors.click({ button: 'right' });
 	await stopped();
 	await page.keyboard.up('ArrowRight');
@@ -2551,6 +2560,25 @@ test('movement keys steer through clicks on controls, from focused controls and 
 	await expect(world(page)).toHaveAttribute('data-sprint', '');
 	await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeHidden();
 	await expect(exportButton).toBeFocused();
+	// Firefox opens its native menu for Shift+right-click without sending contextmenu.
+	await page.keyboard.down('Shift');
+	await page.keyboard.down('a');
+	const sprinting = await x();
+	await expect.poll(x).toBeLessThan(sprinting - 10);
+	await colors.evaluate((tab) => {
+		Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Firefox/140.0' });
+		try {
+			const buttons = { bubbles: true, button: 2, buttons: 2, shiftKey: true };
+			tab.dispatchEvent(new PointerEvent('pointerdown', { ...buttons, pointerType: 'mouse' }));
+			tab.dispatchEvent(new MouseEvent('mousedown', buttons));
+		} finally {
+			Reflect.deleteProperty(navigator, 'userAgent');
+		}
+	});
+	await stopped();
+	await expect(world(page)).toHaveAttribute('data-sprint', '');
+	await page.keyboard.up('a');
+	await page.keyboard.up('Shift');
 	// Wardrobe tiles reached with the keyboard keep their arrows, at the collection's edge too, and never walk.
 	const tiles = page
 		.getByRole('group', { name: 'Head items', exact: true })
@@ -3547,9 +3575,10 @@ test('selection wheel preserves fast input, normalizes deltas, and respects nati
 		await page.locator('.project-btn').click();
 		await page
 			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
+			.getByRole('button', { name: 'New character', exact: true })
 			.first()
 			.click();
+		await page.getByRole('button', { name: 'Import character', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 		const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
 		await dialog
@@ -6618,6 +6647,32 @@ test.describe('Preview facing lineup', () => {
 				expect(painted.bottom, `${name} at ${width}×${height}`).toBeLessThanOrEqual(bar.y - gap);
 			}
 		});
+});
+
+test('mouse travel starts outside the feet dead zone in both live views', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await customize(page);
+	const host = world(page);
+	for (const mode of ['Top-down', 'Side-scroller']) {
+		await modes(page).getByRole('button', { name: mode, exact: true }).click();
+		await expect(host).toHaveAttribute('data-feet-y', /\d/);
+		await expect(host).toHaveAttribute('data-position', '0.00,0.00');
+		const x = Number((await host.getAttribute('data-scene-anchor'))!.split(',')[0]);
+		const y = Number(await host.getAttribute('data-feet-y'));
+		const reach = y - Number(await host.getAttribute('data-reach-top'));
+		const mouseX = x + reach / 10;
+		// The same small horizontal offset is neutral at the feet, but can steer at sprite-center height.
+		await page.mouse.click(mouseX, y);
+		await expect(host).toHaveAttribute('data-destination', '');
+		await expect(host).toHaveAttribute('data-position', '0.00,0.00');
+		await page.mouse.move(mouseX, y - reach * 0.4);
+		await page.mouse.down();
+		try {
+			await expect(host, mode).not.toHaveAttribute('data-position', '0.00,0.00');
+		} finally {
+			await page.mouse.up();
+		}
+	}
 });
 
 test.describe('live views actions', () => {

@@ -844,8 +844,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "Yeni karakter",
-		"createFromScratch": "Oluştur…",
-		"addCharacter": "Karakter ekle",
 		"fromFile": "Dosyadan…",
 		"fromPixelLab": "PixelLab'den…",
 		"fromCloudSync": "Bulut Eşitleme'den…"
@@ -4374,6 +4372,12 @@
 	"moveImport": {
 		"importMoves": "Animasyonları içe aktarın",
 		"importStates": "Durumları içe aktarın",
+		"pixelLabSource": "Bağlı PixelLab karakterinden",
+		"pixelLabSourceName": "PixelLab’deki {name} karakterinden",
+		"pixelLabChanged": "Karakter veya PixelLab bağlantısı değişti. Tekrar deneyin.",
+		"pixelLabEmpty": "Bağlı karakterden içe aktarılabilecek bu türde kayıtlı çizim yok.",
+		"pixelLabEquipment": "Bazı PixelLab ekipmanları yüklenemedi. Şimdi içe aktarırsanız bu ekipmanlar dahil edilmez.",
+		"pixelLabStatesLeftOut": "Kare boyutları, yönleri veya kamera ayarları farklı olan durumlar dahil edilmez.",
 		"dropArea": "PixelDoll ZIP bırakma alanı",
 		"drop": "Bir PixelDoll ZIP dosyasını buraya bırakın",
 		"intro": "Bir hareketin ZIP dosyası, bir yedek veya paylaşılan bir karakter. Bu karakter için yapıldıysa ücretsizdir.",
@@ -4401,7 +4405,7 @@
 			"stateUnavailable": "Durumlar aynı bedeni gerektirir",
 			"items": "{items} ile",
 			"left": "{items} olmadan (bu karakterde yok)",
-			"missing": "Bu animasyonda henüz yok: {items}"
+			"missing": "Çizim gerekiyor: {items}"
 		},
 		"useMotion": "{move} olarak yeniden çizin",
 		"free": "Ücretsiz. Üretim yok.",
@@ -5264,7 +5268,6 @@
 		"openDesktop": "PixelDoll’u aç"
 	},
 	"drawing": {
-		"yourArt": "Görseliniz",
 		"drawNew": "Çiz",
 		"importImage": "Görsel içe aktarın",
 		"dropArt": "Buraya bir ZIP veya görseller bırakın",

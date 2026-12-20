@@ -483,8 +483,7 @@ test('phone generation reaches an already-open desktop without losing the deskto
 		await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('test-fixture');
 		await connect.getByRole('button', { name: 'Connect', exact: true }).click();
 		await expect(connect).toBeHidden();
-		await phone.getByRole('button', { name: 'Add character', exact: true }).click();
-		await phone.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await phone.getByRole('button', { name: 'New character', exact: true }).click();
 		const sheet = phone.getByRole('region', { name: 'New character', exact: true });
 		await sheet
 			.getByRole('textbox', { name: 'Character name (optional)', exact: true })
@@ -556,9 +555,14 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 		return Promise.all([first.take('kv', key), second.take('kv', key)]);
 	});
 	expect(takes.filter(Boolean)).toEqual([{ provider: 'dropbox' }]);
-	// Add character offers Cloud Sync setup only while this device is not connected.
+	// Character import offers Cloud Sync setup only while this device is not connected.
+	await page.getByRole('button', { name: 'Characters', exact: true }).click();
+	await page.getByRole('button', { name: 'New character', exact: true }).click();
 	const fromCloudSync = page.locator('[data-trail="newCharacter.cloudSync"]');
-	await expect(fromCloudSync.first()).toBeAttached();
+	const importCharacter = page.getByRole('button', { name: 'Import character', exact: true });
+	await importCharacter.click();
+	await expect(fromCloudSync).toBeVisible();
+	await page.keyboard.press('Escape');
 	let settings = await openCloudSync(page);
 	await settings.getByRole('button', { name: 'Connect Dropbox' }).click();
 	await expect(settings.getByRole('alert')).toContainText(
@@ -576,6 +580,7 @@ test('Cloud Sync settings on a phone: sign-in round trip, status and disconnect'
 	await expect(settings.getByText('someone@example.com')).toBeVisible();
 	await expect(settings.getByText('Saved to the cloud')).toBeVisible();
 	expect(page.url()).not.toContain('state=');
+	await expect(page.locator('.experience-header [data-trail="creation.import"]')).toBeAttached();
 	await expect(fromCloudSync).toHaveCount(0);
 
 	await settings.getByRole('button', { name: 'Delete cloud copy…', exact: true }).click();

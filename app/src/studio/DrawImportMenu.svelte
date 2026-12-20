@@ -9,14 +9,16 @@
 	import { popoverFocus } from './experience/focus.ts';
 	let {
 		id,
+		label,
 		ondraw,
 		onimport,
 		onpixellab
 	}: {
 		id: string;
-		ondraw: () => void;
+		label: string;
+		ondraw?: () => void;
 		onimport: () => void;
-		/** An object or gallery image from PixelLab (PixelLabArtSheet.svelte). */
+		/** Read existing PixelLab artwork for this creation flow. */
 		onpixellab?: () => void;
 	} = $props();
 	let menu: HTMLElement;
@@ -33,7 +35,7 @@
 	popover
 	bind:this={menu}
 	role="menu"
-	aria-label={t('drawing.yourArt')}
+	aria-label={label}
 	ontoggle={popoverFocus}
 >
 	<PopoverArrow />
@@ -62,17 +64,20 @@
 				><SurfaceChevron /></button
 			>
 		{/if}
-		<button
-			type="button"
-			class="row bu-action"
-			data-variant="quiet"
-			role="menuitem"
-			data-trail="drawing.open"
-			onclick={() => choose(ondraw)}
-			><Brush size={18} aria-hidden="true" /><span class="row-name"
-				>{openerLabel(t('drawing.drawNew'))}</span
-			><SurfaceChevron /></button
-		>
+		{#if ondraw}
+			<hr class="bu-separator" />
+			<button
+				type="button"
+				class="row bu-action"
+				data-variant="quiet"
+				role="menuitem"
+				data-trail="drawing.open"
+				onclick={() => choose(() => ondraw?.())}
+				><Brush size={18} aria-hidden="true" /><span class="row-name"
+					>{openerLabel(t('drawing.drawNew'))}</span
+				><SurfaceChevron /></button
+			>
+		{/if}
 	</div>
 </div>
 

@@ -57,6 +57,7 @@
 		doc,
 		isDemo,
 		openImport,
+		openPixelLabClipImport,
 		openProject,
 		store,
 		toast,
@@ -661,6 +662,9 @@
 					label: t('moveImport.importStates'),
 					disabled: !!busy,
 					open: () => openImport('states'),
+					pixellab: activeStoredProject()?.character?.id
+						? () => openPixelLabClipImport('states')
+						: undefined,
 					draw: () => void drawClip('state', name.trim() || t('drawing.stateName'))
 				}}
 	bind:this={panel}

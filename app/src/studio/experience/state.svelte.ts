@@ -14,7 +14,7 @@ export type WorldMode = 'preview' | 'topdown' | 'side';
  *  Characters'. */
 export type CreationFlow = 'state' | 'item' | 'looks' | 'move' | 'character';
 /** The editable panel supplies the current import action. Character imports choose a source first. Where the open
- *  character can be drawn on (drawing.svelte.ts canDraw), `draw` makes it Your art, a menu with Draw beside From file,
+ *  character can be drawn on (drawing.svelte.ts canDraw), `draw` adds Draw beside From file in the import menu,
  *  and `pixellab` adds From PixelLab. */
 export type CreationImport = () =>
 	| {

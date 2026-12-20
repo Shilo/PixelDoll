@@ -33,7 +33,7 @@ To stop access immediately, use **Turn off AI access** in the tray or turn off *
 
 The app opens to **Characters**, including the bundled demo and characters saved on this device. Choose **Customize** to dress the selected character. Clicking an already-selected character also opens customization. The demo needs no account: you can dress it, recolor it, save outfits and export it. Creating characters and items requires a PixelLab key.
 
-On a first visit, short tips point at **Customize**, a piece of gear to try on and **Export**, then at **Add character**, and the
+On a first visit, short tips point at **Customize**, a piece of gear to try on and **Export**, then at **New character**, and the
 first time you open **Connect PixelLab**, at what PixelLab is. On your own characters, tips point out adding gear, moves and
 states, and generating gear for a new move. Each tip goes away for good once you do what it suggests, or close it with its
 **X**. **Show tips again** in **More options > Help** or **Settings > Appearance** brings them all back.
@@ -116,7 +116,7 @@ saved queue submissions can be reconstructed, but earlier attempts and backgroun
 
 ## Create a character
 
-In **Characters**, choose **Add character → Create…**. The figure on the stage is a size guide until your drawing is ready.
+In **Characters**, choose **New character**. The figure on the stage is a size guide until your drawing is ready.
 Its outline uses the selected Body pixel grid. It faces south for Top-down, southeast for Diagonal 4 and east for
 Side-scroller 2. Camera changes the perspective while Directions determines which way the figure faces.
 Compare the edges at 32 and 128 px. The feet stay in place so you can see the difference in detail.
@@ -126,6 +126,8 @@ buttons at the top of the sheet. The same choices are available by scrolling.
 Already have artwork? Use **Import character** in the top bar to choose a file or a PixelLab character.
 The same position offers **Import items** in New item and New try on, **Import moves** in New move and
 **Import states** in New state. On phones, look for the arrow pointing into a tray. Cancel to return to your draft.
+
+If your character is linked to PixelLab, **From PixelLab…** in **Import moves** previews the moves saved on the linked PixelLab State. The same option in **Import states** previews compatible sibling States from that character. Connect to read matching equipment too. Review the fit, then select the clips to import for free. The review shows any equipment it could not bring in. A motion redraw has its own priced action.
 
 1. In **Appearance**, describe the character or pick an idea. The empty **Character name** field previews the library name
    from your description. Type your own to override it. Clear the field to follow the prompt again. Your name stays
@@ -230,7 +232,7 @@ browser's storage only; export character ZIPs to keep backups or move characters
 
 ## Draw it yourself
 
-**New item**, **New move**, **New state** and **Try on → New looks** have a **Your art** menu at the top: **From file…** imports your files, and **Draw…** opens Pixiful with your character underneath, free and without a PixelLab connection. For a character, choose **Add character… → Draw…**:
+Use **Import items…**, **Import moves…** or **Import states…** at the top of the creation screen. **From file…** imports your files. When a standing pose is available, **Draw…** opens Pixiful with your character underneath and works without a PixelLab connection. For a character, choose **New character → Import character… → Draw…**:
 
 - **Item:** draw it over the character in each facing. **Save** adds it to the Wardrobe and puts it on, and says where it does not show: facings left blank, and moves when it has no joint to follow.
 - **Move or State** starts each frame with Standing. Change any facing, using 1 to 16 frames for a move. Unchanged facings are left out. **Save** adds it like an imported move. If every frame in a facing only shifts the Standing artwork, its measured joints and anchors can move with it. Repainting the pose can hide worn items in that facing. Drawing never buys joint checks.
@@ -244,7 +246,7 @@ For an item, **New item** and **Try on → New looks** also offer **From PixelLa
 
 ## Import an existing character
 
-Press **Import** on the Characters screen or choose the character menu → **Import character…**. Importing is free and saves a new copy on this device.
+On the Characters screen, choose **New character → Import character…**. Importing is free and saves a new copy on this device.
 
 - **From this device:** drop a PixelLab character ZIP (individual rotation and animation frames) or a PixelDoll export ZIP into the import window, or press **Choose files**, up to 64 MB. Preview it, give it a name, then press **Import character**. Plain images (PNG, GIF, WebP or JPEG) work too: one per facing, named after it (`south.png`, `east.png`), or a single image for South, each up to 8 MB.
 - **From PixelLab:** connect your account to browse the characters returned by its library API, 20 per page. Use **Next** and **Previous** to reach the full account list; this is not a public catalog of everybody's characters. You can also paste a character ID or creator link without connecting. Select a character, review its preview, then import. This reads existing artwork; it does not generate or change anything in PixelLab.

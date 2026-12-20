@@ -68,6 +68,8 @@ export interface MoveImportOptions {
 	idOf: (name: string) => string;
 	/** Names in use beyond the saved clips (moves waiting for review, pending States). */
 	taken?: readonly string[];
+	/** Reuse a linked copy when it has the body frames and all the incoming equipment frames that can fit. */
+	compareEquipment?: boolean;
 }
 
 /** Standing pixels that may differ for the same body: Fix frames touch-ups, not another drawing. */
@@ -303,10 +305,11 @@ function sameFrames(
 	aImages: ReadonlyMap<string, Img>,
 	b: Manifest,
 	bImages: ReadonlyMap<string, Img>,
-	clip: string
+	aClip: string,
+	bClip: string
 ): boolean {
-	const ours = baseOf(a)?.layers[0]?.cells?.[clip],
-		theirs = baseOf(b)?.layers[0]?.cells?.[clip];
+	const ours = baseOf(a)?.layers[0]?.cells?.[aClip],
+		theirs = baseOf(b)?.layers[0]?.cells?.[bClip];
 	if (!ours || !theirs) return false;
 	for (const dir of drawn(a)) {
 		const x = ours[dir] ?? [],
@@ -349,13 +352,25 @@ export async function planMoveImport(
 			'standing'
 		].map(options.idOf)
 	);
+	const copyStem = (label: string) => label.replace(/\s+\d+$/, '') || label;
+	const sourceIds = new Set(sm.rig.animations.map(({ id }) => id));
+	const sourceNames = new Set(
+		options.compareEquipment
+			? sm.rig.animations.map(({ id }) => options.idOf(options.label(id, sm.rig.animations)))
+			: []
+	);
 	const free = (label: string) => {
 		// "Walk 2" kept again is "Walk 3", not "Walk 2 2".
-		const stem = label.replace(/\s+\d+$/, '') || label;
+		const stem = copyStem(label);
 		for (let n = 2; ; n++) {
 			const name = `${stem} ${n}`,
 				id = options.idOf(name);
-			if (validAnimationId(id) && !names.has(id)) {
+			if (
+				validAnimationId(id) &&
+				!names.has(id) &&
+				!sourceNames.has(id) &&
+				(!options.compareEquipment || !sourceIds.has(id))
+			) {
 				names.add(id);
 				return { id, name };
 			}
@@ -395,12 +410,34 @@ export async function planMoveImport(
 		};
 		if (aligned.fit.same) {
 			const here = tm.rig.animations.find((other) => other.id === clip.id);
-			if (
-				here &&
-				(here.kind === 'state') === (kind === 'state') &&
-				sameFrames(tm, target.images, sm, aligned.images!, clip.id)
-			)
-				row.action = 'present';
+			const candidates = options.compareEquipment
+				? tm.rig.animations.filter((other) => {
+						const name = options.label(other.id, tm.rig.animations);
+						return (
+							other.id === clip.id ||
+							(!sourceIds.has(other.id) &&
+								/\s+\d+$/.test(name) &&
+								copyStem(name) === copyStem(label))
+						);
+					})
+				: here
+					? [here]
+					: [];
+			const existing = candidates.find(
+				(other) =>
+					(other.kind === 'state') === (kind === 'state') &&
+					(!options.compareEquipment ||
+						(other.loop === clip.loop &&
+							stableStringify(other.frames) === stableStringify(clip.frames))) &&
+					sameFrames(tm, target.images, sm, aligned.images!, other.id, clip.id) &&
+					(!options.compareEquipment ||
+						holders.every((item) => {
+							const matched = matches.get(item.id);
+							const saved = matched && tm.items.find(({ id }) => id === matched);
+							return !matched || (!!saved && itemLook(saved, other.id) === itemLook(item, clip.id));
+						}))
+			);
+			if (existing) Object.assign(row, { action: 'present', targetId: existing.id });
 			else if (
 				here ||
 				names.has(clip.id) ||

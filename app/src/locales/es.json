@@ -844,8 +844,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "Nuevo personaje",
-		"createFromScratch": "Crear…",
-		"addCharacter": "Añadir personaje",
 		"fromFile": "Desde archivo…",
 		"fromPixelLab": "Desde PixelLab…",
 		"fromCloudSync": "Desde Sincronización en la nube…"
@@ -4374,6 +4372,12 @@
 	"moveImport": {
 		"importMoves": "Importar animaciones",
 		"importStates": "Importar estados",
+		"pixelLabSource": "Del personaje vinculado de PixelLab",
+		"pixelLabSourceName": "De {name} en PixelLab",
+		"pixelLabChanged": "El personaje o la conexión con PixelLab cambió. Vuelve a intentarlo.",
+		"pixelLabEmpty": "El personaje vinculado no tiene arte guardado de este tipo para importar.",
+		"pixelLabEquipment": "No se pudo cargar parte del equipo de PixelLab. Si importas ahora, ese equipo quedará fuera.",
+		"pixelLabStatesLeftOut": "Se omiten los estados con otros tamaños de fotograma, direcciones o ajustes de cámara.",
 		"dropArea": "Zona para soltar el ZIP de PixelDoll",
 		"drop": "Suelta aquí un ZIP de PixelDoll",
 		"intro": "El ZIP de un movimiento, una copia de seguridad o un personaje compartido. Gratis si se hizo para este personaje.",
@@ -4401,7 +4405,7 @@
 			"stateUnavailable": "Los estados necesitan el mismo cuerpo",
 			"items": "Con {items}",
 			"left": "Sin {items} (no está en este personaje)",
-			"missing": "Aún no está en esta animación: {items}"
+			"missing": "Falta arte: {items}"
 		},
 		"useMotion": "Redibujar como {move}",
 		"free": "Gratis. Sin generaciones.",
@@ -5264,7 +5268,6 @@
 		"openDesktop": "Abrir PixelDoll"
 	},
 	"drawing": {
-		"yourArt": "Tu arte",
 		"drawNew": "Dibujar",
 		"importImage": "Importar imagen",
 		"dropArt": "Suelta aquí un ZIP o imágenes",

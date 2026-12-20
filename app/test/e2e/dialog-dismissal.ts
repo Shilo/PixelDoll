@@ -95,8 +95,9 @@ for (const [width, height, touch] of [
 						await page.locator('.project-btn').click();
 						await page
 							.locator('#project-menu')
-							.getByRole('button', { name: 'Add character', exact: true })
+							.getByRole('button', { name: 'New character', exact: true })
 							.click();
+						await page.getByRole('button', { name: 'Import character', exact: true }).click();
 						await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 					},
 					close: 'Close'

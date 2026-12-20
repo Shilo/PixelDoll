@@ -2131,8 +2131,9 @@ test('native eight-direction starter pack reviews exact frames, exports evidence
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 		name: 'starter.pixeldoll.zip',
@@ -2142,7 +2143,10 @@ test('native eight-direction starter pack reviews exact frames, exports evidence
 	await expect(
 		page.getByRole('img', { name: 'Character import preview', exact: true })
 	).toBeVisible();
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(
 		page.getByRole('heading', {
 			name: 'EXPERIMENTAL Synthetic starter source starter pack',
