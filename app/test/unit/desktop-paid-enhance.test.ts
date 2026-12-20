@@ -201,7 +201,15 @@ test('a reviewed quote cannot start a second enhancement while the first is runn
 	const first = enhance(await quoted());
 	try {
 		await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledOnce());
-		await expect(enhance(await quoted())).resolves.toMatchObject({
+		const during = await enhance({ ...base, dryRun: true });
+		expect(during.data).toMatchObject({
+			dryRun: true,
+			status: 'already_started',
+			existingActivityId: expect.any(String)
+		});
+		expect(during.data).not.toHaveProperty('quote');
+		expect(during.data).not.toHaveProperty('requestId');
+		await expect(enhance({ ...base, requestId: crypto.randomUUID() })).resolves.toMatchObject({
 			data: { started: false, status: 'already_started', existingActivityId: expect.any(String) }
 		});
 		expect(fixture.api).toHaveBeenCalledOnce();
@@ -351,7 +359,11 @@ test('a lost Enhance still requires a reviewed quote after 30 minutes and a reco
 		requestId: crypto.randomUUID(),
 		maxGenerations: 0.1
 	});
-	expect(refusal.data).toMatchObject({ status: 'already_started', existingActivityId: activityId });
+	expect(refusal.data).toMatchObject({
+		status: 'lost',
+		existingActivityId: activityId,
+		mayHaveUnknownCharge: true
+	});
 	expect(refusal.data).not.toHaveProperty('quote');
 	expect(refusal.data).not.toHaveProperty('requestId');
 	expect(fixture.api).toHaveBeenCalledOnce();
@@ -369,6 +381,40 @@ test('a lost Enhance still requires a reviewed quote after 30 minutes and a reco
 		});
 	});
 	expect(fixture.api).toHaveBeenCalledTimes(2);
+});
+
+test('a fresh quote for a lost Enhance does not spend from an existing budget without approval', async () => {
+	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+	await approve();
+	fixture.api.mockRejectedValueOnce(new ApiError(0, 'retry', 'network error'));
+	const lost = await enhance(await quoted());
+	const { activityId } = lost.data as { activityId: string };
+	const preview = await enhance({ ...base, dryRun: true });
+	expect(preview.data).toMatchObject({
+		status: 'lost',
+		existingActivityId: activityId,
+		mayHaveUnknownCharge: true,
+		nextAction: expect.stringMatching(/may have been charged/)
+	});
+	const { quote, requestId } = preview.data as { quote: string; requestId: string };
+	const retry = enhance({ ...base, expectedQuote: quote, requestId });
+	await vi.waitFor(() => expect(visible).toMatchObject({ generations: 0.1 }));
+	expect(fixture.api).toHaveBeenCalledOnce();
+	answerApproval(visible!.id, false);
+	await expect(retry).resolves.toMatchObject({
+		data: { outcome: 'canceled', approvalAnswer: 'denied' }
+	});
+	expect(fixture.api).toHaveBeenCalledOnce();
+	expect(await remaining()).toBe(0.9);
+	const approvedRetry = enhance(await quoted());
+	await vi.waitFor(() => expect(visible).toMatchObject({ generations: 0.1 }));
+	expect(fixture.api).toHaveBeenCalledOnce();
+	answerApproval(visible!.id, true);
+	await expect(approvedRetry).resolves.toMatchObject({
+		data: { outcome: 'enhanced', approvalAnswer: 'allowed' }
+	});
+	expect(fixture.api).toHaveBeenCalledTimes(2);
+	expect(await remaining()).toBe(0.8);
 });
 
 test('a disconnected account can get a quote and cannot submit it', async () => {

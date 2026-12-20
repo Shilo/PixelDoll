@@ -1456,13 +1456,27 @@ async function waitForStart(options: {
 const ALREADY_STARTED =
 	'This exact request already started. Follow it with get_activity and existingActivityId; to buy another copy, wait until this one finishes.';
 
+const matchingStarts = (records: Record<string, unknown>, fingerprint: string) =>
+	Object.values(records)
+		.filter((row): row is StoredReceipt => isStoredReceipt(row) && row.fingerprint === fingerprint)
+		.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+
+type EarlierStart = {
+	existingActivityId: string;
+	pendingReceipt: { outcome: Outcome; startedAt: string };
+	requestId?: string;
+	status: 'already_started' | 'already_finished' | 'lost';
+	nextAction: string;
+};
+
 /** The newest receipt for the same kind and arguments (from any connection) that is running, lost, or finished in the
  *  last 30 minutes. Only running work refuses a reviewed quote; lost or finished work allows another copy. Its replay ID
  *  is disclosed only to its owner. A reconnect that already knows that ID can still replay its exact call. */
-async function startedEarlier(fingerprint: string, owner: string) {
-	const rows = Object.values(requireReceiptRecords(await readReceipts()))
-		.filter((row): row is StoredReceipt => isStoredReceipt(row) && row.fingerprint === fingerprint)
-		.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+async function startedEarlier(
+	rows: StoredReceipt[],
+	owner: string
+): Promise<EarlierStart | undefined> {
+	let previous: EarlierStart | undefined;
 	for (const row of rows) {
 		const current = await observed(row, false, scopeJobs(row.activityId));
 		const recent =
@@ -1472,21 +1486,16 @@ async function startedEarlier(fingerprint: string, owner: string) {
 		const unresolved = live || current.outcome === 'unknown';
 		if (!unresolved && !(recent && protectsCompletedStart(current.outcome))) continue;
 		const pendingReceipt = { outcome: current.outcome, startedAt: current.startedAt };
-		if (!unresolved)
-			return {
-				existingActivityId: current.activityId,
-				pendingReceipt,
-				status: 'already_finished',
-				nextAction: ALREADY_FINISHED
-			};
 		// Lost work never finishes, so waiting for it is a dead end: the user decides whether to buy another copy.
-		if (!live)
-			return {
+		if (!live) {
+			previous ??= {
 				existingActivityId: current.activityId,
 				pendingReceipt,
-				status: 'lost',
-				nextAction: LOST_EARLIER
+				status: unresolved ? 'lost' : 'already_finished',
+				nextAction: unresolved ? LOST_EARLIER : ALREADY_FINISHED
 			};
+			continue;
+		}
 		return {
 			existingActivityId: current.activityId,
 			pendingReceipt,
@@ -1495,7 +1504,7 @@ async function startedEarlier(fingerprint: string, owner: string) {
 			nextAction: ALREADY_STARTED
 		};
 	}
-	return undefined;
+	return previous;
 }
 
 function verifyReplay(
@@ -1739,7 +1748,10 @@ function handler(
 		if (!paidStudioReady())
 			throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
 		// A client that lost a start reply and prices the same request again must follow that start, not buy it twice.
-		const earlierStart = await startedEarlier(fingerprint, owner);
+		const readMatchingStarts = async () =>
+			matchingStarts(requireReceiptRecords(await readReceipts()), fingerprint);
+		let matches = await readMatchingStarts();
+		const earlierStart = await startedEarlier(matches, owner);
 		const { status: duplicateStatus, ...pending } = earlierStart ?? {};
 		// An identical start is still running, often one whose reply was lost or that a reconnect cannot replay: a quote
 		// would let a new requestId buy it again, so a second copy waits until it finishes.
@@ -1769,7 +1781,7 @@ function handler(
 		// With an earlier identical start, only a quote from a dry run that reported it proves the agent saw that start:
 		// a quote from before it would otherwise buy a second copy after a lost reply.
 		const quote = earlierStart
-			? await sha256(`${planned}:${earlierStart.existingActivityId}`)
+			? await sha256(`${planned}:${earlierStart.existingActivityId}:${earlierStart.status}`)
 			: planned;
 		checkAbort(signal);
 		const estimate = {
@@ -1854,34 +1866,40 @@ function handler(
 			outcome: 'queued'
 		};
 		const claim = async (admit?: () => void) => {
-			let duplicate: StoredReceipt | undefined;
-			const rows = await db.update<Record<string, unknown>>('projects', RECEIPTS, (current) => {
-				const records = requireReceiptRecords(current);
-				if (Object.hasOwn(records, key)) return records;
-				// Other connections can follow the earlier-work summary by activity ID. A reviewed quote never buys a
-				// second copy of a running start, whichever call claims first.
-				duplicate = Object.values(records).find(
-					(row): row is StoredReceipt =>
-						isStoredReceipt(row) && row.fingerprint === fingerprint && active.has(row.activityId)
-				);
-				if (duplicate) return records;
-				admit?.();
-				return claimReceipt(records, key, receipt);
-			});
-			if (duplicate)
-				return {
-					data: {
-						...estimate,
-						started: false,
-						status: 'already_started',
-						existingActivityId: duplicate.activityId,
-						nextAction: ALREADY_STARTED
-					}
-				};
-			const claimed = requireReceipt(rows[key]);
-			if (claimed.activityId === receipt.activityId) return;
-			verifyReplay(claimed, owner, fingerprint, tool, input);
-			return startView(key, claimed, scope);
+			for (;;) {
+				checkAbort(signal);
+				const snapshot = stableStringify(matches);
+				const rows = await db.update<Record<string, unknown>>('projects', RECEIPTS, (current) => {
+					const records = requireReceiptRecords(current);
+					if (Object.hasOwn(records, key)) return records;
+					// Observing a receipt can read the project and queue. If another call changed the matching receipts,
+					// leave this transaction without admitting work and observe the newer snapshot before trying again.
+					const currentMatches = matchingStarts(records, fingerprint);
+					if (
+						stableStringify(currentMatches) !== snapshot ||
+						currentMatches.some((row) => active.has(row.activityId) || chargePending(row))
+					)
+						return records;
+					admit?.();
+					return claimReceipt(records, key, receipt);
+				});
+				if (Object.hasOwn(rows, key)) {
+					const claimed = requireReceipt(rows[key]);
+					if (claimed.activityId === receipt.activityId) return;
+					verifyReplay(claimed, owner, fingerprint, tool, input);
+					return startView(key, claimed, scope);
+				}
+				matches = matchingStarts(rows, fingerprint);
+				const duplicate = await startedEarlier(matches, owner);
+				if (
+					duplicate &&
+					(duplicate.status === 'already_started' ||
+						!reviewed ||
+						duplicate.existingActivityId !== earlierStart?.existingActivityId ||
+						duplicate.status !== duplicateStatus)
+				)
+					return { data: { ...estimate, started: false, ...duplicate } };
+			}
 		};
 		const afterApproval = async (resumeSignal: AbortSignal) => {
 			checkAbort(resumeSignal);
@@ -3415,7 +3433,11 @@ function expireEnhanceText(row: EnhanceReceipt, now: number): EnhanceReceipt {
 /** Returns the row already stored under `key` when `claim` is set. */
 function currentEnhance(row: EnhanceReceipt) {
 	const now = Date.now();
-	if (row.outcome === 'running' && now - Date.parse(row.at) > ENHANCE_LOST_MS)
+	if (
+		row.outcome === 'running' &&
+		!active.has(row.activityId) &&
+		now - Date.parse(row.at) > ENHANCE_LOST_MS
+	)
 		return { ...row, outcome: 'unknown' } as const;
 	if (row.outcome === 'waiting_approval' && !hasLiveApproval(row.activityId))
 		return { ...row, outcome: 'canceled' } as const;
@@ -3425,31 +3447,36 @@ function currentEnhance(row: EnhanceReceipt) {
 function findDuplicateEnhance(
 	rows: Record<string, EnhanceReceipt>,
 	fingerprint: string,
-	reviewedActivityId?: string
+	reviewed?: EnhanceDuplicate
 ) {
-	let previous: { activityId: string; status: 'already_started' | 'already_finished' } | undefined;
+	let previous: EnhanceDuplicate | undefined;
 	for (const row of Object.values(rows).reverse()) {
 		if (row.fingerprint !== fingerprint) continue;
 		const { outcome, at, activityId } = currentEnhance(row);
 		if (outcome === 'running' || outcome === 'waiting_approval')
 			return { activityId, status: 'already_started' } as const;
 		if (previous) continue;
-		if (outcome === 'unknown') previous = { activityId, status: 'already_started' };
+		if (outcome === 'unknown') previous = { activityId, status: 'lost' };
 		else if (
 			(outcome === 'enhanced' || outcome === 'rejected') &&
 			Date.now() - Date.parse(at) < RECENT_START_MS
 		)
 			previous = { activityId, status: 'already_finished' };
 	}
-	return previous?.activityId === reviewedActivityId ? undefined : previous;
+	return previous?.activityId === reviewed?.activityId && previous?.status === reviewed?.status
+		? undefined
+		: previous;
 }
 
-type EnhanceDuplicate = NonNullable<ReturnType<typeof findDuplicateEnhance>>;
+type EnhanceDuplicate = {
+	activityId: string;
+	status: 'already_started' | 'already_finished' | 'lost';
+};
 
 async function saveEnhanceReceipt(
 	key: string,
 	row: EnhanceReceipt,
-	claim?: { reviewedActivityId?: string }
+	claim?: { reviewed?: EnhanceDuplicate }
 ) {
 	let replay: EnhanceReceipt | undefined;
 	let duplicate: EnhanceDuplicate | undefined;
@@ -3459,7 +3486,7 @@ async function saveEnhanceReceipt(
 		if (claim) {
 			replay = rows[key];
 			if (replay) return rows;
-			duplicate = findDuplicateEnhance(rows, row.fingerprint, claim.reviewedActivityId);
+			duplicate = findDuplicateEnhance(rows, row.fingerprint, claim.reviewed);
 			if (duplicate) return rows;
 		}
 		const now = Date.now();
@@ -3487,6 +3514,7 @@ const enhanceView = (
 		inputLimit: row.inputLimit,
 		usedFor: row.usedFor,
 		...(row.enhancedText !== undefined && { enhancedText: row.enhancedText }),
+		...(row.outcome === 'unknown' && { mayHaveUnknownCharge: true }),
 		...(row.reason && { reason: row.reason }),
 		...(row.outcome === 'canceled' && row.reason && { error: row.reason }),
 		...extra,
@@ -3567,9 +3595,9 @@ const enhancePromptTool: ToolHandler = async (
 	const initial = await prepare(signal);
 	const { plan, request, maximum } = initial;
 	const previous = await readEnhanceReceipts();
-	const observedActivity = findDuplicateEnhance(previous, fingerprint)?.activityId;
-	const quote = observedActivity
-		? await sha256(`${initial.quote}:${observedActivity}`)
+	const earlier = findDuplicateEnhance(previous, fingerprint);
+	const quote = earlier
+		? await sha256(`${initial.quote}:${earlier.activityId}:${earlier.status}`)
 		: initial.quote;
 	const estimate = {
 		kind: plan.kind,
@@ -3582,29 +3610,35 @@ const enhancePromptTool: ToolHandler = async (
 		usedFor: ENHANCE_TARGET[plan.kind]
 	};
 	const price = { ...estimate, quote };
+	const duplicateView = ({ activityId, status }: EnhanceDuplicate) => ({
+		status,
+		existingActivityId: activityId,
+		...(status === 'lost' && { mayHaveUnknownCharge: true }),
+		nextAction:
+			status === 'lost'
+				? LOST_EARLIER
+				: status === 'already_finished'
+					? ALREADY_FINISHED
+					: ALREADY_STARTED
+	});
+	const duplicate = (earlier: EnhanceDuplicate): ToolResult => ({
+		data: { ...estimate, started: false, ...duplicateView(earlier) }
+	});
 	if (dryRun) {
 		const { request: _request, ...budget } = budgetView(scope);
+		const pending = earlier?.status === 'already_started';
 		return {
 			data: {
 				started: false,
 				dryRun: true,
-				...price,
-				requestId: crypto.randomUUID(),
+				...(pending ? estimate : { ...price, requestId: crypto.randomUUID() }),
+				...(earlier && duplicateView(earlier)),
 				...(!singleUse && { budget })
 			}
 		};
 	}
-	const duplicate = ({ activityId, status }: EnhanceDuplicate): ToolResult => ({
-		data: {
-			...estimate,
-			started: false,
-			status,
-			existingActivityId: activityId,
-			nextAction: status === 'already_finished' ? ALREADY_FINISHED : ALREADY_STARTED
-		}
-	});
-	const reviewedActivityId = args.expectedQuote === quote ? observedActivity : undefined;
-	const existing = findDuplicateEnhance(previous, fingerprint, reviewedActivityId);
+	const reviewed = args.expectedQuote === quote ? earlier : undefined;
+	const existing = findDuplicateEnhance(previous, fingerprint, reviewed);
 	if (existing) return duplicate(existing);
 	const refused = priceRefusal(args, price, maximum, scope);
 	if (refused) return refused;
@@ -3615,7 +3649,9 @@ const enhancePromptTool: ToolHandler = async (
 	if ((verifyConnection && !(await verifyConnection())) || revision !== getKeyRevision())
 		throw new AgentError('The connection or PixelLab key changed before starting.', 'canceled');
 	const purpose = message('desktop.generationPurpose.enhance');
-	const cost = { purpose, maximum, checks: 0, tier: 0 };
+	const lost = reviewed?.status === 'lost';
+	const details = lost ? [message('itemMenu.generationsAlreadyUsedAreNotRefundedAnd')] : undefined;
+	const cost = { purpose, approvalDetails: details, maximum, checks: 0, tier: 0 };
 	const row: EnhanceReceipt = {
 		owner,
 		fingerprint,
@@ -3632,7 +3668,7 @@ const enhancePromptTool: ToolHandler = async (
 	};
 	let providerRequestSent = false;
 	const claim = async () => {
-		const earlier = await saveEnhanceReceipt(key, row, { reviewedActivityId });
+		const earlier = await saveEnhanceReceipt(key, row, { reviewed });
 		if (earlier.replay) return replay(earlier.replay);
 		if (earlier.duplicate) return duplicate(earlier.duplicate);
 	};
@@ -3690,7 +3726,12 @@ const enhancePromptTool: ToolHandler = async (
 			price,
 			'The plan changed while awaiting approval. Nothing was sent.'
 		);
-	return launch(signal, grant);
+	active.add(row.activityId);
+	try {
+		return await launch(signal, grant);
+	} finally {
+		active.delete(row.activityId);
+	}
 
 	async function launch(signal: AbortSignal, grant: Grant, waiting = false): Promise<ToolResult> {
 		const paidEstimate = { clientName: String(row.price?.clientName), maximum };
@@ -3730,15 +3771,34 @@ const enhancePromptTool: ToolHandler = async (
 			finishAutomatic?.();
 			throw error;
 		}
-		let charged = maximum;
+		let charged = 0;
 		try {
-			if ((verify && !(await verify())) || !authorized()) {
+			// A reviewed quote names the prior charge risk. A budget obtained earlier or automatically cannot consent to it.
+			if (lost && !singleUse && (!waiting || automatic)) {
+				row.approvalAnswer = await askApproval(
+					{
+						id: row.activityId,
+						purpose,
+						details,
+						generations: maximum,
+						...accountUsd(maximum),
+						clientLabel: cleanClientName(clientName ?? contextOf(signal)?.client) ?? 'AI app',
+						singleUse: true,
+						windowOnly: true
+					},
+					signal
+				);
+				if (row.approvalAnswer !== 'allowed') row.outcome = 'canceled';
+				else if (!(await afterApproval(signal))) row.outcome = 'quote_changed';
+			}
+			if (row.outcome === 'running' && ((verify && !(await verify())) || !authorized())) {
 				row.outcome = 'canceled';
-				charged = 0;
 				if (waiting && !signal.aborted)
 					row.reason = 'The approval or PixelLab connection changed before starting.';
-			} else {
+			}
+			if (row.outcome === 'running') {
 				providerRequestSent = true;
+				charged = maximum;
 				const enhanced = await enhancer.submitEnhancement(
 					app.key,
 					plan.spec.kind,
@@ -3757,15 +3817,21 @@ const enhancePromptTool: ToolHandler = async (
 				}
 			}
 		} catch (error) {
-			const failure = enhanceFailure(error, request.path);
-			row.outcome = failure.outcome;
-			row.reason = failure.reason;
-			if (failure.outcome === 'failed') charged = 0;
+			if (!providerRequestSent) {
+				row.outcome = 'canceled';
+				row.reason = paidStartError(error);
+			} else {
+				const failure = enhanceFailure(error, request.path);
+				row.outcome = failure.outcome;
+				row.reason = failure.reason;
+				if (failure.outcome === 'failed') charged = 0;
+			}
 		} finally {
 			// What PixelLab charged is in Studio's Activity; the budget keeps the quoted amount unless the call was refused.
 			refund(charged);
 			finishAutomatic?.(charged);
 		}
+		row.at = new Date().toISOString();
 		await saveEnhanceReceipt(key, row);
 		return enhanceView(row, scope, {});
 	}

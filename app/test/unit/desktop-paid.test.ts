@@ -49,6 +49,7 @@ const fixture = vi.hoisted(() => ({
 		phase: string;
 	}[],
 	beforeUpdate: undefined as (() => void) | undefined,
+	beforeCharacterPlan: undefined as (() => Promise<void>) | undefined,
 	read: vi.fn(),
 	onCommit: undefined as (() => void) | undefined,
 	failedWrite: false,
@@ -261,7 +262,10 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 			}
 		});
 	return {
-		characterPlan: plan('character'),
+		characterPlan: async (args: Record<string, unknown>) => {
+			await fixture.beforeCharacterPlan?.();
+			return plan('character')(args);
+		},
 		itemPlan: plan('item'),
 		movePlan: plan('move'),
 		// Several itemIds share one receipt that prices each item in price.items.
@@ -380,6 +384,7 @@ beforeEach(() => {
 	fixture.failedWrite = false;
 	fixture.postInvoked = true;
 	fixture.beforeUpdate = undefined;
+	fixture.beforeCharacterPlan = undefined;
 	fixture.onCommit = undefined;
 	fixture.revision = 0;
 	fixture.model = 'skeleton-v3';
@@ -2693,6 +2698,39 @@ describe('desktop paid tools', () => {
 			data: { started: false, status: 'already_finished', existingActivityId: activityId }
 		});
 		expect(fixture.start).toHaveBeenCalledOnce();
+	});
+
+	test('a delayed start cannot buy an identical start that settled after its initial lookup', async () => {
+		await approve('client-a');
+		await approve('client-b');
+		const entered = Promise.withResolvers<void>();
+		const proceed = Promise.withResolvers<void>();
+		fixture.beforeCharacterPlan = () => {
+			fixture.beforeCharacterPlan = undefined;
+			entered.resolve();
+			return proceed.promise;
+		};
+		const begin = (client: string) =>
+			paidTools.create_character({ details: 'A green knight' }, signal(), client);
+		const delayed = begin('client-a');
+		try {
+			await entered.promise;
+			const { data } = await begin('client-b');
+			const { activityId } = data as { activityId: string };
+			await vi.waitFor(async () =>
+				expect((await paidActivity('client-b', [activityId])).agentWork).toContainEqual(
+					expect.objectContaining({ activityId, outcome: 'stopped' })
+				)
+			);
+			proceed.resolve();
+			await expect(delayed).resolves.toMatchObject({
+				data: { started: false, status: 'already_finished', existingActivityId: activityId }
+			});
+			expect(fixture.start).toHaveBeenCalledOnce();
+		} finally {
+			proceed.resolve();
+			await delayed;
+		}
 	});
 
 	test('a fresh connection can recover a lost first reply with the same random ID and invocation', async () => {
