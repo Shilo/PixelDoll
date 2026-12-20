@@ -393,9 +393,15 @@ test('Stop all from a second tab stops every running, starting and waiting job a
 	await expect(activity.locator('.act-group').filter({ hasText: 'Generating' })).toHaveCount(0);
 	await expect(activity.locator('.act-group').filter({ hasText: 'Waiting' })).toHaveCount(0);
 	await expect(activity.getByRole('button', { name: 'Stop all', exact: true })).toHaveCount(0);
-	// The leading tab stopped each running job with PixelLab, the late one included; every job is canceled, none failed
-	// or resent.
-	expect(await deletes.evaluate((sent) => sent.length)).toBe(21);
+	// The leading tab stopped each of the 20 jobs PixelLab accepted, the late one included, exactly once; every job is
+	// canceled, none failed or resent.
+	const stopped = await deletes.evaluate((sent) => sent.map((url) => url.split('/').at(-1)!));
+	const accepted = await page.evaluate(
+		() =>
+			(JSON.parse(localStorage.getItem('pixeldoll.capacityFixture')!) as { jobs: string[] }).jobs
+	);
+	expect(accepted).toHaveLength(20);
+	expect([...stopped].sort()).toEqual([...accepted].sort());
 	await expect.poll(states).toBe(Array(25).fill('canceled').join(' '));
 	// The stops are stored: after a reload of the only tab left, nothing resumes and no waiting job is sent.
 	await second.close();
