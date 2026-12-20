@@ -66,11 +66,11 @@ export async function launchStudio() {
 		throw e;
 	}
 	startup?.remove();
-	const toolPointer = matchMedia(
+	const toolPointer = globalThis.matchMedia?.(
 		'(hover: hover) and (pointer: fine) and (forced-colors: none) and (prefers-contrast: no-preference)'
 	);
 	const loadToolCursors = (event: PointerEvent) => {
-		if (!event.isTrusted || event.pointerType !== 'mouse' || !toolPointer.matches) return;
+		if (!event.isTrusted || event.pointerType !== 'mouse' || !toolPointer?.matches) return;
 		removeEventListener('pointermove', loadToolCursors);
 		void import('./studio/tool-cursors.css').catch((error: unknown) =>
 			console.warn(
