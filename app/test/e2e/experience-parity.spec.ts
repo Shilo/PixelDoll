@@ -731,6 +731,26 @@ test('full screen stays reachable from the header or More on narrow and landscap
 			if (studio) await page.locator('.header-back').click();
 		}
 	}
+	// New character moves only Full screen and Audio into More, so a phone's divider must not stand alone there.
+	for (const width of [320, 390]) {
+		await page.setViewportSize({ width, height: 844 });
+		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
+		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await expect(page.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		const surface = page.locator('#experience-options > .menu-surface');
+		await expect(surface).toBeVisible();
+		await expect
+			.poll(() =>
+				surface.evaluate((menu) => {
+					const shown = [...menu.children].filter((child) => child.checkVisibility());
+					return shown.some((child, i) => child.tagName === 'HR' && shown[i + 1]?.tagName === 'HR');
+				})
+			)
+			.toBe(false);
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
+	}
 });
 
 test('full screen failures surface without changing the action and allow retry', async ({

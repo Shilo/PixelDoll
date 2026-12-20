@@ -857,7 +857,7 @@
 		"updatePaused": "更新已暂停",
 		"yourBrowserIsReadyToInstallPixelDoll": "你的浏览器已可以在本设备上安装 PixelDoll 网页应用。",
 		"installWebApp": "安装网页应用",
-		"webAppNotice": "在独立窗口中运行。AI 应用需要 PixelDoll Desktop。",
+		"webAppNotice": "AI 应用需要 PixelDoll Desktop。",
 		"aBrowserInstallPromptIsnTAvailable": "此窗口中没有可用的浏览器安装提示。如果 PixelDoll 网页应用已安装，请从应用中打开。",
 		"onIPhoneOrIPadOpenPixelDollIn": "在 iPhone 或 iPad 上，请在 Safari 中打开 PixelDoll，轻点“分享”，然后选择“添加到主屏幕”；如有提示，请选择“作为 Web 应用打开”。",
 		"ifYourBrowserOffersInstallAppAdd": "如果你的浏览器提供“安装应用”“添加到程序坞”或“添加到主屏幕”，请使用该命令。你也可以在支持安装的浏览器中打开 PixelDoll。",

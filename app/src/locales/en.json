@@ -883,7 +883,7 @@
 		"updatePaused": "Update paused",
 		"yourBrowserIsReadyToInstallPixelDoll": "Your browser is ready to install the PixelDoll web app on this device.",
 		"installWebApp": "Install web app",
-		"webAppNotice": "Runs in its own window. AI apps need PixelDoll Desktop.",
+		"webAppNotice": "AI apps need PixelDoll Desktop.",
 		"aBrowserInstallPromptIsnTAvailable": "A browser install prompt isn’t available in this window. If the PixelDoll web app is already installed, open it from your apps.",
 		"onIPhoneOrIPadOpenPixelDollIn": "On iPhone or iPad, open PixelDoll in Safari, tap Share, then Add to Home Screen and Open as Web App if offered.",
 		"ifYourBrowserOffersInstallAppAdd": "If your browser offers Install app, Add to Dock, or Add to Home Screen, use that command. You can also open PixelDoll in a browser that supports installation.",

@@ -73,6 +73,8 @@
 	/** PixelDoll Desktop is offered on a computer's browser, installed web app included; phones have none. */
 	const onComputer =
 		!workspaceCopy && !isDesktop() && browserDesktopPlatforms(navigator).length > 0;
+	/** A browser with WebMCP runs AI apps itself, so only other computer browsers are sent to PixelDoll Desktop. */
+	const recommendDesktop = onComputer && !browserModelContext();
 	const m = $derived(store.project?.manifest);
 	const undoText = $derived(historyText('undo'));
 	const redoText = $derived(historyText('redo'));
@@ -111,6 +113,53 @@
 			{/if}
 		</button>
 		<hr />
+		<button
+			class="row bu-action"
+			data-variant="quiet"
+			aria-haspopup="dialog"
+			aria-keyshortcuts={ariaShortcut(SETTINGS_KEYS)}
+			data-trail="more.settings"
+			onclick={() => {
+				closeOptions();
+				openSettings();
+			}}
+			><Settings2 size={18} aria-hidden="true" /><span class="row-name"
+				>{openerLabel(t('export.sheet.settings'))}</span
+			>{#if cloudSyncNeedsAttention()}<span class="attention-dot" aria-hidden="true"></span><span
+					class="sr">{t('cloudSync.attention')}</span
+				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
+			/></button
+		>
+		{#if !workspaceCopy && (isDesktop() || browserModelContext())}
+			<button
+				class="row bu-action"
+				data-variant="quiet"
+				data-ai-apps-help
+				data-trail="more.aiApps"
+				aria-haspopup="dialog"
+				onclick={() => {
+					closeOptions();
+					openSettings('ai-apps');
+				}}
+			>
+				<Plug size={18} aria-hidden="true" />
+				<span class="row-name">{t('aiApps.title')}</span>
+				<SurfaceChevron />
+			</button>
+		{/if}
+		<LanguagePicker />
+		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>
+			{#snippet icon()}<Shirt size={18} aria-hidden="true" />{/snippet}
+			{#snippet aside()}
+				{#if sharedItemsHidden(doc.id)}
+					<span class="row-aside wardrobe-status faint small">{t('toolbar.ownItemsOnly')}</span>
+				{/if}
+			{/snippet}
+			<WardrobeVisibility />
+		</MenuDisclosure>
+		{#if hasToolbarOverflow}<hr
+				class={{ 'mobile-sep': !(studio && doc.id.startsWith('fixture:')) }}
+			/>{/if}
 		<!-- Character actions: demo editing and actions moved from the toolbar on smaller screens. -->
 		{#if studio}<DemoCopyRow id={doc.id} close={closeOptions} menuItem={false} />{/if}
 		{#if studio}<button
@@ -202,51 +251,6 @@
 					setStowed(!experience.stowed);
 				}}><Backpack size={18} /><span class="row-name">{t('liveViews.stow')}</span></button
 			>{/if}
-		{#if studio}<hr class={{ 'mobile-sep': !doc.id.startsWith('fixture:') }} />{/if}
-		<button
-			class="row bu-action"
-			data-variant="quiet"
-			aria-haspopup="dialog"
-			aria-keyshortcuts={ariaShortcut(SETTINGS_KEYS)}
-			data-trail="more.settings"
-			onclick={() => {
-				closeOptions();
-				openSettings();
-			}}
-			><Settings2 size={18} aria-hidden="true" /><span class="row-name"
-				>{openerLabel(t('export.sheet.settings'))}</span
-			>{#if cloudSyncNeedsAttention()}<span class="attention-dot" aria-hidden="true"></span><span
-					class="sr">{t('cloudSync.attention')}</span
-				>{/if}<KeyShortcut keys={SETTINGS_KEYS} class="row-aside faint small" /><SurfaceChevron
-			/></button
-		>
-		{#if !workspaceCopy && (isDesktop() || browserModelContext())}
-			<button
-				class="row bu-action"
-				data-variant="quiet"
-				data-ai-apps-help
-				data-trail="more.aiApps"
-				aria-haspopup="dialog"
-				onclick={() => {
-					closeOptions();
-					openSettings('ai-apps');
-				}}
-			>
-				<Plug size={18} aria-hidden="true" />
-				<span class="row-name">{t('aiApps.title')}</span>
-				<SurfaceChevron />
-			</button>
-		{/if}
-		<LanguagePicker />
-		<MenuDisclosure sectionKey="more-wardrobe-settings" label={t('toolbar.wardrobeSettings')}>
-			{#snippet icon()}<Shirt size={18} aria-hidden="true" />{/snippet}
-			{#snippet aside()}
-				{#if sharedItemsHidden(doc.id)}
-					<span class="row-aside wardrobe-status faint small">{t('toolbar.ownItemsOnly')}</span>
-				{/if}
-			{/snippet}
-			<WardrobeVisibility />
-		</MenuDisclosure>
 		<hr />
 		{#if !workspaceCopy}
 			<LibraryBackupButton menu onbackup={downloadLibraryBackupWithFeedback} />
@@ -286,11 +290,12 @@
 				><SurfaceChevron /></button
 			>
 		{/if}
-		<!-- App actions: installation, updates, and help. On a computer, PixelDoll Desktop comes first (AI apps connect only
-		     to it); the browser's web app is named apart so the two are never taken for each other. -->
+		<hr />
+		<!-- App actions: installation, updates, and help. On a computer, PixelDoll Desktop comes first unless the browser has
+		     WebMCP (otherwise AI apps connect only to Desktop); the browser's web app is named apart so the two are never taken for each other. -->
 		<!-- Not gated on a published installer: checking would fetch the release feed on every start. Until a release
 		     ships it leads to AI apps, which says so; the AI apps row above opens the same page. -->
-		{#if onComputer && !browserModelContext()}
+		{#if recommendDesktop}
 			<button
 				class="row bu-action"
 				data-variant="quiet"
@@ -311,14 +316,14 @@
 				disabled={$pwa.installing}
 				data-trail="more.install"
 				aria-labelledby="install-web-app-label"
-				aria-describedby={onComputer ? 'install-web-app-notice' : undefined}
+				aria-describedby={recommendDesktop ? 'install-web-app-notice' : undefined}
 				onclick={() => {
 					closeOptions();
 					void installApp();
 				}}
 				><AppWindow size={18} /><span class="row-name"
 					><span id="install-web-app-label">{t('pwaRuntime.installWebApp')}</span
-					>{#if onComputer}<span id="install-web-app-notice" class="row-reason bu-muted"
+					>{#if recommendDesktop}<span id="install-web-app-notice" class="row-reason bu-muted"
 							>{t('pwaRuntime.webAppNotice')}</span
 						>{/if}</span
 				></button
@@ -441,6 +446,10 @@
 </div>
 
 <style>
+	/* A spilled-over group with no rows rendered (no fullscreen API, audio off) would otherwise double the divider below it. */
+	#experience-options hr.mobile-sep:has(+ hr) {
+		display: none !important;
+	}
 	.attention-dot {
 		flex: none;
 		width: 8px;

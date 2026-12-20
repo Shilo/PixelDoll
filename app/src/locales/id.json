@@ -857,7 +857,7 @@
 		"updatePaused": "Pembaruan dijeda",
 		"yourBrowserIsReadyToInstallPixelDoll": "Browser Anda siap memasang aplikasi web PixelDoll di perangkat ini.",
 		"installWebApp": "Pasang aplikasi web",
-		"webAppNotice": "Berjalan di jendelanya sendiri. Aplikasi AI memerlukan PixelDoll Desktop.",
+		"webAppNotice": "Aplikasi AI memerlukan PixelDoll Desktop.",
 		"aBrowserInstallPromptIsnTAvailable": "Dialog pemasangan browser tidak tersedia di jendela ini. Jika aplikasi web PixelDoll sudah terpasang, buka dari daftar aplikasi Anda.",
 		"onIPhoneOrIPadOpenPixelDollIn": "Di iPhone atau iPad, buka PixelDoll di Safari, ketuk Bagikan, lalu Tambahkan ke Layar Utama dan Buka sebagai App Web jika tersedia.",
 		"ifYourBrowserOffersInstallAppAdd": "Jika browser menawarkan Pasang aplikasi, Tambahkan ke Dock, atau Tambahkan ke Layar Utama, pilih perintah tersebut. Anda juga dapat membuka PixelDoll di browser yang mendukung pemasangan.",

@@ -297,7 +297,7 @@ Each color choice is a small 44×24px rounded chip showing the whole ramp from s
 
 ### Navigation
 
-The header is the only global navigation (see Layout for its contents per screen). More includes PixelLab connection or usage, Settings, Language, contextual wardrobe visibility, library backup, Activity, and app and help actions. Settings contains appearance preferences, Developer mode and its Example Activity, and About with source and build actions.
+The header is the only global navigation (see Layout for its contents per screen). More includes PixelLab connection or usage; Settings, AI apps (Desktop or a WebMCP browser), Language and contextual wardrobe visibility; character actions moved from a crowded bar; library backup and Activity; and app and help actions, with Get PixelDoll Desktop first on computer browsers without WebMCP. Settings contains appearance preferences, Developer mode and its Example Activity, and About with source and build actions.
 
 ### Playback bar
 
