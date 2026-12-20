@@ -9,7 +9,12 @@ import { DEFAULT_MOUNT, mountId } from '../../src/lib/rig/mount-link.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import { pairHoldsItem } from '../../src/studio/experience/castMount.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
-import { resolveMount, setMountResolver } from '../../src/studio/experience/mountSource.ts';
+import {
+	resolveMount,
+	setMountMotion,
+	setMountResolver
+} from '../../src/studio/experience/mountSource.ts';
+import { MOTION } from '../../src/studio/experience/config.ts';
 import {
 	MOUNT_MISSING_REASON,
 	MOUNT_UNREADABLE_REASON
@@ -49,6 +54,18 @@ vi.mock('../../src/lib/dress/project.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/dress/project.ts')>()),
 	openSource: s.openSource
 }));
+// Records the rate each scripted step hands a flying mount's clock (mountClockDelta), passing the call through.
+const flaps = vi.hoisted(() => ({ rates: [] as { lift: number; rate: number | undefined }[] }));
+vi.mock('../../src/studio/experience/mounts.ts', async (original) => {
+	const real = await original<typeof import('../../src/studio/experience/mounts.ts')>();
+	return {
+		...real,
+		mountClockDelta: (...args: Parameters<typeof real.mountClockDelta>) => {
+			flaps.rates.push({ lift: args[0].lift ?? 0, rate: args[3] });
+			return real.mountClockDelta(...args);
+		}
+	};
+});
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	activeStoredProject: () => undefined,
 	ui: { dir: 'south' },
@@ -132,6 +149,54 @@ test('a mounted idle script keeps its idle art open in Preview or Play', async (
 		expect(walking[0].image?.data).not.toEqual(play[0].image?.data);
 	} finally {
 		experience.mode = mode;
+	}
+});
+
+test('a scripted flight flaps at its own pace walking and faster running, as Play does', async () => {
+	const griffin = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
+	);
+	const mount = {
+		kind: 'character' as const,
+		mount: {
+			id: 'griffin',
+			name: 'Griffin',
+			project: griffin,
+			items: { body: griffin.manifest.rig.baseItem }
+		}
+	};
+	const mounted = { ...scene, mounted: true };
+	setMountMotion((moving) => ({ moving, flying: true }));
+	const mode = experience.mode;
+	try {
+		experience.mode = 'topdown';
+		const flight = (action: 'walk' | 'run') => {
+			flaps.rates.length = 0;
+			const shots = runScript(
+				project,
+				mounted,
+				[{ action, direction: 'east', durationMs: 600 }],
+				1000 / 30,
+				undefined,
+				false,
+				mount
+			);
+			const lifted = flaps.rates.filter(({ lift }) => lift > 0);
+			expect(lifted.length).toBeGreaterThan(0);
+			return { shots, rates: lifted.map(({ rate }) => rate) };
+		};
+		const walk = flight('walk'),
+			run = flight('run');
+		expect(walk.shots[0]).toMatchObject({ mountClip: 'fly' });
+		expect(new Set(walk.rates)).toEqual(new Set([1]));
+		for (const rate of run.rates) expect(rate).toBeCloseTo(MOTION.sprintMultiplier, 9);
+		// The pair drawn differs once the faster wingbeat pulls ahead.
+		expect(run.shots.map((shot) => shot.image?.data)).not.toEqual(
+			walk.shots.map((shot) => shot.image?.data)
+		);
+	} finally {
+		experience.mode = mode;
+		setMountMotion((moving) => ({ moving, flying: false }));
 	}
 });
 

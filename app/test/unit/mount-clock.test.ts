@@ -51,6 +51,9 @@ test('a flying mount flaps at its own pace hovering and cruising, and faster spr
 		expect(rate({ x: 0.8, y: 0 }, true)).toBeCloseTo(0.8 * MOTION.sprintMultiplier, 9);
 		expect(rate({ x: 0.5, y: 0 }, true)).toBe(1);
 		expect(rate(still, true)).toBe(1);
+		// A stick value movement rejects leaves it hovering, at its own pace.
+		expect(rate({ x: Number.POSITIVE_INFINITY, y: 0 }, true)).toBe(1);
+		expect(rate({ x: Number.NaN, y: 0 }, true)).toBe(1);
 		// Paused, it hovers at its own pace.
 		const paused = play.advance(
 			mounted,

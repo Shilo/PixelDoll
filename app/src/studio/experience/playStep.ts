@@ -202,9 +202,11 @@ export class PlayStep {
 		const travelRate = speed / MOTION.walkSpeed.topdown;
 		// The commanded speed against this view's cruising speed, before arriving trims the last step, so a click's
 		// final step does not cut a wingbeat short. Hovering and cruising flap at the clip's own pace.
+		// A stick strength movement would reject (NaN or Infinity) leaves it hovering, so it flaps as it hovers.
+		const strength = Math.hypot(velocity.x, velocity.y);
 		const flightRate = Math.min(
 			MOTION.sprintMultiplier,
-			Math.max(1, (speed / cruise) * Math.min(1, Math.hypot(velocity.x, velocity.y)))
+			Math.max(1, Number.isFinite(strength) ? (speed / cruise) * Math.min(1, strength) : 1)
 		);
 		let arrived = false;
 		if (goal && !paused) {
