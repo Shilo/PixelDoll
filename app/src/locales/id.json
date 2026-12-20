@@ -5141,6 +5141,12 @@
 	},
 	"drawing": {
 		"drawNew": "Gambar",
+		"extractFromImage": "Ekstrak dari gambar karakter berpakaian",
+		"extractTitle": "Ekstrak {name}",
+		"extractHint": "Sapukan kuas pada item untuk memilih pikselnya. Gunakan pratinjau untuk memeriksa hasil yang akan disimpan.",
+		"itemMask": "Masker item",
+		"previewItem": "Pratinjau item",
+		"previewReadOnly": "Nonaktifkan pratinjau untuk mengubah masker.",
 		"importImage": "Impor gambar",
 		"dropArt": "Letakkan ZIP atau gambar di sini",
 		"chooseFiles": "Pilih file",
@@ -5174,6 +5180,9 @@
 		"error": {
 			"frames": "Jumlah frame tidak dapat diubah.",
 			"empty": "Gambar sesuatu terlebih dahulu.",
+			"emptyMask": "Sapukan kuas pada beberapa piksel item terlebih dahulu.",
+			"sourcePng": "Pilih gambar PNG.",
+			"sourceSize": "Pilih PNG yang ukurannya sama dengan frame Berdiri karakter, yaitu {width} × {height} px.",
 			"unchanged": "Ubah gambar di setidaknya satu arah terlebih dahulu.",
 			"changed": "Karakter ini berubah saat Anda menggambar, jadi tidak ada yang ditambahkan. Simpan lagi untuk menambahkannya.",
 			"noLongerFits": "Ukuran frame atau arah karakter ini berubah, jadi gambar ini tidak cocok lagi. Tidak ada yang ditambahkan.",

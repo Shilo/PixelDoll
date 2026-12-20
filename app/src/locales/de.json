@@ -5274,6 +5274,12 @@
 	},
 	"drawing": {
 		"drawNew": "Zeichnen",
+		"extractFromImage": "Aus bekleidetem Bild extrahieren",
+		"extractTitle": "{name} extrahieren",
+		"extractHint": "Male über den Gegenstand, um seine Pixel auszuwählen. Prüfe mit der Vorschau, was gespeichert wird.",
+		"itemMask": "Gegenstandsmaske",
+		"previewItem": "Gegenstandsvorschau",
+		"previewReadOnly": "Schalte die Vorschau aus, um die Maske zu bearbeiten.",
 		"importImage": "Bild importieren",
 		"dropArt": "ZIP oder Bilder hier ablegen",
 		"chooseFiles": "Dateien wählen",
@@ -5307,6 +5313,9 @@
 		"error": {
 			"frames": "Die Anzahl der Frames konnte nicht geändert werden.",
 			"empty": "Zeichne zuerst etwas.",
+			"emptyMask": "Male zuerst über einige Pixel des Gegenstands.",
+			"sourcePng": "Wähle ein PNG-Bild.",
+			"sourceSize": "Wähle ein PNG, das zum Standpose-Frame der Figur ({width} × {height} px) passt.",
 			"unchanged": "Ändere die Zeichnung zuerst in mindestens einer Blickrichtung.",
 			"changed": "Diese Figur hat sich beim Zeichnen geändert, daher wurde nichts hinzugefügt. Speichere erneut, um es hinzuzufügen.",
 			"noLongerFits": "Die Frame-Größe oder die Blickrichtungen dieser Figur haben sich geändert, daher passt die Zeichnung nicht mehr. Es wurde nichts hinzugefügt.",

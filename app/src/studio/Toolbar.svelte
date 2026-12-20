@@ -464,13 +464,14 @@
 						<SurfaceChevron />
 					</button>
 				{/snippet}
-				{#if action.open && (draw || action.pixellab)}
+				{#if action.open && (draw || action.pixellab || action.extract)}
 					{@const open = action.open}
 					{@render importButton('creation-art-menu')}
 					<DrawImportMenu
 						id="creation-art-menu"
 						label={action.label}
 						ondraw={draw}
+						onextract={action.extract}
 						onimport={open}
 						onpixellab={action.pixellab}
 					/>

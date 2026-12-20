@@ -54,6 +54,31 @@ test.beforeEach(async ({ context }) => {
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort()); // stay offline by default; a test's own route overrides this
 });
 
+test('item extraction chooses an aligned Standing PNG through the file picker', async ({
+	page
+}) => {
+	await openStudio(page, '/');
+	await newItem(page, 'Head');
+	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: 'Extract Head', exact: true });
+	async function choosePng(size: number) {
+		const image = makeImg(size, size);
+		image.data.set([100, 149, 237, 255], (size + 1) * 4);
+		const buffer = Buffer.from(await encodePngBytes(image));
+		await page.getByRole('button', { name: 'Import items', exact: true }).click();
+		const extract = page.getByRole('menuitem', { name: 'Extract from dressed image…' });
+		const [picker] = await Promise.all([page.waitForEvent('filechooser'), extract.click()]);
+		await picker.setFiles({ name: 'south.png', mimeType: 'image/png', buffer });
+	}
+	await choosePng(32);
+	await expect(
+		page.getByRole('alert').filter({ hasText: '64 × 64 px Standing frame' })
+	).toBeVisible();
+	await expect(editor).toHaveCount(0);
+	await choosePng(64);
+	await expect(editor.getByRole('button', { name: 'Preview item', exact: true })).toBeVisible();
+});
+
 test.describe("What's new", () => {
 	test.use({ serviceWorkers: 'block' });
 

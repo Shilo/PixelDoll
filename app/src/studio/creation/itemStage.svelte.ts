@@ -13,15 +13,18 @@ export function itemImportShortcut(
 	slot: string,
 	disabled: boolean,
 	draw: () => void,
-	pixellab: () => void
+	pixellab: () => void,
+	extract: (files: readonly File[]) => void
 ) {
 	if (!slot || isDemo()) return;
+	const drawable = canDraw();
 	return {
 		label: t('itemImport.title'),
 		disabled,
 		open: () => openImport('items', undefined, slot),
 		draw,
-		pixellab: canDraw() ? () => withKey(pixellab) : undefined
+		pixellab: drawable ? () => withKey(pixellab) : undefined,
+		extract: drawable ? extract : undefined
 	};
 }
 

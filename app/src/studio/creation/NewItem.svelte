@@ -12,7 +12,7 @@
 	import PaidAction from './PaidAction.svelte';
 	import { itemImportShortcut, setupItemStage } from './itemStage.svelte.ts';
 	import PixelLabArtSheet from '../PixelLabArtSheet.svelte';
-	import { artName, drawItem } from '../drawing.svelte.ts';
+	import { artName, drawItem, extractItem } from '../drawing.svelte.ts';
 	import type { CreationSection } from './creationPanel.ts';
 	import { afterRiskAnswer } from '../storageRisk.svelte.ts';
 	import PromptField from '../PromptField.svelte';
@@ -520,7 +520,15 @@
 {:else}
 	<CreationPanel
 		oninspect={() => void panel?.jump('slot', checkedSlot())}
-		importShortcut={() => itemImportShortcut(group, busy, drawArt, () => (pickingArt = true))}
+		importShortcut={() =>
+			itemImportShortcut(
+				group,
+				busy,
+				drawArt,
+				() => (pickingArt = true),
+				(files) =>
+					void extractItem(group, name.trim() || itemNameFrom(prompt) || slotName(group), files)
+			)}
 		bind:this={panel}
 		{sections}
 		{section}

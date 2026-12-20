@@ -95,7 +95,8 @@ export async function placeArtFacings(
 	files: readonly File[],
 	facings: readonly DirectionName[],
 	single: DirectionName,
-	cell: { w: number; h: number }
+	cell: { w: number; h: number },
+	placement: 'center' | 'exact' = 'center'
 ) {
 	const placed = new Map<DirectionName, Img>();
 	if (!files.length) return placed;
@@ -112,7 +113,17 @@ export async function placeArtFacings(
 				{ facing: displayDirectionInSentence(facing) }
 			);
 		}
-		placed.set(facing, placeImage(await readArtFile(files[i]), cell.w, cell.h, 'center'));
+		const file = files[i];
+		if (placement === 'exact' && file.type !== 'image/png')
+			throw new LocalizedError('Choose a PNG image.', 'drawing.error.sourcePng');
+		const image = await readArtFile(file);
+		if (placement === 'exact' && (image.w !== cell.w || image.h !== cell.h))
+			throw new LocalizedError(
+				'Choose a PNG that matches the character’s {width} × {height} px Standing frame.',
+				'drawing.error.sourceSize',
+				{ width: cell.w, height: cell.h }
+			);
+		placed.set(facing, placement === 'exact' ? image : placeImage(image, cell.w, cell.h, 'center'));
 	}
 	return placed;
 }

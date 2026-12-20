@@ -5141,6 +5141,12 @@
 	},
 	"drawing": {
 		"drawNew": "그리기",
+		"extractFromImage": "아이템을 착용한 이미지에서 추출",
+		"extractTitle": "아이템 추출: {name}",
+		"extractHint": "아이템 위를 칠해서 픽셀을 선택해요. 미리보기에서 저장될 내용을 확인해요.",
+		"itemMask": "아이템 마스크",
+		"previewItem": "아이템 미리보기",
+		"previewReadOnly": "마스크를 바꾸려면 미리보기를 꺼요.",
 		"importImage": "이미지 가져오기",
 		"dropArt": "여기에 ZIP 또는 이미지를 놓으세요",
 		"chooseFiles": "파일 선택",
@@ -5174,6 +5180,9 @@
 		"error": {
 			"frames": "프레임 수를 변경할 수 없습니다.",
 			"empty": "먼저 무언가를 그리세요.",
+			"emptyMask": "먼저 아이템 픽셀 위를 칠해요.",
+			"sourcePng": "PNG 이미지를 선택해요.",
+			"sourceSize": "캐릭터의 서 있는 프레임과 같은 {width} × {height} px PNG를 선택해요.",
 			"unchanged": "먼저 한 방향 이상에서 그림을 바꾸세요.",
 			"changed": "그리는 동안 이 캐릭터가 바뀌어서 아무것도 추가되지 않았어요. 다시 저장하면 추가돼요.",
 			"noLongerFits": "이 캐릭터의 프레임 크기나 방향이 바뀌어 그림이 더 이상 맞지 않아요. 아무것도 추가되지 않았어요.",

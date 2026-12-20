@@ -5282,6 +5282,12 @@
 	},
 	"drawing": {
 		"drawNew": "Desenhar",
+		"extractFromImage": "Extrair de uma imagem com roupa",
+		"extractTitle": "Extrair {name}",
+		"extractHint": "Pinte sobre o item para selecionar seus pixels. Use a prévia para conferir o que será salvo.",
+		"itemMask": "Máscara do item",
+		"previewItem": "Prévia do item",
+		"previewReadOnly": "Desative a prévia para alterar a máscara.",
 		"importImage": "Importar imagem",
 		"dropArt": "Solte um ZIP ou imagens aqui",
 		"chooseFiles": "Escolher arquivos",
@@ -5315,6 +5321,9 @@
 		"error": {
 			"frames": "Não foi possível alterar o número de quadros.",
 			"empty": "Desenhe algo primeiro.",
+			"emptyMask": "Primeiro, pinte sobre alguns pixels do item.",
+			"sourcePng": "Escolha uma imagem PNG.",
+			"sourceSize": "Escolha um PNG do mesmo tamanho que o quadro em pé do personagem, {width} × {height} px.",
 			"unchanged": "Mude o desenho em pelo menos uma direção primeiro.",
 			"changed": "Este personagem mudou enquanto você desenhava, então nada foi adicionado. Salve de novo para adicionar.",
 			"noLongerFits": "O tamanho do quadro ou as direções deste personagem mudaram, então o desenho não serve mais. Nada foi adicionado.",

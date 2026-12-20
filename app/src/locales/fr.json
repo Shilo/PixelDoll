@@ -5274,6 +5274,12 @@
 	},
 	"drawing": {
 		"drawNew": "Dessiner",
+		"extractFromImage": "Extraire d’un sprite habillé",
+		"extractTitle": "Extraire {name}",
+		"extractHint": "Peignez sur l’objet pour sélectionner ses pixels. Utilisez l’aperçu pour vérifier ce qui sera enregistré.",
+		"itemMask": "Masque de l’objet",
+		"previewItem": "Aperçu de l’objet",
+		"previewReadOnly": "Désactivez l’aperçu pour modifier le masque.",
 		"importImage": "Importer une image",
 		"dropArt": "Déposez un ZIP ou des images ici",
 		"chooseFiles": "Choisir des fichiers",
@@ -5307,6 +5313,9 @@
 		"error": {
 			"frames": "Impossible de modifier le nombre d’images.",
 			"empty": "Dessinez d’abord quelque chose.",
+			"emptyMask": "Peignez d’abord sur quelques pixels de l’objet.",
+			"sourcePng": "Choisissez une image PNG.",
+			"sourceSize": "Choisissez un PNG qui correspond à l’image de pose debout du personnage ({width} × {height} px).",
 			"unchanged": "Modifiez d’abord le dessin dans au moins une direction.",
 			"changed": "Ce personnage a changé pendant que vous dessiniez, rien n’a donc été ajouté. Enregistrez à nouveau pour l’ajouter.",
 			"noLongerFits": "La taille de l’image ou les orientations de ce personnage ont changé : le dessin ne correspond plus. Rien n’a été ajouté.",

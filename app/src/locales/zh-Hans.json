@@ -5141,6 +5141,12 @@
 	},
 	"drawing": {
 		"drawNew": "绘制",
+		"extractFromImage": "从穿戴装备的角色图中提取",
+		"extractTitle": "提取{name}",
+		"extractHint": "涂抹装备以选中像素。使用预览查看将要保存的内容。",
+		"itemMask": "装备蒙版",
+		"previewItem": "预览装备",
+		"previewReadOnly": "关闭预览后即可修改蒙版。",
 		"importImage": "导入图片",
 		"dropArt": "将 ZIP 或图片拖放到这里",
 		"chooseFiles": "选择文件",
@@ -5174,6 +5180,9 @@
 		"error": {
 			"frames": "无法更改帧数。",
 			"empty": "请先画点什么。",
+			"emptyMask": "请先涂抹装备上的一些像素。",
+			"sourcePng": "请选择 PNG 图像。",
+			"sourceSize": "请选择与角色站立帧尺寸一致的 PNG，大小为 {width} × {height} 像素。",
 			"unchanged": "请先至少在一个朝向修改绘制内容。",
 			"changed": "绘制期间此角色发生了变化，因此没有添加任何内容。再次保存即可添加。",
 			"noLongerFits": "此角色的帧尺寸或朝向已更改，这幅画不再适用。未添加任何内容。",

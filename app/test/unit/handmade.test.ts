@@ -8,7 +8,7 @@ import {
 	facingsOfFiles,
 	standingArchive
 } from '../../src/lib/handmade/character.ts';
-import { drawingFits, handItem } from '../../src/lib/handmade/item.ts';
+import { drawingFits, extractItemPixels, handItem } from '../../src/lib/handmade/item.ts';
 import { placeImage } from '../../src/lib/handmade/place.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { applyMoveImport, planMoveImport } from '../../src/lib/rig/moveImport.ts';
@@ -81,6 +81,32 @@ const record = (p: Project): StoredProject =>
 	({ id: 'hero', savedAt: '', manifest: p.manifest }) as StoredProject;
 
 describe('hand-drawn items', () => {
+	test('a mask keeps only selected item pixels from the Standing source', async () => {
+		const { manifest } = await hero();
+		const source = makeImg(SIZE, SIZE);
+		source.data.set([29, 64, 154, 255, 60, 70, 90, 180, 30, 40, 50, 127, 0, 0, 0, 0]);
+		const mask = makeImg(SIZE, SIZE);
+		for (const i of [1, 2, 3]) mask.data.set([255, 0, 255, 255], i * 4);
+		const selected = extractItemPixels(source, mask);
+		expect([...selected.data.slice(0, 16)]).toEqual([
+			0, 0, 0, 0, 60, 70, 90, 255, 0, 0, 0, 0, 0, 0, 0, 0
+		]);
+		expect(source.data[7]).toBe(180);
+		const empty = extractItemPixels(undefined, mask);
+		const { item, images } = await handItem(manifest, {
+			id: 'gear-1',
+			name: 'Hat',
+			slot: 'head',
+			art: new Map([
+				['south', selected],
+				['east', empty]
+			])
+		});
+		const [hash] = images.keys();
+		expect(images.get(hash)).toEqual(selected);
+		expect(item.layers[0].cells?.default).toEqual({ south: [hash], east: [null] });
+	});
+
 	test('become an accepted Standing item in every drawn facing, a blank facing kept empty', async () => {
 		const { manifest } = await hero();
 		const hat = rect(12, 4, 19, 7, [40, 40, 200]);
