@@ -316,7 +316,7 @@ test('a stop from a second tab says PixelLab did not confirm it when the running
 	expect(errors).toEqual([]);
 });
 
-test('Stop all from a second tab stops every running and waiting job after one cost warning', async ({
+test('Stop all from a second tab stops every running and waiting job after one cost warning, and they stay stopped after a reload', async ({
 	page,
 	context
 }) => {
@@ -381,6 +381,14 @@ test('Stop all from a second tab stops every running and waiting job after one c
 	// The leading tab stopped each running job with PixelLab; every job is canceled, none failed or resent.
 	expect(await deletes.evaluate((sent) => sent.length)).toBe(20);
 	await expect.poll(states).toBe(Array(25).fill('canceled').join(' '));
+	// The stops are stored: after a reload of the only tab left, nothing resumes and no waiting job is sent.
+	await second.close();
+	await page.reload();
+	await expect(page.locator('#stats')).toContainText('leader');
+	await expect.poll(states).toBe(Array(25).fill('canceled').join(' '));
+	// A resend would happen on the queue's first ticks after load; give them time before checking none was sent.
+	await page.waitForTimeout(1500);
+	await expect(page.locator('#stats')).toContainText('20 POSTs');
 	expect(network).toEqual([]);
 	expect(errors).toEqual([]);
 });
