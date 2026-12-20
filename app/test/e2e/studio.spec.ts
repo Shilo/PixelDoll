@@ -7426,7 +7426,8 @@ test('New item’s Import items menu opens Import or the drawing surface, and ea
 		'From file…',
 		'From PixelLab…',
 		'',
-		'Draw…'
+		'Draw…',
+		'Extract from dressed image…'
 	]);
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
@@ -13826,7 +13827,8 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		'From file…',
 		'From PixelLab…',
 		'',
-		'Draw…'
+		'Draw…',
+		'Extract from dressed image…'
 	]);
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page
