@@ -933,6 +933,54 @@ test('exports bake the followed frames into ordinary cells, note them, and drop 
 	expect(p.manifest.items[1].layers[0].cells!.walk).toBeUndefined();
 });
 
+test('XP reports a followed passing pose that Standard does not bake', async () => {
+	const fixture = character({ follow: 'turn' });
+	const { rig, items } = fixture.manifest;
+	rig.directions.push({ id: 'north' });
+	const body = items[0].layers[0].cells!;
+	body[DEFAULT_MOVE].north = body[DEFAULT_MOVE].south;
+	const walk = rig.animations.find(({ id }) => id === 'walk')!;
+	walk.exportId = 'stride';
+	walk.cells = 4;
+	walk.frames = Array.from({ length: 4 }, (_, cell) => ({ cell, ms: 100 }));
+	// East and mirrored west stride at 0 and 2, so only XP bakes cell 1.
+	walk.sources!.east!.keypoints = [
+		pose(0, 0, { 'LEFT LEG': [45, 56] }),
+		pose(),
+		pose(0, 0, { 'LEFT LEG': [25, 56] }),
+		pose()
+	];
+	for (const direction of ['south', 'east', 'north'] as const)
+		body.walk[direction] = Array.from({ length: 4 }, () => h('b'));
+	const sword = items[1];
+	sword.exportId = 'blade';
+	sword.layers[0].cells!.walk = {
+		south: [h('s'), h('s'), h('s'), h('s')],
+		east: [h('s'), null, h('s'), h('s')]
+	};
+	for (const { cell } of walk.frames) {
+		sword.coverage!.push(`walk/south/${cell}`);
+		if (cell !== 1) sword.coverage!.push(`walk/east/${cell}`);
+	}
+	const p = await saved(fixture);
+	Object.assign(p.manifest, { format: CURRENT_FORMAT, name: 'Hero', app: 'test' });
+	p.manifest.presets = [
+		{ id: 'default', name: 'Default', items: { body: 'base', main_hand: 'sword' }, variants: {} }
+	];
+	expect(followInfo(followView(p)).get(sword.id)?.cells).toEqual(['walk/east/1']);
+	const warning = 'Sword: Follows its joint in stride (approximate frames).';
+	for (const [engine, sheet, expected] of [
+		['rpg-maker-xp', 'Hero.png', true],
+		['rpg-maker', '$Hero.png', false]
+	] as const) {
+		const result = await exportFiles(p, { engines: [engine], baked: true });
+		expect(result.errors).toEqual([]);
+		expect(result.entries.some(({ name }) => name === sheet)).toBe(true);
+		const readme = result.entries.find(({ name }) => name === 'README.txt')!;
+		expect(new TextDecoder().decode(readme.data).includes(warning)).toBe(expected);
+	}
+});
+
 test('an item whose followed half is empty still exports its drawn half and its follow note', async () => {
 	// The front is drawn for every walk frame; the back is empty in Standing, so following adds no pixels at all.
 	const p = character({ follow: 'move' });

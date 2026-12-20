@@ -10,7 +10,7 @@ import { DEFAULT_MOVE, type DirectionName, type RigAnimation } from '../rig/rig.
 import { moveWords, WALK_WORDS } from '../rig/clips.ts';
 import { moveDirs } from '../dress/dress.ts';
 import { boundedFileStem, portableAssetName } from './paths.ts';
-import type { Manifest, Project } from '../store/manifest.ts';
+import type { CellKey, Manifest, Project } from '../store/manifest.ts';
 import { outfitProject, type OutFile } from './generic.ts';
 import type { NoteTerm } from './export.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
@@ -54,7 +54,8 @@ export function rpgMakerFiles(
 	m: Manifest,
 	layout: RpgLayout,
 	walkId?: string | { publicWalkId: string | null; sourceKeys: ReadonlyMap<string, string> },
-	appearanceCells?: Map<string, Set<string>>
+	appearanceCells = new Map<string, Set<string>>(),
+	followedCells?: Map<string, Set<CellKey>>
 ): {
 	files: OutFile[];
 	guide: string;
@@ -201,7 +202,7 @@ export function rpgMakerFiles(
 				if (!omitted) omittedGear.set(key, (omitted = new Set()));
 				for (const [slot, id] of Object.entries(pr.items)) if (id && !items[slot]) omitted.add(id);
 			}
-			return { im: composeCell(op, items, k.anim, dir, k.cell, f), dy: drop(k, dir) };
+			return { im: composeCell(op, items, k.anim, dir, k.cell, f), dy: drop(k, dir), items };
 		};
 		const selected = ROWS.map((dir) => {
 			const k = picks.get(dir)!;
@@ -221,10 +222,17 @@ export function rpgMakerFiles(
 		)
 			continue;
 		drawn.push(data);
-		if (appearanceCells?.size)
+		// Attribute notes to the outfit this file represents, even when later outfits share its pixels.
+		if (appearanceCells.size || followedCells?.size)
 			selected.forEach((picks, row) => {
-				for (const pick of picks)
-					recordCompositeAppearance(appearanceCells, op, pr, { ...pick, direction: ROWS[row] });
+				for (const [column, pick] of picks.entries())
+					recordCompositeAppearance(
+						appearanceCells,
+						op,
+						rows[row][column].items,
+						{ ...pick, direction: ROWS[row] },
+						followedCells
+					);
 			});
 		// the first preset is the current look (Export sheet) or the default outfit: the plain character name
 		const want = i
