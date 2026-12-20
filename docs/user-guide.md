@@ -44,6 +44,10 @@ Desktop customization controls sit on the right by default. On a phone in portra
 
 **Wardrobe**, **Colors**, **Outfits**, **States** and **Moves** reuse the same saved character. Pick a State or Move from the same footer menu in Preview. **More** lists additional equipment categories. **More options → Light mode / Dark mode** changes the environment and UI, never the character's source colors.
 
+In **Preview**, hover over a worn item on your character to see its corner brackets. Click or tap the item to focus
+its **Wardrobe** tile without changing the outfit. If a search or Favorites filter hides that tile, PixelDoll clears
+the filter. Use the tiles directly for covered items, mounted characters, or while trying on or fitting gear.
+
 ## Connect your PixelLab key
 
 Open **More options → Connect PixelLab**, or the account entry in the character-name menu. Use **Start free trial** on the first open if you’re new to PixelLab. **Get Secret API Key** opens your PixelLab account settings. Scroll to **Secret**, select the copy icon, then use the **Paste your Secret API key** field in PixelDoll and press **Connect**.
@@ -73,6 +77,12 @@ PixelLab may bill some calls in dollars. A quote in gens does not identify the p
 Additional attempts cost extra. Queue and generation time vary.
 **Activity** shows reported job usage in gens and dollars, plus your balance. Usage can arrive after a job finishes; an unknown
 request may still have run or charged. Estimates are not spending caps.
+
+In **Activity**, use **Cancel** for a waiting job or **Stop** for a job in progress. With two or more jobs available,
+**Stop all** asks you to confirm the count. It keeps art that has arrived. Stopping does not refund charges.
+Requests already sent can finish and cost money. Later steps outside that confirmation can still start.
+If PixelDoll cannot confirm a stop, check Activity before retrying. If it cannot save a cancellation, choose
+**Try again** before reloading or switching tabs. Another tab could otherwise send the waiting job.
 
 ## Inspect API calls
 

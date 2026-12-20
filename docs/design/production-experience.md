@@ -9,6 +9,12 @@ the whole item while a repair affects a single move and facing. Name both scopes
 includes unworn gear. The eligibility used by the priced item picker also determines whether a move or State can offer
 Generate items. If the slot has no item or pending work to act on, its New tile is the single creation action.
 
+In Preview, mark a worn item with the same corner brackets as New item. Leave the sprite pixels untouched.
+The brackets frame the visible parts of the item. Only the topmost item at the pointer is selectable.
+A tap on empty space can reach a nearby item within 12 CSS pixels. Press and release must identify the same item.
+Reveal and focus its Wardrobe tile without changing the outfit. Keep the tiles available for keyboard use and
+for items that are hard to distinguish on the character.
+
 The creator's Appearance tab contains controls for describing the character. Exact prompt editing and copying live in
 Prompt. Put the estimate on the paid action and keep the action name usable on its own. If connecting immediately starts
 an approved creation, repeat its target and estimate in Connect. See the [simplicity review](2026-11-27-simplicity-review/README.md).
