@@ -1172,14 +1172,16 @@ test('Moves preserves paused Preview and Side-scroller enters using an authored 
 	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });
 
-const canvasPixels = (target: Locator) =>
-	target.evaluate(async (canvas: HTMLCanvasElement) => {
+const canvasPixels = (target: Locator, sample: 'color' | 'silhouette' = 'color') =>
+	target.evaluate(async (canvas: HTMLCanvasElement, sample) => {
 		await new Promise<void>((resolve) =>
 			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
 		);
 		const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-		return new Uint8Array(await crypto.subtle.digest('SHA-256', data.buffer)).join(',');
-	});
+		const pixels =
+			sample === 'color' ? data : data.map((value, i) => Number(i % 4 === 3 && value > 0));
+		return new Uint8Array(await crypto.subtle.digest('SHA-256', pixels.buffer)).join(',');
+	}, sample);
 
 // Observe before acting so a slow worker can't miss the brief mark between assertions.
 async function showsGearMark(page: Page, mark: string, act: () => Promise<void>) {
@@ -1633,12 +1635,14 @@ test('one Mount toggle follows facing and movement across Preview, Top-down and 
 	expect(await mountPixels()).not.toBe(uncutSeated);
 	await mountMenu.getByRole('button', { name: 'Move seat up', exact: true }).focus();
 	for (let step = 0; step < 32; step++) await page.keyboard.press('ArrowUp');
-	// The raised outfit's sword still reaches the neck. Move it clear horizontally too, between the neck and the tail.
+	// Move the raised rider between the neck and the tail so exposed leg pixels must stay visible.
 	for (let step = 0; step < 24; step++) await page.keyboard.press('ArrowLeft');
 	await expect(mountMenu.locator('[data-setting="rider-seat"] output')).toHaveText('x -24, y -32');
-	const raisedWithHiding = await mountPixels();
+	// Some gait frames still overlap the rider. Hiding changes which sprite is on top, so colors can
+	// differ there, but it must never erase pixels outside the mount's silhouette.
+	const raisedWithHiding = await canvasPixels(mountCanvas, 'silhouette');
 	await legMode('None').check();
-	expect(await mountPixels()).toBe(raisedWithHiding);
+	expect(await canvasPixels(mountCanvas, 'silhouette')).toBe(raisedWithHiding);
 	await seatEditor.click();
 	await legMode('Far leg').check();
 	// The live views follow the Move pose too, not just Preview's selection.
