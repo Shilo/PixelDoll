@@ -85,6 +85,7 @@
 	}
 	import { Ban, ChevronRight, CircleAlert, CircleCheck, RefreshCw } from './icons.ts';
 	import { errorMessage, LocalizedError, message } from '../lib/message.ts';
+	import { stopFailureNotices } from './stopFailures.ts';
 	/** Cancel jobs and report what failed in one notice: a cancel whose save fails stays canceled in this tab (nothing is
 	 *  sent from here), so it offers to save them again. Waiting jobs settle first, so none of them starts in a slot a
 	 *  stopped job frees meanwhile, even when the tab running them is another one. */
@@ -102,14 +103,10 @@
 		explain: (error: LocalizedError) => string
 	) {
 		for (const { error } of failures) console.error('cancel', error);
-		const unsaved = failures.filter(({ error }) => !(error instanceof LocalizedError));
-		if (unsaved.length) {
-			cancelNotSaved(unsaved.map(({ id }) => id));
-			return;
-		}
+		const { unsaved, unconfirmed } = stopFailureNotices(failures);
+		if (unsaved.length) cancelNotSaved(unsaved);
 		// A stop PixelLab did not confirm is not a failed save: say so instead of offering to save it again.
-		const stop = failures.find(({ error }) => error instanceof LocalizedError)?.error;
-		if (stop instanceof LocalizedError) toast(explain(stop), { tone: 'danger', error: stop });
+		if (unconfirmed) toast(explain(unconfirmed), { tone: 'danger', error: unconfirmed });
 	}
 	function cancelNotSaved(ids: string[]) {
 		toast(t('activity.cancelSaveFailed'), {
