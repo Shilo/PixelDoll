@@ -1491,7 +1491,7 @@
 		},
 		"group": {
 			"engines": "Spiel-Engines",
-			"javascript": "JavaScript-Projekte",
+			"javascript": "JavaScript-Frameworks",
 			"assets": "Assets"
 		},
 		"target": {

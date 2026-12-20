@@ -616,7 +616,7 @@ Connect GitHub once in **Settings → Cloud Sync**. From **Export**, choose the 
 ## Export
 
 Open **Export** from the toolbar or **More options**, choose an **Export format**, and download the ZIP.
-**Game engines** lists Godot, Unity, GDevelop and RPG Maker. **JavaScript projects** lists Phaser, PixiJS and JavaScript.
+**Game engines** lists Godot, Unity, GDevelop and RPG Maker. **JavaScript frameworks** lists Phaser, PixiJS and JavaScript.
 **Assets** lists Aseprite and PNG + JSON.
 Export is free and runs on your device. Select **Include PixelDoll project** when you want to import the ZIP back into PixelDoll later.
 In **Settings → Export**, **Include direction strips** adds horizontal PNGs to PNG + JSON ZIPs and linked project folders for importers such as GameMaker.

@@ -1453,7 +1453,7 @@
 		},
 		"group": {
 			"engines": "Mesin game",
-			"javascript": "Proyek JavaScript",
+			"javascript": "Framework JavaScript",
 			"assets": "Aset"
 		},
 		"target": {

@@ -1491,7 +1491,7 @@
 		},
 		"group": {
 			"engines": "Moteurs de jeu",
-			"javascript": "Projets JavaScript",
+			"javascript": "Frameworks JavaScript",
 			"assets": "Ressources"
 		},
 		"target": {

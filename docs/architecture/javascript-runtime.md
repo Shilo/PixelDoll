@@ -27,7 +27,7 @@ the pinned PixiJS release to compare the renderer against the baked sheets and e
 
 The JavaScript loader accepts `pixeldoll-sheets/4` and reads the grid paths stored in the manifest, so large layers and mirrors have the
 same representation across targets. `layers()` reports `flipX` for a mirrored direction drawn from
-its source's row, and `frame()` applies it. Export lists JavaScript alongside Phaser and PixiJS under JavaScript projects.
+its source's row, and `frame()` applies it. Export lists JavaScript alongside Phaser and PixiJS under JavaScript frameworks.
 One ES module suffices for a `<script type="module">`, workers and bundled games.
 
 Browser Canvas stores premultiplied alpha. Keep palette replacement and exact composition

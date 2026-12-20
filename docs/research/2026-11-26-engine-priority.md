@@ -36,7 +36,7 @@ these signals rather than measuring the niche directly.
 ## Export picker order (2026-12-20)
 
 The picker groups formats by the project that receives them. **Game engines** starts with Godot and Unity, then GDevelop
-and RPG Maker. **JavaScript projects** groups Phaser, PixiJS and plain JavaScript. **Assets** holds Aseprite and PNG + JSON.
+and RPG Maker. **JavaScript frameworks** groups Phaser, PixiJS and plain JavaScript. **Assets** holds Aseprite and PNG + JSON.
 Every format stays visible in the list without a disclosure. PNG + JSON remains the initial selection for new users.
 
 - Godot led Unity 47% to 34% among GMTK 2026 submissions. Unity accounted for 49.4% of 2025 Steam releases in

@@ -1453,7 +1453,7 @@
 		},
 		"group": {
 			"engines": "ゲームエンジン",
-			"javascript": "JavaScript プロジェクト",
+			"javascript": "JavaScript フレームワーク",
 			"assets": "アセット"
 		},
 		"target": {

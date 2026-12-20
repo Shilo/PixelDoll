@@ -1831,7 +1831,7 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog
-		.getByRole('region', { name: 'JavaScript projects' })
+		.getByRole('region', { name: 'JavaScript frameworks' })
 		.getByRole('radio', { name: 'JavaScript', exact: true })
 		.check();
 	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -2600,7 +2600,7 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	await expect(settings.getByRole('checkbox', { name: 'Include direction strips' })).toBeFocused();
 	await page.goBack();
 	await expect(search).toBeFocused();
-	await search.fill('JavaScript projects');
+	await search.fill('JavaScript frameworks');
 	await expect(settings.getByRole('button', { name: /Default export target/ })).toBeVisible();
 	await search.fill('png json');
 	await settings.getByRole('button', { name: /Default export target/ }).click();
@@ -4376,7 +4376,7 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	const groups = dialog.getByRole('region').filter({ has: page.getByRole('radio') });
 	const formats = [
 		{ label: 'Game engines', choices: ['Godot', 'Unity', 'GDevelop', 'RPG Maker'] },
-		{ label: 'JavaScript projects', choices: ['Phaser', 'PixiJS', 'JavaScript'] },
+		{ label: 'JavaScript frameworks', choices: ['Phaser', 'PixiJS', 'JavaScript'] },
 		{ label: 'Assets', choices: ['Aseprite', 'PNG + JSON'] }
 	];
 	await expect(groups).toHaveCount(formats.length);
