@@ -1642,6 +1642,74 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 
 const touchTest = test.extend({ hasTouch: true });
 touchTest(
+	'a touch on a moving sword and a steady mouse keep their target as the blade moves away',
+	async ({ page, context }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		// A narrow blade moves farther than a finger's reach halfway through Walk.
+		await page.route(
+			'**/fixtures/s2/layers/main_hand/sword_steel/main/walk.png*',
+			async (route) => {
+				const response = await route.fetch();
+				const sheet = await decodePngBytes(await response.body());
+				sheet.data.fill(0, 0, sheet.w * 64 * 4);
+				for (let i = 0; i < 8; i++)
+					for (let y = 33; y < 44; y++) {
+						sheet.data.set([255, 0, 255, 255], (y * sheet.w + i * 64 + (i < 4 ? 9 : 54)) * 4);
+					}
+				await route.fulfill({ response, body: Buffer.from(await encodePngBytes(sheet)) });
+			}
+		);
+		await landing(page);
+		await page.keyboard.press('Enter');
+		await expect(world(page)).toHaveAttribute('data-facing', 'south');
+		// Stop at a known position before contacting a single-pixel blade. Start
+		// playback while pressed, so a slow CI worker cannot miss the initial target.
+		await page.getByRole('button', { name: 'Pause', exact: true }).click();
+		const blade = async () =>
+			page.locator('.world-actors').evaluate((c: HTMLCanvasElement) => {
+				const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+				for (let i = 0; i < data.length; i += 4)
+					if (data[i] === 255 && data[i + 1] === 0 && data[i + 2] === 255 && data[i + 3] === 255) {
+						return {
+							x: ((((i / 4) % c.width) + 1) * innerWidth) / c.width,
+							y: ((Math.floor(i / 4 / c.width) + 3) * innerHeight) / c.height
+						};
+					}
+				return null;
+			});
+		await expect.poll(blade).not.toBeNull();
+		const cdp = await context.newCDPSession(page);
+		try {
+			const point = (await blade())!;
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+			await page.keyboard.press('Space');
+			await expect.poll(async () => Math.abs((await blade())!.x - point.x)).toBeGreaterThan(24);
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			const sword = page.locator('[data-tile="sword_steel"]');
+			await expect(sword).toBeFocused();
+			await expect(sword).toBeInViewport();
+			await expect(sword).toHaveAttribute('aria-pressed', 'true');
+			await expect(world(page)).toHaveAttribute('data-facing', 'south');
+		} finally {
+			await cdp.detach();
+		}
+		// A mouse stays on the highlighted target even with a one-pixel wobble.
+		await page.setViewportSize({ width: 950, height: 690 });
+		await page.getByRole('button', { name: 'Pause', exact: true }).click();
+		await world(page).focus();
+		const start = (await blade())!;
+		await page.mouse.move(start.x, start.y);
+		await expect(world(page)).toHaveAttribute('data-hover-item', 'sword_steel');
+		for (let i = 0; i < 4; i++) await page.keyboard.press('.');
+		await expect.poll(async () => Math.abs((await blade())!.x - start.x)).toBeGreaterThan(24);
+		await page.mouse.move(start.x + 1, start.y);
+		await expect(world(page)).toHaveAttribute('data-hover-item', 'sword_steel');
+		await page.mouse.down();
+		await page.mouse.up();
+		await expect(page.locator('[data-tile="sword_steel"]')).toBeFocused();
+	}
+);
+touchTest(
 	'a saved seat point survives reload and resets to automatic in the compact Mount sheet',
 	async ({ page }, info) => {
 		const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use

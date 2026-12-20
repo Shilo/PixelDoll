@@ -44,8 +44,9 @@ Desktop customization controls sit on the right by default. On a phone in portra
 
 **Wardrobe**, **Colors**, **Outfits**, **States** and **Moves** reuse the same saved character. Pick a State or Move from the same footer menu in Preview. **More** lists additional equipment categories. **More options → Light mode / Dark mode** changes the environment and UI, never the character's source colors.
 
-In **Preview**, hover over a worn item on your character to see its corner brackets. Click or tap the item to focus
-its **Wardrobe** tile without changing the outfit. If a search or Favorites filter hides that tile, PixelDoll clears
+In **Preview**, point at an item to frame its movement. Click or tap to focus its **Wardrobe** tile.
+The item stays selected under your pointer as it moves. Front gear takes priority. You can reach a cape
+through the bare body. Selecting gear this way keeps the outfit on. If a search or Favorites filter hides that tile, PixelDoll clears
 the filter. Use the tiles directly for covered items, mounted characters, or while trying on or fitting gear.
 
 ## Connect your PixelLab key

@@ -22,14 +22,12 @@ import {
 	cellImg,
 	over,
 	composeCell,
-	dollPixels,
 	tuck,
 	resolveZ,
 	drawList,
 	bakedFrame,
 	unionFrame,
-	shownItems,
-	type Frame
+	shownItems
 } from '../runtime/paperdoll.js';
 export {
 	actionHip,
@@ -88,57 +86,6 @@ const bodyCoverGroups = (m: Manifest) => {
 		.sort(([a], [b]) => a.localeCompare(b))
 		.map(([, items]) => items.sort((a, b) => a.id.localeCompare(b.id)));
 };
-/** Which drawn item shows each pixel of a `composeCell` image: the same draws in the same order, so the topmost opaque
- *  layer owns a pixel. `items` lists the owners (null for the body), and `at` holds an index into it per pixel, or -1
- *  where nothing is drawn. */
-export function pixelOwners(
-	p: Project,
-	items: Preset['items'],
-	anim: string,
-	dir: DirectionName,
-	cell: number,
-	frame: Frame,
-	stowed = false
-): { w: number; h: number; items: (Item | null)[]; at: Int32Array } {
-	const owners: (Item | null)[] = [],
-		at = new Int32Array(frame.w * frame.h).fill(-1);
-	for (const draw of dollPixels(p, items, anim, dir, cell, stowed)) {
-		const index = owners.push(draw.body ? null : draw.item) - 1,
-			{ image } = draw,
-			x = frame.x - draw.frame.x,
-			y = frame.y - draw.frame.y;
-		for (let sy = Math.max(0, -y); sy < Math.min(image.h, frame.h - y); sy++)
-			for (let sx = Math.max(0, -x); sx < Math.min(image.w, frame.w - x); sx++)
-				if (image.data[(sy * image.w + sx) * 4 + 3]) at[(y + sy) * frame.w + x + sx] = index;
-	}
-	return { w: frame.w, h: frame.h, items: owners, at };
-}
-/** The item nearest pixel (x, y) within `reach` pixels of a `pixelOwners` map, for a finger that lands just beside a thin
- *  item. Only empty pixels look around: a press on the body or an item keeps what is under it. */
-export function ownerNear(
-	{ w, h, items, at }: ReturnType<typeof pixelOwners>,
-	x: number,
-	y: number,
-	reach: number
-): Item | null {
-	if (x >= 0 && y >= 0 && x < w && y < h && at[y * w + x] >= 0) return items[at[y * w + x]];
-	let best: Item | null = null,
-		nearest = Infinity;
-	const r = Math.floor(reach);
-	for (let dy = -r; dy <= r; dy++)
-		for (let dx = -r; dx <= r; dx++) {
-			const px = x + dx,
-				py = y + dy,
-				distance = Math.hypot(dx, dy);
-			if (distance > reach || distance >= nearest || px < 0 || py < 0 || px >= w || py >= h)
-				continue;
-			const item = at[py * w + px] >= 0 ? items[at[py * w + px]] : null;
-			if (!item) continue;
-			best = item;
-			nearest = distance;
-		}
-	return best;
-}
 
 export const bodyCutVariantCount = (m: Manifest) =>
 	bodyCoverGroups(m).reduce((count, group) => count * (group.length + 1), 1) - 1;

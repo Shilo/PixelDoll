@@ -817,6 +817,65 @@ export function gaitCell(walk: Presentation, clock: PlaybackClock, backward: boo
 	return sampleTimeline(frames, ((1 - phase) * duration) % duration);
 }
 
+/** Resolve the drawn outfit without composing an image. Preview also needs this when a
+ * carried item is fitted for some cells of a move but not others. */
+export function presentationOutfit(
+	a: PresentationAvailability,
+	items: Preset['items'],
+	clip: string,
+	direction: DirectionName,
+	actualCell: number,
+	cells: readonly number[],
+	stowed: boolean,
+	result?: RenderedPresentation
+) {
+	const current = a.fittingAt?.(items, `${clip}/${direction}/${actualCell}`);
+	const project = current?.project ?? a.project;
+	const complete = current?.complete ?? a.complete;
+	const selection = current?.items ?? items;
+	const m = project.manifest;
+	const on = equipped(m, selection),
+		hidden = hiddenSlots(m, on),
+		worn = shownItems(m, on, stowed);
+	const filtered = { ...selection },
+		mirrored = m.rig.directions.find((d) => d.id === direction)?.mirrorOf;
+	const stowHidden: Item[] =
+		result && stowed
+			? on.filter(
+					(item) =>
+						item.id !== m.rig.baseItem &&
+						!hidden.has(item.slot) &&
+						isHeld(m, item) &&
+						!worn.some((look) => look.variantOf === item.id && look.stowed)
+				)
+			: [];
+	for (const item of worn) {
+		if (item.id === m.rig.baseItem) continue;
+		if (!complete(item, clip, direction, cells)) {
+			filtered[item.slot] = null;
+			if (!result) continue;
+			if (item.stowed) {
+				const owner = m.items.find((entry) => entry.id === item.variantOf);
+				if (owner && !hidden.has(item.slot)) stowHidden.push(owner);
+				continue;
+			}
+			// a generating draft's cells are on their way, not missing
+			const pending = [
+				...new Set(
+					(item.pending ?? [])
+						.filter((k) => k.startsWith(`${clip}/`))
+						.map((k) => k.split('/')[1] as DirectionName)
+				)
+			];
+			if (pending.includes(direction) || (mirrored && pending.includes(mirrored)))
+				result.loadingItems.push({ name: item.name, directions: pending });
+			else if (!hidden.has(item.slot)) result.hiddenItems.push(item);
+		}
+	}
+
+	return { project, complete, selection, worn, filtered, stowHidden };
+}
+
 export function renderPresentation(
 	a: PresentationAvailability,
 	items: Preset['items'],
@@ -845,48 +904,18 @@ export function renderPresentation(
 			? presentation.sequence!.frames.map((f) => f.cell)
 			: [presentation.cell];
 	const actualCell = cells.includes(cell) ? cell : cells[0];
-	const current = a.fittingAt?.(items, `${clip}/${direction}/${actualCell}`);
-	const project = current?.project ?? a.project;
-	const complete = current?.complete ?? a.complete;
-	const selection = current?.items ?? items;
-	const m = project.manifest;
-	const on = equipped(m, selection),
-		hidden = hiddenSlots(m, on),
-		worn = shownItems(m, on, stowed);
-	const filtered = { ...selection },
-		loading = result.loadingItems,
-		mirrored = m.rig.directions.find((d) => d.id === direction)?.mirrorOf;
-	const stowHidden: Item[] = stowed
-		? on.filter(
-				(item) =>
-					item.id !== m.rig.baseItem &&
-					!hidden.has(item.slot) &&
-					isHeld(m, item) &&
-					!worn.some((look) => look.variantOf === item.id && look.stowed)
-			)
-		: [];
-	for (const item of worn) {
-		if (item.id === m.rig.baseItem) continue;
-		if (!complete(item, clip, direction, cells)) {
-			filtered[item.slot] = null;
-			if (item.stowed) {
-				const owner = m.items.find((entry) => entry.id === item.variantOf);
-				if (owner && !hidden.has(item.slot)) stowHidden.push(owner);
-				continue;
-			}
-			// a generating draft's cells are on their way, not missing
-			const pending = [
-				...new Set(
-					(item.pending ?? [])
-						.filter((k) => k.startsWith(`${clip}/`))
-						.map((k) => k.split('/')[1] as DirectionName)
-				)
-			];
-			if (pending.includes(direction) || (mirrored && pending.includes(mirrored)))
-				loading.push({ name: item.name, directions: pending });
-			else if (!hidden.has(item.slot)) result.hiddenItems.push(item);
-		}
-	}
+	const { project, complete, selection, worn, filtered, stowHidden } = presentationOutfit(
+		a,
+		items,
+		clip,
+		direction,
+		actualCell,
+		cells,
+		stowed,
+		result
+	);
+	const m = project.manifest,
+		loading = result.loadingItems;
 	result.loading =
 		loading
 			.map((entry) => `${entry.name} loading — ${entry.directions.map(directionLabel).join(', ')}`)

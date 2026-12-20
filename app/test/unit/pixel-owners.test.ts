@@ -1,11 +1,12 @@
-import { expect, test } from 'vitest';
-import { bakedFrame, composeCell, ownerNear, pixelOwners } from '../../src/lib/compose/compose.ts';
+import { expect, test, vi } from 'vitest';
+import { bakedFrame, composeCell } from '../../src/lib/compose/compose.ts';
+import { gearTargets } from '../../src/studio/experience/gearTargets.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { DirectionName, Item, Project } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
-// Selecting an item from the drawing (WorldStage) asks which layer shows a pixel of the composed hero.
+// The picker uses sprite coordinates relative to the same pivot as the compositor.
 async function project(): Promise<Project> {
 	const dot = (w: number, points: [number, number][]) => {
 		const im = makeImg(w, w);
@@ -88,41 +89,142 @@ async function project(): Promise<Project> {
 	} as unknown as Project;
 }
 
-test('the topmost drawn layer owns each pixel, the body owns none, and mirrored views follow their source', async () => {
-	const p = await project();
-	const items = p.manifest.presets[0].items,
-		frame = bakedFrame(p.manifest);
-	const ownerAt = (dir: DirectionName, x: number, y: number) => {
-		const owners = pixelOwners(p, items, 'idle', dir, 0, frame);
-		// Rig-cell coordinates, placed in the baked frame the way composeCell places them.
-		const i = owners.at[(y + frame.y - 60) * owners.w + x + frame.x - 32];
-		return i < 0 ? 'none' : (owners.items[i]?.id ?? 'body');
-	};
-	expect(ownerAt('east', 10, 10)).toBe('body');
-	expect(ownerAt('east', 11, 10)).toBe('shirt');
-	expect(ownerAt('east', 12, 10)).toBe('shirt');
-	expect(ownerAt('east', 13, 10)).toBe('none');
-	expect(ownerAt('east', 30, 20)).toBe('sword');
-	expect(ownerAt('west', 63 - 12, 10)).toBe('shirt');
-	expect(ownerAt('west', 63 - 10, 10)).toBe('body');
-	expect(ownerAt('west', 63 - 30, 20)).toBe('sword');
-	// Every owned pixel is a drawn pixel of the composed image, and the other way round.
-	const image = composeCell(p, items, 'idle', 'east', 0, frame),
-		owners = pixelOwners(p, items, 'idle', 'east', 0, frame);
-	expect(owners.at.every((owner, i) => owner < 0 === !image.data[i * 4 + 3])).toBe(true);
+test('direct hits follow the rendered gear, including padded cells and mirrors, through the base body', async () => {
+	const p = await project(),
+		items = p.manifest.presets[0].items,
+		pose = { project: p, items, cell: 0 };
+	for (const dir of ['east', 'west'] as const) {
+		const targets = gearTargets('idle', dir);
+		const at = (x: number, y: number) =>
+			targets.at(pose, (dir === 'east' ? x : 63 - x) - 32 + 0.5, y - 60 + 0.5, 0)?.id;
+		expect(at(10, 10)).toBeUndefined();
+		expect(at(11, 10)).toBe('shirt');
+		expect(at(12, 10)).toBe('shirt');
+		expect(at(13, 10)).toBeUndefined();
+		expect(at(30, 20)).toBe('sword');
+		// Every gear pixel is painted, and every painted pixel belongs to gear or the base.
+		const frame = bakedFrame(p.manifest),
+			image = composeCell(p, items, 'idle', dir, 0, frame),
+			body = composeCell(p, {}, 'idle', dir, 0, frame);
+		for (let i = 0; i < frame.w * frame.h; i++) {
+			const gear = targets.at(
+				pose,
+				(i % frame.w) - frame.x + 0.5,
+				Math.floor(i / frame.w) - frame.y + 0.5,
+				0
+			);
+			if (!!image.data[4 * i + 3] !== (!!gear || !!body.data[4 * i + 3]))
+				throw Error('Mismatched coverage at ' + i);
+		}
+	}
+	const shirt = p.manifest.items[1];
+	shirt.layers[0].z = 0;
+	const targets = gearTargets('idle', 'east');
+	expect(targets.at(pose, 11 - 32, 10 - 60, 0)?.id).toBe('shirt');
 });
 
-test('a touch on empty space takes the nearest item within reach, but a press on the body keeps the body', async () => {
+test('tucked pixels cannot be picked even through the body, and measuring never rebuilds their masks', async () => {
+	const p = await project(),
+		items = p.manifest.presets[0].items,
+		pose = { project: p, items, cell: 0 };
+	const shirt = p.manifest.items[1];
+	// Tuck the shirt under the sword. Its pixels lie above the blade, so the brim cuts them both.
+	p.manifest.slots[2].clips = ['torso'];
+	const read = vi.spyOn(p.images, 'get');
+	const pick = gearTargets('idle', 'west');
+	const box = pick.bounds(pose, shirt);
+	expect(box).toEqual({ l: 19, t: -50, r: 21, b: -49 });
+	expect(read).not.toHaveBeenCalledWith(p.manifest.items[2].layers[0].cells!.idle.east![0]);
+	expect(pick.at(pose, 20.5, -49.5, 1, true)).toBeNull();
+	expect(pick.at(pose, 1.5, -39.5, 0)).toBe(p.manifest.items[2]);
+});
+
+test('a cape cut out behind the torso is reachable through the body, never across empty space or front gear', async () => {
 	const p = await project();
-	const frame = bakedFrame(p.manifest),
-		owners = pixelOwners(p, p.manifest.presets[0].items, 'idle', 'east', 0, frame);
-	const near = (x: number, y: number, reach: number) =>
-		ownerNear(owners, x + frame.x - 32, y + frame.y - 60, reach)?.id ?? 'none';
-	// The shirt's last pixel is (12, 10): two pixels right of it is empty.
-	expect(near(14, 10, 1)).toBe('none');
-	expect(near(14, 10, 2)).toBe('shirt');
-	// Equally close to nothing but the sword below: (30, 20) is the sword's only pixel.
-	expect(near(30, 22, 2)).toBe('sword');
-	// The body's own pixel selects nothing, however close an item is.
-	expect(near(10, 10, 5)).toBe('none');
+	const cape = makeImg(64, 64);
+	for (const x of [3, 19]) cape.data[(10 * 64 + x) * 4 + 3] = 255;
+	const hash = await cellHash(cape);
+	p.images.set(hash, cape);
+	p.manifest.slots.push({ id: 'back', class: 'worn', z: 0 });
+	p.manifest.items.push({
+		...p.manifest.items[1],
+		id: 'cape',
+		slot: 'back',
+		layers: [{ id: 'main', role: 'bg', z: 0, cells: { idle: { east: [hash] } } }]
+	});
+	const pose = { project: p, items: { ...p.manifest.presets[0].items, back: 'cape' }, cell: 0 };
+	const pick = gearTargets('idle', 'east');
+	const at = (x: number, painted: boolean) => pick.at(pose, x - 32, 10 - 60, 0, painted)?.id;
+	expect(at(10, true)).toBe('cape');
+	expect(at(11, true)).toBe('shirt');
+	expect(at(8, false)).toBeUndefined();
+	expect(at(23, true)).toBeUndefined();
+	expect(pick.at(pose, 10.5 - 32, 10.5 - 60, 1, true)?.id).toBe('shirt');
+	// The same cape can be split into a front and a rear layer.
+	const split = p.manifest.items.at(-1)!;
+	for (const [i, x] of [3, 19].entries()) {
+		const side = makeImg(64, 64);
+		side.data[(10 * 64 + x) * 4 + 3] = 255;
+		const h = await cellHash(side);
+		p.images.set(h, side);
+		const role = i ? 'fg' : 'bg';
+		split.layers[i] = { id: role, role, z: i * 20, cells: { idle: { east: [h] } } };
+	}
+	expect(gearTargets('idle', 'east').at(pose, 10 - 32, 10 - 60, 0, true)?.id).toBe('cape');
+});
+
+test('nearest painted edge wins a miss, with front gear first on ties and direct hits ahead of proximity', async () => {
+	const p = await project(),
+		items = p.manifest.presets[0].items,
+		pose = { project: p, items, cell: 0 };
+	const targets = gearTargets('idle', 'east');
+	const near = (x: number, y: number, reach: number) => targets.at(pose, x - 32, y - 60, reach)?.id;
+	expect(near(14.5, 10.5, 1)).toBeUndefined();
+	expect(near(14.5, 10.5, 2)).toBe('shirt');
+	expect(near(14.5, 10.5, 1.5)).toBe('shirt');
+	expect(near(30.5, 22.5, 1.5)).toBe('sword');
+	expect(near(30.5, 22.5, 2)).toBe('sword');
+	expect(near(10.5, 10.5, 1)).toBe('shirt');
+	expect(near(12, 10, 30)).toBe('shirt');
+	// Add front pixels above and beside the shirt.
+	const blade = p.images.get(p.manifest.items[2].layers[0].cells!.idle.east![0]!)!;
+	for (const x of [11, 16]) blade.data[((10 + 16) * blade.w + x + 16) * 4 + 3] = 255;
+	expect(near(11, 10, 1)).toBe('sword');
+	expect(near(14.5, 10.5, 2)).toBe('sword');
+	expect(near(12, 10, 2)).toBe('shirt');
+});
+
+test('only a marked item reads its other played cells, once per facing, without turning the gap into a target', async () => {
+	const p = await project(),
+		items = p.manifest.presets[0].items,
+		pose = { project: p, items, cell: 0 };
+	const blade = p.manifest.items[2],
+		row = blade.layers[0].cells!.idle.east!;
+	const shifted = makeImg(96, 96);
+	shifted.data[(46 * 96 + 60) * 4 + 3] = 255;
+	const hash = await cellHash(shifted);
+	p.images.set(hash, shifted);
+	row.push(hash, null);
+	const read = vi.spyOn(p.images, 'get');
+	const frames = [0, 1, 1].map((cell) => ({ cell, ms: 100 }));
+	const pick = gearTargets('idle', 'west', {
+		clip: 'idle',
+		direction: 'west',
+		frames,
+		duration: 300
+	});
+	expect(read).not.toHaveBeenCalled();
+	expect(pick.at(pose, 1.5, -39.5, 0)?.id).toBe('sword');
+	expect(read).not.toHaveBeenCalledWith(hash);
+	expect(read).not.toHaveBeenCalledWith(p.manifest.items[0].layers[0].cells!.idle.east![0]);
+	read.mockClear();
+	expect(pick.at(pose, -5, -34, 1)).toBeNull();
+	expect(read).not.toHaveBeenCalled();
+	const box = pick.bounds(pose, blade);
+	expect(box).toEqual({ l: -13, t: -40, r: 2, b: -29 });
+	expect(read.mock.calls.map(([key]) => key)).toEqual([row[0], hash]);
+	read.mockClear();
+	expect(pick.bounds({ ...pose, cell: 1 }, blade)).toBe(box);
+	expect(read).not.toHaveBeenCalled();
+	expect(pick.at({ ...pose, cell: 1 }, -12.5, -29.5, 0)).toBe(blade);
 });

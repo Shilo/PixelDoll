@@ -10,8 +10,11 @@ includes unworn gear. The eligibility used by the priced item picker also determ
 Generate items. If the slot has no item or pending work to act on, its New tile is the single creation action.
 
 In Preview, mark a worn item with the same corner brackets as New item. Leave the sprite pixels untouched.
-The brackets frame the visible parts of the item. Only the topmost item at the pointer is selectable.
-A tap on empty space can reach a nearby item within 12 CSS pixels. Press and release must identify the same item.
+Frame the marked item's played cells together for this move and facing. Compute this only when showing
+the corners. They include covered parts of the item. A stationary mouse keeps its mark during playback.
+Pick the frontmost gear pixel through the base body. Allow a near miss within 5 CSS pixels by mouse or
+12 by touch or pen. If neither finds gear, a body pixel between the two edges of a cape can select it.
+Keep the press target through playback until release. Cancel on drag, pinch or a change of outfit or pose.
 Reveal and focus its Wardrobe tile without changing the outfit. Keep the tiles available for keyboard use and
 for items that are hard to distinguish on the character.
 

@@ -48,6 +48,7 @@
 	} from './geometry.ts';
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, lineupLift, RING_STROKE } from './floorRing.ts';
+	import { gearTargets } from './gearTargets.ts';
 	import { drawSlotBracket, slotLabelPosition } from './slotMark.ts';
 	import { slotBracket } from '../creation/slotBracket.ts';
 	import { ArrowBigUp } from '../icons.ts';
@@ -58,8 +59,6 @@
 		bakedFrame,
 		rigFrame,
 		composeCell,
-		pixelOwners,
-		ownerNear,
 		settleHands,
 		unionFrame,
 		type Frame
@@ -117,6 +116,7 @@
 		renderPresentation,
 		RIDE_MOVE,
 		RIDING_STATE,
+		type PresentationAvailability,
 		type Presentation
 	} from './presentation.ts';
 	import { displayLoadingItems, displayPresentationNotice } from './displayPresentation.ts';
@@ -956,7 +956,7 @@
 		y: number;
 		direction: DirectionName | undefined;
 		/** The Wardrobe tile of the item drawn under the press, which a release in place selects. */
-		item?: string | null;
+		item?: { item: Item; key: string } | null;
 	} | null = null;
 	type PointerLocation = { clientX: number; clientY: number };
 	const hits = (e: PointerLocation, box: HitBox) =>
@@ -966,62 +966,59 @@
 			? picks.find((p) => p.direction !== shownDirection && hits(e, p))?.direction
 			: undefined;
 	// The Preview hero as last drawn: the canvas transform and art position that map a pointer to one of its pixels.
-	let heroHit: {
-		/** The scene zoom Preview applies to the artwork (sceneCamera), around its anchor and shifted by its offset. */
-		zoom: { anchor: { x: number; y: number }; value: number; offset: { x: number; y: number } };
+	type Hero = {
+		zoom: Pick<SceneCamera, 'anchor' | 'value' | 'offset'>;
 		x: number;
 		y: number;
 		scale: number;
 		result: ReturnType<typeof renderPresentation>;
 		clip: string;
 		direction: DirectionName;
-	} | null = null;
-	let owners: { result: object; map: ReturnType<typeof pixelOwners> } | null = null;
-	/** Who owns each pixel of the hero as drawn, kept until the art changes. */
-	function ownersOf(hit: NonNullable<typeof heroHit>) {
-		const composition = hit.result.composition!;
-		if (owners?.result !== hit.result)
-			owners = {
-				result: hit.result,
-				map: pixelOwners(
-					composition.project,
-					composition.items,
-					hit.clip,
-					hit.direction,
-					composition.cell,
-					hit.result.frame,
-					composition.stowed
-				)
-			};
-		return owners;
+		sequence: Presentation['sequence'];
+		available: PresentationAvailability;
+		outfit: typeof previewItems;
+	};
+	let heroHit: Hero | null = null;
+	let targets: ReturnType<typeof gearTargets> | undefined;
+	function discardTargets() {
+		targets = undefined;
+		if (pendingTap?.item) pendingTap = null;
+		pressedItem = null;
+		flash = null;
 	}
-	/**
-	 * The item drawn on top at the hero's pixel under the pointer; null on bare body, empty pixels or off the hero. A
-	 * finger covers several sprite pixels, so a touch on empty space takes the nearest item pixel within `slop` CSS px.
-	 */
-	function heroPixel(e: PointerLocation, slop = 0) {
+	function heroPixel(e: PointerLocation, slop: number) {
 		const hit = heroHit,
-			composition = hit?.result.composition;
-		if (!hit || !composition || experience.mode !== 'preview' || ui.sheet) return null;
+			pose = hit?.result.composition;
+		if (!hit || !pose || experience.mode !== 'preview' || ui.sheet) return null;
 		const rect = canvas.getBoundingClientRect();
 		if (!rect.width || !rect.height) return null;
-		// The inverse of zoomPoint, in the CSS pixels the stage draws in.
-		const { anchor, value, offset } = hit.zoom,
-			art = {
-				x: anchor.x + (e.clientX - rect.left - offset.x - anchor.x) / value,
-				y: anchor.y + (e.clientY - rect.top - offset.y - anchor.y) / value
-			};
-		const x = Math.floor((art.x - hit.x) / hit.scale),
-			y = Math.floor((art.y - hit.y) / hit.scale);
-		return ownerNear(ownersOf(hit).map, x, y, slop / (hit.scale * value));
+		const { anchor, value, offset } = hit.zoom;
+		const x =
+				(anchor.x + (e.clientX - rect.left - offset.x - anchor.x) / value - hit.x) / hit.scale,
+			y = (anchor.y + (e.clientY - rect.top - offset.y - anchor.y) / value - hit.y) / hit.scale,
+			reach = slop / (hit.scale * value),
+			frame = hit.result.frame;
+		if (x < -reach || y < -reach || x > frame.w + reach || y > frame.h + reach) return null;
+		targets ??= gearTargets(
+			hit.clip,
+			hit.direction,
+			hit.sequence,
+			hit.available.fittingAt ? hit : undefined
+		);
+		const painted =
+			x >= 0 &&
+			y >= 0 &&
+			x < frame.w &&
+			y < frame.h &&
+			!!hit.result.image?.data[(Math.floor(y) * frame.w + Math.floor(x)) * 4 + 3];
+		return targets.at(pose, x - frame.x, y - frame.y, reach, painted);
 	}
 	// The latest hero selection; an older one still waiting on layout gives way to it.
 	let selecting = 0;
-	/** Select the item drawn under a click on the hero, and move focus to its Wardrobe tile. Bare body selects nothing. */
-	async function selectAt(e: PointerEvent, pressed: string | null | undefined) {
-		const item = heroPixel(e, touchSlop(e));
-		// The frame can change under a held press: select only what was under it at both ends.
-		if (!item || !pressed || wardrobeKey(item) !== pressed) return;
+	/** A release commits the press, even when the animation has moved the gear away. */
+	async function selectAt(item: Item, keyAtPress: string) {
+		if (!heroHit || ui.sheet || experience.mode !== 'preview' || wardrobeKey(item) !== keyAtPress)
+			return;
 		const run = ++selecting;
 		// A closed panel has no layout to reveal a tile in (a phone hides it): open it first, then select.
 		if (!panelIsOpen()) {
@@ -1045,14 +1042,20 @@
 		revealTile(tile);
 		tile.focus({ preventScroll: true });
 	}
-	// Half a 24 px fingertip: enough to land on a 2 px blade without taking a press meant for the body beside it.
-	const touchSlop = (e: PointerEvent) => (e.pointerType === 'mouse' ? 0 : 12);
+	const MOUSE_REACH = 5,
+		TOUCH_REACH = 12;
+	// Keep the marked target through animation changes and minor mouse jitter.
+	const stillPointing = (e: PointerEvent) =>
+		pointer && Math.hypot(e.clientX - pointer.clientX, e.clientY - pointer.clientY) < 2;
 	const pressedTile = (e: PointerEvent) => {
-		const item = heroPixel(e, touchSlop(e)),
-			key = item && wardrobeKey(item);
-		// The item stays marked while pressed, so a finger or a held click sees what a release will select.
+		const mouse = e.pointerType === 'mouse';
+		const item =
+			mouse && hoveredItem && stillPointing(e)
+				? hoveredItem
+				: heroPixel(e, mouse ? MOUSE_REACH : TOUCH_REACH);
+		const key = item && wardrobeKey(item);
 		pressedItem = key ? item : null;
-		return key;
+		return item && key ? { item, key } : null;
 	};
 	// Only Preview offers the character menu; in the live views a right press always attacks.
 	function openActorMenu(e: MouseEvent) {
@@ -1069,6 +1072,8 @@
 		touchInput = e.pointerType !== 'mouse';
 		const direction = fitting && 'project' in fitting ? undefined : picked(e);
 		if (experience.mode === 'preview' && e.pointerType === 'touch') {
+			if (hoveredItem) clearHover();
+			if (!e.isPrimary) pressedItem = null;
 			pendingTap = e.isPrimary
 				? {
 						pointerId: e.pointerId,
@@ -1191,16 +1196,14 @@
 		flash: { item: Item; until: number } | null = null,
 		finePointer = false;
 	const FLASH_MS = 600;
-	/** The item marked on the hero this frame: the one under a mouse, else the one pressed, else the one just picked. */
 	const markedItem = (now: number) =>
-		hoveredItem ?? pressedItem ?? (flash && now < flash.until ? flash.item : null);
+		pressedItem ?? hoveredItem ?? (flash && now < flash.until ? flash.item : null);
 	function updateHover() {
 		hovered = pointer ? picked(pointer) : undefined;
 		host.classList.toggle('pick', !!hovered || !!hoveredItem);
 	}
-	/** The item under a mouse on the hero drawn this frame; runs after the hero so it reads the art on screen. */
 	function updateItemHover() {
-		const item = pointer && finePointer && !hovered ? heroPixel(pointer) : null,
+		const item = pointer && finePointer && !hovered ? heroPixel(pointer, MOUSE_REACH) : null,
 			next = item && wardrobeKey(item) ? item : null;
 		if (next === hoveredItem) return;
 		hoveredItem = next;
@@ -1209,6 +1212,8 @@
 		else delete host.dataset.hoverItem;
 	}
 	function clearHover() {
+		pendingTap = null;
+		pressedItem = null;
 		pointer = undefined;
 		hovered = undefined;
 		hoveredItem = null;
@@ -1223,6 +1228,7 @@
 			pendingTap = null;
 			pressedItem = null;
 		}
+		if (e.pointerType === 'mouse' && hoveredItem && stillPointing(e)) return;
 		pointer = { clientX: e.clientX, clientY: e.clientY };
 		finePointer = e.pointerType === 'mouse';
 		updateHover();
@@ -1255,7 +1261,7 @@
 				!(fitting && 'project' in fitting)
 			) {
 				if (!tap.direction) {
-					if (!picked(e)) void selectAt(e, tap.item);
+					if (tap.item && !picked(e)) void selectAt(tap.item.item, tap.item.key);
 				} else if (picked(e) === tap.direction) face(tap.direction);
 			}
 		}
@@ -1625,37 +1631,14 @@
 				legs
 			};
 		};
-		// The bounds of the marked item's visible pixels, in sprite pixels, kept until the art or the item changes.
-		let itemBounds: { map: ReturnType<typeof pixelOwners>; item: Item; box: Box | null } | null =
-			null;
-		/** Frame the marked item with the New item corners, just outside its visible pixels, which stay as drawn. */
 		const markItem = (
-			map: ReturnType<typeof pixelOwners>,
-			item: Item,
+			box: Box,
 			left: number,
 			top: number,
 			scale: number,
 			camera: SceneCamera,
 			dpr: number
 		) => {
-			if (itemBounds?.map !== map || itemBounds.item !== item) {
-				const { w, h, at } = map;
-				let box: Box | null = null;
-				for (let y = 0; y < h; y++)
-					for (let x = 0; x < w; x++) {
-						const owner = at[y * w + x];
-						if (owner < 0 || map.items[owner] !== item) continue;
-						if (!box) box = { l: x, t: y, r: x + 1, b: y + 1 };
-						else {
-							box.l = Math.min(box.l, x);
-							box.r = Math.max(box.r, x + 1);
-							box.b = y + 1;
-						}
-					}
-				itemBounds = { map, item, box };
-			}
-			const { box } = itemBounds;
-			if (!box) return;
 			g.save();
 			// Like the New item target: drawn in the CSS pixels of the controls it keeps clear of, projected through the zoom.
 			g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1720,6 +1703,7 @@
 			const dt = Math.min(50, now - last);
 			last = now;
 			picks = [];
+			const previous: Hero | null = heroHit;
 			heroHit = null;
 			const a = tryOnView?.availability ?? availability,
 				shownItems = tryOnView?.items ?? previewItems,
@@ -2515,6 +2499,7 @@
 					// The hero drawn from its own composition can name the item under a click (selectAt).
 					if (
 						!live &&
+						!ui.sheet &&
 						!fitting &&
 						!tryOnView &&
 						!paintedOriginal &&
@@ -2524,18 +2509,46 @@
 						p.direction
 					) {
 						heroHit = {
-							zoom: { anchor: zoom.anchor, value: zoom.value, offset: zoom.offset },
+							zoom,
 							x,
-							y: y - lift,
+							y,
 							scale,
 							result,
 							clip: p.clip,
-							direction: p.direction
+							direction: p.direction,
+							sequence: p.sequence,
+							available: a,
+							outfit: shownItems
 						};
-						// Hover reads this frame, so the mark never trails a frame behind the art.
-						updateItemHover();
+						// Selection survives playback, but never another outfit, pose, or project revision.
+						const changed =
+							!previous ||
+							previous.available !== a ||
+							previous.outfit !== shownItems ||
+							previous.clip !== p.clip ||
+							previous.direction !== p.direction ||
+							previous.sequence !== p.sequence ||
+							previous.result.composition?.stowed !== stowShown;
+						if (changed) discardTargets();
+						if (
+							pointer &&
+							finePointer &&
+							(changed ||
+								previous.x !== x ||
+								previous.y !== y ||
+								previous.scale !== scale ||
+								previous.zoom.value !== zoom.value ||
+								previous.zoom.offset.x !== zoom.offset.x ||
+								previous.zoom.offset.y !== zoom.offset.y ||
+								previous.zoom.anchor.x !== zoom.anchor.x ||
+								previous.zoom.anchor.y !== zoom.anchor.y)
+						)
+							updateItemHover();
 						const shown = markedItem(now);
-						if (shown) markItem(ownersOf(heroHit).map, shown, x, y - lift, scale, zoom, dpr);
+						if (shown && targets) {
+							const box = targets.bounds(result.composition, shown);
+							if (box) markItem(box, x + frame.x * scale, y + frame.y * scale, scale, zoom, dpr);
+						}
 					}
 					// Both item creators use the same slot target. Name it once, even on art without landmarks.
 					const marked: DirectionName[] = [];
@@ -2636,7 +2649,10 @@
 			}
 			if (!picks.length) updateHover();
 			// No hero to point at this frame (play, a mount, a fitting): drop a mouse's item frame and pointer cursor.
-			if (!heroHit && hoveredItem) updateItemHover();
+			if (!heroHit && previous) {
+				discardTargets();
+				if (hoveredItem) updateItemHover();
+			}
 			slotTranslation = labelTranslation;
 			paint.commit();
 			raf = requestAnimationFrame(animate);
@@ -2696,6 +2712,7 @@
 				pad = null;
 				steer(IDLE);
 				pendingTap = null;
+				pressedItem = null;
 				secondaryTouches.clear();
 			},
 			onchange: (scale) => {
