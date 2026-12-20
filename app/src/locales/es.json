@@ -2434,8 +2434,8 @@
 			"other": "¿Detener las {count} tareas?"
 		},
 		"startedAfterStopAll": {
-			"one": "{count} tarea empezó después de elegir Detener todo y sigue en curso. Detenla en Actividad si no la quieres.",
-			"other": "{count} tareas empezaron después de elegir Detener todo y siguen en curso. Detenlas en Actividad si no las quieres."
+			"one": "{count} tarea empezó después de elegir Detener todo y no se detuvo. Detenla en Actividad si no la quieres.",
+			"other": "{count} tareas empezaron después de elegir Detener todo y no se detuvieron. Detenlas en Actividad si no las quieres."
 		},
 		"stopAllBody": "Solo se detienen las tareas que aparecen ahora. Los pasos que empiecen después siguen en curso y pueden consumir más generaciones. Las imágenes que ya llegaron se conservan. Las generaciones ya consumidas no se devuelven, y las solicitudes ya enviadas todavía pueden terminar y generar cargos.",
 		"dontStop": "No detener",

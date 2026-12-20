@@ -2434,8 +2434,8 @@
 			"other": "{count} işin hepsini durdurmak istiyor musunuz?"
 		},
 		"startedAfterStopAll": {
-			"one": "Tümünü durdur seçildikten sonra {count} iş başladı ve hâlâ çalışıyor. İstemiyorsanız Etkinlik'te durdurun.",
-			"other": "Tümünü durdur seçildikten sonra {count} iş başladı ve hâlâ çalışıyor. İstemiyorsanız Etkinlik'te durdurun."
+			"one": "Tümünü durdur seçildikten sonra {count} iş başladı ve durdurulmadı. İstemiyorsanız Etkinlik'te durdurun.",
+			"other": "Tümünü durdur seçildikten sonra {count} iş başladı ve durdurulmadı. İstemiyorsanız Etkinlik'te durdurun."
 		},
 		"stopAllBody": "Yalnızca şu anda listelenen işler durdurulur. Daha sonra başlayan adımlar çalışmaya devam eder ve ek üretim hakkı kullanabilir. Gelmiş görseller korunur. Kullanılmış üretim hakları iade edilmez ve gönderilmiş istekler yine de tamamlanıp ücretlendirilebilir.",
 		"dontStop": "Durdurmayın",

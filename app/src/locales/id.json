@@ -2363,7 +2363,7 @@
 			"other": "Hentikan semua {count} pekerjaan?"
 		},
 		"startedAfterStopAll": {
-			"other": "{count} pekerjaan dimulai setelah Anda memilih Hentikan semua dan masih berjalan. Hentikan di Aktivitas jika Anda tidak menginginkannya."
+			"other": "{count} pekerjaan dimulai setelah Anda memilih Hentikan semua dan tidak dihentikan. Hentikan di Aktivitas jika Anda tidak menginginkannya."
 		},
 		"stopAllBody": "Hanya pekerjaan yang tercantum sekarang yang dihentikan. Langkah yang dimulai nanti tetap berjalan dan dapat memakai generasi tambahan. Gambar yang sudah diterima tetap disimpan. Generasi yang sudah digunakan tidak dikembalikan, dan permintaan yang sudah dikirim mungkin tetap selesai dan dikenai biaya.",
 		"dontStop": "Jangan hentikan",

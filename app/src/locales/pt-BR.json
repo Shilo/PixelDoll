@@ -2442,8 +2442,8 @@
 			"other": "Interromper as {count} tarefas?"
 		},
 		"startedAfterStopAll": {
-			"one": "{count} tarefa começou depois de você escolher Interromper tudo e continua em andamento. Interrompa em Atividade se não quiser.",
-			"other": "{count} tarefas começaram depois de você escolher Interromper tudo e continuam em andamento. Interrompa em Atividade se não quiser."
+			"one": "{count} tarefa começou depois de você escolher Interromper tudo e não foi interrompida. Interrompa em Atividade se não quiser.",
+			"other": "{count} tarefas começaram depois de você escolher Interromper tudo e não foram interrompidas. Interrompa em Atividade se não quiser."
 		},
 		"stopAllBody": "Só as tarefas listadas agora são interrompidas. Etapas que começarem depois continuam e podem usar mais gerações. As imagens que já chegaram são mantidas. As gerações já usadas não são reembolsadas, e solicitações já enviadas ainda podem terminar e ser cobradas.",
 		"dontStop": "Não interromper",

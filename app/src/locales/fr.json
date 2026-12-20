@@ -2434,8 +2434,8 @@
 			"other": "Arrêter les {count} tâches ?"
 		},
 		"startedAfterStopAll": {
-			"one": "{count} tâche a démarré après Tout arrêter et est toujours en cours. Arrêtez-la dans Activité si vous n’en voulez pas.",
-			"other": "{count} tâches ont démarré après Tout arrêter et sont toujours en cours. Arrêtez-les dans Activité si vous n’en voulez pas."
+			"one": "{count} tâche a démarré après Tout arrêter et n’a pas été arrêtée. Arrêtez-la dans Activité si vous n’en voulez pas.",
+			"other": "{count} tâches ont démarré après Tout arrêter et n’ont pas été arrêtées. Arrêtez-les dans Activité si vous n’en voulez pas."
 		},
 		"stopAllBody": "Seules les tâches affichées maintenant s’arrêtent. Les étapes qui démarrent ensuite continuent et peuvent utiliser d’autres générations. Les images déjà reçues sont conservées. Les générations déjà utilisées ne sont pas remboursées, et les requêtes déjà envoyées peuvent encore aboutir et être facturées.",
 		"dontStop": "Ne pas arrêter",

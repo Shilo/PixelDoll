@@ -2434,8 +2434,8 @@
 			"other": "Stop all {count} jobs?"
 		},
 		"startedAfterStopAll": {
-			"one": "{count} job started after you chose Stop all and is still running. Stop it in Activity if you do not want it.",
-			"other": "{count} jobs started after you chose Stop all and are still running. Stop them in Activity if you do not want them."
+			"one": "{count} job started after you chose Stop all and was not stopped. Stop it in Activity if you do not want it.",
+			"other": "{count} jobs started after you chose Stop all and were not stopped. Stop them in Activity if you do not want them."
 		},
 		"stopAllBody": "Only the jobs listed now stop. Steps that start later keep running and can use more generations. Art that already arrived is kept. Generations already used are not refunded, and requests already sent may still finish and charge.",
 		"dontStop": "Don’t stop",

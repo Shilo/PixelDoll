@@ -2434,8 +2434,8 @@
 			"other": "Alle {count} Aufträge stoppen?"
 		},
 		"startedAfterStopAll": {
-			"one": "{count} Auftrag hat nach „Alle stoppen“ begonnen und läuft weiter. Stoppen Sie ihn in der Aktivität, wenn Sie ihn nicht möchten.",
-			"other": "{count} Aufträge haben nach „Alle stoppen“ begonnen und laufen weiter. Stoppen Sie sie in der Aktivität, wenn Sie sie nicht möchten."
+			"one": "{count} Auftrag hat nach „Alle stoppen“ begonnen und wurde nicht gestoppt. Stoppen Sie ihn in der Aktivität, wenn Sie ihn nicht möchten.",
+			"other": "{count} Aufträge haben nach „Alle stoppen“ begonnen und wurden nicht gestoppt. Stoppen Sie sie in der Aktivität, wenn Sie sie nicht möchten."
 		},
 		"stopAllBody": "Nur die jetzt aufgeführten Aufträge werden gestoppt. Schritte, die später beginnen, laufen weiter und können weitere Generierungen verbrauchen. Bereits eingetroffene Bilder bleiben erhalten. Bereits verbrauchte Generierungen werden nicht erstattet, und bereits gesendete Anfragen können noch fertig werden und Kosten verursachen.",
 		"dontStop": "Nicht stoppen",

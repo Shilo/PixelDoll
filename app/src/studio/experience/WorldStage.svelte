@@ -1628,7 +1628,7 @@
 		// The bounds of the marked item's visible pixels, in sprite pixels, kept until the art or the item changes.
 		let itemBounds: { map: ReturnType<typeof pixelOwners>; item: Item; box: Box | null } | null =
 			null;
-		/** Frame the marked item with the New item corners: they never cover the artwork, which stays as drawn. */
+		/** Frame the marked item with the New item corners, just outside its visible pixels, which stay as drawn. */
 		const markItem = (
 			map: ReturnType<typeof pixelOwners>,
 			item: Item,
