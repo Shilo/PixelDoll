@@ -2800,70 +2800,118 @@ describe('desktop paid tools', () => {
 		}
 	});
 
-	test('earlier work lost while running stays visible to a reconnected app as a possible charge', async () => {
-		await approve();
-		// The provider call is lost mid-run, so nobody knows whether it was charged.
-		fixture.start.mockImplementationOnce(async (options) => {
-			fixture.jobs = [
-				{
-					method: 'POST',
-					activityScope: options!.receipt!.activityId,
-					state: 'lost',
-					gens: 0,
-					jobs: []
-				}
-			] as unknown as JobRec[];
-		});
-		const { expectedQuote: before } = await quoted('create_character', {
-			details: 'A green knight'
-		});
-		const { data } = await start('client-a', crypto.randomUUID());
-		const { activityId } = data as { activityId: string };
-		revokePaidSession('client-a');
-		await vi.waitFor(async () =>
-			expect((await paidActivity('client-b')).agentWork).toEqual([
-				expect.objectContaining({
-					activityId,
-					outcome: 'unknown',
-					mayHaveUnknownCharge: true,
-					ownedByThisConnection: false,
-					controlAction: expect.stringMatching(
-						/Never restart it; ask the user to check PixelDoll Activity, or request_operation_control/
-					)
+	test.each(['manual', 'automatic'])(
+		'earlier lost work needs fresh approval under a %s budget',
+		async (budget) => {
+			await approve();
+			// The provider call is lost mid-run, so nobody knows whether it was charged.
+			fixture.start.mockImplementationOnce(async (options) => {
+				fixture.jobs = [
+					{
+						method: 'POST',
+						activityScope: options!.receipt!.activityId,
+						state: 'lost',
+						gens: 0,
+						jobs: []
+					}
+				] as unknown as JobRec[];
+			});
+			const { expectedQuote: before } = await quoted('create_character', {
+				details: 'A green knight'
+			});
+			const { data } = await start('client-a', crypto.randomUUID());
+			const { activityId } = data as { activityId: string };
+			revokePaidSession('client-a');
+			await vi.waitFor(async () =>
+				expect((await paidActivity('client-b')).agentWork).toEqual([
+					expect.objectContaining({
+						activityId,
+						outcome: 'unknown',
+						mayHaveUnknownCharge: true,
+						ownedByThisConnection: false,
+						controlAction: expect.stringMatching(
+							/Never restart it; ask the user to check PixelDoll Activity, or request_operation_control/
+						)
+					})
+				])
+			);
+			// Lost work never finishes, so an identical start is not told to wait for it: it hears of the possible charge,
+			// and a reviewed quote may still buy another copy. A quote from before the lost start never showed it.
+			if (budget === 'manual') await approve('client-b');
+			else {
+				const invoke = vi.fn(async (command: string) =>
+					command === 'desktop_build' ? { rendererGeneration: 1 } : { automatic: true }
+				);
+				Object.assign(window, { __TAURI__: { core: { invoke } } });
+				vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
+			}
+			await expect(
+				paidTools.create_character(
+					{ details: 'A green knight', requestId: crypto.randomUUID(), expectedQuote: before },
+					signal(),
+					'client-b'
+				)
+			).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
+			const { data: dry } = await paidTools.create_character(
+				{ details: 'A green knight', requestId: crypto.randomUUID(), dryRun: true },
+				signal(),
+				'client-b'
+			);
+			expect(dry).toMatchObject({
+				existingActivityId: activityId,
+				mayHaveUnknownCharge: true,
+				nextAction: expect.stringMatching(/may have been charged/),
+				quote: expect.any(String)
+			});
+			await expect(
+				paidTools.create_character(
+					{ details: 'A green knight', requestId: crypto.randomUUID() },
+					signal(),
+					'client-b'
+				)
+			).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
+			const repeat = (requestId: string, retrySignal = signal()) =>
+				paidTools.create_character(
+					{ details: 'A green knight', requestId, expectedQuote: (dry as { quote: string }).quote },
+					retrySignal,
+					'client-b'
+				);
+			const declinedId = crypto.randomUUID();
+			const declined = repeat(declinedId);
+			await vi.waitFor(() =>
+				expect(visible).toMatchObject({
+					generations: 2,
+					details: expect.arrayContaining([
+						expect.objectContaining({ key: 'itemMenu.generationsAlreadyUsedAreNotRefundedAnd' })
+					])
 				})
-			])
-		);
-		// Lost work never finishes, so an identical start is not told to wait for it: it hears of the possible charge,
-		// and a reviewed quote may still buy another copy. A quote from before the lost start never showed it.
-		await approve('client-b');
-		await expect(
-			paidTools.create_character(
-				{ details: 'A green knight', requestId: crypto.randomUUID(), expectedQuote: before },
-				signal(),
-				'client-b'
-			)
-		).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
-		const { data: dry } = await paidTools.create_character(
-			{ details: 'A green knight', requestId: crypto.randomUUID(), dryRun: true },
-			signal(),
-			'client-b'
-		);
-		expect(dry).toMatchObject({
-			existingActivityId: activityId,
-			nextAction: expect.stringMatching(/lost while running/),
-			quote: expect.any(String)
-		});
-		await expect(
-			paidTools.create_character(
-				{ details: 'A green knight', requestId: crypto.randomUUID() },
-				signal(),
-				'client-b'
-			)
-		).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
-		await expect(start('client-b', crypto.randomUUID())).resolves.toMatchObject({
-			data: { started: true }
-		});
-	});
+			);
+			expect(fixture.start).toHaveBeenCalledOnce();
+			await expect(repeat(declinedId)).resolves.toMatchObject({
+				data: { outcome: 'waiting_approval' }
+			});
+			answerApproval(visible!.id, false);
+			await expect(declined).resolves.toMatchObject({
+				data: { outcome: 'canceled', approvalAnswer: 'denied' }
+			});
+			await expect(repeat(declinedId)).resolves.toMatchObject({
+				data: { outcome: 'canceled', repeated: true }
+			});
+			const controller = new AbortController();
+			const aborted = repeat(crypto.randomUUID(), controller.signal);
+			await vi.waitFor(() => expect(visible).toMatchObject({ generations: 2 }));
+			controller.abort();
+			await expect(aborted).resolves.toMatchObject({
+				data: { outcome: 'canceled', approvalAnswer: 'canceled' }
+			});
+			const approved = repeat(crypto.randomUUID());
+			await vi.waitFor(() => expect(visible).toMatchObject({ generations: 2 }));
+			expect(fixture.start).toHaveBeenCalledOnce();
+			answerApproval(visible!.id, true);
+			await expect(approved).resolves.toMatchObject({ data: { started: true } });
+			expect(fixture.start).toHaveBeenCalledTimes(2);
+		}
+	);
 
 	test('two identical reviewed starts racing each other buy one copy', async () => {
 		await approve('client-a', 10);

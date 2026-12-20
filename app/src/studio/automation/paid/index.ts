@@ -1333,6 +1333,7 @@ async function waitForStart(options: {
 	signal: AbortSignal;
 	target: number;
 	keepBudget: boolean;
+	repeatGrant?: Grant;
 	plan: Pick<Plan, 'purpose' | 'approvalDetails' | 'maximum' | 'checks'>;
 	view: () => Record<string, Json>;
 	resume: (
@@ -1351,6 +1352,7 @@ async function waitForStart(options: {
 		signal,
 		target,
 		keepBudget,
+		repeatGrant,
 		plan,
 		view,
 		resume
@@ -1390,14 +1392,19 @@ async function waitForStart(options: {
 	}>((resolve) => {
 		decide = (grant, answer, error) => resolve({ grant, answer, error });
 	});
-	const asked = requestBudget({}, approval.signal, id, clientName, {
-		target,
-		purpose: plan.purpose,
-		details: plan.approvalDetails,
-		maximum: plan.maximum,
-		checks: plan.checks,
-		approved: decide
-	});
+	const asked: Promise<ToolResult> = repeatGrant
+		? askRepeatApproval(activityId, plan, clientName, approval.signal).then((answer) => {
+				decide(answer === 'allowed' ? repeatGrant : undefined, answer);
+				return { data: { answer } };
+			})
+		: requestBudget({}, approval.signal, id, clientName, {
+				target,
+				purpose: plan.purpose,
+				details: plan.approvalDetails,
+				maximum: plan.maximum,
+				checks: plan.checks,
+				approved: decide
+			});
 	const done = Promise.all([asked, decision])
 		.then(
 			([, { grant, answer, error }]) => resume(controller.signal, grant, answer, error),
@@ -1453,6 +1460,29 @@ async function waitForStart(options: {
 	}
 }
 
+function askRepeatApproval(
+	activityId: string,
+	plan: Pick<Plan, 'purpose' | 'approvalDetails' | 'maximum' | 'checks'>,
+	clientName: string | undefined,
+	signal: AbortSignal
+) {
+	return askApproval(
+		{
+			id: activityId,
+			purpose: plan.purpose,
+			details: plan.approvalDetails,
+			generations: plan.maximum,
+			...accountUsd(plan.maximum, plan.checks),
+			clientLabel: cleanClientName(clientName) ?? 'AI app',
+			singleUse: true,
+			windowOnly: true
+		},
+		signal
+	);
+}
+
+const priorChargeWarning = () => message('itemMenu.generationsAlreadyUsedAreNotRefundedAnd');
+
 const ALREADY_STARTED =
 	'This exact request already started. Follow it with get_activity and existingActivityId; to buy another copy, wait until this one finishes.';
 
@@ -1464,6 +1494,7 @@ const matchingStarts = (records: Record<string, unknown>, fingerprint: string) =
 type EarlierStart = {
 	existingActivityId: string;
 	pendingReceipt: { outcome: Outcome; startedAt: string };
+	mayHaveUnknownCharge?: true;
 	requestId?: string;
 	status: 'already_started' | 'already_finished' | 'lost';
 	nextAction: string;
@@ -1483,7 +1514,8 @@ async function startedEarlier(
 			current.outcome !== row.outcome ||
 			Date.now() - Date.parse(current.settledAt ?? current.startedAt) < RECENT_START_MS;
 		const live = inProgress(current) || chargePending(current);
-		const unresolved = live || current.outcome === 'unknown';
+		const unresolved =
+			live || current.outcome === 'unknown' || current.mayHaveUnknownCharge === true;
 		if (!unresolved && !(recent && protectsCompletedStart(current.outcome))) continue;
 		const pendingReceipt = { outcome: current.outcome, startedAt: current.startedAt };
 		// Lost work never finishes, so waiting for it is a dead end: the user decides whether to buy another copy.
@@ -1492,6 +1524,7 @@ async function startedEarlier(
 				existingActivityId: current.activityId,
 				pendingReceipt,
 				status: unresolved ? 'lost' : 'already_finished',
+				...(unresolved && { mayHaveUnknownCharge: true }),
 				nextAction: unresolved ? LOST_EARLIER : ALREADY_FINISHED
 			};
 			continue;
@@ -1818,6 +1851,10 @@ function handler(
 		const reviewed = args.expectedQuote === quote;
 		if (duplicateStatus && (!reviewed || running))
 			return { data: { ...estimate, started: false, status: duplicateStatus, ...pending } };
+		const lost = duplicateStatus === 'lost';
+		const approvalPlan = lost
+			? { ...plan, approvalDetails: [...(plan.approvalDetails ?? []), priorChargeWarning()] }
+			: plan;
 		const refused = priceRefusal(args, price, plan.maximum, scope);
 		if (refused) return refused;
 		if (choiceMismatch(args, plan))
@@ -1915,11 +1952,15 @@ function handler(
 			return next.plan;
 		};
 		if (scope?.automatic && hasCoverage(scope, plan.maximum)) await scope.automatic.verify();
-		if (reviewGrant) return launch(plan, signal, reviewGrant);
-		if (!singleUse && !hasCoverage(scope, plan.maximum)) {
+		if (reviewGrant && !lost) return launch(plan, signal, reviewGrant);
+		if (!singleUse && (lost || !hasCoverage(scope, plan.maximum))) {
 			const waiting = pendingBudget(scope);
 			if (waiting) return waiting;
-			const target = newBudgetTarget(args, scope, plan.maximum);
+			const repeatGrant = lost
+				? (reviewGrant ?? (hasCoverage(scope, plan.maximum) ? scope?.grant : undefined))
+				: undefined;
+			const target = repeatGrant ? plan.maximum : newBudgetTarget(args, scope, plan.maximum);
+			const caller = clientName ?? contextOf(signal)?.client;
 			receipt.outcome = 'waiting_approval';
 			return waitForStart({
 				id: id!,
@@ -1928,11 +1969,14 @@ function handler(
 				owner,
 				activityId: receipt.activityId,
 				target,
+				repeatGrant,
 				keepBudget:
-					typeof args.budgetGenerations === 'number' && args.budgetGenerations > plan.maximum,
-				clientName: clientName ?? contextOf(signal)?.client,
+					!repeatGrant &&
+					typeof args.budgetGenerations === 'number' &&
+					args.budgetGenerations > plan.maximum,
+				clientName: caller,
 				signal,
-				plan,
+				plan: approvalPlan,
 				view: () => ({ ...publicReceipt(receipt), budget: budgetView(scope) }),
 				resume: async (resumeSignal, grant, answer, approvalError) => {
 					const end = async (patch: Partial<Receipt>) => {
@@ -1949,6 +1993,15 @@ function handler(
 					};
 					try {
 						if (approvalError) throw approvalError;
+						if (lost && grant && !repeatGrant && scope?.automatic && !resumeSignal.aborted) {
+							answer = await askRepeatApproval(
+								receipt.activityId,
+								approvalPlan,
+								caller,
+								resumeSignal
+							);
+							if (answer !== 'allowed') grant = undefined;
+						}
 						if (!grant || resumeSignal.aborted)
 							return await end({
 								outcome: 'canceled',
@@ -1970,7 +2023,7 @@ function handler(
 				}
 			});
 		}
-		const grant = await spendingGrant(scope, singleUse, plan, revision, signal);
+		const grant = await spendingGrant(scope, singleUse, approvalPlan, revision, signal);
 		if (singleUse) {
 			const repriced = await afterApproval(signal);
 			if (!repriced)
@@ -3651,7 +3704,7 @@ const enhancePromptTool: ToolHandler = async (
 		throw new AgentError('The connection or PixelLab key changed before starting.', 'canceled');
 	const purpose = message('desktop.generationPurpose.enhance');
 	const lost = reviewed?.status === 'lost';
-	const details = lost ? [message('itemMenu.generationsAlreadyUsedAreNotRefundedAnd')] : undefined;
+	const details = lost ? [priorChargeWarning()] : undefined;
 	const cost = { purpose, approvalDetails: details, maximum, checks: 0, tier: 0 };
 	const row: EnhanceReceipt = {
 		owner,
@@ -3772,17 +3825,10 @@ const enhancePromptTool: ToolHandler = async (
 		try {
 			// A reviewed quote names the prior charge risk. A budget obtained earlier or automatically cannot consent to it.
 			if (lost && !singleUse && (!waiting || automatic)) {
-				row.approvalAnswer = await askApproval(
-					{
-						id: row.activityId,
-						purpose,
-						details,
-						generations: maximum,
-						...accountUsd(maximum),
-						clientLabel: cleanClientName(clientName ?? contextOf(signal)?.client) ?? 'AI app',
-						singleUse: true,
-						windowOnly: true
-					},
+				row.approvalAnswer = await askRepeatApproval(
+					row.activityId,
+					cost,
+					clientName ?? contextOf(signal)?.client,
 					signal
 				);
 				if (row.approvalAnswer !== 'allowed') row.outcome = 'canceled';
