@@ -12,6 +12,15 @@ const runtimeFiles = {
 	phaser: ['PaperdollContainer.js', 'types.d.ts', 'AGENTS.md', 'CLAUDE.md'],
 	'phaser-ae': ['paperdoll.js', 'paperdoll.d.ts', 'types.d.ts', 'AGENTS.md', 'CLAUDE.md'],
 	javascript: ['paperdoll.mjs', 'paperdoll.d.mts', 'types.d.ts', 'AGENTS.md', 'CLAUDE.md'],
+	pixi: [
+		'pixi-paperdoll.mjs',
+		'pixi-paperdoll.d.mts',
+		'paperdoll.mjs',
+		'paperdoll.d.mts',
+		'types.d.ts',
+		'AGENTS.md',
+		'CLAUDE.md'
+	],
 	unity: [
 		'Runtime/Paperdoll.cs',
 		'Runtime/PixelDoll.Runtime.asmdef',
@@ -62,7 +71,8 @@ const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>>
 		21: '1af6ef8c23b6788a1212160cff67b022834b74e63131cbcf86bec7971b1b9b90',
 		22: 'fd3feec47670239ef24a048fb290977bb11e97ea6273a993483c9e0818ab5ec3',
 		23: '98fa53f4ee2a27920fe31fedbad65197fedb883ff3ac401321452bbf1238da4f',
-		24: '06e4f3aa5999a7b50f37a3c290d3dbf2a8331c3a1eecfe6c0cfa62b0fe17fbde'
+		24: '06e4f3aa5999a7b50f37a3c290d3dbf2a8331c3a1eecfe6c0cfa62b0fe17fbde',
+		25: 'ddbc4bc3b4e26904e777298f2290fec8a6f1927635f028b741f40d068b392f51'
 	},
 	'phaser-ae': {
 		1: 'dd4f21b017a8a5fa43a356d7b9dc69dc7e24e3da63ba5207c873fec71b81fc1c',
@@ -88,7 +98,8 @@ const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>>
 		21: '4a2eb59108debd15a872d4bd21b954c6f15b678d996011983ff0495fb540cbef',
 		22: '8385ac8fda8887306698dfa04bc413cf9a69ceb3dcbc161e076f02c3d7cf7138',
 		23: 'cbdb15bc07159aa4f4c6f0c2852c3382f3c08da79c9748ca90de6358ba9d2dff',
-		24: 'd153f0997001f0fbeb38118b7bf358b65cfc5e2b16168ed612f51d86a4504909'
+		24: 'd153f0997001f0fbeb38118b7bf358b65cfc5e2b16168ed612f51d86a4504909',
+		25: '83daff811d5b907138ee3c3abddf12d04a38d72f70581af6622ce99d4dacab3e'
 	},
 	javascript: {
 		1: '8a446ecfb56566f7fae8da03b451fd8d0ecf06a0c6f8761467fc769a20dcc2ed',
@@ -107,8 +118,10 @@ const revisionGoldens: Record<keyof typeof runtimeFiles, Record<number, string>>
 		14: 'edb139c0388e3e3cdf36756090e4e5ce525a0c942b5916297f86b679d7357dea',
 		15: '16773c3c44909b00539c8e3b265b2602c0ff097ef6b45f7106cc92bae6f18b43',
 		16: 'f753fb82ae7fe98fe8494738e9dd1c656ebb763fb68640036e2ed1f20c598f08',
-		17: '15d6e2c1ec0459e378a1322a1d836c46a3bffa723cd272c2bbe282621ad94015'
+		17: '15d6e2c1ec0459e378a1322a1d836c46a3bffa723cd272c2bbe282621ad94015',
+		18: '31c3c67b98501ec970f37d0ad253153ff3078c906c5314a194291879dfae3fb4'
 	},
+	pixi: { 1: '450538b49d1956018a0013ce128ae8e9673f5d072feef2fbf079500aecbd04bb' },
 	unity: {
 		2: 'ada697c9ac5fef326e92340f94483bb8965ce9d75f7e9213ed83210e9e88058d',
 		3: '9a57d0981e9e31af5e92ae911c7af0d4e93d4cb30424f054f1c688066b131c34',
@@ -184,6 +197,7 @@ test.each(engines)('%s folder keeps character files and separates its runtime', 
 
 	const files = new Map(folder.entries.map(({ name, data }) => [name, decoder.decode(data)]));
 	const path = `../pixeldoll-${engine}/${runtimeFiles[sharedEngine][0]}`;
+	if (engine === 'pixi') expect(files.get('pixi/example.html')).toContain(`../${path}`);
 	for (const name of ['README.txt', 'AGENTS.md', `${engine}/README.txt`]) {
 		expect(files.get(name)).toContain(path);
 		expect(files.get(name)).toContain(`copy pixeldoll-${engine} too`);

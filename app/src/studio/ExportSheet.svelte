@@ -56,7 +56,15 @@
 		openRename
 	} from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
-	import { ChevronRight, CodeXml, Download, Github, Settings2, TriangleAlert } from './icons.ts';
+	import {
+		ChevronRight,
+		CodeXml,
+		Download,
+		Github,
+		Layers2,
+		Settings2,
+		TriangleAlert
+	} from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
 	import { getLocale, t } from 'whisper-i18n/svelte';
 	import { intl } from 'whisper-i18n';
@@ -151,26 +159,19 @@
 		{
 			id: 'phaser',
 			name: exportFormatNames.phaser,
-			sub: 'export.target.phaser.sub',
+			sub: 'export.target.layerSheetsRuntime',
 			detail: 'export.target.phaser.detail'
 		}
 	];
 	const cardOf = (id: Engine): Engine =>
 		(Object.entries(VERSIONED).find(([, card]) => card.versions.some((v) => v.id === id))?.[0] as
 			Engine | undefined) ?? id;
-	// Product order for this layered 2D workflow (docs/research/2026-11-26-engine-priority.md); asset formats are useful
-	// across engines.
+	// Group by the project receiving the export. See docs/research/2026-11-26-engine-priority.md.
 	const GROUPS: { id: string; name: WhisperKey; targets: Target[] }[] = [
 		{
 			id: 'engines',
 			name: 'export.group.engines',
 			targets: [
-				{
-					id: 'phaser-ae',
-					name: exportFormatNames['phaser-ae'],
-					sub: 'export.target.phaser.sub',
-					detail: 'export.target.phaserAe.detail'
-				},
 				{
 					id: 'godot',
 					name: exportFormatNames.godot,
@@ -194,11 +195,29 @@
 					name: exportFormatNames['rpg-maker'],
 					sub: 'export.target.rpgMaker.sub',
 					detail: 'export.target.rpgMaker.detail'
+				}
+			]
+		},
+		{
+			id: 'javascript',
+			name: 'export.group.javascript',
+			targets: [
+				{
+					id: 'phaser-ae',
+					name: exportFormatNames['phaser-ae'],
+					sub: 'export.target.layerSheetsRuntime',
+					detail: 'export.target.phaserAe.detail'
+				},
+				{
+					id: 'pixi',
+					name: exportFormatNames.pixi,
+					sub: 'export.target.layerSheetsRuntime',
+					detail: 'export.target.pixi.detail'
 				},
 				{
 					id: 'javascript',
 					name: exportFormatNames.javascript,
-					sub: 'export.target.javascript.sub',
+					sub: 'export.target.layerSheetsRuntime',
 					detail: 'export.target.javascript.detail'
 				}
 			]
@@ -232,6 +251,7 @@
 	/** Formats whose runtime plays the character's Play mode animations (playRole). */
 	const PLAY_ROLE_ENGINES = new Set<Engine>([
 		'javascript',
+		'pixi',
 		'phaser',
 		'phaser-ae',
 		'godot',
@@ -1100,10 +1120,13 @@
 								<h3 class="section-title" id={`export-${group.id}`}>{t(group.name)}</h3>
 								<div class="export-targets">
 									{#each group.targets as e (e.id)}
+										{@const active = cardOf(engine) === e.id}
 										{#snippet target()}
 											<label class="export-target">
 												{#if e.id === 'javascript'}
 													<CodeXml class="target-code-icon" size={24} aria-hidden="true" />
+												{:else if e.id === 'pixi'}
+													<Layers2 class="target-code-icon" size={24} aria-hidden="true" />
 												{:else}
 													<span
 														class="target-icon"
@@ -1120,13 +1143,11 @@
 													type="radio"
 													name="export-format"
 													value={e.id}
-													checked={cardOf(engine) === e.id}
+													checked={active}
 													disabled={!ready}
 													onchange={(event) => changeSetting(event.currentTarget, { engine: e.id })}
 													aria-label={e.name}
-													aria-describedby={cardOf(engine) === e.id
-														? 'export-description'
-														: undefined}
+													aria-describedby={active ? 'export-description' : undefined}
 												/>
 											</label>
 										{/snippet}
@@ -1136,7 +1157,7 @@
 												menuId={card.menuId}
 												versions={card.versions}
 												current={engine}
-												on={cardOf(engine) === e.id}
+												on={active}
 												disabled={!ready}
 												menuLabel={card.menuLabel}
 												buttonLabel={card.buttonLabel}

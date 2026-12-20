@@ -4,10 +4,34 @@ import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { cellImg } from '../../src/lib/compose/compose.ts';
-import { DEFAULT_MOVE, defaultMs, playlist } from '../../src/lib/rig/rig.ts';
+import { flipH } from '../../src/lib/rig/mirror.ts';
+import { retainMoves } from '../../src/lib/rig/moves.ts';
+import { cellHash, DEFAULT_MOVE, defaultMs, playlist } from '../../src/lib/rig/rig.ts';
 
 const open = (name: string) =>
 	loadFixture((path) => readFile(`public/fixtures/${name}/${path}`).then((b) => new Uint8Array(b)));
+
+it.each(['s2', 'griffin'])(
+	'the %s demo stores body mirrors and keeps its hash on recompute',
+	async (name) => {
+		const project = await open(name);
+		const { manifest } = project;
+		const { rig, items } = manifest;
+		const retained = await retainMoves(manifest, new Set(rig.animations.map(({ id }) => id)));
+		expect(retained.rig.baseHash).toBe(rig.baseHash);
+
+		const body = items.find(({ id }) => id === rig.baseItem)!.layers[0];
+		for (const { id, cells } of rig.animations) {
+			const mirrored = await Promise.all(
+				Array.from({ length: cells }, async (_, frame) => {
+					const east = cellImg(project, body, id, 'east', frame);
+					return east ? cellHash(flipH(east)) : null;
+				})
+			);
+			expect(body.cells?.[id]?.west).toEqual(mirrored);
+		}
+	}
+);
 
 it.each(['s2', 'griffin'])('the %s demo has a complete Standing state', async (name) => {
 	const project = await open(name);

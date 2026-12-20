@@ -1437,7 +1437,7 @@
 			"directionStripsHint": "PNG + JSON 전용입니다. GameMaker 등의 도구에 사용할 가로 PNG를 ZIP과 연결된 프로젝트 폴더에 추가합니다.",
 			"mirroredFrames": "반전 프레임 포함",
 			"mirroredFramesHint": "동쪽을 반전한 서쪽처럼 반전된 각 방향을 시트의 별도 행에 저장합니다. 시트를 직접 자르는 도구에 사용합니다. 끄면 시트에 한 번만 저장되고 포함된 런타임이 반전해 표시합니다. Aseprite와 RPG Maker는 반전된 방향도 항상 저장합니다.",
-			"actionLayersHint": "걸으면서 공격할 때 사용할 수 있는 신체 조각을 ZIP에 추가해요. 플레이 모드에서 ‘공격하면서 걷기’를 꺼도 그 모드의 동작과 허리 설정을 사용해요. 이 레이어는 Phaser, GDevelop, Godot, Unity에서만 사용해요.",
+			"actionLayersHint": "걸으면서 공격할 때 사용할 수 있는 신체 조각을 ZIP에 추가해요. 플레이 모드에서 ‘공격하면서 걷기’를 꺼도 그 모드의 동작과 허리 설정을 사용해요. 이 레이어는 JavaScript, PixiJS, Phaser, GDevelop, Godot, Unity에서 사용할 수 있어요.",
 			"actionLayersOn": "켜짐",
 			"actionLayersOff": "꺼짐",
 			"format": "내보내기 형식",
@@ -1452,37 +1452,40 @@
 			"phaserVersionLabel": "Phaser 버전: {version}"
 		},
 		"group": {
-			"engines": "엔진 및 프레임워크",
+			"engines": "게임 엔진",
+			"javascript": "JavaScript 프레임워크",
 			"assets": "에셋"
 		},
 		"target": {
+			"layerSheetsRuntime": "레이어별 시트 + 런타임",
 			"godot": {
 				"sub": "장면 + 런타임",
 				"detail": "장비와 코디 컨트롤이 동기화된 Godot 4 장면 및 애니메이션 리소스예요."
 			},
 			"unity": {
-				"sub": "프리팹 가져오기 도구",
-				"detail": "Unity 에디터 가져오기 도구가 레이어드 프리팹과 애니메이션 에셋을 만들어요. 2D Sprite 패키지가 필요해요."
+				"sub": "프리팹 가져오기 도구 + 런타임",
+				"detail": "Unity 에디터의 가져오기 도구가 레이어가 있는 프리팹과 애니메이션 에셋을 만들어요. 함께 제공되는 런타임으로 재생과 장비를 제어해요. 2D Sprite 패키지가 필요해요."
 			},
 			"phaser": {
-				"sub": "아틀라스 + 런타임",
-				"detail": "Phaser 3 / 4 아틀라스와 장비, 색상, 동기화 재생을 위한 Container 런타임이에요."
+				"detail": "Phaser 3 및 4용 레이어별 시트와 Container 런타임이에요. 시트를 아틀라스로 등록하고 장비, 색상, 동기화된 재생을 제어해요."
 			},
 			"gdevelop": {
-				"sub": "편집 가능한 프로젝트",
-				"detail": "Sprite 레이어, 동기화 재생, 장비 컨트롤이 있는 편집 가능한 GDevelop 프로젝트예요. 미리 보거나 오브젝트와 이벤트를 복사해 게임에 넣으세요."
+				"sub": "프로젝트 + 런타임",
+				"detail": "GDevelop 프로젝트를 열어 미리 보거나, Sprite 오브젝트와 JavaScript 이벤트를 게임에 복사하세요."
 			},
 			"aseprite": {
-				"sub": "편집 가능한 레이어",
+				"sub": "레이어가 있는 애니메이션",
 				"detail": "태그, 타이밍, 피벗, 현재 룩이 있는 레이어드 .aseprite 애니메이션 하나예요. Aseprite 1.3 이상에서 여세요."
 			},
 			"generic": {
-				"sub": "직접 연동",
-				"detail": "재생 시간, 피벗, 장비 및 팔레트 데이터가 포함된 레이어별 스프라이트 시트입니다. 엔진에서 이 규칙을 읽는 코드가 필요합니다."
+				"sub": "레이어별 시트 + 매니페스트",
+				"detail": "레이어별 PNG 스프라이트 시트와 타이밍, 피벗, 장비, 팔레트를 담은 JSON 매니페스트예요. 엔진에서 매니페스트를 읽는 코드가 필요해요."
 			},
 			"javascript": {
-				"sub": "독립 실행형 런타임",
-				"detail": "레이어별 스프라이트 시트, 종속성 없는 JavaScript 플레이어, 브라우저 예제가 포함됩니다. 원하는 렌더러로 그릴 수 있습니다."
+				"detail": "레이어별 시트, 외부 의존성이 없는 JavaScript 런타임, 브라우저용 예제가 포함돼요. 원하는 렌더러를 사용하세요."
+			},
+			"pixi": {
+				"detail": "레이어별 시트, PixiJS v8용 런타임, 브라우저용 예제가 포함돼요. 게임에 설치한 PixiJS를 사용하세요."
 			},
 			"rpgMaker": {
 				"sub": "걷기 시트",

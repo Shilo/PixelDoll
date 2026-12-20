@@ -6,6 +6,7 @@ export const exportFormatNames = {
 	phaser: 'Phaser',
 	'phaser-ae': 'Phaser',
 	javascript: 'JavaScript',
+	pixi: 'PixiJS',
 	gdevelop: 'GDevelop',
 	'rpg-maker': 'RPG Maker',
 	'rpg-maker-xp': 'RPG Maker',

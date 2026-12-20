@@ -29,7 +29,8 @@ export const RUNTIME_ENGINES: readonly Engine[] = [
 	'phaser',
 	'phaser-ae',
 	'unity',
-	'javascript'
+	'javascript',
+	'pixi'
 ];
 
 export const hasRuntime = (engine: Engine) => RUNTIME_ENGINES.includes(engine);

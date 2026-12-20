@@ -1035,6 +1035,7 @@ filesystems. Inside the archive, manifests and asset paths use the export IDs.
   phaser/     PaperdollContainer.js, types.d.ts, README.txt
   phaser-ae/  paperdoll.js, paperdoll.d.ts, types.d.ts, assets.json, README.txt
   javascript/ paperdoll.mjs, paperdoll.d.mts, types.d.ts, example.html, README.txt
+  pixi/       pixi-paperdoll.mjs, pixi-paperdoll.d.mts, JavaScript runtime files, example.html, README.txt
   gdevelop/   game.json, Paperdoll.js, images/<registered-frame>.png, README.txt
   strips/<item>/<character>_<item>_<anim>_<dir>[_behind][_<n>]_<code>_strip<N>.png # optional PNG + JSON strips
   aseprite/   <name>.aseprite, README.txt          # B11: layered, zero-code path (§6.5)
@@ -1276,7 +1277,7 @@ match the first outfit's sheets with 0 differing pixels in the v1 S1, S2 and S5 
 
 ### 6.9 Optional moving-action fragments
 
-The Export checkbox **Moving attack layers** is off by default and independent of the Live switch. Enabled JavaScript, Phaser, Phaser AE, GDevelop, Godot and Unity exports use the character's Live Walk, Attack and Waist settings. Optional `actionSheets.lower` and `actionSheets.upper` map moves to the `.lower.png` and `.upper.png` body fragments or to existing source-color equipment sheets. Rows, columns and pivots match the original layer. `actionLayers.planes` stores integer hip registration coordinates by direction and cell.
+The Export checkbox **Moving attack layers** is off by default and independent of the Live switch. Enabled JavaScript, PixiJS, Phaser, Phaser AE, GDevelop, Godot and Unity exports use the character's Live Walk, Attack and Waist settings. Optional `actionSheets.lower` and `actionSheets.upper` map moves to the `.lower.png` and `.upper.png` body fragments or to existing source-color equipment sheets. Rows, columns and pivots match the original layer. `actionLayers.planes` stores integer hip registration coordinates by direction and cell.
 
 Each `actionLayers.pairs` entry is a set that passed the geometry and seam gate for all reachable cells of the Walk, Attack and shared direction. Its `blocked` IDs are items without drawable art on their required clip. The `cells` array is row-major by Walk cell then Attack cell. Unused combinations are null; the rest contain the integer correction to add to the hip difference. This optional data is rebuilt with the same archive, not separately versioned or updated in place. Re-export when the source art, timing, or Waist setting changes. See the [controller contract](architecture/javascript-runtime.md#one-shot-actions-over-a-loop).
 
@@ -1294,6 +1295,16 @@ Each doll accepts elapsed milliseconds from the caller. `layers()` returns the o
 with source rectangles, positions relative to the doll pivot and exact RGB replacements.
 With decoded sheets, `frame()` returns the composited RGBA and the pivot within that image.
 Host renderers can consume the ordered draws directly from a manifest, sharing their own textures.
+
+### 6.11 PixiJS
+
+`pixi/pixi-paperdoll.mjs` wraps the same JavaScript player for PixiJS v8. Load the shared manifest and PNGs with
+`loadPaperdoll()`, then create one actor with `createPixiPaperdoll(PIXI, asset)` for each character. The adapter uploads
+the composed frame to an owned Sprite texture with nearest filtering. Its pivot follows the composed frame, including
+offsets from layered actions. The host moves and scales the Sprite and supplies elapsed milliseconds.
+
+Serve the export over HTTP and open `pixi/example.html`. Linked project folders share the adapter, player, and
+declarations in `pixeldoll-pixi/` beside the character folders.
 
 ## 7. Editable import copy
 

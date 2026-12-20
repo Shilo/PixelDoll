@@ -1477,7 +1477,7 @@
 			"directionStripsHint": "Apenas para PNG + JSON. Adiciona ao ZIP e à pasta de projeto vinculada PNGs horizontais para ferramentas como o GameMaker.",
 			"mirroredFrames": "Incluir quadros espelhados",
 			"mirroredFramesHint": "Salva cada direção espelhada, como o oeste espelhando o leste, em linhas próprias da folha para ferramentas que recortam as folhas por conta própria. Caso contrário, as folhas a salvam uma vez e os runtimes incluídos a espelham. Aseprite e RPG Maker sempre salvam também as direções espelhadas.",
-			"actionLayersHint": "Adiciona ao ZIP partes do corpo para ataques compatíveis durante a caminhada. Usa as configurações de movimento e cintura do modo de jogo, mesmo se \"Caminhar enquanto ataca\" estiver desativado lá. Somente Phaser, GDevelop, Godot e Unity usam estas camadas.",
+			"actionLayersHint": "Adiciona ao ZIP partes do corpo para ataques compatíveis durante a caminhada. Usa as configurações de movimento e cintura do modo de jogo, mesmo se \"Caminhar enquanto ataca\" estiver desativado lá. JavaScript, PixiJS, Phaser, GDevelop, Godot e Unity usam estas camadas.",
 			"actionLayersOn": "Ativado",
 			"actionLayersOff": "Desativado",
 			"format": "Formato de exportação",
@@ -1492,37 +1492,40 @@
 			"phaserVersionLabel": "Versão do Phaser: {version}"
 		},
 		"group": {
-			"engines": "Engines e frameworks",
+			"engines": "Motores de jogos",
+			"javascript": "Frameworks JavaScript",
 			"assets": "Recursos"
 		},
 		"target": {
+			"layerSheetsRuntime": "Folhas por camada + runtime",
 			"godot": {
 				"sub": "Cena + runtime",
 				"detail": "Cena e recursos de animação do Godot 4, com controles sincronizados de equipamentos e trajes."
 			},
 			"unity": {
-				"sub": "Importador de prefab",
-				"detail": "O importador do Unity Editor cria um prefab em camadas e recursos de animação. Requer o pacote 2D Sprite."
+				"sub": "Importador de prefabs + runtime",
+				"detail": "O importador do editor do Unity cria um prefab em camadas e recursos de animação. O runtime incluído controla a reprodução e o equipamento. Requer o pacote 2D Sprite."
 			},
 			"phaser": {
-				"sub": "Atlas + runtime",
-				"detail": "Atlas para Phaser 3 / 4 e runtime de Container para equipamentos, cores e reprodução sincronizada."
+				"detail": "Folhas por camada para Phaser 3 e 4 e um runtime baseado em Container. Ele registra as folhas como atlas e controla o equipamento, as cores e a reprodução sincronizada."
 			},
 			"gdevelop": {
-				"sub": "Projeto editável",
-				"detail": "Projeto editável do GDevelop com camadas de Sprite, reprodução sincronizada e controles de equipamento. Abra uma prévia ou copie os objetos e o evento para seu jogo."
+				"sub": "Projeto + runtime",
+				"detail": "Abra o projeto do GDevelop para pré-visualizá-lo ou copie seus objetos Sprite e o evento JavaScript para o seu jogo."
 			},
 			"aseprite": {
-				"sub": "Camadas editáveis",
+				"sub": "Animação em camadas",
 				"detail": "Uma animação .aseprite em camadas, com tags, tempos dos quadros, pivô e seu visual atual. Abra no Aseprite 1.3 ou posterior."
 			},
 			"generic": {
-				"sub": "Integração personalizada",
-				"detail": "Folhas de sprites por camada com tempos, pivôs, equipamento e dados de paleta. Seu motor precisa de código para ler essas regras."
+				"sub": "Folhas por camada + manifesto",
+				"detail": "Folhas de sprites PNG por camada e um manifesto JSON com tempos, pivôs, equipamentos e paletas. Seu motor precisa de código para ler o manifesto."
 			},
 			"javascript": {
-				"sub": "Runtime independente",
-				"detail": "Folhas de sprites em camadas, um player JavaScript sem dependências e um exemplo para navegador. Use seu próprio renderizador."
+				"detail": "Folhas por camada, um runtime JavaScript sem dependências e um exemplo para o navegador. Use seu próprio renderizador."
+			},
+			"pixi": {
+				"detail": "Folhas por camada, um runtime para PixiJS v8 e um exemplo para o navegador. Use sua própria instalação do PixiJS no jogo."
 			},
 			"rpgMaker": {
 				"sub": "Folhas de caminhada",

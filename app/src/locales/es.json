@@ -1475,7 +1475,7 @@
 			"directionStripsHint": "Solo para PNG + JSON. Añade al ZIP y a la carpeta de proyecto vinculada archivos PNG horizontales para herramientas como GameMaker.",
 			"mirroredFrames": "Incluir fotogramas reflejados",
 			"mirroredFramesHint": "Guarda cada vista reflejada, como el oeste reflejado del este, en sus propias filas de la hoja para herramientas que cortan las hojas por su cuenta. Si no, las hojas la guardan una vez y los runtimes incluidos la reflejan. Aseprite y RPG Maker siempre guardan también las vistas reflejadas.",
-			"actionLayersHint": "Añade al ZIP fragmentos del cuerpo para ataques compatibles al caminar. Usa los ajustes de movimiento y cintura del modo de juego, aunque «Caminar mientras atacas» esté desactivado allí. Solo Phaser, GDevelop, Godot y Unity usan estas capas.",
+			"actionLayersHint": "Añade al ZIP fragmentos del cuerpo para ataques compatibles al caminar. Usa los ajustes de movimiento y cintura del modo de juego, aunque «Caminar mientras atacas» esté desactivado allí. JavaScript, PixiJS, Phaser, GDevelop, Godot y Unity usan estas capas.",
 			"actionLayersOn": "Activado",
 			"actionLayersOff": "Desactivado",
 			"format": "Formato de exportación",
@@ -1490,37 +1490,40 @@
 			"phaserVersionLabel": "Versión de Phaser: {version}"
 		},
 		"group": {
-			"engines": "Motores y frameworks",
+			"engines": "Motores de juego",
+			"javascript": "Frameworks de JavaScript",
 			"assets": "Recursos"
 		},
 		"target": {
+			"layerSheetsRuntime": "Hojas por capa + runtime",
 			"godot": {
 				"sub": "Escena + runtime",
 				"detail": "Escena y recursos de animación de Godot 4 con controles sincronizados de equipamiento y atuendos."
 			},
 			"unity": {
-				"sub": "Importador de prefab",
-				"detail": "Un importador del Editor de Unity crea un prefab por capas y recursos de animación. Requiere el paquete 2D Sprite."
+				"sub": "Importador de prefabs + runtime",
+				"detail": "El importador del editor de Unity crea un prefab por capas y recursos de animación. El runtime incluido controla la reproducción y el equipamiento. Requiere el paquete 2D Sprite."
 			},
 			"phaser": {
-				"sub": "Atlas + runtime",
-				"detail": "Atlas de Phaser 3 / 4 y un runtime de Container para equipamiento, colores y reproducción sincronizada."
+				"detail": "Hojas por capa para Phaser 3 y 4 y un runtime basado en Container. Registra las hojas como atlas y controla el equipamiento, los colores y la reproducción sincronizada."
 			},
 			"gdevelop": {
-				"sub": "Proyecto editable",
-				"detail": "Proyecto editable de GDevelop con capas Sprite, reproducción sincronizada y controles de equipamiento. Pruébalo o copia los objetos y el evento a tu juego."
+				"sub": "Proyecto + runtime",
+				"detail": "Abre el proyecto de GDevelop para previsualizarlo o copia sus objetos Sprite y el evento de JavaScript en tu juego."
 			},
 			"aseprite": {
-				"sub": "Capas editables",
+				"sub": "Animación por capas",
 				"detail": "Una animación .aseprite por capas con etiquetas, tiempos, pivote y tu look actual. Ábrela en Aseprite 1.3 o posterior."
 			},
 			"generic": {
-				"sub": "Integración personalizada",
-				"detail": "Hojas de sprites por capa con tiempos, pivotes, equipo y datos de paleta. Tu motor necesita código para leer estas reglas."
+				"sub": "Hojas por capa + manifiesto",
+				"detail": "Hojas de sprites PNG por capa y un manifiesto JSON con tiempos, pivotes, equipo y paletas. Tu motor necesita código para leer el manifiesto."
 			},
 			"javascript": {
-				"sub": "Runtime independiente",
-				"detail": "Hojas de sprites por capas, un reproductor JavaScript sin dependencias y un ejemplo para el navegador. Usa tu propio renderizador."
+				"detail": "Hojas por capa, un runtime JavaScript sin dependencias y un ejemplo para el navegador. Dibuja con tu propio renderizador."
+			},
+			"pixi": {
+				"detail": "Hojas por capa, un runtime para PixiJS v8 y un ejemplo para el navegador. Usa tu propia instalación de PixiJS en el juego."
 			},
 			"rpgMaker": {
 				"sub": "Hojas de caminata",

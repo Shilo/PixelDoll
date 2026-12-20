@@ -1475,7 +1475,7 @@
 			"directionStripsHint": "For PNG + JSON only. Adds horizontal PNGs for tools such as GameMaker to the ZIP and linked project folder.",
 			"mirroredFrames": "Include mirrored frames",
 			"mirroredFramesHint": "Stores each mirrored view, such as west mirroring east, in its own sheet rows for tools that slice sheets themselves. Otherwise the sheets store it once and the included runtimes flip it. Aseprite and RPG Maker always store mirrored views too.",
-			"actionLayersHint": "Adds body fragments for compatible walking attacks to the ZIP. Uses your move and waist settings from Play mode, even if Walk while attacking is off there. Only Phaser, GDevelop, Godot and Unity use these layers.",
+			"actionLayersHint": "Adds body fragments for compatible walking attacks to the ZIP. Uses your move and waist settings from Play mode, even if Walk while attacking is off there. JavaScript, PixiJS, Phaser, GDevelop, Godot and Unity use these layers.",
 			"actionLayersOn": "On",
 			"actionLayersOff": "Off",
 			"format": "Export format",
@@ -1490,37 +1490,40 @@
 			"phaserVersionLabel": "Phaser version: {version}"
 		},
 		"group": {
-			"engines": "Engines and frameworks",
+			"engines": "Game engines",
+			"javascript": "JavaScript frameworks",
 			"assets": "Assets"
 		},
 		"target": {
+			"layerSheetsRuntime": "Layer sheets + runtime",
 			"godot": {
 				"sub": "Scene + runtime",
 				"detail": "Godot 4 scene and animation resources with synchronized equipment and outfit controls."
 			},
 			"unity": {
-				"sub": "Prefab importer",
-				"detail": "Unity Editor importer creates a layered prefab and animation assets. Requires the 2D Sprite package."
+				"sub": "Prefab importer + runtime",
+				"detail": "Unity Editor importer creates a layered prefab and animation assets. The included runtime controls playback and equipment. Requires the 2D Sprite package."
 			},
 			"phaser": {
-				"sub": "Atlas + runtime",
-				"detail": "Phaser 3 / 4 atlases and a Container runtime for equipment, colors and synchronized playback."
+				"detail": "Phaser 3 and 4 layer sheets and a Container runtime. It registers the sheets as atlases and controls equipment, colors and synchronized playback."
 			},
 			"gdevelop": {
-				"sub": "Editable project",
-				"detail": "Editable GDevelop project with Sprite layers, synchronized playback and equipment controls. Preview it or copy the objects and event into your game."
+				"sub": "Project + runtime",
+				"detail": "Open the GDevelop project to preview it, or copy its Sprite objects and JavaScript event into your game."
 			},
 			"aseprite": {
-				"sub": "Editable layers",
+				"sub": "Layered animation",
 				"detail": "One layered .aseprite animation with tags, timing, pivot and your current look. Open in Aseprite 1.3 or later."
 			},
 			"generic": {
-				"sub": "Custom integration",
-				"detail": "Layer sheets with timing, pivots, equipment and palette data. Your engine needs code to read these rules."
+				"sub": "Layer sheets + manifest",
+				"detail": "PNG layer sheets and a JSON manifest with timing, pivots, equipment and palette data. Your engine needs code to read the manifest."
 			},
 			"javascript": {
-				"sub": "Standalone runtime",
-				"detail": "Layer sheets, a zero-dependency JavaScript player, and a browser example. Draw with your own renderer."
+				"detail": "Layer sheets, a zero-dependency JavaScript runtime, and a browser example. Draw with your own renderer."
+			},
+			"pixi": {
+				"detail": "Layer sheets, a runtime for PixiJS v8, and a browser example. Use your own PixiJS installation in your game."
 			},
 			"rpgMaker": {
 				"sub": "Walking sheets",

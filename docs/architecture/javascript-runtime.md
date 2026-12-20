@@ -19,11 +19,16 @@ compositor on the selected sheet cells and returns straight RGBA. The adapter ta
 milliseconds from the host and retains only the last composed frame per doll. The module needs
 no DOM or renderer. The included Canvas example runs from a static HTTP server.
 
+The PixiJS export ships that player unchanged beside `pixi/pixi-paperdoll.mjs`. The adapter uploads one texture per actor
+when the player returns a different composed frame. Palette swaps, alpha blending, masks and action pieces resolve in
+the CPU compositor before the adapter premultiplies pixels for PixiJS. The texture uses nearest sampling and is replaced
+when the frame dimensions change. The host controls the Sprite's position and clock. Run `verify-pixi-export.mjs` with
+the pinned PixiJS release to compare the renderer against the baked sheets and exercise the moving-action path.
+
 The JavaScript loader accepts `pixeldoll-sheets/4` and reads the grid paths stored in the manifest, so large layers and mirrors have the
 same representation across targets. `layers()` reports `flipX` for a mirrored direction drawn from
-its source's row, and `frame()` applies it. It fills the last position in Engines and frameworks
-without changing the keyboard order of the established engine cards. One ES module suffices
-for a `<script type="module">`, workers and bundled games.
+its source's row, and `frame()` applies it. Export lists JavaScript alongside Phaser and PixiJS under JavaScript frameworks.
+One ES module suffices for a `<script type="module">`, workers and bundled games.
 
 Browser Canvas stores premultiplied alpha. Keep palette replacement and exact composition
 on decoded straight RGBA, and use Canvas for presentation. The browser test compares the
@@ -302,6 +307,7 @@ Required scenario coverage lives in these existing harnesses rather than a secon
 | Rejection atomicity and palette restoration  | Controller unit tests, native `godot-export.test.ts`, `unity-review/NativePlayback.cs`                                                                                                                                                                                                  |
 | Portable resources and export boundary       | `export-portability.test.ts`, `export-validation.test.ts`                                                                                                                                                                                                                               |
 | Plain JavaScript, typed module and playback  | `export-javascript.test.ts`, `export-folder.test.ts`, `live-layering.test.ts`, `export-picker.spec.ts`                                                                                                                                                                                  |
+| PixiJS renderer, placement and texture ownership | `verify-pixi-export.mjs`, `export-pixi.test.ts`, `export-folder.test.ts`, `export-picker.spec.ts` |
 
 Paths in this table are under `app/test/unit/` or `app/scripts/`. Test exported runtime bytes and
 native controller output; matching source text alone is not evidence of matching engine behavior.
@@ -309,7 +315,7 @@ native controller output; matching source text alone is not evidence of matching
 ## Project folder runtime compatibility
 
 Folder publishing places one runtime per engine in `pixeldoll-<engine>/`, alongside the character
-folders that use it. JavaScript, Godot, Phaser, Phaser AE and Unity publish a shared bundle. Each character keeps
+folders that use it. JavaScript, PixiJS, Godot, Phaser, Phaser AE and Unity publish a shared bundle. Each character keeps
 its own data, sheets and integration guides. ZIP exports still embed their runtime in the archive.
 
 Within a supported data layout, every new bundle revision must load and play character data written

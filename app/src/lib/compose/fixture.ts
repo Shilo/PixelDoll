@@ -1,9 +1,15 @@
 // The bundled demo character (public/fixtures/s2/), made from real PixelLab outputs.
-// fixture.json = a manifest whose layers point at sheets holding only the generated directions; mirrored rows are left out
-// (compose flips them). Single-layer items in a slot with bgZ are split into fg/bg here, like the item lab will do.
+// Base sheets store every rig direction; equipment sheets store only generated directions (compose flips the mirrors).
+// Single-layer items in a slot with bgZ are split into fg/bg here, like the item lab will do.
 import { makeImg, type Img } from '../image/png.ts';
 import { decodePngBytes } from '../image/pngraw.ts';
-import { baseHashOf, cellHash, cellKeys, type DirectionName, type Sha256 } from '../rig/rig.ts';
+import {
+	baseHashOf,
+	cellHash,
+	storedCellHashes,
+	type DirectionName,
+	type Sha256
+} from '../rig/rig.ts';
 import type { Layer, Manifest, Project } from '../store/manifest.ts';
 import { cellImg, layerFrame, over } from './compose.ts';
 import { splitFgBg } from './split.ts';
@@ -19,7 +25,6 @@ export async function loadFixture(read: (path: string) => Promise<Uint8Array>): 
 	const m = JSON.parse(new TextDecoder().decode(await read('fixture.json'))) as Manifest;
 	const images = new Map<string, Img>();
 	const p: Project = { manifest: m, images };
-	const { w, h } = m.rig.cell;
 	const put = async (im: Img): Promise<Sha256 | null> => {
 		if (!im.data.some((v, i) => i % 4 === 3 && v)) return null; // transparent cell
 		const k = await cellHash(im);
@@ -31,12 +36,14 @@ export async function loadFixture(read: (path: string) => Promise<Uint8Array>): 
 	for (const it of m.items)
 		for (const l of it.layers) {
 			const { w, h } = layerFrame(m.rig, l); // oversize layers have their own cell (v1.3.1)
+			const directions = it.id === m.rig.baseItem ? m.rig.directions : generated;
 			l.cells = {};
 			for (const [anim, path] of Object.entries(l.sheets ?? {})) {
 				const s = await decodePngBytes(await read(path)),
 					cells = m.rig.animations.find((a) => a.id === anim)!.cells;
+				if (s.h < directions.length * h) throw new Error(`Missing fixture sheet rows: ${path}`);
 				l.cells[anim] = {};
-				for (const [r, d] of generated.entries())
+				for (const [r, d] of directions.entries())
 					l.cells[anim][d.id] = await Promise.all(
 						Array.from({ length: cells }, (_, c) => put(crop(s, c * w, r * h, w, h)))
 					);
@@ -79,12 +86,7 @@ export async function loadFixture(read: (path: string) => Promise<Uint8Array>): 
 		it.layers = [fg, bg];
 	}
 
-	const hashes: Record<string, Sha256> = {};
-	for (const k of cellKeys(m.rig)) {
-		const [a, d, c] = k.split('/');
-		hashes[k] = await cellHash(cellImg(p, base, a, d as DirectionName, +c) ?? makeImg(w, h));
-	}
-	m.rig.baseHash = await baseHashOf(m.rig, hashes);
+	m.rig.baseHash = await baseHashOf(m.rig, storedCellHashes(m.rig, base.cells));
 	for (const it of m.items) it.baseHash = m.rig.baseHash;
 	return p;
 }

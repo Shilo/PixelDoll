@@ -348,6 +348,15 @@ Use layers() for ordered sheet draws or frame() for straight RGBA pixels and the
 doll.playRole('walk', 'north-east') walks as PixelDoll's Play mode does; see AGENTS.md.
 The ES module has no dependencies and does not require a DOM or a particular renderer.
 `,
+	pixi: (runtimePath) => `# PixiJS
+
+Serve the character over HTTP and open pixi/example.html.
+Import createPixiPaperdoll and loadPaperdoll from ${runtimePath ?? 'pixi/pixi-paperdoll.mjs'}.
+Keep manifest.json and its sheets together. Share one loaded asset across actors, then add each
+actor.sprite to the PixiJS v8 stage and call actor.update(deltaMs) from the game loop.
+Use actor.doll for Play mode roles, equipment, palettes, and actions. Call actor.sync() to redraw
+immediately and actor.destroy() when removing the actor.
+`,
 	godot,
 	unity,
 	gdevelop: GDEVELOP,
@@ -364,6 +373,7 @@ const TARGET_ENTRY: Record<Engine, string> = {
 	phaser: 'Load the character in Phaser with phaser/PaperdollContainer.js.',
 	'phaser-ae': 'Load the character in Phaser AE with phaser-ae/paperdoll.js.',
 	javascript: 'Serve the export over HTTP and open javascript/example.html.',
+	pixi: 'Serve the export over HTTP and open pixi/example.html.',
 	gdevelop: 'Open gdevelop/game.json in GDevelop, then Preview.',
 	aseprite: 'Open the .aseprite document in Aseprite.',
 	'rpg-maker': 'Use the walking sheets in RPG Maker MZ, MV, VX Ace or VX.',
@@ -479,6 +489,7 @@ const RUNTIME_NAMES: Record<string, string> = {
 	phaser: 'Phaser',
 	'phaser-ae': 'Phaser AE',
 	javascript: 'JavaScript',
+	pixi: 'PixiJS',
 	unity: 'Unity'
 };
 

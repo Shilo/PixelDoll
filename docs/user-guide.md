@@ -616,7 +616,8 @@ Connect GitHub once in **Settings → Cloud Sync**. From **Export**, choose the 
 ## Export
 
 Open **Export** from the toolbar or **More options**, choose an **Export format**, and download the ZIP.
-**Engines and frameworks** lists Godot, Unity, Phaser, GDevelop, RPG Maker and JavaScript. **Assets** lists Aseprite and PNG + JSON.
+**Game engines** lists Godot, Unity, GDevelop and RPG Maker. **JavaScript frameworks** lists Phaser, PixiJS and JavaScript.
+**Assets** lists Aseprite and PNG + JSON.
 Export is free and runs on your device. Select **Include PixelDoll project** when you want to import the ZIP back into PixelDoll later.
 In **Settings → Export**, **Include direction strips** adds horizontal PNGs to PNG + JSON ZIPs and linked project folders for importers such as GameMaker.
 In Export settings, **Include dressed character sheets** adds a ready-made sheet per outfit and clip.
@@ -702,7 +703,7 @@ and actually moving.
 ### Play your Play mode animations in a game
 
 The **Play mode** settings in Top-down and Side-scroller choose which animation the character uses to stand, walk, run,
-jump and attack. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop and JavaScript carry those choices, so the game
+jump and attack. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop, JavaScript and PixiJS carry those choices, so the game
 can play an action the same way Play mode does, with the same code. Ask for the action and a direction or the
 movement itself:
 

@@ -10,6 +10,7 @@ export const engines = [
 	'unity',
 	'gdevelop',
 	'javascript',
+	'pixi',
 	'aseprite',
 	'rpg-maker',
 	'rpg-maker-xp'
