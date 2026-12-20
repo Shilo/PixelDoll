@@ -764,8 +764,10 @@ with **Include PixelDoll project**.
   dressing, recoloring, outfits, device import and export also work after an offline reload. PixelLab generation,
   account information, its library and remote artwork need a connection. Imported characters are local snapshots.
 - **Install:** on a computer, **More options > Get PixelDoll Desktop** opens **Settings > AI apps**, which offers the download
-  for your system when one is available. Desktop is the app AI apps such as Claude Code and Codex connect to. **More options > Install web app**
-  appears when your browser offers an install prompt and installs this browser app, which AI apps cannot connect to.
+  for your system when one is available. Desktop is the app AI apps such as Claude Code and Codex connect to. A browser with
+  WebMCP turned on shows **More options > AI apps** instead, where AI in that browser can use the open tab. **More options > Install web app**
+  appears when your browser offers an install prompt and installs this browser app; on a computer browser without WebMCP
+  it notes that AI apps need PixelDoll Desktop.
   **More options > Help > Web app installation help** explains manual installation and reports offline-file readiness.
   On iPhone or iPad, use Safari's **Share > Add to Home Screen** and enable **Open as Web App** if offered; Safari on
   Mac offers **Add to Dock**. Install promotion hides once installation is confirmed or PixelDoll launches as an
