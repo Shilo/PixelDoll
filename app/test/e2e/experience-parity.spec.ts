@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import {
+	checkPickerHover,
 	currentCharacterAction,
 	equipmentGroup,
 	equipmentMode,
@@ -1246,6 +1247,7 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	await expect(picker).toBeHidden();
 	await expect(world(page)).not.toHaveAttribute('data-gear-mark');
 	expect(await pixels()).toBe(plain);
+	await checkPickerHover(head, picker, 'helmet_steel');
 	await head.click();
 	await showsGearMark(page, 'hat_wizard', () => picker.locator('[data-tile="hat_wizard"]').click());
 	await expect(picker).toBeVisible();

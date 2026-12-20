@@ -1099,8 +1099,9 @@
 	}
 	function spy() {
 		spyFrame = 0;
-		// A wheel scroll can take the cell away without a blur or pointerleave.
-		if (pointingAt) pointingAt = '';
+		// A small scroll can leave the same trigger under the mouse. Verify only
+		// that trigger, never claim a different one exposed by scrolling.
+		if (pointingAt && !pointingAt.matches(':hover')) pointingAt = undefined;
 		if (list && focusedSlot) {
 			const active = document.activeElement;
 			const cell = active && equippedGrid?.contains(active) && active.getBoundingClientRect();
@@ -1361,14 +1362,37 @@
 		slotMenuOpen = $state(false),
 		notShownOpen = $state(false);
 	const slotAt = $derived(own.findIndex((s) => s.key === slotFor));
-	let pointingAt = $state(''),
-		focusedSlot = $state('');
-	function leaveEquipped() {
+	let pointingAt = $state.raw<HTMLButtonElement>();
+	const hoveredSlot = $derived(pointingAt?.dataset.equippedSlot ?? pointingAt?.dataset.lookSlot);
+	let focusedSlot = $state('');
+	function leaveOverview() {
 		focusedSlot = '';
-		pointingAt = '';
+		pointingAt = undefined;
+	}
+	// A picker closing or a list scrolling can expose a different button under
+	// the mouse. Only a real mouse move or press can claim a trigger.
+	function slotHover(node: HTMLButtonElement) {
+		function point(event: PointerEvent) {
+			if (event.pointerType !== 'mouse' || edit.active) return;
+			if (event.type === 'pointerdown' ? event.button === 0 : !event.buttons) pointingAt = node;
+		}
+		function leave() {
+			if (pointingAt === node) pointingAt = undefined;
+		}
+		node.addEventListener('pointerdown', point);
+		node.addEventListener('pointermove', point);
+		node.addEventListener('pointerleave', leave);
+		return () => {
+			node.removeEventListener('pointerdown', point);
+			node.removeEventListener('pointermove', point);
+			node.removeEventListener('pointerleave', leave);
+			leave();
+		};
 	}
 	function pressElsewhere(event: PointerEvent) {
-		if (event.pointerType !== 'mouse') leaveEquipped();
+		// A primary mouse press on a trigger will claim it again at the target.
+		if (event.pointerType === 'mouse') pointingAt = undefined;
+		else leaveOverview();
 	}
 	// Only deliberate slot interactions point at the character. Scrolling the list
 	// also changes the current category, but never requests a mark.
@@ -1381,19 +1405,16 @@
 			!experience.previewPanelOpen ||
 			experience.creation
 		) {
-			leaveEquipped();
+			leaveOverview();
 			return;
 		}
-		let slot = '';
-		if (tryingOn) {
-			leaveEquipped();
-			slot = tryOnHeader?.inspectionSlot ?? '';
-		} else if (pickerOpen) slot = doc.id === pickerProject ? pickerFor : '';
-		else if (slotMenuOpen) slot = slotAt >= 0 ? slotFor : '';
-		else if (equippedGrid && !searching) slot = pointingAt || focusedSlot;
-		else leaveEquipped();
+		let pinned = '';
+		if (tryingOn) pinned = tryOnHeader?.inspectionSlot ?? '';
+		else if (pickerOpen) pinned = doc.id === pickerProject ? pickerFor : '';
+		else if (slotMenuOpen) pinned = slotAt >= 0 ? slotFor : '';
+		const slot = pinned || hoveredSlot || (!tryingOn && focusedSlot);
 		if (!slot) return;
-		gearFeedback.inspect(slot, tryingOn || pickerOpen || slotMenuOpen);
+		gearFeedback.inspect(slot, !!pinned);
 		return () => {
 			gearFeedback.inspect('');
 		};
@@ -2193,10 +2214,12 @@
 
 <svelte:window
 	onkeydowncapture={(event) => {
-		if (pointingAt && !event.repeat && !event.isComposing) pointingAt = '';
+		if (pointingAt && !event.repeat && !event.isComposing) {
+			if (event.key !== 'Escape' || pointingAt.ariaExpanded !== 'true') pointingAt = undefined;
+		}
 		editEscape(event);
 	}}
-	onblur={leaveEquipped}
+	onblur={leaveOverview}
 	onpointerdowncapture={pressElsewhere}
 />
 
@@ -2384,6 +2407,7 @@
 									{:else}
 										{#key doc.id}<ItemDrafts
 												bind:this={shop}
+												{slotHover}
 												{edit}
 												onedit={beginEdit}
 												onkeep={keepLooks}
@@ -2436,17 +2460,7 @@
 															focusedSlot = s.key;
 													}}
 													onblur={() => (focusedSlot = '')}
-													onpointermove={(e) => {
-														// Closing a picker can expose another cell under a stationary pointer.
-														if (
-															e.pointerType === 'mouse' &&
-															!e.buttons &&
-															!pickerOpen &&
-															!slotMenuOpen
-														)
-															pointingAt = s.key;
-													}}
-													onpointerleave={() => (pointingAt = '')}
+													{@attach slotHover}
 													data-variant={on ? undefined : 'empty'}
 													data-equipped-slot={s.key}
 													data-trail="wardrobe.equippedSlot"
@@ -2842,7 +2856,7 @@
 				}}
 				ontoggle={(e) => {
 					slotMenuOpen = e.newState === 'open';
-					leaveEquipped();
+					leaveOverview();
 					if (slotMenuOpen) slotSource = e.source instanceof HTMLElement ? e.source : null;
 					if (slotMenuOpen)
 						e.currentTarget.dataset.placement = e.source?.matches('.section-more')
@@ -2992,7 +3006,7 @@
 					: undefined}
 				bind:this={picker}
 				onbeforetoggle={(e) => {
-					if (e.newState === 'closed') gearFeedback.inspect('');
+					if (e.newState === 'closed' && hoveredSlot !== pickerFor) gearFeedback.inspect('');
 				}}
 				onfocusout={(e) => {
 					// Tab or Shift+Tab out of the picker closes it, like the menus; outside clicks are the popover's light dismiss.
@@ -3010,7 +3024,7 @@
 				}}
 				ontoggle={(e) => {
 					pickerOpen = e.newState === 'open';
-					leaveEquipped();
+					focusedSlot = '';
 					// The scrollbar's room is kept whether or not many tiles scroll, and added to the width, so the picker
 					// always fits as many tiles per row as the list.
 					const surface = picker?.querySelector<HTMLElement>('.menu-surface');

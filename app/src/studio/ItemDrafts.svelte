@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app } from '../lib/app.svelte.ts';
@@ -60,11 +61,13 @@
 	import TrashDialog from './TrashDialog.svelte';
 
 	let {
+		slotHover,
 		edit,
 		onedit,
 		onkeep,
 		keeping
 	}: {
+		slotHover: Attachment<HTMLButtonElement>;
 		edit: TileSelection;
 		onedit: (opener: HTMLElement | null) => void;
 		onkeep: (ids: readonly string[]) => Promise<void>;
@@ -928,6 +931,8 @@
 					class="bu-tile item-tile"
 					type="button"
 					data-item-draft-case={item.id}
+					data-look-slot={item.slot}
+					{@attach slotHover}
 					data-selected={openId === item.id || undefined}
 					aria-label={item.name}
 					aria-describedby={selectedCount ? `${statusId} ${selectionStatus}` : statusId}

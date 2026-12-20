@@ -50,7 +50,10 @@ through the bare body. Selecting gear this way keeps the outfit on. If a search 
 the filter. Use the tiles directly for covered items, mounted characters, or other gear while comparing a Try on look.
 
 In **Wardrobe**, use Up and Down to move between rows and categories without changing your outfit.
-Point at an **Equipped** slot, focus it with the keyboard, or open its picker to see what you are wearing.
+Point at an **Equipped** slot or a **Try on** suitcase to frame what the character wears there.
+Hovering a suitcase does not change the outfit. While the choices are open, the frame follows your
+selection. Close them with the mouse still on the same button and the frame stays until you move away.
+You can also focus an **Equipped** slot with the keyboard.
 Choose items or **Empty** as often as you like. Click or tap outside the picker, or press Escape,
 to close it and keep your choice.
 Preview briefly marks the result when you change an item. If you take it off, the corners show where

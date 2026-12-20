@@ -113,6 +113,41 @@ export async function equipmentMode(
 		.click();
 }
 
+/** A transient disappearance during a toggle would be invisible to a final-state assertion. */
+export async function checkPickerHover(trigger: Locator, panel: Locator, mark: string) {
+	const page = trigger.page();
+	const stage = page.locator('#world-stage');
+	await trigger.hover();
+	await expect(stage).toHaveAttribute('data-gear-mark', mark);
+	await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+	const observe = await stage.evaluateHandle((node) => {
+		let changed = false;
+		const observer = new MutationObserver(() => (changed = true));
+		observer.observe(node, { attributeFilter: ['data-gear-mark'] });
+		return () => {
+			observer.disconnect();
+			return changed;
+		};
+	});
+	await trigger.click();
+	await expect(panel).toBeVisible();
+	await trigger.click();
+	await expect(panel).toBeHidden();
+	await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+	await expect(stage).toHaveAttribute('data-gear-mark', mark);
+	expect(await observe.evaluate((stop) => stop())).toBe(false);
+	await observe.dispose();
+	// Escape over the very same trigger hands the marker back to the mouse, too.
+	await trigger.click();
+	await expect(panel).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(panel).toBeHidden();
+	await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+	await expect(stage).toHaveAttribute('data-gear-mark', mark);
+	await page.mouse.move(1, 1);
+	await expect(stage).not.toHaveAttribute('data-gear-mark');
+}
+
 /** Wardrobe is one list of every category; the slot rail brings a category's section to the top. */
 export async function equipmentGroup(page: Page, name: string) {
 	await equipmentMode(page, 'Wardrobe');

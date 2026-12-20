@@ -1,4 +1,5 @@
 import {
+	checkPickerHover,
 	openStudio,
 	reloadStudio,
 	enterStudio,
@@ -13042,18 +13043,36 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
 	await expect(batch).toHaveAccessibleDescription('3 looks', { timeout: 15_000 });
 	expect(posts).toEqual(['/v2/inpaint-v3']);
+	const fittingStage = page.locator('.experience-stage .world-stage');
+	const marker = 'data-gear-mark';
+	// A closed suitcase points to the slot as worn. Hovering never tries on a look.
+	await checkPickerHover(batch, review, 'jeans');
+	const overviewList = page.locator('#wardrobe-list');
+	await batch.hover();
+	await expect(fittingStage).toHaveAttribute(marker, 'jeans');
+	await overviewList.evaluate(async (list) => {
+		list.scrollTo({ top: 6, behavior: 'instant' });
+		// The list checks hover on the next frame. Preview consumes that decision on its draw loop.
+		await new Promise<void>((resolve) =>
+			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+		);
+	});
+	await expect(overviewList).toHaveJSProperty('scrollTop', 6);
+	await expect(fittingStage).toHaveAttribute(marker, 'jeans');
+	await overviewList.evaluate((list) =>
+		list.scrollTo({ top: list.scrollHeight, behavior: 'instant' })
+	);
+	await expect(fittingStage).not.toHaveAttribute(marker);
+	await overviewList.evaluate((list) => list.scrollTo({ top: 0, behavior: 'instant' }));
 	// Start where the first test ends: the folder open with no look selected.
 	await batch.click();
 	await expect(review).toBeVisible();
 	await expect(selectedLook).toHaveCount(0);
-	const fittingStage = page.locator('.experience-stage .world-stage');
-	const marker = 'data-gear-mark';
 	await expect(fittingStage).toHaveAttribute(marker, 'jeans');
 	const cover = batch.locator('[data-covers]');
 	await expect(cover).toHaveAttribute('data-covers', '3');
 	await expect(cover.locator('canvas')).toHaveCount(3);
 	const startingViewport = page.viewportSize()!;
-	const overviewList = page.locator('#wardrobe-list');
 	const overviewTabs = overviewList.getByRole('tablist', { name: 'Wardrobe' });
 	const overviewIcons = overviewTabs.locator('.overview-tab svg');
 	const overviewCount = tryOnHeader.locator('.bu-section-count > [aria-hidden]');
@@ -13155,13 +13174,16 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await expect(first).toHaveAttribute('aria-pressed', 'false');
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(() => showsColor(blue)).toBe(true);
-	await expect(fittingStage).toHaveAttribute(marker, await lookTileId(second));
+	const retainedLook = await lookTileId(second);
+	await expect(fittingStage).toHaveAttribute(marker, retainedLook);
 	// Closing the suitcase releases its marker but keeps the temporary comparison.
 	await page.mouse.click(1, 1);
 	await expect(review).toBeHidden();
 	await expect(batch).toHaveAttribute('aria-expanded', 'false');
 	await expect(fittingStage).not.toHaveAttribute(marker);
 	await expect.poll(() => showsColor(blue)).toBe(true);
+	await batch.hover();
+	await expect(fittingStage).toHaveAttribute(marker, retainedLook);
 	await batch.press('Enter');
 	await expect(second).toBeFocused();
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
@@ -19560,7 +19582,13 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		await page.locator('[data-rail-equipped]').tap();
 		const wornPicker = page.locator('#equipped-picker');
 		const stage = page.locator('.world-stage');
-		await page.locator('[data-equipped-slot="head"]').tap();
+		const trigger = page.locator('[data-equipped-slot="head"]');
+		await trigger.tap();
+		await expect(wornPicker).toBeVisible();
+		await trigger.tap();
+		await expect(wornPicker).toBeHidden();
+		await expect(stage).not.toHaveAttribute('data-gear-mark');
+		await trigger.tap();
 		await wornPicker.getByRole('button', { name: 'Empty head', exact: true }).tap();
 		await expect(stage).toHaveAttribute('data-gear-mark', 'slot:head');
 		await wornPicker.getByRole('button', { name: /^Wizard hat/ }).tap();
@@ -19900,6 +19928,11 @@ test.describe('bulk Try on Edit on touch', () => {
 		const head = section(page, 'Head');
 		const hat = head.getByRole('checkbox', { name: /^Wizard hat/ });
 		const stage = page.locator('.experience-stage .world-stage');
+		await tile(folders[0]).tap();
+		await expect(tile(folders[0])).toHaveAttribute('aria-expanded', 'true');
+		await tile(folders[0]).tap();
+		await expect(tile(folders[0])).toHaveAttribute('aria-expanded', 'false');
+		await expect(stage).not.toHaveAttribute('data-gear-mark');
 		await tile(folders[0]).tap();
 		const look = tile('Travel hats 1');
 		await look.tap();
