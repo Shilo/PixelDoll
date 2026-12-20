@@ -200,10 +200,18 @@
 	// Release its marker then, without reading layout on each animation frame.
 	let visiblePanel = $state('');
 	function watchPanel(node: HTMLElement) {
+		// On short screens the open folder's button can be all that fits below the header.
+		const trigger = document.getElementById(folderId(openId));
+		const visible = new Set<Element>();
 		const observer = new IntersectionObserver((entries) => {
-			if (node.isConnected) visiblePanel = entries.at(-1)?.isIntersecting ? node.id : '';
+			for (const entry of entries) {
+				if (entry.isIntersecting) visible.add(entry.target);
+				else visible.delete(entry.target);
+			}
+			if (node.isConnected) visiblePanel = visible.size ? node.id : '';
 		});
 		observer.observe(node);
+		if (trigger) observer.observe(trigger);
 		return () => {
 			observer.disconnect();
 			visiblePanel = '';
