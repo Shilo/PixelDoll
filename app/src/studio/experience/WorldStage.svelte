@@ -1056,15 +1056,10 @@
 	}
 	const MOUSE_REACH = 5,
 		TOUCH_REACH = 12;
-	// Keep the marked target through animation changes and minor mouse jitter.
-	const stillPointing = (e: PointerEvent) =>
-		pointer && Math.hypot(e.clientX - pointer.clientX, e.clientY - pointer.clientY) < 2;
 	const pressedTile = (e: PointerEvent) => {
 		const mouse = e.pointerType === 'mouse';
-		const item =
-			mouse && hoveredItem && stillPointing(e)
-				? hoveredItem
-				: heroPixel(e, mouse ? MOUSE_REACH : TOUCH_REACH);
+		if (mouse) pointAt(e);
+		const item = mouse ? hoveredItem : heroPixel(e, TOUCH_REACH);
 		const key = item && targetKey(item);
 		pressedItem = key ? item : null;
 		return item && key ? { item, key } : null;
@@ -1202,7 +1197,7 @@
 	}
 	// The companion under the pointer shows a faint ring: clicking it selects that facing.
 	let hovered: DirectionName | undefined;
-	let pointer: { clientX: number; clientY: number } | undefined;
+	let pointer: PointerLocation | undefined, hoverOrigin: PointerLocation | undefined;
 	// A mouse over an item drawn on the hero frames it: clicking selects it in the Wardrobe.
 	let hoveredItem: Item | null = null,
 		pressedItem: Item | null = null,
@@ -1211,9 +1206,22 @@
 		hovered = pointer ? picked(pointer) : undefined;
 		host.classList.toggle('pick', !!hovered || !!hoveredItem);
 	}
-	function updateItemHover() {
-		const item = pointer && finePointer && !hovered ? heroPixel(pointer, MOUSE_REACH) : null,
-			next = item && targetKey(item) ? item : null;
+	function updateItemHover(previous?: PointerLocation) {
+		const point = finePointer && !hovered ? pointer : undefined;
+		const item = point ? heroPixel(point, MOUSE_REACH) : null;
+		// Test the latest step on one frame so even a one-pixel seam crossing counts.
+		// Keep the original anchor through animation drift so slow movement can escape.
+		if (previous && point && hoverOrigin && item !== hoveredItem) {
+			const dx = point.clientX - hoverOrigin.clientX,
+				dy = point.clientY - hoverOrigin.clientY;
+			if (
+				dx * dx + dy * dy < MOUSE_REACH * MOUSE_REACH &&
+				item === heroPixel(previous, MOUSE_REACH)
+			)
+				return;
+		}
+		const next = item && targetKey(item) ? item : null;
+		hoverOrigin = next ? point : undefined;
 		if (next === hoveredItem) return;
 		hoveredItem = next;
 		host.classList.toggle('pick', !!hovered || !!hoveredItem);
@@ -1223,11 +1231,27 @@
 	function clearHover() {
 		pendingTap = null;
 		pressedItem = null;
+		hoverOrigin = undefined;
 		pointer = undefined;
 		hovered = undefined;
 		hoveredItem = null;
 		host?.classList.remove('pick');
 		if (host) delete host.dataset.hoverItem;
+	}
+	function pointAt(e: PointerEvent) {
+		if (
+			e.pointerType === 'mouse' &&
+			finePointer &&
+			hoveredItem &&
+			pointer?.clientX === e.clientX &&
+			pointer.clientY === e.clientY
+		)
+			return;
+		const previous = pointer;
+		pointer = { clientX: e.clientX, clientY: e.clientY };
+		finePointer = e.pointerType === 'mouse';
+		updateHover();
+		updateItemHover(previous);
 	}
 	function drag(e: PointerEvent) {
 		if (
@@ -1237,11 +1261,7 @@
 			pendingTap = null;
 			pressedItem = null;
 		}
-		if (e.pointerType === 'mouse' && hoveredItem && stillPointing(e)) return;
-		pointer = { clientX: e.clientX, clientY: e.clientY };
-		finePointer = e.pointerType === 'mouse';
-		updateHover();
-		updateItemHover();
+		pointAt(e);
 		if (e.pointerType === 'mouse' && experience.mode !== 'preview') {
 			// Leaving the playfield (over a panel or bar) ends held mouse travel and attacks until a new press.
 			const over = document.elementFromPoint(e.clientX, e.clientY);

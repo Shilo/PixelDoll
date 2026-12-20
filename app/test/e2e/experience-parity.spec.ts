@@ -1720,6 +1720,17 @@ touchTest(
 	async ({ page, context }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		// A narrow blade moves farther than a finger's reach halfway through Walk.
+		// The cape touches both blade positions and shows through when the blade moves.
+		await page.route('**/fixtures/s2/layers/back/cape_red/main/walk.png*', async (route) => {
+			const response = await route.fetch();
+			const sheet = await decodePngBytes(await response.body());
+			for (let i = 0; i < 8; i++)
+				for (const x of [9, 54])
+					for (let y = 33; y < 44; y++)
+						for (let dx = -1; dx <= 1; dx++)
+							sheet.data.set([174, 52, 44, 255], (y * sheet.w + i * 64 + x + dx) * 4);
+			await route.fulfill({ response, body: Buffer.from(await encodePngBytes(sheet)) });
+		});
 		await page.route(
 			'**/fixtures/s2/layers/main_hand/sword_steel/main/walk.png*',
 			async (route) => {
@@ -1781,15 +1792,46 @@ touchTest(
 		await page.setViewportSize({ width: 950, height: 690 });
 		await world(page).focus();
 		const start = (await blade())!;
+		// Walk across the painted seam in single screen pixels, in both directions.
+		await page.mouse.move(start.x - 2, start.y);
+		await expect(world(page)).toHaveAttribute('data-gear-mark', 'cape_red');
+		await page.mouse.move(start.x - 1, start.y);
+		await expect(world(page)).toHaveAttribute('data-gear-mark', 'sword_steel');
+		await page.mouse.move(start.x - 2, start.y);
+		await expect(world(page)).toHaveAttribute('data-gear-mark', 'cape_red');
 		await page.mouse.move(start.x, start.y);
 		await expect(world(page)).toHaveAttribute('data-hover-item', 'sword_steel');
-		for (let i = 0; i < 4; i++) await page.keyboard.press('.');
-		await expect.poll(async () => Math.abs((await blade())!.x - start.x)).toBeGreaterThan(24);
+		async function moveBlade() {
+			const before = (await blade())!;
+			for (let i = 0; i < 4; i++) await page.keyboard.press('.');
+			await expect.poll(async () => Math.abs((await blade())!.x - before.x)).toBeGreaterThan(24);
+		}
+		await moveBlade();
 		await page.mouse.move(start.x + 1, start.y);
+		await expect(world(page)).toHaveAttribute('data-hover-item', 'sword_steel');
+		await page.mouse.move(start.x + 2, start.y);
+		await expect(world(page)).toHaveAttribute('data-gear-mark', 'sword_steel');
+		await page.mouse.down();
+		await page.mouse.up();
+		await expect(page.locator('[data-tile="sword_steel"]')).toBeFocused();
+
+		// The blade returns to its original pixel, but both ends of the last
+		// one-pixel move are still on the cape. Only deliberate travel releases it.
+		await world(page).focus();
+		const other = (await blade())!;
+		await page.mouse.move(other.x, other.y);
+		await expect(world(page)).toHaveAttribute('data-hover-item', 'sword_steel');
+		await moveBlade();
+		await page.mouse.move(other.x - 2, other.y);
+		await expect(world(page)).toHaveAttribute('data-gear-mark', 'sword_steel');
+		await moveBlade();
+		await page.mouse.move(other.x - 3, other.y);
 		await expect(world(page)).toHaveAttribute('data-hover-item', 'sword_steel');
 		await page.mouse.down();
 		await page.mouse.up();
 		await expect(page.locator('[data-tile="sword_steel"]')).toBeFocused();
+		await page.mouse.move(other.x - 5, other.y);
+		await expect(world(page)).toHaveAttribute('data-gear-mark', 'cape_red');
 	}
 );
 touchTest(
