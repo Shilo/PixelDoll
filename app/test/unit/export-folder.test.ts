@@ -8,6 +8,26 @@ import { engines, exportOptions, folderExportFixture } from './export-folder-fix
 const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 const decoder = new TextDecoder();
 
+test('the XP ZIP names the sheets that Pokémon Essentials places 16 px lower', async () => {
+	const project = await folderExportFixture();
+	project.manifest.name = 'Scout';
+	project.manifest.presets[0].name = 'Night OfFsEt';
+	const xp = await buildExport(project, exportOptions('rpg-maker-xp'));
+	expect(xp.kind).toBe('requested');
+	const archive = await unzip(xp.zip!);
+	expect(archive.has('Scout.png')).toBe(true);
+	expect(archive.has('Scout_Night_OfFsEt.png')).toBe(true);
+	const readme = decoder.decode(archive.get('README.txt'));
+	expect(readme).toMatch(
+		/16 px lower because their filenames contain "offset":\nScout_Night_OfFsEt\.png\nIf this shift is unwanted, remove "offset"/
+	);
+	const vx = await buildExport(project, exportOptions('rpg-maker'));
+	expect(vx.kind).toBe('requested');
+	const standard = await unzip(vx.zip!);
+	expect(standard.has('$Scout_Night_OfFsEt.png')).toBe(true);
+	expect(decoder.decode(standard.get('README.txt'))).not.toContain('16 px lower');
+});
+
 test('RPG Maker reports missing gear in a fallback row that it actually bakes', async () => {
 	const project = await folderExportFixture();
 	const { rig, items } = project.manifest;

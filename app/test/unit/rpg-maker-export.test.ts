@@ -226,6 +226,7 @@ test('each card writes only its own layout: $ sheets for MZ, MV, VX Ace and VX, 
 	expect(xp.guide).toMatch(
 		/^Copy the PNG files at the top of this export into Graphics\/Characters \(RPG Maker XP or Pokemon Essentials\)/
 	);
+	expect(xp.guide).not.toContain('16 px lower');
 });
 
 test('cells are trimmed to the art: pivot centered on an even width, top at the highest pixel, feet on the bottom row', async () => {
