@@ -2144,6 +2144,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 		await state.openProject(state.doc.id);
 		return {
 			record: await db.get('projects', state.doc.id),
+			liveManifest: state.store.project.manifest,
 			items: state.doc.items,
 			variants: state.doc.variants,
 			drafts: state.doc.drafts,
@@ -2349,6 +2350,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			// Reloading an unchanged open character advances the UI revision. Compare the saved record.
 			return {
 				record: await db.get('projects', state.doc.id),
+				liveManifest: state.store.project.manifest,
 				items: state.doc.items,
 				variants: state.doc.variants,
 				drafts: state.doc.drafts,
