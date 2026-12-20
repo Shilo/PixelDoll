@@ -166,19 +166,12 @@
 	const cardOf = (id: Engine): Engine =>
 		(Object.entries(VERSIONED).find(([, card]) => card.versions.some((v) => v.id === id))?.[0] as
 			Engine | undefined) ?? id;
-	// Product order for this layered 2D workflow (docs/research/2026-11-26-engine-priority.md); asset formats are useful
-	// across engines.
+	// Group by the project receiving the export. See docs/research/2026-11-26-engine-priority.md.
 	const GROUPS: { id: string; name: WhisperKey; targets: Target[] }[] = [
 		{
 			id: 'engines',
 			name: 'export.group.engines',
 			targets: [
-				{
-					id: 'phaser-ae',
-					name: exportFormatNames['phaser-ae'],
-					sub: 'export.target.phaser.sub',
-					detail: 'export.target.phaserAe.detail'
-				},
 				{
 					id: 'godot',
 					name: exportFormatNames.godot,
@@ -202,18 +195,30 @@
 					name: exportFormatNames['rpg-maker'],
 					sub: 'export.target.rpgMaker.sub',
 					detail: 'export.target.rpgMaker.detail'
-				},
+				}
+			]
+		},
+		{
+			id: 'javascript',
+			name: 'export.group.javascript',
+			targets: [
 				{
-					id: 'javascript',
-					name: exportFormatNames.javascript,
-					sub: 'export.target.javascript.sub',
-					detail: 'export.target.javascript.detail'
+					id: 'phaser-ae',
+					name: exportFormatNames['phaser-ae'],
+					sub: 'export.target.phaser.sub',
+					detail: 'export.target.phaserAe.detail'
 				},
 				{
 					id: 'pixi',
 					name: exportFormatNames.pixi,
 					sub: 'export.target.pixi.sub',
 					detail: 'export.target.pixi.detail'
+				},
+				{
+					id: 'javascript',
+					name: exportFormatNames.javascript,
+					sub: 'export.target.javascript.sub',
+					detail: 'export.target.javascript.detail'
 				}
 			]
 		},

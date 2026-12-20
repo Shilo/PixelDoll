@@ -1490,7 +1490,8 @@
 			"phaserVersionLabel": "Phaser version: {version}"
 		},
 		"group": {
-			"engines": "Engines and frameworks",
+			"engines": "Game engines",
+			"javascript": "JavaScript projects",
 			"assets": "Assets"
 		},
 		"target": {

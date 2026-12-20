@@ -1452,7 +1452,8 @@
 			"phaserVersionLabel": "Phaser 版本：{version}"
 		},
 		"group": {
-			"engines": "引擎与框架",
+			"engines": "游戏引擎",
+			"javascript": "JavaScript 项目",
 			"assets": "资源"
 		},
 		"target": {

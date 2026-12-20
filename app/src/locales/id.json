@@ -1452,7 +1452,8 @@
 			"phaserVersionLabel": "Versi Phaser: {version}"
 		},
 		"group": {
-			"engines": "Engine dan framework",
+			"engines": "Mesin game",
+			"javascript": "Proyek JavaScript",
 			"assets": "Aset"
 		},
 		"target": {

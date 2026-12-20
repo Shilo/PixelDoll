@@ -1831,7 +1831,7 @@ test('JavaScript ZIP plays its standalone example and matches baked pixels acros
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const dialog = page.getByRole('dialog');
 	await dialog
-		.getByRole('region', { name: 'Engines and frameworks' })
+		.getByRole('region', { name: 'JavaScript projects' })
 		.getByRole('radio', { name: 'JavaScript', exact: true })
 		.check();
 	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -2600,6 +2600,8 @@ test('Settings search opens the shared Export settings from the Studio menu', as
 	await expect(settings.getByRole('checkbox', { name: 'Include direction strips' })).toBeFocused();
 	await page.goBack();
 	await expect(search).toBeFocused();
+	await search.fill('JavaScript projects');
+	await expect(settings.getByRole('button', { name: /Default export target/ })).toBeVisible();
 	await search.fill('png json');
 	await settings.getByRole('button', { name: /Default export target/ }).click();
 	const target = settings.getByRole('combobox', { name: 'Default export target' });
@@ -4371,25 +4373,22 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	await page.getByRole('button', { name: 'Export', exact: true }).first().click();
 	const dialog = page.getByRole('dialog');
 	await expect(dialog.getByRole('group', { name: 'Export format' })).toBeVisible();
-	await expect(
-		dialog.getByRole('heading', { name: 'Engines and frameworks', exact: true })
-	).toBeVisible();
-	await expect(dialog.getByRole('heading', { name: 'Assets', exact: true })).toBeVisible();
-	const radios = dialog.getByRole('radio');
-	await expect(radios).toHaveCount(9);
-	expect(
-		await radios.evaluateAll((inputs) => inputs.map((input) => input.getAttribute('aria-label')))
-	).toEqual([
-		'Phaser',
-		'Godot',
-		'Unity',
-		'GDevelop',
-		'RPG Maker',
-		'JavaScript',
-		'PixiJS',
-		'Aseprite',
-		'PNG + JSON'
-	]);
+	const groups = dialog.getByRole('region').filter({ has: page.getByRole('radio') });
+	const formats = [
+		{ label: 'Game engines', choices: ['Godot', 'Unity', 'GDevelop', 'RPG Maker'] },
+		{ label: 'JavaScript projects', choices: ['Phaser', 'PixiJS', 'JavaScript'] },
+		{ label: 'Assets', choices: ['Aseprite', 'PNG + JSON'] }
+	];
+	await expect(groups).toHaveCount(formats.length);
+	for (const [index, format] of formats.entries()) {
+		const group = groups.nth(index);
+		await expect(group).toHaveAccessibleName(format.label);
+		const radios = group.getByRole('radio');
+		await expect(radios).toHaveCount(format.choices.length);
+		for (const [position, choice] of format.choices.entries()) {
+			await expect(radios.nth(position)).toHaveAccessibleName(choice);
+		}
+	}
 	await expect(dialog.getByRole('radio', { name: 'PNG + JSON', exact: true })).toBeChecked();
 	await dialog.getByRole('radio', { name: 'Godot', exact: true }).focus();
 	await page.keyboard.press('ArrowRight');
@@ -4398,6 +4397,17 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	await page.keyboard.press('ArrowRight');
 	await expect(dialog.getByRole('radio', { name: 'GDevelop', exact: true })).toBeChecked();
 	await expect(dialog.locator('#export-description')).toContainText('project');
+	await page.keyboard.press('ArrowRight');
+	await expect(dialog.getByRole('radio', { name: 'RPG Maker', exact: true })).toBeChecked();
+	await page.keyboard.press('ArrowRight');
+	await expect(dialog.getByRole('radio', { name: 'Phaser', exact: true })).toBeChecked();
+	await page.keyboard.press('ArrowRight');
+	await expect(dialog.getByRole('radio', { name: 'PixiJS', exact: true })).toBeChecked();
+	await page.keyboard.press('ArrowRight');
+	await expect(dialog.getByRole('radio', { name: 'JavaScript', exact: true })).toBeChecked();
+	await page.keyboard.press('ArrowRight');
+	await expect(dialog.getByRole('radio', { name: 'Aseprite', exact: true })).toBeChecked();
+	await dialog.getByRole('radio', { name: 'GDevelop', exact: true }).check();
 
 	for (const id of ['phaser', 'godot', 'unity', 'gdevelop', 'rpg-maker', 'aseprite', 'generic']) {
 		const response = await page.request.get(

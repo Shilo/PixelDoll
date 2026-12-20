@@ -1452,7 +1452,8 @@
 			"phaserVersionLabel": "Phaser 버전: {version}"
 		},
 		"group": {
-			"engines": "엔진 및 프레임워크",
+			"engines": "게임 엔진",
+			"javascript": "JavaScript 프로젝트",
 			"assets": "에셋"
 		},
 		"target": {

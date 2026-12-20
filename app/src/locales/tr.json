@@ -1490,7 +1490,8 @@
 			"phaserVersionLabel": "Phaser sürümü: {version}"
 		},
 		"group": {
-			"engines": "Motorlar ve çerçeveler",
+			"engines": "Oyun motorları",
+			"javascript": "JavaScript projeleri",
 			"assets": "Varlıklar"
 		},
 		"target": {

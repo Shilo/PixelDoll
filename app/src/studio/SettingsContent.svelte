@@ -343,7 +343,12 @@
 				{
 					id: 'format',
 					label: 'export.settings.defaultTarget',
-					terms: ['export.settings.format', 'export.group.engines', 'export.settings.versionMenu'],
+					terms: [
+						'export.settings.format',
+						'export.group.engines',
+						'export.group.javascript',
+						'export.settings.versionMenu'
+					],
 					names: Object.values(exportFormatNames)
 				},
 				// Only where a folder can be linked, or in Brave, whose row explains how to allow it.

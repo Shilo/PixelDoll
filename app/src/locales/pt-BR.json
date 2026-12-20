@@ -1492,7 +1492,8 @@
 			"phaserVersionLabel": "Versão do Phaser: {version}"
 		},
 		"group": {
-			"engines": "Engines e frameworks",
+			"engines": "Motores de jogos",
+			"javascript": "Projetos JavaScript",
 			"assets": "Recursos"
 		},
 		"target": {

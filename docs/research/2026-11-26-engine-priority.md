@@ -32,3 +32,22 @@ snapshots and self-reported where noted.
 No public dataset isolates games made with AI-generated pixel art. itch.io tags are self-reported, SteamDB detects files,
 npm counts include automation, Vibe Jam favors web and Three.js, and GMTK bans AI-generated art. The ranking combines
 these signals rather than measuring the niche directly.
+
+## Export picker order (2026-12-20)
+
+The picker groups formats by the project that receives them. **Game engines** starts with Godot and Unity, then GDevelop
+and RPG Maker. **JavaScript projects** groups Phaser, PixiJS and plain JavaScript. **Assets** holds Aseprite and PNG + JSON.
+Every format stays visible in the list without a disclosure. PNG + JSON remains the initial selection for new users.
+
+- Godot led Unity 47% to 34% among GMTK 2026 submissions. Unity accounted for 49.4% of 2025 Steam releases in
+  GameDiscoverCo's scan. The two samples cover different audiences and support giving both engines the first row.
+  [GMTK tally](https://bsky.app/profile/gamemakerstoolkit.com/post/3mrmx5mi3mk24),
+  [GameDiscoverCo analysis](https://newsletter.gamediscover.co/p/hows-pc-game-engine-usage-changing).
+- The December 20 snapshot of the 2026 Vibe Jam API had 60 exact `Phaser` labels and 23 `PixiJS` labels, compared with
+  21 `Godot` and 11 `Unity`. The jam requires games to be at least 90% AI-coded and skews toward browser games.
+  In the AI-required Slapjam sample, 125 of the 187 entries that named an engine picked Godot, 34 picked Unity,
+  and 13 picked Phaser. These counts describe entrants who reported an engine in two different events.
+  [Vibe Jam data](https://vibejam.com/api), [Slapjam methodology](https://slapjam.ai/news/how-game-jam-developers-use-ai/).
+
+The JavaScript grouping describes how the exported files integrate. Godot and Unity projects may also deploy to the web.
+The Phaser card keeps its AE and 3/4 choices, and the RPG Maker card still describes its walking sheets.
