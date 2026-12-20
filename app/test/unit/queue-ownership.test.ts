@@ -6,6 +6,7 @@ import {
 	type Deps,
 	type JobRec
 } from '../../src/lib/pixellab/queue.ts';
+import { ApiError } from '../../src/lib/pixellab/client.ts';
 import { accountBalance } from './account-fixture.ts';
 
 /** Name-aware Web Locks stand-in: one holder per name, FIFO waiters, ifAvailable. */
@@ -407,6 +408,47 @@ test('a Stop still holds when sending stalls past its wait: nothing is sent once
 		release();
 		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('canceled'));
 		expect(posts).toBe(0);
+	} finally {
+		timeout.mockRestore();
+		f.close();
+	}
+});
+
+test('a job stopped while it was sent never goes back in line when PixelLab refuses it as busy', async () => {
+	const f = await twoTabs('leader-key');
+	const timeout = vi.spyOn(AbortSignal, 'timeout');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let refuse!: () => void,
+			posted = false;
+		const refused = new Promise<void>((resolve) => (refuse = resolve));
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') {
+				posted = true;
+				await refused;
+				// Conditional writes fail from here on: only a plain save can still land.
+				deps.transition = async () => {
+					throw new Error('IndexedDB unavailable');
+				};
+				throw new ApiError(429, 'retry', 'busy');
+			}
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 8 } },
+			{ tag: 'studio-move' }
+		);
+		void f.leader.tick();
+		await vi.waitFor(() => expect(posted).toBe(true));
+		timeout.mockImplementation(() => AbortSignal.abort()); // the wait for the receipt runs out at once
+		await expect(f.leader.cancel(rec.id)).rejects.toMatchObject({
+			translation: { key: 'activity.stopNotConfirmed' }
+		});
+		timeout.mockRestore();
+		refuse();
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).not.toBe('submitting'));
+		expect(f.store.get(rec.id)?.state).toBe('canceled'); // a reload must not send it again
 	} finally {
 		timeout.mockRestore();
 		f.close();

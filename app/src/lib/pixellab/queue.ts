@@ -2359,6 +2359,20 @@ export class Queue {
 			return;
 		}
 		const requeueBeforeSend = async () => {
+			if (this.userStops.has(r.id)) {
+				// Stopped while it was being sent: it ends here, never stored as waiting to be sent again.
+				Object.assign(r, {
+					state: 'canceled',
+					requestStarted: false,
+					error: 'Request stopped before sending. No API request was made.',
+					finishedAt: this.deps.now()
+				});
+				delete r.autoCanceledAttempts;
+				r.attempts--;
+				this.submitScopes.delete(r.id);
+				await this.save(r);
+				return;
+			}
 			r.waitingForPlan = this.planWait(r) ?? undefined;
 			r.requestStarted = false;
 			r.state = 'queued';
@@ -2623,6 +2637,14 @@ export class Queue {
 				r.requestStarted = false;
 				delete r.submittedAt;
 			}
+		}
+		if (r.state === 'queued' && this.userStops.has(r.id)) {
+			// Stopped while it was being sent, and PixelLab refused it: it ends here instead of being stored as waiting, so no
+			// reload or failed later save can send it again.
+			r.state = 'canceled';
+			r.finishedAt = this.deps.now();
+			r.waitingForCapacity = false;
+			delete r.autoCanceledAttempts;
 		}
 		if (r.state !== 'queued') this.submitScopes.delete(r.id);
 		await this.save(r);
