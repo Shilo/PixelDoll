@@ -141,7 +141,7 @@ type Session = {
 	inlineStart?: string;
 	refusals: number;
 	inlineRefused?: boolean;
-	/** Spending prompts in a row the user left unanswered, so an unattended agent stops raising notifications. */
+	/** Consecutive spending prompts that closed without an answer before notifications are quieted. */
 	unanswered?: number;
 	/** Declined control prompts, so one connection cannot ask the user forever. */
 	controlRefusals: number;
@@ -456,6 +456,7 @@ async function requestBudget(
 			? pendingSpending.result.hostLimit - pendingSpending.result.hostUsedToday
 			: 0;
 		const windowOnly = total > hostRoom;
+		const countUnanswered = () => (scope.unanswered = (scope.unanswered ?? 0) + 1);
 
 		const decision = askApproval(
 			{
@@ -528,7 +529,8 @@ async function requestBudget(
 						if (!committed) throw error;
 					}
 				}),
-			cancelPending
+			cancelPending,
+			countUnanswered
 		);
 		scope.request = request;
 		const decided = decision
@@ -545,7 +547,7 @@ async function requestBudget(
 					scope.refusals++;
 					scope.inlineRefused = true;
 				}
-				if (request.answer === 'timeout') scope.unanswered = (scope.unanswered ?? 0) + 1;
+				if (request.answer === 'timeout') countUnanswered();
 				else if (request.answer === 'allowed' || request.answer === 'denied') scope.unanswered = 0;
 			})
 			.catch(failDecision)

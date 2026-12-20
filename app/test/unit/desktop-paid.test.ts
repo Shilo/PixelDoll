@@ -1828,6 +1828,27 @@ describe('desktop paid tools', () => {
 		expect(visible?.quiet).toBeUndefined();
 	});
 
+	test('withdrawing shown budget requests makes later prompts quiet without recording refusals', async () => {
+		for (let i = 0; i < 3; i++) {
+			const controller = new AbortController();
+			await paidTools.request_budget(
+				{ generations: 5, purpose: 'Draw a knight' },
+				controller.signal,
+				'client-a'
+			);
+			expect(visible).toMatchObject({ generations: 5 });
+			if (i < 2) expect(visible?.quiet).toBeUndefined();
+			else expect(visible).toMatchObject({ quiet: true, silent: true });
+			controller.abort();
+			await vi.waitFor(async () =>
+				expect((await paidBudget('client-a')).request).toMatchObject({ answer: 'canceled' })
+			);
+		}
+		await approve('client-a', 5);
+		await request('client-a', 5);
+		expect(visible?.quiet).toBeUndefined();
+	});
+
 	test('a quiet prompt still asks in the AI app, without a notification', async () => {
 		for (let i = 0; i < 2; i++) {
 			const id = await request('client-a', 5);
