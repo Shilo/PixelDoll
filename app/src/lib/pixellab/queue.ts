@@ -639,6 +639,8 @@ export class Queue {
 	}
 	/** Followers' stops waiting for the leading tab's answer, by reply id. */
 	private stopReplies = new Map<string, (ok: boolean) => void>();
+	// Explicit stops of records this tab is sending: the last check before the request leaves sends none of them.
+	private userStops = new Set<string>();
 	/** While this tab starts leading and reads its records again. */
 	private reloading: Promise<void> | null = null;
 	private recoveringLedger: ReadonlyMap<string, JobRec> | null = null;
@@ -948,6 +950,9 @@ export class Queue {
 					const respond = async () => {
 						await this.reloading;
 						if (signal.aborted || this.role !== 'leader') return false;
+						// Confirm only a stop of a record this tab knows: one it has not read yet could still be sent later.
+						if (!this.recs.has(stop)) await this.pull(stop);
+						if (signal.aborted || this.role !== 'leader' || !this.recs.has(stop)) return false;
 						await this.cancel(stop);
 						return true;
 					};
@@ -2260,6 +2265,7 @@ export class Queue {
 							await this.submit(r, !!probe, probingStorage);
 						} finally {
 							if (probe && this.capacityProbe === probe) this.capacityProbe = null;
+							this.settleUserStop(r.id);
 						}
 					})
 				);
@@ -2388,7 +2394,8 @@ export class Queue {
 			const canceled = () =>
 				(this.connectedOnce &&
 					(!this.connection || this.connection !== connection || connection?.signal.aborted)) ||
-				this.flowAborted(r.id);
+				this.flowAborted(r.id) ||
+				this.userStops.has(r.id);
 			const cancelBeforeSend = async () => {
 				Object.assign(r, {
 					state: 'canceled',
@@ -2397,6 +2404,8 @@ export class Queue {
 					finishedAt: this.deps.now(),
 					autoCanceledAttempts: this.cancellationAttempts(r.id)
 				});
+				// The person's own Stop is never reopened by recovery.
+				if (this.userStops.has(r.id)) delete r.autoCanceledAttempts;
 				this.submitScopes.delete(r.id);
 				await this.save(r);
 			};
@@ -2918,9 +2927,13 @@ export class Queue {
 		const stopping = this.stopping.get(id);
 		if (stopping) return stopping;
 		if (!queuedOnly) delete r.autoCanceledAttempts; // an explicit user cancellation is never reopened by recovery
-		if (this.role === 'follower' && r.state === 'running') return this.relayStop(id);
+		// The leader owns submission and the key: it stops what it is sending or running.
+		if (this.role === 'follower' && (r.state === 'running' || r.state === 'submitting'))
+			return this.relayStop(id);
 		if (r.state === 'submitting' && !queuedOnly) {
-			// Sent and not answered yet: a stop saved now would lose to the receipt. Stop it once it runs.
+			// Not sent yet: the last check before the request leaves sees this stop and sends nothing. Already sent: a stop
+			// saved now would lose to the receipt, so it is stopped once it runs.
+			this.userStops.add(id);
 			try {
 				await this.waitForStoredRecord(
 					id,
@@ -2966,6 +2979,16 @@ export class Queue {
 			.finally(() => this.stopping.delete(id));
 		this.stopping.set(id, pending);
 		return pending;
+	}
+	/** A Stop that came while this tab was sending the record outlives any wait for it: once the submission settles, a
+	 *  record put back in line or accepted by PixelLab is stopped too, so neither a later retry nor a late receipt escapes. */
+	private settleUserStop(id: string) {
+		if (!this.userStops.has(id)) return;
+		const r = this.recs.get(id);
+		if (r?.state === 'submitting') return;
+		this.userStops.delete(id);
+		if (r?.state === 'queued' || r?.state === 'running')
+			void this.cancel(id).catch((error: unknown) => console.error('stop after sending', error));
 	}
 	/** Ask the leader, which owns submission, the job and the key that started it, to stop it; never write its record. */
 	private async relayStop(id: string) {

@@ -329,6 +329,112 @@ test('a follower that cannot save the cancel of a waiting job has the leader sto
 	}
 });
 
+test('a Stop that arrives while a job is starting but not yet sent sends nothing', async () => {
+	const f = await twoTabs('leader-key');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let posts = 0;
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') posts++;
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		let release!: () => void;
+		const loaded = new Promise<void>((resolve) => (release = resolve));
+		deps.getBlob = async () => {
+			await loaded; // the input image is still being read
+			return new Blob([new Uint8Array([1, 2, 3])]);
+		};
+		const rec = await f.leader.enqueue(
+			{
+				method: 'POST',
+				path: '/animate-with-skeleton-v3',
+				body: { image: { type: 'base64', $blob: 'input-1' } }
+			},
+			{ tag: 'studio-move' }
+		);
+		void f.leader.tick();
+		await vi.waitFor(() =>
+			expect(f.follower.snapshot().jobs.find((r) => r.id === rec.id)?.state).toBe('submitting')
+		);
+		const stop = f.follower.cancel(rec.id);
+		await new Promise((resolve) => setTimeout(resolve, 50)); // the stop reaches the leader first
+		release();
+		await stop;
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('canceled'));
+		expect(posts).toBe(0);
+		expect(f.store.get(rec.id)?.autoCanceledAttempts).toBeUndefined(); // the person's Stop, never reopened
+	} finally {
+		f.close();
+	}
+});
+
+test('a Stop still holds when sending stalls past its wait: nothing is sent once the input arrives', async () => {
+	const f = await twoTabs('leader-key');
+	const timeout = vi.spyOn(AbortSignal, 'timeout');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let posts = 0;
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') posts++;
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		let release!: () => void;
+		const loaded = new Promise<void>((resolve) => (release = resolve));
+		deps.getBlob = async () => {
+			await loaded;
+			return new Blob([new Uint8Array([1, 2, 3])]);
+		};
+		const rec = await f.leader.enqueue(
+			{
+				method: 'POST',
+				path: '/animate-with-skeleton-v3',
+				body: { image: { type: 'base64', $blob: 'input-1' } }
+			},
+			{ tag: 'studio-move' }
+		);
+		void f.leader.tick();
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('submitting'));
+		timeout.mockImplementation(() => AbortSignal.abort()); // the wait for the stop runs out at once
+		await expect(f.leader.cancel(rec.id)).rejects.toMatchObject({
+			translation: { key: 'activity.stopNotConfirmed' }
+		});
+		timeout.mockRestore();
+		release();
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('canceled'));
+		expect(posts).toBe(0);
+	} finally {
+		timeout.mockRestore();
+		f.close();
+	}
+});
+
+test('a leader that has not read a job never confirms a Stop of it', async () => {
+	const f = await twoTabs(''); // no key: the job waits
+	try {
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 7 } },
+			{ tag: 'studio-move' }
+		);
+		await vi.waitFor(() =>
+			expect(f.follower.snapshot().jobs.find((r) => r.id === rec.id)?.state).toBe('queued')
+		);
+		// The leader has not read the record yet, and the follower cannot save its cancel.
+		const leader = f.leader as unknown as { recs: Map<string, JobRec>; deps: Deps };
+		leader.recs.delete(rec.id);
+		leader.deps.get = async () => undefined;
+		(f.follower as unknown as { deps: Deps }).deps.transition = async () => {
+			throw new Error('IndexedDB unavailable');
+		};
+		await expect(f.follower.cancel(rec.id)).rejects.toMatchObject({
+			translation: { key: 'activity.stopNotConfirmed' }
+		});
+	} finally {
+		f.close();
+	}
+});
+
 test('a Stop that arrives while the job is being sent stops it once PixelLab accepts it', async () => {
 	const f = await twoTabs('leader-key');
 	try {
