@@ -119,7 +119,14 @@ jobs:
       - *checkout-app
       - *setup-node
       - *install-app
-      - run: npm test
+      - name: Run npm test
+        shell: bash
+        run: |
+          SECONDS=0
+          npm test
+          if (( SECONDS > 120 )); then
+            echo "::warning::Unit suite took ${SECONDS}s (budget 120s). Compare Vitest import and test times with recent green runs."
+          fi
 
   oldest-desktop:
     name: Pages with oldest Windows installer
@@ -195,7 +202,17 @@ jobs:
       # The native crash profile needs full Chromium. Default to both downloads if the plan output is missing.
       - run: npx playwright install chromium ${{ steps.plan.outputs.shell_only == 'true' && '--only-shell' || '' }}
         timeout-minutes: 5 # usually under 15 s; a stalled download fails here instead of holding the job for 15 minutes
-      - run: npm run e2e -- --test-list "$RUNNER_TEMP/e2e-shard.txt" # list + GitHub annotations for failures and flakes (playwright.config.ts)
+      - name: Run browser tests and compare first-pass timings
+        shell: bash
+        run: |
+          # Preserve the test exit status even if the optional timing capture fails.
+          log="$RUNNER_TEMP/e2e-timings.log"
+          npm run e2e -- --test-list "$RUNNER_TEMP/e2e-shard.txt" | tee --output-error=warn "$log" || {
+            status=${PIPESTATUS[0]}
+            if (( status == 0 )); then echo "::warning::Browser timing capture unavailable."; fi
+            exit "$status"
+          }
+          node scripts/e2e-shard.mjs compare "$log" "$RUNNER_TEMP/e2e-shard.txt" || echo "::warning::Browser timing comparison unavailable."
         # Both prebuild and predev verify Pixiful. Keep the same revision even if upstream advances.
         env: *pixiful-pin
         timeout-minutes: 10 # a step timeout fails the step (job timeouts cancel it), so traces still upload

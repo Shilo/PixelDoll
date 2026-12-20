@@ -6,7 +6,8 @@
 //
 //   node scripts/e2e-shard.mjs <current>/<total> <list-file>   write one shard's test list (CI)
 //   node scripts/e2e-shard.mjs update <ci-log>...              rewrite test/e2e/durations.json from `gh run view <id> --log`
-//                                                              files, averaging each test over the logs that passed it
+//                                                              files, averaging first-pass successes
+//   node scripts/e2e-shard.mjs compare <log> <list-file>       warn about slower tests in one successful CI shard
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -161,22 +162,66 @@ function writeShard(arg, out) {
 	);
 }
 
-function update(logs) {
-	const tests = new Set(listTests().map((t) => t.key));
+function timings(logs, tests) {
 	const runs = {};
 	for (const log of logs)
 		// `gh run view --log` keeps color codes, either raw or printed as "^[".
 		for (const line of readFileSync(log, 'utf8')
 			.replace(/(?:\x1b|\^\[)\[[0-9;]*m/g, '')
 			.split('\n')) {
-			// list reporter: "✓  12 [studio] › test/e2e/file.ts:35:3 › describe › title (13.7s)"; a passing retry ends "(retry #1)".
+			// list reporter: "✓  12 [studio] › test/e2e/file.ts:35:3 › describe › title (13.7s)"; exclude passing retries.
 			const m = line.match(
-				/✓\s+\d+ \[([^\]]+)\] › (?:test\/e2e\/)?(\S+?):\d+:\d+ › (.*?)(?: \(retry #\d+\))? \(([\d.]+)(ms|s|m)\)\s*$/
+				/✓\s+\d+ \[([^\]]+)\] › (?:test\/e2e\/)?(\S+?):\d+:\d+ › (.*?) \(([\d.]+)(ms|s|m)\)\s*$/
 			);
-			if (!m) continue;
+			if (!m || /\(retry #\d+\)$/.test(m[3])) continue;
 			const k = key(m[1], m[2], m[3].split(SEP));
 			if (tests.has(k)) (runs[k] ??= []).push(m[4] * { ms: 0.001, s: 1, m: 60 }[m[5]]); // 60 s and longer print as "1.5m"
 		}
+	return runs;
+}
+
+function compare(log, list) {
+	const tests = new Set(
+		readFileSync(list, 'utf8')
+			.split(/\r?\n/)
+			.filter((line) => line.startsWith('[') && !line.endsWith(SEP + '(load file)'))
+	);
+	const runs = timings([log], tests);
+	const known = JSON.parse(readFileSync(DURATIONS, 'utf8'));
+	let actual = 0,
+		expected = 0,
+		matched = 0;
+	const slow = [];
+	for (const [name, times] of Object.entries(runs)) {
+		if (times.length !== 1 || !(name in known)) continue;
+		const before = known[name],
+			now = times[0];
+		matched++;
+		actual += now;
+		expected += before;
+		if (now - before > 20 || (now > before * 2 && now - before > 10))
+			slow.push({ name, delta: now - before, now, before });
+	}
+	console.log(
+		`First-pass browser timings: ${matched}/${tests.size} matched, ${actual.toFixed(1)}s vs ${expected.toFixed(1)}s recorded.`
+	);
+	if (!matched || matched < tests.size * 0.8)
+		console.warn(
+			'::warning::Low browser timing coverage. Check list reporter output and durations.json.'
+		);
+	if (actual > expected * 1.25 && actual - expected > 30)
+		console.warn(
+			`::warning::Browser shard took ${Math.round(actual)}s vs ${Math.round(expected)}s for the same tests. Check recent green runs for repeat slowdowns.`
+		);
+	for (const { name, now, before } of slow.sort((a, b) => b.delta - a.delta).slice(0, 3))
+		console.warn(
+			`::warning::Browser test took ${now}s vs ${before}s recorded: ${name.replaceAll('%', '%25')}`
+		);
+}
+
+function update(logs) {
+	const tests = new Set(listTests().map((t) => t.key));
+	const runs = timings(logs, tests);
 	const seconds = Object.fromEntries(
 		Object.entries(runs).map(([k, s]) => [
 			k,
@@ -204,9 +249,10 @@ function update(logs) {
 if (import.meta.main) {
 	const [command, arg, ...rest] = process.argv.slice(2);
 	if (command === 'update' && arg) update([arg, ...rest]);
+	else if (command === 'compare') compare(arg, rest[0]);
 	else if (command && arg) writeShard(command, arg);
 	else
 		throw Error(
-			'Usage: node scripts/e2e-shard.mjs <current>/<total> <list-file> | update <ci-log>'
+			'Usage: node scripts/e2e-shard.mjs <current>/<total> <list-file> | update <ci-log> | compare <log> <list-file>'
 		);
 }
