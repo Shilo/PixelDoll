@@ -1679,6 +1679,8 @@ export async function runItem(
 					)
 				).every((im) => im.w === cell.w + 2 * pad && im.h === cell.h + 2 * pad);
 			const anchoredCallReady = (c: CallState) => !!c.recId || designIntact;
+			// A design the user stopped (a row's Stop or Stop all) ends the item: no later call is bought for any direction.
+			let userStopped = false;
 			await Promise.all(
 				d.calls.slice(1, nd).map((c, i) => {
 					const k = i + 1;
@@ -1686,10 +1688,15 @@ export async function runItem(
 					return call(k).then((r) => {
 						gates.push(poseEarly(early, k, r));
 						if (r.state !== 'done') d.log.push(callStopped(k + 1, r));
+						if (r.state === 'canceled' && !r.autoCanceledAttempts) userStopped = true;
 					});
 				})
 			);
 			await Promise.all(gates);
+			if (userStopped) {
+				res = await evalItem();
+				break;
+			}
 			const design = await evalItem();
 			res = design;
 			if (hasStructuralFailure(design)) {

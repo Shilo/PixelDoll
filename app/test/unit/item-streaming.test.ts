@@ -501,6 +501,20 @@ test('a malformed design call buys no later call even when its anchor cell is in
 	expect(q.order.map((o) => o.path)).toEqual(['/edit-animation-v2']);
 });
 
+test('a design call the user stopped in Activity buys no later call for the item', async () => {
+	const { ctx, d, dressed } = await fixture();
+	const run = runItem(d, ctx);
+	await vi.waitFor(() => expect(q.order).toHaveLength(1));
+	await land(q.order[0].id, [dressed, dressed]);
+	await vi.waitFor(() => expect(q.order).toHaveLength(2));
+	// Stop all (or the row's Stop) cancels the east design: the south pose it does not need must not be bought either.
+	Object.assign(q.recs.get(q.order[1].id)!, { state: 'canceled' });
+	(queue as unknown as { emit: () => void }).emit();
+	await run;
+	expect(q.order.map((o) => o.path)).toEqual(['/edit-animation-v2', '/edit-animation-v2']);
+	expect(d.log.at(-1)).toMatchObject({ call: 2 });
+});
+
 test('a wrong-size pose frame leaves verified neighbors at their original indices', async () => {
 	const { ctx, d, dressed } = await fixture();
 	for (const [k, c] of d.calls.entries()) {
