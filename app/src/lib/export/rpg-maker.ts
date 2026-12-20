@@ -242,6 +242,11 @@ export function rpgMakerFiles(
 			);
 		files.push({ name: layout === 'vx' ? `$${base}.png` : `${base}.png`, data });
 	}
+	// Pokémon Essentials lowers any sprite whose actual filename contains "offset", ignoring case.
+	const offsetSheets = layout === 'xp' ? files.filter(({ name }) => /offset/i.test(name)) : [];
+	const offsetNote = offsetSheets.length
+		? `\nPokémon Essentials draws these sheets 16 px lower because their filenames contain "offset":\n${offsetSheets.map(({ name }) => name).join('\n')}\nIf this shift is unwanted, remove "offset" from the copied PNG's filename and select the new name in your game.\n`
+		: '';
 	const guide =
 		(layout === 'vx'
 			? `Copy the PNG files at the top of this export into img/characters (RPG Maker MZ, MV) or Graphics/Characters
@@ -259,7 +264,8 @@ XP uses 32 px tiles; its built-in characters are 32 x 48.
 The steps are picked from your walk move automatically, where the feet are furthest apart, with the feet-together frames
 between them. Feet sit on the bottom row, centered; empty space around the art is trimmed, so speech balloons sit just
 above the head. Diagonal views, idle and action moves have no place in this format.
-`;
+` +
+		offsetNote;
 	return { files, guide, warnings, warningMessages, omittedGear };
 }
 
