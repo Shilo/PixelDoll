@@ -15,8 +15,11 @@ an approved creation, repeat its target and estimate in Connect. See the [simpli
 
 The More menu starts with one PixelLab row: Connect PixelLab, Reconnect PixelLab for a rejected key, or the compact PixelLab usage meter. The meter shows used and total generations, a progress bar, percent used, and credits when the quota is exhausted. The chevron opens the local sheet. Connected users see the full usage meter, refresh, key management and the external account link; the key form is only shown for setup, reconnection or replacement. Activity keeps its detailed meter beside jobs. Workspace copies omit the PixelLab row because generation is disabled there.
 
-The PixelLab row is followed by character actions (demo copy and phone shortcuts), Settings, a Language recovery shortcut,
-contextual wardrobe visibility, library backup, Activity, and app actions (installation, updates, and help).
+One divider separates each group after the PixelLab row: Settings, AI apps (in PixelDoll Desktop or a browser with
+WebMCP), a Language recovery shortcut and contextual wardrobe visibility; character actions (demo copy and actions moved
+from a crowded bar, whose divider shows only when one is in the menu); library backup and Activity; then app actions.
+App actions start with Get PixelDoll Desktop on a computer browser without WebMCP, where AI apps need Desktop, then
+Install web app (noting that AI apps need Desktop in that same case), updates and Help.
 Studio audio is enabled by default at low levels and starts after a gesture in the active tab. Settings > Audio uses
 positive switches for Play audio, Music, and Sound effects. Any switch can silence its scope while preserving the volume
 choices. People can also set either volume to zero. The Characters, New character, and Customize top bars link
