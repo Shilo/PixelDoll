@@ -1495,37 +1495,36 @@
 			"assets": "Ressources"
 		},
 		"target": {
+			"layerSheetsRuntime": "Feuilles par calque + runtime",
 			"godot": {
 				"sub": "Scène + runtime",
 				"detail": "Scène et ressources d’animation Godot 4 avec commandes d’équipement et de tenues synchronisées."
 			},
 			"unity": {
-				"sub": "Importateur de prefabs",
-				"detail": "Un importateur pour l’éditeur Unity crée un prefab à plusieurs calques et des ressources d’animation. Le package 2D Sprite est nécessaire."
+				"sub": "Importateur de prefabs + runtime",
+				"detail": "L’importateur de l’éditeur Unity crée un prefab à calques et des ressources d’animation. Le runtime inclus gère la lecture et l’équipement. Requiert le package 2D Sprite."
 			},
 			"phaser": {
 				"sub": "Atlas + runtime",
 				"detail": "Atlas Phaser 3 / 4 et runtime Container pour l’équipement, les couleurs et la lecture synchronisée."
 			},
 			"gdevelop": {
-				"sub": "Projet modifiable",
-				"detail": "Projet GDevelop modifiable avec des calques Sprite, une lecture synchronisée et des commandes d’équipement. Testez le projet ou copiez les objets et l’événement dans votre jeu."
+				"sub": "Projet + runtime",
+				"detail": "Ouvrez le projet GDevelop pour le prévisualiser ou copiez ses objets Sprite et son événement de runtime dans votre jeu."
 			},
 			"aseprite": {
-				"sub": "Calques modifiables",
+				"sub": "Animation à calques",
 				"detail": "Une animation .aseprite en calques, avec tags, durée des images, pivot et look actuel. À ouvrir dans Aseprite 1.3 ou version ultérieure."
 			},
 			"generic": {
-				"sub": "Intégration personnalisée",
-				"detail": "Planches de sprites par calque avec durées, pivots, équipement et palettes. Ton moteur a besoin de code pour lire ces règles."
+				"sub": "Feuilles par calque + manifeste",
+				"detail": "Des feuilles de sprites PNG par calque et un manifeste JSON avec les durées, les pivots, l’équipement et les palettes. Votre moteur a besoin de code pour lire le manifeste."
 			},
 			"javascript": {
-				"sub": "Runtime autonome",
-				"detail": "Des planches de sprites par calque, un lecteur JavaScript sans dépendances et un exemple pour navigateur. Utilisez votre propre moteur de rendu."
+				"detail": "Des feuilles par calque, un runtime JavaScript sans dépendances et un exemple pour le navigateur. Utilisez votre propre moteur de rendu."
 			},
 			"pixi": {
-				"sub": "Feuilles par calque et lecteur",
-				"detail": "Feuilles par calque, lecteur pour PixiJS v8 et exemple pour navigateur. Utilisez votre propre installation de PixiJS dans le jeu."
+				"detail": "Des feuilles par calque, un runtime pour PixiJS v8 et un exemple pour le navigateur. Utilisez votre propre installation de PixiJS dans le jeu."
 			},
 			"rpgMaker": {
 				"sub": "Sprites de marche",

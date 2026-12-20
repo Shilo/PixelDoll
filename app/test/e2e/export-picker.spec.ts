@@ -4452,14 +4452,20 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	// Phaser: the same split card. Its body picks Phaser AE; its menu switches to Phaser 3 and 4 under the same card.
 	await page.getByRole('button', { name: 'Export', exact: true }).first().click();
 	const phaserButton = dialog.getByRole('button', { name: /^Phaser version/ });
-	await dialog.getByRole('radio', { name: 'Phaser', exact: true }).check();
+	const phaserRadio = dialog.getByRole('radio', { name: 'Phaser', exact: true });
+	const phaserCard = dialog.locator('label').filter({
+		has: page.getByRole('radio', { name: 'Phaser', exact: true })
+	});
+	await phaserRadio.check();
 	await expect(page.getByRole('menu', { name: 'Phaser version' })).toBeHidden();
 	await expect(phaserButton).toHaveAccessibleName('Phaser version: Phaser AE');
+	await expect(phaserCard.getByText('Layer sheets + runtime', { exact: true })).toBeVisible();
 	await expect(dialog.locator('#export-description')).toContainText('Phaser AE games');
 	await phaserButton.click();
 	await page.getByRole('menuitemradio', { name: 'Phaser 3 and 4' }).click();
-	await expect(dialog.getByRole('radio', { name: 'Phaser', exact: true })).toBeChecked();
+	await expect(phaserRadio).toBeChecked();
 	await expect(phaserButton).toHaveAccessibleName('Phaser version: Phaser 3 and 4');
+	await expect(phaserCard.getByText('Atlases + runtime', { exact: true })).toBeVisible();
 	await expect(dialog.locator('#export-description')).toContainText('Container runtime');
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	// RPG Maker: one split card. Its body only selects; its version button selects and opens the version menu (the app's

@@ -1495,37 +1495,36 @@
 			"assets": "Assets"
 		},
 		"target": {
+			"layerSheetsRuntime": "Ebenen-Spritesheets + Laufzeitcode",
 			"godot": {
 				"sub": "Szene + Laufzeitcode",
 				"detail": "Godot-4-Szene und Animationsressourcen mit synchronisierter Ausrüstung und Outfit-Steuerung."
 			},
 			"unity": {
-				"sub": "Prefab-Importer",
-				"detail": "Der Importer für den Unity Editor erstellt ein Prefab mit Ebenen und Animationsassets. Benötigt das Paket 2D Sprite."
+				"sub": "Prefab-Importer + Laufzeitcode",
+				"detail": "Der Unity-Editor-Importer erstellt ein Ebenen-Prefab und Animationsdateien. Der enthaltene Laufzeitcode steuert Wiedergabe und Ausrüstung. Benötigt das Paket 2D Sprite."
 			},
 			"phaser": {
-				"sub": "Atlas + Laufzeitcode",
+				"sub": "Atlanten + Laufzeitcode",
 				"detail": "Atlanten für Phaser 3 / 4 und Laufzeitcode mit Container für Ausrüstung, Farben und synchronisierte Wiedergabe."
 			},
 			"gdevelop": {
-				"sub": "Bearbeitbares Projekt",
-				"detail": "Bearbeitbares GDevelop-Projekt mit Sprite-Ebenen, synchronisierter Wiedergabe und Ausrüstungssteuerung. Sieh es dir in der Vorschau an oder kopiere die Objekte und das Ereignis in dein Spiel."
+				"sub": "Projekt + Laufzeitcode",
+				"detail": "Öffne das GDevelop-Projekt zur Vorschau oder kopiere seine Sprite-Objekte und das Ereignis mit dem Laufzeitcode in dein Spiel."
 			},
 			"aseprite": {
-				"sub": "Bearbeitbare Ebenen",
+				"sub": "Animation mit Ebenen",
 				"detail": "Eine .aseprite-Animation mit Ebenen, Tags, Frame-Dauer, Drehpunkt und deinem aktuellen Look. Öffne sie in Aseprite 1.3 oder neuer."
 			},
 			"generic": {
-				"sub": "Eigene Integration",
-				"detail": "Ebenen-Spritesheets mit Frame-Zeiten, Drehpunkten, Ausrüstung und Palettendaten. Deine Engine braucht Code, um diese Regeln zu lesen."
+				"sub": "Ebenen-Spritesheets + Manifest",
+				"detail": "PNG-Spritesheets pro Ebene und ein JSON-Manifest mit Timing, Drehpunkten, Ausrüstung und Farbpaletten. Deine Engine braucht Code, um das Manifest zu lesen."
 			},
 			"javascript": {
-				"sub": "Eigenständige Laufzeit",
-				"detail": "Ebenen-Spritesheets, ein JavaScript-Player ohne Abhängigkeiten und ein Browserbeispiel. Rendere mit deinem eigenen Renderer."
+				"detail": "Spritesheets pro Ebene, JavaScript-Laufzeitcode ohne Abhängigkeiten und ein Browserbeispiel. Zeichne mit deinem eigenen Renderer."
 			},
 			"pixi": {
-				"sub": "Ebenen-Sheets + Player",
-				"detail": "Ebenen-Sheets, ein Player für PixiJS v8 und ein Browserbeispiel. Verwende im Spiel deine eigene PixiJS-Installation."
+				"detail": "Spritesheets pro Ebene, Laufzeitcode für PixiJS v8 und ein Browserbeispiel. Verwende deine eigene PixiJS-Installation im Spiel."
 			},
 			"rpgMaker": {
 				"sub": "Geh-Spritesheets",

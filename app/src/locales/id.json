@@ -1457,37 +1457,36 @@
 			"assets": "Aset"
 		},
 		"target": {
+			"layerSheetsRuntime": "Sprite sheet per lapisan + runtime",
 			"godot": {
 				"sub": "Scene + runtime",
 				"detail": "Scene Godot 4 dan resource animasi, dengan kontrol perlengkapan dan setelan yang tersinkron."
 			},
 			"unity": {
-				"sub": "Pengimpor prefab",
-				"detail": "Pengimpor Unity Editor membuat prefab berlapis dan aset animasi. Memerlukan paket 2D Sprite."
+				"sub": "Pengimpor prefab + runtime",
+				"detail": "Pengimpor di editor Unity membuat prefab berlapis dan aset animasi. Runtime yang disertakan mengatur pemutaran dan perlengkapan. Memerlukan paket 2D Sprite."
 			},
 			"phaser": {
 				"sub": "Atlas + runtime",
 				"detail": "Atlas Phaser 3 / 4 dan runtime Container untuk perlengkapan, warna, dan pemutaran yang tersinkron."
 			},
 			"gdevelop": {
-				"sub": "Proyek yang bisa diedit",
-				"detail": "Proyek GDevelop yang bisa diedit, dengan lapisan Sprite, pemutaran tersinkron, dan kontrol perlengkapan. Lihat pratinjaunya atau salin objek dan event ke game Anda."
+				"sub": "Proyek + runtime",
+				"detail": "Buka proyek GDevelop untuk melihat pratinjaunya atau salin objek Sprite dan event runtime ke game Anda."
 			},
 			"aseprite": {
-				"sub": "Lapisan yang bisa diedit",
+				"sub": "Animasi berlapis",
 				"detail": "Satu animasi .aseprite berlapis dengan tag, pengaturan waktu, titik pivot, dan penampilan saat ini. Buka di Aseprite 1.3 atau yang lebih baru."
 			},
 			"generic": {
-				"sub": "Integrasi khusus",
-				"detail": "Sprite sheet per layer dengan durasi, pivot, perlengkapan, dan data palet. Engine kamu memerlukan kode untuk membaca aturan ini."
+				"sub": "Sprite sheet per lapisan + manifes",
+				"detail": "Sprite sheet PNG per lapisan dan manifes JSON berisi waktu, titik pivot, perlengkapan, dan palet. Mesin game Anda memerlukan kode untuk membaca manifes."
 			},
 			"javascript": {
-				"sub": "Runtime mandiri",
-				"detail": "Lembar sprite berlapis, pemutar JavaScript tanpa dependensi, dan contoh untuk browser. Gunakan perender Anda sendiri."
+				"detail": "Sprite sheet per lapisan, runtime JavaScript tanpa dependensi, dan contoh untuk browser. Gunakan perender Anda sendiri."
 			},
 			"pixi": {
-				"sub": "Lembar lapisan dan pemutar",
-				"detail": "Lembar lapisan, pemutar untuk PixiJS v8, dan contoh untuk browser. Gunakan instalasi PixiJS Anda sendiri di game."
+				"detail": "Sprite sheet per lapisan, runtime untuk PixiJS v8, dan contoh untuk browser. Gunakan instalasi PixiJS Anda sendiri di game."
 			},
 			"rpgMaker": {
 				"sub": "Sprite sheet berjalan",

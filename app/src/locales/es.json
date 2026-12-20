@@ -1495,37 +1495,36 @@
 			"assets": "Recursos"
 		},
 		"target": {
+			"layerSheetsRuntime": "Hojas por capa + runtime",
 			"godot": {
 				"sub": "Escena + runtime",
 				"detail": "Escena y recursos de animación de Godot 4 con controles sincronizados de equipamiento y atuendos."
 			},
 			"unity": {
-				"sub": "Importador de prefab",
-				"detail": "Un importador del Editor de Unity crea un prefab por capas y recursos de animación. Requiere el paquete 2D Sprite."
+				"sub": "Importador de prefabs + runtime",
+				"detail": "El importador del editor de Unity crea un prefab por capas y recursos de animación. El runtime incluido controla la reproducción y el equipo. Requiere el paquete 2D Sprite."
 			},
 			"phaser": {
 				"sub": "Atlas + runtime",
 				"detail": "Atlas de Phaser 3 / 4 y un runtime de Container para equipamiento, colores y reproducción sincronizada."
 			},
 			"gdevelop": {
-				"sub": "Proyecto editable",
-				"detail": "Proyecto editable de GDevelop con capas Sprite, reproducción sincronizada y controles de equipamiento. Pruébalo o copia los objetos y el evento a tu juego."
+				"sub": "Proyecto + runtime",
+				"detail": "Abre el proyecto de GDevelop para previsualizarlo o copia sus objetos Sprite y su evento del runtime en tu juego."
 			},
 			"aseprite": {
-				"sub": "Capas editables",
+				"sub": "Animación por capas",
 				"detail": "Una animación .aseprite por capas con etiquetas, tiempos, pivote y tu look actual. Ábrela en Aseprite 1.3 o posterior."
 			},
 			"generic": {
-				"sub": "Integración personalizada",
-				"detail": "Hojas de sprites por capa con tiempos, pivotes, equipo y datos de paleta. Tu motor necesita código para leer estas reglas."
+				"sub": "Hojas por capa + manifiesto",
+				"detail": "Hojas de sprites PNG por capa y un manifiesto JSON con tiempos, pivotes, equipo y paletas. Tu motor necesita código para leer el manifiesto."
 			},
 			"javascript": {
-				"sub": "Runtime independiente",
-				"detail": "Hojas de sprites por capas, un reproductor JavaScript sin dependencias y un ejemplo para el navegador. Usa tu propio renderizador."
+				"detail": "Hojas por capa, un runtime JavaScript sin dependencias y un ejemplo para el navegador. Dibuja con tu propio renderizador."
 			},
 			"pixi": {
-				"sub": "Hojas por capa y reproductor",
-				"detail": "Hojas por capas, un reproductor para PixiJS v8 y un ejemplo para navegador. Usa tu propia instalación de PixiJS en el juego."
+				"detail": "Hojas por capa, un runtime para PixiJS v8 y un ejemplo para el navegador. Usa tu propia instalación de PixiJS en el juego."
 			},
 			"rpgMaker": {
 				"sub": "Hojas de caminata",

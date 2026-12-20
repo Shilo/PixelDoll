@@ -1497,37 +1497,36 @@
 			"assets": "Recursos"
 		},
 		"target": {
+			"layerSheetsRuntime": "Folhas por camada + runtime",
 			"godot": {
 				"sub": "Cena + runtime",
 				"detail": "Cena e recursos de animação do Godot 4, com controles sincronizados de equipamentos e trajes."
 			},
 			"unity": {
-				"sub": "Importador de prefab",
-				"detail": "O importador do Unity Editor cria um prefab em camadas e recursos de animação. Requer o pacote 2D Sprite."
+				"sub": "Importador de prefabs + runtime",
+				"detail": "O importador do editor do Unity cria um prefab em camadas e recursos de animação. O runtime incluído controla a reprodução e o equipamento. Requer o pacote 2D Sprite."
 			},
 			"phaser": {
 				"sub": "Atlas + runtime",
 				"detail": "Atlas para Phaser 3 / 4 e runtime de Container para equipamentos, cores e reprodução sincronizada."
 			},
 			"gdevelop": {
-				"sub": "Projeto editável",
-				"detail": "Projeto editável do GDevelop com camadas de Sprite, reprodução sincronizada e controles de equipamento. Abra uma prévia ou copie os objetos e o evento para seu jogo."
+				"sub": "Projeto + runtime",
+				"detail": "Abra o projeto do GDevelop para visualizá-lo ou copie seus objetos Sprite e o evento de runtime para o seu jogo."
 			},
 			"aseprite": {
-				"sub": "Camadas editáveis",
+				"sub": "Animação em camadas",
 				"detail": "Uma animação .aseprite em camadas, com tags, tempos dos quadros, pivô e seu visual atual. Abra no Aseprite 1.3 ou posterior."
 			},
 			"generic": {
-				"sub": "Integração personalizada",
-				"detail": "Folhas de sprites por camada com tempos, pivôs, equipamento e dados de paleta. Seu motor precisa de código para ler essas regras."
+				"sub": "Folhas por camada + manifesto",
+				"detail": "Folhas de sprites PNG por camada e um manifesto JSON com tempos, pivôs, equipamentos e paletas. Sua engine precisa de código para ler o manifesto."
 			},
 			"javascript": {
-				"sub": "Runtime independente",
-				"detail": "Folhas de sprites em camadas, um player JavaScript sem dependências e um exemplo para navegador. Use seu próprio renderizador."
+				"detail": "Folhas por camada, um runtime JavaScript sem dependências e um exemplo para o navegador. Use seu próprio renderizador."
 			},
 			"pixi": {
-				"sub": "Folhas por camada e player",
-				"detail": "Folhas por camada, um player para PixiJS v8 e um exemplo para navegador. Use sua própria instalação do PixiJS no jogo."
+				"detail": "Folhas por camada, um runtime para PixiJS v8 e um exemplo para o navegador. Use sua própria instalação do PixiJS no jogo."
 			},
 			"rpgMaker": {
 				"sub": "Folhas de caminhada",

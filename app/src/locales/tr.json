@@ -1495,37 +1495,36 @@
 			"assets": "Varlıklar"
 		},
 		"target": {
+			"layerSheetsRuntime": "Katman başına sayfa + çalışma zamanı",
 			"godot": {
 				"sub": "Sahne + çalışma zamanı",
 				"detail": "Eşzamanlı ekipman ve kıyafet kontrolleriyle Godot 4 sahnesi ve animasyon kaynakları."
 			},
 			"unity": {
-				"sub": "Prefab içe aktarıcısı",
-				"detail": "Unity Editor içe aktarıcısı katmanlı bir prefab ve animasyon varlıkları oluşturur. 2D Sprite paketi gerekir."
+				"sub": "Prefab içe aktarıcı + çalışma zamanı",
+				"detail": "Unity düzenleyicisindeki içe aktarıcı, katmanlı bir prefab ve animasyon varlıkları oluşturur. Birlikte gelen çalışma zamanı oynatmayı ve ekipmanı yönetir. 2D Sprite paketi gerekir."
 			},
 			"phaser": {
-				"sub": "Atlas + çalışma zamanı",
+				"sub": "Atlaslar + çalışma zamanı",
 				"detail": "Ekipman, renkler ve eşzamanlı oynatma için Phaser 3 / 4 atlasları ve Container çalışma zamanı."
 			},
 			"gdevelop": {
-				"sub": "Düzenlenebilir proje",
-				"detail": "Sprite katmanları, eşzamanlı oynatma ve ekipman kontrolleriyle düzenlenebilir GDevelop projesi. Önizleyin veya nesneleri ve etkinliği oyununuza kopyalayın."
+				"sub": "Proje + çalışma zamanı",
+				"detail": "Önizlemek için GDevelop projesini açın veya Sprite nesnelerini ve çalışma zamanı olayını oyununuza kopyalayın."
 			},
 			"aseprite": {
-				"sub": "Düzenlenebilir katmanlar",
+				"sub": "Katmanlı animasyon",
 				"detail": "Etiketler, zamanlama, pivot noktası ve mevcut görünümünüzü içeren tek bir katmanlı .aseprite animasyonu. Aseprite 1.3 veya daha yeni bir sürümle açın."
 			},
 			"generic": {
-				"sub": "Özel entegrasyon",
-				"detail": "Zamanlama, pivot, ekipman ve palet verileri içeren katman sayfaları. Oyun motorunun bu kuralları okumak için koda ihtiyacı var."
+				"sub": "Katman başına sayfa + manifest",
+				"detail": "Katman başına PNG sprite sayfası ve zamanlama, pivotlar, ekipman ve palet bilgilerini içeren bir JSON manifest. Oyun motorunuzun manifesti okumak için koda ihtiyacı var."
 			},
 			"javascript": {
-				"sub": "Bağımsız çalışma zamanı",
-				"detail": "Katmanlı sprite sayfaları, bağımlılıksız bir JavaScript oynatıcısı ve tarayıcı örneği. Kendi işleyicinizle çizin."
+				"detail": "Katman başına sayfa, bağımlılıksız bir JavaScript çalışma zamanı ve tarayıcı örneği içerir. Kendi görüntüleyicinizi kullanın."
 			},
 			"pixi": {
-				"sub": "Katman sayfaları ve oynatıcı",
-				"detail": "Katman sayfaları, PixiJS v8 için bir oynatıcı ve bir tarayıcı örneği. Oyununuzda kendi PixiJS kurulumunuzu kullanın."
+				"detail": "Katman başına sayfa, PixiJS v8 için bir çalışma zamanı ve tarayıcı örneği içerir. Oyununuzda kendi PixiJS kurulumunuzu kullanın."
 			},
 			"rpgMaker": {
 				"sub": "Yürüme sayfaları",

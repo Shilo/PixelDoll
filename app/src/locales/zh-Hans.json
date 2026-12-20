@@ -1457,37 +1457,36 @@
 			"assets": "资源"
 		},
 		"target": {
+			"layerSheetsRuntime": "分层图集 + 运行时",
 			"godot": {
 				"sub": "场景 + 运行时",
 				"detail": "带同步装备和套装控制的 Godot 4 场景与动画资源。"
 			},
 			"unity": {
-				"sub": "预制体导入器",
-				"detail": "Unity 编辑器导入器会创建分层预制体和动画资源。需要 2D Sprite 包。"
+				"sub": "预制件导入器 + 运行时",
+				"detail": "Unity 编辑器导入器会创建分层预制件和动画资源。附带的运行时可控制播放和装备。需要安装 2D Sprite 包。"
 			},
 			"phaser": {
 				"sub": "图集 + 运行时",
 				"detail": "用于装备、颜色和同步播放的 Phaser 3 / 4 图集与 Container 运行时。"
 			},
 			"gdevelop": {
-				"sub": "可编辑项目",
-				"detail": "带 Sprite 图层、同步播放和装备控制的可编辑 GDevelop 项目。可预览，或将对象和事件复制到你的游戏中。"
+				"sub": "项目 + 运行时",
+				"detail": "打开 GDevelop 项目进行预览，或将其中的 Sprite 对象和运行时事件复制到你的游戏中。"
 			},
 			"aseprite": {
-				"sub": "可编辑图层",
+				"sub": "分层动画",
 				"detail": "一个带标签、时间、枢轴点和当前外观的分层 .aseprite 动画。请在 Aseprite 1.3 或更高版本中打开。"
 			},
 			"generic": {
-				"sub": "自定义集成",
-				"detail": "分图层的精灵图集，附带时序、轴点、装备和调色板数据。游戏引擎需要通过代码读取这些规则。"
+				"sub": "分层图集 + 清单",
+				"detail": "分层 PNG 图集，以及记录时序、枢轴点、装备和调色板的 JSON 清单。游戏引擎需要代码读取清单。"
 			},
 			"javascript": {
-				"sub": "独立运行时",
-				"detail": "包含分层精灵表、零依赖 JavaScript 播放器和浏览器示例。可使用自己的渲染器绘制。"
+				"detail": "包含分层图集、零依赖的 JavaScript 运行时和浏览器示例。请使用自己的渲染器绘制。"
 			},
 			"pixi": {
-				"sub": "分层图集和播放器",
-				"detail": "包含分层图集、PixiJS v8 播放器和浏览器示例。请在游戏中使用您自己安装的 PixiJS。"
+				"detail": "包含分层图集、适用于 PixiJS v8 的运行时和浏览器示例。请使用游戏中安装的 PixiJS。"
 			},
 			"rpgMaker": {
 				"sub": "行走图集",

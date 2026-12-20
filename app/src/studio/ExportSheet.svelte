@@ -205,19 +205,19 @@
 				{
 					id: 'phaser-ae',
 					name: exportFormatNames['phaser-ae'],
-					sub: 'export.target.phaser.sub',
+					sub: 'export.target.layerSheetsRuntime',
 					detail: 'export.target.phaserAe.detail'
 				},
 				{
 					id: 'pixi',
 					name: exportFormatNames.pixi,
-					sub: 'export.target.pixi.sub',
+					sub: 'export.target.layerSheetsRuntime',
 					detail: 'export.target.pixi.detail'
 				},
 				{
 					id: 'javascript',
 					name: exportFormatNames.javascript,
-					sub: 'export.target.javascript.sub',
+					sub: 'export.target.layerSheetsRuntime',
 					detail: 'export.target.javascript.detail'
 				}
 			]
@@ -1120,6 +1120,7 @@
 								<h3 class="section-title" id={`export-${group.id}`}>{t(group.name)}</h3>
 								<div class="export-targets">
 									{#each group.targets as e (e.id)}
+										{@const active = cardOf(engine) === e.id}
 										{#snippet target()}
 											<label class="export-target">
 												{#if e.id === 'javascript'}
@@ -1135,20 +1136,18 @@
 												{/if}
 												<span class="target-label"
 													><span class="engine-name">{e.name}</span><span class="engine-sub"
-														>{t(e.sub)}</span
+														>{t(active && selected ? selected.sub : e.sub)}</span
 													></span
 												>
 												<input
 													type="radio"
 													name="export-format"
 													value={e.id}
-													checked={cardOf(engine) === e.id}
+													checked={active}
 													disabled={!ready}
 													onchange={(event) => changeSetting(event.currentTarget, { engine: e.id })}
 													aria-label={e.name}
-													aria-describedby={cardOf(engine) === e.id
-														? 'export-description'
-														: undefined}
+													aria-describedby={active ? 'export-description' : undefined}
 												/>
 											</label>
 										{/snippet}
@@ -1158,7 +1157,7 @@
 												menuId={card.menuId}
 												versions={card.versions}
 												current={engine}
-												on={cardOf(engine) === e.id}
+												on={active}
 												disabled={!ready}
 												menuLabel={card.menuLabel}
 												buttonLabel={card.buttonLabel}
