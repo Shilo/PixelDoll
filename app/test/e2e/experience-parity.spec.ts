@@ -6917,7 +6917,7 @@ test.describe('live views actions', () => {
 				.getByRole('button')
 				.evaluateAll((buttons) => buttons.map((b) => b.getAttribute('title')))
 		).toEqual([
-			'Attack (E or right-click)',
+			'Attack (Q, E, or right-click)',
 			'Jump (Space)',
 			'Sprint (Shift)',
 			'Mount (F)',
@@ -6999,7 +6999,10 @@ test.describe('live views actions', () => {
 		const attack = bar.getByRole('button', { name: 'Attack', exact: true });
 		await page.keyboard.down('e');
 		await expect(attack).toHaveAttribute('data-active', '');
+		await page.keyboard.down('q');
 		await page.keyboard.up('e');
+		await expect(attack).toHaveAttribute('data-active', '');
+		await page.keyboard.up('q');
 		await expect(attack).not.toHaveAttribute('data-active');
 		await expect(host).not.toHaveAttribute('data-clip', 'cross-punch');
 		await attacked(page, 'south', () => page.keyboard.press('e'));
@@ -7028,6 +7031,9 @@ test.describe('live views actions', () => {
 		await page.keyboard.down('d');
 		await expect(host).toHaveAttribute('data-mount', /^character east \d+$/);
 		await expect(host).toHaveAttribute('data-mount-facing', 'east');
+		await page.keyboard.press('q');
+		await expect(host).toHaveAttribute('data-attack-cell', /^\d+$/);
+		await expect(host).toHaveAttribute('data-attack-cell', '');
 		const [mx, my] = (await host.getAttribute('data-scene-anchor'))!.split(',').map(Number);
 		await attacked(page, 'south', () => page.mouse.click(mx, my + 56, { button: 'right' }));
 		await page.keyboard.up('d');

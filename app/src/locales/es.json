@@ -4442,7 +4442,7 @@
 		"run": "Correr",
 		"sprint": "Esprintar",
 		"shiftKey": "Mayús",
-		"attackKeys": "E o clic derecho",
+		"attackKeys": "Q, E o clic derecho",
 		"automaticFaster": "Automático: {clip}, más rápido",
 		"attack": "Ataque",
 		"jump": "Salto",
@@ -4473,10 +4473,10 @@
 		"hintSideFly": "A/D o mantén pulsado el clic para moverte, W para volar",
 		"flyHelp": "En una montura que vuela, Saltar se convierte en Volar: púlsalo una vez para despegar y otra para aterrizar.",
 		"hintTouch": "Arrastra para moverte",
-		"stageTopDown": "Mundo de prueba del personaje. WASD, flechas, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio salta, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
-		"stageSide": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio, W o la flecha arriba saltan, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
-		"stageTopDownFly": "Mundo de prueba del personaje. WASD, flechas, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio despega y aterriza, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
-		"stageSideFly": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Clic derecho o E ataca, Espacio, W o la flecha arriba despegan y aterrizan, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
+		"stageTopDown": "Mundo de prueba del personaje. WASD, flechas, clic o arrastre para moverte; Mayús esprinta. Q, E o clic derecho ataca, Espacio salta, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
+		"stageSide": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Q, E o clic derecho ataca, Espacio, W o la flecha arriba saltan, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
+		"stageTopDownFly": "Mundo de prueba del personaje. WASD, flechas, clic o arrastre para moverte; Mayús esprinta. Q, E o clic derecho ataca, Espacio despega y aterriza, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
+		"stageSideFly": "Mundo de prueba en vista lateral. A/D, flechas izquierda y derecha, clic o arrastre para moverte; Mayús esprinta. Q, E o clic derecho ataca, Espacio, W o la flecha arriba despegan y aterrizan, F monta, R guarda. Las teclas 1, 2 y 3 cambian de vista.",
 		"stow": "Guardar"
 	},
 	"search": {

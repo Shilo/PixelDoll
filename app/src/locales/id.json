@@ -4323,7 +4323,7 @@
 		"run": "Berlari",
 		"sprint": "Lari cepat",
 		"shiftKey": "Shift",
-		"attackKeys": "E atau klik kanan",
+		"attackKeys": "Q, E, atau klik kanan",
 		"automaticFaster": "Otomatis: {clip}, lebih cepat",
 		"attack": "Serangan",
 		"jump": "Lompat",
@@ -4354,10 +4354,10 @@
 		"hintSideFly": "A/D atau tahan klik untuk bergerak, W untuk terbang",
 		"flyHelp": "Di tunggangan yang bisa terbang, Lompat menjadi Terbang: tekan sekali untuk lepas landas dan sekali lagi untuk mendarat.",
 		"hintTouch": "Seret untuk bergerak",
-		"stageTopDown": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
-		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi, W, atau panah atas melompat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
-		"stageTopDownFly": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi lepas landas dan mendarat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
-		"stageSideFly": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi, W, atau panah atas lepas landas dan mendarat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
+		"stageTopDown": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Q, E, atau klik kanan menyerang, Spasi melompat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
+		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Q, E, atau klik kanan menyerang, Spasi, W, atau panah atas melompat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
+		"stageTopDownFly": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Q, E, atau klik kanan menyerang, Spasi lepas landas dan mendarat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
+		"stageSideFly": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Q, E, atau klik kanan menyerang, Spasi, W, atau panah atas lepas landas dan mendarat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
 		"stow": "Simpan"
 	},
 	"search": {

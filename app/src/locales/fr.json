@@ -4442,7 +4442,7 @@
 		"run": "Course",
 		"sprint": "Sprint",
 		"shiftKey": "Maj",
-		"attackKeys": "E ou clic droit",
+		"attackKeys": "Q, E ou clic droit",
 		"automaticFaster": "Automatique : {clip}, plus vite",
 		"attack": "Attaque",
 		"jump": "Saut",
@@ -4473,10 +4473,10 @@
 		"hintSideFly": "A/D ou maintenez le clic pour bouger, W pour voler",
 		"flyHelp": "Sur une monture qui vole, Sauter devient Voler : appuyez une fois pour décoller et une autre fois pour atterrir.",
 		"hintTouch": "Glissez pour vous déplacer",
-		"stageTopDown": "Monde de test du personnage. WASD, les flèches, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace saute, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
-		"stageSide": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace, W ou la flèche haut sautent, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
-		"stageTopDownFly": "Monde de test du personnage. WASD, les flèches, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace décolle et atterrit, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
-		"stageSideFly": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Clic droit ou E attaque, Espace, W ou la flèche haut décollent et atterrissent, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
+		"stageTopDown": "Monde de test du personnage. WASD, les flèches, un clic ou un glissement pour se déplacer ; Maj sprinte. Q, E ou clic droit attaque, Espace saute, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
+		"stageSide": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Q, E ou clic droit attaque, Espace, W ou la flèche haut sautent, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
+		"stageTopDownFly": "Monde de test du personnage. WASD, les flèches, un clic ou un glissement pour se déplacer ; Maj sprinte. Q, E ou clic droit attaque, Espace décolle et atterrit, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
+		"stageSideFly": "Monde de test à défilement horizontal. A/D, les flèches gauche/droite, un clic ou un glissement pour se déplacer ; Maj sprinte. Q, E ou clic droit attaque, Espace, W ou la flèche haut décollent et atterrissent, F monte ou descend, R range. Les touches 1, 2, 3 changent de vue.",
 		"stow": "Ranger"
 	},
 	"search": {

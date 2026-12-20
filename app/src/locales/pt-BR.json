@@ -4450,7 +4450,7 @@
 		"run": "Correr",
 		"sprint": "Disparar",
 		"shiftKey": "Shift",
-		"attackKeys": "E ou botão direito",
+		"attackKeys": "Q, E ou botão direito",
 		"automaticFaster": "Automático: {clip}, mais rápido",
 		"attack": "Ataque",
 		"jump": "Pulo",
@@ -4481,10 +4481,10 @@
 		"hintSideFly": "A/D ou segure o clique para mover, W para voar",
 		"flyHelp": "Em uma montaria que voa, Pular vira Voar: pressione uma vez para decolar e outra para pousar.",
 		"hintTouch": "Arraste para mover",
-		"stageTopDown": "Mundo de teste do personagem. WASD, setas, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço pula, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
-		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço, W ou a seta para cima pula, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
-		"stageTopDownFly": "Mundo de teste do personagem. WASD, setas, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço decola e pousa, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
-		"stageSideFly": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Botão direito ou E ataca, Espaço, W ou a seta para cima decola e pousa, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
+		"stageTopDown": "Mundo de teste do personagem. WASD, setas, clique ou arraste para mover; Shift dispara. Q, E ou botão direito ataca, Espaço pula, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
+		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Q, E ou botão direito ataca, Espaço, W ou a seta para cima pula, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
+		"stageTopDownFly": "Mundo de teste do personagem. WASD, setas, clique ou arraste para mover; Shift dispara. Q, E ou botão direito ataca, Espaço decola e pousa, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
+		"stageSideFly": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Q, E ou botão direito ataca, Espaço, W ou a seta para cima decola e pousa, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
 		"stow": "Guardar"
 	},
 	"search": {
