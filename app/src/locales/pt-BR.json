@@ -2441,6 +2441,10 @@
 			"one": "Interromper {count} tarefa?",
 			"other": "Interromper as {count} tarefas?"
 		},
+		"startedAfterStopAll": {
+			"one": "{count} tarefa começou depois de você escolher Interromper tudo e continua em andamento.",
+			"other": "{count} tarefas começaram depois de você escolher Interromper tudo e continuam em andamento."
+		},
 		"stopAllBody": "As imagens que já chegaram são mantidas. As gerações já usadas não são reembolsadas, e solicitações já enviadas ainda podem terminar e ser cobradas.",
 		"dontStop": "Não interromper",
 		"stopNoRefund": "Interromper mantém as imagens que já chegaram, mas não reembolsa as gerações já usadas.",

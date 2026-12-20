@@ -103,6 +103,7 @@
 			for (const id of [...waiting, ...running]) stopping.delete(id);
 		}
 		reportStopFailures(failures, (error) => activityStopError(error, target));
+		return failures.length > 0;
 	}
 	// Stops still waiting on PixelLab or on the tab running them (up to 15 s): shown as Stopping and not offered again.
 	const stopping = new SvelteSet<string>();
@@ -112,12 +113,15 @@
 	) {
 		for (const { error } of failures) console.error('cancel', error);
 		const { unsaved, unconfirmed } = stopFailureNotices(failures);
-		if (unsaved.length) cancelNotSaved(unsaved);
-		// A stop PixelLab did not confirm is not a failed save: say so instead of offering to save it again.
-		if (unconfirmed) toast(explain(unconfirmed), { tone: 'danger', error: unconfirmed });
+		// A stop PixelLab did not confirm is not a failed save: say so instead of offering to save it again. Both share one
+		// notice, so the warning that can cost money never replaces the Try again that saves the others.
+		if (unsaved.length) cancelNotSaved(unsaved, unconfirmed && explain(unconfirmed), unconfirmed);
+		else if (unconfirmed) toast(explain(unconfirmed), { tone: 'danger', error: unconfirmed });
 	}
-	function cancelNotSaved(ids: string[]) {
+	function cancelNotSaved(ids: string[], title?: string, error?: LocalizedError) {
 		toast(t('activity.cancelSaveFailed'), {
+			title,
+			error,
 			tone: 'danger',
 			actionLabel: t('common.tryAgain'),
 			action: async () => {
@@ -197,13 +201,29 @@
 	);
 	// The jobs the open Stop all confirmation names: exactly those are stopped, even if others start or finish meanwhile.
 	let stopAllTargets = $state.raw<JobRec[]>([]);
-	function stopAll() {
-		const targets = stopAllTargets;
+	// Every live job when the confirmation opened. One that starts later, such as the next step of a job that finished
+	// meanwhile, was not approved: it keeps running and the person is told, with Stop all offered again.
+	let stopAllSeen = new Set<string>();
+	function openStopAll() {
+		stopAllSeen = new Set(jobs.filter(live).map((r) => r.id));
+		stopAllTargets = stoppable;
+	}
+	async function stopAll() {
+		const targets = stopAllTargets,
+			seen = stopAllSeen;
 		stopAllTargets = [];
-		void cancelRecords(
+		const failed = await cancelRecords(
 			targets.filter((r) => r.state === 'queued').map((r) => r.id),
 			targets.filter((r) => r.state !== 'queued').map((r) => r.id)
 		);
+		const later = stoppable.filter((r) => !seen.has(r.id));
+		// A failed stop's notice comes first: it can still cost money, and these jobs stay listed in Activity.
+		if (later.length && !failed)
+			toast(t('activity.startedAfterStopAll', { count: later.length }), {
+				tone: 'warning',
+				actionLabel: openerLabel(t('activity.stopAll')),
+				action: openStopAll
+			});
 	}
 	// Job labels are persisted English records; only the generated joint-check label is display text.
 	const creatingPending = $derived(creates.filter((run) => !run.projectId));
@@ -550,7 +570,7 @@
 						class="bu-action btn sm"
 						data-variant="outline"
 						data-trail="activity.stopAll"
-						onclick={() => (stopAllTargets = stoppable)}>{t('activity.stopAll')}</button
+						onclick={openStopAll}>{t('activity.stopAll')}</button
 					>{/if}
 			</div>
 		{/if}

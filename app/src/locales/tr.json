@@ -2433,6 +2433,10 @@
 			"one": "{count} işi durdurmak istiyor musunuz?",
 			"other": "{count} işin hepsini durdurmak istiyor musunuz?"
 		},
+		"startedAfterStopAll": {
+			"one": "Tümünü durdur seçildikten sonra {count} iş başladı ve hâlâ çalışıyor.",
+			"other": "Tümünü durdur seçildikten sonra {count} iş başladı ve hâlâ çalışıyor."
+		},
 		"stopAllBody": "Gelmiş görseller korunur. Kullanılmış üretim hakları iade edilmez ve gönderilmiş istekler yine de tamamlanıp ücretlendirilebilir.",
 		"dontStop": "Durdurmayın",
 		"stopNoRefund": "Durdurmak gelmiş görselleri korur ancak kullanılmış üretim haklarını iade etmez.",

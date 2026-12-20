@@ -2362,6 +2362,9 @@
 		"stopAllTitle": {
 			"other": "停止全部 {count} 个任务？"
 		},
+		"startedAfterStopAll": {
+			"other": "选择“全部停止”后有 {count} 个任务开始，仍在运行。"
+		},
 		"stopAllBody": "已收到的图像会保留。已使用的生成次数不会退还，已发送的请求仍可能完成并扣费。",
 		"dontStop": "不停止",
 		"stopNoRefund": "停止会保留已收到的图像，但不会退还已使用的生成次数。",

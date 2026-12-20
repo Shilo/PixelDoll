@@ -1988,6 +1988,7 @@
     "activity.stop": "cae7d57b",
     "activity.stopAll": "ead4f70a",
     "activity.stopAllTitle": "084d202c",
+    "activity.startedAfterStopAll": "b593cfc2",
     "activity.stopAllBody": "68be9750",
     "activity.dontStop": "fd6c0c9c",
     "activity.stopNoRefund": "99ae0bdc",

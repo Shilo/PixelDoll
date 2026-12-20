@@ -2433,6 +2433,10 @@
 			"one": "Stop {count} job?",
 			"other": "Stop all {count} jobs?"
 		},
+		"startedAfterStopAll": {
+			"one": "{count} job started after you chose Stop all and is still running.",
+			"other": "{count} jobs started after you chose Stop all and are still running."
+		},
 		"stopAllBody": "Art that already arrived is kept. Generations already used are not refunded, and requests already sent may still finish and charge.",
 		"dontStop": "Don’t stop",
 		"stopNoRefund": "Stopping keeps art that already arrived but does not refund generations already used.",

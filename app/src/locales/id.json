@@ -2362,6 +2362,9 @@
 		"stopAllTitle": {
 			"other": "Hentikan semua {count} pekerjaan?"
 		},
+		"startedAfterStopAll": {
+			"other": "{count} pekerjaan dimulai setelah Anda memilih Hentikan semua dan masih berjalan."
+		},
 		"stopAllBody": "Gambar yang sudah diterima tetap disimpan. Generasi yang sudah digunakan tidak dikembalikan, dan permintaan yang sudah dikirim mungkin tetap selesai dan dikenai biaya.",
 		"dontStop": "Jangan hentikan",
 		"stopNoRefund": "Menghentikan tetap menyimpan gambar yang sudah diterima, tetapi tidak mengembalikan generasi yang sudah digunakan.",
