@@ -43,7 +43,8 @@
 		liveTouchRight,
 		placeStillWorld,
 		placeWorld,
-		ringRadius
+		ringRadius,
+		type Box
 	} from './geometry.ts';
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, lineupLift, RING_STROKE } from './floorRing.ts';
@@ -71,7 +72,8 @@
 		sceneCamera,
 		zoomBox,
 		zoomCeiling,
-		zoomPoint
+		zoomPoint,
+		type SceneCamera
 	} from './zoom.ts';
 	import { sceneZoom } from './sceneZoom.ts';
 	import { revealTile } from './tileFocus.ts';
@@ -1183,7 +1185,7 @@
 	// The companion under the pointer shows a faint ring: clicking it selects that facing.
 	let hovered: DirectionName | undefined;
 	let pointer: { clientX: number; clientY: number } | undefined;
-	// A mouse over an item drawn on the hero outlines it: clicking selects it in the Wardrobe.
+	// A mouse over an item drawn on the hero frames it: clicking selects it in the Wardrobe.
 	let hoveredItem: Item | null = null,
 		pressedItem: Item | null = null,
 		flash: { item: Item; until: number } | null = null,
@@ -1623,51 +1625,52 @@
 				legs
 			};
 		};
-		// The edges between the hovered item's visible pixels and the rest, in sprite pixels, kept until either changes.
-		let outline: { map: ReturnType<typeof pixelOwners>; item: Item; path: Path2D } | null = null;
-		const outlineItem = (
+		// The bounds of the marked item's visible pixels, in sprite pixels, kept until the art or the item changes.
+		let itemBounds: { map: ReturnType<typeof pixelOwners>; item: Item; box: Box | null } | null =
+			null;
+		/** Frame the marked item with the New item corners: they never cover the artwork, which stays as drawn. */
+		const markItem = (
 			map: ReturnType<typeof pixelOwners>,
 			item: Item,
 			left: number,
 			top: number,
 			scale: number,
-			zoom: number
+			camera: SceneCamera,
+			dpr: number
 		) => {
-			if (outline?.map !== map || outline.item !== item) {
-				const path = new Path2D(),
-					edge = (x0: number, y0: number, x1: number, y1: number) => {
-						path.moveTo(x0, y0);
-						path.lineTo(x1, y1);
-					},
-					{ w, h, at } = map,
-					mine = (x: number, y: number) =>
-						x >= 0 &&
-						y >= 0 &&
-						x < w &&
-						y < h &&
-						at[y * w + x] >= 0 &&
-						map.items[at[y * w + x]] === item;
+			if (itemBounds?.map !== map || itemBounds.item !== item) {
+				const { w, h, at } = map;
+				let box: Box | null = null;
 				for (let y = 0; y < h; y++)
 					for (let x = 0; x < w; x++) {
-						if (!mine(x, y)) continue;
-						if (!mine(x, y - 1)) edge(x, y, x + 1, y);
-						if (!mine(x, y + 1)) edge(x, y + 1, x + 1, y + 1);
-						if (!mine(x - 1, y)) edge(x, y, x, y + 1);
-						if (!mine(x + 1, y)) edge(x + 1, y, x + 1, y + 1);
+						const owner = at[y * w + x];
+						if (owner < 0 || map.items[owner] !== item) continue;
+						if (!box) box = { l: x, t: y, r: x + 1, b: y + 1 };
+						else {
+							box.l = Math.min(box.l, x);
+							box.r = Math.max(box.r, x + 1);
+							box.b = y + 1;
+						}
 					}
-				outline = { map, item, path };
+				itemBounds = { map, item, box };
 			}
+			const { box } = itemBounds;
+			if (!box) return;
 			g.save();
-			g.translate(left, top);
-			g.scale(scale, scale);
-			// 2 CSS px of accent over a 4 px on-accent halo at any sprite scale or scene zoom, so the outline stays
-			// visible on sprite colors near the accent (the light theme's brown accent on leather or hair).
-			g.lineWidth = 4 / (scale * zoom);
-			g.strokeStyle = onAccent;
-			g.stroke(outline.path);
-			g.lineWidth = 2 / (scale * zoom);
-			g.strokeStyle = accent;
-			g.stroke(outline.path);
+			// Like the New item target: drawn in the CSS pixels of the controls it keeps clear of, projected through the zoom.
+			g.setTransform(dpr, 0, 0, dpr, 0, 0);
+			drawSlotBracket(
+				g,
+				{ ...slotArea(), camera },
+				{
+					l: left + box.l * scale,
+					t: top + box.t * scale,
+					r: left + box.r * scale,
+					b: top + box.b * scale
+				},
+				dpr,
+				{ accent, onAccent }
+			);
 			g.restore();
 		};
 		let paintedOriginal: ReadonlyMap<DirectionName, Img> | undefined;
@@ -2529,11 +2532,10 @@
 							clip: p.clip,
 							direction: p.direction
 						};
-						// Hover reads this frame, so the outline never trails a frame behind the art.
+						// Hover reads this frame, so the mark never trails a frame behind the art.
 						updateItemHover();
-						const markItem = markedItem(now);
-						if (markItem)
-							outlineItem(ownersOf(heroHit).map, markItem, x, y - lift, scale, zoom.value);
+						const shown = markedItem(now);
+						if (shown) markItem(ownersOf(heroHit).map, shown, x, y - lift, scale, zoom, dpr);
 					}
 					// Both item creators use the same slot target. Name it once, even on art without landmarks.
 					const marked: DirectionName[] = [];
@@ -2633,7 +2635,7 @@
 				notesFor = `${doc.id} ${experience.mode}`;
 			}
 			if (!picks.length) updateHover();
-			// No hero to point at this frame (play, a mount, a fitting): drop a mouse's outline and pointer cursor.
+			// No hero to point at this frame (play, a mount, a fitting): drop a mouse's item frame and pointer cursor.
 			if (!heroHit && hoveredItem) updateItemHover();
 			slotTranslation = labelTranslation;
 			paint.commit();

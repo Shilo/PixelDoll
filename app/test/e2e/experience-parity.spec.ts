@@ -1149,7 +1149,7 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	await page.keyboard.press('Enter');
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect(world(page)).toHaveAttribute('data-facing', 'south');
-	// Find a pixel only the cape shows: the hover outline names the item under a mouse.
+	// Find a pixel only the cape shows: the hover mark names the item under a mouse.
 	const point = await world(page).evaluate(async (stage) => {
 		const box = stage.getBoundingClientRect();
 		for (let y = box.top; y < box.bottom; y += 4)
