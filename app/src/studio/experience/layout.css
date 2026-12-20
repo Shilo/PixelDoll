@@ -305,7 +305,15 @@
 .experience[data-overflow~='fullscreen'] .mobile-fullscreen {
 	display: flex !important;
 }
-.experience[data-overflow] .mobile-sep {
+/* The divider above moved actions shows only when one is in the menu. The studio always moves Undo first; New character
+   moves only Full screen and Audio, whose rows may be missing (no Fullscreen API, audio off). */
+:is(
+		.experience[data-overflow~='undo'] .options-menu:has(.mobile-undo),
+		.experience[data-overflow~='fullscreen'] .options-menu:has(.mobile-fullscreen),
+		.experience[data-overflow~='audio'] .options-menu:has(.mobile-audio),
+		.compact-playback .options-menu:has(.mobile-mount)
+	)
+	.mobile-sep {
 	display: block !important;
 }
 @media (max-width: 430px) {
@@ -328,7 +336,7 @@
 	.phone-layout:not(.selection) :is(.mobile-undo, .mobile-redo, .mobile-share) {
 		display: flex !important;
 	}
-	.phone-layout:not(.selection) .mobile-sep {
+	.phone-layout:not(.selection) .options-menu:has(.mobile-undo) .mobile-sep {
 		display: block !important;
 	}
 }
@@ -515,9 +523,6 @@
 }
 .compact-playback :is(.mobile-inspect, .mobile-mount, .mobile-stow) {
 	display: flex !important;
-}
-.compact-playback .options-menu:has(.mobile-mount) .mobile-sep {
-	display: block !important;
 }
 .facing-cycle {
 	flex: none;

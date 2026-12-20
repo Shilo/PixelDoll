@@ -883,7 +883,7 @@
 		"updatePaused": "Güncelleme duraklatıldı",
 		"yourBrowserIsReadyToInstallPixelDoll": "Tarayıcınız bu cihaza PixelDoll web uygulamasını kurmaya hazır.",
 		"installWebApp": "Web uygulamasını kur",
-		"webAppNotice": "Yapay zekâ için PixelDoll Desktop gerekir.",
+		"webAppNotice": "Yapay zekâ uygulamaları için PixelDoll Desktop gerekir.",
 		"aBrowserInstallPromptIsnTAvailable": "Bu pencerede tarayıcının kurulum istemi kullanılamıyor. PixelDoll web uygulaması zaten kuruluysa uygulamalarınız arasından açın.",
 		"onIPhoneOrIPadOpenPixelDollIn": "iPhone veya iPad'de PixelDoll'u Safari'de açın. Paylaş'a, ardından Ana Ekrana Ekle'ye dokunun. Sunulursa Web Uygulaması Olarak Aç seçeneğini kullanın.",
 		"ifYourBrowserOffersInstallAppAdd": "Tarayıcınız Uygulamayı yükle, Dock'a ekle veya Ana Ekrana Ekle seçeneğini sunuyorsa onu kullanın. PixelDoll'u kurulumu destekleyen bir tarayıcıda da açabilirsiniz.",
