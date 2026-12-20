@@ -1902,25 +1902,30 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(recovered.characters.some(({ id }) => id === characterId), 'The same host reconnects to the saved library.');
 	png(await runTool(b, 'render_frames', renderArgs));
 	t.diagnostic('An interrupted call failed clearly and the same session recovered.');
-	const recoveredArtwork = data(await runTool(b, 'inspect_character', {
-		characterId: clipArtworkCharacter, section: 'moves'
-	}));
-	for (const { clipId, kind, name, colors } of importedClips) {
-		const clip = recoveredArtwork.moves.find(({ id }) => id === clipId);
-		assert.deepEqual([clip?.kind, clip?.name, clip?.frames], [kind, name, colors.length]);
-		for (const [frame, color] of colors.entries()) {
-			const pixels = data(await runTool(b, 'read_frame_pixels', {
-				characterId: clipArtworkCharacter, clipId, direction: 'south', frame
-			}));
-			assert.equal(pixels.frame, frame);
-			assert.deepEqual(pixels.rows.map((row) => [...row].map((pixel) => pixels.key[pixel] ?? pixel)), [
-				[color, '.'], [color, color]
-			]);
-		}
-		png(await runTool(b, 'render_frames', {
-			characterId: clipArtworkCharacter, clipId, directions: ['south'],
-			frames: colors.map((_, frame) => frame), scale: 1
+	try {
+		data(await runTool(b, 'open_character', { characterId: clipArtworkCharacter }));
+		const recoveredArtwork = data(await runTool(b, 'inspect_character', {
+			characterId: clipArtworkCharacter, section: 'moves'
 		}));
+		for (const { clipId, kind, name, colors } of importedClips) {
+			const clip = recoveredArtwork.moves.find(({ id }) => id === clipId);
+			assert.deepEqual([clip?.kind, clip?.name, clip?.frames], [kind, name, colors.length]);
+			for (const [frame, color] of colors.entries()) {
+				const pixels = data(await runTool(b, 'read_frame_pixels', {
+					characterId: clipArtworkCharacter, clipId, direction: 'south', frame
+				}));
+				assert.equal(pixels.frame, frame);
+				assert.deepEqual(pixels.rows.map((row) => [...row].map((pixel) => pixels.key[pixel] ?? pixel)), [
+					[color, '.'], [color, color]
+				]);
+			}
+			png(await runTool(b, 'render_frames', {
+				characterId: clipArtworkCharacter, clipId, directions: ['south'],
+				frames: colors.map((_, frame) => frame), scale: 1
+			}));
+		}
+	} finally {
+		if (recovered.open) data(await runTool(b, 'open_character', { characterId: recovered.open }));
 	}
 	t.diagnostic('Native Move and State ZIPs preserved clip kinds, frame order and artwork through restart.');
 
