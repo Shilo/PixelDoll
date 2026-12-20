@@ -2423,7 +2423,7 @@
 		"resumeWaiting": "Resume waiting requests",
 		"nothing": "Nothing generating.",
 		"generating": "Generating",
-		"stopUnavailable": "Stop is unavailable until PixelLab responds.",
+		"stopMayWait": "Stop may wait for PixelLab. Requests already sent may still finish and charge.",
 		"waitingForPixelLab": "Waiting for PixelLab",
 		"inLine": "#{position} in line",
 		"stopLabel": "Stop {job}",

@@ -2423,7 +2423,7 @@
 		"resumeWaiting": "Reprendre les requêtes en attente",
 		"nothing": "Aucune génération en cours.",
 		"generating": "Génération",
-		"stopUnavailable": "L’arrêt est indisponible tant que PixelLab ne répond pas.",
+		"stopMayWait": "L’arrêt peut devoir attendre PixelLab. Les requêtes déjà envoyées peuvent encore aboutir et être facturées.",
 		"waitingForPixelLab": "En attente de PixelLab",
 		"inLine": "N° {position} dans la file",
 		"stopLabel": "Arrêter {job}",

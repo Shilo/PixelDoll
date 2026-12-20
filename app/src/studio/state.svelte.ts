@@ -6200,7 +6200,9 @@ export function wardrobeKey(item: Item): string | null {
 		shown = sharedPreviews.slots[item.slot];
 	if (doc.drafts[item.slot] === id) return `gen:${id}`;
 	if (shown?.copy.item.id === id) return sharedKey(shown.entry);
-	return itemById(id) ? id : null;
+	const saved = itemById(id);
+	// Artwork a saved outfit keeps has no tile of its own.
+	return saved && !outfitOnlyItem(saved) ? id : null;
 }
 
 /** Select the item drawn under the pointer on the stage: open the Wardrobe on its category and show its tile, never

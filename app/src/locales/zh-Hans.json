@@ -2353,7 +2353,7 @@
 		"resumeWaiting": "继续等待中的请求",
 		"nothing": "没有正在生成的内容。",
 		"generating": "正在生成",
-		"stopUnavailable": "在 PixelLab 响应前无法停止。",
+		"stopMayWait": "停止可能需要等待 PixelLab。已发送的请求仍可能完成并扣费。",
 		"waitingForPixelLab": "正在等待 PixelLab",
 		"inLine": "队列第 {position} 位",
 		"stopLabel": "停止{job}",

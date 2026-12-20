@@ -8564,7 +8564,7 @@ test('Activity distinguishes unknown progress and credits while item guidance ke
 	await menu.getByRole('menuitem', { name: 'Activity…', exact: true }).click();
 	const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
 	await expect(activity.locator('#activity-submitting-stop')).toHaveText(
-		'Stop is unavailable until PixelLab responds.'
+		'Stop may wait for PixelLab. Requests already sent may still finish and charge.'
 	);
 	await expect(activity.locator('#activity-submitting-stop')).toBeVisible();
 	for (const label of ['Finding joints fixture', 'Submitting fixture']) {
@@ -8574,14 +8574,16 @@ test('Activity distinguishes unknown progress and credits while item guidance ke
 		await expect(row.locator('.act-main .small')).toHaveText('Waiting for PixelLab');
 		await expect(row.locator('.bu-ring[data-spin]')).toBeVisible();
 		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
-		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toBeDisabled();
+		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();
 		await expect(row.getByRole('button', { name: 'Stop', exact: true })).toHaveAttribute(
 			'aria-describedby',
 			'activity-submitting-stop'
 		);
 		await expect(
 			row.getByRole('button', { name: 'Stop', exact: true })
-		).toHaveAccessibleDescription('Stop is unavailable until PixelLab responds.');
+		).toHaveAccessibleDescription(
+			'Stop may wait for PixelLab. Requests already sent may still finish and charge.'
+		);
 		await expect(row.locator('.act-meta')).toContainText(/\d+:\d{2}/);
 	}
 	const known = activity

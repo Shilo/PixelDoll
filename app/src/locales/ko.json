@@ -2353,7 +2353,7 @@
 		"resumeWaiting": "대기 중인 요청 재개",
 		"nothing": "생성 중인 것이 없어요.",
 		"generating": "생성 중",
-		"stopUnavailable": "PixelLab이 응답할 때까지 중지할 수 없어요.",
+		"stopMayWait": "중지는 PixelLab을 기다려야 할 수 있어요. 이미 전송된 요청은 완료되어 요금이 청구될 수 있어요.",
 		"waitingForPixelLab": "PixelLab 기다리는 중",
 		"inLine": "대기열 {position}번째",
 		"stopLabel": "{job} 중지",

@@ -2353,7 +2353,7 @@
 		"resumeWaiting": "待機中のリクエストを再開",
 		"nothing": "生成中のものはありません。",
 		"generating": "生成中",
-		"stopUnavailable": "PixelLabが応答するまで停止できません。",
+		"stopMayWait": "停止はPixelLabの応答を待つ場合があります。送信済みのリクエストは完了して料金が発生する場合があります。",
 		"waitingForPixelLab": "PixelLabを待っています",
 		"inLine": "{position}番目に待機中",
 		"stopLabel": "{job}を停止",

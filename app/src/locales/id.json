@@ -2353,7 +2353,7 @@
 		"resumeWaiting": "Lanjutkan permintaan yang menunggu",
 		"nothing": "Tidak ada generasi yang berjalan.",
 		"generating": "Sedang membuat",
-		"stopUnavailable": "Penghentian belum tersedia sampai PixelLab merespons.",
+		"stopMayWait": "Menghentikan mungkin perlu menunggu PixelLab. Permintaan yang sudah dikirim mungkin tetap selesai dan dikenai biaya.",
 		"waitingForPixelLab": "Menunggu PixelLab",
 		"inLine": "Urutan #{position} dalam antrean",
 		"stopLabel": "Hentikan {job}",

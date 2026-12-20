@@ -386,6 +386,24 @@ test('a picture still being read opens no drawing once it is no longer wanted', 
 	expect(s.ui.toast).toBe(toast);
 });
 
+test('picking an outfit-only item drawn on the stage selects no Wardrobe tile and clears no filter', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const project = await equipmentFixture();
+	const hat = project.manifest.items.find((item) => item.slot === 'head')!;
+	// A shared outfit keeps its artwork in the character without a Wardrobe tile.
+	const kept = { ...structuredClone(hat), id: 'outfit-hat', outfitOnly: true };
+	project.manifest.items.push(kept);
+	s.doc.id = 'mine';
+	s.store.project = project as unknown as NonNullable<typeof s.store.project>;
+	expect(s.wardrobeKey(hat)).toBe(hat.id);
+	expect(s.wardrobeKey(kept)).toBeNull();
+	s.ui.selected = '';
+	s.ui.wardrobeUnfilter = '';
+	expect(s.selectDrawn(kept)).toBeNull();
+	expect(s.ui.selected).toBe('');
+	expect(s.ui.wardrobeUnfilter).toBe('');
+});
+
 test('art brought in is named after its source, not the way it faces', async () => {
 	const { artName } = await import('../../src/studio/drawing.svelte.ts');
 	const file = (name: string) => new File([], name);

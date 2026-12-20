@@ -228,20 +228,20 @@ for (const tier of [3, 1] as const)
 				stops = activity.getByRole('button', { name: 'Stop', exact: true });
 			await expect(stops).toHaveCount(limit);
 			await expect(activity.locator('#activity-submitting-stop')).toHaveText(
-				'Stop is unavailable until PixelLab responds.'
+				'Stop may wait for PixelLab. Requests already sent may still finish and charge.'
 			);
 			await expect(activity.locator('#activity-submitting-stop')).toBeVisible();
 			expect(
 				await stops.evaluateAll((buttons) =>
 					buttons.every(
 						(button) =>
-							(button as HTMLButtonElement).disabled &&
+							!(button as HTMLButtonElement).disabled &&
 							button.getAttribute('aria-describedby') === 'activity-submitting-stop'
 					)
 				)
 			).toBe(true);
 			await expect(stops.first()).toHaveAccessibleDescription(
-				'Stop is unavailable until PixelLab responds.'
+				'Stop may wait for PixelLab. Requests already sent may still finish and charge.'
 			);
 			if (tier === 1) {
 				const cancels = activity.getByRole('button', { name: 'Cancel', exact: true });
