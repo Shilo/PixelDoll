@@ -13767,6 +13767,36 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		.click();
 	await expect(addLook).toHaveAttribute('aria-busy', 'false');
 	await expect(addLook).toHaveAttribute('data-test-original-action', '');
+	// The same node can still flash gray between two gold Finish labels.
+	const secondLook = drafts.getByRole('button', { name: `${name} 2`, exact: true });
+	await addLook.evaluate((button) => {
+		// A transition can report the same color in OKLab instead of RGB.
+		const ctx = new OffscreenCanvas(1, 1).getContext('2d')!;
+		function appearance() {
+			ctx.fillStyle = getComputedStyle(button).backgroundColor;
+			ctx.fillRect(0, 0, 1, 1);
+			return [
+				ctx.getImageData(0, 0, 1, 1).data.join(),
+				(button as HTMLButtonElement).innerText,
+				button.getBoundingClientRect().width
+			].join('|');
+		}
+		const ready = appearance();
+		const observer = new MutationObserver(() => {
+			if (button.ariaBusy !== 'true') return;
+			observer.disconnect();
+			if (button.ariaDisabled === 'true' && appearance() === ready)
+				button.setAttribute('data-test-steady', '');
+		});
+		observer.observe(button, { attributeFilter: ['aria-busy'] });
+	});
+	await secondLook.click();
+	const nextFinish = panel.getByRole('button', {
+		name: `Finish ${name} 2 · ~10 gens`,
+		exact: true
+	});
+	await expect(nextFinish).toBeEnabled();
+	await expect(nextFinish).toHaveAttribute('data-test-steady', '');
 	await drafts.getByRole('button', { name: 'Empty', exact: true }).click();
 	await drafts
 		.getByRole('button', { name: /^Finished trousers\b/ })

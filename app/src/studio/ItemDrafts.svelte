@@ -789,19 +789,31 @@
 
 				<button
 					class="bu-action selection-action"
+					class:pricing
 					data-variant="primary"
 					type="button"
 					aria-busy={busy || pricing || checkingFit}
-					aria-label={addPrice ? reviewLabel(selected.name, addPrice) : undefined}
+					aria-label={pricing
+						? t('itemDrafts.finishAction')
+						: addPrice
+							? reviewLabel(selected.name, addPrice)
+							: undefined}
 					aria-disabled={busy ||
 						pricing ||
 						checkingFit ||
 						(batch.originalPose ? !selectedFit : !canAdd)}
 					onclick={() => addSelected(batch)}
 				>
-					{!batch.originalPose && addPrice
-						? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
-						: t('itemDrafts.keep')}
+					<span class="quote">
+						{!batch.originalPose && addPrice
+							? t('itemDrafts.finishShort', { estimate: estimate(addPrice) })
+							: t('itemDrafts.keep')}
+					</span>
+					{#if selected.phase === 'preview'}
+						<span class="pending" aria-hidden="true"
+							>{openerLabel(t('itemDrafts.finishAction'))}</span
+						>
+					{/if}
 				</button>
 			</div>
 		{/if}
@@ -1155,6 +1167,8 @@
 		flex-wrap: wrap;
 	}
 	.selection-action {
+		display: grid;
+		place-items: center;
 		flex: 0 1 auto;
 		min-width: 0;
 		min-height: 44px;
@@ -1163,6 +1177,25 @@
 		font-size: inherit;
 		white-space: normal;
 		overflow-wrap: anywhere;
+	}
+	/* Let both labels size the button. Disable immediately, but only show the
+	   pending label and muted colors if the local price check takes a while. */
+	.selection-action > span {
+		grid-area: 1 / 1;
+	}
+	.selection-action.pricing .quote,
+	.selection-action:not(.pricing) .pending {
+		visibility: hidden;
+	}
+	.selection-action.pricing,
+	.selection-action.pricing > span {
+		transition-property: background-color, color, visibility;
+		transition-delay: 120ms;
+	}
+	@starting-style {
+		.selection-action.pricing {
+			visibility: hidden;
+		}
 	}
 	.baseline-tile[data-split] {
 		display: grid;
