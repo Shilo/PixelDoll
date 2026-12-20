@@ -368,7 +368,14 @@ test('Stop all from a second tab stops every running, starting and waiting job a
 		.poll(states, { timeout: 15_000 })
 		.toBe([...Array(5).fill('queued'), ...Array(19).fill('running'), 'submitting'].join(' '));
 	const activity = second.getByRole('dialog', { name: 'Activity', exact: true });
-	await expect(activity.locator('.act-group').filter({ hasText: 'Waiting' })).toBeVisible();
+	// By section title: a starting job's row also says "Waiting for PixelLab" under Generating.
+	const section = (title: string) =>
+		activity
+			.locator('.act-group')
+			.filter({ has: second.locator('.section-title').getByText(title, { exact: true }) });
+	const generatingSection = section('Generating'),
+		waitingSection = section('Waiting');
+	await expect(waitingSection).toBeVisible();
 	// A starting job can be stopped too, and says that its stop may wait for PixelLab.
 	await expect(activity.locator('#activity-submitting-stop')).toHaveText(
 		'Stop may wait for PixelLab. Requests already sent may still finish and charge.'
@@ -410,8 +417,8 @@ test('Stop all from a second tab stops every running, starting and waiting job a
 		)
 		.toBe(1);
 	await page.evaluate(() => (window as unknown as { releasePost: () => void }).releasePost());
-	await expect(activity.locator('.act-group').filter({ hasText: 'Generating' })).toHaveCount(0);
-	await expect(activity.locator('.act-group').filter({ hasText: 'Waiting' })).toHaveCount(0);
+	await expect(generatingSection).toHaveCount(0);
+	await expect(waitingSection).toHaveCount(0);
 	await expect(activity.getByRole('button', { name: 'Stop all', exact: true })).toHaveCount(0);
 	// The leading tab stopped each of the 20 jobs PixelLab accepted, the late one included, exactly once; every job is
 	// canceled, none failed or resent.
