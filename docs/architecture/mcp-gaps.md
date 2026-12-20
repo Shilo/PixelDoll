@@ -46,6 +46,8 @@ What follows from the rule:
 
 ## Shipped
 
+- Artwork from approved intake ZIPs on Desktop: `inspect_local_character_zip` and `import_local_character` take `artwork` for a standing body. Use `plan_import` and `apply_import` with `artwork` for equipment, Moves and States. `list_shared_items` and `keep_shared_item` with `source: "objects"` or `"gallery"` reuse account artwork without generation. Your art in both New item and Try on saves a Wardrobe item. Canvas drawing stays in Studio.
+
 - Disconnect, rebuild or delete the cloud copy: `manage_cloud_copy` and `delete_cloud_copy`, behind an irreversible approval that names the provider and account and rechecks the connection afterward.
 - Cloud Recovery: `list_cloud_recovery` and `restore_from_cloud` (character, part or copy). Studio restores without a prompt, so the tool does too. Importing a downloaded cloud folder: `import_cloud_folder` (Desktop, approved folder).
 - GitHub team library: `connect_team_library` with an approval naming the repository and folder; changing it is `manage_cloud_copy` disconnect, then connecting again. The user signs in to GitHub in Settings.

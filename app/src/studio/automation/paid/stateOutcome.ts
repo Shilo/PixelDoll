@@ -16,28 +16,14 @@ export const paidStateAttempt = (
 	activityId: string
 ) => stateAttempts(record).find((attempt) => attempt.scope === activityId);
 
-/** The attempt a paid State receipt follows: the one its start bought, or for continue_state the State it continues. */
-const receiptAttempt = (
-	record: Pick<StoredProject, 'stateGenerations'> | null | undefined,
-	activityId: string,
-	stateId: string | undefined,
-	continued: boolean
-) =>
-	paidStateAttempt(record, activityId) ??
-	(continued
-		? stateAttempts(record).find((attempt) => attempt.id === stateId && attempt.scope)
-		: undefined);
-
 /** What a State that stopped with views missing kept, and what continue_state can still buy. Undefined unless it stopped
  *  that way. `ledger` is every job: a continuation's batches are billed to its own activity. */
 export function stoppedStateViews(
 	record: Pick<StoredProject, 'stateGenerations'> | null | undefined,
 	activityId: string,
-	stateId: string | undefined,
-	ledger: readonly JobRec[],
-	continued = false
+	ledger: readonly JobRec[]
 ) {
-	const attempt = receiptAttempt(record, activityId, stateId, continued);
+	const attempt = paidStateAttempt(record, activityId);
 	const batches = attempt && stateContinuationBatches(attempt, ledger);
 	if (!attempt || !batches || stateAttemptStatus(attempt, ledger) === 'generating')
 		return undefined;
@@ -55,17 +41,15 @@ export function stoppedStateViews(
 /** A paid State's outcome from Studio's saved attempt and its jobs (`ledger`: every job, since a continuation's batches
  *  are billed to its own activity). Undefined when neither decides it: the shared rules then read the jobs (lost,
  *  running, stopped) and a State whose review ended without saving reads as discarded. A failed attempt that is gone was
- *  discarded too (`previous` is the receipt's stored outcome). `continued`: the receipt is a continue_state start. */
+ *  discarded too (`previous` is the receipt's stored outcome). `activityId` is the original start for continuations. */
 export function stateOutcome(
-	record: Pick<StoredProject, 'stateGenerations' | 'manifest'> | null | undefined,
+	record: Pick<StoredProject, 'stateGenerations'> | null | undefined,
 	activityId: string,
-	stateId: string | undefined,
 	ledger: readonly JobRec[],
 	running: boolean,
-	previous?: Outcome,
-	continued = false
+	previous?: Outcome
 ): Outcome | undefined {
-	const attempt = receiptAttempt(record, activityId, stateId, continued);
+	const attempt = paidStateAttempt(record, activityId);
 	if (attempt) {
 		const status = stateAttemptStatus(attempt, ledger);
 		// Ready views are still being read until the start settles; an attempt with no usable views needs a discard.
@@ -75,11 +59,6 @@ export function stateOutcome(
 			return stateReviewBatches(attempt, ledger)?.unmade.length ? 'stopped' : 'review';
 		return stateContinuationBatches(attempt, ledger) ? 'stopped' : 'failed';
 	}
-	if (
-		stateId &&
-		record?.manifest?.rig.animations.some((clip) => clip.id === stateId && clip.kind === 'state')
-	)
-		return 'saved';
 	if (previous === 'failed' && record && !running) return 'discarded';
 	return undefined;
 }

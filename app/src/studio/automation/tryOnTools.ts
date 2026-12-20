@@ -26,12 +26,19 @@ import {
 	type ToolHandler
 } from './contract.ts';
 import { planEvidence } from './evidence.ts';
+import { usdFields } from './paid/modelGuidance.ts';
 
 type Batch = ReturnType<typeof itemVariationBatches>[number];
 type Candidate = Batch['candidates'][number];
 /** What the priced finish of a candidate would cost now, or why it cannot start. */
 type FinishReadiness =
-	| { ready: true; generations: number; frames: number; minimumTier: number; warning?: string }
+	| ({
+			ready: true;
+			generations: number;
+			frames: number;
+			minimumTier: number;
+			warning?: string;
+	  } & Partial<ReturnType<typeof usdFields>>)
 	| { ready: false; reason: string };
 
 const CANDIDATE_LIMIT = 50;
@@ -95,6 +102,7 @@ async function finishReadiness(batch: Batch, candidate: Candidate): Promise<Fini
 					generations: offer.gens,
 					frames: offer.frames,
 					minimumTier: offer.tier,
+					...(offer.gens > 0 && usdFields(offer.gens, 'approxUsd')),
 					...(offer.sentBeforeBackup && { warning: FINISH_SENT_BEFORE_BACKUP })
 				}
 			: { ready: false, reason: 'The finish cost is not available yet. Check get_activity.' };
@@ -146,6 +154,7 @@ const list_try_on_looks: ToolHandler = async (args, signal) => {
 		)
 	);
 	checkAbort(signal);
+	openEditable(characterId);
 	return {
 		data: {
 			characterId,
@@ -164,6 +173,13 @@ const inspect_try_on_look: ToolHandler = async (args, signal) => {
 	const { batch, candidate } = tryOnLook(batchesFor(characterId), batchId, candidateId);
 	const finish = await finishReadiness(batch, candidate);
 	checkAbort(signal);
+	openEditable(characterId);
+	const poses = itemVariationReviewPoses(candidate.id);
+	const directionFits = batch.originalPose
+		? (await fitsFor(batch, candidate)).map(({ direction }) => direction)
+		: undefined;
+	checkAbort(signal);
+	openEditable(characterId);
 	const data: Record<string, Json> = {
 		characterId,
 		batchId,
@@ -176,10 +192,8 @@ const inspect_try_on_look: ToolHandler = async (args, signal) => {
 		pose: batch.key,
 		warning: candidate.warning,
 		discardable: candidate.discardable,
-		poses: itemVariationReviewPoses(candidate.id),
-		...(batch.originalPose && {
-			directionFits: (await fitsFor(batch, candidate)).map(({ direction }) => direction)
-		}),
+		poses,
+		...(directionFits && { directionFits }),
 		finish
 	};
 	const image = candidate.image;

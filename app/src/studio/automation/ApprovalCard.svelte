@@ -56,12 +56,15 @@
 					{#if !approval.singleUse}<span class="bu-muted">{t('desktop.purposeProvided')}</span>{/if}
 					<bdi>{displayNestedMessage(approval.purpose)}</bdi>
 				</p>
+				{#each approval.details ?? [] as detail (detail)}
+					<p>{displayNestedMessage(detail)}</p>
+				{/each}
 				{#if !approval.singleUse}<p>{t('desktop.budgetScope', { app })}</p>{/if}
 				{#if approval.carried}
 					<p>{t('desktop.budgetCarried', { app, gens: formatNumber(approval.carried) })}</p>
 				{/if}
 				{#if approval.usd !== undefined}
-					<p class="bu-number">{approvalUsd(approval.usd)}</p>
+					<p class="bu-number">{approvalUsd(approval.usd, approval.usdBasis)}</p>
 				{/if}
 			{/if}
 		</div>

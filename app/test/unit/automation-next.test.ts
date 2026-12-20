@@ -366,6 +366,30 @@ test('failed work starts again with what its receipt knows, and stopped foreign 
 	).toEqual(['get_activity']);
 });
 
+test('a State continuation follows the original review owner without moving its charge receipt', () => {
+	for (const owned of [false, true]) {
+		const agentWork = [
+			{
+				...receipt({ kind: 'state', outcome: 'review' }),
+				activityId: 'paid:continuation',
+				stateId: 'happy',
+				ownedByThisConnection: !owned,
+				stateControl: { activityId: 'paid:original', ownedByThisConnection: owned }
+			}
+		];
+		expect(nextSteps('get_activity', {}, { agentWork }, all)).toEqual([
+			expect.objectContaining(
+				owned
+					? { tool: 'get_activity', args: { ids: ['paid:original'] } }
+					: {
+							tool: 'request_operation_control',
+							args: { activityId: 'paid:original', characterId: 'rig-1' }
+						}
+			)
+		]);
+	}
+});
+
 test('a review another connection owns points to control, and control leads to the free decision', () => {
 	const foreign = (kind: string, extra: Record<string, Json> = {}) => ({
 		agentWork: [
@@ -858,6 +882,17 @@ test('a paid State leads to its review, its decision and the saved State, or fre
 	]);
 	expect(
 		nextSteps(
+			'review_new_state',
+			reviewed,
+			{ ...reviewed, savesWithoutViews: true, unfetched: ['north'] },
+			all
+		)[0]
+	).toMatchObject({
+		why: expect.stringMatching(/Studio can try downloading/),
+		args: { ...reviewed, withoutViews: true }
+	});
+	expect(
+		nextSteps(
 			'accept_new_state',
 			reviewed,
 			{ saved: true, characterId: 'rig-1', stateId: 'angry' },
@@ -1111,7 +1146,7 @@ test('an edited copy is reviewed, a failed one discarded to free its source, and
 		nextSteps(
 			'review_appearance_edit',
 			{ characterId: 'rig-1' },
-			{ candidateId: 'c'.repeat(64) },
+			{ candidateId: 'c'.repeat(64), canKeep: true },
 			all
 		)
 	).toEqual([
@@ -1120,6 +1155,11 @@ test('an edited copy is reviewed, a failed one discarded to free its source, and
 			args: { characterId: 'rig-1', candidateId: 'c'.repeat(64) }
 		})
 	]);
+	const partial = { canKeep: true, complete: false, candidateId: 'c'.repeat(64) };
+	const review = (data: Json) =>
+		nextSteps('review_appearance_edit', { characterId: 'rig-1' }, data, all);
+	expect(review(partial)[0]?.args).toMatchObject({ acceptPartial: true });
+	expect(review({ ...partial, canKeep: false })).toEqual([]);
 	const kept = (data: Json) =>
 		tools(nextSteps('accept_or_delete_appearance_edit', { characterId: 'rig-1' }, data, all));
 	expect(kept({ outcome: 'saved', characterId: 'rig-copy' })).toEqual(['open_character']);

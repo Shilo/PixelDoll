@@ -19,7 +19,7 @@
 	import { defaultSuggestions, promptSuggestions } from '../promptSuggestions.svelte.ts';
 	import {
 		actionModels,
-		mannequinClipsToReview,
+		actionWarningKey,
 		moveActions,
 		savedClipAction,
 		savedMoveAction,
@@ -742,6 +742,7 @@
 	const templateChoice = $derived(managedPreset?.native);
 	const actionTemplate = $derived(characterActionTemplate(model, templateChoice));
 	const selectedSkeleton = $derived(model === 'skeleton-v3' ? managedPreset?.skeleton : undefined);
+	const presetWarning = $derived(actionWarningKey(actionTemplate, selectedSkeleton));
 	const offersFit = $derived(
 		model === 'skeleton-v3' &&
 			isGeneratedState(sourceClip) &&
@@ -2032,13 +2033,9 @@
 			<!-- A ready-made action brings its own motion: Customize turns it into a description to edit. -->
 			<div class="action-summary">
 				<p>{nice(preset.clipName ?? preset.name)}</p>
-				{#if actionTemplate && !actionTemplate.loop}
+				{#if presetWarning}
 					<p class="bu-notice" data-size="compact" data-tone="warning">
-						<CircleAlert size={14} />{t('moveSheet.actionTemplateAttackEffects')}
-					</p>
-				{:else if selectedSkeleton?.body === 'mannequin' && mannequinClipsToReview.has(selectedSkeleton.clip)}
-					<p class="bu-notice" data-size="compact" data-tone="warning">
-						<CircleAlert size={14} />{t('moveSheet.actionReviewFrames')}
+						<CircleAlert size={14} />{t(presetWarning)}
 					</p>
 				{/if}
 				{#if describesPreset}

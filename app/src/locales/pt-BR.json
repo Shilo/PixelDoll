@@ -4953,6 +4953,7 @@
 			"other": "{n} gerações"
 		},
 		"usdEstimate": "Equivale a cerca de {usd} no plano mensal",
+		"usdCreditEstimate": "Cerca de {usd} em créditos em USD",
 		"budgetScope": "Este orçamento para {app} vale para várias solicitações pagas na mesma sessão por até 15 minutos.",
 		"budgetCarried": "Inclui {gens} gerações restantes do orçamento atual para {app}, que este substitui.",
 		"pixelLabSpending": "Gastos com o PixelLab",

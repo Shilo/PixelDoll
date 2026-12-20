@@ -61,12 +61,12 @@ export const TIPS: [tool: string, tip: string][] = [
 export function recipes(has: (tool: string) => boolean, delivery?: string) {
 	const start = '-> get_activity';
 	return {
-		create: `create_character ${start} -> open_character`,
+		create: `create_character (body four-legged for a quadruped) ${start} -> open_character`,
 		...(has('request_budget') && {
 			budget: `${has('estimate_costs') ? 'estimate_costs prices a whole plan, with characterId for a saved character. ' : ''}Starts price themselves and ask if the budget falls short. For several parts, request_budget once for the plan or add budgetGenerations to the first start, never a dry run per part; dryRun is for comparing options. A new budget adds to what is left`
 		}),
-		dress: `create_item ${start}: draws Standing first. Held slots use the gripping hand. If review, inspect_item then accept_draft; if saved, it is already kept. Use wear_items if its slot was occupied. poseOn fits selected Moves after keep; use pose_equipment for remaining gaps. Several pieces: one budget first (the budget recipe). How an item fills frames it has no art for: set_item_follow.`,
-		animate: `add_move ${start} -> render_frames review true -> accept_new_move. itemIds includes fitting after keep; makeRoom applies Studio’s free frame adjustment first (alone: make_frame_room). pose_equipment without IDs fits worn items across saved Moves.`,
+		dress: `create_item ${start}: draws Standing first. Held slots use the gripping hand. If review, inspect_item then accept_draft; if saved, it is already kept. Use wear_items if its slot was occupied. poseOn fits selected Moves after keep; use pose_equipment for remaining gaps. Several pieces: one budget first (the budget recipe). How an item fills frames it has no art for: set_item_follow.${has('list_shared_items') ? ' Reuse PixelLab art for free: list_shared_items source objects or gallery -> keep_shared_item with source, candidateId, name and slot.' : ''}`,
+		animate: `inspect_character section actionPresets lists built-in choices for add_move preset. add_move ${start} -> render_frames review true -> accept_new_move. itemIds includes fitting after keep; makeRoom applies Studio’s free frame adjustment first (alone: make_frame_room). pose_equipment without IDs fits worn items across saved Moves.`,
 		fix: `render_frames the move to find the direction -> pose_equipment itemId, moveId, fix repair (keeps the design) or redraw (a new attempt) and directions ${start}. Outcome saved: render_frames. Outcome review: review_item_fix -> accept_item_fix or delete_result with its candidateId. Only whole item layers, never single pixels or the body${has('edit_frame_pixels') ? ' (those are free: the pixels recipe)' : ''}. Never use add_move redraw or create_item to fix one item, except one pose_equipment cannot pose: create_item replaces and referenceItem its id makes it again in its place`,
 		review:
 			'inspect_item for an item or draft; render_frames for an outfit on a move; inspect_character images true for every direction. Review only when imageDelivery.status is delivered (if partial, fetch nextImageIndex first); if omitted, ask the user to look in Studio before accepting',
@@ -106,7 +106,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 				'get_project_folder -> plan_project_folder_publish -> publish_project_folder planId. manage_project_folder linkedAt: auto_on or auto_off, keep_conflicts or replace_conflicts, adopt_matching or leave_matching, release_kept, unlink (replace and unlink need the user to approve). Linking or Reconnect: request_project_folder'
 		}),
 		...(has('set_play_role') && {
-			play: 'set_play_role characterId (alone reads the choices): role with clipId, ridingPose, walkWhileAttacking, waist -> render_frames playRole or mounted true to see it; render_play_sequence mode and steps (walk east, jump, attack) to see it play. set_view shows the user a move, direction, frame or a Play view (mode)'
+			play: 'set_play_role characterId (alone reads the choices): choose a role with clipId, ridingPose, or mount with a characterId from list_characters. See it with render_frames playRole or mounted true. Use render_play_sequence mode, mounted and steps (idle, walk east, jump, attack) to inspect rider and mount clips. set_preferences mount.flying selects flight; set_view shows a move, facing or Play mode in Studio.'
 		}),
 		...(has('pose_equipment') && {
 			stow: `A held item put away on the back (Studio: Stow, R; its art is the Sheathed look). inspect_item stowedLook -> pose_equipment itemId, stowed true ${start} until saved -> render_frames stowed true. Without a look the item hides while stowed. A wrong view: edit_frame_pixels layer stow on the Standing frame (free), or fix redraw (paid). edit_item stowedLook remove takes it off. set_view stowed shows the user. Exports carry it; games call setStowed`
@@ -117,7 +117,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('plan_import') && {
 			import:
-				'Character ZIP: inspect_local_character_zip -> import_local_character archiveSha256 (directions and mirrored choose views). Items, an outfit, Moves or States into the open character: plan_import kind items or moves -> apply_import importable ids (free); a motion row redraws with add_move importedMotion (paid). PixelLab: import_pixellab_character dryRun lists States -> again with standingStateId, moveStateIds, poseStateIds, directions, mirrored; list_pixellab_characters pages the account; link_pixellab_character links a saved character to its PixelLab original'
+				'Character ZIP or ZIP of standing images (artwork with name, optional body and view): inspect_local_character_zip -> import_local_character archiveSha256 (directions and mirrored choose views). Open character: plan_import kind items or moves -> apply_import importable ids (free). Use artwork for a ZIP of item or clip images. A motion row redraws with add_move importedMotion (paid). PixelLab: import_pixellab_character dryRun lists States -> again with standingStateId, moveStateIds, poseStateIds, directions, mirrored; list_pixellab_characters pages the account; link_pixellab_character links a saved character to its PixelLab original'
 		}),
 		...(has('export_library_backup') && {
 			backup:

@@ -5,7 +5,7 @@ import { formatNumber, t } from 'whisper-i18n/svelte';
 import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { APPROVE_FIELD, type FormQuestion, type Notice } from '../callContext.ts';
 import type { Approval } from './approval.ts';
-import { approvalTitle, kindScopeKey } from '../../../desktop/ui/approvalText.ts';
+import { approvalTitle, approvalUsd, kindScopeKey } from '../../../desktop/ui/approvalText.ts';
 
 const isolate = (text: string) =>
 	String.fromCodePoint(0x2068) + text + String.fromCodePoint(0x2069);
@@ -65,21 +65,12 @@ export function approvalLines(approval: Approval): { lines: string[]; title: str
 			t(approval.singleUse ? 'desktop.approveRequestTitle' : 'desktop.approveTitle'),
 			t('desktop.requestFrom', { app }),
 			quotedPurpose(purpose),
+			...(approval.details ?? []).map((detail) => displayNestedMessage(detail)),
 			...(approval.singleUse ? [] : [t('desktop.budgetScope', { app })]),
 			...(approval.carried
 				? [t('desktop.budgetCarried', { app, gens: formatNumber(approval.carried) })]
 				: []),
-			...(approval.usd === undefined
-				? []
-				: [
-						t('desktop.usdEstimate', {
-							usd: formatNumber(approval.usd, {
-								style: 'currency',
-								currency: 'USD',
-								maximumFractionDigits: 2
-							})
-						})
-					])
+			...(approval.usd === undefined ? [] : [approvalUsd(approval.usd, approval.usdBasis)])
 		],
 		title: t('desktop.approve', { gens })
 	};

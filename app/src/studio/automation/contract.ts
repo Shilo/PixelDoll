@@ -181,7 +181,7 @@ export const ALREADY_FINISHED =
 	'This exact request already finished. Check it with get_activity existingActivityId. If the user wants another copy, get a new quote with dryRun and start with it as expectedQuote.';
 /** An identical start that was lost while running: nothing will finish it, and it may have been charged. */
 export const LOST_EARLIER =
-	'This exact request was lost while running, so it may have been charged. Ask the user to check it in PixelDoll Activity; only if they want another copy, get a new quote with dryRun and start with it as expectedQuote.';
+	'An earlier attempt at this exact work may have been charged. Ask the user to check it in PixelDoll Activity. If they want another copy, get a new quote with dryRun and start with it as expectedQuote. PixelDoll asks for fresh approval before spending.';
 export const finishedOutcome = (outcome: unknown) => outcome === 'created' || outcome === 'saved';
 
 /** Unexpected errors can contain request details: log only the error class and its key-scrubbed message, never the agent's

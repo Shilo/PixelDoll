@@ -19,11 +19,18 @@ import {
 } from '../../stowLook.svelte.ts';
 import { stowOffer, stowVersion } from '../../stowOffer.ts';
 import { notSentByChoice } from '../../problemSummary.ts';
-import { AgentError, notOpenCharacter, type Json } from '../contract.ts';
+import {
+	AgentError,
+	checkAbort,
+	notOpenCharacter,
+	type Json,
+	type ToolHandler
+} from '../contract.ts';
 import { jobError } from '../jobError.ts';
 import { stowReachView, stowStop } from '../stowFacts.ts';
 import { heldItem, STOW_CALL } from '../stowWords.ts';
 import type { Outcome } from './ledger.ts';
+import { confirmIrreversible } from './approval.ts';
 import { changed, characterTarget, text, type Planned } from './plans.ts';
 
 type Args = Record<string, unknown>;
@@ -32,6 +39,8 @@ const SEE = `See it with render_frames stowed true.`;
 
 /** The call that saves a kept look and can buy nothing: with the look gone, a price above the cap is refused. */
 const SAVE_FREE = `${STOW_CALL}, the same itemId and maxGenerations 0 saves it at no charge`;
+const keptQuote = (run: StowRun, version: string) =>
+	sha256(stableStringify(['kept-stow', run.ticket.scope, version]));
 const reasonOf = (error: unknown, unknown = 'PixelDoll could not save it.') =>
 	error instanceof LocalizedError || error instanceof AgentError ? error.message : unknown;
 
@@ -87,10 +96,10 @@ async function settleKeptLook(
 ): Promise<Record<string, Json>> {
 	const shown = stowVersion(m, item),
 		conflict = shown !== kept.drawnFrom,
-		quote = await sha256(stableStringify(['kept-stow', kept.ticket.scope, shown])),
+		quote = await keptQuote(kept, shown),
 		choice = args.keptLook;
 	const choices =
-		'keptLook use saves it in place of what the item has now, as one undo step; keptLook discard gives it up for good. Either needs this quote as expectedQuote and is free.';
+		'keptLook use saves it as one undo step with this quote as expectedQuote. To permanently give it up, use delete_result result stowed_look, characterId, itemId, and this quote as candidateId. Either choice is free.';
 	const waiting = {
 		unsaved: true,
 		...(conflict ? { conflict: true } : {}),
@@ -100,22 +109,15 @@ async function settleKeptLook(
 			: `A look drawn earlier, by an AI app or in Studio, was not saved. ${SAVE_FREE} as one undo step; nothing new is drawn. It is kept until it is saved. Only if the user gives it up: ${choices}`
 	};
 	if (args.dryRun === true || (choice === undefined && conflict)) return waiting;
-	if (choice !== undefined && args.expectedQuote !== quote)
+	if ((choice !== undefined || args.expectedQuote !== undefined) && args.expectedQuote !== quote)
 		return { ...waiting, status: 'quote_changed' };
 	try {
-		const settled = await (choice === 'discard'
-			? discardStowedLook(kept)
-			: saveUnsavedStowedLook(kept, choice === 'use' ? shown : undefined));
+		const settled = await saveUnsavedStowedLook(kept, choice === 'use' ? shown : undefined);
 		if (!settled)
 			return {
 				unsaved: false,
 				reason:
 					'The drawn look is no longer waiting to be saved. Nothing was sent or charged. Read inspect_item.'
-			};
-		if (choice === 'discard')
-			return {
-				discarded: true,
-				reason: 'The drawn look was given up. Nothing was sent or charged.'
 			};
 	} catch (error) {
 		if (error instanceof LocalizedError || error instanceof StowBusyError)
@@ -133,8 +135,65 @@ async function settleKeptLook(
 	};
 }
 
+/** The permanent decision binds to one already-drawn result, even while confirmation is open. */
+export const discardKeptLook: ToolHandler = async (args, signal, _session, clientName) => {
+	const { id: characterId } = await characterTarget(args);
+	const itemId = text(args.itemId);
+	const current = () => {
+		const manifest = store.project?.manifest;
+		if (openingProjectId() || doc.id !== characterId || !manifest)
+			throw notOpenCharacter(characterId);
+		const item = manifest.items.find((entry) => entry.id === itemId);
+		const run = stowKept(characterId, itemId);
+		if (!item || !run || stowBusy(characterId, itemId))
+			throw new AgentError(
+				'This drawing is no longer waiting to be discarded. Read inspect_item.',
+				'busy'
+			);
+		return { item, run, version: stowVersion(manifest, item) };
+	};
+	const { item, run, version } = current();
+	if ((await keptQuote(run, version)) !== args.candidateId)
+		throw new AgentError(
+			'Read pose_equipment with stowed and dryRun to get the current quote.',
+			'busy'
+		);
+	checkAbort(signal);
+	await confirmIrreversible(
+		message('recentlyDeleted.deleteForeverNamed', {
+			name: message('itemPane.stow.purchase', { name: item.name })
+		}),
+		clientName,
+		signal
+	);
+	checkAbort(signal);
+	const latest = current();
+	if (latest.run.ticket.scope !== run.ticket.scope || latest.version !== version) throw changed();
+	let discarded: boolean;
+	try {
+		discarded = await discardStowedLook(run);
+	} catch (error) {
+		if (error instanceof StowBusyError)
+			throw new AgentError(
+				'The drawing is being saved or discarded in another tab. Check get_activity before asking again.',
+				'busy'
+			);
+		throw error;
+	}
+	if (!discarded)
+		throw new AgentError(
+			'This drawing is no longer waiting to be discarded. Read inspect_item.',
+			'busy'
+		);
+	return { data: { discarded: true, characterId, itemId, generations: 0 } };
+};
+
 /** Draws the stowed look of a held item of the open character: one request draws the item for every facing. */
 export async function stowPlan(args: Args): Promise<Planned> {
+	if (args.keptLook !== undefined && args.keptLook !== 'use')
+		throw new AgentError(
+			'To permanently discard a kept drawing, use delete_result result stowed_look.'
+		);
 	const { id: characterId } = await characterTarget(args);
 	// Studio draws and saves a stowed look on the open character only.
 	if (openingProjectId()) throw changed();

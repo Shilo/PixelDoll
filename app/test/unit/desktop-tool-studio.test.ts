@@ -1422,7 +1422,9 @@ test('pages a large wardrobe within the MCP cap and keeps image indices independ
 		pagination?: Record<string, { total: number; nextOffset: number | null }>;
 	};
 	const read = (result: typeof original) => result.data as Inspection;
-	expect(read(original).pagination).toBeUndefined();
+	// The independent action catalog can need multiple pages even when the wardrobe fits on one page.
+	expect(read(original).pagination?.items).toBeUndefined();
+	expect(read(original).pagination?.actionPresets?.nextOffset).toBeGreaterThan(0);
 	const sword = manifest.items.find(({ id }) => id === 'sword_steel')!;
 	const summary = read(original).items.find(({ id }) => id === sword.id)!;
 	const copies = Array.from({ length: 320 }, (_, index) => ({

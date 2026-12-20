@@ -1390,6 +1390,9 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 		assert.equal(await cdp.evaluate('!!document.querySelector(\'dialog[open] input[type="file"]\')'), false);
 		const previousCharacter = data(await runTool(b, 'list_characters')).open;
 		const exportedLook = data(await runTool(b, 'inspect_character', { detail: 'full', characterId: direct.characterId }));
+		assert(Array.isArray(exportedLook.actionPresets));
+		const actionPage = data(await runTool(b, 'inspect_character', { characterId: direct.characterId, section: 'actionPresets' }));
+		assert(actionPage.actionPresets.some(({ id, name, models }) => id && name && models.length));
 		const idleClip = exportedLook.moves.find(({ id }) => id === 'cross-punch');
 		assert(idleClip, 'The fixture contains Cross punch as an explicit alternative to Automatic.');
 		try {
@@ -1643,11 +1646,45 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	const referencePng = join(f.root, 'reference.png');
 	const referenceArchive = join(nativeFolderPath, 'reference.zip');
 	await writeFile(referencePng, Buffer.from(rendered.content.find(({ type }) => type === 'image').data, 'base64'));
+	const clipArtwork = [
+		{ kind: 'move', name: 'Fixture drawn Move', colors: ['#ff0000', '#00ff00'] },
+		{ kind: 'state', name: 'Fixture drawn State', colors: ['#0000ff'] }
+	];
+	for (const { kind, colors } of clipArtwork) {
+		const facingPath = join(f.root, `clip-${kind}`, 'south');
+		await mkdir(facingPath, { recursive: true });
+		for (const [frame, color] of colors.entries()) {
+			const base64 = await cdp.evaluate(`(() => {
+				const canvas = document.createElement('canvas');
+				canvas.width = canvas.height = 4;
+				const ctx = canvas.getContext('2d');
+				ctx.fillStyle = ${JSON.stringify(color)};
+				ctx.fillRect(1, 1, 2, 2);
+				ctx.clearRect(2, 1, 1, 1);
+				return canvas.toDataURL('image/png').split(',')[1];
+			})()`);
+			await writeFile(join(facingPath, `${frame + 1}.png`), Buffer.from(base64, 'base64'));
+		}
+	}
 	await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
 		$ErrorActionPreference = 'Stop'
 		Compress-Archive -LiteralPath $env:PIXELDOLL_FIXTURE_REFERENCE_PNG -DestinationPath $env:PIXELDOLL_FIXTURE_REFERENCE_ZIP
+		Add-Type -AssemblyName System.IO.Compression.FileSystem
+		foreach ($kind in @('move', 'state')) {
+			$source = Join-Path $env:PIXELDOLL_FIXTURE_ROOT "clip-$kind/south"
+			$destination = Join-Path $env:PIXELDOLL_FIXTURE_ROOT "fixture-imports/clip-$kind.zip"
+			$zip = [IO.Compression.ZipFile]::Open($destination, 'Create')
+			try {
+				foreach ($file in Get-ChildItem -LiteralPath $source -File) {
+					[void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, "south/$($file.Name)")
+				}
+			} finally { $zip.Dispose() }
+		}
 	`], {
-		env: { ...process.env, PIXELDOLL_FIXTURE_REFERENCE_PNG: referencePng, PIXELDOLL_FIXTURE_REFERENCE_ZIP: referenceArchive },
+		env: {
+			...process.env, PIXELDOLL_FIXTURE_ROOT: f.root,
+			PIXELDOLL_FIXTURE_REFERENCE_PNG: referencePng, PIXELDOLL_FIXTURE_REFERENCE_ZIP: referenceArchive
+		},
 		windowsHide: true,
 		timeout: 10_000
 	});
@@ -1660,6 +1697,8 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			archiveSha256: createHash('sha256').update(await readFile(referenceArchive)).digest('hex')
 		}
 	};
+	let clipArtworkCharacter;
+	const importedClips = [];
 	await cdp.evaluate(`(() => {
 		const picker = window.showDirectoryPicker;
 		window.showDirectoryPicker = undefined;
@@ -1687,6 +1726,61 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 			...nativeInput, archiveSha256: nativeInspection.archiveSha256, itemIds: []
 		}));
 		assert.equal(nativeImport.review.itemCount, 0);
+		const artworkInput = { fileName: 'reference.zip', artwork: { name: 'Imported artwork' } };
+		const compact = await f.connect('OpenCode artwork fixture');
+		const compactList = await compact.listTools({}, { timeout: childTimeout });
+		const compactNames = new Set(compactList.tools.map(({ name }) => name));
+		for (const proxy of ['pixeldoll_read', 'pixeldoll_change', 'pixeldoll_delete']) assert(compactNames.has(proxy));
+		assert(!compactNames.has('inspect_local_character_zip'), 'Auto selects Compact for OpenCode.');
+		assert(names.has('inspect_local_character_zip'), 'Auto selects Full for the generic client.');
+		t.diagnostic(`Discovery: Full ${catalogA.tools.length} tools (${Buffer.byteLength(JSON.stringify(catalogA.tools))} bytes); Compact ${compactList.tools.length} tools (${Buffer.byteLength(JSON.stringify(compactList.tools))} bytes).`);
+		const artworkInspection = data(await runTool(compact, 'pixeldoll_read', {
+			tool: 'inspect_local_character_zip', arguments: artworkInput
+		}));
+		assert.equal(artworkInspection.name, 'Imported artwork');
+		assert.deepEqual(artworkInspection.directions, ['south']);
+		const artworkImport = data(await runTool(compact, 'pixeldoll_change', {
+			tool: 'import_local_character', arguments: {
+				...artworkInput, archiveSha256: artworkInspection.archiveSha256, requestId: randomUUID()
+			}
+		}));
+		assert.deepEqual(artworkImport.review.directions, ['south']);
+		clipArtworkCharacter = artworkImport.characterId;
+		await compact.close();
+		png(await runTool(b, 'render_frames', { characterId: artworkImport.characterId }));
+		const beforeArtwork = data(await runTool(b, 'list_characters')).open;
+		try {
+			data(await runTool(b, 'open_character', { characterId: artworkImport.characterId }));
+			const artwork = { name: 'Fixture headwear', slot: 'head' };
+			const input = { fileName: 'reference.zip', characterId: artworkImport.characterId, kind: 'items', artwork };
+			const plan = data(await runTool(b, 'plan_import', input));
+			const imported = data(await runTool(b, 'apply_import', {
+				...input, archiveSha256: plan.archiveSha256, artworkRevision: plan.artworkRevision, ids: [plan.items[0].id]
+			}));
+			assert.equal(imported.worn, true);
+			png(await runTool(b, 'inspect_item', { characterId: input.characterId, itemId: imported.added[0].itemId }));
+			for (const { kind, name, colors } of clipArtwork) {
+				const clipInput = {
+					characterId: clipArtworkCharacter, kind: 'moves',
+					fileName: `clip-${kind}.zip`, artwork: { name, clipKind: kind }
+				};
+				const clipPlan = data(await runTool(b, 'plan_import', clipInput));
+				assert.deepEqual(clipPlan.facings, ['south']);
+				assert.equal(clipPlan.frames, colors.length);
+				assert.equal(clipPlan.clips.length, 1);
+				assert.equal(clipPlan.clips[0].kind, kind);
+				const saved = data(await runTool(b, 'apply_import', {
+					...clipInput, archiveSha256: clipPlan.archiveSha256,
+					artworkRevision: clipPlan.artworkRevision, ids: [clipPlan.clips[0].id]
+				}));
+				assert.equal(saved.added.length, 1);
+				const [{ clipId, kind: savedKind }] = saved.added;
+				assert.equal(savedKind, kind);
+				importedClips.push({ clipId, kind, name, colors });
+			}
+		} finally {
+			if (beforeArtwork) data(await runTool(b, 'open_character', { characterId: beforeArtwork }));
+		}
 		const listLibrary = () => runTool(b, 'list_characters').then(data);
 		const beforeBackup = await listLibrary();
 		const targetId = nativeImport.characterId;
@@ -1808,6 +1902,32 @@ test('isolated desktop MCP cold start, shared Studio, recovery, registration and
 	assert(recovered.characters.some(({ id }) => id === characterId), 'The same host reconnects to the saved library.');
 	png(await runTool(b, 'render_frames', renderArgs));
 	t.diagnostic('An interrupted call failed clearly and the same session recovered.');
+	try {
+		data(await runTool(b, 'open_character', { characterId: clipArtworkCharacter }));
+		const recoveredArtwork = data(await runTool(b, 'inspect_character', {
+			characterId: clipArtworkCharacter, section: 'moves'
+		}));
+		for (const { clipId, kind, name, colors } of importedClips) {
+			const clip = recoveredArtwork.moves.find(({ id }) => id === clipId);
+			assert.deepEqual([clip?.kind, clip?.name, clip?.frames], [kind, name, colors.length]);
+			for (const [frame, color] of colors.entries()) {
+				const pixels = data(await runTool(b, 'read_frame_pixels', {
+					characterId: clipArtworkCharacter, clipId, direction: 'south', frame
+				}));
+				assert.equal(pixels.frame, frame);
+				assert.deepEqual(pixels.rows.map((row) => [...row].map((pixel) => pixels.key[pixel] ?? pixel)), [
+					[color, '.'], [color, color]
+				]);
+			}
+			png(await runTool(b, 'render_frames', {
+				characterId: clipArtworkCharacter, clipId, directions: ['south'],
+				frames: colors.map((_, frame) => frame), scale: 1
+			}));
+		}
+	} finally {
+		if (recovered.open) data(await runTool(b, 'open_character', { characterId: recovered.open }));
+	}
+	t.diagnostic('Native Move and State ZIPs preserved clip kinds, frame order and artwork through restart.');
 
 	cdp = await f.attach();
 	const [paidOwner] = await f.appProcesses();

@@ -1,6 +1,8 @@
 // Pictures the Import pages and Try on read as artwork, to line up and draw on in the drawing surface.
 import { decodePng, pngSize, type Img } from '../lib/image/png.ts';
+import { placeImage } from '../lib/handmade/place.ts';
 import { LocalizedError } from '../lib/message.ts';
+import type { DirectionName, Rig } from '../lib/rig/rig.ts';
 
 export const ART_TYPES = ['image/png', 'image/gif', 'image/webp', 'image/jpeg'];
 export const isArtFile = (file: File) => ART_TYPES.includes(file.type);
@@ -70,4 +72,47 @@ export async function readArtFile(file: File): Promise<Img> {
 		h: canvas.height,
 		data: context.getImageData(0, 0, canvas.width, canvas.height).data
 	};
+}
+
+/** A character ZIP from plain pictures, one named per facing or one unnamed South view. */
+export async function standingImageArchive(
+	files: readonly File[],
+	name: string,
+	view?: Rig['view'],
+	template?: string
+): Promise<Uint8Array> {
+	const { facingsOfFiles, standingArchive } = await import('../lib/handmade/character.ts');
+	const facings = facingsOfFiles(files.map(({ name }) => name));
+	const images = await Promise.all(files.map(readArtFile));
+	const w = Math.max(...images.map((image) => image.w));
+	const h = Math.max(...images.map((image) => image.h));
+	const views = new Map(facings.map((at, i) => [at, placeImage(images[i], w, h, 'floor')]));
+	return standingArchive(name, views, view, template);
+}
+
+/** Item pictures retain exact-size placement. Smaller artwork is centered in the selected facing. */
+export async function placeArtFacings(
+	files: readonly File[],
+	facings: readonly DirectionName[],
+	single: DirectionName,
+	cell: { w: number; h: number }
+) {
+	const placed = new Map<DirectionName, Img>();
+	if (!files.length) return placed;
+	const { facingsOfFiles } = await import('../lib/handmade/character.ts');
+	for (const [i, facing] of facingsOfFiles(
+		files.map(({ name }) => name),
+		single
+	).entries()) {
+		if (!facings.includes(facing)) {
+			const { displayDirectionInSentence } = await import('./displayDirection.ts');
+			throw new LocalizedError(
+				`There is no ${facing} view to draw on. Rename the image after one of the character's facings.`,
+				'drawing.error.noFacing',
+				{ facing: displayDirectionInSentence(facing) }
+			);
+		}
+		placed.set(facing, placeImage(await readArtFile(files[i]), cell.w, cell.h, 'center'));
+	}
+	return placed;
 }

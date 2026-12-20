@@ -44,6 +44,8 @@ const DELIVERS = new Set([...SAVED_FILES, 'export_frames', 'export_direction_ver
 
 function extraTool(name: string): Promise<ToolHandler> | undefined {
 	switch (name) {
+		case 'delete_result':
+			return import('./paid/stowPlan.ts').then(({ discardKeptLook }) => discardKeptLook);
 		case 'list_pixellab_characters':
 		case 'import_pixellab_character':
 		case 'link_pixellab_character':
@@ -279,6 +281,7 @@ export function routed(name: string, input: Args): [string, Args] {
 				? ['restore_character_from_trash', pick(input, 'trashId')]
 				: ['restore_asset_from_trash', input];
 		case 'delete_result': {
+			if (input.result === 'stowed_look') return [name, input];
 			const [tool, extra] = DELETED_RESULTS[String(input.result)];
 			return [tool, { ...without('result'), ...extra }];
 		}

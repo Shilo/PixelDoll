@@ -14,6 +14,7 @@ import { NotConnectedError } from '../../src/studio/automation/contract.ts';
 const fixture = vi.hoisted(() => ({
 	records: new Map<string, unknown>(),
 	failEnhanceSave: false,
+	beforePlan: undefined as (() => Promise<void>) | undefined,
 	app: { key: 'fake-credential', keyRejected: false, balance: null },
 	api: vi.fn()
 }));
@@ -70,17 +71,20 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 // The per-kind inputs are covered in enhance-plan.test.ts; here one item plan exercises the paid contract.
 vi.mock('../../src/studio/automation/paid/enhancePlan.ts', async (original) => ({
 	...(await original<typeof import('../../src/studio/automation/paid/enhancePlan.ts')>()),
-	enhancePlan: async (args: { kind: 'character' | 'item'; text: string }) => ({
-		kind: args.kind,
-		spec:
-			args.kind === 'character'
-				? { kind: 'character', input: { image_size: { width: 64, height: 64 } } }
-				: { kind: 'item', width: 64, height: 64, view: 'low top-down' },
-		text: args.text,
-		outputLimit: 600,
-		label: 'Enhance item prompt',
-		accept: (enhanced: string) => enhanced
-	})
+	enhancePlan: async (args: { kind: 'character' | 'item'; text: string }) => {
+		await fixture.beforePlan?.();
+		return {
+			kind: args.kind,
+			spec:
+				args.kind === 'character'
+					? { kind: 'character', input: { image_size: { width: 64, height: 64 } } }
+					: { kind: 'item', width: 64, height: 64, view: 'low top-down' },
+			text: args.text,
+			outputLimit: 600,
+			label: 'Enhance item prompt',
+			accept: (enhanced: string) => enhanced
+		};
+	}
 }));
 
 const signal = () => new AbortController().signal;
@@ -111,6 +115,7 @@ const remaining = async () =>
 beforeEach(() => {
 	fixture.records.clear();
 	fixture.failEnhanceSave = false;
+	fixture.beforePlan = undefined;
 	fixture.app.key = 'fake-credential';
 	fixture.api
 		.mockReset()
@@ -191,6 +196,36 @@ test('Enhance asks for the shortfall and saves its answer after approval', async
 		);
 	});
 	expect(fixture.api).toHaveBeenCalledOnce();
+});
+
+test('a reviewed quote cannot start a second enhancement while the first is running', async () => {
+	await approve();
+	let finish!: (value: { enhanced_prompt: string }) => void;
+	fixture.api.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+	const stale = await quoted();
+	const first = enhance(await quoted());
+	try {
+		await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledOnce());
+		const during = await enhance({ ...base, dryRun: true });
+		expect(during.data).toMatchObject({
+			dryRun: true,
+			status: 'already_started',
+			existingActivityId: expect.any(String)
+		});
+		expect(during.data).not.toHaveProperty('quote');
+		expect(during.data).not.toHaveProperty('requestId');
+		await expect(enhance({ ...base, requestId: crypto.randomUUID() })).resolves.toMatchObject({
+			data: { started: false, status: 'already_started', existingActivityId: expect.any(String) }
+		});
+		expect(fixture.api).toHaveBeenCalledOnce();
+	} finally {
+		finish?.({ enhanced_prompt: 'A dented iron helmet' });
+		await first;
+	}
+	await expect(enhance(stale)).resolves.toMatchObject({
+		data: { started: false, status: 'already_finished' }
+	});
+	await expect(enhance(await quoted())).resolves.toMatchObject({ data: { outcome: 'enhanced' } });
 });
 
 test('an inline Enhance retries the final receipt write and preserves the charged answer', async () => {
@@ -329,7 +364,11 @@ test('a lost Enhance still requires a reviewed quote after 30 minutes and a reco
 		requestId: crypto.randomUUID(),
 		maxGenerations: 0.1
 	});
-	expect(refusal.data).toMatchObject({ status: 'already_started', existingActivityId: activityId });
+	expect(refusal.data).toMatchObject({
+		status: 'lost',
+		existingActivityId: activityId,
+		mayHaveUnknownCharge: true
+	});
 	expect(refusal.data).not.toHaveProperty('quote');
 	expect(refusal.data).not.toHaveProperty('requestId');
 	expect(fixture.api).toHaveBeenCalledOnce();
@@ -347,6 +386,84 @@ test('a lost Enhance still requires a reviewed quote after 30 minutes and a reco
 		});
 	});
 	expect(fixture.api).toHaveBeenCalledTimes(2);
+});
+
+test('a fresh quote for a lost Enhance does not spend from an existing budget without approval', async () => {
+	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+	await approve();
+	fixture.api.mockRejectedValueOnce(new ApiError(0, 'retry', 'network error'));
+	const lost = await enhance(await quoted());
+	const { activityId } = lost.data as { activityId: string };
+	const preview = await enhance({ ...base, dryRun: true });
+	expect(preview.data).toMatchObject({
+		status: 'lost',
+		existingActivityId: activityId,
+		mayHaveUnknownCharge: true,
+		nextAction: expect.stringMatching(/may have been charged/)
+	});
+	const { quote, requestId } = preview.data as { quote: string; requestId: string };
+	const retry = enhance({ ...base, expectedQuote: quote, requestId });
+	await vi.waitFor(() => expect(visible).toMatchObject({ generations: 0.1 }));
+	expect(fixture.api).toHaveBeenCalledOnce();
+	answerApproval(visible!.id, false);
+	await expect(retry).resolves.toMatchObject({
+		data: { outcome: 'canceled', approvalAnswer: 'denied' }
+	});
+	expect(fixture.api).toHaveBeenCalledOnce();
+	expect(await remaining()).toBe(0.9);
+	const approvedRetry = enhance(await quoted());
+	await vi.waitFor(() => expect(visible).toMatchObject({ generations: 0.1 }));
+	expect(fixture.api).toHaveBeenCalledOnce();
+	answerApproval(visible!.id, true);
+	await expect(approvedRetry).resolves.toMatchObject({
+		data: { outcome: 'enhanced', approvalAnswer: 'allowed' }
+	});
+	expect(fixture.api).toHaveBeenCalledTimes(2);
+	expect(await remaining()).toBe(0.8);
+});
+
+test('recovery from a shutdown during Enhance repeat approval shows an unsent receipt', async () => {
+	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+	await approve();
+	fixture.api.mockRejectedValueOnce(new ApiError(0, 'retry', 'network error'));
+	await enhance(await quoted());
+	const input = await quoted();
+	const controller = new AbortController();
+	const retry = paidTools.enhance_prompt(input, controller.signal, 'client-a');
+	await vi.waitFor(() => expect(visible).toMatchObject({ generations: 0.1 }));
+	const persisted = structuredClone(fixture.records.get('studio-enhance-receipts'));
+	controller.abort();
+	await retry;
+	// A crash leaves the last committed receipt and no active approval in the new renderer.
+	fixture.records.set('studio-enhance-receipts', persisted);
+	vi.setSystemTime(Date.now() + 151_000);
+	const recovered = await enhance(input);
+	expect(recovered.data).toMatchObject({ outcome: 'canceled', started: false, repeated: true });
+	expect(recovered.data).not.toHaveProperty('mayHaveUnknownCharge');
+	expect(fixture.api).toHaveBeenCalledOnce();
+});
+
+test('an overlapping Enhance request ID replays a reply that arrived during pricing', async () => {
+	await approve();
+	const input = await quoted();
+	const entered = Promise.withResolvers<void>();
+	const proceed = Promise.withResolvers<void>();
+	fixture.beforePlan = () => {
+		fixture.beforePlan = undefined;
+		entered.resolve();
+		return proceed.promise;
+	};
+	const delayed = enhance(input);
+	try {
+		await entered.promise;
+		const first = await enhance(input);
+		proceed.resolve();
+		await expect(delayed).resolves.toEqual({ data: { ...first.data, repeated: true } });
+		expect(fixture.api).toHaveBeenCalledOnce();
+	} finally {
+		proceed.resolve();
+		await delayed;
+	}
 });
 
 test('a disconnected account can get a quote and cannot submit it', async () => {

@@ -16,10 +16,12 @@ import { AgentError, cleanClientName } from '../contract.ts';
 export interface Approval {
 	id: string;
 	purpose: Message | string;
+	details?: readonly (Message | string)[];
 	generations: number;
 	/** The part of `generations` left from the budget this one replaces, so the user sees the whole amount approved. */
 	carried?: number;
 	usd?: number;
+	usdBasis?: 'plan' | 'credits' | 'unknown';
 	clientLabel: string;
 	singleUse?: boolean;
 	/** What the user approves instead of a budget, spending nothing: control of earlier paid work, one action that
@@ -31,7 +33,7 @@ export interface Approval {
 	silent?: boolean;
 	/** Never asked in the AI app, such as a budget over the AI app's daily allowance. */
 	windowOnly?: boolean;
-	/** Shown only in PixelDoll, without a notification or focus: the user left earlier prompts unanswered. */
+	/** Suppresses notifications and focus after earlier prompts closed without an answer. */
 	quiet?: boolean;
 	/** The connection or chat that asked, from the call's context. */
 	session?: string;
@@ -186,7 +188,8 @@ export function askApproval(
 	approval: Approval,
 	signal: AbortSignal,
 	record?: (dailyLimit?: number, host?: string, chat?: ChatReply) => Promise<ApprovalAnswer | void>,
-	cancelRecord?: () => void
+	cancelRecord?: () => void,
+	onWithdrawn?: () => void
 ): Promise<ApprovalAnswer> {
 	requireApprovalSlot();
 	if (signal.aborted) return Promise.resolve('canceled');
@@ -196,9 +199,13 @@ export function askApproval(
 	const answered = new Promise<ApprovalAnswer>((resolve) => {
 		let settled = false;
 		let answering = false;
+		let presented = false;
 		const cancel = () => {
 			if (answering) cancelRecord?.();
-			else settle('canceled');
+			else {
+				if (presented) onWithdrawn?.();
+				settle('canceled');
+			}
 		};
 		let closeConfirmation = () => {};
 		// Set when the AI app confirmed in chat: the user hears about it after the fact.
@@ -259,19 +266,23 @@ export function askApproval(
 		const prompt = pending;
 		const open = () => !settled && pending === prompt;
 		const report = (route: Route) => context?.routed?.(route);
+		const present = () => {
+			presented = true;
+			publish();
+		};
 		// The user may be away: the AI app and chat still ask, but nothing notifies or takes focus until they answer one.
 		const quiet = approval.quiet === true;
 		// A call with no way to ask outside the window shows the window prompt at once, exactly as before.
 		if (!context?.preferences && (approval.windowOnly || !mayAskInAiApp(signal))) {
 			if (quiet) approval.silent = true;
-			publish();
+			present();
 			report({ answer: 'window' });
 			return;
 		}
 		const toWindow = (refused?: string) => {
 			if (!open()) return;
 			approval.silent = quiet;
-			publish();
+			present();
 			report({ answer: 'window', ...(refused && { refused }) });
 		};
 		/** Asks in chat, a notification or the window, as this AI app's owner allows. */
@@ -284,7 +295,7 @@ export function askApproval(
 				return;
 			}
 			approval.silent = true;
-			publish();
+			present();
 			if (route.answer === 'chat') {
 				const ask = forms.approvalForm(approval).message;
 				const expiresAt = new Date(Date.now() + deadline - performance.now()).toISOString();
@@ -338,7 +349,7 @@ export function askApproval(
 			if (!open()) return;
 			if (host?.raise) {
 				approval.silent = true;
-				publish();
+				present();
 				report({ answer: 'ai_app' });
 				host.raise({
 					requests: { [APPROVE_FIELD]: forms.approvalForm(approval) },

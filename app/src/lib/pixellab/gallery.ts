@@ -216,13 +216,24 @@ export function galleryFrame(
 	let frame = frames.get(id);
 	if (frame && first) promote(id);
 	if (!frame) {
-		frame = inTurn(id, first, signal, () =>
-			firstFrame(key, id, signal, { label: 'Open gallery image', background: false, ...context })
-		);
+		frame = readGalleryFrame(key, id, signal, context, first);
 		frames.set(id, frame);
 		frame.catch(() => {
 			if (frames.get(id) === frame) frames.delete(id);
 		});
 	}
 	return frame;
+}
+
+/** A fresh read for callers that need to bind the downloaded image to a captured account. */
+export function readGalleryFrame(
+	key: string,
+	id: string,
+	signal?: AbortSignal,
+	context: ActivityContext = {},
+	first = true
+) {
+	return inTurn(id, first, signal, () =>
+		firstFrame(key, id, signal, { label: 'Open gallery image', background: false, ...context })
+	);
 }

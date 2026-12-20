@@ -170,6 +170,10 @@ export const sharedWardrobeTools: Record<string, ToolHandler> = {
 	/** Another saved character's items that can come to the open character without generating anything: an exact copy, a
 	 *  free re-fit, or the item worn as drawn. Each is one candidate with the source character and its fit warnings. */
 	async list_shared_items(args, signal) {
+		if (args.source !== undefined) {
+			const { pixelLabArtworkTools } = await import('./pixelLabTools.ts');
+			return pixelLabArtworkTools.list(args, signal);
+		}
 		await ready(signal);
 		const characterId = reading(args.characterId);
 		const limit = pageLimit(args);
@@ -251,6 +255,14 @@ export const sharedWardrobeTools: Record<string, ToolHandler> = {
 	 *  still be that candidate, and the free fit must still exist; nothing is generated and no other candidate is adopted.
 	 *  A re-fit or worn-as-drawn approximation must be acknowledged as such, so it is never accepted silently. */
 	async keep_shared_item(args, signal) {
+		if (args.source !== undefined) {
+			const { pixelLabArtworkTools } = await import('./pixelLabTools.ts');
+			return pixelLabArtworkTools.keep(args, signal);
+		}
+		if (args.name !== undefined || args.slot !== undefined || args.direction !== undefined)
+			throw new AgentError(
+				'Name, slot and direction are only used with a PixelLab artwork source.'
+			);
 		await ready(signal);
 		const characterId = editable(editing(args.characterId));
 		const candidateId = ids(args.candidateId, 'candidateId');

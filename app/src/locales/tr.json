@@ -4945,6 +4945,7 @@
 			"other": "{n} üretim"
 		},
 		"usdEstimate": "Aylık plana göre yaklaşık {usd}",
+		"usdCreditEstimate": "Yaklaşık {usd} tutarında USD kredisi",
 		"budgetScope": "{app} için ayrılan bu bütçe, aynı oturumda en fazla 15 dakika boyunca birden fazla ücretli istek için kullanılabilir.",
 		"budgetCarried": "{app} için mevcut bütçeden kalan {gens} üretimi içerir; bu bütçe mevcut olanın yerini alır.",
 		"pixelLabSpending": "PixelLab harcamaları",

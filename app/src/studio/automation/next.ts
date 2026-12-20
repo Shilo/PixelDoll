@@ -197,6 +197,10 @@ function importSteps(input: Data, data: Data): NextStep[] {
 				fileName: input.fileName as Json,
 				archiveSha256: data.archiveSha256 as Json,
 				kind: data.kind as Json,
+				...(isData(input.artwork) && {
+					artwork: input.artwork,
+					artworkRevision: data.artworkRevision as Json
+				}),
 				ids: rows.map((row) => row.id as Json)
 			}
 		},
@@ -726,6 +730,24 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		// Only settled work changes connections; running work from an earlier connection is followed with get_activity.
 		// Moves and Try On looks in review need no control: any connection may decide them.
 		const review = outcome === 'review' && OWNED_REVIEWS.has(String(entry.kind));
+		const stateControl = isData(entry.stateControl) ? entry.stateControl : undefined;
+		const stateActivity = str(stateControl?.activityId);
+		if (stateActivity && characterId && (review || outcome === 'stopped' || outcome === 'failed')) {
+			steps.push(
+				stateControl?.ownedByThisConnection === true
+					? {
+							tool: 'get_activity',
+							why: 'Follow the original State activity for review or continuation. This receipt records a separate charge.',
+							args: { ids: [stateActivity] }
+						}
+					: {
+							tool: 'request_operation_control',
+							why: 'Ask for control of the original State. Its continuation keeps a separate charge receipt.',
+							args: { activityId: stateActivity, characterId }
+						}
+			);
+			continue;
+		}
 		if (
 			entry.ownedByThisConnection === false &&
 			str(entry.activityId) &&
@@ -1187,8 +1209,21 @@ export function nextSteps(
 		steps = [
 			{
 				tool: 'accept_new_state',
-				why: `Save the State if it looks right; otherwise delete_result.`,
-				args: { characterId, stateId: data.stateId as Json, candidateId: data.candidateId }
+				why:
+					data.savesWithoutViews === true
+						? 'Keep the State only if the user wants to give up the missing views.' +
+							(data.nextAction
+								? ' Follow nextAction for unsent views.'
+								: Array.isArray(data.unfetched) && data.unfetched.length
+									? ' Studio can try downloading finished views again.'
+									: '')
+						: 'Save the State if it looks right; otherwise delete_result.',
+				args: {
+					characterId,
+					stateId: data.stateId as Json,
+					candidateId: data.candidateId,
+					...(data.savesWithoutViews === true && { withoutViews: true })
+				}
 			}
 		];
 	else if (tool === 'accept_new_state' && characterId && str(data.stateId))
@@ -1204,15 +1239,24 @@ export function nextSteps(
 				: []),
 			show(characterId, { clipId: data.stateId })
 		];
-	else if (tool === 'review_appearance_edit' && str(data.candidateId) && characterId)
+	else if (
+		tool === 'review_appearance_edit' &&
+		data.canKeep === true &&
+		str(data.candidateId) &&
+		characterId
+	)
 		steps = [
 			{
 				tool: 'accept_appearance_edit',
-				why: `Keep the copy if every facing looks right; otherwise delete_result.`,
+				why:
+					data.complete === false
+						? 'The copy keeps the original artwork in keptOriginalDirections. Keep it only after the user agrees.'
+						: 'Keep the copy if every facing looks right; otherwise delete_result.',
 				args: {
 					characterId,
 					...(str(input.itemId) ? { itemId: input.itemId! } : {}),
-					candidateId: data.candidateId
+					candidateId: data.candidateId,
+					...(data.complete === false && { acceptPartial: true })
 				}
 			}
 		];
@@ -1258,6 +1302,38 @@ export function nextSteps(
 						}
 					]
 				: [])
+		];
+	else if (
+		tool === 'inspect_local_character_zip' &&
+		isData(input.artwork) &&
+		str(data.archiveSha256)
+	)
+		steps = [
+			{
+				tool: 'import_local_character',
+				why: 'Save the standing artwork for free. Add directions and mirrored to change which views are kept.',
+				args: {
+					fileName: input.fileName as Json,
+					artwork: input.artwork,
+					archiveSha256: data.archiveSha256,
+					requestId: crypto.randomUUID()
+				}
+			}
+		];
+	else if (tool === 'import_local_character' && characterId && isData(input.artwork))
+		steps = [show(characterId)];
+	else if (
+		tool === 'keep_shared_item' &&
+		input.source !== undefined &&
+		characterId &&
+		str(data.itemId)
+	)
+		steps = [
+			{
+				tool: 'inspect_item',
+				why: 'Check the saved artwork and its drawn facings.',
+				args: { characterId, itemId: data.itemId }
+			}
 		];
 	else if (tool === 'plan_import' && characterId) steps = importSteps(input, data);
 	else if (tool === 'apply_import' && characterId)
@@ -1360,9 +1436,11 @@ export function nextSteps(
 		];
 	else if (tool === 'set_play_role' && characterId)
 		steps = [
-			str(input.role)
-				? show(characterId, { playRole: input.role! })
-				: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
+			str(input.mount)
+				? show(characterId, { mounted: true })
+				: str(input.role)
+					? show(characterId, { playRole: input.role! })
+					: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
 		];
 	else if (FRAME_EDITS.has(tool) && characterId) steps = frameSteps(tool, input, data, characterId);
 	else if ((tool === 'wear_items' || tool === 'wear_outfit') && characterId)

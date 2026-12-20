@@ -4824,6 +4824,7 @@
 			"other": "{n} generasi"
 		},
 		"usdEstimate": "Setara sekitar {usd} berdasarkan paket bulanan",
+		"usdCreditEstimate": "Sekitar {usd} dalam kredit USD",
 		"budgetScope": "Anggaran untuk {app} ini mencakup beberapa permintaan berbayar dalam sesi yang sama selama maksimal 15 menit.",
 		"budgetCarried": "Termasuk {gens} gen sisa dari anggaran {app} saat ini, yang digantikan oleh anggaran ini.",
 		"pixelLabSpending": "Pengeluaran PixelLab",

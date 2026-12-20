@@ -826,7 +826,8 @@ export async function saveIdleCharacter(
 	next: StoredProject,
 	blobs: Map<string, Blob>,
 	action: Exclude<IdleAction, 'delete' | 'calibrate'>,
-	stoppedMove = false
+	stoppedMove = false,
+	checkIntake?: () => void
 ): Promise<void> {
 	// These legacy writers cannot rebind review evidence to changed artwork or geometry.
 	if (original.bodyFitting && action !== 'restore')
@@ -883,6 +884,7 @@ export async function saveIdleCharacter(
 							: new Error(
 									'This character changed. Close and reopen Directions to review the latest version.'
 								);
+			checkIntake?.();
 			projects.put(next, id);
 		},
 		blobs,

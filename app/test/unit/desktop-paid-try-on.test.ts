@@ -28,6 +28,8 @@ const fixture = vi.hoisted(() => ({
 	authorize: vi.fn(),
 	referenceFile: vi.fn(),
 	readReference: vi.fn(),
+	keyRevision: 0,
+	opening: '',
 	characterId: 'rig-fixture'
 }));
 const { characterId } = fixture;
@@ -48,7 +50,7 @@ const offers = (counts: number[], extra: Record<string, unknown> = {}) =>
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({
 	app: fixture.app,
-	getKeyRevision: () => 0
+	getKeyRevision: () => fixture.keyRevision
 }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	authorizePaidScope: fixture.authorize,
@@ -75,7 +77,7 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	paidStudioReady: () => true,
 	doc: { id: fixture.characterId },
-	openingProjectId: () => undefined,
+	openingProjectId: () => fixture.opening,
 	creates: [],
 	gens: [],
 	moving: {}
@@ -93,6 +95,7 @@ vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
 	itemVariationChoices: fixture.choices,
 	pickItemVariation: (choices: { count: number }[], count?: number) =>
 		choices.find((choice) => choice.count === count) ?? choices[0],
+	previewScope: ({ count }: { count: number }) => [`Pro Flash (${count} looks)`],
 	startItemVariations: fixture.startVariations,
 	itemVariationFinishQuote: fixture.finishQuote,
 	finishItemVariation: fixture.finish,
@@ -138,6 +141,8 @@ let visible: Approval | null;
 let unsubscribe: () => void;
 
 beforeEach(() => {
+	fixture.keyRevision = 0;
+	fixture.opening = '';
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.listeners.clear();
@@ -320,6 +325,21 @@ test('a reference ZIP is sized to the look, priced with a reference and bound in
 		reference: { base64: 'png', width: 30, height: 40 }
 	});
 });
+
+test.each(['character', 'account'])(
+	'Try On refuses a quote when the %s changes while reading artwork',
+	async (change) => {
+		fixture.referenceFile.mockImplementationOnce(async () => {
+			if (change === 'character') fixture.opening = 'other-character';
+			else fixture.keyRevision++;
+			return new File([], 'reference.png', { type: 'image/png' });
+		});
+		fixture.readReference.mockResolvedValueOnce({ base64: 'png', width: 30, height: 40 });
+		const referenceZip = { fileName: 'hood.zip', archiveSha256: 'a'.repeat(64) };
+		await expect(tryOn({ dryRun: true, referenceZip })).rejects.toMatchObject({ code: 'busy' });
+		expect(fixture.startVariations).not.toHaveBeenCalled();
+	}
+);
 
 test('base slots and unsupported counts are refused before any price is offered', async () => {
 	await expect(tryOn({ dryRun: true, slot: 'body' })).rejects.toThrow(
@@ -537,6 +557,24 @@ test('a finish requested before its backup needs the reviewed quote and accepted
 		)
 	).resolves.toMatchObject({ data: { started: true, kind: 'variationFinish' } });
 	await vi.waitFor(() => expect(fixture.finish).toHaveBeenCalled());
+});
+
+test('a fresh preview approval names the selected model and count', async () => {
+	await tryOn({ expectedQuote: undefined });
+	await vi.waitFor(() => expect(visible?.details).toEqual(['Pro Flash (3 looks)']));
+	answerApproval(visible!.id, false);
+	await vi.waitFor(() => expect(visible).toBeNull());
+});
+
+test('a fresh finish approval shows the previously charged warning', async () => {
+	fixture.finishQuote.mockResolvedValue({ ...offer, sentBeforeBackup: true });
+	const dry = (await finishTool({ dryRun: true })).data as { quote: string };
+	await finishTool({ expectedQuote: dry.quote, acceptWarnings: true });
+	await vi.waitFor(() =>
+		expect(visible?.details).toMatchObject([{ key: 'itemDrafts.finishSentBeforeBackup' }])
+	);
+	answerApproval(visible!.id, false);
+	expect(fixture.finish).not.toHaveBeenCalled();
 });
 
 test('an approved finish sends under its exact paid scope and records the outcome', async () => {

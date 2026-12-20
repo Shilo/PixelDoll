@@ -30,6 +30,12 @@ export interface KeptMoveReceipt {
 	reviewId: string;
 }
 
+export const keptStateReceiptKey = (activityId: string) => `studio-kept-state:${activityId}`;
+export interface KeptStateReceipt {
+	characterId: string;
+	stateId: string;
+}
+
 export interface StoredProject {
 	id: string;
 	savedAt: string;

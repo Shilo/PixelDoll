@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LocalizedError } from '../../src/lib/message.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
+import { creditUsd } from '../../src/lib/pixellab/plans.ts';
+import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import {
 	answerApproval,
 	subscribeApproval,
@@ -12,13 +14,14 @@ import {
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
 import { stateOutcome } from '../../src/studio/automation/paid/stateOutcome.ts';
+import { keptStateReceiptKey } from '../../src/lib/store/project.ts';
 import type { Json } from '../../src/studio/automation/contract.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
 
 const fixture = vi.hoisted(() => ({
 	records: new Map<string, unknown>(),
 	jobs: [] as Partial<JobRec>[],
-	app: { key: 'fake-credential', keyRejected: false, balance: null },
+	app: { key: 'fake-credential', keyRejected: false, balance: null as Balance | null },
 	prepare: vi.fn(),
 	generate: vi.fn(),
 	quoteContinuation: vi.fn(),
@@ -75,6 +78,7 @@ vi.mock('../../src/studio/automation/stateTools.ts', () => ({
 	stateActivityCandidate: async () => 'state-candidate'
 }));
 vi.mock('../../src/studio/stateGeneration.ts', () => ({
+	withStateLock: vi.fn(async (_token: string, work: () => Promise<unknown>) => work()),
 	prepareState: fixture.prepare,
 	quoteStateContinuation: fixture.quoteContinuation,
 	// Studio's rule (stateModelInput): Pro Flash with a reference drops the prompt and Pixen takes no reference.
@@ -168,6 +172,7 @@ let unsubscribe: () => void;
 beforeEach(() => {
 	fixture.records.clear();
 	fixture.jobs = [];
+	fixture.app.balance = null;
 	fixture.defaultModel = 'pro';
 	fixture.prepare
 		.mockReset()
@@ -182,6 +187,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	revokePaidSession('client-a');
+	revokePaidSession('client-b');
 	unsubscribe();
 	vi.unstubAllGlobals();
 });
@@ -208,16 +214,42 @@ test('a State for a character that is not open names open_character, not a chang
 });
 
 test('the owner approval names joint fitting after the State is kept', async () => {
+	fixture.app.balance = {
+		credits: { type: 'usd', usd: 1 },
+		subscription: {
+			type: 'generations',
+			status: 'active',
+			plan: 'Tier 2',
+			generations: 0,
+			total: 100
+		}
+	};
+	const { data: plan } = await create({ dryRun: true });
+	expect(plan).toMatchObject({
+		approxMaxUsd: creditUsd(20.3, 3),
+		modelGuidance: {
+			options: expect.arrayContaining([
+				expect.objectContaining({
+					default: true,
+					generations: 20.3,
+					approxMaxUsd: creditUsd(20.3, 3)
+				})
+			])
+		}
+	});
 	await create({ requestId: crypto.randomUUID() });
 	expect(visible?.purpose).toMatchObject({
 		vars: {
 			work: {
 				key: 'desktop.generationPurpose.chained',
 				vars: { parts: [{ key: 'desktop.generationPurpose.jointsAfterKeep' }] }
-			}
+			},
+			usd: { key: 'desktop.usdCreditEstimate' }
 		}
 	});
 	expect(visible?.generations).toBe(20.3);
+	expect(visible?.usd).toBeCloseTo(creditUsd(20.3, 3), 6);
+	expect(visible?.usdBasis).toBe('credits');
 });
 test('a dry run prices every State model with the picker copy and explains the default', async () => {
 	const { data } = await create({ dryRun: true });
@@ -246,7 +278,7 @@ test('a dry run prices every State model with the picker copy and explains the d
 					id: 'pro',
 					default: true,
 					eligible: true,
-					generations: 20,
+					generations: 20.3,
 					minGenerations: 10,
 					bestFor: expect.any(String),
 					tradeoff: expect.any(String),
@@ -256,10 +288,10 @@ test('a dry run prices every State model with the picker copy and explains the d
 					id: 'pro-flash',
 					model: 'Pro Flash',
 					eligible: true,
-					generations: 6
+					generations: 6.3
 				}),
 				// Several requests are bought under one quote, as Studio's single approval does.
-				expect.objectContaining({ id: 'pixen', eligible: true, generations: 4 })
+				expect.objectContaining({ id: 'pixen', eligible: true, generations: 4.3 })
 			]
 		}
 	});
@@ -413,6 +445,7 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 		dryRun: true,
 		stateId: 'angry',
 		continuation: true,
+		continuationOf: original,
 		keptViews: ['south'],
 		remainingViews: ['east', 'north'],
 		requests: 1,
@@ -431,11 +464,61 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 	const { activityId } = started.data as { activityId: string };
 	expect(activityId).not.toBe(original);
 	await vi.waitFor(() =>
-		expect(fixture.continueRun).toHaveBeenCalledWith(quote, 'angry', activityId)
+		expect(fixture.continueRun).toHaveBeenCalledWith(
+			quote,
+			'angry',
+			activityId,
+			expect.any(Function)
+		)
 	);
 	const again = await proceed({ expectedQuote, requestId });
 	expect(again.data).toMatchObject({ activityId, repeated: true });
 	expect(fixture.continueRun).toHaveBeenCalledTimes(1);
+	const takeover = () =>
+		paidTools.request_operation_control({ characterId, activityId }, signal(), 'client-b');
+	vi.mocked(
+		(await import('../../src/studio/stateGeneration.ts')).withStateLock
+	).mockRejectedValueOnce(new LocalizedError('In use.', 'stateGeneration.unfinished'));
+	const contended = takeover();
+	await vi.waitFor(() => expect(visible?.kind).toBe('control'));
+	answerApproval(visible!.id, true);
+	await expect(contended).rejects.toMatchObject({ code: 'busy' });
+	const takeOver = takeover();
+	await vi.waitFor(() => expect(visible?.kind).toBe('control'));
+	answerApproval(visible!.id, true);
+	await expect(takeOver).resolves.toMatchObject({
+		data: { activityId: original, control: 'granted' }
+	});
+	const recheckOwner = fixture.continueRun.mock.calls[0][3];
+	await expect(recheckOwner()).rejects.toThrow(/another connection started/);
+	await expect(proceed({ dryRun: true }, 'client-b')).resolves.toMatchObject({
+		data: { continuationOf: original }
+	});
+	expect((await paidActivity('client-a', [activityId])).agentWork).toContainEqual(
+		expect.objectContaining({
+			activityId,
+			requestId,
+			stateControl: { activityId: original, ownedByThisConnection: false }
+		})
+	);
+	expect((await paidActivity('client-b', [activityId], [activityId])).agentWork).toContainEqual(
+		expect.objectContaining({
+			activityId,
+			ownedByThisConnection: false,
+			stateControl: { activityId: original, ownedByThisConnection: true }
+		})
+	);
+	fixture.records.set(characterId, {
+		manifest: { rig: { animations: [{ id: 'angry', kind: 'state' }] } }
+	});
+	fixture.records.set(keptStateReceiptKey(original), { characterId, stateId: 'angry' });
+	for (const [session, id] of [
+		['client-b', original],
+		['client-a', activityId]
+	])
+		expect((await paidActivity(session, [id])).agentWork).toContainEqual(
+			expect.objectContaining({ activityId: id, outcome: 'saved' })
+		);
 });
 
 test('a reference ZIP is sent as Studio sends it and makes the prompt optional, except for Pixen', async () => {
@@ -609,16 +692,16 @@ test('maps the saved attempt and its job to the receipt outcome', () => {
 				state
 			}
 		] as JobRec[];
-	expect(stateOutcome(record(true), scope, 'angry', job('running'), false)).toBe('running');
-	expect(stateOutcome(record(true), scope, 'angry', job('done'), true)).toBe('running');
-	expect(stateOutcome(record(true), scope, 'angry', job('done'), false)).toBe('review');
-	expect(stateOutcome(record(true), scope, 'angry', job('failed'), false)).toBe('failed');
-	expect(stateOutcome(record(false, true), scope, 'angry', [], false)).toBe('saved');
-	// Discarded, or another connection's attempt: the shared rules decide.
-	expect(stateOutcome(record(false), scope, 'angry', [], false)).toBeUndefined();
-	expect(stateOutcome(record(true), 'paid:2', 'other', job('done'), false)).toBeUndefined();
+	expect(stateOutcome(record(true), scope, job('running'), false)).toBe('running');
+	expect(stateOutcome(record(true), scope, job('done'), true)).toBe('running');
+	expect(stateOutcome(record(true), scope, job('done'), false)).toBe('review');
+	expect(stateOutcome(record(true), scope, job('failed'), false)).toBe('failed');
+	// A clip or attempt that reused the same name has no evidence this attempt was kept.
+	expect(stateOutcome(record(false, true), scope, [], false)).toBeUndefined();
+	expect(stateOutcome(record(false), scope, [], false)).toBeUndefined();
+	expect(stateOutcome(record(true), 'paid:2', job('done'), false)).toBeUndefined();
 	// A failed attempt that is gone was discarded, so get_activity stops recommending delete_new_state.
-	expect(stateOutcome(record(false), scope, 'angry', [], false, 'failed')).toBe('discarded');
-	expect(stateOutcome(record(false), scope, 'angry', [], true, 'failed')).toBeUndefined();
-	expect(stateOutcome(null, scope, 'angry', [], false, 'failed')).toBeUndefined();
+	expect(stateOutcome(record(false), scope, [], false, 'failed')).toBe('discarded');
+	expect(stateOutcome(record(false), scope, [], true, 'failed')).toBeUndefined();
+	expect(stateOutcome(null, scope, [], false, 'failed')).toBeUndefined();
 });

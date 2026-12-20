@@ -30,6 +30,8 @@ export interface DrawnClip {
 	frames: ReadonlyMap<DirectionName, readonly Img[]>;
 }
 
+export const DRAWN_MOVE_FRAMES = { min: 1, max: 16 };
+
 const same = (a: Img, b: Img) =>
 	a.w === b.w && a.h === b.h && a.data.every((value, index) => value === b.data[index]);
 

@@ -39,6 +39,12 @@ export const mannequinClipsToReview = new Set([
 	'taking-punch',
 	'throw-object'
 ]);
+
+export function actionWarningKey(native?: { loop: boolean }, skeleton?: SkeletonPreset) {
+	if (native && !native.loop) return 'moveSheet.actionTemplateAttackEffects';
+	if (skeleton?.body === 'mannequin' && mannequinClipsToReview.has(skeleton.clip))
+		return 'moveSheet.actionReviewFrames';
+}
 export type MoveAction = {
 	id: string;
 	name: string;

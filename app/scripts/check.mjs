@@ -22,7 +22,7 @@ const steps = [
 		? []
 		: ['svelte-check --tsconfig ./tsconfig.app.json --incremental', 'tsc -p tsconfig.node.json']),
 	'tsc -p tsconfig.test.json',
-	...(testsOnly ? [] : ['npm run check:locales']),
+	...(testsOnly ? [] : ['npm run check:locales', 'node scripts/sync-mcp-reference.mjs --check']),
 	testsOnly ? 'prettier --check --cache test/' : 'prettier --check --cache .'
 ];
 const result = spawnSync(steps.join(' && '), { shell: true, stdio: 'inherit' });

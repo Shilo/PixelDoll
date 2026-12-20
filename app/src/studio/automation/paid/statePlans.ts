@@ -11,8 +11,6 @@ import { MODEL_NAMES, pickerOption } from '../../modelPickerOptions.ts';
 import { stateId } from '../../moveActions.svelte.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
 import { queue } from '../../../lib/pixellab/queue.ts';
-import { get } from '../../../lib/store/db.ts';
-import type { StoredProject } from '../../../lib/store/project.ts';
 import {
 	prepareState,
 	quoteStateContinuation,
@@ -113,6 +111,23 @@ async function price(
 	}
 }
 
+function statePrice(
+	prepared: Extract<Priced, { prepared: unknown }>['prepared'],
+	fitJoints: boolean
+) {
+	const fitChecks = fitJoints
+		? prepared.plan.batches.reduce((sum, batch) => sum + batch.facingIds.length, 0)
+		: 0;
+	const checks =
+		fitChecks +
+		Math.round(((prepared.measureJoints ?? 0) + (prepared.jointFit?.quote.generations ?? 0)) / EST);
+	return {
+		fitChecks,
+		checks,
+		maximum: +(prepared.cost.maxGenerations + fitChecks * EST).toFixed(2)
+	};
+}
+
 /** A new State drawn from a saved frame in one or more requests under one quote, reviewed before it is saved
  *  (review_new_state, accept_new_state). */
 export async function statePlan(args: Args, signal: AbortSignal): Promise<Planned> {
@@ -165,18 +180,20 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 		else if (dryRun || !('prepared' in choice))
 			priced.push(await price(characterId, source, id, prompt, model, reference));
 	const modelOptions = dryRun
-		? priced.map((entry) => ({
-				...modelChoice('state', entry.model),
-				default: entry.model === chosen,
-				eligible: 'prepared' in entry,
-				...('prepared' in entry
-					? {
-							generations: entry.prepared.cost.maxGenerations,
-							minGenerations: entry.prepared.cost.minGenerations,
-							retry: retryArgs(args, { model: entry.model })
-						}
-					: { ineligibleReason: entry.reason })
-			}))
+		? priced.map((entry) => {
+				const option = { ...modelChoice('state', entry.model), default: entry.model === chosen };
+				if (!('prepared' in entry))
+					return { ...option, eligible: false, ineligibleReason: entry.reason };
+				const { maximum, checks } = statePrice(entry.prepared, args.fitJoints !== false);
+				return {
+					...option,
+					eligible: true,
+					generations: maximum,
+					jointChecks: checks,
+					minGenerations: entry.prepared.cost.minGenerations,
+					retry: retryArgs(args, { model: entry.model })
+				};
+			})
 		: undefined;
 	const fit: { job: string } & { [key: string]: Json } = {
 		job: `a "${id}" State from ${clip} frame ${cell}`,
@@ -213,8 +230,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 	const { prepared } = choice;
 	const { cost, plan } = prepared;
 	const directions = plan.batches.flatMap(({ facingIds }) => [...facingIds]);
-	const fitChecks = args.fitJoints === false ? 0 : directions.length;
-	const maximum = +(cost.maxGenerations + fitChecks * EST).toFixed(2);
+	const { fitChecks, checks, maximum } = statePrice(prepared, args.fitJoints !== false);
 	return {
 		modelOptions,
 		remoteVerification,
@@ -242,12 +258,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 			),
 			targetId: id,
 			maximum,
-			// Measuring the drawn facings and fitting worn items' joints are joint checks only.
-			checks:
-				fitChecks +
-				Math.round(
-					((prepared.measureJoints ?? 0) + (prepared.jointFit?.quote.generations ?? 0)) / EST
-				),
+			checks,
 			tier: 0,
 			price: {
 				stateId: id,
@@ -295,16 +306,7 @@ function pausedAttempt(rec: { stateGenerations?: Record<string, StateAttempt> },
 			'This State was started in Studio. Ask the user to use Generate remaining in Studio.',
 			'unsupported'
 		);
-	return attempt;
-}
-
-/** Only the connection that started a State may continue it. A start whose State is already saved replays its receipt. */
-export async function requireStateOwner(args: Args, session?: string) {
-	const record = await get<StoredProject>('projects', text(args.characterId));
-	const attempt = stateAttempts(record).find(({ id }) => id === text(args.stateId));
-	if (!attempt?.scope) return;
-	const { requireDraftOwner } = await import('./index.ts');
-	await requireDraftOwner(attempt.scope, session);
+	return { attempt, scope: attempt.scope };
 }
 
 function continuationRefusal(error: LocalizedError) {
@@ -321,12 +323,17 @@ function continuationRefusal(error: LocalizedError) {
 
 /** continue_state: Studio's Generate remaining. Buys only the batches a stopped State never sent, under its own quote;
  *  one that stopped or failed is never resent. */
-export async function continueStatePlan(args: Args): Promise<Planned> {
+export async function continueStatePlan(args: Args, session?: string): Promise<Planned> {
 	const { id: characterId, rec } = await characterTarget(args);
 	if (openingProjectId()) throw changed();
 	if (doc.id !== characterId) throw notOpenCharacter(characterId);
 	const stateId = text(args.stateId);
-	const attempt = pausedAttempt(rec, stateId);
+	const { attempt, scope } = pausedAttempt(rec, stateId);
+	const { requireDraftOwner } = await import('./index.ts');
+	const checkOwner = async () => {
+		await requireDraftOwner(scope, session);
+	};
+	await checkOwner();
 	let quote: StateContinuationQuote;
 	try {
 		quote = await quoteStateContinuation(characterId, attempt.token);
@@ -334,7 +341,7 @@ export async function continueStatePlan(args: Args): Promise<Planned> {
 		if (error instanceof LocalizedError) throw continuationRefusal(error);
 		throw error;
 	}
-	const views = stoppedStateViews(rec, attempt.scope!, stateId, queue.snapshot().jobs);
+	const views = stoppedStateViews(rec, scope, queue.snapshot().jobs);
 	const remainingViews = quote.missing.flatMap((index) => [
 		...attempt.plan.batches[index].facingIds
 	]);
@@ -354,6 +361,7 @@ export async function continueStatePlan(args: Args): Promise<Planned> {
 			price: {
 				stateId,
 				continuation: true,
+				continuationOf: scope,
 				endpoint: attempt.plan.endpoint,
 				keptViews: views?.keptViews ?? [],
 				remainingViews,
@@ -364,8 +372,8 @@ export async function continueStatePlan(args: Args): Promise<Planned> {
 			},
 			binding: { characterId, stateId, quote },
 			async start({ receipt }) {
-				// Studio checks the remaining batches and price again under the State's lock before it sends.
-				await continueStateRun(quote, stateId, receipt.activityId);
+				// Studio checks the owner, remaining batches and price under the State's lock before it sends.
+				await continueStateRun(quote, stateId, receipt.activityId, checkOwner);
 			}
 		}
 	};

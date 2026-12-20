@@ -49,6 +49,7 @@ const fixture = vi.hoisted(() => ({
 		phase: string;
 	}[],
 	beforeUpdate: undefined as (() => void) | undefined,
+	beforeCharacterPlan: undefined as (() => Promise<void>) | undefined,
 	read: vi.fn(),
 	onCommit: undefined as (() => void) | undefined,
 	failedWrite: false,
@@ -261,7 +262,10 @@ vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 			}
 		});
 	return {
-		characterPlan: plan('character'),
+		characterPlan: async (args: Record<string, unknown>) => {
+			await fixture.beforeCharacterPlan?.();
+			return plan('character')(args);
+		},
 		itemPlan: plan('item'),
 		movePlan: plan('move'),
 		// Several itemIds share one receipt that prices each item in price.items.
@@ -380,6 +384,7 @@ beforeEach(() => {
 	fixture.failedWrite = false;
 	fixture.postInvoked = true;
 	fixture.beforeUpdate = undefined;
+	fixture.beforeCharacterPlan = undefined;
 	fixture.onCommit = undefined;
 	fixture.revision = 0;
 	fixture.model = 'skeleton-v3';
@@ -1828,6 +1833,27 @@ describe('desktop paid tools', () => {
 		expect(visible?.quiet).toBeUndefined();
 	});
 
+	test('withdrawing shown budget requests makes later prompts quiet without recording refusals', async () => {
+		for (let i = 0; i < 3; i++) {
+			const controller = new AbortController();
+			await paidTools.request_budget(
+				{ generations: 5, purpose: 'Draw a knight' },
+				controller.signal,
+				'client-a'
+			);
+			expect(visible).toMatchObject({ generations: 5 });
+			if (i < 2) expect(visible?.quiet).toBeUndefined();
+			else expect(visible).toMatchObject({ quiet: true, silent: true });
+			controller.abort();
+			await vi.waitFor(async () =>
+				expect((await paidBudget('client-a')).request).toMatchObject({ answer: 'canceled' })
+			);
+		}
+		await approve('client-a', 5);
+		await request('client-a', 5);
+		expect(visible?.quiet).toBeUndefined();
+	});
+
 	test('a quiet prompt still asks in the AI app, without a notification', async () => {
 		for (let i = 0; i < 2; i++) {
 			const id = await request('client-a', 5);
@@ -2400,13 +2426,13 @@ describe('desktop paid tools', () => {
 			expect(refusal).toMatchObject({
 				started: false,
 				status: 'already_started',
-				existingActivityId: activityId,
-				requestId: args.requestId
+				existingActivityId: activityId
 			});
+			expect(refusal).not.toHaveProperty('requestId');
 			expect(refusal).not.toHaveProperty('quote');
 			expect(await carriedFrom('client-b')).toBe(5);
 			expect(fixture.start).toHaveBeenCalledOnce();
-			// A reconnected client cannot replay the earlier requestId, so a quoted start must not buy it again either.
+			// Another connection can follow the activity without being given its replay ID.
 			const { data: dry } = await paidTools.create_character(
 				{ ...args, requestId: fixtureId(426), dryRun: true },
 				signal(),
@@ -2417,6 +2443,7 @@ describe('desktop paid tools', () => {
 				nextAction: expect.stringMatching(/wait until/)
 			});
 			expect(dry).not.toHaveProperty('quote');
+			expect(dry).not.toHaveProperty('requestId');
 			await expect(
 				paidTools.create_character(reviewed, signal(), 'client-b')
 			).resolves.toMatchObject({
@@ -2645,6 +2672,67 @@ describe('desktop paid tools', () => {
 		}
 	});
 
+	test('an implicit retry still finds a long-running paid start after it settles', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const begin = () =>
+			paidTools.create_character({ details: 'A green knight' }, signal(), 'client-a');
+		const { data } = await begin();
+		const { activityId } = data as { activityId: string };
+		try {
+			const records = fixture.records.get('studio-paid-receipts') as Record<
+				string,
+				{ startedAt: string }
+			>;
+			Object.values(records)[0].startedAt = new Date(Date.now() - 31 * 60_000).toISOString();
+		} finally {
+			finish();
+		}
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a', [activityId])).agentWork).toContainEqual(
+				expect.objectContaining({ activityId, outcome: 'stopped' })
+			)
+		);
+		await expect(begin()).resolves.toMatchObject({
+			data: { started: false, status: 'already_finished', existingActivityId: activityId }
+		});
+		expect(fixture.start).toHaveBeenCalledOnce();
+	});
+
+	test('a delayed start cannot buy an identical start that settled after its initial lookup', async () => {
+		await approve('client-a');
+		await approve('client-b');
+		const entered = Promise.withResolvers<void>();
+		const proceed = Promise.withResolvers<void>();
+		fixture.beforeCharacterPlan = () => {
+			fixture.beforeCharacterPlan = undefined;
+			entered.resolve();
+			return proceed.promise;
+		};
+		const begin = (client: string) =>
+			paidTools.create_character({ details: 'A green knight' }, signal(), client);
+		const delayed = begin('client-a');
+		try {
+			await entered.promise;
+			const { data } = await begin('client-b');
+			const { activityId } = data as { activityId: string };
+			await vi.waitFor(async () =>
+				expect((await paidActivity('client-b', [activityId])).agentWork).toContainEqual(
+					expect.objectContaining({ activityId, outcome: 'stopped' })
+				)
+			);
+			proceed.resolve();
+			await expect(delayed).resolves.toMatchObject({
+				data: { started: false, status: 'already_finished', existingActivityId: activityId }
+			});
+			expect(fixture.start).toHaveBeenCalledOnce();
+		} finally {
+			proceed.resolve();
+			await delayed;
+		}
+	});
+
 	test('a fresh connection can recover a lost first reply with the same random ID and invocation', async () => {
 		await approve();
 		const requestId = crypto.randomUUID();
@@ -2712,70 +2800,143 @@ describe('desktop paid tools', () => {
 		}
 	});
 
-	test('earlier work lost while running stays visible to a reconnected app as a possible charge', async () => {
-		await approve();
-		// The provider call is lost mid-run, so nobody knows whether it was charged.
-		fixture.start.mockImplementationOnce(async (options) => {
-			fixture.jobs = [
-				{
-					method: 'POST',
-					activityScope: options!.receipt!.activityId,
-					state: 'lost',
-					gens: 0,
-					jobs: []
-				}
-			] as unknown as JobRec[];
-		});
-		const { expectedQuote: before } = await quoted('create_character', {
-			details: 'A green knight'
-		});
-		const { data } = await start('client-a', crypto.randomUUID());
-		const { activityId } = data as { activityId: string };
-		revokePaidSession('client-a');
-		await vi.waitFor(async () =>
-			expect((await paidActivity('client-b')).agentWork).toEqual([
-				expect.objectContaining({
-					activityId,
-					outcome: 'unknown',
-					mayHaveUnknownCharge: true,
-					ownedByThisConnection: false,
-					controlAction: expect.stringMatching(
-						/Never restart it; ask the user to check PixelDoll Activity, or request_operation_control/
-					)
+	test.each(['manual', 'automatic'])(
+		'earlier lost work needs fresh approval under a %s budget',
+		async (budget) => {
+			await approve();
+			// The provider call is lost mid-run, so nobody knows whether it was charged.
+			fixture.start.mockImplementationOnce(async (options) => {
+				fixture.jobs = [
+					{
+						method: 'POST',
+						activityScope: options!.receipt!.activityId,
+						state: 'lost',
+						gens: 0,
+						jobs: []
+					}
+				] as unknown as JobRec[];
+			});
+			const { expectedQuote: before } = await quoted('create_character', {
+				details: 'A green knight'
+			});
+			const { data } = await start('client-a', crypto.randomUUID());
+			const { activityId } = data as { activityId: string };
+			revokePaidSession('client-a');
+			await vi.waitFor(async () =>
+				expect((await paidActivity('client-b')).agentWork).toEqual([
+					expect.objectContaining({
+						activityId,
+						outcome: 'unknown',
+						mayHaveUnknownCharge: true,
+						ownedByThisConnection: false,
+						controlAction: expect.stringMatching(
+							/Never restart it; ask the user to check PixelDoll Activity, or request_operation_control/
+						)
+					})
+				])
+			);
+			// Lost work never finishes, so an identical start is not told to wait for it: it hears of the possible charge,
+			// and a reviewed quote may still buy another copy. A quote from before the lost start never showed it.
+			if (budget === 'manual') await approve('client-b');
+			else {
+				const invoke = vi.fn(async (command: string) =>
+					command === 'desktop_build' ? { rendererGeneration: 1 } : { automatic: true }
+				);
+				Object.assign(window, { __TAURI__: { core: { invoke } } });
+				vi.stubGlobal('localStorage', { getItem: () => 'fixture-salt', setItem: vi.fn() });
+			}
+			await expect(
+				paidTools.create_character(
+					{ details: 'A green knight', requestId: crypto.randomUUID(), expectedQuote: before },
+					signal(),
+					'client-b'
+				)
+			).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
+			const { data: dry } = await paidTools.create_character(
+				{ details: 'A green knight', requestId: crypto.randomUUID(), dryRun: true },
+				signal(),
+				'client-b'
+			);
+			expect(dry).toMatchObject({
+				existingActivityId: activityId,
+				mayHaveUnknownCharge: true,
+				nextAction: expect.stringMatching(/may have been charged/),
+				quote: expect.any(String)
+			});
+			await expect(
+				paidTools.create_character(
+					{ details: 'A green knight', requestId: crypto.randomUUID() },
+					signal(),
+					'client-b'
+				)
+			).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
+			const repeat = (requestId: string, retrySignal = signal()) =>
+				paidTools.create_character(
+					{ details: 'A green knight', requestId, expectedQuote: (dry as { quote: string }).quote },
+					retrySignal,
+					'client-b'
+				);
+			if (budget === 'manual') {
+				const otherApproval = await request('client-a', 2);
+				const blockedId = crypto.randomUUID();
+				await expect(repeat(blockedId)).rejects.toMatchObject({ code: 'busy' });
+				await expect(repeat(blockedId)).resolves.toMatchObject({
+					data: { outcome: 'canceled', repeated: true, canceledBeforeSubmit: true }
+				});
+				expect(visible?.id).toBe(otherApproval);
+				answerApproval(otherApproval, false);
+			}
+			const declinedId = crypto.randomUUID();
+			const declined = repeat(declinedId);
+			await vi.waitFor(() =>
+				expect(visible).toMatchObject({
+					generations: 2,
+					details: expect.arrayContaining([
+						expect.objectContaining({ key: 'itemMenu.generationsAlreadyUsedAreNotRefundedAnd' })
+					])
 				})
-			])
-		);
-		// Lost work never finishes, so an identical start is not told to wait for it: it hears of the possible charge,
-		// and a reviewed quote may still buy another copy. A quote from before the lost start never showed it.
-		await approve('client-b');
-		await expect(
-			paidTools.create_character(
-				{ details: 'A green knight', requestId: crypto.randomUUID(), expectedQuote: before },
-				signal(),
-				'client-b'
-			)
-		).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
-		const { data: dry } = await paidTools.create_character(
-			{ details: 'A green knight', requestId: crypto.randomUUID(), dryRun: true },
-			signal(),
-			'client-b'
-		);
-		expect(dry).toMatchObject({
-			existingActivityId: activityId,
-			nextAction: expect.stringMatching(/lost while running/),
-			quote: expect.any(String)
-		});
-		await expect(
-			paidTools.create_character(
-				{ details: 'A green knight', requestId: crypto.randomUUID() },
-				signal(),
-				'client-b'
-			)
-		).resolves.toMatchObject({ data: { started: false, status: 'lost' } });
-		await expect(start('client-b', crypto.randomUUID())).resolves.toMatchObject({
-			data: { started: true }
-		});
-	});
+			);
+			expect(fixture.start).toHaveBeenCalledOnce();
+			await expect(repeat(declinedId)).resolves.toMatchObject({
+				data: { outcome: 'waiting_approval' }
+			});
+			answerApproval(visible!.id, false);
+			await expect(declined).resolves.toMatchObject({
+				data: { outcome: 'canceled', approvalAnswer: 'denied' }
+			});
+			await expect(repeat(declinedId)).resolves.toMatchObject({
+				data: { outcome: 'canceled', repeated: true }
+			});
+			const controller = new AbortController();
+			const aborted = repeat(crypto.randomUUID(), controller.signal);
+			await vi.waitFor(() => expect(visible).toMatchObject({ generations: 2 }));
+			controller.abort();
+			await expect(aborted).resolves.toMatchObject({
+				data: { outcome: 'canceled', approvalAnswer: 'canceled' }
+			});
+			if (budget === 'manual') {
+				const declinedAgain = repeat(crypto.randomUUID());
+				await vi.waitFor(() => expect(visible).toMatchObject({ generations: 2 }));
+				answerApproval(visible!.id, false);
+				await expect(declinedAgain).resolves.toMatchObject({
+					data: { outcome: 'canceled', approvalAnswer: 'denied' }
+				});
+				await expect(repeat(crypto.randomUUID())).rejects.toMatchObject({
+					code: 'needs_user',
+					message: expect.stringMatching(/reconnect/)
+				});
+				expect(visible).toBeNull();
+				expect(fixture.start).toHaveBeenCalledOnce();
+				return;
+			}
+			const approved = repeat(crypto.randomUUID());
+			await vi.waitFor(() => expect(visible).toMatchObject({ generations: 2 }));
+			expect(fixture.start).toHaveBeenCalledOnce();
+			answerApproval(visible!.id, true);
+			await expect(approved).resolves.toMatchObject({ data: { started: true } });
+			expect(fixture.start).toHaveBeenCalledTimes(2);
+		}
+	);
 
 	test('two identical reviewed starts racing each other buy one copy', async () => {
 		await approve('client-a', 10);
@@ -2797,7 +2958,7 @@ describe('desktop paid tools', () => {
 		expect(fixture.start).toHaveBeenCalledOnce();
 	});
 
-	test('a dry run after a lost start reply offers that start’s requestId instead of a new purchase', async () => {
+	test('after a lost start reply the owner can recover its requestId and other connections can follow Activity', async () => {
 		await approve();
 		let finish!: () => void;
 		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
@@ -2817,13 +2978,16 @@ describe('desktop paid tools', () => {
 		);
 		const { activityId } = begin.data as { activityId: string };
 		try {
-			for (const session of ['client-a', 'client-b'])
-				expect(await dryRun(session)).toMatchObject({
-					requestId: first.requestId,
-					existingActivityId: activityId,
-					pendingReceipt: { outcome: 'queued' },
-					nextAction: expect.stringContaining('already started')
-				});
+			const owner = await dryRun('client-a');
+			expect(owner).toMatchObject({
+				requestId: first.requestId,
+				existingActivityId: activityId,
+				pendingReceipt: { outcome: 'queued' },
+				nextAction: expect.stringContaining('already started')
+			});
+			const otherConnection = await dryRun('client-b');
+			expect(otherConnection).toMatchObject({ existingActivityId: activityId });
+			expect(otherConnection).not.toHaveProperty('requestId');
 			// A different request still gets its own fresh id.
 			const other = (
 				await paidTools.create_character(
@@ -3652,6 +3816,37 @@ describe('paid moves queued behind running move work', () => {
 		fixture.queued!.settled();
 	});
 
+	test('a freshly approved lost Move repeat keeps its quote at the front of the queue', async () => {
+		await approve('client-a', 8);
+		fixture.start.mockImplementationOnce(async (options) => {
+			fixture.jobs = [
+				{
+					activityScope: options!.receipt!.activityId,
+					method: 'POST',
+					state: 'lost',
+					gens: 0,
+					jobs: []
+				}
+			] as unknown as JobRec[];
+		});
+		const args = { characterId: 'rig-fixture', action: 'walk' };
+		const first = await paidTools.add_move(args, signal(), 'client-a');
+		const { activityId } = first.data as { activityId: string };
+		await vi.waitFor(async () =>
+			expect(await receipt(activityId)).toMatchObject({ outcome: 'unknown' })
+		);
+		const repeat = await quoted('add_move', args);
+		fixture.admit.mockImplementation(busy);
+		const started = paidTools.add_move(repeat, signal(), 'client-a');
+		await vi.waitFor(() => expect(visible).toMatchObject({ generations: 2 }));
+		answerApproval(visible!.id, true);
+		const result = await started;
+		expect(result.data).toMatchObject({ outcome: 'queued', queuePosition: 1 });
+		fixture.admit.mockReset();
+		await expect(fixture.queued!.turn()).resolves.toBe(true);
+		fixture.queued!.settled();
+	});
+
 	test('a start while another move runs is queued with its budget held, and its requestId replays the queued receipt', async () => {
 		const { input, data } = await queuedMove();
 		const { activityId } = data;
@@ -3717,6 +3912,23 @@ describe('paid moves queued behind running move work', () => {
 		await vi.waitFor(async () =>
 			expect(await paidBudget('client-a')).toMatchObject({ remaining: 7 })
 		);
+	});
+
+	test('a replacement budget waits for a Move reservation to enter the queue', async () => {
+		await approve('client-a', 4);
+		fixture.admit.mockImplementation(busy);
+		const input = await quoted('add_move', { action: 'walk', characterId: 'rig-fixture' });
+		let replacement: Promise<unknown> | undefined;
+		fixture.beforeUpdate = () => {
+			fixture.beforeUpdate = undefined;
+			replacement = paidTools
+				.request_budget({ generations: 3, purpose: 'Next Move' }, signal(), 'client-a')
+				.catch((error: unknown) => error);
+		};
+		await expect(paidTools.add_move(input, signal(), 'client-a')).resolves.toMatchObject({
+			data: { outcome: 'queued' }
+		});
+		expect(await replacement).toMatchObject({ code: 'busy' });
 	});
 
 	test('a queued start whose budget expired before its turn ends unsent and says to request one', async () => {

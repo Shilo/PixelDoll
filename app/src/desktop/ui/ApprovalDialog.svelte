@@ -64,12 +64,15 @@
 				{#if !approval.singleUse}<strong>{t('desktop.purposeProvided')}</strong>{/if}
 				<bdi>{displayNestedMessage(approval.purpose)}</bdi>
 			</p>
+			{#each approval.details ?? [] as detail (detail)}
+				<p>{displayNestedMessage(detail)}</p>
+			{/each}
 			{#if !approval.singleUse}<p>{t('desktop.budgetScope', { app })}</p>{/if}
 			{#if approval.carried}
 				<p>{t('desktop.budgetCarried', { app, gens: formatNumber(approval.carried) })}</p>
 			{/if}
 			{#if approval.usd !== undefined}
-				<p>{approvalUsd(approval.usd)}</p>
+				<p>{approvalUsd(approval.usd, approval.usdBasis)}</p>
 			{/if}
 			<div class="spending">
 				<PixelLabUsage detailed />

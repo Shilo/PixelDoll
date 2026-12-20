@@ -11,6 +11,8 @@ import {
 import type { Manifest } from '../../lib/store/manifest.ts';
 import { get, ZIP_IMPORT_RECEIPT_PREFIX } from '../../lib/store/db.ts';
 import { MAX_ZIP_BYTES } from '../../lib/store/zip.ts';
+import { standingImageArchive } from '../artFile.ts';
+import { bodyTemplate, type BodyType } from '../characterConfig.ts';
 import { refreshProjects, toast } from '../state.svelte.ts';
 import { ready } from './activity.ts';
 import {
@@ -22,7 +24,7 @@ import {
 	type ToolResult
 } from './contract.ts';
 import { describeDirections, withDirections } from './importDirections.ts';
-import type { DirectionName } from '../../lib/rig/rig.ts';
+import type { DirectionName, Rig } from '../../lib/rig/rig.ts';
 
 async function readZip(file: File, signal: AbortSignal) {
 	if (!/\.zip$/i.test(file.name))
@@ -35,6 +37,27 @@ async function readZip(file: File, signal: AbortSignal) {
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	checkAbort(signal);
 	return bytes;
+}
+
+interface ArtworkOptions {
+	name: string;
+	body?: BodyType;
+	view?: Rig['view'];
+}
+
+async function characterArchive(
+	bytes: Uint8Array,
+	artwork: ArtworkOptions | undefined,
+	signal: AbortSignal
+) {
+	if (!artwork) return bytes;
+	const name = artwork.name.trim();
+	if (!name) throw new AgentError('Give the character a name in artwork.name.');
+	const { standingIntakeImages } = await import('./artworkIntake.ts');
+	const files = await standingIntakeImages(bytes, signal);
+	const archive = await standingImageArchive(files, name, artwork.view, bodyTemplate(artwork.body));
+	checkAbort(signal);
+	return archive;
 }
 
 function describeStates(states: CharacterImportState[]) {
@@ -75,9 +98,17 @@ export const inspectLocalCharacterZip: ToolHandler = async (args, signal): Promi
 	const bytes = await readZip(file, signal);
 	const archiveSha256 = await sha256(bytes);
 	const standingStateId = args.standingStateId as string | undefined;
+	const artwork = args.artwork as ArtworkOptions | undefined;
 	checkAbort(signal);
+	if (artwork && standingStateId)
+		throw new AgentError('An artwork ZIP has no PixelLab States to select.');
 	try {
-		const imported = await readCharacterZip(bytes, standingStateId, [], 'inspect');
+		const imported = await readCharacterZip(
+			await characterArchive(bytes, artwork, signal),
+			standingStateId,
+			[],
+			'inspect'
+		);
 		checkAbort(signal);
 		if (standingStateId && !imported.states?.length)
 			throw new AgentError('This ZIP does not include a selectable PixelLab State list.');
@@ -189,18 +220,21 @@ async function importCharacter(
 	const directions = args.directions as DirectionName[] | undefined;
 	const mirrored = args.mirrored as DirectionName[] | undefined;
 	const archiveSha256 = args.archiveSha256 as string | undefined;
+	const artwork = args.artwork as ArtworkOptions | undefined;
 	const requestId = (args.requestId as string | undefined)?.toLowerCase();
 	if (requestId !== undefined && (!UUID_V4.test(requestId) || !archiveSha256 || !args.fileName))
 		throw new AgentError(
 			'A replayable ZIP import requires a UUID v4 requestId, fileName and archiveSha256.'
 		);
 	if (
-		(selection || itemIds || directions || mirrored || archiveSha256 !== undefined) &&
+		(selection || itemIds || directions || mirrored || artwork || archiveSha256 !== undefined) &&
 		typeof args.fileName !== 'string'
 	)
 		throw new AgentError('These options require a ZIP in the approved folder.');
-	if ((selection || itemIds || directions || mirrored) && archiveSha256 === undefined)
+	if ((selection || itemIds || directions || mirrored || artwork) && archiveSha256 === undefined)
 		throw new AgentError('Pass the archiveSha256 returned by inspect_local_character_zip.');
+	if (artwork && (selection || itemIds))
+		throw new AgentError('An artwork ZIP has no PixelLab States or Wardrobe items to select.');
 	if (archiveSha256 !== undefined && !/^[0-9a-f]{64}$/i.test(archiveSha256))
 		throw new AgentError('archiveSha256 must be a 64-character hexadecimal checksum.');
 	const replay =
@@ -216,7 +250,8 @@ async function importCharacter(
 							selection,
 							itemIds,
 							directions,
-							mirrored
+							mirrored,
+							artwork
 						})
 					)
 				};
@@ -248,7 +283,7 @@ async function importCharacter(
 			);
 		checkAbort(signal);
 		let imported = await readCharacterZip(
-			bytes,
+			await characterArchive(bytes, artwork, signal),
 			selection?.standingStateId,
 			selection?.moveStateIds ?? 'all',
 			selection?.poseStateIds

@@ -28,7 +28,12 @@ import {
 } from '../lib/rig/rig.ts';
 import * as db from '../lib/store/db.ts';
 import { assignNewClipExportId } from '../lib/store/identity.ts';
-import { loadProject, type StoredProject } from '../lib/store/project.ts';
+import {
+	keptStateReceiptKey,
+	loadProject,
+	type KeptStateReceipt,
+	type StoredProject
+} from '../lib/store/project.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { cellBlob, imagesOf, provOf, run } from './create.ts';
 import { characterLooks } from './appearanceDescription.ts';
@@ -221,7 +226,7 @@ function stateLockFree(token: string): Promise<boolean> {
 	return navigator.locks.request(stateLockName(token), { ifAvailable: true }, (lock) => !!lock);
 }
 
-function withStateLock<T>(token: string, work: () => Promise<T>): Promise<T> {
+export function withStateLock<T>(token: string, work: () => Promise<T>): Promise<T> {
 	if (!navigator.locks)
 		return Promise.reject(
 			error('This browser cannot lock paid State attempts.', 'locksUnavailable')
@@ -1077,10 +1082,12 @@ export function quoteStateContinuation(projectId: string, token: string) {
 /** `scope`: the AI app's paid activity that bought this continuation; Studio's own sends under the attempt's scopes. */
 export function continueState(
 	approved: StateContinuationQuote,
-	scope?: string
+	scope?: string,
+	checkOwner?: () => Promise<void>
 ): Promise<StateReview> {
 	return withPaidStateOwnership(() =>
 		withStateLock(approved.token, async () => {
+			await checkOwner?.();
 			const { projectId, token, keyRevision } = approved;
 			if (!paidAccountCurrent(keyRevision)) throw changed();
 			const { quote, source, reference, attempt, saved } = await prepareContinuation(
@@ -1228,8 +1235,15 @@ export async function pendingState(
 	}
 }
 
-export function discardState(projectId: string, token: string): Promise<void> {
-	return withStateLock(token, () => clearStateAttempt(projectId, token));
+export function discardState(
+	projectId: string,
+	token: string,
+	checkOwner?: () => Promise<void>
+): Promise<void> {
+	return withStateLock(token, async () => {
+		await checkOwner?.();
+		return clearStateAttempt(projectId, token);
+	});
 }
 
 async function clearStateAttempt(projectId: string, token: string): Promise<void> {
@@ -1245,14 +1259,23 @@ async function clearStateAttempt(projectId: string, token: string): Promise<void
 }
 
 /** `riding`: saved from the Riding template, so the notice says where to use it. */
-export async function saveState(review: StateReview, riding = false): Promise<void> {
+export async function saveState(
+	review: StateReview,
+	riding = false,
+	checkOwner?: () => Promise<void>
+): Promise<void> {
 	// With views never sent, no tab may be sending them while this save gives them up, and none may have bought them since
 	// this review was read: saving the older subset would delete those paid views with the attempt.
-	if (review.unmade.length)
+	if (review.unmade.length || checkOwner)
 		return withStateLock(review.token, async () => {
+			await checkOwner?.();
 			const attempt = (await db.get<StoredProject>('projects', review.projectId))
 				?.stateGenerations?.[review.token];
-			if (attempt && stateReviewReceipts(attempt, await db.all<JobRec>('jobs')) !== review.receipts)
+			if (
+				review.unmade.length &&
+				attempt &&
+				stateReviewReceipts(attempt, await db.all<JobRec>('jobs')) !== review.receipts
+			)
 				throw error(
 					'New views finished for this State. Review it again before saving. Nothing was saved or charged.',
 					'newViews'
@@ -1344,25 +1367,38 @@ async function publishState(review: StateReview, riding: boolean): Promise<void>
 	rig.baseHash = await baseHashOf(rig, storedCellHashes(rig, layer.cells));
 	for (const item of manifest.items)
 		if (item.baseHash === previousHash) item.baseHash = rig.baseHash;
+	const activityId = rec.stateGenerations[review.token].scope;
+	const kept = activityId?.startsWith('paid:')
+		? {
+				key: keptStateReceiptKey(activityId),
+				update: () => ({ characterId: projectId, stateId: id }) satisfies KeptStateReceipt
+			}
+		: undefined;
 	await flushSave();
-	await db.updateCharacter<StoredProject>(projectId, blobs, (current) => {
-		assertSelected(projectId);
-		if (
-			!current?.stateGenerations?.[review.token] ||
-			stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest) ||
-			Object.hasOwn(current.moveReviews ?? {}, id)
-		)
-			throw changed();
-		delete current.stateGenerations[review.token];
-		if (review.childId) (current.managedStates ??= {})[id] = review.childId;
-		else if (current.managedStates) delete current.managedStates[id];
-		return {
-			...current,
-			manifest,
-			...(Object.keys(skeletons).length && { skeletons: { ...current.skeletons, ...skeletons } }),
-			savedAt: new Date().toISOString()
-		};
-	});
+	await db.updateCharacter<StoredProject>(
+		projectId,
+		blobs,
+		(current) => {
+			assertSelected(projectId);
+			if (
+				!current?.stateGenerations?.[review.token] ||
+				stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest) ||
+				Object.hasOwn(current.moveReviews ?? {}, id)
+			)
+				throw changed();
+			delete current.stateGenerations[review.token];
+			if (review.childId) (current.managedStates ??= {})[id] = review.childId;
+			else if (current.managedStates) delete current.managedStates[id];
+			return {
+				...current,
+				manifest,
+				...(Object.keys(skeletons).length && { skeletons: { ...current.skeletons, ...skeletons } }),
+				savedAt: new Date().toISOString()
+			};
+		},
+		undefined,
+		kept
+	);
 	if (doc.id !== projectId) return syncStoredProject(projectId);
 	await openProject(projectId, { quiet: true });
 	if (doc.id !== projectId) return;

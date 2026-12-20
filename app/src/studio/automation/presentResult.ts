@@ -31,7 +31,7 @@ function activitySummary(data: Row): Row {
 			entry,
 			'id activityId kind name label outcome state answer characterId itemId draftId moveId move stateId batchId candidateId targetId error result tool controlAction nextAction stopAction ' +
 				'maxGenerations approxMaxUsd approvalAnswer enhancedText usedFor ownedByThisConnection reportedGenerations reportedUsd mayHaveUnknownCharge chargePending ' +
-				'costUnknown generations usd approxUsd usdBasis carried position queuePosition heldBy stoppedState hasPendingJobs ' +
+				'costUnknown generations usd approxUsd usdBasis carried position queuePosition heldBy stoppedState stateControl hasPendingJobs ' +
 				'chargeNote itemOutcomes skipped facingGates keptReviewId stopReason canceledBeforeSubmit ' +
 				'remainingSubmissionsStopped dismissedStoppedMove holdsCharacter slot worn partialResultSaved repairReviewPending'
 		);
@@ -109,7 +109,7 @@ function renderSummary(data: Row): Row {
 	};
 }
 
-function shortQuote(data: Row): Row {
+function shortQuote(data: Row, input: Record<string, unknown>): Row {
 	const {
 		modelGuidance,
 		posingNotIncluded,
@@ -122,9 +122,21 @@ function shortQuote(data: Row): Row {
 	const guidance = row(modelGuidance);
 	const options = Array.isArray(guidance.options) ? guidance.options : [];
 	const routes = Array.isArray(guidance.routes) ? guidance.routes : [];
-	const models = options.map((option) =>
-		pick(row(option), 'id model generations eligible frameCounts counts reason correction')
-	);
+	const models = options.map((entry) => {
+		const option = row(entry);
+		const retryWith = Object.fromEntries(
+			Object.entries(row(option.retry)).filter(
+				([key, value]) => key !== 'dryRun' && JSON.stringify(input[key]) !== JSON.stringify(value)
+			)
+		);
+		return {
+			...pick(
+				option,
+				'id model default generations approxMaxUsd usdBasis minimumTier eligible frameCounts counts ineligibleReason'
+			),
+			...(Object.keys(retryWith).length && { retryWith })
+		};
+	});
 	return {
 		...quote,
 		...(row(budget).active === true && { budget: budgetSummary(budget) }),
@@ -133,7 +145,8 @@ function shortQuote(data: Row): Row {
 		...(routes.length > 0 && {
 			routes: routes.map((route) => pick(row(route), 'model generations'))
 		}),
-		...pick(row(guidance.dryRun), 'remoteVerification')
+		...pick(row(guidance.dryRun), 'remoteVerification'),
+		...pick(guidance, 'resolvedModel studioOnly')
 	};
 }
 
@@ -247,6 +260,6 @@ function summarize(
 		data.dryRun === true &&
 		(typeof data.quote === 'string' || data.modelGuidance)
 	)
-		return { ...result, data: shortQuote(data) };
+		return { ...result, data: shortQuote(data, input) };
 	return result;
 }

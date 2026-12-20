@@ -205,6 +205,8 @@ export function waitsForUser(name: string, input: Record<string, unknown>) {
 /** Tools with fields that read a ZIP from the desktop's approved intake folder. */
 const REFERENCE_TOOLS = new Set([
 	'create_character',
+	'create_item',
+	'create_try_on_looks',
 	'enhance_prompt',
 	'create_state',
 	'edit_appearance',
@@ -422,6 +424,13 @@ function desktopTools() {
 						}
 					: withoutReferenceZip(tool);
 			if (REFERENCE_TOOLS.has(tool.name)) return intake ? tool : withoutReferenceZip(tool);
+			if (tool.name === 'import_local_character' && !intake)
+				return {
+					...tool,
+					description:
+						'Import a new character from a ZIP and return its library ID. Free. Requires user approval in the picker. For a pending result follow the activityId. Use trash_character to undo.',
+					inputSchema: { ...tool.inputSchema, properties: {} }
+				};
 			if (tool.name === 'choose_paid_option') return save ? tool : withoutPicker(tool);
 			if (tool.name === 'preview_library_backup' && !intake)
 				return {

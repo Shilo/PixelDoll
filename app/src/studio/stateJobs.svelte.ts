@@ -87,8 +87,13 @@ export async function generateState(prepared: PreparedState, riding: boolean) {
 
 /** Sends the views an interrupted State never sent, in the background like the first run. `scope`: the AI app's paid
  *  activity that bought them; its start waits on the returned promise. */
-export function continueStateRun(approved: StateContinuationQuote, id: string, scope?: string) {
-	const finished = continueState(approved, scope);
+export function continueStateRun(
+	approved: StateContinuationQuote,
+	id: string,
+	scope?: string,
+	checkOwner?: () => Promise<void>
+) {
+	const finished = continueState(approved, scope, checkOwner);
 	track(approved.projectId, approved.token, id, finished);
 	return finished;
 }

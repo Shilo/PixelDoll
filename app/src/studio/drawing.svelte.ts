@@ -21,13 +21,13 @@ import {
 } from '../lib/handmade/item.ts';
 import { placeImage } from '../lib/handmade/place.ts';
 import { hasPixels } from '../lib/rig/normalize.ts';
-import { readArtFile } from './artFile.ts';
-import { drawnFrameMs, type DrawnClip } from '../lib/handmade/clip.ts';
+import { placeArtFacings, readArtFile, standingImageArchive } from './artFile.ts';
+import type { DrawnClip } from '../lib/handmade/clip.ts';
 import * as db from '../lib/store/db.ts';
 import type { Item, Project } from '../lib/store/manifest.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import { clipNameId } from './clipName.ts';
-import { displayDirection, displayDirectionInSentence } from './displayDirection.ts';
+import { displayDirection } from './displayDirection.ts';
 import { displayMove } from './displayMove.ts';
 import { planZipMoves } from './moveImporter.svelte.ts';
 import {
@@ -102,7 +102,6 @@ let openedFrom: typeof ui.sheet = null;
 let openedCreation: typeof experience.creation = null;
 let trigger: HTMLElement | null = null;
 /** How many frames a drawn move can have. */
-const MOVE_FRAMES = { min: 1, max: 16 };
 
 /** Opens over the sheet or creation screen it was asked from, which stays as it was: its form, or its Import page. */
 function openDrawing(request: DrawingRequest, opener = openingTrigger()) {
@@ -227,7 +226,7 @@ async function openItemDrawing(launch: Launch, slot: string, name: string, files
 	const { project, projectId, facings } = openCharacter();
 	const { cell } = project.manifest.rig;
 	const shown = shownFacing(facings);
-	const placed = await placeFacings(files, facings, shown, cell);
+	const placed = await placeArtFacings(files, facings, shown, cell);
 	if (!launch.wanted()) return;
 	const checkBasis = basisCheck(projectId, project.manifest);
 	const facing = placed.has(shown) ? shown : (placed.keys().next().value ?? shown);
@@ -314,31 +313,6 @@ export function artName(files: readonly File[], given?: string) {
 	return DIRECTIONS.includes(facing) ? '' : itemNameFrom(words);
 }
 
-/** Pictures of an item or character, one per facing: named after it ("east.png"), or a single one on `single`. */
-async function placeFacings(
-	files: readonly File[],
-	facings: readonly DirectionName[],
-	single: DirectionName,
-	cell: { w: number; h: number }
-) {
-	const placed = new Map<DirectionName, Img>();
-	if (!files.length) return placed;
-	const { facingsOfFiles } = await lazy(() => import('../lib/handmade/character.ts'));
-	for (const [i, at] of facingsOfFiles(
-		files.map(({ name }) => name),
-		single
-	).entries()) {
-		if (!facings.includes(at))
-			throw new LocalizedError(
-				`There is no ${at} view to draw on. Rename the image after one of the character's facings.`,
-				'drawing.error.noFacing',
-				{ facing: displayDirectionInSentence(at) }
-			);
-		placed.set(at, placeImage(await readArtFile(files[i]), cell.w, cell.h, 'center'));
-	}
-	return placed;
-}
-
 /** Draw a move or State on the open character, starting every frame from Standing, or line up imported frames of one. */
 export const drawClip = (kind: DrawnClip['kind'], name: string, files: readonly File[] = []) =>
 	opening((launch) => openClipDrawing(launch, kind, name, files));
@@ -365,11 +339,14 @@ async function openClipDrawing(
 	const facing = shownFacing(facings);
 	if (kind === 'state' && files.length > 1)
 		throw new LocalizedError('Choose one image.', 'drawing.error.oneImage');
-	if (files.length > MOVE_FRAMES.max)
+	const { DRAWN_MOVE_FRAMES, drawnFrameMs, changedFacings } = await lazy(
+		() => import('../lib/handmade/clip.ts')
+	);
+	if (files.length > DRAWN_MOVE_FRAMES.max)
 		throw new LocalizedError(
-			`Choose up to ${MOVE_FRAMES.max} images, one for each frame.`,
+			`Choose up to ${DRAWN_MOVE_FRAMES.max} images, one for each frame.`,
 			'drawing.error.tooManyFrames',
-			{ n: formatNumber(MOVE_FRAMES.max) }
+			{ n: formatNumber(DRAWN_MOVE_FRAMES.max) }
 		);
 	// Frames in name order: walk-2.png before walk-10.png.
 	const ordered = [...files].sort((a, b) =>
@@ -394,7 +371,7 @@ async function openClipDrawing(
 			facings,
 			facing,
 			frames,
-			...(kind === 'move' ? { framesRange: MOVE_FRAMES } : {}),
+			...(kind === 'move' ? { framesRange: DRAWN_MOVE_FRAMES } : {}),
 			frameMs: drawnFrameMs(kind, clipId),
 			art: {
 				name,
@@ -402,7 +379,6 @@ async function openClipDrawing(
 			},
 			imported: placed.length > 0,
 			async save(art) {
-				const { changedFacings } = await lazy(() => import('../lib/handmade/clip.ts'));
 				const kept = changedFacings(art, standing);
 				if (!kept.size)
 					throw new LocalizedError(
@@ -524,16 +500,7 @@ export function takeCharacterImport() {
 }
 
 /** A character ZIP from plain pictures of it, one per facing: named after it ("east.png"), or a single South one. */
-export async function imageCharacterZip(files: readonly File[]): Promise<Uint8Array> {
-	const { facingsOfFiles, standingArchive } = await lazy(
-		() => import('../lib/handmade/character.ts')
-	);
-	const facings = facingsOfFiles(files.map(({ name }) => name));
-	const images = await Promise.all(files.map(readArtFile));
-	// One canvas for every facing, each standing on its floor.
-	const w = Math.max(...images.map((image) => image.w)),
-		h = Math.max(...images.map((image) => image.h));
-	const views = new Map(facings.map((at, i) => [at, placeImage(images[i], w, h, 'floor')]));
+export function imageCharacterZip(files: readonly File[]): Promise<Uint8Array> {
 	const stem = files.length === 1 ? files[0].name.replace(/\.[^.]*$/, '').trim() : '';
-	return standingArchive(stem || t('drawing.characterName'), views);
+	return standingImageArchive(files, stem || t('drawing.characterName'));
 }

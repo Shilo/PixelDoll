@@ -2708,7 +2708,8 @@ export async function importMoves(
 	id: string,
 	plan: MoveImportPlan,
 	ids: readonly string[],
-	expect: StoredProject
+	expect: StoredProject,
+	checkIntake?: () => void
 ): Promise<{ id: string; kind: 'move' | 'state' }[]> {
 	const blocked = () => {
 		const reason = moveImportBlocked(id);
@@ -2734,7 +2735,9 @@ export async function importMoves(
 	const next = { ...rec, ...record, savedAt: new Date().toISOString() };
 	carryTryOnLooks(rec, next);
 	blocked();
-	await duringCharacterEdit(() => db.saveIdleCharacter(rec, next, blobs, 'import moves into'));
+	await duringCharacterEdit(() =>
+		db.saveIdleCharacter(rec, next, blobs, 'import moves into', false, checkIntake)
+	);
 	if (leftLooksBehind(rec, next)) toast(message('itemDrafts.leftBehind'), { tone: 'warning' });
 	notifyLibraryChanged(id);
 	await refreshCharacterDirections(id);
@@ -5718,7 +5721,9 @@ export async function addHandItem(
 	projectId: string,
 	input: Omit<HandItemInput, 'id'>,
 	/** The Standing art it was drawn on (standingArt). */
-	standing: string
+	standing: string,
+	/** An automated intake can still be canceled or lose its remote account while the pixels are being prepared. */
+	checkIntake?: () => void
 ): Promise<{ item: Item; notes: Message[]; worn: boolean }> {
 	if (shared.adding) throw new LocalizedError('Wait for the item being added.', 'itemImport.busy');
 	shared.adding = 'draw';
@@ -5733,6 +5738,7 @@ export async function addHandItem(
 		});
 		item = made.item;
 		await db.updateCharacter<StoredProject>(projectId, await pngBlobs(made.images), (rec) => {
+			checkIntake?.();
 			if (!rec) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
 			if (
 				stableStringify(rec.manifest.rig) !== stableStringify(saved.manifest.rig) ||
