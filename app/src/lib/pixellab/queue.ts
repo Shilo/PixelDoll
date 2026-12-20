@@ -2918,45 +2918,43 @@ export class Queue {
 		const stopping = this.stopping.get(id);
 		if (stopping) return stopping;
 		if (!queuedOnly) delete r.autoCanceledAttempts; // an explicit user cancellation is never reopened by recovery
-		if (this.role === 'follower' && r.state === 'running') {
-			// The leader owns the job and the key that started it; never write its record or stop it with this tab's key.
-			if (!this.chan)
-				throw new LocalizedError(
-					'Stop this job in the tab that is running it.',
-					'activity.stopInRunningTab'
+		if (this.role === 'follower' && r.state === 'running') return this.relayStop(id);
+		if (r.state === 'submitting' && !queuedOnly) {
+			// Sent and not answered yet: a stop saved now would lose to the receipt. Stop it once it runs.
+			try {
+				await this.waitForStoredRecord(
+					id,
+					(record) => record.state !== 'submitting',
+					AbortSignal.timeout(STOP_REPLY_MS)
 				);
-			const reply = crypto.randomUUID();
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			const answer = await new Promise<boolean | undefined>((res) => {
-				this.stopReplies.set(reply, res);
-				timer = setTimeout(() => res(undefined), STOP_REPLY_MS);
-				this.chan!.postMessage({ stop: id, stopReply: reply } satisfies Msg);
-			}).finally(() => {
-				clearTimeout(timer);
-				this.stopReplies.delete(reply);
-			});
-			if (answer === undefined)
-				throw new LocalizedError(
-					'The tab running this job has not confirmed the stop yet. Check Activity in a moment; if it is still running, stop it in that tab.',
-					'activity.stopNoAnswer'
-				);
-			if (!answer)
+			} catch (error) {
+				console.error('stop a starting job', error);
 				throw new LocalizedError(
 					'PixelLab did not confirm the stop, so it may still run and charge. Check Activity.',
 					'activity.stopNotConfirmed'
 				);
-			return;
+			}
+			return this.cancel(id);
 		}
 		if (r.state === 'queued') {
 			// Canceled in memory first: if the save fails this tab still never sends it, and the caller reports the failure.
 			r.state = 'canceled';
 			r.finishedAt = this.deps.now();
 			// another tab may already have persisted `submitting` or a job receipt: never overwrite it with a stale cancel
-			const stored = await this.saveIf(r, queuedOnly ? queuedWithoutJobs : unsentForExplicitStop);
+			let stored: JobRec | null;
+			try {
+				stored = await this.saveIf(r, queuedOnly ? queuedWithoutJobs : unsentForExplicitStop);
+			} catch (error) {
+				// The leader still reads an unsaved cancel as waiting, and could start it in a slot another stop frees.
+				if (queuedOnly || this.role !== 'follower' || !this.chan) throw error;
+				console.error('save cancel', error);
+				return this.relayStop(id);
+			}
 			if (stored) {
 				this.recs.set(id, stored);
 				this.emit();
-				if (!queuedOnly && stored.state === 'running') await this.cancel(id);
+				if (!queuedOnly && (stored.state === 'running' || stored.state === 'submitting'))
+					await this.cancel(id);
 				return;
 			}
 			this.submitScopes.delete(r.id);
@@ -2968,6 +2966,34 @@ export class Queue {
 			.finally(() => this.stopping.delete(id));
 		this.stopping.set(id, pending);
 		return pending;
+	}
+	/** Ask the leader, which owns submission, the job and the key that started it, to stop it; never write its record. */
+	private async relayStop(id: string) {
+		if (!this.chan)
+			throw new LocalizedError(
+				'Stop this job in the tab that is running it.',
+				'activity.stopInRunningTab'
+			);
+		const reply = crypto.randomUUID();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const answer = await new Promise<boolean | undefined>((res) => {
+			this.stopReplies.set(reply, res);
+			timer = setTimeout(() => res(undefined), STOP_REPLY_MS);
+			this.chan!.postMessage({ stop: id, stopReply: reply } satisfies Msg);
+		}).finally(() => {
+			clearTimeout(timer);
+			this.stopReplies.delete(reply);
+		});
+		if (answer === undefined)
+			throw new LocalizedError(
+				'The tab running this job has not confirmed the stop yet. Check Activity in a moment; if it is still running, stop it in that tab.',
+				'activity.stopNoAnswer'
+			);
+		if (!answer)
+			throw new LocalizedError(
+				'PixelLab did not confirm the stop, so it may still run and charge. Check Activity.',
+				'activity.stopNotConfirmed'
+			);
 	}
 	private async stopRunning(r: JobRec) {
 		let unconfirmed = false;

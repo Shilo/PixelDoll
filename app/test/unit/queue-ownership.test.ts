@@ -269,6 +269,66 @@ test('Stop in a follower tab says so when PixelLab does not confirm the stop', a
 	}
 });
 
+test('a follower that cannot save the cancel of a waiting job has the leader stop it, so it never starts', async () => {
+	const f = await twoTabs(''); // no key yet: the job waits
+	try {
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 4 } },
+			{ tag: 'studio-move' }
+		);
+		await vi.waitFor(() =>
+			expect(f.follower.snapshot().jobs.find((r) => r.id === rec.id)?.state).toBe('queued')
+		);
+		(f.follower as unknown as { deps: Deps }).deps.transition = async () => {
+			throw new Error('IndexedDB unavailable');
+		};
+		await f.follower.cancel(rec.id);
+		expect(f.store.get(rec.id)?.state).toBe('canceled');
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let posts = 0;
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') posts++;
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		f.leader.setKey('leader-key');
+		f.advance(31_000);
+		await f.leader.tick();
+		expect(posts).toBe(0);
+	} finally {
+		f.close();
+	}
+});
+
+test('a Stop that arrives while the job is being sent stops it once PixelLab accepts it', async () => {
+	const f = await twoTabs('leader-key');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		let accept!: () => void;
+		const accepted = new Promise<void>((resolve) => (accept = resolve));
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'POST') await accepted;
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 5 } },
+			{ tag: 'studio-move' }
+		);
+		void f.leader.tick();
+		await vi.waitFor(() =>
+			expect(f.follower.snapshot().jobs.find((r) => r.id === rec.id)?.state).toBe('submitting')
+		);
+		const stop = f.follower.cancel(rec.id);
+		accept();
+		await stop;
+		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('canceled'));
+		expect(f.deletes).toEqual(['leader:leader-key']);
+	} finally {
+		f.close();
+	}
+});
+
 test('a leader holding a paid result it has not saved keeps leading when another tab asks for a handoff', async () => {
 	for (const holding of [false, true]) {
 		const f = await twoTabs('leader-key');
