@@ -27,11 +27,9 @@
 	import { outfitOnlyItem, usedOutfitItems } from '../lib/equipment/outfit-items.ts';
 	import { characterZipId, editableData, saveZip } from './download.svelte.ts';
 	import { exportMountPair } from './mountExportPair.ts';
-	import { ROWS as RPG_ROWS, walkMoves } from '../lib/export/rpg-maker.ts';
-	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
+	import { walkMoves } from '../lib/export/rpg-maker.ts';
 	import { stableStringify } from '../lib/image/hash.ts';
-	import { coverageGaps, missingFrames, moveDirs } from '../lib/dress/dress.ts';
-	import { followView } from '../lib/compose/follow.ts';
+	import { moveDirs } from '../lib/dress/dress.ts';
 	import { listProjects, readStoredImage, type StoredProject } from '../lib/store/project.ts';
 	import {
 		exportAnimationCatalog,
@@ -602,52 +600,6 @@
 				input.focus({ preventScroll: true });
 		}
 	}
-	// The layered export supplies its own coverage notes. RPG Maker needs the Studio estimate for the selected
-	// standing and walking views, since it bakes only parts of those clips.
-	const gaps = $derived.by(() => {
-		if (!engineManifest || !rpg || !exportView) return [];
-		// Gear that follows its joint fills its gaps in the sheets, as the export bakes it (joint-follow.md).
-		// Shared preview copies keep their images in the export view's project.
-		const m = followView({ ...exportView.project, manifest: engineManifest }).manifest;
-		const out: Message[] = [],
-			walk = rpgWalk;
-		const facing = (key: string) => {
-			const [move, direction] = key.split('/') as [string, DirectionName];
-			return message('export.notes.rigIssue', { move: { move }, direction: { direction } });
-		};
-		const used = (key: string) => {
-			const [move, dir] = key.split('/');
-			return (move === DEFAULT_MOVE || move === walk) && (RPG_ROWS as string[]).includes(dir);
-		};
-		// RPG Maker draws only the outfits it exports (current look and saved outfits), so an item none of them wears is not in a sheet
-		const worn = new Set(
-			[exportView?.look.items ?? doc.items, ...outfits.map((x) => x.items)].flatMap((o) =>
-				Object.values(o)
-			)
-		);
-		for (const authored of items.filter((i) => worn.has(i.id))) {
-			const it = m.items.find((i) => i.id === authored.id) ?? authored;
-			const whole: string[] = [];
-			for (const g of coverageGaps(m, it).filter(used)) {
-				const [move, dir] = g.split('/') as [string, DirectionName],
-					count = m.rig.animations.find((a) => a.id === move)!.cells,
-					missed = missingFrames(m, it, move, dir).length;
-				if (missed === count) whole.push(g);
-				else
-					out.push(
-						message('export.gaps.missingFacing', {
-							item: it.name,
-							missing: missed,
-							count,
-							view: facing(g)
-						})
-					);
-			}
-			if (whole.length)
-				out.push(message('export.gaps.noFrames', { item: it.name, views: whole.map(facing) }));
-		}
-		return out;
-	});
 
 	$effect(() => {
 		if (settings || embedded) return;
@@ -780,7 +732,6 @@
 		!!(
 			reviewItems.length ||
 			result?.appearanceNotes.length ||
-			gaps.length ||
 			result?.warnings.length ||
 			result?.rigIssues.length
 		)
@@ -1287,14 +1238,6 @@
 									{#if result.warnings.length}<ul>
 											{#each result.warnings as warning}<li>{displayWarning(warning)}</li>{/each}
 										</ul>{/if}
-									{#if gaps.length}
-										<p>
-											{t('export.notes.missingRpg')}
-										</p>
-										<ul>
-											{#each gaps as gap}<li>{displayNote(gap)}</li>{/each}
-										</ul>
-									{/if}
 								</div>
 							</details>
 						{/if}

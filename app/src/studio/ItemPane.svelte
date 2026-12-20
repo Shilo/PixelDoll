@@ -107,6 +107,7 @@
 		cropAll,
 		healthOf,
 		itemAcceptWaits,
+		itemFrameGaps,
 		itemPreviewFrames,
 		plainReasonMessage,
 		qaReasonMessages,
@@ -342,8 +343,9 @@
 
 	// ---------- coverage and missing moves ----------
 	const gaps = $derived(m && it ? coverageGaps(m, it) : []);
+	const frameGaps = $derived(store.project && it ? itemFrameGaps(store.project, it) : []);
 	const moveGaps = $derived(
-		gaps.filter((g) => g.startsWith(`${animId}/`)).map((g) => g.split('/')[1])
+		frameGaps.filter(({ clip }) => clip === animId).map(({ direction }) => direction)
 	);
 	const record = $derived(activeStoredProject());
 	const fitting = $derived(bodyFittingReviewEnabled() ? record?.bodyFitting : undefined);
@@ -517,22 +519,24 @@
 	);
 	/** The item's gaps as Play mode shows it: views it follows its joint in are not missing. */
 	const shownGaps = $derived.by(() => {
-		if (!followed || !store.project || !it) return gaps;
-		const view = followView(store.project).manifest;
-		const shown = view.items.find((item) => item.id === it!.id);
-		return shown ? coverageGaps(view, shown) : gaps;
+		if (!followed || !store.project || !it) return frameGaps;
+		const view = followView(store.project);
+		const shown = view.manifest.items.find((item) => item.id === it!.id);
+		return shown ? itemFrameGaps(view, shown) : frameGaps;
 	});
 	/** Moves whose every missing view follows the joint. One with a view it cannot follow names its hidden views instead. */
 	const followedClips = $derived(
 		new Set(
 			followed?.cells
 				.map((key) => key.split('/')[0])
-				.filter((clip) => !shownGaps.some((gap) => gap.startsWith(`${clip}/`)))
+				.filter((clip) => !shownGaps.some((gap) => gap.clip === clip))
 		)
 	);
 	const hiddenViews = (clip: string, directions: string[]) =>
 		followed
-			? directions.filter((direction) => shownGaps.includes(`${clip}/${direction}`))
+			? directions.filter((direction) =>
+					shownGaps.some((gap) => gap.clip === clip && gap.direction === direction)
+				)
 			: directions;
 	const partlyFollowed = (clip: string) =>
 		!!followed?.cells.some((key) => key.startsWith(`${clip}/`));
@@ -543,7 +547,9 @@
 			? playbackClips(m.rig.animations).flatMap(({ key, kind }) => {
 					const drawn = itemClipDrawn(m, it!.id, key);
 					if (drawn == null) return [];
-					const missing = gaps.filter((g) => g.startsWith(`${key}/`)).map((g) => g.split('/')[1]);
+					const missing = frameGaps
+						.filter(({ clip }) => clip === key)
+						.map(({ direction }) => direction);
 					return [
 						{
 							id: key,
@@ -551,7 +557,11 @@
 							name: displayMove(key, moveRefs),
 							drawn,
 							missing,
-							none: !drawn && missing.length >= moveDirs(m, key).length
+							none:
+								!drawn &&
+								!it!.layers.some((layer) =>
+									Object.values(layer.cells?.[key] ?? {}).some((row) => row?.some(Boolean))
+								)
 						}
 					];
 				})
@@ -562,6 +572,9 @@
 		new Map(clips.filter((clip) => clip.none).map((clip) => [clip.id, t('itemPane.clipNoFrames')]))
 	);
 	const incomplete = $derived(clips.filter((clip) => !clip.drawn).length);
+	const completeArtwork = (clip: (typeof clips)[number]) =>
+		followedClips.has(clip.id) || (clip.drawn && !clip.missing.length);
+	const incompleteArtwork = $derived(clips.filter((clip) => !completeArtwork(clip)).length);
 	const freeFrames = $derived(it ? (shared.free[it.id] ?? 0) : 0);
 	const copyOffer = $derived(!!freeFrames && !!it?.copiedFrom && !isDemo());
 	// Standing views this item lacks that its own saved designs can fill for free, whatever move is shown.
@@ -993,7 +1006,7 @@
 		if (generating) return { label: t('itemPane.statusGenerating'), tone: 'neutral' };
 		if (displayedHealth === 'stale')
 			return { label: displayMessage(HEALTH_LABEL.stale), tone: 'warn' };
-		if (incomplete) return { label: t('itemPane.statusIncomplete'), tone: 'warn' };
+		if (incompleteArtwork) return { label: t('itemPane.statusIncomplete'), tone: 'warn' };
 		if (displayedHealth === 'demo') return null;
 		return {
 			label: displayMessage(HEALTH_LABEL[displayedHealth]),
@@ -1016,7 +1029,7 @@
 								? 'moves'
 								: displayedHealth === 'look'
 									? 'quality'
-									: incomplete > 0
+									: incompleteArtwork > 0
 										? 'moves'
 										: '';
 				return {
@@ -1324,11 +1337,11 @@
 						label={t('itemPane.movesSection')}
 						state={generating
 							? { text: t('itemPane.statusGenerating'), tone: 'neutral' }
-							: incomplete
+							: incompleteArtwork
 								? {
 										text: t('itemPane.clipsIncomplete', {
-											count: incomplete,
-											n: number(incomplete)
+											count: incompleteArtwork,
+											n: number(incompleteArtwork)
 										}),
 										tone: 'warn'
 									}
@@ -1426,7 +1439,7 @@
 											<h4 class="clip-group-head" id="clips-{group.kind}-{it.id}">
 												{group.title}<small
 													>{t('itemPane.groupReady', {
-														ready: number(rows.filter((clip) => clip.drawn).length),
+														ready: number(rows.filter(completeArtwork).length),
 														count: number(rows.length)
 													})}</small
 												>
@@ -1441,12 +1454,13 @@
 									{@const method = overrides[clip.id] ?? choice}
 									{@const pickable = !copyOffer && eligible.includes(clip.id)}
 									{@const pending = pendingMoveIds.includes(clip.id)}
+									{@const ready = completeArtwork(clip)}
 									{@const detail = pending
 										? t('activity.inProgress')
-										: clip.drawn
-											? ''
-											: followedClips.has(clip.id)
-												? t('itemPane.clipFollowed')
+										: followedClips.has(clip.id)
+											? t('itemPane.clipFollowed')
+											: ready
+												? ''
 												: clip.none && !partlyFollowed(clip.id)
 													? t('itemPane.clipNoFrames')
 													: t('itemPane.clipMissingViews', {
@@ -1464,12 +1478,12 @@
 											<span class="clip-text"><span>{clip.name}</span><small>{detail}</small></span>
 										</label>
 									{:else}
-										<div class="clip-row" data-missing={!clip.drawn || undefined}>
+										<div class="clip-row" data-missing={!ready || undefined}>
 											<span class="clip-mark" aria-hidden="true"
 												>{#if pending}<Ring
 														size={16}
 														value={drawingMoveIds.includes(clip.id) ? undefined : 0}
-													/>{:else if clip.drawn}<Check
+													/>{:else if ready}<Check
 														size={16}
 														strokeWidth={2.5}
 													/>{:else}<TriangleAlert size={16} />{/if}</span
@@ -2314,8 +2328,10 @@
 										<dt>{t('itemPane.reRolls')}</dt>
 										<dd>{number(it.qa.rerolls)}</dd>
 									{/if}
-									{#if gaps.length}<dt>{t('itemPane.missingFrames')}</dt>
-										<dd>{gaps.join(', ')}</dd>{/if}
+									{#if frameGaps.length}<dt>{t('itemPane.missingFrames')}</dt>
+										<dd>
+											{frameGaps.map(({ clip, direction }) => `${clip}/${direction}`).join(', ')}
+										</dd>{/if}
 								</dl>
 							</div>
 						</WindowSection>

@@ -55,7 +55,13 @@ export function rpgMakerFiles(
 	layout: RpgLayout,
 	walkId?: string | { publicWalkId: string | null; sourceKeys: ReadonlyMap<string, string> },
 	appearanceCells?: Map<string, Set<string>>
-): { files: OutFile[]; guide: string; warnings: string[]; warningMessages: Map<string, Message> } {
+): {
+	files: OutFile[];
+	guide: string;
+	warnings: string[];
+	warningMessages: Map<string, Message>;
+	omittedGear: Map<string, Set<string>>;
+} {
 	const src = p.manifest,
 		{ rig } = src,
 		have = new Set(rig.directions.map((d) => d.id)),
@@ -183,13 +189,20 @@ export function rpgMakerFiles(
 		drawn: Img[] = [];
 	// ASCII names (XP reads file names in the Windows code page); a name with no Latin letters still keeps two characters apart
 	const name = m.exportId ?? (safeName(m.name) || `character_${src.rig.baseHash.slice(7, 13)}`);
+	const omittedGear = new Map<string, Set<string>>();
 	for (const [i, pr] of m.presets.entries()) {
 		const op = outfitProject(p, m, pr);
-		const cell = (k: Pick, dir: DirectionName) => ({
+		const cell = (k: Pick, dir: DirectionName) => {
 			// Gear missing any of the clip's frames in this facing stays hidden, as in Play mode and the runtimes.
-			im: composeCell(op, exportOutfit(m, pr.items, k.anim, dir), k.anim, dir, k.cell, f),
-			dy: drop(k, dir)
-		});
+			const items = exportOutfit(m, pr.items, k.anim, dir);
+			if (items !== pr.items) {
+				const key = `${k.anim}/${dir}`;
+				let omitted = omittedGear.get(key);
+				if (!omitted) omittedGear.set(key, (omitted = new Set()));
+				for (const [slot, id] of Object.entries(pr.items)) if (id && !items[slot]) omitted.add(id);
+			}
+			return { im: composeCell(op, items, k.anim, dir, k.cell, f), dy: drop(k, dir) };
+		};
 		const selected = ROWS.map((dir) => {
 			const k = picks.get(dir)!;
 			return layout === 'vx'
@@ -247,7 +260,7 @@ The steps are picked from your walk move automatically, where the feet are furth
 between them. Feet sit on the bottom row, centered; empty space around the art is trimmed, so speech balloons sit just
 above the head. Diagonal views, idle and action moves have no place in this format.
 `;
-	return { files, guide, warnings, warningMessages };
+	return { files, guide, warnings, warningMessages, omittedGear };
 }
 
 type Placed = { im: Img; dy: number };

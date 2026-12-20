@@ -14,6 +14,7 @@ import {
 import { cellImg, composeCell, layerCell, missingCells } from '../../src/lib/runtime/paperdoll.js';
 import { coverageGaps } from '../../src/studio/automation/coverageGaps.ts';
 import { coverageOf } from '../../src/studio/automation/evidence.ts';
+import { shownMissingNote } from '../../src/studio/model.ts';
 import { decodePng, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash, DEFAULT_MOVE, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
@@ -1159,6 +1160,7 @@ test('agent coverage reads the followed view: a followed facing is covered, not 
 	expect(coverageGaps(m, sword, 'walk', view.manifest)).toEqual(
 		new Map([['followed', ['south', 'east', 'west']]])
 	);
+	expect(shownMissingNote(p, sword)).toBe('');
 	const worn = { outfit: { main_hand: 'sword' } };
 	expect(coverageOf(m, worn, 'walk', 'south')(1)).toEqual({ covered: true, missing: ['sword'] });
 	const shown = followView(p);

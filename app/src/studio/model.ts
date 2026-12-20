@@ -7,6 +7,7 @@ import type {
 	DirectionName,
 	Item,
 	ItemQa,
+	Layer,
 	Manifest,
 	Project,
 	QaSummary,
@@ -14,8 +15,9 @@ import type {
 } from '../lib/store/manifest.ts';
 import { GATES, isAction, ITEM_GRID_REGISTRATION_NOTICE, SLOTS } from '../lib/items/items.ts';
 import { appearanceFinding } from '../lib/items/appearance-findings.ts';
-import { coverageGaps, missingFrames } from '../lib/dress/dress.ts';
+import { coverageGaps, hasCells } from '../lib/dress/dress.ts';
 import { followView } from '../lib/compose/follow.ts';
+import { itemComplete, layerCell, missingCells } from '../lib/runtime/paperdoll.js';
 import {
 	DEFAULT_MOVE,
 	DIRECTIONS,
@@ -529,7 +531,10 @@ export const HEALTH_LABEL: Record<Health, Message> = {
 /** Frames an item lacks in moves its body has (dress.ts coverageGaps), where it would vanish: a short warning for its
  * tile and menu. Details names the exact directions. */
 export function missingFramesNote(m: Manifest, it: Item): Message | '' {
-	const moves = missingMoves(m, it);
+	return missingNote(m, it, missingMoves(m, it));
+}
+
+function missingNote(m: Manifest, it: Item, moves: string[]): Message | '' {
 	if (!moves.length) return '';
 	if (moves.length > 1)
 		return message('studioModel.coverage.severalMoves', { count: moves.length });
@@ -541,17 +546,68 @@ export function missingFramesNote(m: Manifest, it: Item): Message | '' {
 		move: moveLabel(moves[0], m.rig.animations)
 	});
 }
+
+function frameViews(p: Project, it: Item, clip: RigAnimation) {
+	const m = p.manifest;
+	const body = m.items.find(({ id }) => id === m.rig.baseItem);
+	if (!body) return [];
+	const cells = [...new Set(clip.frames.map(({ cell }) => cell))];
+	const read = (layer: Layer, anim: string, direction: DirectionName, index: number) =>
+		layerCell(p, layer, anim, direction, index);
+	return m.rig.directions.flatMap(({ id: direction, mirrorOf }) => {
+		if (
+			!hasCells(m, body, clip.id, direction) ||
+			!itemComplete(m, body, clip.id, direction, cells, read)
+		)
+			return [];
+		return [
+			{
+				direction,
+				mirrorOf,
+				missing: missingCells(m, it, clip.id, direction, cells, read),
+				count: cells.length
+			}
+		];
+	});
+}
+
+/** Cell gaps in views the body can play. An unedited mirror repeats its source's warning. */
+export function itemFrameGaps(p: Project, it: Item) {
+	return p.manifest.rig.animations.flatMap((clip) => {
+		const views = frameViews(p, it, clip);
+		return views.flatMap(({ direction, mirrorOf, missing, count }) => {
+			if (!missing.length) return [];
+			const repeated =
+				mirrorOf &&
+				!it.layers.some((layer) => !!layer.cells?.[clip.id]?.[direction]) &&
+				views.find((view) => view.direction === mirrorOf)?.missing.join(',') === missing.join(',');
+			return repeated ? [] : [{ clip: clip.id, direction, missing: missing.length, count }];
+		});
+	});
+}
+
 /** missingFramesNote as Play mode shows the item: a move it follows its joint in is not missing. */
 export function shownMissingNote(p: Project, it: Item): Message | '' {
-	const { manifest: m } = followView(p);
-	return missingFramesNote(m, m.items.find((item) => item.id === it.id) ?? it);
+	const view = followView(p);
+	const shown = view.manifest.items.find((item) => item.id === it.id) ?? it;
+	const moves = [...new Set(itemFrameGaps(view, shown).map(({ clip }) => clip))];
+	return missingNote(view.manifest, shown, moves);
+}
+
+export function shownItemFacings(p: Project, it: Item, anim: string): DirectionName[] {
+	const view = followView(p);
+	const { items, rig } = view.manifest;
+	const clip = rig.animations.find(({ id }) => id === anim);
+	if (!clip) return [];
+	const shown = items.find(({ id }) => id === it.id) ?? it;
+	return frameViews(view, shown, clip).flatMap(({ direction, missing }) =>
+		missing.length ? [] : [direction]
+	);
 }
 /** No view of `anim` has every frame of the item as Play mode shows it (followed frames count), so the stage shows none
  *  of it there (an incomplete view is hidden whole). */
 export function notShownIn(p: Project, it: Item, anim: string): boolean {
-	const { manifest: m } = followView(p);
-	const shown = m.items.find((item) => item.id === it.id) ?? it;
-	return m.rig.directions.every((d) => missingFrames(m, shown, anim, d.id).length > 0);
+	return shownItemFacings(p, it, anim).length === 0;
 }
 /** Where Preview goes when the item is put on while `anim` does not show it: Standing, else the first move or State that
  *  shows it. Undefined when `anim` shows it or nothing does. */

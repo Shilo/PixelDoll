@@ -458,6 +458,11 @@ test('Wear shows a dimmed item where it is drawn: Standing first, else the first
 	hat.layers[0].cells!.default = { south: [null] };
 	hat.coverage!.push('default/south/0');
 	expect(wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')).toBe(
+		'still-custom'
+	);
+	const body = m.items.find(({ id }) => id === m.rig.baseItem)!;
+	body.layers[0].cells!.default = body.layers[0].cells!['still-custom'];
+	expect(wearClip({ manifest: m, images: ctx.project.images }, hat, 'spell_charge')).toBe(
 		'default'
 	);
 	hat.coverage = [];
