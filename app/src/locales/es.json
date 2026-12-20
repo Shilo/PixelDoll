@@ -2423,7 +2423,7 @@
 		"resumeWaiting": "Reanudar solicitudes en espera",
 		"nothing": "No se está generando nada.",
 		"generating": "Generando",
-		"stopUnavailable": "No se puede detener hasta que PixelLab responda.",
+		"stopMayWait": "Detener puede tener que esperar a PixelLab. Las solicitudes ya enviadas todavía pueden terminar y generar cargos.",
 		"waitingForPixelLab": "Esperando a PixelLab",
 		"inLine": "N.º {position} en la cola",
 		"stopLabel": "Detener {job}",

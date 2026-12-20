@@ -201,11 +201,10 @@
 	const done = $derived(
 		jobs.filter((r) => !['running', 'submitting', 'queued'].includes(r.state)).slice(0, 12)
 	);
-	// What one Stop all reaches now: a submitting job waits for PixelLab's answer, and a saving one has already finished.
+	// What one Stop all reaches now. A starting job is included: unsent, it is never sent; sent, it is stopped once PixelLab
+	// accepts it. A saving one has already finished.
 	const stoppable = $derived(
-		[...queued, ...running.filter((r) => r.state === 'running' && !r.saving)].filter(
-			(r) => !stopping.has(r.id)
-		)
+		[...queued, ...running.filter((r) => !r.saving)].filter((r) => !stopping.has(r.id))
 	);
 	// The jobs the open Stop all confirmation names: exactly those are stopped, even if others start or finish meanwhile.
 	let stopAllTargets = $state.raw<JobRec[]>([]);
@@ -585,7 +584,7 @@
 						class="faint small"
 						id="activity-submitting-stop"
 					>
-						{t('activity.stopUnavailable')}
+						{t('activity.stopMayWait')}
 					</p>{/if}
 				<ul>
 					{#each running as r (r.id)}
@@ -615,7 +614,6 @@
 										>{:else}<button
 											class="bu-action btn link small"
 											data-variant="quiet"
-											disabled={r.state === 'submitting'}
 											aria-describedby={r.state === 'submitting'
 												? 'activity-submitting-stop'
 												: undefined}

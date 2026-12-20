@@ -1981,7 +1981,7 @@
     "activity.resumeWaiting": "2db6e091",
     "activity.nothing": "f6a847b0",
     "activity.generating": "3607d4f4",
-    "activity.stopUnavailable": "13ab17a2",
+    "activity.stopMayWait": "a05bd919",
     "activity.waitingForPixelLab": "ce2a9c4d",
     "activity.inLine": "8bdfa43f",
     "activity.stopLabel": "be8f3105",

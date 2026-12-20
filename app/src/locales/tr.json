@@ -2423,7 +2423,7 @@
 		"resumeWaiting": "Bekleyen isteklere devam edin",
 		"nothing": "Üretim yok.",
 		"generating": "Üretiliyor",
-		"stopUnavailable": "Durdurma, PixelLab yanıt verene kadar kullanılamaz.",
+		"stopMayWait": "Durdurma PixelLab'i beklemek zorunda kalabilir. Gönderilmiş istekler yine de tamamlanıp ücretlendirilebilir.",
 		"waitingForPixelLab": "PixelLab bekleniyor",
 		"inLine": "Kuyruk sırası: {position}",
 		"stopLabel": "Şu işi durdurun: {job}",

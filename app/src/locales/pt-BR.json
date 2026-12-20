@@ -2431,7 +2431,7 @@
 		"resumeWaiting": "Retomar solicitações em espera",
 		"nothing": "Nenhuma geração em andamento.",
 		"generating": "Gerando",
-		"stopUnavailable": "Não é possível interromper até o PixelLab responder.",
+		"stopMayWait": "Interromper pode precisar esperar o PixelLab. Solicitações já enviadas ainda podem terminar e ser cobradas.",
 		"waitingForPixelLab": "Aguardando o PixelLab",
 		"inLine": "{position}º na fila",
 		"stopLabel": "Interromper {job}",

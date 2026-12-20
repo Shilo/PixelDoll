@@ -2423,7 +2423,7 @@
 		"resumeWaiting": "Wartende Anfragen fortsetzen",
 		"nothing": "Keine Generierung läuft.",
 		"generating": "Wird generiert",
-		"stopUnavailable": "Stoppen ist erst möglich, wenn PixelLab antwortet.",
+		"stopMayWait": "Das Stoppen kann auf PixelLab warten. Bereits gesendete Anfragen können noch fertig werden und Kosten verursachen.",
 		"waitingForPixelLab": "Wartet auf PixelLab",
 		"inLine": "Position {position} in der Warteschlange",
 		"stopLabel": "{job} stoppen",
