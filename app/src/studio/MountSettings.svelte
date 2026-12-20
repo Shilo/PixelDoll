@@ -23,6 +23,7 @@
 	import { Bird, Footprints, PawPrint, TriangleAlert } from './icons.ts';
 	import { mountCanFly } from './experience/characterMount.ts';
 	import { resolveMount } from './experience/mountSource.ts';
+	import FlyPicker from './FlyPicker.svelte';
 	import MountPicker from './MountPicker.svelte';
 	import { mountChoices } from './mountLink.svelte.ts';
 	import { applyRiderPose, showMount } from './mountPreview.ts';
@@ -72,7 +73,9 @@
 	});
 	const linked = $derived(view.project ? resolveMount(view.project) : null);
 	const characters = $derived(mountChoices(linked));
-	const canFly = $derived(linked?.kind === 'character' && mountCanFly(linked.mount.project));
+	const canFly = $derived(
+		linked?.kind === 'character' && mountCanFly(linked.mount.project, linked.mount.roles)
+	);
 	// The row stays enabled while a choice saves: disabling it would drop the focus the closing menu just returned to it.
 	let linking = false;
 	// Choosing a mount means wanting to see the character on it. The default mount saves no link (mount-link.ts).
@@ -122,6 +125,22 @@
 				onselect={chooseMount}
 			/>
 		{/if}
+		{#if linked?.kind === 'character'}
+			<!-- The mount's own choice, kept here beside the preview where a mount that will not fly gets noticed. -->
+			<div class="mount-fly" data-setting="mount-fly" tabindex="-1">
+				<!-- A new mount closes an open menu, so a choice never lands on the mount that replaced it. -->
+				{#key linked.mount.id}
+					<FlyPicker
+						characterId={linked.mount.id}
+						project={linked.mount.project}
+						items={linked.mount.items}
+						bodyFitting={linked.mount.bodyFitting}
+						label={t('toolbar.mountFly', { name: linked.mount.name })}
+					/>
+				{/key}
+				<p class="bu-muted small">{t('toolbar.mountFlyHelp', { name: linked.mount.name })}</p>
+			</div>
+		{/if}
 		{#if canFly}
 			<SettingsItemToggle
 				setting="mount-flying"
@@ -131,8 +150,6 @@
 				<Bird size={18} aria-hidden="true" />
 				<span class="row-name">{t('toolbar.flying')}</span>
 			</SettingsItemToggle>
-		{:else if linked?.kind === 'character'}
-			<p class="bu-muted small">{t('toolbar.flyingUnavailable', { name: linked.mount.name })}</p>
 		{:else if linked?.kind === 'missing' || linked?.kind === 'unreadable'}
 			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				<TriangleAlert size={14} aria-hidden="true" />{linked.kind === 'missing'
@@ -185,6 +202,13 @@
 	.riding-pose {
 		display: grid;
 		gap: 6px;
+	}
+	.mount-fly {
+		display: grid;
+		gap: 4px;
+	}
+	.mount-fly p {
+		margin: 0;
 	}
 	.riding-pose .bu-notice {
 		margin: 0;

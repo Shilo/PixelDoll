@@ -179,10 +179,14 @@ describe('Live views settings', () => {
 		expect(
 			parseLivePreferences(
 				JSON.stringify({
-					roles: { a: { attack: 'punch', fly: 'x', jump: 3, idle: '' }, b: 'walk', c: [] }
+					roles: {
+						a: { attack: 'punch', fly: 'soar', swim: 'x', jump: 3, idle: '' },
+						b: 'walk',
+						c: []
+					}
 				})
 			)
-		).toEqual({ roles: { a: { attack: 'punch' } } });
+		).toEqual({ roles: { a: { attack: 'punch', fly: 'soar' } } });
 		expect(parseLivePreferences('not json')).toEqual({ roles: {} });
 	});
 });

@@ -141,6 +141,7 @@ import { draftSummary, ready } from './activity.ts';
 import { deliveryOf } from './delivery.ts';
 import { draftCandidateId } from './draftReview.ts';
 import { chosenClip, LIVE_ROLES, type LiveRole } from '../experience/liveRoles.ts';
+import { automaticFlight, flightChoice } from '../experience/characterMount.ts';
 /** A character as the Studio shows it: the open one live (with its worn drafts), any other read from its save with its
  *  saved outfit and colors, without opening it. */
 interface Look {
@@ -899,11 +900,20 @@ export const freeTools: Record<string, ToolHandler> = {
 		const roleChoices = currentLiveRoleChoices(c.id);
 		const roleEvidence = args.section === 'playRoles';
 		const playable = roleEvidence ? exportPlayRoles(c.id, c.source) : undefined;
-		sections.add('playRoles', [...LIVE_ROLES], (role) => ({
-			role,
-			clipId: chosenClip(m.rig.animations, roleChoices, role) ?? null,
-			...(roleEvidence ? { candidates: playCandidates(playable, role) } : {})
-		}));
+		sections.add('playRoles', [...LIVE_ROLES, 'fly' as const], (role): Json =>
+			// Fly is this character's flight as a mount: no Play action, so it has no export candidates.
+			role === 'fly'
+				? {
+						role,
+						clipId: flightChoice(m.rig.animations, roleChoices) ?? null,
+						automatic: automaticFlight(m.rig.animations, roleChoices) ?? null
+					}
+				: {
+						role,
+						clipId: chosenClip(m.rig.animations, roleChoices, role) ?? null,
+						...(roleEvidence ? { candidates: playCandidates(playable, role) } : {})
+					}
+		);
 		sections.add('moves', m.rig.animations, (a) => ({
 			id: a.id,
 			name: a.name ?? a.id,

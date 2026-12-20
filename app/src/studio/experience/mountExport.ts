@@ -36,7 +36,7 @@ export function mountPair(
 
 	const riderIds = publicIds(manifest.rig.animations),
 		mountIds = publicIds(source.mount.project.manifest.rig.animations);
-	const canFly = mountCanFly(source.mount.project);
+	const canFly = mountCanFly(source.mount.project, source.mount.roles);
 	const facings: MountPair['facings'] = {};
 	for (const { id: facing } of manifest.rig.directions) {
 		const p = resolveLive(assets, {
@@ -60,7 +60,8 @@ export function mountPair(
 				motion,
 				source
 			);
-			if (!place?.view) continue;
+			// A facing the flight clips have no art for stays on the ground (characterMount.ts), so it has no flight mode.
+			if (!place?.view || (motion.flying && !place.view.lift)) continue;
 			// The frame's origin is the pivot's place among the placement's points; the facing's grounding correction
 			// (riderGround) is not part of it.
 			const { view, frame: pivot } = place,

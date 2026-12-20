@@ -885,7 +885,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, and the mount it rides (the default Griffin, another saved character or itself). With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character or itself) and the clip that mount flies with (mountFly). Role fly is the clip this character flies with when ridden as a mount; it never plays in its own Play mode. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -897,12 +897,12 @@
 				},
 				"role": {
 					"type": "string",
-					"description": "Play action to change, with clipId.",
-					"enum": ["idle", "walk", "run", "jump", "attack", "attackUp", "attackDown"]
+					"description": "Play action to change, with clipId. fly is the clip this character flies with when ridden; Automatic flies only with a clip named for flight, such as Fly or Hover.",
+					"enum": ["idle", "walk", "run", "jump", "attack", "attackUp", "attackDown", "fly"]
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Saved Move or State ID from inspect_character. Use an empty string for Automatic.",
+					"description": "Saved Move or State ID from inspect_character. Use an empty string for Automatic; for role fly, \"-\" turns flight off and Standing is not allowed.",
 					"maxLength": 200
 				},
 				"ridingPose": {
@@ -923,7 +923,12 @@
 				"mount": {
 					"type": "string",
 					"maxLength": 200,
-					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty or fixture:griffin rides the default Griffin and saves no link. A mount with a Fly or Hover move flies while the mount.flying preference is on."
+					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty or fixture:griffin rides the default Griffin and saves no link. A mount that can fly (see mountFly) flies while the mount.flying preference is on."
+				},
+				"mountFly": {
+					"type": "string",
+					"maxLength": 200,
+					"description": "The clip the mount (after any mount change) flies with, saved as that character's own fly role for every rider: a Move or State ID of the mount other than Standing, \"-\" for no flight, or empty for Automatic (moves named for flight such as Fly or Hover)."
 				}
 			},
 			"additionalProperties": false

@@ -1436,11 +1436,18 @@ export function nextSteps(
 		];
 	else if (tool === 'set_play_role' && characterId)
 		steps = [
-			str(input.mount)
+			str(input.mount) || input.mountFly !== undefined
 				? show(characterId, { mounted: true })
-				: str(input.role)
-					? show(characterId, { playRole: input.role! })
-					: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
+				: input.role === 'fly'
+					? // Its own Fly clip plays only while it is ridden, so no render of it shows the choice.
+						{
+							tool: 'inspect_character',
+							why: 'See its Fly choice under playRoles.',
+							args: { characterId, section: 'playRoles' }
+						}
+					: str(input.role)
+						? show(characterId, { playRole: input.role! })
+						: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
 		];
 	else if (FRAME_EDITS.has(tool) && characterId) steps = frameSteps(tool, input, data, characterId);
 	else if ((tool === 'wear_items' || tool === 'wear_outfit') && characterId)

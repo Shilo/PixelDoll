@@ -134,3 +134,37 @@ test('mount.json places the rider’s own pivot, not the facing’s grounding po
 	});
 	expect(pair.facings.south!.idle!.mountInFront).toBe(true);
 });
+
+test('mount.json flies only with the mount’s Fly choice, and has no flight without one', async () => {
+	const walker = async () => {
+		const project = await standing();
+		for (const { layers } of project.manifest.items)
+			for (const layer of layers) layer.cells!.walk = { south: layer.cells![DEFAULT_MOVE]!.south };
+		project.manifest.rig.animations.push({
+			id: 'walk',
+			cells: 1,
+			loop: true,
+			frames: [{ cell: 0, ms: 100 }]
+		});
+		return project;
+	};
+	const rider = await walker(),
+		horse = await walker();
+	const items = { body: rider.manifest.rig.baseItem };
+	const pair = (roles?: Record<string, string>) => {
+		const source: MountResolution = {
+			kind: 'character',
+			mount: { id: 'rig-horse', name: 'Horse', project: horse, items, roles }
+		};
+		setMountResolver(
+			() => source,
+			() => 0
+		);
+		return Object.keys(mountPair('rig-rider', rider, items, source)!.facings.south!).sort();
+	};
+	// Automatic finds no clip named for flight, and Don't fly turns it off.
+	expect(pair()).toEqual(['idle', 'walk']);
+	expect(pair({ fly: '-' })).toEqual(['idle', 'walk']);
+	// A chosen clip flies whatever its name.
+	expect(pair({ fly: 'walk' })).toEqual(['fly', 'flyIdle', 'idle', 'walk']);
+});

@@ -1,7 +1,7 @@
 // The open tab's Live Views choices (experience.liveRoles), saved through liveSettings.ts.
 import type { PlayRole, Project, RigAnimation, RoleCandidate } from '../../lib/store/manifest.ts';
 import { buildPresentation, roleCandidates, withDerivedClips } from './presentation.ts';
-import { liveClips, type LiveRole } from './liveRoles.ts';
+import { liveClips, type ChoiceRole } from './liveRoles.ts';
 import {
 	DEFAULT_LIVE_LAYERING,
 	forgetLiveRoles,
@@ -33,7 +33,7 @@ export const chooseLiveLayering = (projectId: string, value: LiveLayering) =>
 	apply(setLiveLayering(projectId, value, base()));
 
 /** False when the browser refused to save; the choice still applies for this session. An empty clip is Automatic. */
-export const chooseLiveRole = (projectId: string, role: LiveRole, clip: string) =>
+export const chooseLiveRole = (projectId: string, role: ChoiceRole, clip: string) =>
 	apply(setLiveRole(projectId, role, clip, base()));
 export const forgetLiveChoices = (projectId: string, clip?: string) =>
 	apply(forgetLiveRoles(projectId, clip, base()));

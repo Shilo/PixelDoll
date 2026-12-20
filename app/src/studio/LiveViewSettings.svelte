@@ -12,6 +12,7 @@
 	import { buildPresentation, withDerivedClips } from './experience/presentation.ts';
 	import { automaticPlay } from './experience/automaticPlay.ts';
 
+	import FlyPicker from './FlyPicker.svelte';
 	import Help from './Help.svelte';
 
 	import NumberStepper from './NumberStepper.svelte';
@@ -172,6 +173,19 @@
 	{/each}
 
 	<p class="bu-muted small">{t('liveViews.sideAttackHelp')}</p>
+
+	{#if view.project}
+		<h4 class="small side-heading">{t('liveViews.asMount')}</h4>
+		<div data-setting="live-fly" tabindex="-1">
+			<FlyPicker
+				characterId={doc.id}
+				project={view.project}
+				items={view.items}
+				label={t('liveViews.fly')}
+			/>
+		</div>
+		<p class="bu-muted small">{t('liveViews.asMountHelp')}</p>
+	{/if}
 
 	<section class="controls" aria-labelledby="live-controls">
 		<h4 id="live-controls" class="small">{t('liveViews.controls')}</h4>

@@ -17,8 +17,17 @@ export const LIVE_ROLES = [
 	'attackDown'
 ] as const satisfies readonly PlayRole[];
 export type LiveRole = PlayRole;
+/** Choices only a mount reads (characterMount.ts mountClips): never Play roles, so exports carry them in mount.json alone,
+ *  not export.roles. Fly falls back to nothing: a character without a flight move stays on the ground. */
+export const MOUNT_ROLES = ['fly'] as const;
+export type MountRole = (typeof MOUNT_ROLES)[number];
+export type ChoiceRole = LiveRole | MountRole;
+export const CHOICE_ROLES: readonly ChoiceRole[] = [...LIVE_ROLES, ...MOUNT_ROLES];
+/** Fly's choice that turns flight off, for a character whose move names suggest flight by accident. Never a clip ID
+ *  (rig.ts IDs start with a letter or digit). */
+export const NO_FLIGHT = '-';
 /** The saved choice per role; a missing role plays its Automatic clip. */
-export type LiveRoleChoices = Partial<Record<LiveRole, string>>;
+export type LiveRoleChoices = Partial<Record<ChoiceRole, string>>;
 
 /** Words in a clip's ID or name that name an action; a trailing * also matches any word starting with it ("walk*" takes
  * "walking" and "walkcycle"). Stab matches whole so "stable" never attacks. Run names only a sustained gait, never a
@@ -79,7 +88,7 @@ export function automaticClip(
 export function chosenClip(
 	animations: readonly RigAnimation[],
 	choices: LiveRoleChoices | undefined,
-	role: LiveRole
+	role: ChoiceRole
 ) {
 	const chosen = choices?.[role];
 	return chosen && animations.some((clip) => clip.id === chosen) ? chosen : undefined;

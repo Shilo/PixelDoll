@@ -74,7 +74,7 @@ export function mountPlacement(
 		source.kind === 'character'
 			? characterMountView(source.mount, mountFacing, {
 					...motion,
-					flying: motion.flying && mountCanFly(source.mount.project)
+					flying: motion.flying && mountCanFly(source.mount.project, source.mount.roles)
 				})
 			: {
 					ok: false,

@@ -11,6 +11,7 @@ import {
 	saddleSeat
 } from '../../src/studio/experience/characterMount.ts';
 import { previewBounds } from '../../src/studio/experience/bounds.ts';
+import { NO_FLIGHT } from '../../src/studio/experience/liveRoles.ts';
 import {
 	MOUNT_MISSING_REASON,
 	MOUNT_UNREADABLE_REASON,
@@ -71,6 +72,34 @@ describe('mountClips', () => {
 			walk: ['soaring', 'soaring']
 		});
 		expect(mountClips([clip('default'), clip('walk'), clip('gallop')]).air).toBeNull();
+	});
+
+	it('flies with its chosen Fly clip whatever its name, still hovering with its hover clip', () => {
+		const animations = [clip('default'), clip('walk'), clip('ascend'), clip('hover')];
+		const clips = mountClips(animations, { fly: 'ascend' });
+		expect(clips.air).toEqual({ idle: ['hover', 'ascend'], walk: ['ascend', 'hover'] });
+		expect(clips.ground.walk).not.toContain('ascend');
+		// Without a hover clip, the chosen clip holds still too.
+		expect(mountClips([clip('default'), clip('ascend')], { fly: 'ascend' }).air).toEqual({
+			idle: ['ascend', 'ascend'],
+			walk: ['ascend', 'ascend']
+		});
+		// A trashed choice flies with Automatic, as other roles do.
+		expect(mountClips(animations, { fly: 'gone' }).air?.walk[0]).toBe('hover');
+		// The chosen clip can still walk on the ground, by its id or by the mount's own Walk choice.
+		expect(mountClips([clip('default'), clip('walk')], { fly: 'walk' }).ground.walk[0]).toBe(
+			'walk'
+		);
+		const gallop = [clip('default'), clip('gallop'), clip('hover')];
+		expect(mountClips(gallop, { walk: 'gallop', fly: 'gallop' }).ground.walk[0]).toBe('gallop');
+		// So does Standing, which is never a way to fly.
+		expect(mountClips(animations, { fly: 'default' })).toEqual(mountClips(animations));
+	});
+
+	it('stays on the ground when its Fly choice turns flight off, walking with flight-named clips', () => {
+		const clips = mountClips([clip('default'), clip('wing-walk'), clip('fly')], { fly: NO_FLIGHT });
+		expect(clips.air).toBeNull();
+		expect(clips.ground.walk[0]).toBe('wing-walk');
 	});
 });
 
@@ -206,6 +235,31 @@ describe('mount layering and flight', () => {
 		});
 		// It stands 56 px tall in a 152 px frame.
 		expect(lifts).toEqual([19, 19, 19, 19]);
+	});
+
+	it('stays on the ground toward a facing its chosen Fly clip has no art for', async () => {
+		const project = await loadFixture((path) =>
+			readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
+		);
+		const { rig, items } = project.manifest;
+		rig.animations.push({ ...rig.animations.find(({ id }) => id === 'walk')!, id: 'ascend' });
+		const body = items.find(({ id }) => id === rig.baseItem)!.layers[0];
+		body.cells!.ascend = { north: body.cells!.walk.north };
+		const mount = {
+			id: 'griffin',
+			name: 'Griffin',
+			project,
+			items: { body: rig.baseItem },
+			roles: { fly: 'ascend' }
+		};
+		const views = (['north', 'south'] as const).map((facing) => {
+			const result = characterMountView(mount, facing, { moving: true, flying: true });
+			if (!result.ok) throw new Error(result.reason);
+			return { clip: result.view.clip, lift: result.view.lift ?? 0 };
+		});
+		expect(views[0]).toEqual({ clip: 'ascend', lift: 19 });
+		expect(views[1].lift).toBe(0);
+		expect(views[1].clip).not.toBe('ascend');
 	});
 });
 

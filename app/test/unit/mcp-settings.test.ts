@@ -616,6 +616,77 @@ test('set_play_role changes nothing when refused, and reports any choice the bro
 	expect(await setPlayRole('rig-a', project, all)).toMatchObject({ saved: true, warning: null });
 });
 
+test('set_play_role chooses the Fly clip a character uses as a mount, its own or its mount’s', async () => {
+	const winged = {
+		manifest: {
+			name: 'Bat',
+			rig: { animations: [{ id: 'default' }, { id: 'walk' }, { id: 'flap' }, { id: 'hover' }] }
+		}
+	} as never;
+	s.chooseLiveRole.mockClear();
+	// Its own Fly choice: a clip, "-" for no flight, or empty for Automatic (which flies with "flap").
+	for (const clipId of ['flap', '-', ''])
+		expect(await setPlayRole('rig-a', winged, { role: 'fly', clipId })).toMatchObject({
+			role: 'fly',
+			candidates: [],
+			fly: { automatic: 'flap', canFly: true }
+		});
+	expect(s.chooseLiveRole.mock.calls).toEqual([
+		['rig-a', 'fly', 'flap'],
+		['rig-a', 'fly', '-'],
+		['rig-a', 'fly', '']
+	]);
+	// Standing is never a way to fly, as the picker shows.
+	for (const clipId of ['gone', 'default'])
+		await expect(setPlayRole('rig-a', winged, { role: 'fly', clipId })).rejects.toThrow(
+			'"-" for no flight'
+		);
+	// No render shows a character's own Fly clip, so the next step reads it back.
+	expect(
+		nextSteps(
+			'set_play_role',
+			{ characterId: 'rig-a', role: 'fly', clipId: '-' },
+			{},
+			() => true
+		)[0]
+	).toMatchObject({
+		tool: 'inspect_character',
+		args: { characterId: 'rig-a', section: 'playRoles' }
+	});
+	expect(
+		nextSteps('set_play_role', { characterId: 'rig-a', mountFly: '-' }, {}, () => true)[0]
+	).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a', mounted: true } });
+	// A plain read does not wait for the mount, so it reports no mountFly.
+	s.loadedMount.mockClear();
+	expect(await setPlayRole('rig-a', project, {})).not.toHaveProperty('mountFly');
+	expect(s.loadedMount).not.toHaveBeenCalled();
+	// mountFly is checked against the mount's own clips and saved under the mount's id.
+	await expect(setPlayRole('rig-a', project, { mountFly: 'flap' })).rejects.toThrow(
+		'cannot be read'
+	);
+	s.loadedMount.mockResolvedValue({
+		kind: 'character',
+		mount: { id: 'rig-horse', name: 'Bat', project: winged, items: {} }
+	});
+	// A refused mountFly leaves a mount change in the same call unsaved.
+	s.saveMountLink.mockClear();
+	for (const mountFly of ['gone', 'default'])
+		await expect(setPlayRole('rig-a', project, { mount: 'rig-horse', mountFly })).rejects.toThrow(
+			'mountFly'
+		);
+	expect(s.saveMountLink).not.toHaveBeenCalled();
+	s.chooseLiveRole.mockClear();
+	expect(await setPlayRole('rig-a', project, { mountFly: '-' })).toMatchObject({
+		mountFly: { automatic: 'flap', canFly: true }
+	});
+	expect(s.chooseLiveRole).toHaveBeenCalledWith('rig-horse', 'fly', '-');
+	// Riding itself, its own Fly choice and its mount's are one: a call gives only one.
+	await expect(
+		setPlayRole('rig-horse', winged, { role: 'fly', clipId: 'flap', mountFly: '-' })
+	).rejects.toThrow('rides itself');
+	s.loadedMount.mockResolvedValue({ kind: 'loading' });
+});
+
 test('playClip shows the clip each facing plays and names one made from another clip', () => {
 	s.playRoles = {
 		attack: [

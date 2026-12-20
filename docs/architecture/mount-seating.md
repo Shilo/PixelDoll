@@ -67,7 +67,14 @@ so links never nest. The Griffin rides itself by default, and a four-legged char
   that do not name flight. Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
   air clips, unless they also name an attack or jump (attack, slash, punch, strike, stab, swing, kick, shoot, cast,
   thrust, jump, leap or hop); one naming hovering or idling holds still in the air. Other wording is read as it stands:
-  "Wing slam" counts as flight until the move is renamed, for example to "Wing attack". A mount with air clips offers
+  "Wing slam" counts as flight unless its **Fly** choice says otherwise. That choice, under **As a mount** in Play mode
+  and on the mount's row in Mount settings, belongs to the mount character, so every rider flies the same. Automatic
+  reads the words above; a chosen Move or State flies whatever its name, still holding still on a hovering clip when the
+  mount has another, and can still be its Idle or Walk on the ground; **Don't fly** keeps it on the ground, where
+  flight-named clips can then walk. Standing is never a Fly clip. Fly has no fallback: a character with no flight clip
+  stays on the ground, and so does a flying mount toward a facing its flight clips have no art for. It is not a Play
+  action, so `export.roles` never carries it: exports show it in `mount.json`'s `flyIdle` and `fly` modes. A mount
+  with air clips offers
   **Flying** in Mount settings, and Jump (Space, W or Up in Side-scroller, or the on-screen button) becomes a **Fly** toggle while riding it in
   the live views: one press takes off and the button stays pressed until the next press lands, like Mount.
 - **Seat.** The seat is the middle of the top edge a worn Saddle-like item (saddle, seat, howdah or pillion in its name,
@@ -85,7 +92,7 @@ so links never nest. The Griffin rides itself by default, and a four-legged char
   from East in Directions, as the bundled Griffin does.
 - **Export.** A full character export includes `mount.json` for its mount, the default Griffin or its linked character (`lib/export/mount-pair.ts`), except for RPG Maker or when an export note says the mount was left out; a single-item or single-move ZIP has none. Per facing and mode
   (`idle`, `walk`, `flyIdle`, `fly`) the mount's clip and facing, its offset from the ground point, the rider's riding
-  clip, whether the mount draws over the rider (`mountInFront`), and per mount frame the rider's pivot offset. Seat
+  clip, whether the mount draws over the rider (`mountInFront`), and per mount frame the rider's pivot offset. A facing with no `flyIdle` or `fly` keeps the pair on the ground there while flying: use `idle` and `walk`. Seat
   offsets are already in those numbers. A `cell` beside either clip means Studio holds that cell there instead of playing
   the clip, as for a character without a riding or idle clip. `mount` gives the mount's name and the export ID its own
   manifest carries; a bundled demo has none.

@@ -1888,10 +1888,10 @@ touchTest(
 		const adjustSeat = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
 		const shown = mountMenu.getByRole('switch', { name: 'Show character mounted', exact: true });
 		await expect(shown).not.toBeChecked();
-		// The seat follows the visibility controls: Show mounted, the mount picker and its menu, then Flying.
+		// The seat follows the visibility controls: Show mounted, the mount picker and its menu, the Fly clip, then Flying.
 		await expect(
 			mountMenu.locator(
-				'[data-setting="show-mount"] + [data-setting="mount-character"] + .mount-menu + [data-setting="mount-flying"] + [data-setting="rider-seat"]'
+				'[data-setting="show-mount"] + [data-setting="mount-character"] + .mount-menu + [data-setting="mount-fly"] + [data-setting="mount-flying"] + [data-setting="rider-seat"]'
 			)
 		).toBeVisible();
 		await expect(riderPose).toContainText('Automatic');
@@ -2142,6 +2142,83 @@ test('every character rides the Griffin by default, and Fly toggles flight like 
 	await pause(page);
 	await toggle.click();
 	await expect(picker).toBeVisible();
+});
+
+test('the mount’s Fly choice decides whether it flies, set from Mount settings or its own Play mode', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1920, height: 900 });
+	await landing(page);
+	await page.keyboard.press('Enter');
+	await pause(page);
+	const toggle = page.locator('.mount-toggle');
+	const settings = page.getByRole('dialog', { name: 'Settings' });
+	const flying = settings.getByRole('switch', { name: 'Flying', exact: true });
+	const flyRow = (value: string) =>
+		settings.getByRole('button', { name: `Griffin (demo) flies with: ${value}`, exact: true });
+	const flyMenu = page.getByRole('menu', { name: 'Griffin (demo) flies with', exact: true });
+	const actions = page.getByRole('group', { name: 'Game actions', exact: true });
+	const topDown = async () => {
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	};
+	const mountSettings = async () => {
+		await page.getByRole('button', { name: 'Preview', exact: true }).click();
+		await toggle.click();
+	};
+	const griffinFly = () =>
+		page.evaluate(
+			() =>
+				JSON.parse(localStorage.getItem('pixeldoll.liveViews') ?? '{}').roles?.['fixture:griffin']
+					?.fly
+		);
+
+	await toggle.click();
+	// Shown, so the stage's Jump or Fly button answers to the mount.
+	await settings.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
+	await expect(world(page)).toHaveAttribute('data-mount', /^character /);
+	// Automatic names the clip it found; the menu offers Don't fly, then every clip but standing.
+	await flyRow('Automatic: Fly').click();
+	await expect(flyMenu.getByRole('menuitemradio')).toHaveText([
+		'Automatic: Fly',
+		'Don’t fly',
+		'Walk',
+		'Fly',
+		'Flying'
+	]);
+	await flyMenu.getByRole('menuitemradio', { name: 'Don’t fly', exact: true }).click();
+	await expect(flyRow('Don’t fly')).toBeVisible();
+	await expect(flying).toHaveCount(0);
+	expect(await griffinFly()).toBe('-');
+	await topDown();
+	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
+	await expect(actions.getByRole('button', { name: 'Fly', exact: true })).toHaveCount(0);
+
+	// Any clip can be the flight, even one named for the ground.
+	await mountSettings();
+	await flyRow('Don’t fly').click();
+	await flyMenu.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
+	await expect(flyRow('Walk')).toBeVisible();
+	await expect(flying).toBeVisible();
+	await topDown();
+	const fly = actions.getByRole('button', { name: 'Fly', exact: true });
+	await fly.click();
+	await expect(fly).toHaveAttribute('aria-pressed', 'true');
+
+	// The rider's own Play mode keeps its own Fly choice apart, for when something rides it.
+	await page.reload();
+	await pause(page);
+	await toggle.click();
+	await expect(flyRow('Walk')).toBeVisible();
+	await settings.getByRole('button', { name: 'Play mode', exact: true }).click();
+	await expect(
+		settings.getByRole('button', { name: 'Fly: Automatic: doesn’t fly', exact: true })
+	).toBeVisible();
+	await settings.getByRole('button', { name: 'Mount', exact: true }).click();
+	await flyRow('Walk').click();
+	await flyMenu.getByRole('menuitemradio', { name: 'Automatic: Fly', exact: true }).click();
+	await expect(flyRow('Automatic: Fly')).toBeVisible();
+	expect(await griffinFly()).toBeUndefined();
 });
 
 test('an early Griffin press wins over the character startup is opening', async ({ page }) => {

@@ -1,6 +1,6 @@
 // Live Views settings: the State or Move each action plays, saved per character (liveRoles.ts) in this browser.
 import { actionWaist } from '../../lib/compose/compose.ts';
-import { LIVE_ROLES, type LiveRole, type LiveRoleChoices } from './liveRoles.ts';
+import { CHOICE_ROLES, type ChoiceRole, type LiveRoleChoices } from './liveRoles.ts';
 import { asObject, parseObject, preferenceStore } from './preferenceStore.ts';
 
 export const LIVE_KEY = 'pixeldoll.liveViews';
@@ -36,7 +36,7 @@ export function parseLivePreferences(text: string | null): LivePreferences {
 				const choices = Object.fromEntries(
 					Object.entries(asObject(value)).filter(
 						([role, clip]) =>
-							LIVE_ROLES.includes(role as LiveRole) && typeof clip === 'string' && clip
+							CHOICE_ROLES.includes(role as ChoiceRole) && typeof clip === 'string' && clip
 					)
 				) as LiveRoleChoices;
 				return Object.keys(choices).length ? [[id, choices]] : [];
@@ -50,7 +50,7 @@ export const livePreferences = preferenceStore(LIVE_KEY, parseLivePreferences);
 /** Returns the new preferences and whether the browser saved them. */
 export function setLiveRole(
 	projectId: string,
-	role: LiveRole,
+	role: ChoiceRole,
 	clip: string,
 	base?: LivePreferences
 ) {

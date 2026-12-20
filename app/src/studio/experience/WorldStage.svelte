@@ -781,7 +781,7 @@
 		const project = view.project;
 		if (!mountVisible || !project) return null;
 		const source = resolveMount(project);
-		return source.kind === 'character' && mountCanFly(source.mount.project)
+		return source.kind === 'character' && mountCanFly(source.mount.project, source.mount.roles)
 			? experience.flying
 			: null;
 	});

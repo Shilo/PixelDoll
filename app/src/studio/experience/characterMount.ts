@@ -8,7 +8,13 @@ import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import type { Item, Preset, Project, RigAnimation } from '../../lib/store/manifest.ts';
 import { stableStringify } from '../../lib/image/hash.ts';
 import { characterBodySize } from './bounds.ts';
-import { liveClips, namesAction, type LiveRoleChoices } from './liveRoles.ts';
+import {
+	chosenClip,
+	liveClips,
+	namesAction,
+	NO_FLIGHT,
+	type LiveRoleChoices
+} from './liveRoles.ts';
 import type { MountFrame, MountView, MountViewResult } from './mounts.ts';
 import { directionInfo } from './movement.ts';
 import {
@@ -57,27 +63,48 @@ const flies = (clip: RigAnimation) => clipWords(clip).some(matches(FLY_WORDS));
 
 /**
  * The clips a mount plays on the ground and in the air. Ground clips are its ordinary Idle and Walk (liveRoles.ts) chosen
- * among clips that do not name flight. Air clips are those that do: one naming hovering or idling holds still, any other
+ * among clips that do not fly. Air clips are those that name flight: one naming hovering or idling holds still, any other
  * flies; either stands in for the other. A clip that also names an attack or jump is neither: a wing attack is no way to
- * travel. Null `air` means the character cannot fly.
+ * travel. Its Fly choice (Play mode) picks the clip it flies with, whatever its name, still hovering with a hover clip
+ * when it has another; NO_FLIGHT keeps it on the ground. Null `air` means the character cannot fly.
  */
 export function mountClips(animations: readonly RigAnimation[], roles?: LiveRoleChoices) {
+	const choice = flightChoice(animations, roles);
+	const grounded = choice === NO_FLIGHT;
+	const chosen = grounded ? undefined : choice;
+	const air = grounded
+		? []
+		: animations.filter(
+				(clip) =>
+					clip.id === chosen ||
+					(clip.id !== DEFAULT_MOVE && flies(clip) && !clipWords(clip).some(namesAction))
+			);
 	const ground = liveClips(
-		animations.filter((clip) => !flies(clip)),
+		animations.filter((clip) => clip.id === chosen || grounded || !flies(clip)),
 		roles
 	);
-	const air = animations.filter(
-		(clip) => clip.id !== DEFAULT_MOVE && flies(clip) && !clipWords(clip).some(namesAction)
-	);
-	const hover = air.find((clip) => clipWords(clip).some(matches(HOVER_WORDS))) ?? air[0];
-	const fly = air.find((clip) => clip !== hover && clip.kind !== 'state') ?? hover;
+	const hovers = (clip: RigAnimation) =>
+		clip.id !== chosen && clipWords(clip).some(matches(HOVER_WORDS));
+	const picked = air.find((clip) => clip.id === chosen);
+	const hover = air.find(hovers) ?? picked ?? air[0];
+	const fly = picked ?? air.find((clip) => clip !== hover && clip.kind !== 'state') ?? hover;
 	return {
 		ground: { idle: ground.idle, walk: ground.walk },
 		air: hover && fly ? { idle: [hover.id, fly.id], walk: [fly.id, hover.id] } : null
 	};
 }
-export const mountCanFly = (project: Project | undefined) =>
-	!!project && !!mountClips(project.manifest.rig.animations).air;
+/** A character's Fly choice as it applies: NO_FLIGHT, a saved clip other than Standing (never a way to fly), or undefined
+ *  for Automatic, which a trashed choice falls back to. */
+export function flightChoice(animations: readonly RigAnimation[], roles?: LiveRoleChoices) {
+	if (roles?.fly === NO_FLIGHT) return NO_FLIGHT;
+	const clip = chosenClip(animations, roles, 'fly');
+	return clip === DEFAULT_MOVE ? undefined : clip;
+}
+/** The clip a mount flies with when its Fly choice is Automatic, or undefined when Automatic finds none. */
+export const automaticFlight = (animations: readonly RigAnimation[], roles?: LiveRoleChoices) =>
+	mountClips(animations, { ...roles, fly: undefined }).air?.walk[0];
+export const mountCanFly = (project: Project | undefined, roles?: LiveRoleChoices) =>
+	!!project && !!mountClips(project.manifest.rig.animations, roles).air;
 
 /** Slots whose items carry the rider: a Saddle-like category or item. */
 const SEAT_WORDS = ['saddle*', 'seat*', 'howdah*', 'pillion*'];
@@ -212,7 +239,7 @@ function buildView(
 			(assets = buildPresentation(mount.project, { bodyFitting: mount.bodyFitting }))
 		);
 	const clips = mountClips(mount.project.manifest.rig.animations, mount.roles);
-	const air = flying ? clips.air : null;
+	let air = flying ? clips.air : null;
 	const pose = (direction: DirectionName, moves: boolean) =>
 		resolveLive(assets, {
 			velocity: (moves && directionInfo(direction)?.vector) || { x: 0, y: 0 },
@@ -220,7 +247,13 @@ function buildView(
 			clips: air ?? clips.ground,
 			items: mount.items
 		});
-	const p = pose(facing, moving);
+	let p = pose(facing, moving);
+	// A flight clip with no playable art toward this facing falls back to a still (Standing, or one frame of a broken
+	// timeline): the mount stays on the ground there instead of hovering in it.
+	if (air && (p.kind !== 'animation' || ![...air.idle, ...air.walk].includes(p.clip ?? ''))) {
+		air = null;
+		p = pose(facing, moving);
+	}
 	if (p.kind === 'unavailable' || !p.direction || !p.clip)
 		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
 	const timelineOf = (of: typeof p) => of.sequence?.frames ?? [{ cell: of.cell, ms: 1000 }];

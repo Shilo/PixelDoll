@@ -30,7 +30,8 @@ export interface MountPair {
 	version: 1;
 	/** The mount character to export alongside this one, as its own manifest names it. A bundled demo has no exportId. */
 	mount: { name: string; exportId?: string };
-	/** Per rider facing; flying modes only when the mount has flying moves. */
+	/** Per rider facing; flying modes only when the mount flies and has flight art toward that facing. Without them a
+	 *  flying pair stays on the ground there, with idle and walk. */
 	facings: Partial<Record<DirectionName, Partial<Record<MountPairModeName, MountPairMode>>>>;
 }
 

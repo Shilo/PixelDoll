@@ -4,10 +4,18 @@ import { makeImg } from '../../lib/image/png.ts';
 import { over } from '../../lib/compose/compose.ts';
 import { addDerivedClips, deriveClip, parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
 import { DEFAULT_MOUNT, mountId } from '../../lib/rig/mount-link.ts';
-import type { DirectionName } from '../../lib/rig/rig.ts';
+import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
 import { applyRiderPose } from '../mountPreview.ts';
-import { chosenClip, LIVE_ROLES, type LiveRole } from '../experience/liveRoles.ts';
+import {
+	chosenClip,
+	LIVE_ROLES,
+	NO_FLIGHT,
+	type ChoiceRole,
+	type LiveRole,
+	type LiveRoleChoices
+} from '../experience/liveRoles.ts';
+import { automaticFlight, flightChoice, mountCanFly } from '../experience/characterMount.ts';
 import {
 	chooseLiveLayering,
 	chooseLiveRole,
@@ -144,15 +152,36 @@ export async function renderMounted(
 	};
 }
 
-/** set_play_role: an action's clip, the Riding pose, attack layering and the mount, each optional; with none, the
- *  current choices. */
+/** A character's Fly choice as a mount, as Play mode and Mount settings show it. */
+const flight = (p: Project, choices: LiveRoleChoices | undefined) => ({
+	clipId: flightChoice(p.manifest.rig.animations, choices) ?? null,
+	automatic: automaticFlight(p.manifest.rig.animations, choices) ?? null,
+	canFly: mountCanFly(p, choices)
+});
+/** A Fly clipId: a saved Move or State, NO_FLIGHT, or empty for Automatic. */
+function checkFlight(p: Project, clipId: string, field: string) {
+	if (
+		clipId &&
+		clipId !== NO_FLIGHT &&
+		// Standing is one held pose, never a way to fly (FlyPicker.svelte offers every other clip).
+		(clipId === DEFAULT_MOVE || !p.manifest.rig.animations.some((clip) => clip.id === clipId))
+	)
+		throw new AgentError(
+			`${field}: choose a saved Move or State of ${p.manifest.name}, "${NO_FLIGHT}" for no flight, or empty for Automatic.`,
+			'not_found'
+		);
+}
+
+/** set_play_role: an action's clip, the Riding pose, attack layering, the mount and its Fly clip, each optional; with
+ *  none, the current choices. */
 export async function setPlayRole(id: string, project: Project, args: Record<string, unknown>) {
 	const { animations } = project.manifest.rig;
 	if ((args.role === undefined) !== (args.clipId === undefined))
 		throw new AgentError('Give role and clipId together.');
 	// Everything is checked first, so a refused call changes nothing.
 	const clipId = String(args.clipId ?? '');
-	if (clipId && !animations.some((clip) => clip.id === clipId))
+	if (args.role === 'fly') checkFlight(project, clipId, 'clipId');
+	else if (clipId && !animations.some((clip) => clip.id === clipId))
 		throw new AgentError('Choose a saved Move or State from inspect_character.', 'not_found');
 	const poses = riderPoseOptions(project.manifest);
 	const pose = args.ridingPose === undefined ? undefined : String(args.ridingPose);
@@ -169,26 +198,51 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 				'not_ready'
 			);
 	}
-	let linked = project.manifest.rig.mount;
-	if (args.mount !== undefined) {
-		const target = String(args.mount) || DEFAULT_MOUNT;
-		const [{ mountChoices }, { saveMountLink }] = await Promise.all([
-			import('../mountLink.svelte.ts'),
-			import('../state.svelte.ts')
-		]);
-		if (!mountChoices().some((ref) => ref.id === target))
+	const target = args.mount === undefined ? undefined : String(args.mount) || DEFAULT_MOUNT;
+	const mountFly = args.mountFly === undefined ? undefined : String(args.mountFly);
+	// Only a mount change or its Fly clip reads the mount, so other calls never wait for it to load.
+	const mounts =
+		target !== undefined || mountFly !== undefined
+			? await Promise.all([import('../mountLink.svelte.ts'), import('../state.svelte.ts')])
+			: undefined;
+	if (mounts && target !== undefined && !mounts[0].mountChoices().some((ref) => ref.id === target))
+		throw new AgentError(
+			'Choose a characterId from list_characters, or an empty mount for the default Griffin.',
+			'not_found'
+		);
+	// The default saves no link (mount-link.ts).
+	const linked =
+		target === undefined
+			? project.manifest.rig.mount
+			: target === DEFAULT_MOUNT
+				? undefined
+				: { character: target };
+	// The mount as it will be ridden, read before anything changes so its Fly clip is checked against its own moves.
+	const ridden = mounts
+		? await mounts[0].loadedMount({
+				...project,
+				manifest: { ...project.manifest, rig: { ...project.manifest.rig, mount: linked } }
+			})
+		: undefined;
+	if (mountFly !== undefined) {
+		if (ridden?.kind !== 'character')
 			throw new AgentError(
-				'Choose a characterId from list_characters, or an empty mount for the default Griffin.',
-				'not_found'
+				'The mount cannot be read now, so its Fly clip cannot change. Try again after it loads.',
+				'not_ready'
 			);
-		// The only write that can be refused (another tab changed the link), so it goes before the preferences.
-		// The default saves no link (mount-link.ts).
-		linked = target === DEFAULT_MOUNT ? undefined : { character: target };
-		await saveMountLink(id, linked ?? null);
+		checkFlight(ridden.mount.project, mountFly, 'mountFly');
+		if (args.role === 'fly' && ridden.mount.id === id)
+			throw new AgentError(
+				'This character rides itself, so role fly and mountFly set the same Fly clip. Give only one.'
+			);
 	}
+	// The only write that can be refused (another tab changed the link), so it goes before the preferences.
+	if (mounts && target !== undefined) await mounts[1].saveMountLink(id, linked ?? null);
 	// Each applies even when the browser refuses to save an earlier one.
 	const writes: boolean[] = [];
-	if (args.role !== undefined) writes.push(chooseLiveRole(id, args.role as LiveRole, clipId));
+	if (args.role !== undefined) writes.push(chooseLiveRole(id, args.role as ChoiceRole, clipId));
+	if (mountFly !== undefined && ridden?.kind === 'character')
+		writes.push(chooseLiveRole(ridden.mount.id, 'fly', mountFly));
 	if (pose !== undefined) writes.push(setRidingPose(id, pose));
 	if (args.walkWhileAttacking !== undefined || args.waist !== undefined) {
 		const current = currentLiveLayering(id);
@@ -203,18 +257,20 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 	if (pose !== undefined || args.mount !== undefined) applyRiderPose();
 	const saved = writes.every(Boolean);
 	const choices = currentLiveRoleChoices(id);
-	const role = args.role as LiveRole | undefined;
+	const role = args.role as ChoiceRole | undefined;
 	const layering = currentLiveLayering(id);
 	return {
 		characterId: id,
 		...(role && {
 			role,
 			clipId: String(args.clipId) || null,
-			candidates: (exportPlayRoles(id, project)?.[role] ?? []).map(({ clip, directions }) => ({
-				clip,
-				directions,
-				derivedFrom: parseDerivedClipId(clip)?.source ?? null
-			}))
+			candidates: (role === 'fly' ? [] : (exportPlayRoles(id, project)?.[role] ?? [])).map(
+				({ clip, directions }) => ({
+					clip,
+					directions,
+					derivedFrom: parseDerivedClipId(clip)?.source ?? null
+				})
+			)
 		}),
 		roles: LIVE_ROLES.map((role) => ({
 			role,
@@ -224,7 +280,15 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 		ridingPoseChoices: poses.filter(({ missing }) => !missing.length).map(({ id }) => id),
 		walkWhileAttacking: layering.on,
 		waist: layering.waist,
+		fly: flight(project, choices),
 		mount: mountId(linked),
+		// Only when the call read the mount: null when it is the built-in Griffin's fallback or cannot be read.
+		...(ridden && {
+			mountFly:
+				ridden.kind === 'character'
+					? flight(ridden.mount.project, currentLiveRoleChoices(ridden.mount.id))
+					: null
+		}),
 		saved,
 		warning: saved ? null : 'The choice applies in this tab. The browser could not save it.'
 	} satisfies Json;
