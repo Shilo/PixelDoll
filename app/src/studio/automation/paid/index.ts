@@ -3595,6 +3595,7 @@ const enhancePromptTool: ToolHandler = async (
 	const initial = await prepare(signal);
 	const { plan, request, maximum } = initial;
 	const previous = await readEnhanceReceipts();
+	if (!dryRun && previous[key]) return replay(previous[key]);
 	const earlier = findDuplicateEnhance(previous, fingerprint);
 	const quote = earlier
 		? await sha256(`${initial.quote}:${earlier.activityId}:${earlier.status}`)
@@ -3657,7 +3658,7 @@ const enhancePromptTool: ToolHandler = async (
 		fingerprint,
 		at: new Date().toISOString(),
 		activityId: `enhance:${crypto.randomUUID()}`,
-		outcome: 'running',
+		outcome: 'waiting_approval',
 		kind: price.kind,
 		inputLimit: price.inputLimit,
 		usedFor: price.usedFor,
@@ -3681,7 +3682,6 @@ const enhancePromptTool: ToolHandler = async (
 		const waiting = pendingBudget(scope);
 		if (waiting) return waiting;
 		const target = newBudgetTarget(args, scope, maximum);
-		row.outcome = 'waiting_approval';
 		return waitForStart({
 			id: id!,
 			scope: scope!,
@@ -3754,10 +3754,8 @@ const enhancePromptTool: ToolHandler = async (
 			refund();
 			throw new AgentError('Automatic approval ended. Request a new budget.', 'budget');
 		}
-		// Record the start before sending, so a repeated request recovers the answer instead of buying work again.
+		// Claim the ID before asking for consent, with a receipt that still means nothing has been sent.
 		try {
-			row.outcome = 'running';
-			row.at = new Date().toISOString();
 			if (grant.approvalId) row.price = { ...row.price, approvalId: grant.approvalId };
 			const earlier = waiting ? undefined : await claim();
 			if (earlier) {
@@ -3765,7 +3763,6 @@ const enhancePromptTool: ToolHandler = async (
 				finishAutomatic?.();
 				return earlier;
 			}
-			if (waiting) await saveEnhanceReceipt(key, row);
 		} catch (error) {
 			refund();
 			finishAutomatic?.();
@@ -3791,11 +3788,18 @@ const enhancePromptTool: ToolHandler = async (
 				if (row.approvalAnswer !== 'allowed') row.outcome = 'canceled';
 				else if (!(await afterApproval(signal))) row.outcome = 'quote_changed';
 			}
-			if (row.outcome === 'running' && ((verify && !(await verify())) || !authorized())) {
+			if (row.outcome === 'waiting_approval' && ((verify && !(await verify())) || !authorized())) {
 				row.outcome = 'canceled';
 				if (waiting && !signal.aborted)
 					row.reason = 'The approval or PixelLab connection changed before starting.';
 			}
+			if (row.outcome === 'waiting_approval') {
+				// Save the dispatch boundary after all approvals, so a crash during a prompt cannot imply a charge.
+				row.outcome = 'running';
+				row.at = new Date().toISOString();
+				await saveEnhanceReceipt(key, row);
+			}
+			if (row.outcome === 'running' && !authorized()) row.outcome = 'canceled';
 			if (row.outcome === 'running') {
 				providerRequestSent = true;
 				charged = maximum;
