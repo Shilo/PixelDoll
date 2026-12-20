@@ -17,6 +17,8 @@ export interface PwaFile {
 	locale?: string;
 }
 export const studioMusicAsset = /^assets\/studio-ambient-[^/]+\.flac$/;
+export const toolCursorAsset =
+	/^assets\/(?:tool-cursors-[^/]+\.(?:css|js)|tool-cursor-(?:aim|grab|grabbing)-[^/]+\.png)$/;
 const IMAGE_EDITOR_MODULE = /[\\/]src[\\/]studio[\\/]UnifiedImageEditor\.svelte$/;
 // The drawing surface is the same Pixiful editor in another frame: its files are cached with the image editor.
 const DRAWING_EDITOR_MODULE = /[\\/]src[\\/]studio[\\/]DrawingEditor\.svelte$/;
@@ -204,7 +206,11 @@ export function emitPwa(
 				const file: PwaFile = {
 					path: revisionPath(path, release.build),
 					hash: createHash('sha256').update(readFileSync(absolute)).digest('hex'),
-					...(locale || studioMusicAsset.test(path) || path === audioChunk || imageEditor.has(path)
+					...(locale ||
+					studioMusicAsset.test(path) ||
+					toolCursorAsset.test(path) ||
+					path === audioChunk ||
+					imageEditor.has(path)
 						? { optional: true }
 						: {}),
 					...(locale ? { locale } : {}),

@@ -578,7 +578,7 @@
 	flex: none;
 	width: 100%;
 	height: 20px;
-	cursor: grab;
+	cursor: var(--tool-cursor-grab, grab);
 	touch-action: none;
 }
 .sheet-handle::before {
@@ -608,7 +608,7 @@
 }
 .sheet-handle[data-panel-drag],
 .equipment-modes[data-panel-drag] {
-	cursor: grabbing;
+	cursor: var(--tool-cursor-grabbing, grabbing);
 	user-select: none;
 }
 
@@ -728,13 +728,13 @@
 	margin-top: auto;
 }
 .slot-tab[data-sortable] {
-	cursor: grab;
+	cursor: var(--tool-cursor-grab, grab);
 	touch-action: pan-y;
 	-webkit-touch-callout: none;
 	user-select: none;
 }
 .slot-tab[data-dragged] {
-	cursor: grabbing;
+	cursor: var(--tool-cursor-grabbing, grabbing);
 }
 .slot-rail-list {
 	display: flex;
@@ -948,7 +948,7 @@
 	padding: 0;
 	font: inherit;
 	text-align: left;
-	cursor: grab;
+	cursor: var(--tool-cursor-grab, grab);
 	-webkit-touch-callout: none;
 	user-select: none;
 }
@@ -998,7 +998,7 @@
 	display: block;
 }
 .bu-section-head:is([data-armed], [data-dragged]) .section-menu {
-	cursor: grabbing;
+	cursor: var(--tool-cursor-grabbing, grabbing);
 }
 /* Where a dragged slot lands: between two shown slots, across the list. */
 .slot-drop-line {
@@ -1050,7 +1050,7 @@
 	align-items: center;
 	gap: 10px;
 	min-height: 44px;
-	cursor: grab;
+	cursor: var(--tool-cursor-grab, grab);
 	-webkit-touch-callout: none;
 	user-select: none;
 }
@@ -1063,7 +1063,7 @@
 	min-height: 44px;
 	padding: 0 10px 0 4px;
 	text-align: left;
-	cursor: grab;
+	cursor: var(--tool-cursor-grab, grab);
 }
 .not-shown-name {
 	flex: 1;

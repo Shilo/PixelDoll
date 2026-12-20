@@ -3257,6 +3257,30 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	const original = await keys();
 	const source = (await hair.boundingBox())!;
 	await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+	await expect(hair).toHaveCSS('cursor', /tool-cursor-grab-[\w-]+\.png.*\bgrab$/);
+	const cursorSizes = await hair.evaluate(async (element) => {
+		const style = getComputedStyle(element);
+		const base = [...document.styleSheets].find(({ href }) =>
+			href?.includes('/tool-cursors-')
+		)?.href;
+		if (!base) throw new Error('Missing the lazy tool cursor stylesheet');
+		return Promise.all(
+			['grab', 'grabbing', 'aim'].map(async (tool) => {
+				const cursor = style.getPropertyValue(`--tool-cursor-${tool}`);
+				const url = /url\(["']?([^"')]+)["']?\)/.exec(cursor)?.[1];
+				if (!url) throw new Error(`Missing ${tool} cursor URL`);
+				const image = new Image();
+				image.src = new URL(url, base).href;
+				await image.decode();
+				return [image.naturalWidth, image.naturalHeight];
+			})
+		);
+	});
+	expect(cursorSizes).toEqual([
+		[24, 24],
+		[24, 24],
+		[24, 24]
+	]);
 	await page.mouse.down();
 	await page.mouse.move(source.x + source.width / 2 + 2, source.y + source.height / 2 + 2);
 	await page.mouse.up();
@@ -3268,6 +3292,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	await page.mouse.down();
 	await page.mouse.move(target.x + target.width / 2, target.y + 2, { steps: 6 });
 	await expect(page.locator('.slot-drop-line')).toBeVisible();
+	await expect(hair).toHaveCSS('cursor', /tool-cursor-grabbing-[\w-]+\.png.*\bgrabbing$/);
 	const topLine = (await list.locator('.slot-drop-line').boundingBox())!;
 	const topList = (await list.boundingBox())!;
 	expect(topLine.y).toBeGreaterThanOrEqual(topList.y);
@@ -3481,6 +3506,11 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	await touch('touchMove', [{ x: box.x + 15, y: box.y - 100, id: 1 }]);
 	await touch('touchEnd', []);
 	await page.clock.runFor(350);
+	expect(
+		await page.evaluate(() =>
+			performance.getEntriesByType('resource').some(({ name }) => name.includes('/tool-cursor'))
+		)
+	).toBe(false);
 	await expect
 		.poll(() => list.evaluate((element) => element.scrollTop))
 		.toBeGreaterThan(initialScroll);

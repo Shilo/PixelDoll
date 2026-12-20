@@ -398,12 +398,12 @@
 		min-height: 0;
 		overflow: hidden;
 		touch-action: none;
-		cursor: grab;
+		cursor: var(--tool-cursor-grab, grab);
 		user-select: none;
 		--bu-focus-offset: -3px;
 	}
 	.viewer-stage[data-dragging] {
-		cursor: grabbing;
+		cursor: var(--tool-cursor-grabbing, grabbing);
 	}
 	.viewer-canvas {
 		position: absolute;
