@@ -2128,6 +2128,48 @@ test('accepting an install prompt does not report installation until the browser
 	}
 });
 
+test('a computer browser with WebMCP offers the web app without sending AI apps to Desktop', async ({
+	page
+}) => {
+	const release = await testRelease('install-webmcp', '9.1.1'),
+		server = await pwaServer(release);
+	try {
+		await page.addInitScript(() => {
+			Object.defineProperty(navigator, 'modelContext', {
+				value: { registerTool() {}, unregisterTool() {} }
+			});
+			addEventListener(
+				'beforeinstallprompt',
+				(event) => {
+					if (event.isTrusted) event.stopImmediatePropagation();
+				},
+				{ capture: true }
+			);
+		});
+		await page.goto(server.url);
+		await expect(page.locator('.customize-action')).toBeVisible({ timeout: 20_000 });
+		await page.evaluate(() => {
+			const event = new Event('beforeinstallprompt', { cancelable: true });
+			Object.assign(event, {
+				prompt: async () => {},
+				userChoice: Promise.resolve({ outcome: 'dismissed' })
+			});
+			dispatchEvent(event);
+		});
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		const options = page.locator('#experience-options');
+		const install = options.getByRole('button', { name: 'Install web app', exact: true });
+		await expect(install).toBeVisible();
+		await expect(install).toHaveAccessibleDescription('');
+		await expect(options.getByRole('button', { name: 'AI apps', exact: true })).toBeVisible();
+		await expect(
+			options.getByRole('button', { name: 'Get PixelDoll Desktop…', exact: true })
+		).toHaveCount(0);
+	} finally {
+		await server.close();
+	}
+});
+
 test('an install offer captured before the module app starts remains available for a native prompt', async ({
 	page
 }) => {
