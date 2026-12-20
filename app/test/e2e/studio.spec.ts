@@ -2924,11 +2924,14 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	const finish = await demoGuard(context);
 	await openDemo(page);
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
-	const drawing = () =>
-		page
+	const drawing = async () => {
+		// Opening the Head rail and inspecting a slot draw temporary brackets on this same canvas.
+		await expect(page.locator('#world-stage')).not.toHaveAttribute('data-gear-mark');
+		return page
 			.locator('.world-actors')
 			.first()
 			.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+	};
 	const before = await drawing();
 	const add = page.getByRole('button', { name: 'Add slot', exact: true });
 	await expect
