@@ -2442,10 +2442,10 @@
 			"other": "Interromper as {count} tarefas?"
 		},
 		"startedAfterStopAll": {
-			"one": "{count} tarefa começou depois de você escolher Interromper tudo e continua em andamento.",
-			"other": "{count} tarefas começaram depois de você escolher Interromper tudo e continuam em andamento."
+			"one": "{count} tarefa começou depois de você escolher Interromper tudo e continua em andamento. Interrompa em Atividade se não quiser.",
+			"other": "{count} tarefas começaram depois de você escolher Interromper tudo e continuam em andamento. Interrompa em Atividade se não quiser."
 		},
-		"stopAllBody": "As imagens que já chegaram são mantidas. As gerações já usadas não são reembolsadas, e solicitações já enviadas ainda podem terminar e ser cobradas.",
+		"stopAllBody": "Só as tarefas listadas agora são interrompidas. Etapas que começarem depois continuam e podem usar mais gerações. As imagens que já chegaram são mantidas. As gerações já usadas não são reembolsadas, e solicitações já enviadas ainda podem terminar e ser cobradas.",
 		"dontStop": "Não interromper",
 		"stopNoRefund": "Interromper mantém as imagens que já chegaram, mas não reembolsa as gerações já usadas.",
 		"waiting": "Aguardando",
@@ -2477,6 +2477,7 @@
 		"stopNoAnswer": "A aba que está executando esta tarefa ainda não confirmou a interrupção. Confira a Atividade em instantes; se ainda estiver em execução, interrompa-a nessa aba.",
 		"stopNotConfirmed": "O PixelLab não confirmou a interrupção, então a tarefa ainda pode rodar e ser cobrada. Confira a Atividade.",
 		"pausedStorage": "Não foi possível ler ou salvar as tarefas salvas, então nada novo é enviado. Retome para tentar de novo.",
+		"runningKept": "As tarefas em andamento não foram interrompidas, para que nenhuma tarefa em espera ocupe o lugar delas. Escolha Interromper tudo de novo.",
 		"cancelSaveFailed": "Não foi possível salvar o cancelamento. Esta aba não vai enviar a solicitação, mas outra aba ou um recarregamento pode enviar.",
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} vista",

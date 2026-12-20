@@ -2434,10 +2434,10 @@
 			"other": "Stop all {count} jobs?"
 		},
 		"startedAfterStopAll": {
-			"one": "{count} job started after you chose Stop all and is still running.",
-			"other": "{count} jobs started after you chose Stop all and are still running."
+			"one": "{count} job started after you chose Stop all and is still running. Stop it in Activity if you do not want it.",
+			"other": "{count} jobs started after you chose Stop all and are still running. Stop them in Activity if you do not want them."
 		},
-		"stopAllBody": "Art that already arrived is kept. Generations already used are not refunded, and requests already sent may still finish and charge.",
+		"stopAllBody": "Only the jobs listed now stop. Steps that start later keep running and can use more generations. Art that already arrived is kept. Generations already used are not refunded, and requests already sent may still finish and charge.",
 		"dontStop": "Don’t stop",
 		"stopNoRefund": "Stopping keeps art that already arrived but does not refund generations already used.",
 		"waiting": "Waiting",
@@ -2469,6 +2469,7 @@
 		"stopNoAnswer": "The tab running this job has not confirmed the stop yet. Check Activity in a moment; if it is still running, stop it in that tab.",
 		"stopNotConfirmed": "PixelLab did not confirm the stop, so it may still run and charge. Check Activity.",
 		"pausedStorage": "Saved jobs couldn’t be read or saved, so nothing new is sent. Resume to try again.",
+		"runningKept": "Running jobs were not stopped, so no waiting job can take their place. Choose Stop all again.",
 		"cancelSaveFailed": "The cancel couldn’t be saved. This tab won’t send the request, but another tab or a reload could.",
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} view",

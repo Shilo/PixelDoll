@@ -2434,10 +2434,10 @@
 			"other": "{count} işin hepsini durdurmak istiyor musunuz?"
 		},
 		"startedAfterStopAll": {
-			"one": "Tümünü durdur seçildikten sonra {count} iş başladı ve hâlâ çalışıyor.",
-			"other": "Tümünü durdur seçildikten sonra {count} iş başladı ve hâlâ çalışıyor."
+			"one": "Tümünü durdur seçildikten sonra {count} iş başladı ve hâlâ çalışıyor. İstemiyorsanız Etkinlik'te durdurun.",
+			"other": "Tümünü durdur seçildikten sonra {count} iş başladı ve hâlâ çalışıyor. İstemiyorsanız Etkinlik'te durdurun."
 		},
-		"stopAllBody": "Gelmiş görseller korunur. Kullanılmış üretim hakları iade edilmez ve gönderilmiş istekler yine de tamamlanıp ücretlendirilebilir.",
+		"stopAllBody": "Yalnızca şu anda listelenen işler durdurulur. Daha sonra başlayan adımlar çalışmaya devam eder ve ek üretim hakkı kullanabilir. Gelmiş görseller korunur. Kullanılmış üretim hakları iade edilmez ve gönderilmiş istekler yine de tamamlanıp ücretlendirilebilir.",
 		"dontStop": "Durdurmayın",
 		"stopNoRefund": "Durdurmak gelmiş görselleri korur ancak kullanılmış üretim haklarını iade etmez.",
 		"waiting": "Bekliyor",
@@ -2469,6 +2469,7 @@
 		"stopNoAnswer": "Bu işi çalıştıran sekme durdurmayı henüz onaylamadı. Birazdan Etkinlik bölümüne bakın; hâlâ çalışıyorsa işi o sekmeden durdurun.",
 		"stopNotConfirmed": "PixelLab durdurmayı onaylamadı, bu yüzden iş çalışmaya ve ücretlendirilmeye devam edebilir. Etkinlik bölümüne bakın.",
 		"pausedStorage": "Kayıtlı işler okunamadı veya kaydedilemedi, bu yüzden yeni bir şey gönderilmiyor. Yeniden denemek için devam edin.",
+		"runningKept": "Bekleyen bir iş yerlerini almasın diye çalışan işler durdurulmadı. Tümünü durdur'u yeniden seçin.",
 		"cancelSaveFailed": "İptal kaydedilemedi. Bu sekme isteği göndermeyecek, ancak başka bir sekme veya sayfayı yenilemek gönderebilir.",
 		"titleItemViews": {
 			"one": "{item}: {move}, {count} görünüm",

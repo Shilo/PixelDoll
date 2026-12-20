@@ -269,6 +269,35 @@ test('Stop in a follower tab says so when PixelLab does not confirm the stop', a
 	}
 });
 
+test('a stop PixelLab does not confirm still warns of a charge when saving the stop also fails', async () => {
+	const f = await twoTabs('leader-key');
+	try {
+		const deps = (f.leader as unknown as { deps: Deps }).deps,
+			api = deps.api;
+		deps.api = async <T>(key: string, method: string, ...rest: unknown[]): Promise<T> => {
+			if (method === 'DELETE') throw new TypeError('Failed to fetch');
+			return (api as (...args: unknown[]) => Promise<T>)(key, method, ...rest);
+		};
+		const rec = await f.leader.enqueue(
+			{ method: 'POST', path: '/animate-with-skeleton-v3', body: { seed: 6 } },
+			{ tag: 'studio-move' }
+		);
+		await vi.waitFor(async () => {
+			f.advance(31_000);
+			await f.leader.tick();
+			expect(f.store.get(rec.id)?.state).toBe('running');
+		});
+		deps.put = async () => {
+			throw new Error('IndexedDB unavailable');
+		};
+		await expect(f.leader.cancel(rec.id)).rejects.toMatchObject({
+			translation: { key: 'activity.stopNotConfirmed' }
+		});
+	} finally {
+		f.close();
+	}
+});
+
 test('a follower that cannot save the cancel of a waiting job has the leader stop it, so it never starts', async () => {
 	const f = await twoTabs(''); // no key yet: the job waits
 	try {

@@ -3027,7 +3027,13 @@ export class Queue {
 			}
 		}
 		this.settle(r);
-		await this.save(r);
+		try {
+			await this.save(r);
+		} catch (error) {
+			// The job may still run and charge: that warning must not give way to the save failure.
+			if (!unconfirmed) throw error;
+			console.error('save stop', error);
+		}
 		if (unconfirmed)
 			throw new LocalizedError(
 				'PixelLab did not confirm the stop, so it may still run and charge. Check Activity.',

@@ -89,52 +89,60 @@
 	import { stopFailureNotices } from './stopFailures.ts';
 	/** Cancel jobs and report what failed in one notice: a cancel whose save fails stays canceled in this tab (nothing is
 	 *  sent from here), so it offers to save them again. Waiting jobs settle first, so none of them starts in a slot a
-	 *  stopped job frees meanwhile, even when the tab running them is another one. */
+	 *  stopped job frees meanwhile, even when the tab running them is another one: while any of their stops is unsure,
+	 *  the running jobs keep their slots and the notice says so. */
 	async function cancelRecords(waiting: string[], running: string[] = []) {
 		const target = otherQueueTab();
 		const failures: { id: string; error: unknown }[] = [];
+		const settle = async (ids: string[]) =>
+			(await Promise.allSettled(ids.map((id) => queue.cancel(id)))).forEach((result, index) => {
+				if (result.status === 'rejected') failures.push({ id: ids[index], error: result.reason });
+			});
+		let kept = false;
 		for (const id of [...waiting, ...running]) stopping.add(id);
 		try {
-			for (const ids of [waiting, running])
-				(await Promise.allSettled(ids.map((id) => queue.cancel(id)))).forEach((result, index) => {
-					if (result.status === 'rejected') failures.push({ id: ids[index], error: result.reason });
-				});
+			await settle(waiting);
+			kept = failures.length > 0 && running.length > 0;
+			if (!kept) await settle(running);
 		} finally {
 			for (const id of [...waiting, ...running]) stopping.delete(id);
 		}
-		reportStopFailures(failures, (error) => activityStopError(error, target));
+		reportStopFailures(failures, (error) => activityStopError(error, target), kept);
 		return failures.length > 0;
 	}
 	// Stops still waiting on PixelLab or on the tab running them (up to 15 s): shown as Stopping and not offered again.
 	const stopping = new SvelteSet<string>();
 	function reportStopFailures(
 		failures: { id: string; error: unknown }[],
-		explain: (error: LocalizedError) => string
+		explain: (error: LocalizedError) => string,
+		kept = false
 	) {
 		for (const { error } of failures) console.error('cancel', error);
 		const { unsaved, unconfirmed } = stopFailureNotices(failures);
-		// A stop PixelLab did not confirm is not a failed save: say so instead of offering to save it again. Both share one
-		// notice, so the warning that can cost money never replaces the Try again that saves the others.
-		if (unsaved.length) cancelNotSaved(unsaved, unconfirmed && explain(unconfirmed), unconfirmed);
-		else if (unconfirmed) toast(explain(unconfirmed), { tone: 'danger', error: unconfirmed });
-	}
-	function cancelNotSaved(ids: string[], title?: string, error?: LocalizedError) {
-		toast(t('activity.cancelSaveFailed'), {
-			title,
-			error,
+		if (!unsaved.length && !unconfirmed) return;
+		// One notice, so no part replaces another: running jobs left running, a stop PixelLab did not confirm (it can still
+		// cost money, and saving again would not help) and cancels that only need saving again, with their Try again.
+		const said = [
+			...(kept ? [t('activity.runningKept')] : []),
+			...(unconfirmed ? [explain(unconfirmed)] : []),
+			...(unsaved.length ? [t('activity.cancelSaveFailed')] : [])
+		].join(' ');
+		toast(said, {
 			tone: 'danger',
-			actionLabel: t('common.tryAgain'),
-			action: async () => {
-				const failures: { id: string; error: unknown }[] = [];
-				(await Promise.allSettled(ids.map((id) => queue.retryCancelSave(id)))).forEach(
-					(result, index) => {
-						if (result.status === 'rejected')
-							failures.push({ id: ids[index], error: result.reason });
-					}
-				);
-				reportStopFailures(failures, displayError);
-			}
+			error: unconfirmed,
+			...(unsaved.length
+				? { actionLabel: t('common.tryAgain'), action: () => saveCancelsAgain(unsaved) }
+				: {})
 		});
+	}
+	async function saveCancelsAgain(ids: string[]) {
+		const failures: { id: string; error: unknown }[] = [];
+		(await Promise.allSettled(ids.map((id) => queue.retryCancelSave(id)))).forEach(
+			(result, index) => {
+				if (result.status === 'rejected') failures.push({ id: ids[index], error: result.reason });
+			}
+		);
+		reportStopFailures(failures, displayError);
 	}
 
 	let now = $state(Date.now());
@@ -202,7 +210,7 @@
 	// The jobs the open Stop all confirmation names: exactly those are stopped, even if others start or finish meanwhile.
 	let stopAllTargets = $state.raw<JobRec[]>([]);
 	// Every live job when the confirmation opened. One that starts later, such as the next step of a job that finished
-	// meanwhile, was not approved: it keeps running and the person is told, with Stop all offered again.
+	// meanwhile, was not approved: it keeps running, as the confirmation says, and the person is told afterward.
 	let stopAllSeen = new Set<string>();
 	function openStopAll() {
 		stopAllSeen = new Set(jobs.filter(live).map((r) => r.id));
@@ -216,14 +224,10 @@
 			targets.filter((r) => r.state === 'queued').map((r) => r.id),
 			targets.filter((r) => r.state !== 'queued').map((r) => r.id)
 		);
-		const later = stoppable.filter((r) => !seen.has(r.id));
+		const later = jobs.filter((r) => live(r) && !seen.has(r.id));
 		// A failed stop's notice comes first: it can still cost money, and these jobs stay listed in Activity.
 		if (later.length && !failed)
-			toast(t('activity.startedAfterStopAll', { count: later.length }), {
-				tone: 'warning',
-				actionLabel: openerLabel(t('activity.stopAll')),
-				action: openStopAll
-			});
+			toast(t('activity.startedAfterStopAll', { count: later.length }), { tone: 'warning' });
 	}
 	// Job labels are persisted English records; only the generated joint-check label is display text.
 	const creatingPending = $derived(creates.filter((run) => !run.projectId));

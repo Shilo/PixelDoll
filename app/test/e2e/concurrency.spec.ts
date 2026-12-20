@@ -372,7 +372,7 @@ test('Stop all from a second tab stops every running and waiting job after one c
 	await activity.getByRole('button', { name: 'Stop all', exact: true }).click();
 	const confirm = second.getByRole('alertdialog', { name: 'Stop all 25 jobs?', exact: true });
 	await expect(confirm).toContainText(
-		'Art that already arrived is kept. Generations already used are not refunded, and requests already sent may still finish and charge.'
+		'Only the jobs listed now stop. Steps that start later keep running and can use more generations. Art that already arrived is kept. Generations already used are not refunded, and requests already sent may still finish and charge.'
 	);
 	await confirm.getByRole('button', { name: 'Stop all', exact: true }).click();
 	await expect(activity.locator('.act-group').filter({ hasText: 'Generating' })).toHaveCount(0);
