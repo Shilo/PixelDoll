@@ -8,3 +8,14 @@ export async function demoFixture() {
 	demo ??= loadFixture((file) => readFile(new URL(file, root)));
 	return structuredClone(await demo);
 }
+
+/** The demo without its Standing state (DEFAULT_MOVE), like an imported character that has none. */
+export function withoutStanding<T extends Awaited<ReturnType<typeof loadFixture>>>(project: T): T {
+	const { rig, items } = project.manifest;
+	rig.animations = rig.animations.filter(({ id }) => id !== 'default');
+	for (const item of items) {
+		for (const layer of item.layers) delete layer.cells?.default;
+		if (item.coverage) item.coverage = item.coverage.filter((key) => !key.startsWith('default/'));
+	}
+	return project;
+}

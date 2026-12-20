@@ -2922,7 +2922,8 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 }) => {
 	const finish = await demoGuard(context);
 	await openDemo(page);
-	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	// The demo opens on its one-frame Standing, so the stage already holds still.
+	await expect(page.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0);
 	const drawing = async () => {
 		// Opening the Head rail and inspecting a slot draw temporary brackets on this same canvas.
 		await expect(page.locator('#world-stage')).not.toHaveAttribute('data-gear-mark');
@@ -3186,7 +3187,8 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 test('studio demo: a custom slot chooses its own Wardrobe icon', async ({ context, page }) => {
 	const finish = await demoGuard(context);
 	await openDemo(page);
-	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	// The demo opens on its one-frame Standing, so the stage already holds still.
+	await expect(page.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Add slot', exact: true }).click();
 	const addSheet = page.getByRole('dialog', { name: 'Add slot', exact: true });
 	await addSheet.getByRole('textbox', { name: 'Slot name', exact: true }).fill('Wings');
@@ -3229,7 +3231,8 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 }) => {
 	const finish = await demoGuard(context);
 	await openDemo(page);
-	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	// The demo opens on its one-frame Standing, so the stage already holds still.
+	await expect(page.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0);
 	await page.clock.install();
 	const list = page.locator('#wardrobe-list');
 	// From the top of the list, Head's header sits under Equipped, clear of the edge where a drag scrolls the list.
@@ -3444,7 +3447,8 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	const finish = await demoGuard(context);
 	await page.setViewportSize({ width: 390, height: 780 });
 	await openDemo(page);
-	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	// The demo opens on its one-frame Standing, so the stage already holds still.
+	await expect(page.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0);
 	await page.clock.install();
 	const session = await context.newCDPSession(page);
 	await session.send('Emulation.setTouchEmulationEnabled', { enabled: true });
@@ -3788,8 +3792,8 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 			.first()
 			.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
 
-	// pause playback so the stage is comparable
-	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	// The demo opens on its one-frame Standing, so the stage holds still and is comparable.
+	await expect(page.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0);
 	assert.equal(await pressed('Steel helmet'), 'true');
 	// Undo and Redo appear at the start of the end-anchored group, only while usable, so history never moves Mount
 	// settings, Random look, Share, Export, Full screen or More.

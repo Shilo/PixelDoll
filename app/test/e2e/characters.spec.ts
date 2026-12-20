@@ -27,7 +27,7 @@ import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts'
 import { splitBase } from '../../src/lib/dress/regions.ts';
 import { composeCell } from '../../src/lib/compose/compose.ts';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
-import { DEFAULT_MOVE, playlist } from '../../src/lib/rig/rig.ts';
+import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import { modelPicker } from './model-picker.ts';
 
 const ID = 'f6a0bdc5-354e-4682-8df3-55fc3d118737';
@@ -49,7 +49,6 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 				Object.entries(layer.cells!.walk!).map(([direction, cells]) => [direction, [cells[0]]])
 			);
 		}
-	rig.animations.push({ id: DEFAULT_MOVE, cells: 1, frames: playlist(1, 150), loop: true });
 	const archive = await zip(await projectEntries(project));
 	const posted: {
 		description: string;
@@ -672,7 +671,7 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 		rows.filter({ hasText: 'Adventurer' }).locator('.character-sizes > span')
 	).toHaveText([/^\d+×\d+ px body$/, '· 64×64 px frame']);
 	await expect(rows.filter({ hasText: 'Adventurer' }).locator('.character-counts')).toHaveText(
-		'4 directions · 2 moves · 6 items'
+		'4 directions · 1 state · 2 moves · 6 items'
 	);
 	await expect(rows.filter({ hasText: 'Adventurer' })).toHaveAttribute('aria-pressed', 'false');
 	await expect
@@ -706,14 +705,14 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await page.reload();
 	await expect(rows.filter({ hasText: 'Adventurer' })).toHaveAttribute('aria-pressed', 'true');
 	await expect(rows.locator('.character-counts')).toHaveText([
-		'4 directions · 2 moves · 6 items',
+		'4 directions · 1 state · 2 moves · 6 items',
 		'4 directions · 2 states · 2 moves · 0 items', // the Griffin
 		'4 directions · 1 state · 2 moves · 6 items'
 	]);
 	await page.locator('.customize-action').click();
 	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
 	await expect(page.locator('.name-facts')).toHaveText(
-		'64×64 px frame · 4 directions · 2 moves · 6 items'
+		'64×64 px frame · 4 directions · 1 state · 2 moves · 6 items'
 	);
 	await page.getByRole('tab', { name: 'Moves', exact: true }).click();
 	const moveDetails = page
@@ -4180,21 +4179,25 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	};
 	const sameBody = 'Made for this character. Its frames fit as they are.';
 	// The toolbar opens Import moves over New move and gets focus back before browsing for the ZIP. The imported
-	// character has no Standing pose to draw on, so Import opens directly.
+	// character has a Standing pose to draw on, so Import moves is a menu that also offers drawing.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const newMove = creationPanel(page, 'New move');
 	await expect(newMove).toBeVisible();
 	const toolbar = page.locator('.experience-header');
 	const importMoves = toolbar.getByRole('button', { name: 'Import moves', exact: true });
-	await expect(importMoves).toHaveAttribute('aria-haspopup', 'dialog');
+	await expect(importMoves).toHaveAttribute('aria-haspopup', 'menu');
 	await expect(importMoves.locator('svg:not([data-surface-chevron])')).toBeVisible();
 	await expect(importMoves.getByText('Import moves…', { exact: true })).toBeVisible();
+	const fromFile = page.getByRole('menuitem', { name: 'From file…', exact: true });
 	await importMoves.click();
+	await expect(page.getByRole('menuitem', { name: 'Draw…', exact: true })).toBeVisible();
+	await fromFile.click();
 	const sheet = page.getByRole('dialog', { name: 'Import moves', exact: true });
 	await expect(sheet.getByRole('heading', { name: 'Import moves', exact: true })).toBeFocused();
 	await sheet.getByRole('button', { name: 'Back to New move', exact: true }).click();
 	await expect(importMoves).toBeFocused();
 	await importMoves.click();
+	await fromFile.click();
 	await sheet.getByLabel('PixelDoll ZIP', { exact: true }).setInputFiles(zipFile);
 	await expect(sheet.getByRole('status')).toHaveText(sameBody);
 	await expect(sheet.getByRole('checkbox', { name: 'Cross punch', exact: true })).toBeChecked();
@@ -4239,7 +4242,9 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	const newState = creationPanel(page);
 	const importStates = toolbar.getByRole('button', { name: 'Import states', exact: true });
 	await page.setViewportSize({ width: 320, height: 568 });
+	await expect(importStates).toHaveAttribute('aria-haspopup', 'menu');
 	await importStates.click();
+	await fromFile.click();
 	await expect(stateSheet.getByRole('heading', { name: 'Import states' })).toBeFocused();
 	await stateSheet.getByRole('button', { name: 'Back to New state', exact: true }).click();
 	await expect(importStates).toBeFocused();
@@ -4285,7 +4290,9 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	).toHaveAttribute('placeholder', 'Straw hat');
 	const importItems = toolbar.getByRole('button', { name: 'Import items', exact: true });
 	await expect(importItems.locator('svg:not([data-surface-chevron])')).toBeVisible();
+	await expect(importItems).toHaveAttribute('aria-haspopup', 'menu');
 	await importItems.click();
+	await fromFile.click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
 	await expect(items.getByRole('heading', { name: 'Import items', exact: true })).toBeFocused();
 	await items.getByRole('button', { name: 'Back to New item', exact: true }).click();
@@ -6263,13 +6270,21 @@ test('a stopped move blocks deleting only its own character and opens from the b
 	await expect(page.locator('.world-actors').first()).toBeVisible();
 	await page.evaluate(async () => {
 		const statePath = '/src/studio/state.svelte.ts',
-			dbPath = '/src/lib/store/db.ts';
+			dbPath = '/src/lib/store/db.ts',
+			createPath = '/src/studio/create.ts';
 		const studio = await import(statePath),
-			db = await import(dbPath);
+			db = await import(dbPath),
+			create = await import(createPath);
 		const pendingProject = await studio.copyDemo();
 		await studio.renameProject('Pending hero');
-		// A copy of the open character, named after it.
-		await studio.copyDemo();
+		// A second character, named after it. A saved copy's ID comes from its body, which this one shares with the demo's
+		// copy, so it gets a body hash of its own.
+		const { manifest, images } = studio.store.project;
+		const other = structuredClone(manifest);
+		other.rig.baseHash = 'sha256:' + 'c'.repeat(64);
+		const otherId = await create.saveCopy({ manifest: other, images }, 'Pending hero copy');
+		await studio.refreshProjects();
+		await studio.openProject(otherId);
 		await db.put('projects', 'studio-move', {
 			id: 'studio-move',
 			projectId: pendingProject,

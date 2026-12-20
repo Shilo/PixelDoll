@@ -6046,12 +6046,7 @@ export async function copyDemo(stillOpening?: () => boolean): Promise<string> {
 	const project = store.project!, // the open character when asked, not after the pipeline loads
 		from = doc.id,
 		request = openRequest;
-	const standing = project.manifest.rig.animations.some(({ id }) => id === 'walk')
-		? 'walk'
-		: undefined;
-	const id = await (
-		await createFlow()
-	).saveCopy(project, `${project.manifest.name} copy`, standing, from);
+	const id = await (await createFlow()).saveCopy(project, `${project.manifest.name} copy`, from);
 	await refreshProjects();
 	if (request === openRequest) await openProject(id, { canOpen: stillOpening });
 	return id;

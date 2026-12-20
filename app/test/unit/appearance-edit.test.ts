@@ -6,7 +6,7 @@ import { validate } from '../../src/lib/export/generic.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { relocateItem } from '../../src/lib/items/relocate.ts';
 import { itemAnimationSlot, requireSlot } from '../../src/lib/items/slots.ts';
-import { DEFAULT_MOVE, cellHash, playlist } from '../../src/lib/rig/rig.ts';
+import { DEFAULT_MOVE, cellHash } from '../../src/lib/rig/rig.ts';
 import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import {
@@ -21,6 +21,10 @@ const fixture = () =>
 
 test('an imported character without Standing can use its first complete move as the source', async () => {
 	const project = await fixture();
+	// The bundled demo has Standing; take it away to stand in for an import that has none.
+	const { rig, items } = project.manifest;
+	rig.animations = rig.animations.filter(({ id }) => id !== DEFAULT_MOVE);
+	for (const item of items) for (const layer of item.layers) delete layer.cells![DEFAULT_MOVE];
 	const standing = await appearanceSource(project, { projectId: 'rig-imported' });
 	expect(standing?.clip).toBe('walk');
 	expect(standing?.views.map(({ direction }) => direction)).toEqual(['south', 'east', 'north']);
@@ -30,12 +34,8 @@ test('publishes edited Standing as a new character without carrying move art, sk
 	const source = await fixture();
 	const { rig, items } = source.manifest;
 	const original = items.find(({ id }) => id === rig.baseItem)!;
-	original.layers[0].cells![DEFAULT_MOVE] = Object.fromEntries(
-		rig.directions
-			.filter(({ mirrorOf }) => !mirrorOf)
-			.map(({ id }) => [id, [original.layers[0].cells!.walk![id]![0]]])
-	);
-	rig.animations.push({ id: DEFAULT_MOVE, cells: 1, frames: playlist(1, 150), loop: true });
+	// The bundled demo stands on its first walk frame (fixture-standing.test.ts).
+	expect(original.layers[0].cells![DEFAULT_MOVE]).toBeTruthy();
 	const target = { projectId: 'rig-source' };
 	const frozen = await appearanceSource(source, target);
 	expect(frozen?.views.map(({ direction }) => direction)).toEqual(['south', 'east', 'north']);
@@ -128,7 +128,6 @@ test('a standing item recolor keeps its alignment and survives unrelated body fr
 	const { rig, items } = project.manifest;
 	const body = items.find(({ id }) => id === rig.baseItem)!;
 	const hat = items.find(({ id }) => id === 'hat_wizard')!;
-	rig.animations.push({ id: DEFAULT_MOVE, cells: 1, frames: playlist(1, 150), loop: true });
 	for (const item of [body, hat])
 		for (const layer of item.layers)
 			layer.cells![DEFAULT_MOVE] = { south: [layer.cells!.walk!.south![0]] };

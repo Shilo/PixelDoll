@@ -140,11 +140,18 @@ test('the runtime draws a renamed export exactly like the saved character, shirt
 	expect(validate(exported, { exported: true })).toEqual([]);
 	const before = resolvePreset(saved.manifest, saved.manifest.presets[0]).items;
 	const after = resolvePreset(exported.manifest, exported.manifest.presets[0]).items;
-	for (const move of saved.manifest.rig.animations.slice(0, 2))
+	// Export gives each clip its public playback ID (Standing is standing), at the same place in the list.
+	for (const [index, move] of saved.manifest.rig.animations.slice(0, 3).entries())
 		for (const { id: dir } of saved.manifest.rig.directions)
 			for (let cell = 0; cell < move.cells; cell++) {
 				const a = composeCell(saved, before, move.id, dir, cell);
-				const b = composeCell(exported, after, move.id, dir, cell);
+				const b = composeCell(
+					exported,
+					after,
+					exported.manifest.rig.animations[index].id,
+					dir,
+					cell
+				);
 				expect(Buffer.from(b.data).equals(Buffer.from(a.data)), `${move.id}/${dir}/${cell}`).toBe(
 					true
 				);

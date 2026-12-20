@@ -6770,7 +6770,6 @@ export const savedCopyId = (m: Manifest) => `rig-${m.rig.baseHash.slice(7, 19)}`
 export async function saveCopy(
 	p: { manifest: Manifest; images: Map<string, Img> },
 	name: string,
-	standingSource?: string,
 	/** The copied character's ID: one that rides itself rides itself as a copy too. */
 	from?: string
 ): Promise<string> {
@@ -6781,58 +6780,6 @@ export async function saveCopy(
 	if (from && m.rig.mount?.character === from) m.rig.mount = { character: id };
 	if (await db.get('projects', id)) return id;
 	const images = new Map(p.images);
-	// The bundled demo explicitly supplies its standing source; imported characters never guess a move by name.
-	if (standingSource && !m.rig.animations.some((a) => a.id === DEFAULT_MOVE)) {
-		const source = m.rig.animations.find((a) => a.id === standingSource);
-		if (!source)
-			throw new LocalizedError(
-				'The demo standing reference is missing.',
-				'create.errors.demoStandingReferenceMissing'
-			);
-		for (const item of m.items) {
-			// Equipment covers the standing move exactly where it covers the source frame.
-			if (item.coverage)
-				item.coverage.push(
-					...m.rig.directions
-						.filter(
-							(dir) => !dir.mirrorOf && item.coverage!.includes(`${standingSource}/${dir.id}/0`)
-						)
-						.map((dir) => `${DEFAULT_MOVE}/${dir.id}/0` as const)
-				);
-			for (const layer of item.layers) {
-				(layer.cells ??= {})[DEFAULT_MOVE] = {};
-				for (const dir of m.rig.directions) {
-					const image = cellImg(p, layer, standingSource, dir.id, 0);
-					if (!image && item.id === m.rig.baseItem)
-						throw new LocalizedError(
-							`The demo has no standing body facing ${dir.id}.`,
-							'create.errors.demoStandingBodyFacing',
-							{ id: dir.id }
-						);
-					const hash = image ? await cellHash(image) : null;
-					layer.cells[DEFAULT_MOVE][dir.id] = [hash];
-					if (image && hash) images.set(hash, image);
-				}
-			}
-		}
-		m.rig.animations.unshift({ id: DEFAULT_MOVE, cells: 1, loop: true, frames: playlist(1, 100) });
-		const hashes: Record<string, Sha256> = {},
-			base = m.items.find((i) => i.id === m.rig.baseItem)!;
-		for (const key of cellKeys(m.rig)) {
-			const [anim, dir, frame] = key.split('/'),
-				image = cellImg(
-					{ manifest: m, images },
-					base.layers[0],
-					anim,
-					dir as DirectionName,
-					+frame
-				);
-			if (image) hashes[key] = await cellHash(image);
-		}
-		const oldHash = m.rig.baseHash;
-		m.rig.baseHash = await baseHashOf(m.rig, hashes);
-		for (const item of m.items) if (item.baseHash === oldHash) item.baseHash = m.rig.baseHash;
-	}
 	const blobs = new Map<string, Blob>();
 	for (const [h, im] of images)
 		blobs.set(

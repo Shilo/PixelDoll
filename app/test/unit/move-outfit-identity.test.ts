@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { demoFixture } from './demo-fixture.ts';
+import { demoFixture, withoutStanding } from './demo-fixture.ts';
 import { exportFiles, type ExportOptions } from '../../src/lib/export/export.ts';
 import { moveProject } from '../../src/lib/export/build.ts';
 import { projectExportIdentity } from '../../src/lib/export/identity.ts';
@@ -42,7 +42,8 @@ test('a move export ID renames every exported reference exactly like an internal
 	])
 		text = text.replaceAll(`"${from}"`, `"${to}"`).replaceAll(`"${from}/`, `"${to}/`);
 	const oracle: Project = { ...rekeyed, manifest: JSON.parse(text) as Manifest };
-	const [stride, jab] = oracle.manifest.rig.animations;
+	const byId = (id: string) => oracle.manifest.rig.animations.find((move) => move.id === id)!;
+	const [stride, jab] = [byId('stride'), byId('jab')];
 	stride.name = 'Stride';
 	// PixelLab's template name is provenance, not a move ID.
 	jab.source!.template_animation_id = 'cross-punch';
@@ -67,22 +68,23 @@ test('a move export ID renames every exported reference exactly like an internal
 			a.entries.find((entry) => entry.name === '.pixeldoll/project.json')!.data
 		)
 	);
-	expect(editable.manifest.rig.animations[0]).toMatchObject({
+	expect(
+		editable.manifest.rig.animations.find((move: { id: string }) => move.id === 'walk')
+	).toMatchObject({
 		id: 'walk',
 		name: 'Stride',
 		exportId: 'stride'
 	});
-	expect(renamed.manifest.rig.animations.map((move) => move.id)).toEqual(['walk', 'cross-punch']);
+	expect(renamed.manifest.rig.animations.map((move) => move.id)).toEqual([
+		DEFAULT_MOVE,
+		'walk',
+		'cross-punch'
+	]);
 });
 
 test('move and outfit identity edits keep export IDs valid, unique and reserved', async () => {
 	const { manifest } = await demoFixture();
-	manifest.rig.animations.unshift({
-		id: DEFAULT_MOVE,
-		cells: 1,
-		loop: true,
-		frames: playlist(1, 100)
-	});
+	expect(manifest.rig.animations[0].id).toBe(DEFAULT_MOVE);
 	expect(() => editMoveIdentity(manifest, 'walk', undefined, 'cross-punch')).toThrow(
 		/Another move/
 	);
@@ -136,7 +138,8 @@ test('move and outfit identity edits keep export IDs valid, unique and reserved'
 });
 
 test('Standing and a literal standing clip keep separate sheets and use public playback IDs', async () => {
-	const source = await demoFixture();
+	// Starts without Standing, so a literal standing move can take the public ID before Standing arrives.
+	const source = withoutStanding(await demoFixture());
 	const { manifest } = source;
 	const [walk] = manifest.rig.animations;
 	const literal: RigAnimation = {
@@ -256,6 +259,7 @@ test('publishing a move keeps saved names and gives a new move a free export ID'
 	retainMoveChoices(next, current);
 	expect(next.mountSeatOffsets).toEqual(current.mountSeatOffsets);
 	expect(next.animations.map((move) => [move.id, move.name, moveExportId(move)])).toEqual([
+		[DEFAULT_MOVE, undefined, 'standing'],
 		['walk', undefined, 'walk'],
 		['cross-punch', 'Jab', 'kick'],
 		['kick', undefined, 'kick_2']
@@ -269,7 +273,7 @@ test('names and export IDs never change artwork versions, playback settings foll
 	editMoveIdentity(manifest, 'cross-punch', 'Jab', 'jab');
 	expect(rigArtworkVersion(manifest.rig, null)).toBe(before);
 	applyExportSettings(manifest, { ...defaultExportSettings(), playOnce: ['jab'] });
-	expect(manifest.rig.animations.map((move) => move.loop)).toEqual([true, false]);
+	expect(manifest.rig.animations.map((move) => move.loop)).toEqual([true, true, false]);
 });
 
 test('move labels show given names and tell equal names apart by export ID', () => {

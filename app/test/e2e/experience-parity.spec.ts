@@ -894,7 +894,10 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.doc.rev++;
 	});
 	const notice = page.locator('.toast');
-	const coverageNote = page.locator('.stage-toast').filter({ hasText: /1 item hidden: missing / });
+	// Walking shows the Walk note; the hat has no Standing frames either, so the still pose has its own.
+	const coverageNote = page
+		.locator('.stage-toast')
+		.filter({ hasText: /1 item hidden: missing Walk frames/ });
 	const desktop = page.viewportSize()!;
 	for (const mode of ['Side-scroller', 'Top-down']) {
 		await page.setViewportSize(mode === 'Side-scroller' ? { width: 568, height: 320 } : desktop);
@@ -919,8 +922,9 @@ test('live coverage stays in the world notes while movement diagnostics respect 
 		s.toast('Could not save your work.', { tone: 'danger' });
 	});
 	await expect(notice.getByRole('alert')).toContainText('Could not save your work.');
-	// The demo has no Idle or stored rest image, so stopping shows Standing.
-	await expect(world(page)).toHaveAttribute('data-presentation', 'still');
+	// The demo has no Idle, so stopping plays its Standing state, a one-frame clip.
+	await expect(world(page)).toHaveAttribute('data-presentation', 'animation');
+	await expect(world(page)).toHaveAttribute('data-clip', 'default');
 	await notice.getByRole('button', { name: 'Dismiss notification' }).click();
 	await expect(notice.locator('[data-tone]')).toHaveAttribute('data-tone', 'warning');
 	await expect(notice).toContainText('Unknown direction: notification-fixture');
@@ -1101,10 +1105,16 @@ test('Preview resolves partial chord releases, preserves pause and clip selectio
 }) => {
 	await landing(page);
 	await page.keyboard.press('Enter');
+	// The demo opens on its one-frame Standing; Walk plays, so it can be paused.
+	await page
+		.getByRole('tablist', { name: 'Customization panels' })
+		.getByRole('tab', { name: 'Moves', exact: true })
+		.click();
+	await page.locator('.move-row').filter({ hasText: 'Walk' }).click();
 	const clip = playbackPicker(page);
 	const original = (await clip.getAttribute('value'))!;
 	const pause = page.getByRole('button', { name: 'Pause', exact: true });
-	if (await pause.isVisible()) await pause.click();
+	await pause.click();
 	await world(page).focus();
 	await page.keyboard.down('w');
 	await page.keyboard.down('d');
@@ -1136,11 +1146,13 @@ test('Moves preserves paused Preview and Side-scroller enters using an authored 
 	await landing(page);
 	await page.keyboard.press('Enter');
 	const pause = page.getByRole('button', { name: 'Pause', exact: true });
-	if (await pause.isVisible()) await pause.click();
 	await page
 		.getByRole('tablist', { name: 'Customization panels' })
 		.getByRole('tab', { name: 'Moves', exact: true })
 		.click();
+	// The demo opens on its one-frame Standing; pause Walk, which plays.
+	await page.locator('.move-row').filter({ hasText: 'Walk' }).click();
+	await pause.click();
 	await page.locator('.move-row').filter({ hasText: 'Cross punch' }).click();
 	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 	await page.getByRole('button', { name: 'Face north', exact: true }).click();
@@ -1189,7 +1201,8 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 }) => {
 	await landing(page);
 	await page.keyboard.press('Enter');
-	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	// The demo opens on its one-frame Standing, which holds still with nothing to pause.
+	await expect(page.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0);
 	await expect(world(page)).toHaveAttribute('data-facing', 'south');
 	const pixels = () => canvasPixels(page.locator('.world-actors'));
 	const plain = await pixels();
@@ -1620,9 +1633,9 @@ test('one Mount toggle follows facing and movement across Preview, Top-down and 
 	expect(await mountPixels()).not.toBe(uncutSeated);
 	await mountMenu.getByRole('button', { name: 'Move seat up', exact: true }).focus();
 	for (let step = 0; step < 32; step++) await page.keyboard.press('ArrowUp');
-	// The raised outfit's sword still reaches the neck. Move it clear horizontally too.
-	for (let step = 0; step < 8; step++) await page.keyboard.press('ArrowLeft');
-	await expect(mountMenu.locator('[data-setting="rider-seat"] output')).toHaveText('x -8, y -32');
+	// The raised outfit's sword still reaches the neck. Move it clear horizontally too, between the neck and the tail.
+	for (let step = 0; step < 24; step++) await page.keyboard.press('ArrowLeft');
+	await expect(mountMenu.locator('[data-setting="rider-seat"] output')).toHaveText('x -24, y -32');
 	const raisedWithHiding = await mountPixels();
 	await legMode('None').check();
 	expect(await mountPixels()).toBe(raisedWithHiding);
@@ -1683,8 +1696,8 @@ test('one Mount toggle follows facing and movement across Preview, Top-down and 
 	await page.getByRole('alertdialog').getByRole('button', { name: 'Reset this page' }).click();
 	await expect(shown).not.toBeChecked();
 	await expect(legMode('Far leg')).toBeChecked();
-	// After reload the bundled demo can fall back to its Walk artwork without the injected State.
-	await expect(riderPose).toHaveAccessibleName('Riding pose: Automatic: Walk');
+	// After reload the bundled demo falls back to its Standing without the injected State.
+	await expect(riderPose).toHaveAccessibleName('Riding pose: Automatic: Standing');
 	expect(await savedMount()).toEqual({
 		show: false,
 		legs: 'far',
@@ -1745,7 +1758,9 @@ touchTest(
 		await page.keyboard.press('Enter');
 		await expect(world(page)).toHaveAttribute('data-facing', 'south');
 		// Stop at a known position before contacting a single-pixel blade. Start
-		// playback while pressed, so a slow CI worker cannot miss the initial target.
+		// playback while pressed, so a slow CI worker cannot miss the initial target. The demo opens on Standing, so
+		// pick Walk, whose blade moves.
+		await selectPlaybackClip(page, 'walk');
 		await page.getByRole('button', { name: 'Pause', exact: true }).click();
 		const blade = async () =>
 			page.locator('.world-actors').evaluate((c: HTMLCanvasElement) => {
@@ -7321,7 +7336,8 @@ test.describe('live views actions', () => {
 			'live-attack',
 			'live-waist',
 			'live-attackUp',
-			'live-attackDown'
+			'live-attackDown',
+			'live-fly'
 		]);
 		const toggle = settings.getByRole('switch', { name: 'Walk while attacking' });
 		await expect(toggle).toBeChecked();

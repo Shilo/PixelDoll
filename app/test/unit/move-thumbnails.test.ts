@@ -34,7 +34,7 @@ beforeEach(() => {
 
 test('move thumbnails lazily compose each distinct cell once across repeated loops', () => {
 	const items = source.manifest.presets[0].items;
-	const clip = source.manifest.rig.animations[0];
+	const clip = source.manifest.rig.animations.find(({ id }) => id === 'walk')!;
 	const cells = [0, 1, 0, 2, 1, 2, 0, 1, 2, 0, 1, 2];
 	for (const cell of cells) composeCell(source, items, clip.id, 'south', cell);
 	expect(composeCell).toHaveBeenCalledTimes(12);

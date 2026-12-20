@@ -2001,6 +2001,15 @@ const fixtureManifest = () =>
 	JSON.parse(
 		readFileSync(new URL('../../public/fixtures/s2/fixture.json', import.meta.url), 'utf8')
 	);
+/** The demo without its Standing state, like an imported character that has none: it opens on Walk. */
+const walkOnlyManifest = () => {
+	const manifest = fixtureManifest();
+	manifest.rig.animations = manifest.rig.animations.filter(
+		({ id }: { id: string }) => id !== 'default'
+	);
+	for (const item of manifest.items) for (const layer of item.layers) delete layer.sheets.default;
+	return manifest;
+};
 
 test('an AI item draft retains its paid scope if the last chat closes while loading', async () => {
 	const { beginAssistantSession } = await import('../../src/lib/renderer.ts');
@@ -5453,7 +5462,7 @@ describe('optional review', () => {
 	});
 
 	const opened = () => ({
-		project: { manifest: fixtureManifest(), images: new Map() },
+		project: { manifest: walkOnlyManifest(), images: new Map() },
 		current: { items: { body: 'base' }, variants: {} }
 	});
 	const finished = { id: 'cross-punch', action: 'cross-punch', frames: 4, items: [], seed: 1 }; // a move the fixture has, so the view could switch to it

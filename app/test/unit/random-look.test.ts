@@ -37,11 +37,13 @@ describe('characterFacts', () => {
 		expect(characterFacts(m).frame).toBe('64×48 px');
 		expect(characterFacts(m).counts).toEqual([
 			{ key: 'export.count.directions', vars: { count: 4 } },
+			{ key: 'import.count.states', vars: { count: 1 } },
 			{ key: 'export.count.moves', vars: { count: 2 } },
 			{ key: 'export.count.items', vars: { count: 6 } }
 		]);
 		m.rig.directions = m.rig.directions.slice(0, 1);
-		m.rig.animations = m.rig.animations.slice(0, 1);
+		// Walk alone: one move, and no States line at all.
+		m.rig.animations = m.rig.animations.filter(({ id }) => id === 'walk');
 		m.items = m.items.filter((i) => i.id === m.rig.baseItem || i.id === 'cape_red');
 		expect(characterFacts(m).counts).toEqual([
 			{ key: 'export.count.directions', vars: { count: 1 } },

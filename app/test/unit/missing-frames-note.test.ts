@@ -9,10 +9,11 @@ test('missing frames read as one short warning for the tile and menu', async () 
 			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
 	);
 	const notes = Object.fromEntries(m.items.map((it) => [it.id, missingFramesNote(m, it)]));
-	// The demo's wizard hat has no north walk and no (south-only) cross punch; every other item is complete.
+	// The demo's wizard hat has no north walk, so no north Standing either, and no (south-only) cross punch; every other
+	// item is complete.
 	expect(notes.hat_wizard).toEqual({
 		key: 'studioModel.coverage.severalMoves',
-		vars: { count: 2 }
+		vars: { count: 3 }
 	});
 	expect(Object.values(notes).filter(Boolean)).toHaveLength(1);
 	// With only its Walk move left, the note names that move.

@@ -341,12 +341,6 @@ test('the demo copy shows the stowed look per facing and names no hidden view wh
 			new Uint8Array(await readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url)))
 	);
 	const m = p.manifest;
-	m.rig.animations.unshift({
-		id: DEFAULT_MOVE,
-		cells: 1,
-		loop: true,
-		frames: [{ cell: 0, ms: 100 }]
-	} as Rig['animations'][number]);
 	for (const layer of m.items.find((it) => it.id === m.rig.baseItem)!.layers)
 		layer.cells![DEFAULT_MOVE] = Object.fromEntries(
 			Object.entries(layer.cells!.walk!).map(([dir, row]) => [dir, [row![0]]])

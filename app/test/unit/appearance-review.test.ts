@@ -4,7 +4,7 @@ import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { type Img } from '../../src/lib/image/png.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
-import { DEFAULT_MOVE, DIRECTIONS, cellHash, playlist } from '../../src/lib/rig/rig.ts';
+import { DEFAULT_MOVE, DIRECTIONS, cellHash } from '../../src/lib/rig/rig.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import {
 	type AppearanceAttempt,
@@ -133,7 +133,6 @@ test('a source change between paid batches retains the first receipt and sends n
 	);
 	const { rig, items } = project.manifest;
 	rig.cell = { w: 160, h: 160 };
-	rig.animations.push({ id: DEFAULT_MOVE, cells: 1, frames: playlist(1, 150), loop: true });
 	const body = items.find(({ id }) => id === rig.baseItem)!;
 	const image = makeImg(160, 160);
 	image.data.set([80, 100, 120, 255], (80 * 160 + 80) * 4);

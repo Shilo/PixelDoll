@@ -97,7 +97,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			db = await import(dbPath),
 			{ decodePngBytes, encodePngBytes } = await import(pngPath),
 			{ cellHash } = await import(rigPath);
-		const id = await saveCopy(state.store.project, 'Workspace Alpha', 'walk');
+		const id = await saveCopy(state.store.project, 'Workspace Alpha');
 		const saved = await db.get('projects', id);
 		const other = structuredClone(saved);
 		other.id = 'rig-workspace-beta';
@@ -4314,9 +4314,10 @@ test('Share resets to Standing when switching characters', async ({ page, contex
 	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Adventurer', { timeout: 30_000 });
 	await trigger.click();
-	await expect(move).toHaveAttribute('value', 'walk');
+	// The demo resets to its Standing too, a still frame like the copy's.
+	await expect(move).toHaveAttribute('value', 'default');
 	await expect(direction).toHaveValue(await stageDirection());
-	await expect(popover.getByRole('switch')).toBeChecked();
+	await expect(popover.getByRole('switch')).toBeDisabled();
 	await page.keyboard.press('Escape');
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitemradio', { name: 'Share memory copy', exact: true }).click();

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mcpResult } from '../../src/desktop/mcp-result.ts';
-import { demoFixture } from './demo-fixture.ts';
+import { demoFixture, withoutStanding } from './demo-fixture.ts';
 import { deriveMaterials } from '../../src/lib/dress/dress.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Item, Project } from '../../src/lib/store/manifest.ts';
@@ -1361,13 +1361,13 @@ test('selects a later character render page without changing its evidence indice
 test('renders without a move and names valid moves, directions and slots', async () => {
 	const project = await openDemoFixture();
 	const moves = project.manifest.rig.animations.map(({ id }) => id);
-	// The demo has no standing "default" move, so the first move stands in.
-	expect(moves).not.toContain('default');
+	// With no move named, the render shows Standing ("default"), the demo's first clip.
+	expect(moves[0]).toBe('default');
 	const { signal } = new AbortController();
 	const back = await callTool('render_frames', { directions: ['north'], frames: [0] }, signal);
 	expect(back.data).toMatchObject({ characterId: doc.id, clipId: moves[0] });
 	await expect(callTool('render_frames', { clipId: 'wave' }, signal)).rejects.toThrow(
-		`Clips: ${moves.join(', ')}. Use add_move`
+		'Clips: default (standing pose), walk, cross-punch. Use add_move'
 	);
 	await expect(callTool('render_frames', { directions: ['back'] }, signal)).rejects.toThrow(
 		/must be one of "south"/
@@ -1649,7 +1649,8 @@ function withDesign(project: Project, item: Item) {
 }
 
 test('an export names the worn item moves it has no frames for and poses them', async () => {
-	const project = structuredClone(await openDemoFixture());
+	// Without Standing art joint follow cannot show the item there (coverageGaps.ts), so the frames are a real gap.
+	const project = withoutStanding(structuredClone(await openDemoFixture()));
 	const [unworn, item] = project.manifest.items.filter(
 		({ id, status }) => id !== project.manifest.rig.baseItem && status === 'accepted'
 	);
@@ -1683,7 +1684,7 @@ test('an export names the worn item moves it has no frames for and poses them', 
 });
 
 test('a saved item names only its own missing moves, so its next step poses it with real ids', async () => {
-	const project = structuredClone(await openDemoFixture());
+	const project = withoutStanding(structuredClone(await openDemoFixture()));
 	const [other, item] = project.manifest.items.filter(
 		({ id, status }) => id !== project.manifest.rig.baseItem && status === 'accepted'
 	);
@@ -2141,7 +2142,7 @@ test('copying the demo again says it returned the existing copy', async () => {
 		reused: false
 	});
 	// Named as the demo's copy, so a demo that rides itself stays riding itself.
-	expect(saveCopy.mock.calls[0][3]).toBe('fixture:s2');
+	expect(saveCopy.mock.calls[0][2]).toBe('fixture:s2');
 	get.mockResolvedValue({ id: 'rig-demo-copy' });
 	expect((await callTool('copy_demo_character', {}, signal)).data).toMatchObject({
 		reused: true,
@@ -2722,8 +2723,8 @@ test('inspect_item shows a held item put away and says what its stowed look cove
 	expect(cape.data).not.toHaveProperty('stowedLook');
 
 	// Without a look the item hides while stowed: the error names the call that draws one, and the facts say why this
-	// character cannot have one drawn (the demo has no Standing frame).
-	await openDemoFixture();
+	// character cannot have one drawn (here, a demo without its Standing frame).
+	withoutStanding(await openDemoFixture());
 	await expect(callTool('inspect_item', { ...args, stowed: true }, signal)).rejects.toThrow(
 		'pose_equipment with stowed true'
 	);

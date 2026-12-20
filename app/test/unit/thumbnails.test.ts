@@ -17,6 +17,7 @@ import { experience } from '../../src/studio/experience/state.svelte.ts';
 // The experience module is a Svelte rune module; plain state is enough for this logic.
 vi.hoisted(() => Object.assign(globalThis, { $state: <T>(value: T) => value }));
 import { makeImg } from '../../src/lib/image/png.ts';
+import { cellHash, DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import { readFile } from 'node:fs/promises';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { crop } from '../../src/studio/model.ts';
@@ -60,6 +61,7 @@ test('selected thumbnails share composition and cropping until their outfit or a
 	expect(first.facts.frame).toBe('64×64 px');
 	expect(first.facts.counts).toEqual([
 		{ key: 'export.count.directions', vars: { count: 4 } },
+		{ key: 'import.count.states', vars: { count: 1 } },
 		{ key: 'export.count.moves', vars: { count: 2 } },
 		{ key: 'export.count.items', vars: { count: 6 } }
 	]);
@@ -210,6 +212,15 @@ test('the selection cast puts held items away while Stow is on, mounted or not; 
 			new Uint8Array(await readFile(new URL('../../public/fixtures/s2/' + path, import.meta.url)))
 	);
 	const items = project.manifest.presets[0].items;
+	// From the front the Griffin's head hides the demo's sword, so mark it with a pixel beside the rider's head, where a
+	// mounted still shows it.
+	const sword = project.manifest.items.find(({ id }) => id === items.main_hand)!;
+	const standing = sword.layers[0].cells![DEFAULT_MOVE]!.south!;
+	const marked = structuredClone(project.images.get(standing[0]!)!);
+	marked.data.set([255, 0, 255, 255], (14 * marked.w + 40) * 4);
+	const mark = await cellHash(marked);
+	project.images.set(mark, marked);
+	standing[0] = mark;
 	const plain = characterStill(project, items);
 	try {
 		expect(castVariant('cast-stow', project, items)).toEqual({ still: null });
@@ -238,6 +249,8 @@ test('the selection cast puts held items away while Stow is on, mounted or not; 
 		experience.mountShown = true;
 		const ridden = castVariant('cast-stow', project, items);
 		expect(ridden).toMatchObject({ mounted: true, stowed: true });
+		// Stowed on the mount, the sword is put away exactly as if it were not worn.
+		expect(ridden.still!.image).toEqual(mountedStill('cast-unarmed', project, unarmed)!.image);
 		experience.stowed = false;
 		expect(mountedStill('cast-stow', project, items)!.image).not.toEqual(ridden.still!.image);
 		expect(castStill('cast-stow')).toBe(stills.get('cast-stow'));

@@ -345,7 +345,7 @@ test('match_colors matches a State or an item view and reports Studio failures',
 	await expect(callTool('match_colors', { characterId, clipId: 'walk' }, signal)).rejects.toThrow(
 		'give a State'
 	);
-	m.rig.animations[0].kind = 'state';
+	m.rig.animations.find(({ id }) => id === 'walk')!.kind = 'state';
 	fns.matchStateColors.mockResolvedValueOnce(false);
 	await expect(
 		callTool('match_colors', { characterId, clipId: 'walk' }, signal)
