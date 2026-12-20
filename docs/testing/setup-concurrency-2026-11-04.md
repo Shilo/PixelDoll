@@ -1,5 +1,8 @@
 # Imported character setup concurrency
 
+Update, December 19, 2026. The disabled Stop control described below was superseded in `afe89f3f5`.
+Activity can now request a stop during submission. A request already sent may still finish and charge.
+
 Date: 2026-11-04. Scope: independent joint measurements during imported-character rig setup, using the existing account queue. No paid API requests were sent for this work.
 
 ## Cause and evidence

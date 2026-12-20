@@ -78,7 +78,8 @@ Additional attempts cost extra. Queue and generation time vary.
 **Activity** shows reported job usage in gens and dollars, plus your balance. Usage can arrive after a job finishes; an unknown
 request may still have run or charged. Estimates are not spending caps.
 
-In **Activity**, use **Cancel** for a waiting job or **Stop** for a job in progress. With two or more jobs available,
+In **Activity**, use **Cancel** for a waiting job or **Stop** for a job in progress. You can also stop a job while
+it starts. PixelDoll may have to wait for PixelLab to answer. With two or more jobs available,
 **Stop all** asks you to confirm the count. It keeps art that has arrived. Stopping does not refund charges.
 Requests already sent can finish and cost money. Later steps outside that confirmation can still start.
 If PixelDoll cannot confirm a stop, check Activity before retrying. If it cannot save a cancellation, choose
