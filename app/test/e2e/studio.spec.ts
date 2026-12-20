@@ -3649,9 +3649,13 @@ test('Wardrobe keyboard navigation browses without edits and uses one Tab stop f
 
 	await expect(grid.locator('button[tabindex="0"]')).toHaveCount(1);
 	await expect(grid.getByRole('gridcell')).toHaveCount(10);
+	const list = page.locator('#wardrobe-list');
+	const beforeFocus = await list.boundingBox();
 	await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).focus();
 	await page.keyboard.press('Tab');
 	await expect(head).toBeFocused();
+	await expect(grid).toHaveAccessibleDescription(/Browse tiles with arrows/);
+	expect(await list.boundingBox()).toEqual(beforeFocus);
 	await page.keyboard.press('ArrowRight');
 	await expect(hair).toBeFocused();
 	await expect(hair).toHaveAttribute('tabindex', '0');
@@ -3665,6 +3669,16 @@ test('Wardrobe keyboard navigation browses without edits and uses one Tab stop f
 	await page.setViewportSize({ width: 320, height: 568 });
 	await expect(grid.getByRole('row')).toHaveCount(3);
 	await expect(cell('off_hand')).toBeFocused();
+	// The first column continues across Equipped and category boundaries on narrow screens.
+	await page.keyboard.press('Home');
+	const lastRowStart = grid.getByRole('row').last().getByRole('button').first();
+	await expect(lastRowStart).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	const emptyHead = category.getByRole('button', { name: 'Empty head', exact: true });
+	await expect(emptyHead).toBeFocused();
+	await expect(emptyHead).toBeInViewport();
+	await page.keyboard.press('ArrowUp');
+	await expect(lastRowStart).toBeFocused();
 	await page.setViewportSize(viewport);
 	await page.keyboard.press('Control+Home');
 	await expect(head).toBeFocused();
@@ -3677,11 +3691,19 @@ test('Wardrobe keyboard navigation browses without edits and uses one Tab stop f
 	await page.keyboard.press('ArrowLeft');
 	const pickerEmpty = picker.getByRole('button', { name: 'Empty head', exact: true });
 	await expect(pickerEmpty).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(pickerEmpty).toBeFocused();
 	await expect(undo).toBeHidden();
 	await page.keyboard.press('Escape');
 	await expect(head).toBeFocused();
 
 	await helmet.focus();
+	await page.keyboard.press('ArrowDown');
+	const hairItem = section(page, 'Hair').locator('button.item-tile').nth(1);
+	await expect(hairItem).toBeFocused();
+	await expect(hairItem).toBeInViewport();
+	await page.keyboard.press('ArrowUp');
+	await expect(helmet).toBeFocused();
 	await page.keyboard.press('ArrowRight');
 	await expect(hat).toBeFocused();
 	await expect(helmet).toHaveAttribute('aria-pressed', 'true');

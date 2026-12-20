@@ -49,6 +49,7 @@ The item stays selected under your pointer as it moves. Front gear takes priorit
 through the bare body. Selecting gear this way keeps the outfit on. If a search or Favorites filter hides that tile, PixelDoll clears
 the filter. Use the tiles directly for covered items, mounted characters, or while trying on or fitting gear.
 
+In **Wardrobe**, use Up and Down to move between rows and categories without changing your outfit.
 Point at an **Equipped** slot, focus it with the keyboard, or open its picker to see what you are wearing.
 Preview briefly marks the result when you change an item. If you take it off, the corners show where
 the empty slot sits when the character has landmarks for it.

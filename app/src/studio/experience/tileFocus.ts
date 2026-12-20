@@ -1,6 +1,9 @@
 const collection = '[data-tile-nav]';
 const tile = 'button.item-tile';
 const ring = 6;
+// Preserve the intended column across short rows and the wider category tiles.
+// A fresh focus, a horizontal key or a reflow starts a new column.
+const verticalColumn = new WeakMap<HTMLElement, { center: number; x: number }>();
 
 export function tileButtons(group: HTMLElement) {
 	return [...group.querySelectorAll<HTMLButtonElement>(tile)].filter(
@@ -56,6 +59,22 @@ function visualTiles(group: HTMLElement) {
 	});
 }
 
+/** Only the outer tile groups in the Wardrobe list connect. Pickers and open Try on folders stay local. */
+function adjacentSectionRow(group: HTMLElement, forward: boolean) {
+	if (group.parentElement?.closest(collection)) return [];
+	let section = group.closest('.slot-section');
+	while (section) {
+		section = forward ? section.nextElementSibling : section.previousElementSibling;
+		if (!section?.matches('.slot-section')) continue;
+		const neighbor = section.querySelector<HTMLElement>(collection);
+		if (!neighbor) continue;
+		const tiles = visualTiles(neighbor);
+		const edge = forward ? tiles[0] : tiles.at(-1);
+		if (edge) return tiles.filter((entry) => entry.row === edge.row);
+	}
+	return [];
+}
+
 /** One press of Enter acts once when it starts or lands in `root`. It often moves focus (into a menu, a picker or a sheet,
  *  or back to a tile), and while held it would repeat as a click on whatever button has focus then, priced ones included.
  *  A field keeps its own repeats. */
@@ -80,16 +99,14 @@ export function singleEnter(root: HTMLElement) {
 	return () => window.removeEventListener('keydown', keydown, true);
 }
 
-/** Arrow navigation owns only primary tiles in this collection. Enter (see singleEnter), Space, Tab and context menus
+/** Arrow navigation owns only primary tiles. Enter (see singleEnter), Space, Tab and context menus
  *  stay native. */
 export function tileFocus(group: HTMLElement) {
 	function focusin(event: FocusEvent) {
 		const target = event.target;
-		if (
-			target instanceof HTMLElement &&
-			target.matches(`${tile}:focus-visible`) &&
-			target.closest(collection) === group
-		)
+		if (!(target instanceof HTMLElement)) return;
+		verticalColumn.delete(target);
+		if (target.matches(`${tile}:focus-visible`) && target.closest(collection) === group)
 			revealTile(target);
 	}
 	function keydown(event: KeyboardEvent) {
@@ -114,6 +131,10 @@ export function tileFocus(group: HTMLElement) {
 		const tiles = visualTiles(group);
 		const from = tiles.find(({ button }) => button === event.target);
 		if (!from) return;
+		const vertical = key === 'ArrowUp' || key === 'ArrowDown';
+		if (!vertical) verticalColumn.delete(from.button);
+		const column = verticalColumn.get(from.button);
+		const x = column?.center === from.x ? column.x : from.x;
 		function ownKey() {
 			event.preventDefault();
 			event.stopPropagation();
@@ -128,11 +149,12 @@ export function tileFocus(group: HTMLElement) {
 		}
 		const forward = key === 'ArrowRight' || key === 'ArrowDown';
 		const direction = forward ? 1 : -1;
-		const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
-		const closest = (entries: typeof tiles, axis: 'x' | 'y') =>
-			entries.sort((a, b) => Math.abs(a[axis] - from[axis]) - Math.abs(b[axis] - from[axis]))[0];
+		const closest = (entries: typeof tiles, axis: 'x' | 'y') => {
+			const origin = axis === 'x' ? x : from.y;
+			return entries.sort((a, b) => Math.abs(a[axis] - origin) - Math.abs(b[axis] - origin))[0];
+		};
 		let target: (typeof tiles)[number] | undefined;
-		if (horizontal) {
+		if (!vertical) {
 			const nextColumn = closest(
 				row.filter((entry) => (entry.x - from.x) * direction > 1),
 				'x'
@@ -150,19 +172,21 @@ export function tileFocus(group: HTMLElement) {
 			if (!target) {
 				const rows = [...new Set(tiles.map((entry) => entry.row))];
 				const next = rows[rows.indexOf(from.row) + direction];
-				const nextColumn = closest(
-					tiles.filter((entry) => entry.row === next),
-					'x'
-				);
+				const nextRow =
+					next === undefined
+						? adjacentSectionRow(group, forward)
+						: tiles.filter((entry) => entry.row === next);
+				const nextColumn = closest(nextRow, 'x');
 				if (nextColumn)
-					target = tiles
+					target = nextRow
 						.filter((entry) => entry.cell === nextColumn.cell)
 						.sort((a, b) => (a.y - b.y) * direction)[0];
 			}
 		}
 		// A semantic grid owns its boundary keys. In a native tile group, the browser can still scroll at an edge.
 		if (target || group.getAttribute('role') === 'grid') ownKey();
-		if (target) focusTile(target.button);
+		if (target && focusTile(target.button) && vertical)
+			verticalColumn.set(target.button, { center: target.x, x });
 	}
 	group.addEventListener('focusin', focusin);
 	group.addEventListener('keydown', keydown);
