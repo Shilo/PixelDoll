@@ -637,6 +637,13 @@
 		pickerProject = $state(''),
 		pickerOpen = $state(false);
 	const closePicker = () => picker?.hidePopover();
+	function pickerFocusTarget() {
+		return (
+			picker?.querySelector<HTMLElement>(
+				edit.active ? '[aria-checked="true"]:enabled' : '[aria-pressed="true"]'
+			) ?? picker?.querySelector<HTMLElement>('button:enabled')
+		);
+	}
 	/** The picker's tile grid is as wide as the list's, so its tiles are the same size; it follows a resize while open. */
 	const fitPicker = () => {
 		const grid = list?.querySelector<HTMLElement>('section[data-own] .slot-tiles');
@@ -652,20 +659,29 @@
 	 *  change's own selection is spared (tick resolves once the reveal effect has seen it). */
 	let inPlace = false;
 	function keepInPlace(change: () => void) {
+		const active = document.activeElement;
+		const focused = picker?.contains(active) ? active : null;
 		inPlace = true;
 		change();
-		void tick().then(() => (inPlace = false));
+		// The open picker marks its current slot. Do not leave a timed wear mark behind on dismissal.
+		gearFeedback.clear();
+		void tick().then(() => {
+			inPlace = false;
+			if (
+				focused &&
+				!focused.isConnected &&
+				document.activeElement === document.body &&
+				picker?.matches(':popover-open')
+			)
+				pickerFocusTarget()?.focus({ preventScroll: true });
+		});
 	}
-	function fromPicker(change: () => void) {
-		closePicker();
-		keepInPlace(change);
-	}
-	/** Wears an item from the picker; a dimmed one opens its own menu on the slot's cell, as its tile would. */
-	function pick(it: Item) {
-		const cell = list?.querySelector<HTMLElement>(`[data-equipped-slot="${CSS.escape(it.slot)}"]`);
-		closePicker();
-		if (offMove(it) && choosable(it) && cell) tapDimmed(it, cell, keepInPlace);
-		else keepInPlace(() => wear(it.id));
+	/** Anchor a dimmed item's choices to its tile so the native popover nests inside the picker. */
+	function pick(it: Item, tile: HTMLElement, chooses: boolean) {
+		if (chooses) {
+			tile.focus({ preventScroll: true });
+			tapDimmed(it, tile, keepInPlace);
+		} else keepInPlace(() => wear(it.id));
 	}
 
 	type Section = (typeof sections)[number];
@@ -972,7 +988,15 @@
 	);
 	const pickerEntry = $derived(pickerSections.find((s) => s.key === pickerFor));
 	$effect(() => {
-		if (pickerOpen && (!pickerEntry || searching || tryingOn || doc.id !== pickerProject))
+		if (
+			pickerOpen &&
+			(!pickerEntry ||
+				searching ||
+				tryingOn ||
+				doc.id !== pickerProject ||
+				ui.sheet ||
+				experience.creation)
+		)
 			closePicker();
 	});
 	const filteredNotShown = $derived(
@@ -1350,7 +1374,6 @@
 	// also changes the current category, but never requests a mark.
 	$effect(() => {
 		if (
-			tryingOn ||
 			edit.active ||
 			ui.tab !== 'wardrobe' ||
 			ui.sheet ||
@@ -1362,12 +1385,15 @@
 			return;
 		}
 		let slot = '';
-		if (pickerOpen) slot = doc.id === pickerProject ? pickerFor : '';
+		if (tryingOn) {
+			leaveEquipped();
+			slot = tryOnHeader?.inspectionSlot ?? '';
+		} else if (pickerOpen) slot = doc.id === pickerProject ? pickerFor : '';
 		else if (slotMenuOpen) slot = slotAt >= 0 ? slotFor : '';
 		else if (equippedGrid && !searching) slot = pointingAt || focusedSlot;
 		else leaveEquipped();
 		if (!slot) return;
-		gearFeedback.inspect(slot, pickerOpen || slotMenuOpen);
+		gearFeedback.inspect(slot, tryingOn || pickerOpen || slotMenuOpen);
 		return () => {
 			gearFeedback.inspect('');
 		};
@@ -1796,7 +1822,7 @@
 </script>
 
 <!-- One slot's tiles (Empty, its items, drafts and other characters' offers, or New): the same tiles in the list and in
-	 the Equipped picker, menus included. `picked`: a choice wears in place and closes the picker. -->
+	 the Equipped picker, menus included. `picked`: a choice wears in place. -->
 {#snippet editMenuItem(close: () => void, source: HTMLElement | null)}
 	{#if !edit.active && !isDemo()}
 		<button
@@ -1832,7 +1858,7 @@
 				data-trail="wardrobe.empty"
 				aria-pressed={!s.worn}
 				aria-label={t('wardrobe.emptyLower', { lower })}
-				onclick={() => (picked ? fromPicker(() => clearSlots(s.key)) : clearSlots(s.key))}
+				onclick={() => (picked ? keepInPlace(() => clearSlots(s.key)) : clearSlots(s.key))}
 				><span class="bu-tile-art tile-art" aria-hidden="true"><Ban size={26} /></span
 				>{@render tileCaption(t('wardrobe.empty'), false)}{#if !s.worn}<span
 						class="tile-marks"
@@ -1901,7 +1927,7 @@
 						editing
 							? edit.toggle(it.id)
 							: picked
-								? pick(it)
+								? pick(it, event.currentTarget, chooses)
 								: chooses
 									? tapDimmed(it, event.currentTarget)
 									: wear(it.id)}
@@ -1986,7 +2012,7 @@
 						if (x.phase !== 'running') {
 							if (picked) closePicker();
 							void openGenerationReview(x.draft.spec.id);
-						} else if (picked) fromPicker(() => wearDraft(x.draft.spec.id));
+						} else if (picked) keepInPlace(() => wearDraft(x.draft.spec.id));
 						else wearDraft(x.draft.spec.id);
 					}}
 					onkeydown={(event) => {
@@ -2053,6 +2079,7 @@
 			{@const adding = shared.adding === key || sharedPreviews.pending[x.item.slot] === key}
 			{@const previewing = isPreviewing(x)}
 			{@const remake = x.fit === 'remake'}
+			{@const opensMenu = !picked || remake}
 			{@const marks = sharedMarks(x)}
 			<!-- A shared tile previews the target fit. Saving belongs to the contextual action. -->
 			<ItemTileFrame onmenu={openMenu}>
@@ -2069,10 +2096,14 @@
 						previewing ? t('wardrobe.sharedPreviewOnly') : ''
 					)}
 					aria-busy={adding}
-					aria-haspopup="menu"
-					aria-expanded={menuOpen && menuFor === key}
-					popovertarget="item-menu"
+					aria-haspopup={opensMenu ? 'menu' : undefined}
+					aria-expanded={opensMenu ? menuOpen && menuFor === key : undefined}
+					popovertarget={opensMenu ? 'item-menu' : undefined}
 					onclick={(event) => {
+						if (!opensMenu) {
+							void previewShared(x, { mark: false });
+							return;
+						}
 						// The tile participates in native light dismissal during a long press.
 						// Route activation through ⋯ to keep the same anchor and focus for every gesture.
 						event.preventDefault();
@@ -2097,7 +2128,7 @@
 						if (menuOpen && menuFor !== key) document.getElementById('item-menu')?.hidePopover();
 						menuFor = key;
 						sharedMenuOpener = event.currentTarget;
-						if (!remake) void previewShared(x);
+						if (!remake && !picked) void previewShared(x);
 					}}
 				/>
 			</ItemTileFrame>
@@ -2960,6 +2991,9 @@
 					? t('wardrobe.labelItems', { label: pickerEntry.label })
 					: undefined}
 				bind:this={picker}
+				onbeforetoggle={(e) => {
+					if (e.newState === 'closed') gearFeedback.inspect('');
+				}}
 				onfocusout={(e) => {
 					// Tab or Shift+Tab out of the picker closes it, like the menus; outside clicks are the popover's light dismiss.
 					const to = e.relatedTarget;
@@ -2994,12 +3028,8 @@
 					const slot = pickerFor;
 					if (pickerOpen)
 						requestAnimationFrame(() => {
-							if (!pickerOpen || pickerFor !== slot) return;
-							(
-								picker?.querySelector<HTMLElement>(
-									edit.active ? '[aria-checked="true"]:enabled' : '[aria-pressed="true"]'
-								) ?? picker?.querySelector<HTMLElement>('button:enabled')
-							)?.focus();
+							if (!picker?.matches(':popover-open') || pickerFor !== slot) return;
+							pickerFocusTarget()?.focus();
 						});
 				}}
 			>

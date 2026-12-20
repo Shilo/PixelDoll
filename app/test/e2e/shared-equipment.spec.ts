@@ -1096,6 +1096,14 @@ test('items from other characters fit a phone without horizontal overflow and it
 	await cell.click();
 	const picker = page.locator('#equipped-picker');
 	const pickerTile = sharedTile(picker, 'Giant helmet');
+	const alternate = sharedTile(picker, 'Traveling wizard hat');
+	await alternate.click();
+	await expect(alternate).toHaveAttribute('aria-pressed', 'true');
+	await expect(menu).toBeHidden();
+	await expect(picker).toBeVisible();
+	await pickerTile.click();
+	await expect(pickerTile).toHaveAttribute('aria-pressed', 'true');
+	await expect(picker).toBeVisible();
 	await pickerTile.scrollIntoViewIfNeeded();
 	const nestedPoint = (await pickerTile.boundingBox())!;
 	await touch.send('Input.dispatchTouchEvent', {

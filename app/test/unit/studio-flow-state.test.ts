@@ -386,6 +386,35 @@ test('a picture still being read opens no drawing once it is no longer wanted', 
 	expect(s.ui.toast).toBe(toast);
 });
 
+test('an Equipped choice reuses a pending shared preview without leaving a late marker', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const { gearFeedback } = await import('../../src/studio/experience/gearFeedback.ts');
+	const source = await equipmentFixture();
+	const target = await equipmentFixture();
+	target.manifest.items = target.manifest.items.filter((item) => item.slot !== 'head');
+	s.doc.id = 'mine';
+	s.store.project = target;
+	s.ui.anim = 'rest';
+	s.ui.dir = 'south';
+	const entry: Parameters<typeof s.previewShared>[0] = {
+		sourceId: 'other',
+		sourceName: source.manifest.name,
+		source: source.manifest,
+		item: source.manifest.items.find((item) => item.slot === 'head')!,
+		variants: {},
+		savedAt: '',
+		at: '',
+		fit: 'copy',
+		cells: ['rest/south/0'],
+		images: source.images
+	};
+	const pending = s.previewShared(entry);
+	expect(s.previewShared(entry, { mark: false })).toBe(pending);
+	await pending;
+	expect(s.sharedPreviews.slots.head?.entry).toBe(entry);
+	expect(gearFeedback.active).toBe(false);
+});
+
 test('picking an outfit-only item drawn on the stage selects no Wardrobe tile and clears no filter', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	const project = await equipmentFixture();

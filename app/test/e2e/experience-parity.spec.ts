@@ -1248,6 +1248,9 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	expect(await pixels()).toBe(plain);
 	await head.click();
 	await showsGearMark(page, 'hat_wizard', () => picker.locator('[data-tile="hat_wizard"]').click());
+	await expect(picker).toBeVisible();
+	await expect(picker.locator('[data-tile="hat_wizard"]')).toHaveAttribute('aria-pressed', 'true');
+	await page.mouse.click(1, 1);
 	await expect(picker).toBeHidden();
 	await expect(world(page)).not.toHaveAttribute('data-gear-mark');
 	// A parked mouse must not take back the marker after a keyboard swap.
@@ -1257,6 +1260,9 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	await page.mouse.move(point!.x, point!.y);
 	await expect(world(page)).toHaveAttribute('data-hover-item', 'cape_red');
 	await showsGearMark(page, 'helmet_steel', () => page.keyboard.press('Enter'));
+	await expect(picker).toBeVisible();
+	await expect(world(page)).toHaveAttribute('data-gear-mark', 'helmet_steel');
+	await page.keyboard.press('Escape');
 	await expect(picker).toBeHidden();
 	await expect(world(page)).not.toHaveAttribute('data-hover-item');
 	await expect(world(page)).not.toHaveAttribute('data-gear-mark');

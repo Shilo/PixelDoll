@@ -1068,7 +1068,7 @@ class SharedPreviews {
 	pending = $state.raw<Record<string, string>>({});
 }
 export const sharedPreviews = new SharedPreviews();
-const previewRequests = new Map<string, { attempt: number; done: Promise<void> }>();
+const previewRequests = new Map<string, { attempt: number; done: Promise<void>; mark: boolean }>();
 let previewSequence = 0;
 
 function cancelPendingPreview(slot: string) {
@@ -1103,10 +1103,15 @@ function preparedOffer(entry: SharedItem, target: Manifest) {
 	);
 }
 
-export function previewShared(entry: SharedItem) {
+export function previewShared(entry: SharedItem, { mark = true } = {}) {
 	const slot = entry.item.slot;
 	const key = sharedKey(entry);
-	if (sharedPreviews.pending[slot] === key) return previewRequests.get(slot)?.done;
+	const pending = previewRequests.get(slot);
+	if (pending && sharedPreviews.pending[slot] === key) {
+		// Reuse the same art, but the latest choice owns its feedback.
+		pending.mark = mark;
+		return pending.done;
+	}
 	const active = sharedPreviews.slots[slot];
 	if (active && sharedKey(active.entry) === key) {
 		cancelPendingPreview(slot);
@@ -1119,7 +1124,7 @@ export function previewShared(entry: SharedItem) {
 	const attempt = ++previewSequence;
 	sharedPreviews.pending = { ...sharedPreviews.pending, [slot]: key };
 	const done = preparePreview(entry, project.manifest, id, request, attempt);
-	previewRequests.set(slot, { attempt, done });
+	previewRequests.set(slot, { attempt, done, mark });
 	return done;
 }
 
@@ -1133,10 +1138,11 @@ async function preparePreview(
 	const slot = entry.item.slot;
 	try {
 		const copy = await preparedOffer(entry, manifest);
+		const pending = previewRequests.get(slot);
 		if (
 			request !== openRequest ||
 			!viewing(id) ||
-			attempt !== previewRequests.get(slot)?.attempt ||
+			attempt !== pending?.attempt ||
 			sharedItemsHidden(id)
 		)
 			return;
@@ -1166,7 +1172,8 @@ async function preparePreview(
 			);
 			if (facing) ui.dir = facing.id;
 		}
-		changedGear(slot, copy.item.id);
+		// A picker owns its marker and may have closed while the art was loading.
+		changedGear(slot, copy.item.id, pending.mark);
 	} catch (error) {
 		if (viewing(id) && attempt === previewRequests.get(slot)?.attempt)
 			toast(message('wardrobe.sharedPreviewFailed', { reason: errorMessage(error) }), {
@@ -3402,8 +3409,8 @@ export function showStanding() {
 	ui.anim = DEFAULT_MOVE;
 	ui.frame = 0;
 }
-function changedGear(slot: string, item: string | null) {
-	if (experience.mode === 'preview' && !ui.sheet && !experience.creation)
+function changedGear(slot: string, item: string | null, mark = true) {
+	if (mark && experience.mode === 'preview' && !ui.sheet && !experience.creation)
 		// Removing a draft can uncover a saved item underneath.
 		gearFeedback.change(doc.id, slot, item ?? doc.items[slot] ?? null);
 	playAudioCue(item ? 'equip' : 'unequip');

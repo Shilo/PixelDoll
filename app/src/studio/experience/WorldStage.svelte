@@ -76,7 +76,7 @@
 		type SceneCamera
 	} from './zoom.ts';
 	import { sceneZoom } from './sceneZoom.ts';
-	import { revealTile } from './tileFocus.ts';
+	import { focusTile } from './tileFocus.ts';
 	import { frameRecorder } from './paint.ts';
 	import {
 		MOUNT_HEIGHT_REASON,
@@ -991,7 +991,7 @@
 			hit.clip,
 			hit.direction,
 			hit.sequence,
-			hit.available.fittingAt ? hit : undefined
+			hit.sequence && hit.available.fittingAt ? hit : undefined
 		));
 	}
 	function heroPixel(e: PointerLocation, slop: number) {
@@ -1015,13 +1015,21 @@
 			!!hit.result.image?.data[(Math.floor(y) * frame.w + Math.floor(x)) * 4 + 3];
 		return heroTargets(hit).at(pose, x - frame.x, y - frame.y, reach, painted);
 	}
+	// Try on owns a temporary tile, never a saved item with the same slot.
+	function targetKey(item: Item) {
+		if (fitting && 'project' in fitting) return item.id === fitting.item ? item.id : null;
+		return wardrobeKey(item);
+	}
 	// The latest hero selection; an older one still waiting on layout gives way to it.
 	let selecting = 0;
 	/** A release commits the press, even when the animation has moved the gear away. */
 	async function selectAt(item: Item, keyAtPress: string) {
-		if (!heroHit || ui.sheet || experience.mode !== 'preview' || wardrobeKey(item) !== keyAtPress)
+		if (!heroHit || ui.sheet || experience.mode !== 'preview' || targetKey(item) !== keyAtPress)
 			return;
 		const run = ++selecting;
+		const comparing = !!(fitting && 'project' in fitting);
+		// Claim this press before its click can be mistaken for an outside dismissal.
+		if (comparing) gearFeedback.revealLook?.(keyAtPress);
 		// A closed panel has no layout to reveal a tile in (a phone hides it): open it first, then select.
 		if (!panelIsOpen()) {
 			ui.tab = 'wardrobe';
@@ -1029,20 +1037,22 @@
 			await tick();
 			if (run !== selecting) return;
 		}
-		const key = selectDrawn(item);
+		const key = comparing ? keyAtPress : selectDrawn(item);
 		if (!key) return;
 		// Touch has no hover: mark the picked item on the hero for a moment so the tap shows what it chose.
-		gearFeedback.tap(item.slot);
+		if (!comparing) gearFeedback.tap(item.slot);
 		await tick();
-		// A panel that just opened lays its grids out again over the next frames, which can move the tile out of view.
+		// Wait for the panel grid to settle and the touch's synthesized mouse press to finish before focusing.
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-		if (run !== selecting || ui.selected !== key || experience.mode !== 'preview') return;
+		if (run !== selecting || ui.sheet || experience.mode !== 'preview') return;
+		if (comparing ? targetKey(item) !== key : ui.selected !== key) return;
+		const selector = `[data-tile="${CSS.escape(key)}"]`;
 		const tile = document.querySelector<HTMLElement>(
-			`#wardrobe-list [data-tile="${CSS.escape(key)}"]`
+			comparing
+				? `[data-item-draft-panel] ${selector} button.item-tile[aria-pressed="true"]`
+				: `#wardrobe-list ${selector}`
 		);
-		if (!tile) return;
-		revealTile(tile);
-		tile.focus({ preventScroll: true });
+		if (tile) focusTile(tile);
 	}
 	const MOUSE_REACH = 5,
 		TOUCH_REACH = 12;
@@ -1055,7 +1065,7 @@
 			mouse && hoveredItem && stillPointing(e)
 				? hoveredItem
 				: heroPixel(e, mouse ? MOUSE_REACH : TOUCH_REACH);
-		const key = item && wardrobeKey(item);
+		const key = item && targetKey(item);
 		pressedItem = key ? item : null;
 		return item && key ? { item, key } : null;
 	};
@@ -1203,7 +1213,7 @@
 	}
 	function updateItemHover() {
 		const item = pointer && finePointer && !hovered ? heroPixel(pointer, MOUSE_REACH) : null,
-			next = item && wardrobeKey(item) ? item : null;
+			next = item && targetKey(item) ? item : null;
 		if (next === hoveredItem) return;
 		hoveredItem = next;
 		host.classList.toggle('pick', !!hovered || !!hoveredItem);
@@ -1256,12 +1266,12 @@
 			if (
 				e.type === 'pointerup' &&
 				e.button === 0 &&
-				Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 8 &&
-				!(fitting && 'project' in fitting)
+				Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 8
 			) {
 				if (!tap.direction) {
 					if (tap.item && !picked(e)) void selectAt(tap.item.item, tap.item.key);
-				} else if (picked(e) === tap.direction) face(tap.direction);
+				} else if (!(fitting && 'project' in fitting) && picked(e) === tap.direction)
+					face(tap.direction);
 			}
 		}
 		if (e.pointerType === 'mouse' && experience.mode !== 'preview') {
@@ -2515,7 +2525,7 @@
 					if (
 						!live &&
 						!ui.sheet &&
-						!fitting &&
+						(!fitting || fittingPose) &&
 						!tryOnView &&
 						!paintedOriginal &&
 						!mounted?.view &&
@@ -2523,6 +2533,7 @@
 						p.clip &&
 						p.direction
 					) {
+						const outfit = fittingPose ? result.composition.items : shownItems;
 						heroHit = {
 							zoom,
 							x,
@@ -2533,17 +2544,17 @@
 							direction: p.direction,
 							sequence: p.sequence,
 							available: a,
-							outfit: shownItems
+							outfit
 						};
 						// Selection survives playback, but never another outfit, pose, or project revision.
 						const changed =
 							!previous ||
 							previous.available !== a ||
-							previous.outfit !== shownItems ||
+							previous.outfit !== outfit ||
 							previous.clip !== p.clip ||
 							previous.direction !== p.direction ||
 							previous.sequence !== p.sequence ||
-							previous.result.composition?.stowed !== stowShown;
+							previous.result.composition?.stowed !== result.composition.stowed;
 						if (changed) discardTargets();
 						if (
 							pointer &&
@@ -2561,10 +2572,10 @@
 							updateItemHover();
 						const pointing = pressedItem ?? hoveredItem;
 						const slot = gearFeedback.active
-							? gearFeedback.target(now, doc.id, shownItems, changed, pointing?.slot)
+							? gearFeedback.target(now, doc.id, outfit, changed, pointing?.slot)
 							: pointing?.slot;
 						if (slot && !place.panelOnly && !experience.creation && !mark) {
-							const id = shownItems[slot];
+							const id = outfit[slot];
 							const box = heroTargets(heroHit).bounds(result.composition, slot, id);
 							if (box) {
 								markItem(box, x + frame.x * scale, y + frame.y * scale, scale, zoom, dpr);

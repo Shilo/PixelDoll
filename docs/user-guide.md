@@ -47,10 +47,12 @@ Desktop customization controls sit on the right by default. On a phone in portra
 In **Preview**, point at an item to frame its movement. Click or tap to focus its **Wardrobe** tile.
 The item stays selected under your pointer as it moves. Front gear takes priority. You can reach a cape
 through the bare body. Selecting gear this way keeps the outfit on. If a search or Favorites filter hides that tile, PixelDoll clears
-the filter. Use the tiles directly for covered items, mounted characters, or while trying on or fitting gear.
+the filter. Use the tiles directly for covered items, mounted characters, or other gear while comparing a Try on look.
 
 In **Wardrobe**, use Up and Down to move between rows and categories without changing your outfit.
 Point at an **Equipped** slot, focus it with the keyboard, or open its picker to see what you are wearing.
+Choose items or **Empty** as often as you like. Click or tap outside the picker, or press Escape,
+to close it and keep your choice.
 Preview briefly marks the result when you change an item. If you take it off, the corners show where
 the empty slot sits when the character has landmarks for it.
 
@@ -191,7 +193,8 @@ A tile's icons sit in its top-left corner, up to four to a row, in this order, a
 | Clapperboard, amber     | Missing frames in some moves that it can't follow; it hides there     |
 | Crossed-out eye, grey   | Hidden by another worn item (its tile dims)                           |
 
-Click, right-click, tap, or long-press a shared item to preview it and open its menu. The tile says
+Click or tap a shared item to preview it. In the **Equipped** picker, use **⋮** for its menu.
+In the regular list, the menu opens with the preview. The tile says
 **Preview only** while it is on. Choose another item or **Empty** to replace it or clear the slot. Previews clear when you
 switch characters or reload. Choose **Add to Wardrobe** in the item menu to keep an independent item with its own colors
 and settings. Both previewing and adding are free.
@@ -344,6 +347,11 @@ Reopen **New try on** for the same character to resume your draft before you rel
 The looks arrive in a suitcase. Select it to open it beneath its row, and select it again to close it. Try on a look,
 or use the equipped item and **Empty** to compare. You can move a look or an entire suitcase to Trash from its ⋮ menu.
 Bring either back from **Settings → Trash**. If both are there, restore the suitcase first.
+
+While the open suitcase is in view, Preview frames the look or equipped item you’re comparing.
+**Empty** shows the slot when the character has landmarks for it. Click or tap outside to hide the
+choices and keep trying the look. Tap the look on the character to return to its tile without adding
+it to Wardrobe. To close the open suitcase and restore the outfit, press Escape or select the suitcase again.
 
 Use **Random look** to try a look from any group. **Take off** restores the saved outfit. To make another group,
 use **+** in the Try on header.

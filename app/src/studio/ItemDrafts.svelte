@@ -9,6 +9,7 @@
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
+	import { gearFeedback } from './experience/gearFeedback.ts';
 	import { focusTile, tileButtons, tileFocus } from './experience/tileFocus.ts';
 	import { experience, openCreation, panelIsOpen } from './experience/state.svelte.ts';
 	import { croppedThumbnail } from './experience/thumbnails.svelte.ts';
@@ -114,6 +115,10 @@
 	);
 	let createButton = $state<HTMLButtonElement>();
 	let activeId = $state('');
+	// Dismiss the choices without taking the look off the character. It can still be
+	// compared with another piece of gear or tried in a live view.
+	let collapsed = $state(false);
+	const openId = $derived(collapsed ? '' : activeId);
 	let handledComparisonExit = itemVariationComparisonExit();
 	$effect(() => {
 		const exit = itemVariationComparisonExit();
@@ -167,7 +172,7 @@
 		);
 		for (const [index, item] of batches.entries()) {
 			list.push({ kind: 'folder', item });
-			if (batch && index === rowEnd) list.push({ kind: 'panel', item: batch });
+			if (batch && openId && index === rowEnd) list.push({ kind: 'panel', item: batch });
 		}
 		return list;
 	});
@@ -188,9 +193,53 @@
 		selected?.phase === 'complete' || (selected?.phase === 'preview' && !!finishOffer)
 	);
 	let busy = $state(false);
+	// A folder stays open when the user scrolls down to the regular Wardrobe.
+	// Release its marker then, without reading layout on each animation frame.
+	let visiblePanel = $state('');
+	function watchPanel(node: HTMLElement) {
+		const observer = new IntersectionObserver((entries) => {
+			if (node.isConnected) visiblePanel = entries.at(-1)?.isIntersecting ? node.id : '';
+		});
+		observer.observe(node);
+		return () => {
+			observer.disconnect();
+			visiblePanel = '';
+		};
+	}
+	// This is inline so it can scroll with the Wardrobe. Like the native Equipped
+	// popover, wait for a click so a swipe or a press beginning inside can't dismiss it.
+	let startedOutside = false;
+	function dismissOutside(panel: HTMLElement) {
+		function outside(event: Event) {
+			const target = event.target;
+			return (
+				target instanceof Element &&
+				!panel.contains(target) &&
+				!target.closest('[data-item-draft-case], [data-try-on-header], [popover], dialog')
+			);
+		}
+		function down(event: PointerEvent) {
+			startedOutside = event.isPrimary && event.button === 0 && outside(event);
+		}
+		function click(event: MouseEvent) {
+			if (event.detail && startedOutside && outside(event) && !edit.active && !ui.sheet) {
+				collapsed = true;
+			}
+			startedOutside = false;
+		}
+		// Observe the click before a nested menu can consume an outside tile press.
+		window.addEventListener('pointerdown', down, true);
+		window.addEventListener('click', click, true);
+		return () => {
+			startedOutside = false;
+			window.removeEventListener('pointerdown', down, true);
+			window.removeEventListener('click', click, true);
+		};
+	}
 	export function headerState() {
 		const canAct = !edit.active && !busy;
 		return {
+			inspectionSlot: batch && visiblePanel === panelId(batch.id) ? batch.slot : undefined,
 			canCreate: !edit.active && canCreate,
 			hasEmptyTile: showCreateTile,
 			canShuffle: canAct && nextLooks.length > 0,
@@ -209,6 +258,7 @@
 		const { item, candidate } = choices[Math.floor(Math.random() * choices.length)];
 		if (activeId !== item.id) selectedPose = undefined;
 		activeId = item.id;
+		collapsed = false;
 		const colors = withColors
 			? randomItemVariationColors(
 					candidate.id,
@@ -279,6 +329,7 @@
 		const opener = folderId(activeId);
 		currentOutfit();
 		activeId = '';
+		collapsed = false;
 		if (!restoreFocus) return;
 		await tick();
 		if (experience.screen !== 'studio') return;
@@ -292,20 +343,24 @@
 	});
 	async function toggleCase(item: Batch, event: MouseEvent) {
 		if (item.status === 'generating') return;
-		if (activeId === item.id) {
+		if (openId === item.id) {
 			await closeCase();
 			return;
 		}
-		activeId = item.id;
-		currentOutfit();
+		if (activeId !== item.id) {
+			activeId = item.id;
+			currentOutfit();
+		}
+		collapsed = false;
 		const opener = event.currentTarget;
 		await tick();
-		if (activeId !== item.id) return;
+		if (openId !== item.id) return;
 		const panel = document.getElementById(panelId(item.id));
 		if (event.detail === 0 && document.activeElement === opener) {
 			const grid = panel?.querySelector<HTMLElement>('[data-tile-nav]');
 			const tiles = grid ? tileButtons(grid) : [];
-			const target = tiles.find((tile) => !tile.closest('.baseline-tile')) ?? tiles[0];
+			const looks = tiles.filter((tile) => !tile.closest('.baseline-tile'));
+			const target = looks.find((tile) => tile.ariaPressed === 'true') ?? looks[0] ?? tiles[0];
 			if (target) {
 				focusTile(target);
 				return;
@@ -314,7 +369,7 @@
 		panel?.querySelector('header')?.scrollIntoView({ block: 'nearest' });
 	}
 	function openFolderMenu(item: Batch, node: HTMLElement) {
-		if (activeId !== item.id) {
+		if (openId !== item.id) {
 			openTileMenu(node.querySelector<HTMLButtonElement>(':scope > .tile-more'));
 			return;
 		}
@@ -464,7 +519,7 @@
 
 	export function handleEscape(event: KeyboardEvent) {
 		if (
-			!activeId ||
+			!openId ||
 			event.key !== 'Escape' ||
 			event.repeat ||
 			event.defaultPrevented ||
@@ -477,20 +532,35 @@
 		event.preventDefault();
 		void closeCase();
 	}
-	function shopEscape(node: HTMLElement) {
+	function shopShortcuts(node: HTMLElement) {
+		gearFeedback.revealLook = (id) => {
+			if (id !== selectedId || edit.active) return;
+			startedOutside = false;
+			collapsed = false;
+		};
 		node.addEventListener('keydown', handleEscape);
-		return () => node.removeEventListener('keydown', handleEscape);
+		return () => {
+			gearFeedback.revealLook = undefined;
+			node.removeEventListener('keydown', handleEscape);
+		};
+	}
+	function ownsFocus() {
+		return (
+			!!openId &&
+			(document.activeElement === document.body ||
+				document.getElementById(panelId(openId))?.contains(document.activeElement))
+		);
 	}
 	async function leaveSaved(batchId: string, id: string) {
 		if (activeId !== batchId || selectedId !== id) return;
 		if (batches.some((entry) => entry.id === batchId)) {
 			currentOutfit();
 			await tick();
-			if (experience.screen === 'studio')
+			if (experience.screen === 'studio' && ownsFocus())
 				document.getElementById(folderId(batchId))?.focus({ preventScroll: true });
 			return;
 		}
-		await closeCase();
+		await closeCase(ownsFocus());
 	}
 	$effect(() => {
 		// Paid finishing and changes from another tab can remove the selection while this panel is open.
@@ -499,7 +569,7 @@
 		if (saved) {
 			const batchId = activeId;
 			untrack(() => void leaveSaved(batchId, saved.id));
-		} else if (!batch) untrack(() => void closeCase());
+		} else if (!batch) untrack(() => void closeCase(ownsFocus()));
 		else if (selectedId && !selected) untrack(() => currentOutfit());
 	});
 	async function add(batch: Batch, candidate: Candidate, fit?: DirectionLookFit) {
@@ -526,6 +596,8 @@
 		class="draft-case bu-floating hover-actions-section"
 		id={panelId(batch.id)}
 		data-item-draft-panel
+		{@attach watchPanel}
+		{@attach dismissOutside}
 		aria-labelledby={folderId(batch.id)}
 		style:--folder-arrow-position={((activeIndex % columns) + 0.5) / columns}
 	>
@@ -747,7 +819,7 @@
 	bind:clientWidth={gridWidth}
 	style:--shop-columns={columns}
 	style:--shop-gap="{tileGap}px"
-	{@attach shopEscape}
+	{@attach shopShortcuts}
 	{@attach tileFocus}
 >
 	{#if showCreateTile}
@@ -856,13 +928,13 @@
 					class="bu-tile item-tile"
 					type="button"
 					data-item-draft-case={item.id}
-					data-selected={activeId === item.id || undefined}
+					data-selected={openId === item.id || undefined}
 					aria-label={item.name}
 					aria-describedby={selectedCount ? `${statusId} ${selectionStatus}` : statusId}
-					aria-expanded={activeId === item.id}
+					aria-expanded={openId === item.id}
 					aria-disabled={working || undefined}
 					title={working ? caption : undefined}
-					aria-controls={activeId === item.id ? panelId(item.id) : undefined}
+					aria-controls={openId === item.id ? panelId(item.id) : undefined}
 					onclick={(event) => toggleCase(item, event)}
 				>
 					<span class="bu-tile-art case-art" aria-hidden="true" data-covers={covers.length}>
@@ -888,7 +960,7 @@
 							status={caption}
 						/>{/if}
 				{/if}
-				{#if !edit.active && activeId !== item.id}
+				{#if !edit.active && openId !== item.id}
 					<ShopTileMenu
 						name={item.name}
 						{onedit}

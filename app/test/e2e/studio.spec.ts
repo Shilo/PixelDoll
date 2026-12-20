@@ -3755,6 +3755,9 @@ test('Wardrobe keyboard navigation browses without edits and uses one Tab stop f
 	await expect(grid.getByRole('row')).toHaveCount(2);
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('Enter');
+	await expect(weapons).toBeVisible();
+	await expect(weapons.getByRole('button', { name: 'Empty main hand' })).toBeFocused();
+	await page.keyboard.press('Escape');
 	await expect(weapons).toBeHidden();
 	await expect(mainHand).toHaveAccessibleName('Main hand: empty');
 	await expect(mainHand).toBeFocused();
@@ -3873,6 +3876,11 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await expect(headCell).toBeFocused();
 	await headCell.click();
 	await slotPicker.getByRole('button', { name: 'Steel helmet', exact: true }).click();
+	await expect(slotPicker).toBeVisible();
+	await expect(
+		slotPicker.getByRole('button', { name: 'Steel helmet', exact: true })
+	).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Escape');
 	await expect(slotPicker).toBeHidden();
 	assert.equal(await pressed('Steel helmet'), 'true');
 	// Worn in place: the list stays at Equipped instead of revealing the item's tile.
@@ -11912,15 +11920,27 @@ test('paid item repair review survives reload and both decisions send no extra r
 	expect(posts).toEqual(['/v2/inpaint-v3', '/v2/inpaint-v3', '/v2/edit-images-v2']);
 });
 
-function tryOnStageShowsColor(page: Page, color: number[]) {
+const lookTileId = (tile: Locator) =>
+	tile.evaluate((button) => button.closest<HTMLElement>('[data-tile]')!.dataset.tile!);
+
+async function tryOnStageShowsColor(page: Page, color: number[]) {
+	return !!(await tryOnPoint(page, color));
+}
+
+function tryOnPoint(page: Page, color: number[]) {
 	return page
 		.locator('.experience-stage .world-actors')
 		.evaluate((canvas: HTMLCanvasElement, [r, g, b, a]) => {
 			const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
 			for (let i = 0; i < data.length; i += 4)
-				if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === a)
-					return true;
-			return false;
+				if (data[i] === r && data[i + 1] === g && data[i + 2] === b && data[i + 3] === a) {
+					const rect = canvas.getBoundingClientRect();
+					return {
+						x: rect.left + ((((i / 4) % canvas.width) + 0.5) * rect.width) / canvas.width,
+						y: rect.top + ((Math.floor(i / 4 / canvas.width) + 0.5) * rect.height) / canvas.height
+					};
+				}
+			return null;
 		}, color);
 }
 
@@ -13026,6 +13046,9 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await batch.click();
 	await expect(review).toBeVisible();
 	await expect(selectedLook).toHaveCount(0);
+	const fittingStage = page.locator('.experience-stage .world-stage');
+	const marker = 'data-gear-mark';
+	await expect(fittingStage).toHaveAttribute(marker, 'jeans');
 	const cover = batch.locator('[data-covers]');
 	await expect(cover).toHaveAttribute('data-covers', '3');
 	await expect(cover.locator('canvas')).toHaveCount(3);
@@ -13061,6 +13084,7 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 		await expect(randomLook).toBeFocused();
 		await randomLook.press('Enter');
 		await expect(randomLook).toBeFocused();
+		await expect(fittingStage).toHaveAttribute(marker, await lookTileId(selectedLook));
 		await randomLookAndColors.press('Enter');
 		await expect(randomLookAndColors).toBeFocused();
 		await page.keyboard.press('Escape');
@@ -13094,6 +13118,7 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 		}
 		await takeOffLook.click();
 		await expectTakeOffDisabled();
+		await expect(fittingStage).toHaveAttribute(marker, 'jeans');
 		await expect.poll(async () => (await outfit.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect.poll(async () => (await empty.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 		await expect
@@ -13117,18 +13142,38 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
 	await first.click();
 	await expect.poll(() => showsColor(rust)).toBe(true);
+	await expect(fittingStage).toHaveAttribute(marker, await lookTileId(first));
+	const point = (await tryOnPoint(page, rust))!;
+	await outfit.focus();
+	const openPanel = await review.elementHandle();
+	await page.mouse.click(point.x, point.y);
+	await expect(first).toBeFocused();
+	// Returning to a look must not tear down and reopen the scrolling panel.
+	expect(await openPanel.evaluate((panel) => panel.isConnected)).toBe(true);
+	await expect(first).toHaveAttribute('aria-pressed', 'true');
 	await second.click();
 	await expect(first).toHaveAttribute('aria-pressed', 'false');
 	await expect(second).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(() => showsColor(blue)).toBe(true);
+	await expect(fittingStage).toHaveAttribute(marker, await lookTileId(second));
+	// Closing the suitcase releases its marker but keeps the temporary comparison.
+	await page.mouse.click(1, 1);
+	await expect(review).toBeHidden();
+	await expect(batch).toHaveAttribute('aria-expanded', 'false');
+	await expect(fittingStage).not.toHaveAttribute(marker);
+	await expect.poll(() => showsColor(blue)).toBe(true);
+	await batch.press('Enter');
+	await expect(second).toBeFocused();
+	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect(fittingStage).toHaveAttribute(marker, await lookTileId(second));
 	await expect(playback).toContainText(`Trying on ${batchName} 3`);
 	await expect(railOverview).toHaveAttribute('data-filled');
 	await expect(railOverview).toHaveAccessibleDescription(`Trying on ${batchName} 3`);
 	await expect(playback).toContainText('Standing · South');
 	await expect(playback.getByRole('button', { name: 'Mount settings', exact: true })).toBeVisible();
 	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toHaveCount(0);
-	const fittingStage = page.locator('.experience-stage .world-stage');
 	await fittingStage.press('f');
+	await expect(fittingStage).not.toHaveAttribute(marker);
 	await expect(fittingStage).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
 	const mountFrame = await fittingStage.getAttribute('data-mount');
 	await expect(fittingStage).not.toHaveAttribute('data-mount', mountFrame!, { timeout: 3500 });
@@ -13143,13 +13188,13 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await equipmentGroup(page, 'Head');
 	await section(page, 'Head').getByRole('button', { name: 'Empty head', exact: true }).click();
 	await expect(headGear).toHaveAttribute('aria-pressed', 'false');
-	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect(review).toBeHidden();
 	await expect(playback).toContainText(`Trying on ${batchName} 3`);
 	await expect.poll(() => showsColor(equipmentColor)).toBe(false);
 	await expect.poll(() => showsColor(blue)).toBe(true);
 	await headGear.click();
 	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
-	await expect(second).toHaveAttribute('aria-pressed', 'true');
+	await expect(review).toBeHidden();
 	await expect(railOverview.locator('.bu-rail-dot')).toHaveCSS('opacity', '0.9');
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 	await expect.poll(() => showsColor(blue)).toBe(true);
@@ -13173,6 +13218,7 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await expect(railOverview).not.toHaveAttribute('data-filled');
 	await expect(tryOnHidden).toHaveCount(0);
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
+	await batch.click();
 	await expect(review).toBeVisible();
 	await expect(selectedLook).toHaveCount(0);
 	await expect.poll(() => showsColor(blue)).toBe(false);
@@ -13189,11 +13235,13 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 		await expect(
 			page.locator('.stage-toast', { hasText: `Trying on ${batchName} 3` })
 		).toBeVisible();
-		await expect(second).toHaveAttribute('aria-pressed', 'true');
+		await expect(review).toBeHidden();
 		await expect.poll(() => showsColor(blue)).toBe(true);
 		await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 		await page.getByRole('button', { name: 'Preview', exact: true }).click();
+		await batch.click();
 		await expect(review).toBeVisible();
+		await expect(second).toHaveAttribute('aria-pressed', 'true');
 		await expect(selectedLook).toHaveCount(1);
 		await expect(playback).toContainText(`Trying on ${batchName} 3`);
 		await expect.poll(() => showsColor(blue)).toBe(true);
@@ -13201,6 +13249,7 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	const secondY = (await second.boundingBox())!.y;
 	await empty.click();
 	await expect(empty).toHaveAttribute('aria-pressed', 'true');
+	await expect(fittingStage).toHaveAttribute(marker, 'slot:legs');
 	await expect(railOverview).not.toHaveAttribute('data-filled');
 	await expect(showEquipped).toHaveCount(0);
 	await expect(equippedItems).toHaveCount(0);
@@ -13214,10 +13263,12 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await empty.click();
 	await chooseLookAction(takeOffLook);
 	await expectTakeOffDisabled();
+	await expect(fittingStage).toHaveAttribute(marker, 'jeans');
 	await expect.poll(() => showsColor([58, 84, 150, 255])).toBe(true);
 	await second.click();
 	await second.press('Escape');
 	await expect(review).toBeHidden();
+	await expect(fittingStage).not.toHaveAttribute(marker);
 	await expect(batch).toHaveAttribute('aria-expanded', 'false');
 	await expect(batch).toBeFocused();
 	await batch.click();
@@ -13239,6 +13290,14 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await second.click();
 	await expect(trashAction).toBeHidden();
 	await expect(second).toHaveAttribute('aria-pressed', 'false');
+	// A nested menu consumes the tile press, but both the menu and the folder still dismiss.
+	await first.click({ button: 'right' });
+	await expect(trashAction).toBeVisible();
+	await headGear.click();
+	await expect(trashAction).toBeHidden();
+	await expect(review).toBeHidden();
+	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
+	await batch.click();
 	await first.click({ button: 'right' });
 	const touch = await page.context().newCDPSession(page);
 	await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
@@ -13296,7 +13355,6 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await expect(addToWardrobe).toBeEnabled();
 	await page.locator('.header-undo').click();
 	await expect(page.locator('.header-redo')).toHaveAccessibleName('Redo Adjust frame');
-	await batch.click();
 	await expect(review).toBeHidden();
 	await batch.click();
 	await expect(first).toHaveCount(0);
@@ -19500,6 +19558,17 @@ test.describe('bulk Wardrobe Edit on touch', () => {
 		const hatBox = head.getByRole('checkbox', { name: /^Wizard hat/ });
 		const helmetBox = head.getByRole('checkbox', { name: /^Steel helmet/ });
 		await page.locator('[data-rail-equipped]').tap();
+		const wornPicker = page.locator('#equipped-picker');
+		const stage = page.locator('.world-stage');
+		await page.locator('[data-equipped-slot="head"]').tap();
+		await wornPicker.getByRole('button', { name: 'Empty head', exact: true }).tap();
+		await expect(stage).toHaveAttribute('data-gear-mark', 'slot:head');
+		await wornPicker.getByRole('button', { name: /^Wizard hat/ }).tap();
+		await expect(wornPicker).toBeVisible();
+		await expect(stage).toHaveAttribute('data-gear-mark', 'hat_wizard');
+		await page.touchscreen.tap(2, 2);
+		await expect(wornPicker).toBeHidden();
+		await expect(stage).not.toHaveAttribute('data-gear-mark');
 		await page.locator('[data-equipped-slot="face_acc"]').focus();
 		await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).tap();
 		await edit.tap();
@@ -19830,8 +19899,30 @@ test.describe('bulk Try on Edit on touch', () => {
 		const equipped = page.getByRole('tab', { name: 'Equipped', exact: true });
 		const head = section(page, 'Head');
 		const hat = head.getByRole('checkbox', { name: /^Wizard hat/ });
+		const stage = page.locator('.experience-stage .world-stage');
+		await tile(folders[0]).tap();
+		const look = tile('Travel hats 1');
+		await look.tap();
+		await expect(stage).toHaveAttribute('data-gear-mark', await lookTileId(look));
+		// The backup reminder can cover the character's head on a phone.
+		const reminder = page.locator('.cloud-reminder');
+		if (await reminder.isVisible()) {
+			await reminder.getByRole('button', { name: 'Remind me later' }).tap();
+			await expect(reminder).toBeHidden();
+		}
+		await page.locator('[data-rail="head"]').tap();
+		await expect(tile(folders[0])).toHaveAttribute('aria-expanded', 'false');
+		await expect(look).not.toBeInViewport();
+		await expect(stage).not.toHaveAttribute('data-gear-mark');
+		const cap = (await tryOnPoint(page, [160, 68, 36, 255]))!;
+		await page.touchscreen.tap(cap.x, cap.y);
+		await expect(look).toBeFocused();
+		await expect(look).toBeInViewport();
+		await expect(stage).toHaveAttribute('data-gear-mark', await lookTileId(look));
+		await expect(look).toHaveAttribute('aria-pressed', 'true');
 		await more.tap();
 		await edit.tap();
+		await expect(stage).not.toHaveAttribute('data-gear-mark');
 		await expect(trash).toBeDisabled();
 		await expect(page.getByRole('checkbox', { name: folders[0], exact: true })).toHaveCount(0);
 		await done.tap();

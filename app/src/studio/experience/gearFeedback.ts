@@ -5,6 +5,8 @@ const MARK_MS = 600;
 // Wardrobe pushes intent, never geometry. Preview consumes it on its existing draw loop.
 // A change targets the next outfit, whereas a tap already targets the one on screen.
 export class GearFeedback {
+	// Only the mounted Try on grid can reveal a temporary look on the character.
+	revealLook?: (id: string) => void;
 	private inspection = '';
 	private open = false;
 	private pending?: { project: string; slot: string; item: string | null; until: number };
