@@ -370,7 +370,7 @@ test('a State continuation follows the original review owner without moving its 
 	for (const owned of [false, true]) {
 		const agentWork = [
 			{
-				...receipt({ kind: 'state', outcome: 'review' }),
+				...(receipt({ kind: 'state', outcome: 'review' }) as object),
 				activityId: 'paid:continuation',
 				stateId: 'happy',
 				ownedByThisConnection: !owned,

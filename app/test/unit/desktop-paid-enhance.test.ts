@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest';
+import { deferred } from './deferred.ts';
 import {
 	answerApproval,
 	subscribeApproval,
@@ -446,8 +447,8 @@ test('recovery from a shutdown during Enhance repeat approval shows an unsent re
 test('an overlapping Enhance request ID replays a reply that arrived during pricing', async () => {
 	await approve();
 	const input = await quoted();
-	const entered = Promise.withResolvers<void>();
-	const proceed = Promise.withResolvers<void>();
+	const entered = deferred<void>();
+	const proceed = deferred<void>();
 	fixture.beforePlan = () => {
 		fixture.beforePlan = undefined;
 		entered.resolve();
@@ -458,6 +459,7 @@ test('an overlapping Enhance request ID replays a reply that arrived during pric
 		await entered.promise;
 		const first = await enhance(input);
 		proceed.resolve();
+		assert(first.data && typeof first.data === 'object' && !Array.isArray(first.data));
 		await expect(delayed).resolves.toEqual({ data: { ...first.data, repeated: true } });
 		expect(fixture.api).toHaveBeenCalledOnce();
 	} finally {

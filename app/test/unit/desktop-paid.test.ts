@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { deferred } from './deferred.ts';
 import { authorizePaidScope, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import * as debug from '../../src/lib/debug/log.ts';
 import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
@@ -2703,8 +2704,8 @@ describe('desktop paid tools', () => {
 	test('a delayed start cannot buy an identical start that settled after its initial lookup', async () => {
 		await approve('client-a');
 		await approve('client-b');
-		const entered = Promise.withResolvers<void>();
-		const proceed = Promise.withResolvers<void>();
+		const entered = deferred<void>();
+		const proceed = deferred<void>();
 		fixture.beforeCharacterPlan = () => {
 			fixture.beforeCharacterPlan = undefined;
 			entered.resolve();

@@ -1096,7 +1096,11 @@ export async function paidActivity(
 		(entry): entry is [string, StoredReceipt] => isStoredReceipt(entry[1])
 	);
 	const byActivity = new Map(records.map(([, row]) => [row.activityId, row]));
-	const stateControl = (row: StoredReceipt) => {
+	const stateControl = (
+		row: StoredReceipt
+	): {
+		stateControl?: { activityId: string; ownedByThisConnection: boolean };
+	} => {
 		const activityId = stateStartId(row);
 		if (activityId === row.activityId) return {};
 		const original = byActivity.get(activityId);

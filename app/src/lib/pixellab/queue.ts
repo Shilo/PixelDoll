@@ -2936,7 +2936,7 @@ export class Queue {
 		return !!write?.failed && !write.pending && !write.retry;
 	}
 
-	async cancel(id: string, queuedOnly = false) {
+	async cancel(id: string, queuedOnly = false): Promise<void> {
 		if (this.reloading)
 			await this.reloading.catch(() => {
 				throw new LocalizedError(

@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
+import { deferred } from './deferred.ts';
 import { desktopStudioWorkPending } from '../../src/lib/renderer.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
 import { listTools } from '../../src/studio/automation/toolCatalog.ts';
@@ -35,14 +36,6 @@ vi.mock('../../src/studio/automation/activity.ts', () => ({ getActivity: activit
 vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 	paidTools: { create_item: paidHandler }
 }));
-
-function deferred<T>() {
-	let resolve!: (value: T) => void;
-	const promise = new Promise<T>((done) => {
-		resolve = done;
-	});
-	return { promise, resolve };
-}
 
 afterEach(() => {
 	mode.workspaceCopy = false;
