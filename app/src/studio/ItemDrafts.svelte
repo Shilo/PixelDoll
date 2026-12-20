@@ -131,7 +131,7 @@
 	});
 	let selectedId = $state('');
 	let previewColors = $state.raw<ReturnType<typeof randomItemVariationColors>>();
-	let shuffledId = '';
+	let shuffledId = $state('');
 	let selectedPose = $state<CellKey>();
 	let retainedFits = $state.raw<DirectionLookFit[]>([]);
 	let fitDirection = $state('');
@@ -241,8 +241,14 @@
 	}
 	export function headerState() {
 		const canAct = !edit.active && !busy;
+		// Random look waits for the menu to close before scrolling the folder into view.
+		// Until then the menu itself is inspecting the selected look.
+		const revealing = shuffledId && shuffledId === selectedId;
 		return {
-			inspectionSlot: batch && visiblePanel === panelId(batch.id) ? batch.slot : undefined,
+			inspectionSlot:
+				batch && openId && (revealing || visiblePanel === panelId(batch.id))
+					? batch.slot
+					: undefined,
 			canCreate: !edit.active && canCreate,
 			hasEmptyTile: showCreateTile,
 			canShuffle: canAct && nextLooks.length > 0,
