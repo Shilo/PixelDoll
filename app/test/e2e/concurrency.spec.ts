@@ -316,7 +316,7 @@ test('a stop from a second tab says PixelLab did not confirm it when the running
 	expect(errors).toEqual([]);
 });
 
-test('Stop all from a second tab stops every running and waiting job after one cost warning, and they stay stopped after a reload', async ({
+test('Stop all from a second tab stops every running, starting and waiting job after one cost warning, and they stay stopped after a reload', async ({
 	page,
 	context
 }) => {
@@ -333,18 +333,24 @@ test('Stop all from a second tab stops every running and waiting job after one c
 	for (const tab of [page, second]) tab.on('pageerror', (e) => errors.push(e.message));
 	await second.goto('/test/fixtures/concurrency.html');
 	await expect(second.locator('#stats')).toContainText('follower');
-	await second.locator('#enqueue').click();
-	// Tier 3 runs 20 at once, so 5 of the 25 wait.
-	await expect(page.locator('#stats')).toContainText('20 remote', { timeout: 35_000 });
 	const deletes = await page.evaluateHandle(() => {
 		const sent: string[] = [],
 			fixtureFetch = window.fetch;
-		window.fetch = (input, init) => {
+		let posts = 0;
+		window.fetch = async (input, init) => {
 			if (init?.method === 'DELETE') sent.push(String(input));
+			// One job is still being sent when Stop all opens: its POST waits until the test releases it.
+			if (init?.method === 'POST' && String(input).includes('api.pixellab.ai') && ++posts === 20)
+				await new Promise<void>(
+					(resolve) => ((window as unknown as { releasePost: () => void }).releasePost = resolve)
+				);
 			return fixtureFetch(input, init);
 		};
 		return sent;
 	});
+	await second.locator('#enqueue').click();
+	// Tier 3 runs 20 at once, so 5 of the 25 wait; the 20th is held while it is sent.
+	await expect(page.locator('#stats')).toContainText('19 remote', { timeout: 35_000 });
 	const states = () =>
 		page.evaluate(async () => {
 			const queuePath = '/src/lib/pixellab/queue.ts';
@@ -357,12 +363,18 @@ test('Stop all from a second tab stops every running and waiting job after one c
 				.sort()
 				.join(' ');
 		});
-	// Every accepted job has its receipt, so none is mid-submit when the confirmation counts them.
+	// Every other accepted job has its receipt; the held one is still starting when the confirmation counts them.
 	await expect
 		.poll(states, { timeout: 15_000 })
-		.toBe([...Array(5).fill('queued'), ...Array(20).fill('running')].join(' '));
+		.toBe([...Array(5).fill('queued'), ...Array(19).fill('running'), 'submitting'].join(' '));
 	const activity = second.getByRole('dialog', { name: 'Activity', exact: true });
 	await expect(activity.locator('.act-group').filter({ hasText: 'Waiting' })).toBeVisible();
+	// A starting job can be stopped too, and says that its stop may wait for PixelLab.
+	await expect(activity.locator('#activity-submitting-stop')).toHaveText(
+		'Stop may wait for PixelLab. Requests already sent may still finish and charge.'
+	);
+	const starting = activity.locator('.act-group li').filter({ hasText: 'Waiting for PixelLab' });
+	await expect(starting.getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();
 	await expect(
 		activity.getByText(
 			'Stopping keeps art that already arrived but does not refund generations already used.',
@@ -375,11 +387,15 @@ test('Stop all from a second tab stops every running and waiting job after one c
 		'Only the jobs listed now stop. Steps that start later keep running and can use more generations. Art that already arrived is kept. Generations already used are not refunded, and requests already sent may still finish and charge.'
 	);
 	await confirm.getByRole('button', { name: 'Stop all', exact: true }).click();
+	// The held POST leaves only after the stop: PixelLab accepts it, and the leading tab stops it as well.
+	await expect(starting.getByText('Stopping…', { exact: true })).toBeVisible();
+	await page.evaluate(() => (window as unknown as { releasePost: () => void }).releasePost());
 	await expect(activity.locator('.act-group').filter({ hasText: 'Generating' })).toHaveCount(0);
 	await expect(activity.locator('.act-group').filter({ hasText: 'Waiting' })).toHaveCount(0);
 	await expect(activity.getByRole('button', { name: 'Stop all', exact: true })).toHaveCount(0);
-	// The leading tab stopped each running job with PixelLab; every job is canceled, none failed or resent.
-	expect(await deletes.evaluate((sent) => sent.length)).toBe(20);
+	// The leading tab stopped each running job with PixelLab, the late one included; every job is canceled, none failed
+	// or resent.
+	expect(await deletes.evaluate((sent) => sent.length)).toBe(21);
 	await expect.poll(states).toBe(Array(25).fill('canceled').join(' '));
 	// The stops are stored: after a reload of the only tab left, nothing resumes and no waiting job is sent.
 	await second.close();
