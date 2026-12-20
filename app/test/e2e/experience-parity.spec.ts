@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import {
 	currentCharacterAction,
@@ -1162,6 +1162,30 @@ test('Moves preserves paused Preview and Side-scroller enters using an authored 
 	await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });
 
+const canvasPixels = (target: Locator) =>
+	target.evaluate(async (canvas: HTMLCanvasElement) => {
+		await new Promise<void>((resolve) =>
+			requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+		);
+		const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+		return new Uint8Array(await crypto.subtle.digest('SHA-256', data.buffer)).join(',');
+	});
+
+// Observe before acting so a slow worker can't miss the brief mark between assertions.
+async function showsGearMark(page: Page, mark: string, act: () => Promise<void>) {
+	await world(page).evaluate((stage, expected) => {
+		delete stage.dataset.sawGear;
+		const observer = new MutationObserver(() => {
+			if (stage.dataset.gearMark !== expected) return;
+			stage.dataset.sawGear = expected;
+			observer.disconnect();
+		});
+		observer.observe(stage, { attributes: true, attributeFilter: ['data-gear-mark'] });
+	}, mark);
+	await act();
+	await expect(world(page)).toHaveAttribute('data-saw-gear', mark);
+}
+
 test('clicking an item drawn on the Preview hero selects its Wardrobe tile without wearing or turning', async ({
 	page
 }) => {
@@ -1169,6 +1193,31 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	await page.keyboard.press('Enter');
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 	await expect(world(page)).toHaveAttribute('data-facing', 'south');
+	const pixels = () => canvasPixels(page.locator('.world-actors'));
+	const plain = await pixels();
+	// Opening an Equipped slot identifies what is worn, including on the keyboard.
+	const head = page.locator('[data-equipped-slot="head"]');
+	await page.getByRole('button', { name: 'More actions for Equipped', exact: true }).focus();
+	await page.keyboard.press('Tab');
+	await expect(head).toBeFocused();
+	await expect(world(page)).toHaveAttribute('data-gear-mark', 'helmet_steel');
+	await page.locator('[data-equipped-slot="back"]').hover();
+	await expect(world(page)).toHaveAttribute('data-gear-mark', 'cape_red');
+	await page.mouse.move(1, 1);
+	await expect(world(page)).toHaveAttribute('data-gear-mark', 'helmet_steel');
+	// Scrolling does not blur an offscreen control. Its marker still has to leave.
+	const list = page.locator('#wardrobe-list');
+	await list.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }));
+	await expect(head).toBeFocused();
+	await expect(world(page)).not.toHaveAttribute('data-gear-mark');
+	await list.evaluate((el) => el.scrollTo({ top: 0, behavior: 'instant' }));
+	await page.keyboard.press('Enter');
+	const picker = page.locator('#equipped-picker');
+	await expect(picker).toBeVisible();
+	await expect(world(page)).toHaveAttribute('data-gear-mark', 'helmet_steel');
+
+	const helmet = await pixels();
+	expect(helmet).not.toBe(plain);
 	// Find a pixel only the cape shows: the hover mark names the item under a mouse.
 	const point = await world(page).evaluate(async (stage) => {
 		const box = stage.getBoundingClientRect();
@@ -1187,6 +1236,30 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 		return null;
 	});
 	expect(point, 'the south hero draws the cape').not.toBeNull();
+
+	// A competing cape hover must not draw another set of corners behind the open picker.
+	await page.mouse.move(point!.x, point!.y);
+	await expect(world(page)).toHaveAttribute('data-hover-item', 'cape_red');
+	expect(await pixels()).toBe(helmet);
+	await page.mouse.move(1, 1);
+	await page.keyboard.press('Escape');
+	await expect(picker).toBeHidden();
+	await expect(world(page)).not.toHaveAttribute('data-gear-mark');
+	expect(await pixels()).toBe(plain);
+	await head.click();
+	await showsGearMark(page, 'hat_wizard', () => picker.locator('[data-tile="hat_wizard"]').click());
+	await expect(picker).toBeHidden();
+	await expect(world(page)).not.toHaveAttribute('data-gear-mark');
+	// A parked mouse must not take back the marker after a keyboard swap.
+	await head.click();
+	await expect(picker.locator('[data-tile="hat_wizard"]')).toBeFocused();
+	await picker.locator('[data-tile="helmet_steel"]').focus();
+	await page.mouse.move(point!.x, point!.y);
+	await expect(world(page)).toHaveAttribute('data-hover-item', 'cape_red');
+	await showsGearMark(page, 'helmet_steel', () => page.keyboard.press('Enter'));
+	await expect(picker).toBeHidden();
+	await expect(world(page)).not.toHaveAttribute('data-hover-item');
+	await expect(world(page)).not.toHaveAttribute('data-gear-mark');
 	// A search that hides the cape's tile gives way, so the click still lands on it.
 	const search = page.getByRole('searchbox', { name: 'Search wardrobe' });
 	await search.fill('helmet');
@@ -1531,14 +1604,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	const seatEditor = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
 	const seatDirection = mountMenu.getByRole('combobox', { name: 'Seat direction', exact: true });
 	const mountCanvas = mountMenu.locator('.mount-preview canvas');
-	const mountPixels = () =>
-		mountCanvas.evaluate(async (canvas: HTMLCanvasElement) => {
-			await new Promise<void>((resolve) =>
-				requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-			);
-			const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-			return new Uint8Array(await crypto.subtle.digest('SHA-256', data.buffer)).join(',');
-		});
+	const mountPixels = () => canvasPixels(mountCanvas);
 	await seatEditor.click();
 	await seatDirection.selectOption('east');
 	await expect(mountCanvas).toHaveAttribute('data-facing', 'east');
@@ -1690,12 +1756,21 @@ touchTest(
 			await expect(sword).toBeInViewport();
 			await expect(sword).toHaveAttribute('aria-pressed', 'true');
 			await expect(world(page)).toHaveAttribute('data-facing', 'south');
+			// On a hybrid device a tap in the panel supersedes a parked mouse on the hero.
+			await page.getByRole('button', { name: 'Pause', exact: true }).click();
+			const parked = (await blade())!;
+			await page.mouse.move(parked.x, parked.y);
+			await expect(world(page)).toHaveAttribute('data-hover-item', 'sword_steel');
+			await showsGearMark(page, 'slot:main_hand', () => sword.tap());
+			await expect(world(page)).not.toHaveAttribute('data-hover-item');
+			await expect(sword).toHaveAttribute('aria-pressed', 'false');
+			await showsGearMark(page, 'sword_steel', () => sword.tap());
+			await expect(world(page)).not.toHaveAttribute('data-gear-mark');
 		} finally {
 			await cdp.detach();
 		}
 		// A mouse stays on the highlighted target even with a one-pixel wobble.
 		await page.setViewportSize({ width: 950, height: 690 });
-		await page.getByRole('button', { name: 'Pause', exact: true }).click();
 		await world(page).focus();
 		const start = (await blade())!;
 		await page.mouse.move(start.x, start.y);

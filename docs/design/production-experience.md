@@ -18,6 +18,12 @@ Keep the press target through playback until release. Cancel on drag, pinch or a
 Reveal and focus its Wardrobe tile without changing the outfit. Keep the tiles available for keyboard use and
 for items that are hard to distinguish on the character.
 
+Use one marker on the main Preview character. While an Equipped picker or category menu is open, keep
+its slot marked. Otherwise allow direct pointing, keyboard focus on an Equipped cell, or a brief cue
+after choosing a category or changing one item. Scrolling alone never selects a slot to mark.
+Frame the result for 600 ms after a change. For an empty slot, use the New item landmarks across the
+played cells when available. Never substitute a slot for missing gear or reuse art that was removed.
+
 The creator's Appearance tab contains controls for describing the character. Exact prompt editing and copying live in
 Prompt. Put the estimate on the paid action and keep the action name usable on its own. If connecting immediately starts
 an approved creation, repeat its target and estimate in Connect. See the [simplicity review](2026-11-27-simplicity-review/README.md).

@@ -43,6 +43,7 @@ import { splitBase } from '../lib/dress/regions.ts';
 import { retainSlotDirections } from '../lib/items/slots.ts';
 import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/relocate.ts';
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
+import { gearFeedback } from './experience/gearFeedback.ts';
 import { clearDestination } from './startupDestination.ts';
 import { clearCreatorDraft, deleteCreatorDraft } from './creatorDraft.ts';
 import {
@@ -1165,7 +1166,7 @@ async function preparePreview(
 			);
 			if (facing) ui.dir = facing.id;
 		}
-		playAudioCue('equip');
+		changedGear(slot, copy.item.id);
 	} catch (error) {
 		if (viewing(id) && attempt === previewRequests.get(slot)?.attempt)
 			toast(message('wardrobe.sharedPreviewFailed', { reason: errorMessage(error) }), {
@@ -3401,6 +3402,12 @@ export function showStanding() {
 	ui.anim = DEFAULT_MOVE;
 	ui.frame = 0;
 }
+function changedGear(slot: string, item: string | null) {
+	if (experience.mode === 'preview' && !ui.sheet && !experience.creation)
+		// Removing a draft can uncover a saved item underneath.
+		gearFeedback.change(doc.id, slot, item ?? doc.items[slot] ?? null);
+	playAudioCue(item ? 'equip' : 'unequip');
+}
 export function wear(id: string, quiet = false): Message | undefined {
 	const it = itemById(id);
 	if (!it) return;
@@ -3441,10 +3448,11 @@ export function wear(id: string, quiet = false): Message | undefined {
 		: undefined;
 	if (!on) displaceSharedPreviews(it.slot, doc.items);
 	if (!quiet && (changed || hadDraft || hadPreview || !displayed))
-		playAudioCue(on ? 'unequip' : 'equip');
+		changedGear(it.slot, on ? null : id);
 	return note;
 }
-export function clearSlots(slots: string[]) {
+export function clearSlots(selection: string | string[]) {
+	const slots = typeof selection === 'string' ? [selection] : selection;
 	const hadDraft = slots.some((s) => doc.drafts[s] || sharedPreviews.slots[s]);
 	for (const s of slots) {
 		delete doc.drafts[s];
@@ -3455,7 +3463,10 @@ export function clearSlots(slots: string[]) {
 		commit(message('history.takeOff'), () => {
 			for (const s of slots) doc.items[s] = null;
 		});
-	if (hadItem || hadDraft) playAudioCue('unequip');
+	if (hadItem || hadDraft) {
+		if (typeof selection === 'string') changedGear(selection, null);
+		else playAudioCue('unequip');
+	}
 }
 export function reconcileWornPreview(slot: string) {
 	displaceSharedPreviews(slot, doc.items);
@@ -7180,7 +7191,7 @@ export function wearDraft(id: string) {
 		displaceSharedPreviews(slot, { ...doc.items, ...doc.drafts });
 	}
 	ui.selected = `gen:${id}`;
-	playAudioCue(on ? 'unequip' : 'equip');
+	changedGear(slot, on ? null : id);
 }
 /** The project plus each worn draft's current preview item; the saved manifest is never changed. A running draft without a
  *  preview yet is a layerless stand-in whose target cells are all pending, so the stage says it is loading. */

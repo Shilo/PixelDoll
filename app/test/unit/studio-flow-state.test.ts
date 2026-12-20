@@ -4588,6 +4588,12 @@ test('a worn draft overlays the outfit but never reaches autosave, undo or saved
 	expect(s.doc.drafts).toEqual({});
 	expect(s.doc.items.head).toBe('hat_wizard');
 	s.wearDraft('new_helm');
+	// Taking off just the draft reveals the saved hat. It does not leave an empty slot.
+	s.wearDraft('new_helm');
+	const { gearFeedback } = await import('../../src/studio/experience/gearFeedback.ts');
+	expect(s.doc.drafts).toEqual({});
+	expect(gearFeedback.target(performance.now(), s.doc.id, s.doc.items, true)).toBe('head');
+	s.wearDraft('new_helm');
 	s.clearSlots(['head']);
 	expect(s.doc.drafts).toEqual({});
 	s.wearDraft('new_helm');

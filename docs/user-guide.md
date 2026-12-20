@@ -49,6 +49,10 @@ The item stays selected under your pointer as it moves. Front gear takes priorit
 through the bare body. Selecting gear this way keeps the outfit on. If a search or Favorites filter hides that tile, PixelDoll clears
 the filter. Use the tiles directly for covered items, mounted characters, or while trying on or fitting gear.
 
+Point at an **Equipped** slot, focus it with the keyboard, or open its picker to see what you are wearing.
+Preview briefly marks the result when you change an item. If you take it off, the corners show where
+the empty slot sits when the character has landmarks for it.
+
 ## Connect your PixelLab key
 
 Open **More options → Connect PixelLab**, or the account entry in the character-name menu. Use **Start free trial** on the first open if you’re new to PixelLab. **Get Secret API Key** opens your PixelLab account settings. Scroll to **Secret**, select the copy icon, then use the **Paste your Secret API key** field in PixelDoll and press **Connect**.

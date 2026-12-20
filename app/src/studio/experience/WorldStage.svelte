@@ -49,6 +49,7 @@
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, lineupLift, RING_STROKE } from './floorRing.ts';
 	import { gearTargets } from './gearTargets.ts';
+	import { gearFeedback } from './gearFeedback.ts';
 	import { drawSlotBracket, slotLabelPosition } from './slotMark.ts';
 	import { slotBracket } from '../creation/slotBracket.ts';
 	import { ArrowBigUp } from '../icons.ts';
@@ -984,7 +985,14 @@
 		targets = undefined;
 		if (pendingTap?.item) pendingTap = null;
 		pressedItem = null;
-		flash = null;
+	}
+	function heroTargets(hit: Hero) {
+		return (targets ??= gearTargets(
+			hit.clip,
+			hit.direction,
+			hit.sequence,
+			hit.available.fittingAt ? hit : undefined
+		));
 	}
 	function heroPixel(e: PointerLocation, slop: number) {
 		const hit = heroHit,
@@ -999,19 +1007,13 @@
 			reach = slop / (hit.scale * value),
 			frame = hit.result.frame;
 		if (x < -reach || y < -reach || x > frame.w + reach || y > frame.h + reach) return null;
-		targets ??= gearTargets(
-			hit.clip,
-			hit.direction,
-			hit.sequence,
-			hit.available.fittingAt ? hit : undefined
-		);
 		const painted =
 			x >= 0 &&
 			y >= 0 &&
 			x < frame.w &&
 			y < frame.h &&
 			!!hit.result.image?.data[(Math.floor(y) * frame.w + Math.floor(x)) * 4 + 3];
-		return targets.at(pose, x - frame.x, y - frame.y, reach, painted);
+		return heroTargets(hit).at(pose, x - frame.x, y - frame.y, reach, painted);
 	}
 	// The latest hero selection; an older one still waiting on layout gives way to it.
 	let selecting = 0;
@@ -1030,7 +1032,7 @@
 		const key = selectDrawn(item);
 		if (!key) return;
 		// Touch has no hover: mark the picked item on the hero for a moment so the tap shows what it chose.
-		flash = { item, until: performance.now() + FLASH_MS };
+		gearFeedback.tap(item.slot);
 		await tick();
 		// A panel that just opened lays its grids out again over the next frames, which can move the tile out of view.
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -1069,6 +1071,7 @@
 		if (ui.sheet || (e.button !== 0 && !(live && e.pointerType === 'mouse' && e.button === 2)))
 			return;
 		host.focus({ preventScroll: true });
+		gearFeedback.clear();
 		touchInput = e.pointerType !== 'mouse';
 		const direction = fitting && 'project' in fitting ? undefined : picked(e);
 		if (experience.mode === 'preview' && e.pointerType === 'touch') {
@@ -1193,11 +1196,7 @@
 	// A mouse over an item drawn on the hero frames it: clicking selects it in the Wardrobe.
 	let hoveredItem: Item | null = null,
 		pressedItem: Item | null = null,
-		flash: { item: Item; until: number } | null = null,
 		finePointer = false;
-	const FLASH_MS = 600;
-	const markedItem = (now: number) =>
-		pressedItem ?? hoveredItem ?? (flash && now < flash.until ? flash.item : null);
 	function updateHover() {
 		hovered = pointer ? picked(pointer) : undefined;
 		host.classList.toggle('pick', !!hovered || !!hoveredItem);
@@ -1280,7 +1279,7 @@
 		interruptions++;
 		pendingTap = null;
 		pressedItem = null;
-		flash = null;
+		gearFeedback.clear();
 		shifts.clear();
 		endWalk();
 		release();
@@ -1319,6 +1318,9 @@
 		handoff = false;
 		clicking = null;
 		clicked = null;
+		// A touch or pen can act on another control while the mouse is parked on the hero.
+		// Drop its position too, or the next outfit repaint can bring that hover back.
+		if (experience.mode === 'preview' && e.pointerType !== 'mouse' && finePointer) clearHover();
 		// A touch used to enter a live view should show the thumb controls before the first press on the stage.
 		if (experience.mode !== 'preview' || e.pointerType === 'touch' || e.pointerType === 'pen')
 			touchInput = e.pointerType !== 'mouse';
@@ -1412,6 +1414,17 @@
 	/** Keys pressed while a click holds focus. Movement keys, held or new, are the stage's and never reach the clicked
 	 *  control (an arrow would move its tab or scroll its list). Any other key is the keyboard used on the interface. */
 	function heldElsewhere(e: KeyboardEvent) {
+		// Keyboard navigation and activation take over from a parked mouse, as touch does.
+		if (
+			pointer &&
+			finePointer &&
+			!pendingTap &&
+			e.target !== host &&
+			experience.mode === 'preview' &&
+			!e.repeat &&
+			!e.isComposing
+		)
+			clearHover();
 		const k = pressedKey(e);
 		if (!k || e.target === host) return;
 		const modified = e.ctrlKey || e.metaKey || e.altKey;
@@ -1697,6 +1710,7 @@
 			lastProject: unknown,
 			cameraStamp = '',
 			imageCache: ReturnType<typeof renderPresentation> | null = null;
+		let markedGear: string | undefined;
 		const animate = (now: number) => {
 			// Sample the rail before drawing so the actor and backdrop use this frame's stage bounds.
 			onframe?.();
@@ -1705,6 +1719,7 @@
 			picks = [];
 			const previous: Hero | null = heroHit;
 			heroHit = null;
+			let gearMark: string | undefined;
 			const a = tryOnView?.availability ?? availability,
 				shownItems = tryOnView?.items ?? previewItems,
 				dpr = devicePixelRatio || 1;
@@ -2544,10 +2559,17 @@
 								previous.zoom.anchor.y !== zoom.anchor.y)
 						)
 							updateItemHover();
-						const shown = markedItem(now);
-						if (shown && targets) {
-							const box = targets.bounds(result.composition, shown);
-							if (box) markItem(box, x + frame.x * scale, y + frame.y * scale, scale, zoom, dpr);
+						const pointing = pressedItem ?? hoveredItem;
+						const slot = gearFeedback.active
+							? gearFeedback.target(now, doc.id, shownItems, changed, pointing?.slot)
+							: pointing?.slot;
+						if (slot && !place.panelOnly && !experience.creation && !mark) {
+							const id = shownItems[slot];
+							const box = heroTargets(heroHit).bounds(result.composition, slot, id);
+							if (box) {
+								markItem(box, x + frame.x * scale, y + frame.y * scale, scale, zoom, dpr);
+								gearMark = id ?? 'slot:' + slot;
+							}
 						}
 					}
 					// Both item creators use the same slot target. Name it once, even on art without landmarks.
@@ -2648,6 +2670,12 @@
 				notesFor = `${doc.id} ${experience.mode}`;
 			}
 			if (!picks.length) updateHover();
+			if (gearMark !== markedGear) {
+				markedGear = gearMark;
+				if (gearMark) host.dataset.gearMark = gearMark;
+				else delete host.dataset.gearMark;
+			}
+			if (!heroHit && gearFeedback.active) gearFeedback.clear();
 			// No hero to point at this frame (play, a mount, a fitting): drop a mouse's item frame and pointer cursor.
 			if (!heroHit && previous) {
 				discardTargets();
@@ -2665,6 +2693,7 @@
 		});
 		return () => {
 			disposed = true;
+			gearFeedback.clear();
 			experience.mountLegIssue = '';
 			experience.sceneCamera = null;
 			canvas.removeEventListener('contextrestored', restored);

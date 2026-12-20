@@ -1,6 +1,7 @@
 import { cellImg, drawList, layerFrame, type Draw } from '../../lib/compose/compose.ts';
 import { layerCell, tucked } from '../../lib/runtime/paperdoll.js';
 import type { DirectionName, Item, Project, Preset } from '../../lib/store/manifest.ts';
+import { slotBracket } from '../creation/slotBracket.ts';
 import { paintedPixels } from './bounds.ts';
 import type { Box } from './geometry.ts';
 import {
@@ -136,9 +137,8 @@ export function gearTargets(
 	}
 	// Frame the item's own art, including portions covered by other layers.
 	// Measuring a marker never composites or cuts the other frames.
-	function bounds(pose: Composition, item: Item): Box | null {
-		const key = item.variantOf ?? item.id;
-		const known = boxes.get(key);
+	function bounds(pose: Composition, slot: string, key = pose.items[slot]): Box | null {
+		const known = boxes.get(slot);
 		if (known !== undefined) return known;
 		let l = Infinity,
 			t = Infinity,
@@ -148,11 +148,24 @@ export function gearTargets(
 		const own = (d: Draw) => (d.item.variantOf ?? d.item.id) === key;
 		// Depth can vary by cell, but order does not affect a union. Only carried
 		// outfits can change which layers are present during the same sequence.
-		const draws = fitting
-			? undefined
-			: drawList(project.manifest, items, clip, direction, cell, stowed).filter(own);
+		const draws =
+			fitting || !key
+				? undefined
+				: drawList(project.manifest, items, clip, direction, cell, stowed).filter(own);
 		const cells = sequence?.frames.map((f) => f.cell) ?? [cell];
 		for (const index of new Set(cells)) {
+			// Only an empty slot uses the New item landmarks. Hidden gear stays hidden.
+			if (!key) {
+				const { manifest } = project;
+				const box = slotBracket(manifest, slot, clip, direction, index);
+				if (!box) continue;
+				const { x, y } = manifest.rig.pivot;
+				l = Math.min(l, box.x0 - x);
+				t = Math.min(t, box.y0 - y);
+				r = Math.max(r, box.x1 - x);
+				b = Math.max(b, box.y1 - y);
+				continue;
+			}
 			const current =
 				fitting &&
 				presentationOutfit(
@@ -187,7 +200,7 @@ export function gearTargets(
 			}
 		}
 		const box = l < r ? { l, t, r, b } : null;
-		boxes.set(key, box);
+		boxes.set(slot, box);
 		return box;
 	}
 	return { at, bounds };

@@ -20,6 +20,7 @@
 	import { boundCarriedFit, unresolvedFittingScopes } from '../lib/frames/body-fit-record.ts';
 	import { equipped, handSide, hiddenSlots, twoHanded } from '../lib/compose/compose.ts';
 	import { experience } from './experience/state.svelte.ts';
+	import { gearFeedback } from './experience/gearFeedback.ts';
 	import { edgeFade, scrollToTop, stickyFade, Ring } from '@shilo/bronze-ui/svelte';
 	import { scrollToSection, sectionInView, stickyTopOf } from './sectionScroll.ts';
 	import {
@@ -1089,6 +1090,18 @@
 	}
 	function spy() {
 		spyFrame = 0;
+		// A wheel scroll can take the cell away without a blur or pointerleave.
+		if (pointingAt) pointingAt = '';
+		if (list && focusedSlot) {
+			const active = document.activeElement;
+			const cell = active && equippedGrid?.contains(active) && active.getBoundingClientRect();
+			if (
+				!cell ||
+				cell.bottom <= stickyTopOf(list) ||
+				cell.top >= list.getBoundingClientRect().bottom
+			)
+				focusedSlot = '';
+		}
 		if (!list || suppressSpy) return;
 		// A category is current once its section reaches the bottom of the sticky header.
 		const current = sectionInView(
@@ -1339,6 +1352,41 @@
 		slotMenuOpen = $state(false),
 		notShownOpen = $state(false);
 	const slotAt = $derived(own.findIndex((s) => s.key === slotFor));
+	let pointingAt = $state(''),
+		focusedSlot = $state('');
+	function leaveEquipped() {
+		focusedSlot = '';
+		pointingAt = '';
+	}
+	function pressElsewhere(event: PointerEvent) {
+		if (event.pointerType !== 'mouse') leaveEquipped();
+	}
+	// Only deliberate slot interactions point at the character. Scrolling the list
+	// also changes the current category, but never requests a mark.
+	$effect(() => {
+		if (
+			tryingOn ||
+			edit.active ||
+			ui.tab !== 'wardrobe' ||
+			ui.sheet ||
+			experience.mode !== 'preview' ||
+			!experience.previewPanelOpen ||
+			experience.creation
+		) {
+			leaveEquipped();
+			return;
+		}
+		let slot = '';
+		if (pickerOpen) slot = doc.id === pickerProject ? pickerFor : '';
+		else if (slotMenuOpen) slot = slotAt >= 0 ? slotFor : '';
+		else if (equippedGrid && !searching) slot = pointingAt || focusedSlot;
+		else leaveEquipped();
+		if (!slot) return;
+		gearFeedback.inspect(slot, pickerOpen || slotMenuOpen);
+		return () => {
+			gearFeedback.inspect('');
+		};
+	});
 	const slotEntry = $derived(
 		sections.find((slot) => slot.key === slotFor) ??
 			notShown.find((slot) => slot.key === slotFor) ??
@@ -1799,7 +1847,7 @@
 				data-trail="wardrobe.empty"
 				aria-pressed={!s.worn}
 				aria-label={t('wardrobe.emptyLower', { lower })}
-				onclick={() => (picked ? fromPicker(() => clearSlots([s.key])) : clearSlots([s.key]))}
+				onclick={() => (picked ? fromPicker(() => clearSlots(s.key)) : clearSlots(s.key))}
 				><span class="bu-tile-art tile-art" aria-hidden="true"><Ban size={26} /></span
 				>{@render tileCaption(t('wardrobe.empty'), false)}{#if !s.worn}<span
 						class="tile-marks"
@@ -2127,7 +2175,14 @@
 	</span>
 {/snippet}
 
-<svelte:window onkeydowncapture={editEscape} />
+<svelte:window
+	onkeydowncapture={(event) => {
+		if (pointingAt && !event.repeat && !event.isComposing) pointingAt = '';
+		editEscape(event);
+	}}
+	onblur={leaveEquipped}
+	onpointerdowncapture={pressElsewhere}
+/>
 
 {#if m && view.project}
 	<div
@@ -2362,7 +2417,23 @@
 												<button
 													class="bu-tile item-tile equipped-slot"
 													tabindex={equippedEntry?.key === s.key ? 0 : -1}
-													onfocus={() => (equippedFocus = s.key)}
+													onfocus={(e) => {
+														equippedFocus = s.key;
+														if (!pickerOpen && e.currentTarget.matches(':focus-visible'))
+															focusedSlot = s.key;
+													}}
+													onblur={() => (focusedSlot = '')}
+													onpointermove={(e) => {
+														// Closing a picker can expose another cell under a stationary pointer.
+														if (
+															e.pointerType === 'mouse' &&
+															!e.buttons &&
+															!pickerOpen &&
+															!slotMenuOpen
+														)
+															pointingAt = s.key;
+													}}
+													onpointerleave={() => (pointingAt = '')}
 													data-variant={on ? undefined : 'empty'}
 													data-equipped-slot={s.key}
 													data-trail="wardrobe.equippedSlot"
@@ -2758,6 +2829,7 @@
 				}}
 				ontoggle={(e) => {
 					slotMenuOpen = e.newState === 'open';
+					leaveEquipped();
 					if (slotMenuOpen) slotSource = e.source instanceof HTMLElement ? e.source : null;
 					if (slotMenuOpen)
 						e.currentTarget.dataset.placement = e.source?.matches('.section-more')
@@ -2817,7 +2889,7 @@
 									onclick={() => {
 										if (!actions?.worn) return;
 										closeSlotMenu();
-										clearSlots([s.key]);
+										clearSlots(s.key);
 									}}
 									><RotateCcw size={16} aria-hidden="true" />{t('wardrobe.takeOffLower', {
 										lower
@@ -2922,6 +2994,7 @@
 				}}
 				ontoggle={(e) => {
 					pickerOpen = e.newState === 'open';
+					leaveEquipped();
 					// The scrollbar's room is kept whether or not many tiles scroll, and added to the width, so the picker
 					// always fits as many tiles per row as the list.
 					const surface = picker?.querySelector<HTMLElement>('.menu-surface');
@@ -3037,6 +3110,7 @@
 									tabindex={!notShownCurrent && !equippedCurrent && ui.group === s.key ? 0 : -1}
 									onclick={(event) => {
 										event.preventDefault();
+										if (!s.fromOthers && !tryingOn && !edit.active) gearFeedback.tap(s.key);
 										// Studio activates the rail's arrow steps with a synthetic click. Enter or Space
 										// is the actual jump into the chosen section, with focus on its first tile.
 										if (event.isTrusted && event.detail === 0) {

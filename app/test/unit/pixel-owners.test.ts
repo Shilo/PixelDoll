@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { bakedFrame, composeCell } from '../../src/lib/compose/compose.ts';
 import { gearTargets } from '../../src/studio/experience/gearTargets.ts';
+import { GearFeedback } from '../../src/studio/experience/gearFeedback.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import type { DirectionName, Item, Project } from '../../src/lib/store/manifest.ts';
@@ -89,6 +90,27 @@ async function project(): Promise<Project> {
 	} as unknown as Project;
 }
 
+test('a picker closing after the first paint keeps the new item marked, without reviving an old choice', () => {
+	const marks = new GearFeedback();
+	const outfit = { head: 'hat', back: 'cape' };
+	const frame = (changed = false, pointing?: string) =>
+		marks.target(performance.now(), 'hero', outfit, changed, pointing);
+	marks.inspect('head', true);
+	expect(frame(false, 'back')).toBe('head');
+	marks.change('hero', 'head', 'hat');
+	expect(frame(true)).toBe('head');
+	marks.inspect('');
+	expect(frame()).toBe('head');
+	expect(frame(false, 'back')).toBe('back');
+	expect(frame()).toBeUndefined();
+	marks.change('another', 'head', 'hat');
+	expect(frame(true)).toBeUndefined();
+	marks.change('hero', 'head', 'helmet');
+	expect(frame(true)).toBeUndefined();
+	marks.tap('back');
+	expect(frame(true)).toBeUndefined();
+});
+
 test('direct hits follow the rendered gear, including padded cells and mirrors, through the base body', async () => {
 	const p = await project(),
 		items = p.manifest.presets[0].items,
@@ -132,7 +154,7 @@ test('tucked pixels cannot be picked even through the body, and measuring never 
 	p.manifest.slots[2].clips = ['torso'];
 	const read = vi.spyOn(p.images, 'get');
 	const pick = gearTargets('idle', 'west');
-	const box = pick.bounds(pose, shirt);
+	const box = pick.bounds(pose, shirt.slot);
 	expect(box).toEqual({ l: 19, t: -50, r: 21, b: -49 });
 	expect(read).not.toHaveBeenCalledWith(p.manifest.items[2].layers[0].cells!.idle.east![0]);
 	expect(pick.at(pose, 20.5, -49.5, 1, true)).toBeNull();
@@ -220,11 +242,11 @@ test('only a marked item reads its other played cells, once per facing, without 
 	read.mockClear();
 	expect(pick.at(pose, -5, -34, 1)).toBeNull();
 	expect(read).not.toHaveBeenCalled();
-	const box = pick.bounds(pose, blade);
+	const box = pick.bounds(pose, blade.slot);
 	expect(box).toEqual({ l: -13, t: -40, r: 2, b: -29 });
 	expect(read.mock.calls.map(([key]) => key)).toEqual([row[0], hash]);
 	read.mockClear();
-	expect(pick.bounds({ ...pose, cell: 1 }, blade)).toBe(box);
+	expect(pick.bounds({ ...pose, cell: 1 }, blade.slot)).toBe(box);
 	expect(read).not.toHaveBeenCalled();
 	expect(pick.at({ ...pose, cell: 1 }, -12.5, -29.5, 0)).toBe(blade);
 });
