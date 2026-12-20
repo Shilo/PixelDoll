@@ -181,6 +181,8 @@
 		<p class="bu-muted small">{t('liveViews.hintSide')}</p>
 
 		<p class="bu-muted small">{t('liveViews.hintTouch')}</p>
+
+		<p class="bu-muted small">{t('liveViews.flyHelp')}</p>
 	</section>
 {:else}
 	<p class="bu-muted">{t('liveViews.openCharacter')}</p>

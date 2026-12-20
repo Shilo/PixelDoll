@@ -46,6 +46,7 @@ const prompt = vi.hoisted(() => ({
 vi.mock('../../src/desktop/folderPrompt.ts', () => ({ askForFolder: prompt.ask }));
 
 vi.mock('../../src/studio/state.svelte.ts', () => ({
+	linkedRevision: () => '',
 	...studio,
 	lookOf: (_m: unknown, items: Record<string, string>, variants: Record<string, string>) => ({
 		items,
@@ -64,6 +65,7 @@ vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.
 vi.mock('../../src/studio/experience/liveViews.ts', () => ({
 	currentLiveLayering: vi.fn(),
 	currentLiveRoleChoices: studio.currentLiveRoleChoices,
+	currentRidingPose: vi.fn(),
 	exportPlayRoles: vi.fn()
 }));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.buildExport }));

@@ -9,12 +9,7 @@ import {
 	mountLegGeometry,
 	splitMountedRider
 } from '../../src/studio/experience/mountLegs.ts';
-import {
-	mountedLayers,
-	mountView,
-	placeRider,
-	TEST_MOUNT
-} from '../../src/studio/experience/mounts.ts';
+import { mountedLayers, placeRider, type MountView } from '../../src/studio/experience/mounts.ts';
 import {
 	buildPresentation,
 	renderPresentation,
@@ -275,7 +270,6 @@ describe('mounted-leg experimental cutout', () => {
 			const ground = { x: 40, y: 40 };
 			const contact = { x: 10, y: 6 };
 			const view = {
-				fixture: 'narrow-saddle' as const,
 				direction: 'east' as const,
 				frames: [{ back, front: makeImg(20, 20), ground, seat: contact, ms: 140 }]
 			};
@@ -312,6 +306,24 @@ describe('mounted-leg experimental cutout', () => {
 		}
 	);
 
+	/** A mount body with a gap below the seat and a front rim, bobbing a pixel over four frames. */
+	const silhouette = (direction: MountView['direction']): MountView => {
+		const back = makeImg(24, 20),
+			front = makeImg(24, 20);
+		for (let y = 8; y < 16; y++)
+			for (let x = 2; x < 22; x++) if (x !== 9) paint(back, x, y, [70, 60, 50, 255]);
+		for (let x = 4; x < 8; x++) paint(front, x, 7, [20, 30, 40, 255]);
+		return {
+			direction,
+			frames: [0, -1, 0, 1].map((dy) => ({
+				back,
+				front,
+				ground: { x: 12, y: 20 },
+				seat: { x: 11, y: 8 + dy },
+				ms: 140
+			}))
+		};
+	};
 	it.each([
 		'east',
 		'west',
@@ -325,8 +337,7 @@ describe('mounted-leg experimental cutout', () => {
 		const rig = makeRig();
 		rig.directions = [{ id: direction }];
 		rig.animations[0].sources = { [direction]: rig.animations[0].sources!.east! };
-		const view = mountView(TEST_MOUNT, direction, 20);
-		if (!view.ok) throw new Error(view.reason);
+		const view = { view: silhouette(direction) };
 		const image = rider();
 		const ground = { x: 56, y: 68 };
 		const contact = { x: 10.5, y: 6.5 };

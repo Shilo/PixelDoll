@@ -261,7 +261,7 @@
 	{
 		"name": "render_frames",
 		"title": "Render frames",
-		"description": "Show any outfit, move and direction of any character without opening it: a labeled sheet of composed frames and a detached-pixel digest. Omit move for the standing pose (or the first move) and directions for all of them. Front is south, back is north, left is west and right is east. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for the current one. With review true, see the unsaved move's body frames, checks and candidateId for accept_new_move or delete_result. playRole shows the clip a Play action plays (instead of clipId). mounted true shows the rider on the test mount.",
+		"description": "Show any outfit, move and direction of any character without opening it: a labeled sheet of composed frames and a detached-pixel digest. Omit move for the standing pose (or the first move) and directions for all of them. Front is south, back is north, left is west and right is east. Rows are directions unless a single frame is requested, which puts directions in columns. Read labels in evidence. Omit outfit for the current one. With review true, see the unsaved move's body frames, checks and candidateId for accept_new_move or delete_result. playRole shows the clip a Play action plays (instead of clipId). mounted true shows the rider on its mount.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -333,7 +333,7 @@
 				},
 				"mounted": {
 					"type": "boolean",
-					"description": "Show each direction on the test mount in the riding pose, as Play draws its first step."
+					"description": "Show each direction on the mount in the riding pose, as Play draws its first step."
 				},
 				"stowed": {
 					"type": "boolean",
@@ -377,7 +377,7 @@
 				},
 				"mounted": {
 					"type": "boolean",
-					"description": "Ride the character linked with set_play_role mount, or the test saddle. Follows the saved mount.flying preference."
+					"description": "Ride the character linked with set_play_role mount, or the default Griffin. Follows the saved mount.flying preference."
 				},
 				"stowed": {
 					"type": "boolean",
@@ -834,7 +834,7 @@
 	{
 		"name": "set_mount_seat",
 		"title": "Adjust a mount seat",
-		"description": "Save the open character's test-mount seat offset for one facing. Mirrored facings have separate offsets. Engine exports include these whole-pixel adjustments. Set x and y to zero to restore Automatic for that facing.",
+		"description": "Save the open character's mount seat offset for one facing. Mirrored facings have separate offsets. Engine exports include these whole-pixel adjustments. Set x and y to zero to restore Automatic for that facing.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "direction", "x", "y"],
@@ -885,7 +885,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, and the mount it rides (another saved character, itself, or the test saddle). With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, and the mount it rides (the default Griffin, another saved character or itself). With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -923,7 +923,7 @@
 				"mount": {
 					"type": "string",
 					"maxLength": 200,
-					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty links none: a humanoid then rides the test saddle, a four-legged character nothing. A mount with a Fly or Hover move flies while the mount.flying preference is on."
+					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty or fixture:griffin rides the default Griffin and saves no link. A mount with a Fly or Hover move flies while the mount.flying preference is on."
 				}
 			},
 			"additionalProperties": false

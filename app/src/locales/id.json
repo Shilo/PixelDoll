@@ -1025,12 +1025,10 @@
 		"farLeg": "Kaki di sisi jauh",
 		"bothLegs": "Kedua kaki",
 		"mount": "Tunggangan",
-		"testSaddle": "Pelana uji",
 		"mountItself": "{name} (dirinya sendiri)",
 		"mountMissing": "Karakter tidak tersedia",
 		"mountGone": "Tunggangan yang ditautkan telah dihapus. Pilih tunggangan lain.",
-		"mountUnread": "Tunggangan yang ditautkan tidak dapat dibaca. Muat ulang untuk mencoba lagi.",
-		"mountNeeded": "Pelana uji tidak cocok untuk karakter ini. Pilih karakter untuk ditunggangi.",
+		"mountUnread": "Tunggangan tidak dapat dibaca. Muat ulang untuk mencoba lagi.",
 		"flying": "Terbang",
 		"flyingUnavailable": "{name} tidak punya animasi terbang. Tambahkan animasi atau keadaan bernama Fly atau Hover.",
 		"riderPose": "Pose penunggang",
@@ -1231,7 +1229,6 @@
 			"legsPose": "Kaki tidak dapat disembunyikan untuk pose ini.",
 			"legsUnavailable": "Menyembunyikan kaki tidak tersedia",
 			"mountViewMissing": "Tunggangan disembunyikan: tidak ada tampilan {direction}",
-			"mountHeight": "Tunggangan memerlukan karakter setinggi 8–256 px",
 			"hiddenWhileStowed": "Tersembunyi saat tersarung: {names}"
 		}
 	},
@@ -1634,8 +1631,8 @@
 			"stowDropped": "{item}: Tampilan di punggung yang rusak tidak disertakan.",
 			"skippedSources": "Sebagian gambar sumber tidak dapat disertakan.",
 			"mountMissing": "Tunggangan yang ditautkan telah dihapus, jadi mount.json tidak disertakan. Pilih tunggangan lain di pengaturan tunggangan.",
-			"mountUnreadable": "Tunggangan yang ditautkan tidak dapat dibaca, jadi mount.json tidak disertakan. Ekspor lagi untuk menyertakannya.",
-			"mountNoArt": "Tunggangan yang ditautkan tidak punya gambar untuk ditunggangi, jadi mount.json tidak disertakan.",
+			"mountUnreadable": "Tunggangan tidak dapat dibaca, jadi mount.json tidak disertakan. Muat ulang PixelDoll lalu ekspor lagi untuk menyertakannya.",
+			"mountNoArt": "Tunggangan tidak punya gambar untuk ditunggangi, jadi mount.json tidak disertakan.",
 			"rpgNoWalk": "RPG Maker: tidak ada animasi berjalan, jadi sprite sheet hanya menampilkan pose diam. Tambahkan animasi berjalan agar bisa bergerak.",
 			"rpgWalkViews": {
 				"other": "RPG Maker: animasi berjalan tidak memiliki tampilan {directions}, jadi baris tersebut hanya menampilkan pose diam."
@@ -4326,7 +4323,6 @@
 		"attack": "Serangan",
 		"jump": "Lompat",
 		"fly": "Terbang",
-		"land": "Mendarat",
 		"attackUp": "Serangan ke atas",
 		"attackDown": "Serangan ke bawah",
 		"automaticClip": "Otomatis: {clip}",
@@ -4346,9 +4342,13 @@
 		"noAttackDirection": "Tidak ada bingkai {direction} untuk {move}",
 		"hintTopDown": "WASD atau tahan klik untuk bergerak",
 		"hintSide": "A/D atau tahan klik untuk bergerak, W untuk melompat",
+		"hintSideFly": "A/D atau tahan klik untuk bergerak, W untuk terbang",
+		"flyHelp": "Di tunggangan yang bisa terbang, Lompat menjadi Terbang: tekan sekali untuk lepas landas dan sekali lagi untuk mendarat.",
 		"hintTouch": "Seret untuk bergerak",
 		"stageTopDown": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi melompat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
 		"stageSide": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi, W, atau panah atas melompat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
+		"stageTopDownFly": "Dunia uji karakter. Gunakan WASD, tombol panah, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi lepas landas dan mendarat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
+		"stageSideFly": "Dunia uji gulir samping. Gunakan A/D, panah kiri dan kanan, klik, atau seret untuk bergerak; Shift untuk lari cepat. Klik kanan atau E menyerang, Spasi, W, atau panah atas lepas landas dan mendarat, F naik atau turun, R menyimpan. Tombol 1, 2, 3 mengganti tampilan.",
 		"stow": "Simpan"
 	},
 	"search": {

@@ -1,4 +1,4 @@
-// Mount settings: whether the test mount shows, which legs it hides, and the saved State or Move each character holds
+// Mount settings: whether the mount shows, which legs it hides, and the saved State or Move each character holds
 // as its Riding pose (docs/research/2026-11-21-riding-state/README.md), plus Stow, which persists the same way. Choices
 // persist through mountStorage.ts.
 import { clipKind } from '../../lib/runtime/timeline.js';
@@ -61,7 +61,7 @@ export function activeRiderPose(projectId: string, manifest: Manifest | undefine
  * replaced, unless the selection has changed since. Returns the clip Preview should show.
  */
 export function syncRiderPose(projectId: string, manifest: Manifest | undefined, selected: string) {
-	const pose = experience.testMount ? activeRiderPose(projectId, manifest) : undefined;
+	const pose = experience.mountShown ? activeRiderPose(projectId, manifest) : undefined;
 	const replaced = experience.riderPoseReplaced;
 	const own = replaced?.projectId === projectId ? replaced : null;
 	if (own && own.pose !== pose) {
@@ -76,7 +76,7 @@ export function syncRiderPose(projectId: string, manifest: Manifest | undefined,
 }
 
 function apply(preferences: MountPreferences) {
-	experience.testMount = preferences.show;
+	experience.mountShown = preferences.show;
 	experience.mountLegs = preferences.legs;
 	experience.ridingPoses = preferences.poses;
 	experience.stowed = preferences.stowed;
@@ -90,7 +90,7 @@ function update(change: (current: MountPreferences) => MountPreferences) {
 		change,
 		unsaved
 			? {
-					show: experience.testMount,
+					show: experience.mountShown,
 					legs: experience.mountLegs,
 					poses: { ...experience.ridingPoses },
 					stowed: experience.stowed,
@@ -130,7 +130,7 @@ export function forgetRidingPose(projectId: string, clip?: string) {
 /** Like Wardrobe, the page resets the open character's Riding pose; Reset all clears every character's. Stow is not a
  *  Mount setting, so resets keep it. */
 export const mountAtDefaults = (projectId: string) =>
-	experience.testMount === MOUNT_DEFAULTS.show &&
+	experience.mountShown === MOUNT_DEFAULTS.show &&
 	experience.mountLegs === MOUNT_DEFAULTS.legs &&
 	experience.flying === MOUNT_DEFAULTS.flying &&
 	!experience.ridingPoses[projectId];
@@ -148,7 +148,7 @@ export function resetMount(projectId: string | null) {
 export function watchMountPreferences(changed: (previous: MountPreferences) => void) {
 	return mountPreferences.watch(() => {
 		const previous = {
-			show: experience.testMount,
+			show: experience.mountShown,
 			legs: experience.mountLegs,
 			poses: experience.ridingPoses,
 			stowed: experience.stowed,

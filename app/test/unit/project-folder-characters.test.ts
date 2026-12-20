@@ -30,6 +30,7 @@ vi.mock('../../src/studio/mountExportPair.ts', () => ({
 	exportMountPair: studio.exportMountPair
 }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
+	linkedRevision: () => '',
 	...studio,
 	toast: (message: unknown) => {
 		studio.ui.toast = message;
@@ -50,7 +51,11 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 	})
 }));
 vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.fn() }));
-vi.mock('../../src/studio/experience/liveViews.ts', () => ({ exportPlayRoles: vi.fn() }));
+vi.mock('../../src/studio/experience/liveViews.ts', () => ({
+	exportPlayRoles: vi.fn(),
+	currentRidingPose: vi.fn(),
+	currentLiveRoleChoices: vi.fn()
+}));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.buildExport }));
 vi.mock('../../src/lib/export/export.ts', () => ({
 	ACTION_LAYER_ENGINES: [],

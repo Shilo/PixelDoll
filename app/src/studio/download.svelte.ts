@@ -5,7 +5,7 @@ import { downloadFilename, exportZipFilename } from '../lib/export/download-file
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
 import { loadProjectRecord, readStoredImage, type StoredProject } from '../lib/store/project.ts';
-import type { Engine, Manifest, Project } from '../lib/store/manifest.ts';
+import { isRpgMaker, type Engine, type Manifest, type Project } from '../lib/store/manifest.ts';
 import { automationEnabled } from '../lib/renderer.ts';
 import { displayMove } from './displayMove.ts';
 import {
@@ -185,7 +185,7 @@ async function zipOf(
 		projectData: editableData(record),
 		readFrameArtwork: record && readStoredImage,
 		roles: exportPlayRoles(id, project),
-		mount: riding && (await exportMountPair(id, project, riding)),
+		mount: riding && !isRpgMaker(engine) ? await exportMountPair(id, project, riding) : undefined,
 		rpgWalk: zipOptions?.rpgMakerWalk,
 		actionLayering: exportActionLayering(
 			id,

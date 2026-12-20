@@ -34,7 +34,7 @@
 	$effect(() =>
 		watchMountPreferences((previous) => {
 			if (
-				previous.show !== experience.testMount ||
+				previous.show !== experience.mountShown ||
 				previous.poses[doc.id] !== experience.ridingPoses[doc.id]
 			)
 				applyRiderPose();

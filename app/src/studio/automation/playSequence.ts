@@ -53,7 +53,7 @@ export interface PlayShot {
 	hidden: string[];
 	/** Held items Stow hides here: no stowed look, or one that cannot show in this frame. */
 	stowHidden: string[];
-	/** The same on the linked mount, by its own item IDs. */
+	/** The same on the mount, by its own item IDs. */
 	mountStowHidden: string[];
 	mountClip?: string;
 	/** Why a mounted script shows no mount here. */
@@ -99,7 +99,7 @@ export function runScript(
 	frameMs: number,
 	play = new PlayStep(),
 	stowed = false,
-	/** The linked mount already loaded for this script. */
+	/** The mount already loaded for this script. */
 	mount?: MountResolution
 ): PlayShot[] {
 	const a = scene.availability,
@@ -322,7 +322,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		durationMs: total,
 		outfit: c.outfit as Json,
 		steps: summary,
-		note: `Frames show the character in place on one ground line; a jump lifts it. hiddenItems are worn items with no art for what was shown.${stowed ? ` stowHidden are held items with no stowed look to show there${mounted ? '; mountStowHidden are the same for the linked mount, by its own item IDs' : ''}.` : ''}`
+		note: `Frames show the character in place on one ground line; a jump lifts it. hiddenItems are worn items with no art for what was shown.${stowed ? ` stowHidden are held items with no stowed look to show there${mounted ? '; mountStowHidden are the same for the mount, by its own item IDs' : ''}.` : ''}`
 	};
 	if (to) {
 		checkAbort(signal);

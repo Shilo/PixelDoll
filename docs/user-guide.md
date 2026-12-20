@@ -713,8 +713,9 @@ doll.play_role("idle", Vector2.ZERO)
 The runtime uses your choice, or its fallback when the character has no such animation (Run uses Walk, for example),
 and turns to the nearest view that has art, so a character with only east and west views walks east when asked for
 north-east. For a side-scroller, turn on `side_scroller` so attacks show only side views, as the Side-scroller does.
-The other engines use `playRole` and `sideScroller` (`PlayRole` in Unity). Play mode's run speed, jump timing and
-mounts stay in PixelDoll. Each export's README and AGENTS.md give the details.
+The other engines use `playRole` and `sideScroller` (`PlayRole` in Unity). Play mode's run speed and jump timing
+stay in PixelDoll. A full export includes the mount's placement in `mount.json` when it can be read, except for RPG
+Maker; your game implements riding itself. Each export's README and AGENTS.md give the details.
 
 Ask for an attack again in a new facing and it starts over. To steer an attack played with `play_role` without losing
 its progress, resolve the role and turn with `set_direction` when the pick is the clip already playing; a different clip

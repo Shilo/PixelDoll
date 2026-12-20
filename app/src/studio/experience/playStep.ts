@@ -8,7 +8,6 @@ import { airborne } from './jump.ts';
 import { LiveActions } from './liveActions.ts';
 import type { LiveClips } from './liveRoles.ts';
 import type { LiveLayering } from './liveSettings.ts';
-import { mountSupportsFacing } from './mounts.ts';
 import {
 	attackTravelScale,
 	integrateMovement,
@@ -41,7 +40,7 @@ export interface PlayScene {
 	availability: PresentationAvailability;
 	roles: LiveClips;
 	side: boolean;
-	/** The test mount shows. */
+	/** The mount shows. */
 	mounted: boolean;
 	riderPose?: string;
 	items: Preset['items'];
@@ -102,11 +101,9 @@ export interface PlayFrame {
 	mountDelta: number;
 }
 
-/** The facing the test mount takes: the travel facing when it has one, else the rider's. */
-export function mountFacing(loco: Presentation | null, fallback: DirectionName) {
-	const intended = loco?.intendedDirection ?? loco?.direction ?? fallback;
-	return mountSupportsFacing(intended) ? intended : (loco?.direction ?? fallback);
-}
+/** The facing the mount takes: the travel facing when it has one, else the rider's. */
+export const mountFacing = (loco: Presentation | null, fallback: DirectionName) =>
+	loco?.intendedDirection ?? loco?.direction ?? fallback;
 
 export class PlayStep {
 	readonly actions = new LiveActions();

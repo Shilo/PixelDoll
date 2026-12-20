@@ -23,14 +23,12 @@
 	import { previewBounds } from './experience/bounds.ts';
 	import { splitMountedRider } from './experience/mountLegs.ts';
 	import { imageCanvas } from './experience/imageCanvas.ts';
-	import { mountPlacement, offsetMountSeat, placementIn } from './experience/mountPlacement.ts';
+	import { mountPlacement, placementIn } from './experience/mountPlacement.ts';
 	import {
 		mountedFrame,
-		mountView,
 		mountedLayers,
 		placeRider,
-		sampleMountFrame,
-		TEST_MOUNT
+		sampleMountFrame
 	} from './experience/mounts.ts';
 	import {
 		advancePlayback,
@@ -95,13 +93,12 @@
 	const facing = $derived(facings.includes(chosenFacing) ? chosenFacing : facings[0]);
 	const grounding = $derived(rider ? previewBounds(rider.project) : null);
 	const pose = $derived(rider ? activeRiderPose(rider.id, rider.project.manifest) : undefined);
-	const riding = $derived(experience.testMount && !!rider);
+	const riding = $derived(experience.mountShown && !!rider);
 	const authored = $derived(store.project?.manifest);
 	const editable = $derived(!!authored && !!doc.id);
 	const opening = $derived(!!openingProjectId());
-	const standingHeight = $derived(grounding?.facings.get(facing)?.standingHeight ?? 48);
 	const presentation = $derived(
-		rider && availability && (riding || editable)
+		rider && availability
 			? resolveLive(availability, {
 					velocity: { x: 0, y: 0 },
 					riding: true,
@@ -116,7 +113,7 @@
 	const automaticClip = $derived(
 		!pose
 			? (presentation?.clip ?? null)
-			: rider && availability && (riding || editable)
+			: rider && availability
 				? resolveLive(availability, {
 						velocity: { x: 0, y: 0 },
 						riding: true,
@@ -294,11 +291,9 @@
 			savedPlacement = editing ? placement : null,
 			legs = experience.mountLegs,
 			stowed = experience.stowed,
-			height = standingHeight,
 			running = previewPlaying,
 			turning = facings,
-			autoTurn = !editing && turning.length > 1,
-			seatOffset = offset;
+			autoTurn = !editing && turning.length > 1;
 		if (!target) return;
 		// Fit the full gait envelope, not a single bob frame. A stationary edit keeps its saved framing
 		// unless the draft needs more room.
@@ -314,10 +309,10 @@
 				: null;
 		const bounds = envelope(placed);
 		const fixed = envelope(savedPlacement) ?? bounds;
-		// Nothing can carry the character (no mount it fits, a deleted one, no view for this facing): it stands alone.
-		const unmounted = !!placed && !placed.view;
-		const alone = placed ? null : mountView(TEST_MOUNT, direction, height);
-		const view = placed?.view ?? (alone?.ok ? offsetMountSeat(alone.view, seatOffset) : null);
+		// Nothing carries the character yet or at all (its mount still loading, deleted, unreadable, or without this
+		// facing): it stands alone, so the preview is never blank.
+		const unmounted = !placed?.view;
+		const view = placed?.view ?? null;
 		const g = target.getContext('2d')!;
 		if (current?.id !== clockRider) {
 			clock = undefined;
@@ -344,7 +339,7 @@
 			if ((mounted || unmounted) && a && current && p) {
 				clock = advancePlayback(p, clock, dt);
 				const key = JSON.stringify([p.clip, p.direction, clock.cell]);
-				if (composed?.key !== key && placed && p.clip && p.direction) {
+				if (composed?.key !== key && p.clip && p.direction) {
 					const result = renderPresentation(
 						a,
 						current.items,

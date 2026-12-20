@@ -3,6 +3,7 @@
 	import { getLocale, t } from 'whisper-i18n/svelte';
 	import { intl } from 'whisper-i18n';
 	import { errorMessage, message } from '../lib/message.ts';
+	import { DEFAULT_MOUNT, mountId } from '../lib/rig/mount-link.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { displayDirectionInSentence } from './displayDirection.ts';
@@ -21,7 +22,6 @@
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import { Bird, Footprints, PawPrint, TriangleAlert } from './icons.ts';
 	import { mountCanFly } from './experience/characterMount.ts';
-	import { fitsTestSaddle } from './experience/mountPlacement.ts';
 	import { resolveMount } from './experience/mountSource.ts';
 	import MountPicker from './MountPicker.svelte';
 	import { mountChoices } from './mountLink.svelte.ts';
@@ -66,24 +66,24 @@
 	] as const);
 
 	// The project is raw state that a saved link changes in place, so doc.rev marks the change.
-	const linkedId = $derived.by(() => {
+	const link = $derived.by(() => {
 		void doc.rev;
-		return manifest?.rig.mount?.character ?? '';
+		return manifest?.rig.mount?.character;
 	});
 	const linked = $derived(view.project ? resolveMount(view.project) : null);
 	const characters = $derived(mountChoices(linked));
 	const canFly = $derived(linked?.kind === 'character' && mountCanFly(linked.mount.project));
-	const saddle = $derived(!view.project || fitsTestSaddle(view.project));
 	// The row stays enabled while a choice saves: disabling it would drop the focus the closing menu just returned to it.
 	let linking = false;
+	// Choosing a mount means wanting to see the character on it. The default mount saves no link (mount-link.ts).
 	function chooseMount(id: string) {
 		if (!doc.id || linking) return;
+		const chosen = id === DEFAULT_MOUNT ? undefined : id;
+		const show = () => experience.mountShown || showMount(true);
+		if (chosen === link) return show();
 		linking = true;
-		saveMountLink(doc.id, id ? { character: id } : null)
-			.then(() => {
-				// Choosing a mount means wanting to see the character on it.
-				if (id && !experience.testMount) showMount(true);
-			})
+		saveMountLink(doc.id, chosen ? { character: chosen } : null)
+			.then(show)
 			.catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }))
 			.finally(() => (linking = false));
 	}
@@ -106,7 +106,7 @@
 			tooltip={hoverPointer.current
 				? t('liveViews.withShortcut', { action: t('toolbar.showMount'), key: 'F' })
 				: undefined}
-			checked={experience.testMount}
+			checked={experience.mountShown}
 			onchange={(event) => {
 				showMount(event.currentTarget.checked);
 			}}
@@ -116,10 +116,9 @@
 		</SettingsItemToggle>
 		{#if doc.id}
 			<MountPicker
-				selected={linkedId}
+				selected={mountId(link ? { character: link } : undefined)}
 				{characters}
 				ownId={doc.id}
-				{saddle}
 				onselect={chooseMount}
 			/>
 		{/if}
@@ -140,8 +139,6 @@
 					? t('toolbar.mountGone')
 					: t('toolbar.mountUnread')}
 			</p>
-		{:else if linked?.kind === 'saddle' && !saddle}
-			<p class="bu-muted small">{t('toolbar.mountNeeded')}</p>
 		{/if}
 	{/snippet}
 	{#snippet poseControls(automaticClip: string | null)}
@@ -180,7 +177,7 @@
 >
 	{#snippet icon()}<Footprints size={18} aria-hidden="true" />{/snippet}
 </SettingsItemSegmented>
-{#if experience.testMount && experience.mountLegIssue}
+{#if experience.mountShown && experience.mountLegIssue}
 	<p class="bu-muted small">{experience.mountLegIssue}</p>
 {/if}
 

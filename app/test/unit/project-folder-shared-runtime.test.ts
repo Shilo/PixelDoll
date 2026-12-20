@@ -31,6 +31,7 @@ const record = (key: string) => {
 };
 
 vi.mock('../../src/studio/state.svelte.ts', () => ({
+	linkedRevision: () => '',
 	doc: studio.doc,
 	store: studio.store,
 	openingProjectId: () => '',
@@ -48,7 +49,11 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 	})
 }));
 vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.fn() }));
-vi.mock('../../src/studio/experience/liveViews.ts', () => ({ exportPlayRoles: vi.fn() }));
+vi.mock('../../src/studio/experience/liveViews.ts', () => ({
+	exportPlayRoles: vi.fn(),
+	currentRidingPose: vi.fn(),
+	currentLiveRoleChoices: vi.fn()
+}));
 vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({ openSettings: vi.fn() }));
 vi.mock('../../src/lib/export/build.ts', () => ({
 	buildExport: async (

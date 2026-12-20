@@ -1,8 +1,11 @@
 // render_play_sequence runs the Play step the stage runs (playStep.ts). These checks hold a scripted run equal to driving
 // the step frame by frame as the stage does, pin what the script does, and check the tool's refusals and output.
-import { beforeAll, expect, test, vi } from 'vitest';
+import { readFile } from 'node:fs/promises';
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest';
+import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
+import { DEFAULT_MOUNT, mountId } from '../../src/lib/rig/mount-link.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import { pairHoldsItem } from '../../src/studio/experience/castMount.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
@@ -231,7 +234,7 @@ test('Stow is offered for what the mount holds too, only while the character is 
 	const rider = structuredClone(project);
 	rider.manifest.rig.mount = { character: 'rig-mount' };
 	const { experience } = await import('../../src/studio/experience/state.svelte.ts');
-	const before = experience.testMount;
+	const before = experience.mountShown;
 	setMountResolver(
 		() => ({
 			kind: 'character',
@@ -241,14 +244,14 @@ test('Stow is offered for what the mount holds too, only while the character is 
 	);
 	try {
 		expect(holdsItem(rider.manifest, scene.items)).toBe(false);
-		experience.testMount = false;
+		experience.mountShown = false;
 		expect(pairHoldsItem(rider, scene.items)).toBe(false);
-		experience.testMount = true;
+		experience.mountShown = true;
 		expect(pairHoldsItem(rider, scene.items)).toBe(true);
 	} finally {
-		experience.testMount = before;
+		experience.mountShown = before;
 		setMountResolver(
-			() => ({ kind: 'saddle' }),
+			() => ({ kind: 'loading' }),
 			() => 0
 		);
 	}
@@ -263,7 +266,7 @@ test('every view of a linked mount agrees, and only storage can say it was delet
 	s.project = rider;
 	// The Studio's own resolver, which the other tests replace.
 	setMountResolver(
-		(of) => mountCharacter(of.manifest.rig.mount!.character),
+		(of) => mountCharacter(mountId(of.manifest.rig.mount)),
 		() => 0
 	);
 	const demos = [{ id: 'fixture:s2', name: 'Adventurer (demo)', demo: true }];
@@ -289,6 +292,13 @@ test('every view of a linked mount agrees, and only storage can say it was delet
 		rider.manifest.rig.mount = { character: id };
 	};
 	try {
+		// Without a link it rides the bundled Griffin, and exports the pair as if linked to it.
+		list();
+		s.openSource.mockResolvedValue({ project: mount, current: { items: scene.items } });
+		expect(await exported()).toMatchObject({ mount: expect.anything() });
+		expect(s.openSource).toHaveBeenLastCalledWith(DEFAULT_MOUNT);
+		expect(resolveMount(rider).kind).toBe('character');
+
 		// The list could not be read, but the mount itself can: the link is good everywhere.
 		link('rig-good');
 		list();
@@ -348,7 +358,7 @@ test('every view of a linked mount agrees, and only storage can say it was delet
 		warn.mockRestore();
 		s.project = project;
 		setMountResolver(
-			() => ({ kind: 'saddle' }),
+			() => ({ kind: 'loading' }),
 			() => 0
 		);
 	}
@@ -376,9 +386,30 @@ test('a script Play cannot run is refused before drawing', () => {
 	expect(checkScript([{ action: 'attackUp', durationMs: 100 }], true)).toBe(100);
 });
 
-test('a wide stowed look never moves a mounted rider off the saddle, worn in the hands or not', async () => {
+test('a wide stowed look never moves a mounted rider off the seat, worn in the hands or not', async () => {
 	const wide = await folderExportFixture();
-	// A body tall enough for the test saddle.
+	const griffin = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
+	);
+	setMountResolver(
+		() => ({
+			kind: 'character',
+			mount: {
+				id: DEFAULT_MOUNT,
+				name: 'Griffin',
+				project: griffin,
+				items: { body: griffin.manifest.rig.baseItem }
+			}
+		}),
+		() => 0
+	);
+	onTestFinished(() =>
+		setMountResolver(
+			() => ({ kind: 'loading' }),
+			() => 0
+		)
+	);
+	// A tall body, so the mount has a seat to measure.
 	const [drawn] = wide.manifest.items[0].layers[0].cells!.rest.south!;
 	const body = wide.images.get(drawn!)!;
 	for (let y = 10; y < 56; y++) body.data.set([180, 120, 90, 255], (y * 64 + 30) * 4);
@@ -426,9 +457,9 @@ test('a wide stowed look never moves a mounted rider off the saddle, worn in the
 		return out.sort();
 	};
 	const expected = ride({ ...wide, manifest: narrow }).map(painted);
-	expect(expected[0]?.length).toBeGreaterThan(500); // the saddle is drawn
+	expect(expected[0]?.length).toBeGreaterThan(500); // the mount is drawn
 	expect(ride(wide).map(painted)).toEqual(expected);
-	// Stowed, the saddle and the body stay exactly where they were.
+	// Stowed, the mount and the body stay exactly where they were.
 	const bare = ride({ ...wide, manifest: narrow }, true).map(painted);
 	for (const [index, shot] of ride(wide, true).entries())
 		expect(painted(shot)).toEqual(expect.arrayContaining(bare[index]));

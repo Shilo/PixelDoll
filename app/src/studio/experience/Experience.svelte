@@ -215,7 +215,7 @@
 	const stowable = $derived(!!view.project && pairHoldsItem(view.project, view.items));
 	const stowLabel = $derived(t('liveViews.stow'));
 	const mountTitle = $derived(
-		experience.testMount ? t('toolbar.titleMountSettingsMounted') : t('toolbar.mountSettings')
+		experience.mountShown ? t('toolbar.titleMountSettingsMounted') : t('toolbar.mountSettings')
 	);
 	const clips = $derived(playbackClips(m?.rig.animations ?? []));
 	const moveRefs = $derived(m?.rig.animations ?? []);
@@ -233,7 +233,7 @@
 	const canPlay = $derived(
 		(experience.presentation === 'animation' &&
 			selectedMove?.frames.some((frame) => frame.cell !== selectedMove.frames[0]?.cell)) ||
-			experience.testMount
+			experience.mountShown
 	);
 	const name = $derived(characterName());
 	const query = $derived(search);
@@ -272,7 +272,7 @@
 				: list.map((p) => ({ offset: 0, p }))
 	);
 	const movesOff = $derived(
-		message(experience.testMount ? 'experience.movesOffMounted' : 'experience.movesOffWalking')
+		message(experience.mountShown ? 'experience.movesOffMounted' : 'experience.movesOffWalking')
 	);
 	// Wardrobe, Moves and States carry a dot for this character's work there, red when some failed (activityStatus.svelte.ts);
 	// disabled Moves and States leave theirs to More.
@@ -651,7 +651,7 @@
 		} else if (k === 'f') {
 			// F shows or hides the mount, as in every character view.
 			e.preventDefault();
-			showMount(!experience.testMount);
+			showMount(!experience.mountShown);
 		} else if (k === 'r' && stowable) {
 			// R puts held items away, as in every character view, while the selected character holds one.
 			e.preventDefault();
@@ -1720,14 +1720,14 @@
 
 {#snippet mountButton(comparisonMode: boolean)}
 	<button
-		class="bu-action test-mount-toggle"
+		class="bu-action mount-toggle"
 		class:playback-mount={!comparisonMode}
 		data-trail="playback.mount"
 		data-variant="quiet"
 		aria-label={t('toolbar.mountSettings')}
 		aria-haspopup="dialog"
 		aria-keyshortcuts="F"
-		data-active={experience.testMount || undefined}
+		data-active={experience.mountShown || undefined}
 		title={hoverPointer.current
 			? t('liveViews.withShortcut', { action: mountTitle, key: 'F' })
 			: mountTitle}

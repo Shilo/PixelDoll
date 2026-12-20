@@ -55,7 +55,7 @@ export interface DressState {
 	current?: Outfit;
 	/** Local seat adjustments for a bundled character, whose source art is read-only. */
 	mountSeatOffsets?: MountSeatOffsets;
-	/** The character a bundled character rides (Rig.mount); null rides the test saddle over the bundled link. */
+	/** The character a bundled character rides (Rig.mount); null rides the default mount (mount-link.ts) over the bundled link. */
 	mount?: MountLink | null;
 	itemIds: string[];
 }

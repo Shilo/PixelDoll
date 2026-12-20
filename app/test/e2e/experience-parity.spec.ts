@@ -10,7 +10,7 @@ import {
 	selectPlaybackClip,
 	DEMO_COUNT,
 	skipTips,
-	unlinkDemoMount
+	editDemoFixture
 } from './immersive-helpers.ts';
 import { layout } from '../../src/studio/experience/geometry.ts';
 import { focalSlot, pickFacings } from '../../src/studio/experience/lineup.ts';
@@ -1281,12 +1281,12 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	await expect(world(page)).toHaveAttribute('data-facing', 'south');
 });
 
-test('one test-mount toggle follows facing and movement across Preview, Top-down and Side-scroller', async ({
+test('one Mount toggle follows facing and movement across Preview, Top-down and Side-scroller', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1920, height: 900 });
-	// This test covers the test saddle; the bundled Griffin link has its own test.
-	await unlinkDemoMount(page, (fixture) => {
+	// The Adventurer rides the default Griffin.
+	await editDemoFixture(page, (fixture) => {
 		const animation = fixture.rig.animations.find((entry: { id: string }) => entry.id === 'walk');
 		const points = ['LEFT', 'RIGHT'].flatMap((side, index) =>
 			['HIP', 'KNEE', 'LEG'].map((joint, row) => ({
@@ -1321,7 +1321,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	});
 	await landing(page);
 	// Character selection has no mount button; F shows and hides the mount its cast rides.
-	const toggle = page.locator('.test-mount-toggle');
+	const toggle = page.locator('.mount-toggle');
 	const hero = page.locator('.cast-character.chosen');
 	await expect(toggle).toHaveCount(0);
 	await expect(hero).not.toHaveAttribute('data-mounted');
@@ -1344,7 +1344,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await expect(toggle).toHaveAccessibleName('Mount settings');
 	await expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
 	// Mount settings sits right of Inspect. While music plays, Audio sits immediately before Share.
-	await expect(page.locator('.playback-bar .playback-inspect + .test-mount-toggle')).toHaveCount(1);
+	await expect(page.locator('.playback-bar .playback-inspect + .mount-toggle')).toHaveCount(1);
 	await expect(
 		page.locator('.header-actions > .header-undo + .header-redo + .header-audio + .header-share')
 	).toHaveCount(1);
@@ -1416,7 +1416,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 		await page.getByRole('button', { name: 'Face ' + direction, exact: true }).click();
 		await expect(world(page)).toHaveAttribute(
 			'data-mount',
-			new RegExp('^narrow-saddle ' + direction + ' \\d+$')
+			new RegExp('^character ' + direction + ' \\d+$')
 		);
 	}
 	await expect(move).toHaveAttribute('value', 'cross-punch');
@@ -1483,7 +1483,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 		await expect(liveMount).toHaveAttribute('aria-pressed', 'true');
 		await world(page).focus();
 		await page.keyboard.down('ArrowLeft');
-		await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle west \d+$/);
+		await expect(world(page)).toHaveAttribute('data-mount', /^character west \d+$/);
 		const position = await world(page).getAttribute('data-position');
 		await expect(world(page)).not.toHaveAttribute('data-position', position!);
 		await page.keyboard.up('ArrowLeft');
@@ -1491,7 +1491,7 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 		await expect(liveMount).toHaveAttribute('aria-pressed', 'false');
 		await expect(world(page)).not.toHaveAttribute('data-mount');
 		await page.keyboard.press('f');
-		await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle west \d+$/);
+		await expect(world(page)).toHaveAttribute('data-mount', /^character west \d+$/);
 	}
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await expect(move).toHaveAttribute('value', 'cross-punch');
@@ -1650,14 +1650,14 @@ test('one test-mount toggle follows facing and movement across Preview, Top-down
 	await page.keyboard.down('ArrowRight');
 	await expect(world(page)).toHaveAttribute('data-facing', 'east');
 	await expect(world(page)).toHaveAttribute('data-clip', 'riding');
-	await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle east \d+$/);
+	await expect(world(page)).toHaveAttribute('data-mount', /^character east \d+$/);
 	await page.keyboard.up('ArrowRight');
 	await page.getByRole('button', { name: 'Side-scroller', exact: true }).click();
 	await world(page).focus();
 	await page.keyboard.down('ArrowLeft');
 	await expect(world(page)).toHaveAttribute('data-facing', 'west');
 	await expect(world(page)).toHaveAttribute('data-clip', 'riding');
-	await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle west \d+$/);
+	await expect(world(page)).toHaveAttribute('data-mount', /^character west \d+$/);
 	await page.keyboard.up('ArrowLeft');
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();
@@ -1840,8 +1840,6 @@ touchTest(
 		const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
 			.baseURL!;
 		await page.setViewportSize({ width: 390, height: 844 });
-		// The seat point here is the test saddle's; a copy that keeps the Griffin link shows its picker in between.
-		await unlinkDemoMount(page);
 		await landing(page, dev);
 		await page.evaluate(async () => {
 			const { openSource } = await import(String('/src/lib/dress/project.ts'));
@@ -1893,10 +1891,10 @@ touchTest(
 		const adjustSeat = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
 		const shown = mountMenu.getByRole('switch', { name: 'Show character mounted', exact: true });
 		await expect(shown).not.toBeChecked();
-		// The seat follows the visibility controls: Show mounted, then the mount picker and its menu.
+		// The seat follows the visibility controls: Show mounted, the mount picker and its menu, then Flying.
 		await expect(
 			mountMenu.locator(
-				'[data-setting="show-mount"] + [data-setting="mount-character"] + .mount-menu + [data-setting="rider-seat"]'
+				'[data-setting="show-mount"] + [data-setting="mount-character"] + .mount-menu + [data-setting="mount-flying"] + [data-setting="rider-seat"]'
 			)
 		).toBeVisible();
 		await expect(riderPose).toContainText('Automatic');
@@ -2064,52 +2062,89 @@ touchTest(
 	}
 );
 
-test('the Adventurer rides the bundled Griffin, flies and lands, and can switch to the test saddle', async ({
+test('every character rides the Griffin by default, and Fly toggles flight like Mount', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1920, height: 900 });
 	await landing(page);
 	await page.keyboard.press('Enter');
 	await pause(page);
-	const toggle = page.locator('.test-mount-toggle');
+	const toggle = page.locator('.mount-toggle');
 	const mountMenu = page.getByRole('dialog', { name: 'Settings' });
 	await toggle.click();
-	await mountMenu.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
-	// The demo links the bundled Griffin, which has flying moves.
+	const shown = mountMenu.getByRole('switch', { name: 'Show character mounted', exact: true });
+	// Choosing the default while hidden still shows it.
+	await expect(shown).not.toBeChecked();
 	const picker = mountMenu.getByRole('button', { name: 'Mount: Griffin (demo)', exact: true });
-	await expect(picker).toBeVisible();
+	await picker.click();
+	const menu = page.getByRole('menu', { name: 'Mount', exact: true });
+	// The Griffin leads under Your characters, then a divider, then the open character riding itself.
+	await expect(menu.locator('.menu-sec')).toHaveText('Your characters');
+	await expect(menu.getByRole('menuitemradio')).toHaveText([
+		'Griffin (demo)',
+		'Adventurer (demo) (itself)'
+	]);
+	await expect(menu.locator('.menu-sec + .mount-row + hr + .mount-row')).toHaveCount(1);
+	await expect(menu.getByRole('menuitemradio', { name: 'Griffin (demo)' })).toHaveAttribute(
+		'aria-checked',
+		'true'
+	);
+	await menu.getByRole('menuitemradio', { name: 'Griffin (demo)' }).click();
+	await expect(shown).toBeChecked();
 	const flying = mountMenu.getByRole('switch', { name: 'Flying', exact: true });
 	await expect(flying).not.toBeChecked();
 	await page.keyboard.press('Escape');
 	await expect(world(page)).toHaveAttribute('data-mount', /^character south \d+$/);
-	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	const actions = page.getByRole('group', { name: 'Game actions', exact: true });
-	await expect(actions.getByRole('button', { name: 'Fly', exact: true })).toBeVisible();
-	await world(page).focus();
-	await page.keyboard.press('Space');
-	await expect(actions.getByRole('button', { name: 'Land', exact: true })).toBeVisible();
-	await expect(world(page)).toHaveAttribute('data-mount', /^character south \d+$/);
-	await page.keyboard.press('Space');
-	await expect(actions.getByRole('button', { name: 'Fly', exact: true })).toBeVisible();
-	// Choosing the test saddle unlinks the Griffin, and Jump jumps again.
+	const fly = actions.getByRole('button', { name: 'Fly', exact: true });
+	for (const mode of ['Top-down', 'Side-scroller']) {
+		await page.getByRole('button', { name: mode, exact: true }).click();
+		await expect(fly).toHaveAttribute('aria-pressed', 'false');
+		await expect(world(page)).toHaveAccessibleName(/takes off and lands/);
+		if (mode === 'Side-scroller')
+			await expect(page.locator('.world-notes')).toContainText('W to fly');
+		// Space, then a click: each press flips flight, and the button stays pressed while flying.
+		await world(page).focus();
+		await page.keyboard.press('Space');
+		await expect(fly).toHaveAttribute('aria-pressed', 'true');
+		await fly.click();
+		await expect(fly).toHaveAttribute('aria-pressed', 'false');
+		await fly.click();
+		await expect(fly).toHaveAttribute('aria-pressed', 'true');
+		await world(page).focus();
+		await page.keyboard.press(mode === 'Side-scroller' ? 'ArrowUp' : 'Space');
+		await expect(fly).toHaveAttribute('aria-pressed', 'false');
+	}
+	// Riding itself, the Adventurer cannot fly, so the same button jumps.
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();
 	await picker.focus();
 	await page.keyboard.press('ArrowDown');
-	await expect(
-		page.getByRole('menuitemradio', { name: 'Griffin (demo)', exact: true })
-	).toBeFocused();
-	await page.keyboard.press('Home');
+	await expect(menu.getByRole('menuitemradio', { name: 'Griffin (demo)' })).toBeFocused();
+	await page.keyboard.press('End');
 	await page.keyboard.press('Enter');
 	// The row keeps the keyboard where it was once the choice has saved.
-	await expect(
-		mountMenu.getByRole('button', { name: 'Mount: Test saddle', exact: true })
-	).toBeFocused();
+	const itself = mountMenu.getByRole('button', {
+		name: 'Mount: Adventurer (demo)',
+		exact: true
+	});
+	await expect(itself).toBeFocused();
 	await expect(flying).toHaveCount(0);
 	await page.keyboard.press('Escape');
-	await expect(world(page)).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
-	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
+	const jump = actions.getByRole('button', { name: 'Jump', exact: true });
+	await expect(jump).toBeVisible();
+	await expect(jump).not.toHaveAttribute('aria-pressed');
+	// Choosing the Griffin again clears the link and survives a reload.
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await toggle.click();
+	await itself.click();
+	await menu.getByRole('menuitemradio', { name: 'Griffin (demo)' }).click();
+	await expect(picker).toBeFocused();
+	await page.reload();
+	await pause(page);
+	await toggle.click();
+	await expect(picker).toBeVisible();
 });
 
 test('an early Griffin press wins over the character startup is opening', async ({ page }) => {
@@ -2136,9 +2171,7 @@ test('an early Griffin press wins over the character startup is opening', async 
 	}
 });
 
-test('the Griffin stays open after a reload and asks for a character to ride instead of the test saddle', async ({
-	page
-}) => {
+test('the Griffin stays open after a reload and rides itself by default', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await landing(page);
 	await page.locator('.character-row').filter({ hasText: 'Griffin' }).click();
@@ -2146,14 +2179,16 @@ test('the Griffin stays open after a reload and asks for a character to ride ins
 	await expect(page.locator('.project-btn')).toContainText('Griffin');
 	await page.reload();
 	await expect(page.locator('.project-btn')).toContainText('Griffin');
-	await page.locator('.test-mount-toggle').click();
+	await page.locator('.mount-toggle').click();
 	const settings = page.getByRole('dialog', { name: 'Settings' });
 	await settings.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
-	const needed = 'The test saddle doesn’t fit this character. Choose a character to ride.';
-	await expect(settings.getByText(needed, { exact: true })).toBeVisible();
-	await settings.getByRole('button', { name: 'Mount: None', exact: true }).click();
-	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
-	await expect(settings.getByText(needed, { exact: true })).toHaveCount(0);
+	await settings.getByRole('button', { name: 'Mount: Griffin (demo)', exact: true }).click();
+	const menu = page.getByRole('menu', { name: 'Mount', exact: true });
+	await expect(menu.getByRole('menuitemradio')).toHaveText([
+		'Griffin (demo) (itself)',
+		'Adventurer (demo)'
+	]);
+	await page.keyboard.press('Escape');
 	await page.keyboard.press('Escape');
 	await expect(world(page)).toHaveAttribute('data-mount', /^character south \d+$/);
 });
@@ -5280,6 +5315,26 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 test.describe('customization panel on compact touch screens', () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
+	test('on the Griffin, Jump becomes Fly and a tap toggles it like Mount', async ({ page }) => {
+		await customize(page);
+		const views = page.getByRole('group', { name: 'Character view', exact: true });
+		const cluster = page.locator('.game-touch');
+		const fly = cluster.getByRole('button', { name: 'Fly', exact: true });
+		for (const mode of ['Top-down', 'Side-scroller']) {
+			await views.getByRole('button', { name: mode }).tap();
+			const mount = cluster.getByRole('button', { name: 'Mount', exact: true });
+			if ((await mount.getAttribute('aria-pressed')) !== 'true') await mount.tap();
+			await expect(fly).toHaveAttribute('aria-pressed', 'false');
+			// Pressed stays after the finger lifts, until the next tap lands.
+			await fly.tap();
+			await expect(fly).toHaveAttribute('aria-pressed', 'true');
+			await expect(fly).not.toHaveAttribute('data-pressed');
+			await expect(fly).toHaveAttribute('aria-pressed', 'true');
+			await fly.tap();
+			await expect(fly).toHaveAttribute('aria-pressed', 'false');
+		}
+	});
+
 	test('Stow sits in the touch action cluster and toggles by tap', async ({ page }) => {
 		await customize(page);
 		await page
@@ -7367,8 +7422,10 @@ test.describe('live view framing', () => {
 			page
 		}) => {
 			await page.setViewportSize({ width: screen.width, height: screen.height });
-			// A mounted jump needs the test saddle: on the demo's linked Griffin, Space flies instead.
-			await unlinkDemoMount(page);
+			// A mounted jump needs a mount that cannot fly: on the default Griffin, Space flies instead.
+			await editDemoFixture(page, (fixture) => {
+				fixture.rig.mount = { character: 'fixture:s2' };
+			});
 			await customize(page);
 			const host = world(page);
 			const frame = () =>

@@ -4,19 +4,15 @@ import { TIP_IDS } from '../../src/studio/tips/ids.ts';
 /** Bundled demos listed before the user's characters: the Adventurer, then the Griffin it rides. */
 export const DEMO_COUNT = 2;
 
-/**
- * Serve the Adventurer demo without its default Griffin link, so mounting shows the test saddle; `edit` can change the
- * fixture further.
- */
-export async function unlinkDemoMount(
+/** Serve the Adventurer demo changed by `edit`. */
+export async function editDemoFixture(
 	target: Pick<Page, 'route'>,
-	edit?: (fixture: Awaited<ReturnType<APIResponse['json']>>) => void
+	edit: (fixture: Awaited<ReturnType<APIResponse['json']>>) => void
 ) {
 	await target.route('**/fixtures/s2/fixture.json*', async (route) => {
 		const response = await route.fetch();
 		const fixture = await response.json();
-		delete fixture.rig.mount;
-		edit?.(fixture);
+		edit(fixture);
 		await route.fulfill({ response, json: fixture });
 	});
 }

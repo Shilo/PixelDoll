@@ -79,8 +79,6 @@
 	import { focusTile } from './tileFocus.ts';
 	import { frameRecorder } from './paint.ts';
 	import {
-		MOUNT_HEIGHT_REASON,
-		mountSupportsFacing,
 		mountedFrame,
 		mountedLayers,
 		placeRider,
@@ -104,7 +102,6 @@
 	import { displayMove } from '../displayMove.ts';
 	import {
 		MOUNT_MISSING_REASON,
-		MOUNT_NEEDED_REASON,
 		MOUNT_UNREADABLE_REASON,
 		mountPlacement,
 		placementIn
@@ -362,7 +359,7 @@
 		const p = view.project;
 		return grounding?.body ?? (p ? paintedFrame(p, {}) : null);
 	});
-	const mountVisible = $derived(experience.testMount && experience.screen !== 'creation');
+	const mountVisible = $derived(experience.mountShown && experience.screen !== 'creation');
 	// The saved Idle, Walk, Attack and Jump of the open character (Live views settings).
 	const roles = $derived(currentLiveClips(doc.id, view.project?.manifest.rig.animations ?? []));
 	// Attack and Jump fall back to Walk's clips made into an attack or jump (derivedClips.ts), playable here like any clip.
@@ -446,14 +443,10 @@
 			});
 		}
 		switch (failure.reason) {
-			case MOUNT_HEIGHT_REASON:
-				return t('worldStage.notice.mountHeight');
 			case MOUNT_MISSING_REASON:
 				return t('toolbar.mountGone');
 			case MOUNT_UNREADABLE_REASON:
 				return t('toolbar.mountUnread');
-			case MOUNT_NEEDED_REASON:
-				return t('toolbar.mountNeeded');
 			default:
 				return failure.reason;
 		}
@@ -485,7 +478,6 @@
 			frames.push(paintedFrame(tryOnLook.project, { [tryOnLook.slot]: tryOnLook.candidate.id }));
 		// Each mounted pose sits the rider on its own contact: the shown clip and the Attack and Jump it may play.
 		if (!mountVisible || !availability) return unionFrame(frames);
-		const mountFacings = availability.directions.filter(mountSupportsFacing);
 		const clips = [
 			...new Set([
 				riderPose,
@@ -506,7 +498,7 @@
 					const rider = resolvePreview(availability, { clip, direction });
 					const frame = rider.direction && facingReach.get(rider.direction);
 					if (!frame) continue;
-					for (const facing of mountFacings) {
+					for (const facing of availability.directions) {
 						const mounted = mountedPresentation(facing, rider);
 						if (mounted?.view)
 							frames.push(
@@ -684,7 +676,7 @@
 				(touchInput
 					? t('liveViews.hintTouch')
 					: experience.mode === 'side'
-						? t('liveViews.hintSide')
+						? t(flier === null ? 'liveViews.hintSide' : 'liveViews.hintSideFly')
 						: t('liveViews.hintTopDown')),
 			liveView && tryOnView && t('itemDrafts.tryingOnName', { name: tryOnView.name }),
 			mountIssue,
@@ -801,10 +793,13 @@
 	/** Jumps now and on every landing while the source (a jump key, the Jump button, the Move stick's lift) is held. */
 	function jump(source: 'key' | 'button' | 'stick') {
 		if (!playing()) return;
-		// Riding a mount that can fly, Jump takes off and lands instead (once per press).
+		// Riding a mount that can fly, Jump takes off and lands instead, once per press. Each jump key is already a press
+		// of its own (gameKey ignores repeats), so a second key held with the first still toggles.
 		if (flier !== null) {
-			if (flightPresses.has(source)) return;
-			flightPresses.add(source);
+			if (source !== 'key') {
+				if (flightPresses.has(source)) return;
+				flightPresses.add(source);
+			}
 			if (!setFlying(!experience.flying))
 				toast(message('settings.mountNotSaved'), { tone: 'warning' });
 			playAudioCue('press');
@@ -847,7 +842,7 @@
 	/** F and the Mount action, in every view; the live views mount only on the floor. */
 	function toggleMount() {
 		if (ui.sheet || (experience.mode !== 'preview' && !actions.grounded)) return false;
-		showMount(!experience.testMount);
+		showMount(!experience.mountShown);
 		return true;
 	}
 	function key(e: KeyboardEvent) {
@@ -2674,7 +2669,7 @@
 						.join(' ');
 					if (mounted?.view && mountIndex !== null) {
 						host.dataset.mountContact = mounted.contact.source;
-						host.dataset.mount = `${mounted.view.fixture} ${mounted.view.direction} ${mountIndex}`;
+						host.dataset.mount = `character ${mounted.view.direction} ${mountIndex}`;
 					} else {
 						delete host.dataset.mount;
 						delete host.dataset.mountContact;
@@ -2794,8 +2789,8 @@
 						: 'worldStage.characterPreviewWASDOrArrowsChangeFacing'
 				)
 			: experience.mode === 'side'
-				? t('liveViews.stageSide')
-				: t('liveViews.stageTopDown')}
+				? t(flier === null ? 'liveViews.stageSide' : 'liveViews.stageSideFly')
+				: t(flier === null ? 'liveViews.stageTopDown' : 'liveViews.stageTopDownFly')}
 	onkeydown={key}
 	onfocusout={(e) => {
 		if (handoff) return;
@@ -2862,7 +2857,7 @@
 			touch={touchInput}
 			side={experience.mode === 'side'}
 			{held}
-			mounted={experience.testMount}
+			mounted={experience.mountShown}
 			sprinting={sprintOn}
 			{stowable}
 			stowed={experience.stowed}

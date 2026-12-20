@@ -6,7 +6,7 @@ Tracking: [Research 2D mounts and paper-doll integration](https://github.com/use
 
 ## Recommendation
 
-**Try it yourself:** [Plain-language preview instructions](try-the-preview.md) explain the single test-mount toggle across Preview, Top-down and Side-scroller, without making any paid request. The earlier two-seat comparison remains research evidence, not the current UI.
+**Historical:** [Plain-language preview instructions](try-the-preview.md) explain the earlier single test-mount toggle across Preview, Top-down and Side-scroller, without making any paid request. The test mount is gone: every character now rides the bundled Griffin by default ([current mount guide](../../architecture/mount-seating.md)). The earlier two-seat comparison remains research evidence, not the current UI.
 
 **Branch experiment:** [Live trial plan](live-trial-plan.md) separates optional rider poses, external fixtures, conditional runtime additions and the bounded paid test. The real Studio prototype is implemented in an isolated worktree. [Trial results](live-results.md) record observed behavior and the remaining qualification gates; this is not a universal mounting claim.
 

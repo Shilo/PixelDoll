@@ -1,5 +1,5 @@
 // The rider's mount.json (lib/export/mount-pair.ts): the same placement the stage draws, for every facing the rider has,
-// on the ground and, for a flying mount, in the air. Only a linked character exports one; the test saddle is Studio-only.
+// on the ground and, for a flying mount, in the air.
 import type { MountPair, MountPairMode, MountPairModeName } from '../../lib/export/mount-pair.ts';
 
 import { playbackClips } from '../../lib/runtime/timeline.js';

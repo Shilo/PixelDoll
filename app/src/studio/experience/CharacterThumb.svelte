@@ -23,7 +23,7 @@
 		name: string;
 		size?: number;
 		trim?: boolean;
-		/** The selection cast: rides the test mount while it shows and puts held items away while Stow is on. */
+		/** The selection cast: rides the mount while it shows and puts held items away while Stow is on. */
 		mounted?: boolean;
 	} = $props();
 	const selected = $derived(id === doc.id);

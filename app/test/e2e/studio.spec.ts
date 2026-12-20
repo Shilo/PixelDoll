@@ -11974,6 +11974,8 @@ async function tryOnLooksFixture(page: Page, context: BrowserContext) {
 	manifest.rig.pivot = { x: 32, y: 60 };
 	manifest.rig.directions = [{ id: 'south' }];
 	manifest.rig.animations = [manifest.rig.animations[0]];
+	// Seated as high as allowed, so the look still shows above the Griffin, which faces the viewer in front of its rider.
+	manifest.rig.mountSeatOffsets = { south: { x: 0, y: -32 } };
 	const { LABELS } = await import('../../src/lib/rig/poses.ts');
 	const joints: [number, number][] = [
 		[46, 13],
@@ -13199,15 +13201,16 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await expect(playback.getByRole('button', { name: 'View frames', exact: true })).toHaveCount(0);
 	await fittingStage.press('f');
 	await expect(fittingStage).not.toHaveAttribute(marker);
-	await expect(fittingStage).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
+	await expect(fittingStage).toHaveAttribute('data-mount', /^character south \d+$/);
 	const mountFrame = await fittingStage.getAttribute('data-mount');
 	await expect(fittingStage).not.toHaveAttribute('data-mount', mountFrame!, { timeout: 3500 });
-	await expect(fittingStage).toHaveAttribute('data-mount', /^narrow-saddle south \d+$/);
+	await expect(fittingStage).toHaveAttribute('data-mount', /^character south \d+$/);
 	await expect(fittingStage).toHaveAttribute('data-clip', 'default');
 	await expect(fittingStage).toHaveAttribute('data-cell', '0');
 	await expect.poll(() => showsColor(blue)).toBe(true);
 	await fittingStage.press('f');
 	await expect(fittingStage).not.toHaveAttribute('data-mount');
+	await expect.poll(() => showsColor(blue)).toBe(true);
 	await expect.poll(() => showsColor(equipmentColor)).toBe(true);
 	const headGear = section(page, 'Head').locator('button[data-tile="fixture-hat"]');
 	await equipmentGroup(page, 'Head');

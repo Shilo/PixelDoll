@@ -1025,12 +1025,10 @@
 		"farLeg": "먼 쪽 다리",
 		"bothLegs": "양쪽 다리",
 		"mount": "탈것",
-		"testSaddle": "테스트 안장",
 		"mountItself": "{name} (자기 자신)",
 		"mountMissing": "사용할 수 없는 캐릭터",
 		"mountGone": "연결된 탈것이 삭제되었어요. 다른 탈것을 선택하세요.",
-		"mountUnread": "연결된 탈것을 읽을 수 없었어요. 새로고침해 다시 시도하세요.",
-		"mountNeeded": "테스트 안장은 이 캐릭터에 맞지 않아요. 탈 캐릭터를 선택하세요.",
+		"mountUnread": "탈것을 읽을 수 없었어요. 새로고침해 다시 시도하세요.",
 		"flying": "비행",
 		"flyingUnavailable": "{name}에게 비행 동작이 없습니다. Fly 또는 Hover라는 이름의 동작이나 상태를 추가하세요.",
 		"riderPose": "탑승 포즈",
@@ -1231,7 +1229,6 @@
 			"legsPose": "이 포즈에서는 다리를 가릴 수 없어요.",
 			"legsUnavailable": "다리 숨기기를 사용할 수 없어요",
 			"mountViewMissing": "탈것 숨김: {direction} 방향 이미지 없음",
-			"mountHeight": "탈것에는 키 8~256px 캐릭터가 필요해요",
 			"hiddenWhileStowed": "납도하면 숨김: {names}"
 		}
 	},
@@ -1634,8 +1631,8 @@
 			"stowDropped": "{item}: 손상된 등에 넣은 모습을 제외했어요.",
 			"skippedSources": "일부 소스 이미지를 포함하지 못했어요.",
 			"mountMissing": "연결된 탈것이 삭제되어 mount.json을 포함하지 않았어요. 탈것 설정에서 다른 탈것을 선택하세요.",
-			"mountUnreadable": "연결된 탈것을 읽을 수 없어 mount.json을 포함하지 않았어요. 포함하려면 다시 내보내세요.",
-			"mountNoArt": "연결된 탈것에 탈 수 있는 이미지가 없어 mount.json을 포함하지 않았어요.",
+			"mountUnreadable": "탈것을 읽을 수 없어 mount.json을 포함하지 않았어요. 포함하려면 PixelDoll을 새로고침한 뒤 다시 내보내세요.",
+			"mountNoArt": "탈것에 탈 수 있는 이미지가 없어 mount.json을 포함하지 않았어요.",
 			"rpgNoWalk": "RPG Maker: 걷기 동작이 없어서 시트가 제자리에 서 있어요. 걷기 동작을 추가해 애니메이션을 넣으세요.",
 			"rpgWalkViews": {
 				"other": "RPG Maker: 걷기 동작에 {directions} 방향 뷰가 없어서 그 행은 제자리에 서 있어요."
@@ -4326,7 +4323,6 @@
 		"attack": "공격",
 		"jump": "점프",
 		"fly": "날기",
-		"land": "착지",
 		"attackUp": "위로 공격",
 		"attackDown": "아래로 공격",
 		"automaticClip": "자동: {clip}",
@@ -4346,9 +4342,13 @@
 		"noAttackDirection": "{move}에 {direction} 프레임이 없어요",
 		"hintTopDown": "WASD 또는 클릭을 길게 눌러 이동",
 		"hintSide": "A/D 또는 클릭을 길게 눌러 이동, W로 점프",
+		"hintSideFly": "A/D 또는 클릭을 길게 눌러 이동, W로 비행",
+		"flyHelp": "날 수 있는 탈것에 타면 점프가 비행으로 바뀌어요. 한 번 누르면 날아오르고 다시 누르면 착지해요.",
 		"hintTouch": "드래그해서 이동",
 		"stageTopDown": "캐릭터 테스트 월드예요. WASD, 화살표 키, 클릭 또는 드래그로 이동하고 Shift로 질주해요. 오른쪽 클릭이나 E로 공격하고, 스페이스로 점프하고, F로 타거나 내리고, R로 집어넣어요. 1, 2, 3 키로 보기를 바꿔요.",
 		"stageSide": "사이드 스크롤러 테스트 월드예요. A/D, 좌우 화살표 키, 클릭 또는 드래그로 이동하고 Shift로 질주해요. 오른쪽 클릭이나 E로 공격하고, 스페이스, W 또는 위쪽 화살표 키로 점프하고, F로 타거나 내리고, R로 집어넣어요. 1, 2, 3 키로 보기를 바꿔요.",
+		"stageTopDownFly": "캐릭터 테스트 월드예요. WASD, 화살표 키, 클릭 또는 드래그로 이동하고 Shift로 질주해요. 오른쪽 클릭이나 E로 공격하고, 스페이스로 날아오르거나 착지하고, F로 타거나 내리고, R로 집어넣어요. 1, 2, 3 키로 보기를 바꿔요.",
+		"stageSideFly": "사이드 스크롤러 테스트 월드예요. A/D, 좌우 화살표 키, 클릭 또는 드래그로 이동하고 Shift로 질주해요. 오른쪽 클릭이나 E로 공격하고, 스페이스, W 또는 위쪽 화살표 키로 날아오르거나 착지하고, F로 타거나 내리고, R로 집어넣어요. 1, 2, 3 키로 보기를 바꿔요.",
 		"stow": "집어넣기"
 	},
 	"search": {

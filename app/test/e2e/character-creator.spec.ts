@@ -196,7 +196,7 @@ test.describe('creation safety', () => {
 		['Four-legged', 'lion', false],
 		['Humanoid', 'mannequin', true]
 	] as const) {
-		test(`Draw preserves the ${body} rig, saddle and Skeleton V3 eligibility after import and reload`, async ({
+		test(`Draw preserves the ${body} rig and Skeleton V3 eligibility after import and reload`, async ({
 			page
 		}) => {
 			const requests: string[] = [];
@@ -238,27 +238,22 @@ test.describe('creation safety', () => {
 			const savedBody = () =>
 				page.evaluate(async (name) => {
 					const statePath = '/src/studio/state.svelte.ts',
-						mountPath = '/src/studio/experience/mountPlacement.ts',
 						pricingPath = '/src/studio/movePricing.ts';
 					const { store } = (await import(
 						statePath
 					)) as typeof import('../../src/studio/state.svelte.ts');
 					const project = store.project;
 					if (project?.manifest.name !== name) return null;
-					const { fitsTestSaddle } = (await import(
-						mountPath
-					)) as typeof import('../../src/studio/experience/mountPlacement.ts');
 					const { moveModelFitsBody } = (await import(
 						pricingPath
 					)) as typeof import('../../src/studio/movePricing.ts');
 					const { rig } = project.manifest;
 					return {
 						template: rig.template,
-						saddle: fitsTestSaddle(project),
 						skeletonV3: moveModelFitsBody('skeleton-v3', rig)
 					};
 				}, name);
-			const expected = { template, saddle: humanoid, skeletonV3: humanoid };
+			const expected = { template, skeletonV3: humanoid };
 			await expect.poll(savedBody).toEqual(expected);
 			await page.reload();
 			await expect.poll(savedBody, { timeout: 15_000 }).toEqual(expected);

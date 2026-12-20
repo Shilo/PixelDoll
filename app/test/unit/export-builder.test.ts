@@ -147,7 +147,7 @@ test('only a ZIP with every riding clip carries mount.json', async () => {
 		return (
 			'warningMessages' in built &&
 			[...(built.warningMessages?.keys() ?? [])].some((text) =>
-				text.startsWith('The linked mount could not be read')
+				text.startsWith('The mount could not be read')
 			)
 		);
 	};

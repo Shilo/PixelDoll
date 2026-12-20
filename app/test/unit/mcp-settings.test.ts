@@ -25,7 +25,7 @@ const s = vi.hoisted(() => ({
 	experience: {
 		screen: 'studio',
 		mode: 'preview',
-		testMount: false,
+		mountShown: false,
 		mountLegs: 'far',
 		stowed: false,
 		sceneZoom: null as number | null,
@@ -45,7 +45,7 @@ const s = vi.hoisted(() => ({
 	openSettingsAccount: vi.fn(),
 	chooseLiveRole: vi.fn(() => true),
 	chooseLiveLayering: vi.fn(() => true),
-	loadedMount: vi.fn(async (): Promise<MountResolution> => ({ kind: 'saddle' })),
+	loadedMount: vi.fn(async (): Promise<MountResolution> => ({ kind: 'loading' })),
 	setRidingPose: vi.fn(() => true),
 	setShowMount: vi.fn(() => true),
 	playRoles: {} as Record<string, { clip: string; directions: string[] }[]>,
@@ -198,7 +198,10 @@ vi.mock('../../src/studio/experience/riderPose.ts', () => ({
 	setFlying: () => true
 }));
 vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
-	mountChoices: () => [{ id: 'rig-horse', name: 'Horse' }],
+	mountChoices: () => [
+		{ id: 'fixture:griffin', name: 'Griffin (demo)' },
+		{ id: 'rig-horse', name: 'Horse' }
+	],
 	loadedMount: s.loadedMount
 }));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
@@ -568,7 +571,7 @@ test('set_play_role sets the Riding pose, layering and mount, and reads them wit
 		ridingPoseChoices: ['sit'],
 		walkWhileAttacking: true,
 		waist: 0,
-		mount: null
+		mount: 'fixture:griffin'
 	});
 	expect(s.setRidingPose).not.toHaveBeenCalled();
 	expect(s.saveMountLink).not.toHaveBeenCalled();
@@ -576,6 +579,15 @@ test('set_play_role sets the Riding pose, layering and mount, and reads them wit
 	expect(s.saveMountLink).toHaveBeenCalledWith('rig-a', { character: 'rig-horse' });
 	expect(s.setRidingPose).toHaveBeenCalledWith('rig-a', 'sit');
 	expect(s.chooseLiveLayering).toHaveBeenCalledWith('rig-a', { on: true, waist: -2 });
+	// An empty mount, like choosing the Griffin, rides the default and saves no link; either shows the mount.
+	for (const mount of ['', 'fixture:griffin']) {
+		s.setShowMount.mockClear();
+		expect(await setPlayRole('rig-a', project, { mount })).toMatchObject({
+			mount: 'fixture:griffin'
+		});
+		expect(s.saveMountLink).toHaveBeenLastCalledWith('rig-a', null);
+		expect(s.setShowMount).toHaveBeenCalledWith(true);
+	}
 	expect(
 		nextSteps('set_play_role', { characterId: 'rig-a', role: 'attack' }, read, () => true)[0]
 	).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a', playRole: 'attack' } });
@@ -617,7 +629,7 @@ test('playClip shows the clip each facing plays and names one made from another 
 	expect(() => playClip('rig-a', project, 'jump', ['south'])).toThrow('holds its pose');
 });
 
-test('render_frames mounted shows each facing on the test mount', async () => {
+test('render_frames mounted shows each facing on its mount', async () => {
 	const { readFile } = await import('node:fs/promises');
 	const { loadFixture } = await import('../../src/lib/compose/fixture.ts');
 	const fixture = await loadFixture((path) =>
@@ -652,6 +664,7 @@ test('render_frames mounted shows each facing on the test mount', async () => {
 	expect(images[0].page.rows[0].cells.every((cell) => cell.covered)).toBe(true);
 	expect(data).not.toHaveProperty('stowed');
 	// With Stow, the rider keeps the seat and the sheet says held items are put away.
+	s.loadedMount.mockResolvedValueOnce(source);
 	const away = await renderMounted('fixture:s2', fixture, outfit, ['south'], 2, undefined, true);
 	expect(away.data).toMatchObject({ stowed: true, mounted: [{ direction: 'south' }] });
 	expect(away.images[0].label).toContain('(stowed)');

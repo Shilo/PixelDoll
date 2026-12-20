@@ -89,7 +89,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('edit_item') && {
 			organize:
-				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, trash), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues. Layers crossing in a clip: adjust_item_layer_order; one or two hands: set_item_handedness; test-mount seat: set_mount_seat. undo (redo true) steps through Studio history'
+				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, trash), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues. Layers crossing in a clip: adjust_item_layer_order; one or two hands: set_item_handedness; mount seat: set_mount_seat. undo (redo true) steps through Studio history'
 		}),
 		...(has('set_preferences') && {
 			settings: `get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, language, panel, audio, tips); set_preferences reset restores defaults; edit_or_delete_prompt_suggestions.${has('connect_pixellab') ? ' PixelLab: connect_pixellab asks the user to connect or replace the key in PixelDoll (you never see it); disconnect_pixellab forgets it after their approval.' : ''} AI app access: open_studio, then tell the user. Updates: get_release_notes -> install_app_update`

@@ -366,6 +366,8 @@ export const EXPORT_ENGINES = [
 	'rpg-maker-xp'
 ] as const;
 export type Engine = (typeof EXPORT_ENGINES)[number];
+/** RPG Maker's two formats, which export fixed sheets without a runtime or mount.json. */
+export const isRpgMaker = (engine?: string) => engine === 'rpg-maker' || engine === 'rpg-maker-xp';
 export interface ExportInfo {
 	exportedAt: string;
 	layout: 'pixeldoll-sheets/4';

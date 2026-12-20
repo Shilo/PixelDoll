@@ -45,7 +45,7 @@
 		type ExportSettingChange,
 		type ExportSettings
 	} from '../lib/store/export-settings.ts';
-	import type { DirectionName, Engine } from '../lib/store/manifest.ts';
+	import { isRpgMaker, type DirectionName, type Engine } from '../lib/store/manifest.ts';
 	import {
 		ui,
 		doc,
@@ -704,7 +704,7 @@
 					rpgWalk: w,
 					actionLayering,
 					roles,
-					mount: await exportMountPair(doc.id, snapshot, look.items)
+					mount: isRpgMaker(e) ? undefined : await exportMountPair(doc.id, snapshot, look.items)
 				})),
 				rigIssues
 			};

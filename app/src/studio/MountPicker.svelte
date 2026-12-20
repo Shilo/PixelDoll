@@ -1,43 +1,43 @@
 <script lang="ts">
-	// Mount settings' Mount row: what the open character rides. The test saddle, or any saved character, the open one
-	// included (characterMount.ts). The choice saves with the character (Rig.mount), so its exports carry the pair.
+	// Mount settings' Mount row: what the open character rides. The bundled default mount, or any saved character, the open
+	// one included (characterMount.ts). The choice saves with the character (Rig.mount), so its exports carry the pair.
 	import { t } from 'whisper-i18n/svelte';
 	import { Check, ChevronDown, PawPrint } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import CharacterThumb from './experience/CharacterThumb.svelte';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
+	import { DEFAULT_MOUNT } from '../lib/rig/mount-link.ts';
 
 	let {
 		selected,
 		characters,
 		ownId,
-		saddle,
 		onselect
 	}: {
-		/** The linked character's ID, or '' for the test saddle. */
+		/** The ridden character's ID (mount-link.ts mountId). */
 		selected: string;
 		characters: readonly { id: string; name: string }[];
 		/** The open character: listed first, as riding itself. */
 		ownId: string;
-		/** Whether the open character can ride the test saddle; without a mount, one that cannot rides nothing. */
-		saddle: boolean;
+		/** Also for the selected one: choosing it shows the mount. */
 		onselect: (id: string) => void;
 	} = $props();
 
 	const menuId = $props.id();
 	let menu: HTMLDivElement;
 	let expanded = $state(false);
+	// The default mount leads, then the open character, then the rest.
+	const defaultMount = $derived(characters.find((entry) => entry.id === DEFAULT_MOUNT));
 	const ordered = $derived([
-		...characters.filter((entry) => entry.id === ownId),
-		...characters.filter((entry) => entry.id !== ownId)
+		...characters.filter((entry) => entry.id === ownId && entry.id !== DEFAULT_MOUNT),
+		...characters.filter((entry) => entry.id !== ownId && entry.id !== DEFAULT_MOUNT)
 	]);
-	const unlinked = $derived(saddle ? t('toolbar.testSaddle') : t('common.none'));
 	const value = $derived(
-		selected
-			? (characters.find((entry) => entry.id === selected)?.name ?? t('toolbar.mountMissing'))
-			: unlinked
+		characters.find((entry) => entry.id === selected)?.name ?? t('toolbar.mountMissing')
 	);
+	const label = (entry: { id: string; name: string }) =>
+		entry.id === ownId ? t('toolbar.mountItself', { name: entry.name }) : entry.name;
 </script>
 
 <SettingsItemButton
@@ -83,19 +83,14 @@
 >
 	<PopoverArrow />
 	<div class="menu-surface bu-popover-surface bu-floating">
-		{@render option('', unlinked)}
-		{#if ordered.length}
-			<hr class="bu-separator" />
-			<div role="group" aria-label={t('experience.yourCharacters')}>
-				<div class="menu-sec" aria-hidden="true">{t('experience.yourCharacters')}</div>
-				{#each ordered as entry (entry.id)}
-					{@render option(
-						entry.id,
-						entry.id === ownId ? t('toolbar.mountItself', { name: entry.name }) : entry.name
-					)}
-				{/each}
-			</div>
-		{/if}
+		<div role="group" aria-label={t('experience.yourCharacters')}>
+			<div class="menu-sec" aria-hidden="true">{t('experience.yourCharacters')}</div>
+			{#if defaultMount}{@render option(defaultMount.id, label(defaultMount))}{/if}
+			{#if defaultMount && ordered.length}<hr class="bu-separator" />{/if}
+			{#each ordered as entry (entry.id)}
+				{@render option(entry.id, label(entry))}
+			{/each}
+		</div>
 	</div>
 </div>
 
@@ -110,14 +105,12 @@
 		value={id}
 		tabindex={-1}
 		onclick={() => {
-			if (selected !== id) onselect(id);
+			onselect(id);
 			menu.hidePopover();
 		}}
 	>
 		<span class="mount-art" aria-hidden="true">
-			{#if id && expanded}<CharacterThumb {id} {name} size={32} />{:else if !id && saddle}<PawPrint
-					size={18}
-				/>{/if}
+			{#if expanded}<CharacterThumb {id} {name} size={32} />{/if}
 		</span>
 		<span class="mount-name">{name}</span>
 		{#if selected === id}<Check size={16} aria-hidden="true" />{/if}

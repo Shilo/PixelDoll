@@ -1,5 +1,7 @@
 # Try the test mount
 
+Historical: Studio no longer has the test mount. Every character now rides the bundled Griffin by default; see the current [mount seating guide](../../architecture/mount-seating.md).
+
 Studio includes an optional schematic mount without a URL flag. It does not generate creature art, save a mount to an outfit, or include it in exports.
 
 ## Direction behavior

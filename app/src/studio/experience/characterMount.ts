@@ -285,7 +285,6 @@ function buildView(
 		});
 	}
 	const view: MountView = {
-		fixture: 'character',
 		direction: p.direction,
 		frames,
 		clip: p.clip,

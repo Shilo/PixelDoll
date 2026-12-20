@@ -1,7 +1,7 @@
 // Studio state: UI (size class, theme, tabs, sheets, playback), the open project + outfit with undo/redo and autosave,
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
-import type { MountLink } from '../lib/rig/mount-link.ts';
+import { DEFAULT_MOUNT, type MountLink } from '../lib/rig/mount-link.ts';
 import type { Snippet } from 'svelte';
 import { formDrafts } from './formDrafts.ts';
 import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
@@ -354,7 +354,7 @@ const DEMO_NAME = 'Adventurer';
 /** Every bundled character: the Adventurer and the Griffin it rides (docs/architecture/mount-seating.md#character-mounts). */
 const DEMOS = [
 	{ id: DEMO, name: DEMO_NAME },
-	{ id: 'fixture:griffin', name: 'Griffin' }
+	{ id: DEFAULT_MOUNT, name: 'Griffin' }
 ];
 
 /** Set on the first startup: later startups are return visits. */

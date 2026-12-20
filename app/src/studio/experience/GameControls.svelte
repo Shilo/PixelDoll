@@ -1,7 +1,7 @@
 <!-- The live views' actions. Touch shows a thumb cluster at the stage's lower right: the Attack stick with Jump, Sprint,
      Mount and Stow on an arc around it (config.ts MOTION.actions); Stow's slot is empty without a held item. A mouse shows a compact icon bar there, with shortcut tooltips.
      Nothing here ever takes keyboard focus: Space (and W or Up in Side-scroller), Shift, E and F stay the stage's (gameAction.ts). Jump and Attack last
-     while held; Sprint and Mount toggle. A press in the air does nothing, without dimming the buttons on every jump.
+     while held; Sprint, Mount and Fly (Jump on a mount that flies) toggle. A press in the air does nothing, without dimming the buttons on every jump.
      Each shows its press whichever input acts: touch, the mouse (a right press attacks) or the keyboard (`held`). -->
 <script lang="ts">
 	import { t } from 'whisper-i18n/svelte';
@@ -9,7 +9,7 @@
 	import type { JoystickSnapshot } from '../../lib/input/joystick.ts';
 	import StickControl from '../../lib/input/StickControl.svelte';
 	import TouchActionButton from '../../lib/input/TouchActionButton.svelte';
-	import { ArrowBigUp, Backpack, ChevronsRight, PawPrint, Sword } from '../icons.ts';
+	import { ArrowBigUp, Backpack, Bird, ChevronsRight, PawPrint, Sword } from '../icons.ts';
 	import { actionArc, actionBox, CLUSTER_BOTTOM, scaledActions } from './actionArc.ts';
 	import { MOTION } from './config.ts';
 
@@ -55,13 +55,11 @@
 		onsprint: () => void;
 		onmount: () => void;
 		onstow: () => void;
-		/** Riding a mount that can fly: Jump takes off (false) or lands (true). Null otherwise. */
+		/** Riding a mount that can fly: Jump becomes Fly, pressed while flying. Null otherwise. */
 		flier?: boolean | null;
 	} = $props();
 	const attack = $derived(t('liveViews.attack')),
-		jump = $derived(
-			flier === null ? t('liveViews.jump') : t(flier ? 'liveViews.land' : 'liveViews.fly')
-		),
+		jump = $derived(flier === null ? t('liveViews.jump') : t('liveViews.fly')),
 		sprint = $derived(t('liveViews.sprint')),
 		mount = $derived(t('liveViews.mount')),
 		stow = $derived(t('liveViews.stow'));
@@ -101,9 +99,13 @@
 			<TouchActionButton
 				label={jump}
 				size={arc.jump.size}
+				pressed={flier ?? undefined}
 				active={held.jump}
 				onactivate={onjump}
-				onrelease={onjumprelease}><ArrowBigUp aria-hidden="true" /></TouchActionButton
+				onrelease={onjumprelease}
+				>{#if flier === null}<ArrowBigUp aria-hidden="true" />{:else}<Bird
+						aria-hidden="true"
+					/>{/if}</TouchActionButton
 			>
 		</div>
 		<div class="button-place" style={place(arc.sprint)}>
@@ -150,6 +152,7 @@
 			data-variant="quiet"
 			aria-label={jump}
 			data-trail="game.jump"
+			aria-pressed={flier ?? undefined}
 			data-active={held.jump ? '' : undefined}
 			aria-keyshortcuts={side ? 'Space W ArrowUp' : 'Space'}
 			title={t('liveViews.withShortcut', {
@@ -159,7 +162,11 @@
 			{@attach gameAction(
 				() => onjump(),
 				() => onjumprelease()
-			)}><ArrowBigUp size={18} aria-hidden="true" /></button
+			)}
+			>{#if flier === null}<ArrowBigUp size={18} aria-hidden="true" />{:else}<Bird
+					size={18}
+					aria-hidden="true"
+				/>{/if}</button
 		>
 		<button
 			type="button"

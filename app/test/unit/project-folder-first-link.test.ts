@@ -24,6 +24,7 @@ const studio = vi.hoisted(() => ({
 const character = { images: new Map(), manifest: { name: 'Hero', rig: { animations: [] } } };
 
 vi.mock('../../src/studio/state.svelte.ts', () => ({
+	linkedRevision: () => '',
 	doc: { id: 'hero' },
 	store: { project: character, projects: [{ id: 'hero' }] },
 	prepareWorkspaceExport: async () => {},
@@ -37,7 +38,11 @@ vi.mock('../../src/studio/download.svelte.ts', () => ({
 	exportSource: async () => ({ project: character, look: { items: {}, variants: {} } })
 }));
 vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.fn() }));
-vi.mock('../../src/studio/experience/liveViews.ts', () => ({ exportPlayRoles: vi.fn() }));
+vi.mock('../../src/studio/experience/liveViews.ts', () => ({
+	exportPlayRoles: vi.fn(),
+	currentRidingPose: vi.fn(),
+	currentLiveRoleChoices: vi.fn()
+}));
 vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({ openSettings: vi.fn() }));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.build }));
 vi.mock('../../src/lib/project-folder/support.ts', () => ({

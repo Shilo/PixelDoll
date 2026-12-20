@@ -67,7 +67,7 @@ const manifest = {
 
 describe('rider pose', () => {
 	beforeEach(() => {
-		experience.testMount = false;
+		experience.mountShown = false;
 		experience.ridingPoses = {};
 		experience.riderPoseReplaced = null;
 	});
@@ -98,18 +98,18 @@ describe('rider pose', () => {
 	test('mounting selects the pose in Preview and dismounting restores the earlier selection', () => {
 		experience.ridingPoses = { a: 'riding' };
 		expect(syncRiderPose('a', manifest, 'walk')).toBe('walk');
-		experience.testMount = true;
+		experience.mountShown = true;
 		expect(syncRiderPose('a', manifest, 'walk')).toBe('riding');
-		experience.testMount = false;
+		experience.mountShown = false;
 		expect(syncRiderPose('a', manifest, 'riding')).toBe('walk');
 		expect(experience.riderPoseReplaced).toBeNull();
 	});
 
 	test('a selection changed while mounted stays after dismounting', () => {
 		experience.ridingPoses = { a: 'riding' };
-		experience.testMount = true;
+		experience.mountShown = true;
 		syncRiderPose('a', manifest, 'walk');
-		experience.testMount = false;
+		experience.mountShown = false;
 		expect(syncRiderPose('a', manifest, 'default')).toBe('default');
 		expect(experience.riderPoseReplaced).toBeNull();
 	});

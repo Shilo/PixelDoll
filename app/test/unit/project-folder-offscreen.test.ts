@@ -26,6 +26,7 @@ const studio = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/studio/state.svelte.ts', () => ({
+	linkedRevision: () => '',
 	...studio,
 	// A look's color filtering has its own tests; these follow which items reach the folder.
 	lookOf: (_m: unknown, items: Record<string, string>, variants: Record<string, string>) => ({
@@ -48,7 +49,11 @@ vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
 }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({}));
 vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.fn() }));
-vi.mock('../../src/studio/experience/liveViews.ts', () => ({ exportPlayRoles: vi.fn() }));
+vi.mock('../../src/studio/experience/liveViews.ts', () => ({
+	exportPlayRoles: vi.fn(),
+	currentRidingPose: vi.fn(),
+	currentLiveRoleChoices: vi.fn()
+}));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.buildExport }));
 
 // Build stamps Vite defines for the app; the fingerprint of a publish includes them.

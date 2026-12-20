@@ -230,6 +230,9 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
   research that recommended deferring and rejecting self-links. One link per rider with a picker, the test saddle stays
   the default, flight is a pair mode chosen by fly/hover clip names, and exports write placement data (mount.json) next
   to separately exported characters rather than runtime pair playback. See docs/architecture/mount-seating.md#character-mounts.
+- D37 (2026-12-20, user-requested): supersedes D36's test saddle default. The bundled Griffin demo is every character's
+  default mount (no link saved, so choosing it clears one), and the schematic test saddle is removed. Riders without a
+  link therefore fly instead of jumping when Flying is on, and every full export includes mount.json.
 
 ## Progressive equipment generation (2026-11-03)
 

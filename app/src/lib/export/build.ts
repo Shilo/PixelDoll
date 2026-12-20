@@ -29,7 +29,15 @@ import {
 } from '../store/import.ts';
 import { DROPPED_EDIT_HISTORY, frameHistoryRefs, matchesArtworkSize } from '../store/artwork.ts';
 import { scopeBodyFitting } from '../store/body-fitting-archive.ts';
-import type { Engine, Item, Manifest, Preset, Project, Sha256 } from '../store/manifest.ts';
+import {
+	isRpgMaker,
+	type Engine,
+	type Item,
+	type Manifest,
+	type Preset,
+	type Project,
+	type Sha256
+} from '../store/manifest.ts';
 
 type ExportScope = { itemId: string } | { outfitId: string } | { moveId: string };
 
@@ -93,7 +101,7 @@ async function requestedExport(
 		rpgWalk?: string;
 		actionLayering?: ActionSheetOptions;
 		roles?: ExportOptions['roles'];
-		/** The linked mount's placement, or why it is left out (a note says so). */
+		/** The mount's placement, or why it is left out (a note says so). */
 		mount?: ExportOptions['mount'] | MountGap;
 		/** A fixed manifest timestamp, so a project folder republish of an unchanged character writes identical files. */
 		exportedAt?: string;
@@ -342,7 +350,7 @@ async function requestedExport(
 		projectData = { ...projectData, bodyFitting: fitting };
 	}
 	// One item or move ships without the riding clips mount.json names, and RPG Maker has nothing to read it.
-	const rpg = o.engine === 'rpg-maker' || o.engine === 'rpg-maker-xp';
+	const rpg = isRpgMaker(o.engine);
 	const mount = rpg || (o.scope && !('outfitId' in o.scope)) ? undefined : o.mount;
 	if (typeof mount === 'string') {
 		const [text, key] = MOUNT_GAPS[mount];
@@ -381,11 +389,11 @@ const MOUNT_GAPS = {
 		'export.warnings.mountMissing'
 	],
 	unreadable: [
-		'The linked mount could not be read, so mount.json was left out. Export again to include it.',
+		'The mount could not be read, so mount.json was left out. Reload PixelDoll and export again to include it.',
 		'export.warnings.mountUnreadable'
 	],
 	'no-art': [
-		'The linked mount has no artwork to ride, so mount.json was left out.',
+		'The mount has no artwork to ride, so mount.json was left out.',
 		'export.warnings.mountNoArt'
 	]
 } as const satisfies Record<MountGap, readonly [string, string]>;

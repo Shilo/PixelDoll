@@ -67,11 +67,12 @@ import {
 import type { FolderTarget } from '../lib/project-folder/target.ts';
 import { isDesktop } from '../lib/renderer.ts';
 import { readExportSettings } from '../lib/store/export-settings.ts';
-import { SHEET_LAYOUT, type Engine } from '../lib/store/manifest.ts';
+import { isRpgMaker, SHEET_LAYOUT, type Engine } from '../lib/store/manifest.ts';
 import { editableData } from './download.svelte.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { characterZipId, exportSource } from './download.svelte.ts';
 import { exportMountPair } from './mountExportPair.ts';
+import { mountId, type MountLink } from '../lib/rig/mount-link.ts';
 import { exportActionLayering } from './exportLayering.ts';
 import {
 	currentLiveLayering,
@@ -297,7 +298,7 @@ export async function loadFolderLink(characterId: string) {
 
 /** Everything an export reads from the character, taken in one step: the open character once its edits are saved (a
  *  failed save throws), any other as last saved. Null when the character is gone from the library. */
-async function snapshot(id: string, savedOnly = false) {
+async function snapshot(id: string, engine: Engine, savedOnly = false) {
 	if (doc.id === id) {
 		if (!savedOnly) await prepareWorkspaceExport();
 	} else if (!store.projects.some((p) => p.id === id)) return null;
@@ -312,7 +313,7 @@ async function snapshot(id: string, savedOnly = false) {
 		projectData: editableData(record),
 		actionLayering: exportActionLayering(id, manifest.rig.animations, true),
 		roles: exportPlayRoles(id, copy),
-		mount: await exportMountPair(id, copy, look.items)
+		mount: isRpgMaker(engine) ? undefined : await exportMountPair(id, copy, look.items)
 	};
 }
 type Snapshot = NonNullable<Awaited<ReturnType<typeof snapshot>>>;
@@ -349,14 +350,21 @@ export type FolderPublishBinding = {
 	digest: string;
 };
 
-/** What mount.json reads beyond the rider's own saved character: its Riding pose, and the linked mount as saved with its
- *  Play clips. Reactive, so automatic updates follow it. */
-export const mountExportRevision = (id: string, mountId: string | undefined) =>
-	mountId && [
+/** What mount.json reads beyond the rider's own saved character: its Riding pose, and its mount (linked or the default) as
+ *  saved with its Play clips. Reactive, so automatic updates follow it. RPG Maker exports have no mount.json. */
+export function mountExportRevision(
+	id: string,
+	link: MountLink | undefined,
+	engine: Engine | undefined
+) {
+	if (isRpgMaker(engine)) return null;
+	const mount = mountId(link);
+	return [
 		currentRidingPose(id) ?? null,
-		linkedRevision(mountId),
-		currentLiveRoleChoices(mountId) ?? null
+		linkedRevision(mount),
+		currentLiveRoleChoices(mount) ?? null
 	];
+}
 
 const previewRevision = (id: string) =>
 	stableStringify([
@@ -364,7 +372,7 @@ const previewRevision = (id: string) =>
 		characterEditRevision(),
 		currentLiveRoleChoices(id),
 		currentLiveLayering(id),
-		mountExportRevision(id, store.project?.manifest.rig.mount?.character) ?? null
+		mountExportRevision(id, store.project?.manifest.rig.mount, projectFolder.link?.engine)
 	]);
 
 const canReadPreview = (id: string) =>
@@ -717,7 +725,7 @@ async function publish(link: FolderLink, request: Request) {
 		const seen = behind.get(id) ?? 0;
 		let input: Snapshot | null;
 		try {
-			input = await snapshot(id, !!bound);
+			input = await snapshot(id, link.engine, !!bound);
 		} catch (error) {
 			// A background attempt waits for the next save quietly, leaving any problem it knows about in place.
 			console.warn('Project folder publish waits for a save', error);
@@ -865,7 +873,7 @@ async function publish(link: FolderLink, request: Request) {
 						if ((await planDigest(link, rawRecord, runtime, floor, initial)) !== bound.digest)
 							return stopBound('stale_plan');
 						// Reload saved artwork before the last disk read so the final disk snapshot is fresh.
-						const currentInput = await snapshot(id, true);
+						const currentInput = await snapshot(id, link.engine, true);
 						const currentSettings = await readExportSettings();
 						if (
 							!currentInput ||
@@ -1234,7 +1242,7 @@ export async function previewFolderPublish(
 			if (beforeSnapshot) return beforeSnapshot;
 			reviewedRevision = revision();
 			const settings = await readExportSettings();
-			const input = await snapshot(id, true).catch((error: unknown) => {
+			const input = await snapshot(id, link.engine, true).catch((error: unknown) => {
 				console.warn('Could not read the saved character for the project folder plan', error);
 				return null;
 			});

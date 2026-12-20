@@ -25,6 +25,27 @@ import {
 	renderPresentation,
 	portraitStill
 } from '../../src/studio/experience/presentation.ts';
+import { setMountResolver } from '../../src/studio/experience/mountSource.ts';
+
+// Riders sit on the bundled Griffin, every character's default mount (mount-link.ts).
+const griffin = await loadFixture(
+	async (path) =>
+		new Uint8Array(
+			await readFile(new URL('../../public/fixtures/griffin/' + path, import.meta.url))
+		)
+);
+setMountResolver(
+	() => ({
+		kind: 'character',
+		mount: {
+			id: 'fixture:griffin',
+			name: 'Griffin',
+			project: griffin,
+			items: { body: griffin.manifest.rig.baseItem }
+		}
+	}),
+	() => 0
+);
 
 test('selected thumbnails share composition and cropping until their outfit or artwork changes', async () => {
 	const project = await loadFixture(
@@ -138,13 +159,18 @@ test('the selection cast rides the mount on its feet, at the standing size, only
 	const plain = characterStill(project, items);
 	const groundRow = (still: typeof plain) => still.frame.y + still.body.h - still.body.y;
 	try {
-		experience.testMount = true;
+		experience.mountShown = true;
 		experience.mountLegs = 'none';
 		const mounted = mountedStill('cast-test', project, items)!;
 		expect(mountedStill('cast-test', project, items)).toBe(mounted);
-		// The same standing body keeps every character's cast size; the mount's feet are the image bottom.
+		// The same standing body keeps every character's cast size; the mount's feet stand on the ground row.
 		expect(mounted.body).toEqual(plain.body);
-		expect(groundRow(mounted)).toBe(mounted.image!.h);
+		const bottom = (image: NonNullable<typeof plain.image>) => {
+			for (let i = image.data.length - 1; i >= 0; i -= 4)
+				if (image.data[i]) return Math.floor(i / 4 / image.w) + 1;
+			return 0;
+		};
+		expect(bottom(mounted.image!) - groundRow(mounted)).toBe(0);
 		// The rider sits above the ground, so it is drawn higher than when standing.
 		const top = (image: NonNullable<typeof plain.image>) => {
 			for (let i = 3; i < image.data.length; i += 4)
@@ -169,11 +195,11 @@ test('the selection cast rides the mount on its feet, at the standing size, only
 		experience.mountLegs = 'both';
 		expect(castStill('cast-test')).toBe(stills.get('cast-test'));
 		expect(mountedStill('cast-test', project, items)).not.toBe(mounted);
-		experience.testMount = false;
+		experience.mountShown = false;
 		expect(castStill('cast-test')).toBe(stills.get('cast-test'));
 	} finally {
 		stills.delete('cast-test');
-		experience.testMount = false;
+		experience.mountShown = false;
 		experience.mountLegs = 'far';
 	}
 });
@@ -209,7 +235,7 @@ test('the selection cast puts held items away while Stow is on, mounted or not; 
 		});
 		expect(castStill('cast-stow')).toBe(stowed.still);
 		expect(castLook('cast-stow')?.stowed).toBe(true);
-		experience.testMount = true;
+		experience.mountShown = true;
 		const ridden = castVariant('cast-stow', project, items);
 		expect(ridden).toMatchObject({ mounted: true, stowed: true });
 		experience.stowed = false;
@@ -218,51 +244,6 @@ test('the selection cast puts held items away while Stow is on, mounted or not; 
 	} finally {
 		stills.delete('cast-stow');
 		experience.stowed = false;
-		experience.testMount = false;
-	}
-});
-
-test('the selection cast keeps both legs visible when its saved seat clears the mount', async () => {
-	const project = await loadFixture(
-		async (path) =>
-			new Uint8Array(await readFile(new URL('../../public/fixtures/s2/' + path, import.meta.url)))
-	);
-	const { rig } = project.manifest;
-	const walk = rig.animations.find(({ id }) => id === 'walk')!;
-	const points = ['LEFT', 'RIGHT'].flatMap((side, index) =>
-		['HIP', 'KNEE', 'LEG', 'ELBOW', 'ARM'].map((joint, row) => ({
-			label: `${side} ${joint}`,
-			x: row < 3 ? 0.4 + index * 0.2 : 0.2 + index * 0.6,
-			y: [0.55, 0.7, 0.85, 0.35, 0.5][row]
-		}))
-	);
-	walk.sources = {
-		south: {
-			route: 'import',
-			reference: rig.baseHash,
-			measured: Array.from({ length: walk.cells }, () => points),
-			provenance: []
-		}
-	};
-	const id = 'cast-raised-seat';
-	try {
-		experience.testMount = true;
-		experience.ridingPoses[id] = walk.id;
-		const compare = (revision: number) => {
-			experience.mountLegs = 'none';
-			const visible = mountedStill(id, project, {}, revision)!.image;
-			experience.mountLegs = 'both';
-			const obscured = mountedStill(id, project, {}, revision)!.image;
-			return { visible, obscured };
-		};
-		const automatic = compare(0);
-		expect(automatic.obscured).not.toEqual(automatic.visible);
-		rig.mountSeatOffsets = { south: { x: -32, y: -32 } };
-		const cleared = compare(1);
-		expect(cleared.obscured).toEqual(cleared.visible);
-	} finally {
-		delete experience.ridingPoses[id];
-		experience.testMount = false;
-		experience.mountLegs = 'far';
+		experience.mountShown = false;
 	}
 });

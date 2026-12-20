@@ -3,6 +3,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { recolor } from '../lib/dress/dress.ts';
 import { openSource } from '../lib/dress/project.ts';
+import { mountId } from '../lib/rig/mount-link.ts';
 
 import type { Project } from '../lib/store/manifest.ts';
 import { ProjectNotFoundError } from '../lib/store/project.ts';
@@ -83,11 +84,10 @@ export function mountCharacter(id: string): MountResolution {
 	return resolution(id);
 }
 
-/** The rider's linked mount exactly as saved now, for work that cannot wait for a redraw (export, AI app renders). Such
+/** The rider's mount exactly as saved now, for work that cannot wait for a redraw (export, AI app renders). Such
  *  work draws from this answer: asking resolveMount again could give a later one. */
 export async function loadedMount(rider: Project): Promise<MountResolution> {
-	const id = rider.manifest.rig.mount?.character;
-	if (!id) return { kind: 'saddle' };
+	const id = mountId(rider.manifest.rig.mount);
 	// A failed read is tried again: the one that failed may have been a passing storage error.
 	for (let retried = false; ;) {
 		const revision = linkedRevision(id);
@@ -100,7 +100,7 @@ export async function loadedMount(rider: Project): Promise<MountResolution> {
 }
 
 setMountResolver(
-	(rider: Project) => mountCharacter(rider.manifest.rig.mount!.character),
+	(rider: Project) => mountCharacter(mountId(rider.manifest.rig.mount)),
 	() => [counter.loads, [...loaded.keys()].map(linkedRevision), experience.liveRoles]
 );
 

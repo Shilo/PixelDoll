@@ -573,6 +573,11 @@ regression in Edge, including emulated phone and tablet layouts; no physical-dev
 - While a tab from before character mounts is still open, saving a demo's outfit there drops the mount chosen for that
   demo, which returns to its bundled link. Choose the mount again; saved characters keep theirs.
 
+- The default Griffin (D37) is drawn at its own 152 px frame and never rescaled, so a much smaller or larger rider looks
+  out of scale on it; link a mount of matching size. A four-legged rider sits on it by the same seat rule, which no paid
+  review has qualified. Offline, before the bundled Griffin was ever cached, the default mount reads as unreadable and the
+  rider stands alone.
+
 - Character mounts (D36) have no part labels: facing the viewer the whole mount draws over the rider, so a tall head or
   neck can hide a small one, and in other facings the whole mount is behind it, so a near wing that should cover part of
   the rider in a side view does not. Engines receive placement data only (mount.json); leg hiding and pair playback

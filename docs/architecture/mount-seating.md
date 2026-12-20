@@ -1,6 +1,6 @@
 # Mount seating and occlusion
 
-PixelDoll Studio previews a character on a schematic mount. The same placement and draw order apply in Mount settings, Preview, the live views, and character selection. See the [Studio walkthrough](../research/2026-11-16-mounts/try-the-preview.md).
+PixelDoll Studio previews a character riding another PixelDoll character, the bundled Griffin by default. The same placement and draw order apply in Mount settings, Preview, the live views, and character selection.
 
 The current masking is an interim Studio preview. It handles seat adjustments and keeps separate equipment intact, with known limits in how it assigns rider pixels to each layer. Use the limits below as the starting point for future work.
 
@@ -34,22 +34,23 @@ The mount body’s alpha determines coverage at each pixel. A saddle can cover t
 - **Far leg** can leave fragments of wide or overlapping legs in front of the mount when the joints cannot distinguish the parts. **Both legs** can move artwork baked into the lower base image behind the mount because that base has no part labels.
 - Non-leg equipment stays in the main rider layer. A far-side sword or cape can therefore appear in front of the mount body. A garment drawn as a single torso layer stays together even when its hem covers the legs. Reviewed rider-part masks and per-part depth are candidates for improving these cases.
 - The seat offset translates the rider. Straight legs stay straight, so feet can protrude below the belly or show through gaps even at Automatic. A riding pose supplies the bend, and prepared mount layers supply the occlusion.
-- Studio ships one schematic mount. The draw order was exercised with illustrative saddle, cockpit, and platform frames, and the rider checks used stored demo art with synthetic joint measurements. Arbitrary rider anatomy and production mount artwork still need qualification. Custom mount import, automatic fit, and mount masking in game exports are separate work. Game hosts can use the exported seat and contact metadata to place their own art.
+- Studio draws character mounts only, the bundled Griffin by default. The draw order was exercised with illustrative saddle, cockpit, and platform frames, and the rider checks used stored demo art with synthetic joint measurements. Arbitrary rider anatomy and production mount artwork still need qualification. Custom mount import, automatic fit, and mount masking in game exports are separate work. Game hosts can use the exported seat and contact metadata to place their own art.
 
 ## Character mounts
 
-A character can ride another saved PixelDoll character instead of the schematic mount (PLAN.md D36). **Mount** in Mount
+A character rides another PixelDoll character (PLAN.md D36, D37). **Mount** in Mount
 settings (and `set_play_role mount` for AI apps) links one character; the link is `rig.mount` (`{ character }`) and is
-per rider, like the seat offsets. The test saddle stays the default, so games that implement their own mounts are
-unaffected. A character may ride itself or a character that rides it: a mount is always drawn without its own mount,
-so links never nest. The bundled Adventurer links the bundled Griffin.
+per rider, like the seat offsets. Without one it rides the bundled Griffin demo (`DEFAULT_MOUNT` in
+`lib/rig/mount-link.ts`), which every PixelDoll has and nobody can delete; choosing the Griffin saves no link, so a saved
+character never holds the default. Games that implement their own mounts can ignore `mount.json`. A character may ride itself or a character that rides it: a mount is always drawn without its own mount,
+so links never nest. The Griffin rides itself by default, and a four-legged character rides it too.
 
-- **Loading.** `mountLink.svelte.ts` reads the linked character as its own Studio shows it (current outfit and colors)
+- **Loading.** `mountLink.svelte.ts` reads the linked character, or the default Griffin, as its own Studio shows it (current outfit and colors)
   and reloads it when its saved look changes. A deleted or unreadable link hides the mount: the notice for a deleted one
   asks for another mount, and for an unreadable one to reload, since the failure may pass. Only reading the character
   itself tells the two apart: one missing from the character list may just mean the list could not be read. Exports and AI
-  app renders load the mount first and draw from that one answer. The rider's own art is never blocked. A four-legged
-  rider does not fit the test saddle, so without a link it rides nothing and the notice asks for a character.
+  app renders load the mount first and draw from that one answer. The rider's own art is never blocked: while its mount
+  loads, or when it cannot show, the rider stands alone.
 - **The link.** It saves only over the link this tab shows, so a choice another tab made meanwhile is shown instead of
   overwritten, and tabs showing the character follow it without touching their unsaved outfit. Restoring a Library
   backup points riders at the characters restored with them, and a character riding itself keeps riding itself under a
@@ -67,8 +68,8 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
   air clips, unless they also name an attack or jump (attack, slash, punch, strike, stab, swing, kick, shoot, cast,
   thrust, jump, leap or hop); one naming hovering or idling holds still in the air. Other wording is read as it stands:
   "Wing slam" counts as flight until the move is renamed, for example to "Wing attack". A mount with air clips offers
-  **Flying** in Mount settings, and Jump (Space or the on-screen button) becomes **Fly**/**Land** while riding it in the
-  live views.
+  **Flying** in Mount settings, and Jump (Space, W or Up in Side-scroller, or the on-screen button) becomes a **Fly** toggle while riding it in
+  the live views: one press takes off and the button stays pressed until the next press lands, like Mount.
 - **Seat.** The seat is the middle of the top edge a worn Saddle-like item (saddle, seat, howdah or pillion in its name,
   prompt or category) adds to each frame, so a dressed saddle moves the rider with it. Without one it is the
   top of the back at the mount's pivot column, measured once per facing above the mount's lowest drawn row: while
@@ -76,13 +77,13 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
   hides the back, sit at most a fifth higher than the side view. A head, wing or tail crossing the back therefore
   never lifts the rider, and the rider still follows the body as it bobs or flaps. Seat offsets still apply.
 - **Occlusion.** A flat character has no part labels, so facings toward the viewer draw the whole mount over the rider
-  (its head and chest hide the lap behind them); other facings draw the whole mount behind the rider, and Hide leg works
-  as on the schematic mount.
+  (its head and chest hide the lap behind them); other facings draw the whole mount behind the rider, and Hide leg cuts the
+  rider's legs as usual.
 - **Flight.** Flying lifts the pair a third of the mount's standing body height off its ground point: one height for
   every facing, never the empty room in its frame. The shadow ring stays on the ground.
 - **Facings.** The mount turns to the nearest facing it has art for. A mount whose moves lack West should mirror it
   from East in Directions, as the bundled Griffin does.
-- **Export.** A rider with a linked character exports `mount.json` (`lib/export/mount-pair.ts`): per facing and mode
+- **Export.** A full character export includes `mount.json` for its mount, the default Griffin or its linked character (`lib/export/mount-pair.ts`), except for RPG Maker or when an export note says the mount was left out; a single-item or single-move ZIP has none. Per facing and mode
   (`idle`, `walk`, `flyIdle`, `fly`) the mount's clip and facing, its offset from the ground point, the rider's riding
   clip, whether the mount draws over the rider (`mountInFront`), and per mount frame the rider's pivot offset. Seat
   offsets are already in those numbers. A `cell` beside either clip means Studio holds that cell there instead of playing
@@ -94,7 +95,7 @@ so links never nest. The bundled Adventurer links the bundled Griffin.
   `mount.json` it already has then, as publishing never deletes a file.
 
 Creating a four-legged character uses PixelLab's quadruped template; see the Character form's Body choice. It dresses
-through the anchor item route, and the test saddle is not offered to it. An unfinished one is saved with its character ID
+through the anchor item route and rides the Griffin like everyone else. An unfinished one is saved with its character ID
 beside the spec (`createDraftSpec` in `state.svelte.ts`), so a tab from before this body cannot finish it as a humanoid.
 Such a tab does not see it at all, and its Clear finished can remove the results already paid for. The create then waits
 for the person instead of resuming. With its base drawing gone nothing can be recovered, so **Generate again** is a new

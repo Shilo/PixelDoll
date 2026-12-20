@@ -76,7 +76,7 @@ An equitation description can inform pose direction but cannot certify stylized 
 
 ## Reproduce
 
-From the repository root, with its existing Node 24 toolchain:
+Historical: these scripts import the test mount removed later, so check out revision `bc102a0f8` first. From the repository root, with its existing Node 24 toolchain:
 
     node docs/research/2026-11-17-static-rider-fitting/spike.mts
     node --test docs/research/2026-11-17-static-rider-fitting/test.mts

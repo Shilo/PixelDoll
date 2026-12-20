@@ -103,7 +103,7 @@ the way Play mode does. Prefer them over hard-coded clip ids whenever the game h
 - When the action has nothing to play, the JavaScript-family runtimes throw before changing anything; Godot returns {}
   and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first. Play mode then
   holds the current pose: through the flight for a jump, for an attack's length (280 to 360 ms) for an attack.
-- Not exported: Play mode's run speed, jump timing, hidden legs and the test saddle. A character that rides another exports mount.json.
+- Not exported: Play mode's run speed, jump timing, and hidden legs. A full character export includes mount.json for the character it rides (the Griffin demo by default), except for RPG Maker or when an export note says the mount was left out; a single-item or single-move ZIP has none.
 - An export made without Play mode data has no export.roles: play clips by id with play().
 
 ## Do not

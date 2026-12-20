@@ -93,7 +93,7 @@ Deliberate boundaries:
   Maker baked frames use the canonical compositor. Godot and Unity retain native-language controllers,
   so their independent implementations still require native conformance checks rather than source identity.
 - A mount and its rider have independent facings and clocks. The mount follows travel, and the rider
-  can face an attack while its hip contact stays on the mount's seat. The editor's test mount is an
+  can face an attack while its hip contact stays on the mount's seat. The editor's mount preview is an
   editor feature. A game can compose the same behavior by playing two exported dolls independently
   and placing the rider's contact on the mount's seat.
   Studio reads the effective layers from the same draw resolver that composes a character frame. The

@@ -1,4 +1,4 @@
-// The selection cast's test mount and Stow: each character rides the mount as on stage while Show mount is on (Mount
+// The selection cast's mount and Stow: each character rides the mount as on stage while Show mount is on (Mount
 // settings, F) and puts held items away while Stow is on (R). Kept apart from thumbnails.svelte.ts so plain thumbnails
 // do not depend on the Studio's presentation state.
 import { makeImg, type Img } from '../../lib/image/png.ts';
@@ -33,7 +33,7 @@ import {
 /** The settings a character's cast still is drawn with beyond the plain still: the mount's while it shows (with linked
  *  mounts' loads), and Stow; '' while neither is on. */
 export function castKey(id: string) {
-	const mount = experience.testMount && [
+	const mount = experience.mountShown && [
 		experience.mountLegs,
 		experience.flying,
 		experience.ridingPoses[id] ?? '',
@@ -46,7 +46,7 @@ export function castKey(id: string) {
 /** Whether Stow has anything to put away: a held item on the character or, while it is mounted, on the mount. */
 export function pairHoldsItem(project: Project, items: Preset['items']) {
 	if (holdsItem(project.manifest, items)) return true;
-	if (!experience.testMount) return false;
+	if (!experience.mountShown) return false;
 	const source = resolveMount(project);
 	return (
 		source.kind === 'character' && holdsItem(source.mount.project.manifest, source.mount.items)
@@ -57,7 +57,7 @@ const mountedRenders = new WeakMap<
 	Project,
 	{ key: string; bodyFitting?: BodyFitting; still: CharacterStill | null }
 >();
-/** One mounted frame: the rider placed and leg-cut exactly as on stage, on the test mount's first gait frame, in the pose
+/** One mounted frame: the rider placed and leg-cut exactly as on stage, on the mount's first gait frame, in the pose
  *  Top-down and Side-scroller ride in (its Riding pose, else Ride, Riding, Idle or Standing). `ground` is the standing
  *  ground in the image. `facing` asks for a travel facing (default: the character's default facing); `direction` is the
  *  facing the rider is drawn in. A string is why the mount cannot carry it there; null when nothing could be drawn. */
@@ -119,7 +119,7 @@ export function mountedRider(
 	};
 }
 
-/** The rider drawn as `image` (result's) on the test mount at gait frame `pose`, leg-cut and layered as on stage.
+/** The rider drawn as `image` (result's) on the mount at gait frame `pose`, leg-cut and layered as on stage.
  *  `ground` is the standing ground in the image. */
 export function rideImage(
 	project: Project,
@@ -201,7 +201,7 @@ export function castVariant(
 	bodyFitting?: BodyFitting
 ): Omit<NonNullable<CastVariant['cast']>, 'key'> {
 	const stowed = experience.stowed && holdsItem(project.manifest, items);
-	const mounted = experience.testMount && mountedStill(id, project, items, revision, bodyFitting);
+	const mounted = experience.mountShown && mountedStill(id, project, items, revision, bodyFitting);
 	if (mounted)
 		return {
 			still: mounted,

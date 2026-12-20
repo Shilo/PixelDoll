@@ -1,8 +1,9 @@
-// Play for AI apps: what each Play action and the test mount show (render_frames playRole and mounted), and the choices
+// Play for AI apps: what each Play action and the mount show (render_frames playRole and mounted), and the choices
 // set_play_role makes. Kept apart from settingsTools.ts so render_frames loads only what Play needs.
 import { makeImg } from '../../lib/image/png.ts';
 import { over } from '../../lib/compose/compose.ts';
 import { addDerivedClips, deriveClip, parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
+import { DEFAULT_MOUNT, mountId } from '../../lib/rig/mount-link.ts';
 import type { DirectionName } from '../../lib/rig/rig.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
 import { applyRiderPose } from '../mountPreview.ts';
@@ -59,7 +60,7 @@ export function playClip(id: string, p: Project, role: LiveRole, dirs: Direction
 	};
 }
 
-/** The rider on the test mount, one facing per column, as Play draws its first step (mountedRider); `stowed` puts
+/** The rider on its mount, one facing per column, as Play draws its first step (mountedRider); `stowed` puts
  *  held items away, as Stow does on the mount. */
 export async function renderMounted(
 	id: string,
@@ -127,7 +128,7 @@ export async function renderMounted(
 					? { direction: facing, clipId: rider.clip, drawnFacing: rider.direction }
 					: { direction: facing, hidden: rider ?? 'Nothing to draw.' }
 			),
-			shownInPlay: experience.testMount,
+			shownInPlay: experience.mountShown,
 			...(stowed && { stowed: true, ...(mountPut.length && { mountStowHidden: mountPut }) }),
 			legs: experience.mountLegs,
 			outfit: outfit as Json,
@@ -143,7 +144,7 @@ export async function renderMounted(
 	};
 }
 
-/** set_play_role: an action's clip, the Riding pose, attack layering and the linked mount, each optional; with none, the
+/** set_play_role: an action's clip, the Riding pose, attack layering and the mount, each optional; with none, the
  *  current choices. */
 export async function setPlayRole(id: string, project: Project, args: Record<string, unknown>) {
 	const { animations } = project.manifest.rig;
@@ -168,21 +169,22 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 				'not_ready'
 			);
 	}
-	let linked = project.manifest.rig.mount?.character ?? null;
+	let linked = project.manifest.rig.mount;
 	if (args.mount !== undefined) {
-		const target = String(args.mount);
+		const target = String(args.mount) || DEFAULT_MOUNT;
 		const [{ mountChoices }, { saveMountLink }] = await Promise.all([
 			import('../mountLink.svelte.ts'),
 			import('../state.svelte.ts')
 		]);
-		if (target && !mountChoices().some((ref) => ref.id === target))
+		if (!mountChoices().some((ref) => ref.id === target))
 			throw new AgentError(
-				'Choose a characterId from list_characters, or an empty mount for none.',
+				'Choose a characterId from list_characters, or an empty mount for the default Griffin.',
 				'not_found'
 			);
 		// The only write that can be refused (another tab changed the link), so it goes before the preferences.
-		await saveMountLink(id, target ? { character: target } : null);
-		linked = target || null;
+		// The default saves no link (mount-link.ts).
+		linked = target === DEFAULT_MOUNT ? undefined : { character: target };
+		await saveMountLink(id, linked ?? null);
 	}
 	// Each applies even when the browser refuses to save an earlier one.
 	const writes: boolean[] = [];
@@ -197,7 +199,7 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 			})
 		);
 	}
-	if (args.mount) writes.push(setShowMount(true));
+	if (args.mount !== undefined) writes.push(setShowMount(true));
 	if (pose !== undefined || args.mount !== undefined) applyRiderPose();
 	const saved = writes.every(Boolean);
 	const choices = currentLiveRoleChoices(id);
@@ -222,7 +224,7 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 		ridingPoseChoices: poses.filter(({ missing }) => !missing.length).map(({ id }) => id),
 		walkWhileAttacking: layering.on,
 		waist: layering.waist,
-		mount: linked,
+		mount: mountId(linked),
 		saved,
 		warning: saved ? null : 'The choice applies in this tab. The browser could not save it.'
 	} satisfies Json;

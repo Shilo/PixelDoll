@@ -206,7 +206,7 @@ const PREFERENCES: Record<string, Preference> = {
 		}
 	},
 	'mount.show': {
-		read: () => experience.testMount,
+		read: () => experience.mountShown,
 		write(value) {
 			const saved = setShowMount(flag('mount.show', value));
 			applyRiderPose();

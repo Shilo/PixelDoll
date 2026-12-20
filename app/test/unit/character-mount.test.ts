@@ -13,7 +13,6 @@ import {
 import { previewBounds } from '../../src/studio/experience/bounds.ts';
 import {
 	MOUNT_MISSING_REASON,
-	MOUNT_NEEDED_REASON,
 	MOUNT_UNREADABLE_REASON,
 	mountPlacement
 } from '../../src/studio/experience/mountPlacement.ts';
@@ -210,7 +209,7 @@ describe('mount layering and flight', () => {
 	});
 });
 
-it('says why nothing carries the rider: a saddle it does not fit, or a mount that is gone or unreadable', async () => {
+it('says why nothing carries the rider: a mount that is gone or unreadable', async () => {
 	const griffin = await loadFixture((path) =>
 		readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
 	);
@@ -224,7 +223,6 @@ it('says why nothing carries the rider: a saddle it does not fit, or a mount tha
 		const place = mountPlacement(griffin, 'south', live, previewBounds(griffin));
 		return place && !place.view && place.failure.reason;
 	};
-	expect(reason()).toBe(MOUNT_NEEDED_REASON);
 	griffin.manifest.rig.mount = { character: 'horse' };
 	try {
 		for (const [kind, text] of [
@@ -239,7 +237,7 @@ it('says why nothing carries the rider: a saddle it does not fit, or a mount tha
 		}
 	} finally {
 		setMountResolver(
-			() => ({ kind: 'saddle' }),
+			() => ({ kind: 'loading' }),
 			() => 0
 		);
 	}

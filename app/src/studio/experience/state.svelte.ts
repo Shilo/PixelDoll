@@ -89,7 +89,7 @@ export const experience = $state({
 	/** A closed panel still slides out over its own space, which the stage takes only once it has gone. */
 	panelClosing: false,
 	playbackHeight: 0,
-	testMount: saved.show,
+	mountShown: saved.show,
 	showEquippedItems: true,
 	/** Stow: held items draw their stowed look (or hide without one) in character selection's cast, Preview and Play. A
 	 *  browser preference saved with the mount's (riderPose.ts setStowedPreference), never undone, synced or put in outfits

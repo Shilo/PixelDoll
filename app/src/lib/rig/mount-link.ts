@@ -7,6 +7,12 @@ export interface MountLink {
 	character: string;
 }
 
+/** The bundled demo every character rides when it links none: every PixelDoll has it and it cannot be deleted. Choosing it
+ *  saves no link, so the default stays one place to change. */
+export const DEFAULT_MOUNT = 'fixture:griffin';
+/** The character `link` names, or the default mount without one. */
+export const mountId = (link: MountLink | undefined) => link?.character ?? DEFAULT_MOUNT;
+
 /** The link a file that travels may carry: one to a bundled demo, which every PixelDoll has. A library ID means nothing in
  *  another library, or names the wrong character there, and stays private. */
 export const portableMount = (link: MountLink | undefined) =>

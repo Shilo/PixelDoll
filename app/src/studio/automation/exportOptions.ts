@@ -3,13 +3,11 @@
 import { lazy } from '../../lib/lazy.ts';
 import { playbackClips } from '../../lib/runtime/timeline.js';
 import { get } from '../../lib/store/db.ts';
-import type { Engine, Manifest } from '../../lib/store/manifest.ts';
+import { isRpgMaker, type Engine, type Manifest } from '../../lib/store/manifest.ts';
 import type { StoredProject } from '../../lib/store/project.ts';
 import type { CharacterZipOptions } from '../download.svelte.ts';
 import { doc, store } from '../state.svelte.ts';
 import { AgentError } from './contract.ts';
-
-const isRpgMaker = (engine?: string) => engine === 'rpg-maker' || engine === 'rpg-maker-xp';
 
 /** The engine and file options that cannot go together, checked before anything is read. */
 export function checkEngineOptions(engine: string, options: CharacterZipOptions | undefined) {

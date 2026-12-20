@@ -12,6 +12,7 @@ const studio = vi.hoisted(() => ({
 const character = { images: new Map(), manifest: { name: 'Hero', rig: { animations: [] } } };
 
 vi.mock('../../src/studio/state.svelte.ts', () => ({
+	linkedRevision: () => '',
 	doc: studio.doc,
 	store: { project: character, projects: [{ id: 'hero' }, { id: 'mage' }] },
 	dismissToast: vi.fn(),

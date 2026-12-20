@@ -10,7 +10,7 @@ export function applyRiderPose() {
 	ui.frame = 0;
 }
 
-/** Show or hide the test mount (Mount settings, the live views' Mount action); a refused save still applies here. */
+/** Show or hide the mount (Mount settings, the live views' Mount action); a refused save still applies here. */
 export function showMount(show: boolean) {
 	if (!setShowMount(show)) toast(message('settings.mountNotSaved'), { tone: 'warning' });
 	applyRiderPose();
