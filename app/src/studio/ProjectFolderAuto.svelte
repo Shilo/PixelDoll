@@ -34,6 +34,8 @@
 	const automatic = $derived(
 		!!projectFolder.link?.auto && projectFolder.link.characterId === doc.id
 	);
+	// Read the same way: an RPG Maker folder has no mount.json, so its mount's changes do not publish.
+	const engine = $derived(projectFolder.link?.engine);
 
 	let wasAutomatic = false;
 	$effect(() => {
@@ -45,9 +47,7 @@
 		// The live views' waist and clip choices shape moving-attack fragments.
 		void JSON.stringify(experience.liveRoles[doc.id]);
 		void JSON.stringify(experience.liveLayering[doc.id]);
-		void JSON.stringify(
-			mountExportRevision(doc.id, store.project?.manifest.rig.mount, projectFolder.link?.engine)
-		);
+		void JSON.stringify(mountExportRevision(doc.id, store.project?.manifest.rig.mount, engine));
 		const on = automatic;
 		// Turning automatic updates off changes nothing in the folder, so only a real change leaves it behind.
 		const turnedOff = wasAutomatic && !on;
