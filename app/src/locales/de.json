@@ -844,8 +844,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "Neue Figur",
-		"createFromScratch": "Erstellen…",
-		"addCharacter": "Figur hinzufügen",
 		"fromFile": "Aus Datei…",
 		"fromPixelLab": "Aus PixelLab…",
 		"fromCloudSync": "Aus Cloud-Synchronisierung…"
@@ -5264,7 +5262,6 @@
 		"openDesktop": "PixelDoll öffnen"
 	},
 	"drawing": {
-		"yourArt": "Dein Werk",
 		"drawNew": "Zeichnen",
 		"importImage": "Bild importieren",
 		"dropArt": "ZIP oder Bilder hier ablegen",

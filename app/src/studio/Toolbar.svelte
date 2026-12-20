@@ -49,7 +49,6 @@
 		ChevronLeft,
 		Download,
 		Import,
-		ImagePlus,
 		Share2,
 		KeyRound,
 		Redo2,
@@ -457,7 +456,7 @@
 						aria-haspopup={menuId ? 'menu' : 'dialog'}
 						popovertarget={menuId}
 						disabled={action.disabled || !!ui.waitingForTab}
-						onclick={action.open}
+						onclick={menuId ? undefined : action.open}
 					>
 						<Import size={16} aria-hidden="true" />
 						<span>{openerLabel(action.label)}</span>
@@ -467,24 +466,10 @@
 				{#if action.open && action.draw && canDraw()}
 					{@const open = action.open}
 					{@const draw = action.draw}
-					<!-- Your art: From file, Draw and, where offered, From PixelLab. -->
-					<button
-						class="bu-action creation-import"
-						type="button"
-						data-trail="creation.yourArt"
-						data-variant="outline"
-						aria-label={t('drawing.yourArt')}
-						title={t('drawing.yourArt')}
-						aria-haspopup="menu"
-						popovertarget="creation-art-menu"
-						disabled={action.disabled || !!ui.waitingForTab}
-					>
-						<ImagePlus size={16} aria-hidden="true" />
-						<span>{t('drawing.yourArt')}</span>
-						<SurfaceChevron />
-					</button>
+					{@render importButton('creation-art-menu')}
 					<DrawImportMenu
 						id="creation-art-menu"
+						label={action.label}
 						ondraw={draw}
 						onimport={open}
 						onpixellab={action.pixellab}

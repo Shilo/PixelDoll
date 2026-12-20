@@ -45,9 +45,8 @@ async function open(page: Page, navigate = true) {
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const panel = creationPanel(page, 'New character');
 	await expect(panel).toBeVisible();
 	return panel;
@@ -674,9 +673,8 @@ test.describe('creation safety', () => {
 		await page.locator('.project-btn').click();
 		await page
 			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
+			.getByRole('button', { name: 'New character', exact: true })
 			.click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		await configure('Separate character');
 		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
 		await expect(sheet.getByRole('button', { name: 'Open character', exact: true })).toBeVisible({
@@ -1004,7 +1002,12 @@ test('New character leaves by Escape and browser Back, keeps its draft, and a re
 		localStorage.setItem(key, JSON.stringify({ ...saved, name: 'Archer' }));
 	}, 'pixeldoll.studio.creatorDraft');
 	const menu = await characterImportMenu(page);
-	await expect(menu.getByRole('menuitem')).toHaveText(['Draw…', 'From file…', 'From PixelLab…']);
+	await expect(menu.getByRole('menuitem')).toHaveText([
+		'From file…',
+		'From PixelLab…',
+		'From Cloud Sync…',
+		'Draw…'
+	]);
 	await menu.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
 	const drawing = page.getByRole('dialog', { name: 'Draw Knight', exact: true });
 	await expect(drawing).toBeVisible();
@@ -2077,9 +2080,8 @@ function offlineCreation(config: CreationCase) {
 				await page.locator('.project-btn').click();
 				await page
 					.locator('#project-menu')
-					.getByRole('button', { name: 'Add character', exact: true })
+					.getByRole('button', { name: 'New character', exact: true })
 					.click();
-				await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 				await expect(
 					sheet.getByRole('textbox', { name: 'Describe the character', exact: true })
 				).toBeVisible();
@@ -2227,8 +2229,9 @@ function offlineCreation(config: CreationCase) {
 			await page.locator('.project-btn').click();
 			await page
 				.locator('#project-menu')
-				.getByRole('button', { name: 'Add character', exact: true })
+				.getByRole('button', { name: 'New character', exact: true })
 				.click();
+			await page.getByRole('button', { name: 'Import character', exact: true }).click();
 			await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 			await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 				name: 'custom-character.zip',
@@ -2242,7 +2245,10 @@ function offlineCreation(config: CreationCase) {
 				String(config.frame * Math.max(1, Math.min(3, Math.floor(256 / config.frame))))
 			);
 			await page.getByLabel('Character name', { exact: true }).fill('Restored custom frame');
-			await page.getByRole('button', { name: 'Import character', exact: true }).click();
+			await page
+				.getByRole('dialog', { name: 'Import from file', exact: true })
+				.getByRole('button', { name: 'Import character', exact: true })
+				.click();
 			await expect(page.locator('.project-btn')).toContainText('Restored custom frame', {
 				timeout: 30_000
 			});

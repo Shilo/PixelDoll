@@ -284,7 +284,7 @@
 .phone-layout .experience-header .selection-create {
 	padding-inline: 0;
 }
-.phone-layout .selection-create :is(.new-character-label, svg[data-surface-chevron]) {
+.phone-layout .selection-create .new-character-label {
 	display: none;
 }
 /* To keep the character name readable, less essential actions move into More in Toolbar.svelte's priority order.

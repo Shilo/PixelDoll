@@ -1284,8 +1284,7 @@ test('wheel, keys, middle click and native controls only change zoom where the s
 
 	// New character is native: typing, caret moves and wheel stay inside its panel. Its stage has no camera, so the
 	// Characters scene is checked at its fit once New character is left.
-	await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+	await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 	const panel = page.getByRole('region', { name: 'New character', exact: true });
 	const name = panel.getByRole('textbox', { name: 'Character name (optional)', exact: true });
 	await name.click();

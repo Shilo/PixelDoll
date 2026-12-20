@@ -844,8 +844,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "Yeni karakter",
-		"createFromScratch": "Oluştur…",
-		"addCharacter": "Karakter ekle",
 		"fromFile": "Dosyadan…",
 		"fromPixelLab": "PixelLab'den…",
 		"fromCloudSync": "Bulut Eşitleme'den…"
@@ -5264,7 +5262,6 @@
 		"openDesktop": "PixelDoll’u aç"
 	},
 	"drawing": {
-		"yourArt": "Görseliniz",
 		"drawNew": "Çiz",
 		"importImage": "Görsel içe aktarın",
 		"dropArt": "Buraya bir ZIP veya görseller bırakın",

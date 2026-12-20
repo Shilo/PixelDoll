@@ -4287,14 +4287,18 @@ test('Share resets to Standing when switching characters', async ({ page, contex
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page
 		.getByLabel('Character ZIP', { exact: true })
 		.setInputFiles({ name: 'share-memory.zip', mimeType: 'application/zip', buffer: bytes });
 	await page.getByLabel('Character name', { exact: true }).fill('Share memory copy');
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(page.locator('.project-btn')).toContainText('Share memory copy', {
 		timeout: 30_000
 	});

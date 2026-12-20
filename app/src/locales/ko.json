@@ -819,8 +819,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "새 캐릭터",
-		"createFromScratch": "만들기…",
-		"addCharacter": "캐릭터 추가",
 		"fromFile": "파일에서…",
 		"fromPixelLab": "PixelLab에서…",
 		"fromCloudSync": "클라우드 동기화에서…"
@@ -5131,7 +5129,6 @@
 		"openDesktop": "PixelDoll 열기"
 	},
 	"drawing": {
-		"yourArt": "내 그림",
 		"drawNew": "그리기",
 		"importImage": "이미지 가져오기",
 		"dropArt": "여기에 ZIP 또는 이미지를 놓으세요",

@@ -819,8 +819,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "Karakter baru",
-		"createFromScratch": "Buat…",
-		"addCharacter": "Tambahkan karakter",
 		"fromFile": "Dari file…",
 		"fromPixelLab": "Dari PixelLab…",
 		"fromCloudSync": "Dari Sinkronisasi Cloud…"
@@ -5131,7 +5129,6 @@
 		"openDesktop": "Buka PixelDoll"
 	},
 	"drawing": {
-		"yourArt": "Karya Anda",
 		"drawNew": "Gambar",
 		"importImage": "Impor gambar",
 		"dropArt": "Letakkan ZIP atau gambar di sini",

@@ -39,10 +39,8 @@ import {
 	validBodySize,
 	type CharacterDraft
 } from './characterConfig.ts';
-import { peekCreatorDraft } from './creatorDraft.ts';
 import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 import { experience } from './experience/state.svelte.ts';
-import { formDrafts } from './formDrafts.ts';
 import { itemNameFrom } from './model.ts';
 import { characterDraftWithDefaults, openingCreationSettings } from './creationSettings.ts';
 import {
@@ -420,12 +418,9 @@ async function addDrawnClip(projectId: string, clip: DrawnClip, basis: string) {
 	return added.id;
 }
 
-/** The New character form's choices to draw with: the open form's, else the draft it left or saved before a reload, else
- *  its saved settings. A size or facings this version cannot make come from the settings instead, so nothing is drawn
- *  too large. */
-function drawnCharacter(open?: CharacterDraft) {
+/** Use the open form's choices, with its saved settings as a fallback for invalid sizes or facings. */
+function drawnCharacter(draft: CharacterDraft) {
 	const settings = characterDraftWithDefaults(openingCreationSettings('characters'));
-	const draft: CharacterDraft = open ?? formDrafts.character ?? peekCreatorDraft() ?? settings;
 	const faced = facingErrors(facingOf(draft)).length ? settings : draft;
 	const { bodyType } = bodyTypeOf(draft);
 	return {
@@ -438,10 +433,10 @@ function drawnCharacter(open?: CharacterDraft) {
 	};
 }
 
-/** A new character drawn by hand, sized and faced by the New character form (`open` when it shows), then reviewed and
+/** A new character drawn by hand, sized and faced by the New character form, then reviewed and
  *  named in the character import before it is saved. */
-export function drawNewCharacter(open?: CharacterDraft) {
-	const { name, size, directions, view, template } = drawnCharacter(open);
+export function drawNewCharacter(draft: CharacterDraft) {
+	const { name, size, directions, view, template } = drawnCharacter(draft);
 	const problem = facingErrors(directions)[0];
 	if (problem) {
 		toast(errorMessage(problem), { tone: 'danger', error: problem });

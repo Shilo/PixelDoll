@@ -844,8 +844,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "Nouveau personnage",
-		"createFromScratch": "Créer…",
-		"addCharacter": "Ajouter un personnage",
 		"fromFile": "Depuis un fichier…",
 		"fromPixelLab": "Depuis PixelLab…",
 		"fromCloudSync": "Depuis Synchronisation cloud…"
@@ -5264,7 +5262,6 @@
 		"openDesktop": "Ouvrir PixelDoll"
 	},
 	"drawing": {
-		"yourArt": "Votre art",
 		"drawNew": "Dessiner",
 		"importImage": "Importer une image",
 		"dropArt": "Déposez un ZIP ou des images ici",

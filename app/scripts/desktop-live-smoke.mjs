@@ -122,8 +122,9 @@ try {
 		await studio.waitForFunction(studioMounted);
 		await studio.waitForFunction(() => window.desktopSmokePoll?.catalog?.tools?.length > 0);
 
-		// A separate desktop library brings browser characters over through Cloud Sync, offered in Add character.
-		await studio.getByRole('button', { name: 'Add character', exact: true }).first().click();
+		// Import character offers Cloud Sync to bring browser characters into the desktop library.
+		await studio.getByRole('button', { name: 'New character', exact: true }).first().click();
+		await studio.getByRole('button', { name: 'Import character', exact: true }).click();
 		await studio.getByRole('menuitem', { name: 'From Cloud Sync…', exact: true }).click();
 		await studio.locator('[data-setting="cloud-sync"]').waitFor();
 	} finally {

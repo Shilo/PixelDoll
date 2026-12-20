@@ -126,8 +126,9 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 	await nameMenu.click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 		name: 'appearance.zip',
@@ -135,7 +136,10 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 		buffer: Buffer.from(archive)
 	});
 	await page.getByLabel('Character name', { exact: true }).fill('Appearance source');
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(nameMenu).toContainText('Appearance source');
 
 	const read = () =>
@@ -310,14 +314,8 @@ test.describe('first Studio render in French', () => {
 		await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
 		await expect(page.locator('html')).toHaveAttribute('data-first-options-label', label);
 		await page
-			.getByRole('button', { name: french.newCharacterButton.addCharacter, exact: true })
+			.getByRole('button', { name: french.newCharacterButton.newCharacter, exact: true })
 			.first()
-			.click();
-		await page
-			.getByRole('menuitem', {
-				name: french.newCharacterButton.createFromScratch,
-				exact: true
-			})
 			.click();
 		const draft = page.getByRole('region', { name: french.create.sheet.title, exact: true });
 		const name = draft.getByRole('textbox', {
@@ -362,8 +360,7 @@ test.describe('first Studio render in French', () => {
 		await expect(page.getByRole('button', { name: 'More options', exact: true })).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Language', exact: true })).toBeFocused();
 		await page.keyboard.press('Escape');
-		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 		// The draft left in French survives the language switch.
 		await expect(
 			creationPanel(page, 'New character').getByRole('textbox', {
@@ -961,7 +958,7 @@ test.describe('character actions on a touch screen', () => {
 	});
 });
 
-test('the Add character header button offers separate import sources on desktop and phone', async ({
+test('the New character header button opens creation directly on desktop and phone', async ({
 	page
 }) => {
 	await page.addInitScript(() => {
@@ -977,47 +974,50 @@ test('the Add character header button offers separate import sources on desktop 
 		const more = page.getByRole('button', { name: 'More options', exact: true });
 		await expect(more).toHaveAttribute('title', 'More options');
 		await expect(more.locator('svg')).toHaveCount(1);
-		const create = page.getByRole('button', { name: 'Add character', exact: true });
+		const create = page.getByRole('button', { name: 'New character', exact: true });
 		await expect(create).toHaveCount(1);
 		const trigger = page
 			.locator('.experience-header')
-			.getByRole('button', { name: 'Add character', exact: true });
-		const label = trigger.getByText('Add character…', { exact: true });
-		const chevron = trigger.locator('svg[data-surface-chevron]');
+			.getByRole('button', { name: 'New character', exact: true });
+		const label = trigger.getByText('New character', { exact: true });
 		if (width === 1440) {
 			await expect(label).toBeVisible();
-			await expect(chevron).toBeVisible();
 		} else {
 			await expect(label).toBeHidden();
-			await expect(chevron).toBeHidden();
 			await expect(trigger.locator('svg:visible')).toHaveCount(1);
 		}
 		await trigger.click();
-		const menu = page.getByRole('menu', { name: 'Add character', exact: true });
+		await expect(creationPanel(page, 'New character')).toBeVisible();
+		await expect(page.getByRole('menu')).toHaveCount(0);
+		const importTrigger = page.locator('.experience-header').getByRole('button', {
+			name: 'Import character',
+			exact: true
+		});
+		await importTrigger.click();
+		const menu = page.getByRole('menu', { name: 'Import character', exact: true });
 		await expect(
 			menu.locator('[role="menuitem"] > svg[data-surface-chevron][aria-hidden="true"]')
-		).toHaveCount(5);
+		).toHaveCount(4);
 		await expect(menu.getByRole('menuitem')).toHaveText([
-			'Create…',
-			'Draw…',
 			'From file…',
 			'From PixelLab…',
-			'From Cloud Sync…'
+			'From Cloud Sync…',
+			'Draw…'
 		]);
 		if (width === 1440) {
-			// Draw… opens the drawing surface straight from the menu; closing it leaves no window behind.
+			// Closing the drawing surface returns to the creation form.
 			await menu.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
 			const drawing = page.getByRole('dialog', { name: 'Draw My character', exact: true });
 			await drawing.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
 			await expect(page.getByRole('dialog')).toHaveCount(0);
-			await trigger.click();
+			await importTrigger.click();
 		}
 		await menu.getByRole('menuitem', { name: 'From Cloud Sync…', exact: true }).click();
 		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
 		await expect(settings.locator('[data-setting="cloud-sync"]')).toBeFocused();
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();
-		await expect(trigger).toBeFocused();
-		await trigger.click();
+		await expect(importTrigger).toBeFocused();
+		await importTrigger.click();
 		await menu.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 		await expect(page.getByRole('dialog', { name: 'Import from file', exact: true })).toBeVisible();
 		await expect(page.getByRole('tablist', { name: 'Import source' })).toHaveCount(0);
@@ -1025,7 +1025,7 @@ test('the Add character header button offers separate import sources on desktop 
 			.getByRole('dialog', { name: 'Import from file', exact: true })
 			.getByRole('button', { name: 'Close', exact: true })
 			.click();
-		await trigger.click();
+		await importTrigger.click();
 		await menu.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 		await expect(
 			page.getByRole('dialog', { name: 'Import from PixelLab', exact: true })
@@ -1037,6 +1037,8 @@ test('the Add character header button offers separate import sources on desktop 
 			.getByRole('dialog', { name: 'Import from PixelLab', exact: true })
 			.getByRole('button', { name: 'Close', exact: true })
 			.click();
+		await page.keyboard.press('Escape');
+		await expect(trigger).toBeFocused();
 	}
 });
 
@@ -1136,8 +1138,9 @@ test('experimental native attack imports with warnings and exact frame stepping 
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 		name: 'experimental-east-axe.zip',
@@ -1147,7 +1150,10 @@ test('experimental native attack imports with warnings and exact frame stepping 
 	await expect(
 		page.getByRole('img', { name: 'Character import preview', exact: true })
 	).toBeVisible();
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(
 		page.getByRole('heading', { name: 'EXPERIMENTAL east axe review', exact: true })
 	).toBeVisible();
@@ -1302,8 +1308,7 @@ test('device import previews a dropped ZIP and offers a keyboard-accessible file
 	]);
 	await openStudio(page, '/');
 	await page.getByRole('button', { name: 'Characters', exact: true }).click();
-	await page.getByRole('button', { name: 'Add character', exact: true }).click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+	await page.getByRole('button', { name: 'New character', exact: true }).click();
 	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true }),
@@ -1504,8 +1509,9 @@ test('device import validates dropped files and picker files before previewing',
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true }),
 		drop = dialog.getByRole('region', { name: 'Character ZIP drop area', exact: true });
@@ -1576,8 +1582,9 @@ test('device import ignores extra drops while reading and cancels without a late
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true }),
 		drop = dialog.getByRole('region', { name: 'Character ZIP drop area', exact: true });
@@ -1613,6 +1620,9 @@ test('device import ignores extra drops while reading and cancels without a late
 	await page.evaluate(() =>
 		(window as unknown as { releaseImportRead: () => void }).releaseImportRead()
 	);
+	// Leave creation too: its reference drop handling is independent of the dismissed import.
+	await page.locator('.experience-header .header-back').click();
+	await expect(page.locator('.project-btn')).toBeVisible();
 	expect(
 		await page.evaluate(
 			(data) =>
@@ -1625,8 +1635,9 @@ test('device import ignores extra drops while reading and cancels without a late
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await expect(drop).toContainText('Drop a character ZIP here');
 	await expect(dialog.getByRole('alert')).toHaveCount(0);
@@ -1642,8 +1653,9 @@ test('device import includes sibling moves and preserves explicit selections whe
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
 	await dialog.getByLabel('Character ZIP', { exact: true }).setInputFiles({
@@ -1753,8 +1765,9 @@ test('character directions can be mirrored and unlinked on import and after savi
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const importer = page.getByRole('dialog', { name: 'Import from file', exact: true });
 	await importer.getByLabel('Character ZIP', { exact: true }).setInputFiles({
@@ -2117,8 +2130,9 @@ test('browser Back respects an atomic import and closes sheets after it finishes
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
 	await dialog.getByLabel('Character ZIP', { exact: true }).setInputFiles({
@@ -2160,8 +2174,9 @@ test('browser Back respects an atomic import and closes sheets after it finishes
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await expect(dialog).toBeVisible();
 	await page.goBack();
@@ -2176,8 +2191,9 @@ test('standing state updates retain the preview, optional moves, edited names an
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true }),
 		name = dialog.getByLabel('Character name', { exact: true });
@@ -2265,8 +2281,9 @@ test('failed standing state updates retain the old preview but block saving unti
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from file', exact: true });
 	await dialog.getByLabel('Character ZIP', { exact: true }).setInputFiles({
@@ -2383,8 +2400,9 @@ test('a paper doll picked from PixelLab brings its equipment, and a failed equip
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
 	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
@@ -2503,8 +2521,9 @@ for (const [owner, answer] of [
 		await page.locator('.project-btn').click();
 		await page
 			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
+			.getByRole('button', { name: 'New character', exact: true })
 			.click();
+		await page.getByRole('button', { name: 'Import character', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 		const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
 		await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
@@ -2635,8 +2654,9 @@ test('another State PixelLab keeps to another account is named for that State, a
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
 	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
@@ -2777,8 +2797,9 @@ test('a failed equipment download of another State keeps the standing items and 
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
 	await dialog.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
@@ -2876,18 +2897,15 @@ test('a canceled library error cannot affect a newly opened device ZIP preview',
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 	const dialog = page.getByRole('dialog', { name: 'Import from PixelLab', exact: true });
 	await requested;
 	try {
 		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-		await page.locator('.project-btn').click();
-		await page
-			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
-			.click();
+		await page.getByRole('button', { name: 'Import character', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 		await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 			name: 'local.zip',
@@ -2907,11 +2925,7 @@ test('a canceled library error cannot affect a newly opened device ZIP preview',
 		.getByRole('alertdialog', { name: 'Discard changes?', exact: true })
 		.getByRole('button', { name: 'Discard', exact: true })
 		.click();
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 	await expect(page.getByRole('dialog').getByRole('alert')).toContainText('503');
 	await expect(page.getByRole('dialog')).not.toContainText('No characters found');
@@ -3754,8 +3768,9 @@ test('canceling a downloading import closes it and cannot reopen a late preview'
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 	await page.getByLabel('Direct import (connection optional)', { exact: true }).fill(ID);
 	await page.getByRole('button', { name: 'Preview character', exact: true }).click();
@@ -3768,15 +3783,17 @@ test('canceling a downloading import closes it and cannot reopen a late preview'
 	} finally {
 		finish();
 	}
-	await page.locator('.project-btn').click();
-	await page
-		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
-		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await expect(page.getByRole('dialog')).not.toContainText('PixelLab could not find');
-	await expect(page.getByRole('button', { name: 'Import character', exact: true })).toBeDisabled();
+	await expect(
+		page
+			.getByRole('dialog', { name: 'Import from file', exact: true })
+			.getByRole('button', { name: 'Import character', exact: true })
+	).toBeDisabled();
 	await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+	await expect(creationPanel(page, 'New character')).toBeVisible();
+	await page.locator('.experience-header .header-back').click();
 	await expect(page.locator('.project-btn')).toContainText('Adventurer');
 	expect(calls).toEqual(['GET']);
 });
@@ -3803,8 +3820,9 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 		await page.locator('.project-btn').click();
 		await page
 			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
+			.getByRole('button', { name: 'New character', exact: true })
 			.click();
+		await page.getByRole('button', { name: 'Import character', exact: true }).click();
 		await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 		await page
 			.getByLabel('Character ZIP', { exact: true })
@@ -3817,7 +3835,10 @@ test('device import roundtrip, duplicate copies, persistence and local deletion'
 		await expect(appearanceNote.locator('code')).toHaveText(['Make copy with new look…']);
 		const setup = page.getByRole('switch', { name: 'Review pose setup after import' });
 		await expect(setup).toHaveCount(0);
-		await page.getByRole('button', { name: 'Import character', exact: true }).click();
+		await page
+			.getByRole('dialog', { name: 'Import from file', exact: true })
+			.getByRole('button', { name: 'Import character', exact: true })
+			.click();
 		// Saving then reopening a full character decodes every frame; parallel workers can stretch it past 10s.
 		await expect(page.locator('.project-btn')).toContainText(name, { timeout: 30_000 });
 		await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(
@@ -3925,14 +3946,18 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page
 		.getByLabel('Character ZIP', { exact: true })
 		.setInputFiles({ name: 'hero.pixeldoll.zip', mimeType: 'application/zip', buffer: bytes });
 	await page.getByLabel('Character name', { exact: true }).fill('Move owner');
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(page.locator('.project-btn')).toContainText('Move owner', { timeout: 30_000 });
 	await equipmentMode(page, 'Moves');
 	const punch = page.locator('.move-list .move-row').filter({ hasText: 'Cross punch' });
@@ -3958,13 +3983,13 @@ test('Import pages bring moves and items back free from the character ZIP, by br
 	};
 	const sameBody = 'Made for this character. Its frames fit as they are.';
 	// The toolbar opens Import moves over New move and gets focus back before browsing for the ZIP. The imported
-	// character has no Standing pose to draw on, so Import opens directly rather than through Your art.
+	// character has no Standing pose to draw on, so Import opens directly.
 	await page.getByRole('button', { name: 'New move…', exact: true }).click();
 	const newMove = creationPanel(page, 'New move');
 	await expect(newMove).toBeVisible();
 	const toolbar = page.locator('.experience-header');
 	const importMoves = toolbar.getByRole('button', { name: 'Import moves', exact: true });
-	await expect(toolbar.getByRole('button', { name: 'Your art', exact: true })).toHaveCount(0);
+	await expect(importMoves).toHaveAttribute('aria-haspopup', 'dialog');
 	await expect(importMoves.locator('svg:not([data-surface-chevron])')).toBeVisible();
 	await expect(importMoves.getByText('Import moves…', { exact: true })).toBeVisible();
 	await importMoves.click();
@@ -4190,8 +4215,9 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 	await page.getByRole('button', { name: 'Connect PixelLab to browse your characters' }).click();
 	await page
@@ -4339,7 +4365,10 @@ test('PixelLab library connection, pagination and direct import use only free re
 	await expect(dialog.getByRole('switch', { name: 'Review pose setup after import' })).toHaveCount(
 		0
 	);
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from PixelLab', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(page.locator('.project-btn')).toContainText('Library hero');
 	await expect(page.getByRole('dialog', { name: 'Set up character', exact: true })).toHaveCount(0);
 	await expect(page.locator('.world-loading')).toBeHidden();
@@ -4515,13 +4544,17 @@ test('imported artwork gets the shared rig, weapon plan and new-move pipeline', 
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page
 		.getByLabel('Character ZIP', { exact: true })
 		.setInputFiles({ name: 'hero.zip', mimeType: 'application/zip', buffer: Buffer.from(data) });
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(page.locator('.project-btn')).toContainText('Rig parity fixture');
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();
@@ -7000,8 +7033,9 @@ async function importArchive(page: Page, art: Img): Promise<void> {
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 		name: 'character.zip',

@@ -330,7 +330,7 @@ test('Audio settings start after a gesture and preserve independent levels and m
 	await expect(customize).toBeVisible();
 	await customize.dispatchEvent('pointerdown', { pointerType: 'mouse' });
 	await expect(shortcut).toBeVisible();
-	const newCharacter = topBar.getByRole('button', { name: 'Add character', exact: true });
+	const newCharacter = topBar.getByRole('button', { name: 'New character', exact: true });
 	await expect(newCharacter).toBeVisible();
 	expect((await shortcut.boundingBox())!.x).toBeLessThan((await newCharacter.boundingBox())!.x);
 	expect(await calls()).toMatchObject({ opened: 0, loops: 0 });
@@ -477,8 +477,7 @@ test('Audio settings start after a gesture and preserve independent levels and m
 	await master.check();
 	await expect(shortcut).toBeVisible();
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
-	await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+	await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 	const creator = page.getByRole('region', { name: 'New character', exact: true });
 	const draftName = creator.getByRole('textbox', {
 		name: 'Character name (optional)',
@@ -979,12 +978,12 @@ test('tips point at each control in order, end on their action, and come back in
 	// Back on Characters, the other path.
 	await page.getByRole('button', { name: 'Characters', exact: true }).click();
 	await expect(heading('Make your own')).toBeVisible();
-	const newCharacter = page.getByRole('button', { name: 'Add character', exact: true });
+	const newCharacter = page.getByRole('button', { name: 'New character', exact: true });
 	await pointsAt(newCharacter);
-	// Opening the menu is the action: the tip ends.
+	// Opening the creation screen ends the tip.
 	await newCharacter.click();
 	await expect(tip).toHaveCount(0);
-	await expect(page.getByRole('menuitem', { name: 'Create…', exact: true })).toBeVisible();
+	await expect(creationPanel(page, 'New character')).toBeVisible();
 	await page.keyboard.press('Escape');
 	// Connect explains PixelLab on its sign-up button the first time, inside the dialog; typing a key means they have met it.
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
@@ -4367,9 +4366,8 @@ test('studio demo: base colors, Create size and direction pricing, stripped dev 
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const cost = async () => {
 		const value = await page.locator('.creation-action .creation-estimate').textContent();
 		assert.ok(value, 'Create cost is shown');
@@ -4419,9 +4417,8 @@ test('studio demo: New character keeps Create in view on every window size while
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const creator = page.getByRole('region', { name: 'New character', exact: true });
 	const body = creator.locator('.creation-page');
 	const create = creator.getByRole('button', { name: 'Create character', exact: true });
@@ -4476,9 +4473,8 @@ test('studio demo: Create without a key opens Connect, Escape restores focus and
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const creator = page.getByRole('region', { name: 'New character', exact: true });
 	// With a fine pointer New character opens ready to type its description (checked before fill() moves focus).
 	await expect(
@@ -4990,8 +4986,9 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 		name: 'eight-directions.zip',
@@ -4999,7 +4996,10 @@ test('Inspector animation stays stable and eight-direction previews fit the pane
 		buffer: Buffer.from(bytes)
 	});
 	await page.getByRole('img', { name: 'Character import preview' }).waitFor();
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(playbackPicker(page)).toHaveAttribute('value', 'default'); // a new character, standing again
 	await selectPlaybackClip(page, 'walk');
 	await pickItem(page, 'Red cape');
@@ -6107,9 +6107,8 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const character = page.getByRole('region', { name: 'New character', exact: true });
 	const broad = character
 		.getByRole('radiogroup', { name: 'Build', exact: true })
@@ -6211,9 +6210,8 @@ test('closing Connect before its code loads still discards the pending action', 
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const character = page.getByRole('region', { name: 'New character', exact: true });
 	await character
 		.getByRole('textbox', { name: 'Describe the character', exact: true })
@@ -6551,8 +6549,9 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 		name: 'draft-fixture.zip',
@@ -6560,7 +6559,10 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 		buffer: Buffer.from(archive)
 	});
 	await page.getByRole('img', { name: 'Character import preview', exact: true }).waitFor();
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(page.locator('.project-btn')).toContainText(m.name);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await page.locator('.project-btn').click();
@@ -6831,9 +6833,8 @@ test('radio groups and tabs use one Tab stop and arrow selection', async ({ page
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	// New character's trait chips are a radio group: one Tab stop, and arrows move and choose.
 	const skin = page
 		.getByRole('region', { name: 'New character', exact: true })
@@ -7241,9 +7242,8 @@ async function busyFirstTab(
 	await second.locator('.project-btn').click();
 	await second
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await second.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const create = second.getByRole('region', { name: 'New character', exact: true });
 	await create
 		.getByRole('textbox', { name: 'Describe the character', exact: true })
@@ -7339,7 +7339,7 @@ test('a tab that is not running the generations still opens New item from an ite
 	await expect(second.getByRole('dialog', { name: 'Activity', exact: true })).toHaveCount(0);
 });
 
-test('New item’s Your art menu opens Import or the drawing surface, and each returns to the form', async ({
+test('New item’s Import items menu opens Import or the drawing surface, and each returns to the form', async ({
 	page
 }) => {
 	await editableCopy(page);
@@ -7347,7 +7347,7 @@ test('New item’s Your art menu opens Import or the drawing surface, and each r
 	const sheet = creationPanel(page, 'New item');
 	const opener = page
 		.locator('.experience-header')
-		.getByRole('button', { name: 'Your art', exact: true });
+		.getByRole('button', { name: 'Import items', exact: true });
 	const prompt = sheet.getByRole('textbox', { name: 'Describe the item', exact: true });
 	await prompt.fill('a straw hat');
 	await opener.click();
@@ -7364,6 +7364,11 @@ test('New item’s Your art menu opens Import or the drawing surface, and each r
 	await expect(sheet).toBeVisible();
 	await expect(prompt).toHaveValue('a straw hat');
 	await expect(opener).toBeFocused();
+	await page.getByRole('button', { name: /^Back to / }).click();
+	await equipmentMode(page, 'States');
+	await page.getByRole('button', { name: 'New state…', exact: true }).click();
+	await page.locator('.experience-header').getByRole('button', { name: 'Import states' }).click();
+	await expect(page.getByRole('menu', { name: 'Import states' })).toBeVisible();
 });
 
 test('New item’s From PixelLab opens a finished object in the drawing surface, without sending the token to its images', async ({
@@ -7441,7 +7446,7 @@ test('New item’s From PixelLab opens a finished object in the drawing surface,
 	const openPicker = async () => {
 		await page
 			.locator('.experience-header')
-			.getByRole('button', { name: 'Your art', exact: true })
+			.getByRole('button', { name: 'Import items', exact: true })
 			.click();
 		await page.getByRole('menuitem', { name: 'From PixelLab…', exact: true }).click();
 	};
@@ -7497,7 +7502,7 @@ test('Changing a drawn move’s frame count is one Undo step that keeps the draw
 	await expect(creationPanel(page, 'New move')).toBeVisible();
 	await page
 		.locator('.experience-header')
-		.getByRole('button', { name: 'Your art', exact: true })
+		.getByRole('button', { name: 'Import moves', exact: true })
 		.click();
 	await page.getByRole('menuitem', { name: 'Draw…', exact: true }).click();
 	const drawing = page.getByRole('dialog', { name: /^Draw the move / });
@@ -7553,9 +7558,8 @@ test('Create in a second tab takes the jobs from the idle first tab at once and 
 		await follower.locator('.project-btn').click();
 		await follower
 			.locator('#project-menu')
-			.getByRole('button', { name: 'Add character', exact: true })
+			.getByRole('button', { name: 'New character', exact: true })
 			.click();
-		await follower.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 		return follower.getByRole('region', { name: 'New character', exact: true });
 	}
 	let create = await openCreate();
@@ -8008,9 +8012,8 @@ test('a stopped character creation whose paid review cannot be read offers a fre
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const sheet = page.getByRole('region', { name: 'New character', exact: true });
 	await sheet
 		.getByRole('textbox', { name: 'Describe the character', exact: true })
@@ -12116,8 +12119,9 @@ async function tryOnLooksFixture(page: Page, context: BrowserContext) {
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 		name: 'standing.zip',
@@ -12125,7 +12129,10 @@ async function tryOnLooksFixture(page: Page, context: BrowserContext) {
 		buffer: Buffer.from(archive)
 	});
 	await page.getByRole('img', { name: 'Character import preview', exact: true }).waitFor();
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(page.locator('.project-btn')).toContainText(manifest.name);
 	await equipmentGroup(page, 'Legs');
 	await section(page, 'Legs').locator('button[data-tile="jeans"]').click();
@@ -13624,8 +13631,9 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
+	await page.getByRole('button', { name: 'Import character', exact: true }).click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 		name: 'finish.zip',
@@ -13633,7 +13641,10 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		buffer: Buffer.from(archive)
 	});
 	await page.getByRole('img', { name: 'Character import preview', exact: true }).waitFor();
-	await page.getByRole('button', { name: 'Import character', exact: true }).click();
+	await page
+		.getByRole('dialog', { name: 'Import from file', exact: true })
+		.getByRole('button', { name: 'Import character', exact: true })
+		.click();
 	await expect(page.locator('.project-btn')).toContainText(manifest.name);
 	const shop = page.getByRole('tab', { name: 'Try on', exact: true });
 	const equipped = page.getByRole('tab', { name: 'Equipped', exact: true });
@@ -13715,16 +13726,16 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 	const itemName = form.getByRole('textbox', { name: 'Item name (optional)', exact: true });
 	await itemName.fill(name);
 	await form.getByRole('textbox', { name: 'Describe the item', exact: true }).fill('blue jeans');
-	const yourArt = page
+	const importItems = page
 		.locator('.experience-header')
-		.getByRole('button', { name: 'Your art', exact: true });
-	await yourArt.click();
+		.getByRole('button', { name: 'Import items', exact: true });
+	await importItems.click();
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page
 		.getByRole('dialog', { name: 'Import items', exact: true })
 		.getByRole('button', { name: 'Back to New try on', exact: true })
 		.click();
-	await expect(yourArt).toBeFocused();
+	await expect(importItems).toBeFocused();
 	await expect(itemName).toHaveValue(name);
 	// Pro makes one frame per look, with the reference as an extra first frame.
 	await form.getByRole('link', { name: 'Advanced', exact: true }).click();

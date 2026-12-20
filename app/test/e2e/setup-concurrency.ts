@@ -166,15 +166,19 @@ for (const tier of [3, 1] as const)
 			await page.locator('.project-btn').click();
 			await page
 				.locator('#project-menu')
-				.getByRole('button', { name: 'Add character', exact: true })
+				.getByRole('button', { name: 'New character', exact: true })
 				.click();
+			await page.getByRole('button', { name: 'Import character', exact: true }).click();
 			await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 			await page.getByLabel('Character ZIP', { exact: true }).setInputFiles({
 				name: 'concurrent-setup.zip',
 				mimeType: 'application/zip',
 				buffer: Buffer.from(bytes)
 			});
-			await page.getByRole('button', { name: 'Import character', exact: true }).click();
+			await page
+				.getByRole('dialog', { name: 'Import from file', exact: true })
+				.getByRole('button', { name: 'Import character', exact: true })
+				.click();
 			await expect(page.locator('.project-btn')).toContainText(name);
 			await page.locator('.project-btn').click();
 			await page.getByRole('menuitem', { name: 'Set up character…', exact: true }).click();

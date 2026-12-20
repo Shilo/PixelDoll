@@ -178,8 +178,7 @@ test('startup renders Characters, Customize and New character during a stalled l
 		await expect(page.getByRole('toolbar', { name: 'Preview controls' })).toBeVisible();
 		await page.locator('.header-back').click();
 		await expect(heading('Characters')).toBeVisible();
-		await page.getByRole('button', { name: 'Add character', exact: true }).click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).click();
 		const creator = page.getByRole('region', { name: 'New character', exact: true });
 		const characterName = creator.getByRole('textbox', {
 			name: 'Character name (optional)',
@@ -655,8 +654,7 @@ test('updates in an already-used tab require an explicit click, preserve its rel
 		other = await context.newPage();
 		await other.goto(server.url);
 		await expect(other.locator('.customize-action')).toBeVisible();
-		await other.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await other.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await other.getByRole('button', { name: 'New character', exact: true }).first().click();
 		const prompt = other
 			.getByRole('region', { name: 'New character', exact: true })
 			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
@@ -1196,8 +1194,7 @@ test('update notices expire without hiding the menu action, survive interaction,
 		await page.clock.fastForward(20000);
 		await aboutSettings.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(notice).toBeVisible();
-		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 		await expect(page.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
 		// A hovered Help tooltip would receive Escape before New character. The first Escape steps out of the
 		// autofocused description, the second leaves.
@@ -1223,8 +1220,7 @@ test('update notices expire without hiding the menu action, survive interaction,
 		await expect(reopenedAbout.getByRole('button', { name: 'Update to v8.9.2' })).toBeEnabled();
 		await reopenedAbout.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(notice).toHaveCount(0);
-		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 		await expect(page.getByRole('region', { name: 'New character', exact: true })).toBeVisible();
 		await expect(notice).toHaveCount(0);
 		await page.mouse.move(0, 0);
@@ -1632,8 +1628,7 @@ test('Update now preserves the draft when verification fails and opens the verif
 		server = await pwaServer(a);
 	try {
 		await openInstalled(page, server.url, a);
-		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 		const draft = page
 			.getByRole('region', { name: 'New character', exact: true })
 			.getByRole('textbox', { name: 'Character name (optional)', exact: true });
@@ -1686,8 +1681,7 @@ test('slow or blocked updates stay in Studio and offer a direct link to the veri
 		server = await pwaServer(a);
 	try {
 		await openInstalled(page, server.url, a);
-		await page.getByRole('button', { name: 'Add character', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
+		await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 		const draft = page
 			.getByRole('region', { name: 'New character', exact: true })
 			.getByRole('textbox', { name: 'Character name (optional)', exact: true });

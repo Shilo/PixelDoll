@@ -9,11 +9,13 @@
 	import { popoverFocus } from './experience/focus.ts';
 	let {
 		id,
+		label,
 		ondraw,
 		onimport,
 		onpixellab
 	}: {
 		id: string;
+		label: string;
 		ondraw: () => void;
 		onimport: () => void;
 		/** An object or gallery image from PixelLab (PixelLabArtSheet.svelte). */
@@ -33,7 +35,7 @@
 	popover
 	bind:this={menu}
 	role="menu"
-	aria-label={t('drawing.yourArt')}
+	aria-label={label}
 	ontoggle={popoverFocus}
 >
 	<PopoverArrow />

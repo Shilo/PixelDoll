@@ -333,7 +333,7 @@
 		// A right press on the stage claims the one menu it opens: on press (macOS, Linux) or on release (Windows).
 		menuClaim: 'none' | 'held' | 'released' = 'none',
 		menuUsed = false;
-	// Where the actor is on screen, for aiming at the cursor and clicking on it to stop.
+	// Where the actor is on screen for aiming, and the scale of the movement dead zone.
 	let actorAt: { x: number; y: number; r: number } | null = null;
 	let travel: Vector = { x: 0, y: 0 };
 	let sceneOptions: RenderOptions | null = null;
@@ -1126,12 +1126,14 @@
 		});
 		steer(pad.begin(e.pointerId, { x: e.clientX, y: e.clientY }));
 	}
-	/** The floor point under the cursor; a press on the character itself stops mouse travel. */
+	/** The floor point under the cursor; a press at the character's feet stops mouse travel. */
 	function setDestination(e: { clientX: number; clientY: number }) {
-		const near = actorAt && Math.hypot(e.clientX - actorAt.x, e.clientY - actorAt.y) <= actorAt.r;
+		const screen = { x: e.clientX, y: e.clientY };
+		const feet = scene && sceneOptions ? scene.project(play.position, sceneOptions) : null;
+		const near = feet && actorAt && Math.hypot(screen.x - feet.x, screen.y - feet.y) <= actorAt.r;
 		const point =
 			!near && scene && sceneOptions
-				? scene.unproject({ x: e.clientX, y: e.clientY }, sceneOptions, play.position.y)
+				? scene.unproject(screen, sceneOptions, play.position.y)
 				: null;
 		// A point the character already stands on is no destination, so a held press at its feet never jitters there.
 		destination =
@@ -1323,8 +1325,8 @@
 	// a tab). The click takes focus; while it does (`handoff`), movement keys stay the stage's, and one frame after the
 	// button is released the stage takes focus back, so the held keys and the next ones still move the character. A
 	// sheet, menu or dialog the click opens keeps focus, and elsewhereKey steers with the keys instead. Whatever needs the
-	// keyboard, or can keep a key release from the page, ends the walk: a field, another key, another mouse button (a
-	// native menu, autoscroll), a touch or pen press (a long press).
+	// keyboard, or can keep a key release from the page, ends the walk: a field, another key, middle click (autoscroll),
+	// a touch or pen press (a long press). A right click can open a context menu while movement keys stay held.
 	// Standing still, a plain click leaves focus on the control (so Tab continues from it), but movement keys pressed on
 	// that control (`clicked`), arrows included, still steer, until the keyboard is used on the interface.
 	let handoff = false,
@@ -1361,12 +1363,13 @@
 			host?.contains(e.target)
 		)
 			return;
-		const plain = e.pointerType === 'mouse' && e.button === 0 && !typing(e.target);
+		const mouseOutsideField = e.pointerType === 'mouse' && !typing(e.target);
+		const plain = mouseOutsideField && e.button === 0;
 		if (!keys.size) clicking = plain ? e.target : null;
-		else if (plain) handoff = true;
+		else if (plain || (mouseOutsideField && e.button === 2)) handoff = true;
 		else keys.clear();
 	}
-	/** Suppress the browser menu for claimed attacks. A menu opened any other way ends a keyboard walk. */
+	/** Claimed attacks suppress the native menu. Studio menus keep movement keys held. */
 	function contextMenu(e: MouseEvent) {
 		// A keyboard-opened menu (Shift+F10, the Menu key) reports button 0 and always stays native.
 		if (
@@ -1380,7 +1383,22 @@
 			if (menuClaim === 'released') menuClaim = 'none';
 			return;
 		}
-		endWalk();
+		if (e.button !== 2 || experience.mode === 'preview') endWalk();
+		else {
+			// Let the target handle the menu first. A native menu can swallow the key release.
+			setTimeout(() => {
+				if (!e.defaultPrevented) {
+					endWalk();
+					releaseKeyActions();
+				}
+			}, 0);
+		}
+	}
+	function releaseKeyActions() {
+		shifts.clear();
+		jumpKeys.clear();
+		actions.release('key');
+		releaseJump('key');
 	}
 	function endWalk() {
 		cancelAnimationFrame(handback);
@@ -1389,8 +1407,12 @@
 	}
 	/** A second mouse button pressed while the first is down sends no pointerdown of its own. */
 	function otherButton(e: MouseEvent) {
-		if (e.button !== 0 && keys.size && e.target instanceof Node && !host?.contains(e.target))
+		if (!(e.target instanceof Node) || host?.contains(e.target)) return;
+		// Firefox opens its native menu for Shift+right-click without sending contextmenu.
+		if (e.button === 2 && e.shiftKey && navigator.userAgent.includes('Firefox/')) {
 			endWalk();
+			releaseKeyActions();
+		} else if (e.button !== 0 && e.button !== 2 && keys.size) endWalk();
 	}
 	function pressEnded() {
 		if (clicking) {
@@ -1458,6 +1480,18 @@
 		const k = pressedKey(e);
 		if (!k || e.target === host) return;
 		const modified = e.ctrlKey || e.metaKey || e.altKey;
+		// Repeats from a key already steering the world must not also change the menu's focused row.
+		if (
+			e.repeat &&
+			!modified &&
+			keys.has(k) &&
+			e.target instanceof Element &&
+			e.target.closest('[role="menu"]')
+		) {
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			return;
+		}
 		if (!handoff) {
 			if (!clicked || e.target !== clicked || experience.mode === 'preview') return;
 			if (MOVEMENT_KEYS.has(k) && !modified && !e.isComposing) {
@@ -2801,10 +2835,7 @@
 		if (handoff) return;
 		// Focus moving to a control, sheet, menu or dialog leaves the held movement keys walking (elsewhereKey).
 		if (experience.mode === 'preview' || typing(e.relatedTarget)) keys.clear();
-		shifts.clear();
-		jumpKeys.clear();
-		actions.release('key');
-		releaseJump('key');
+		releaseKeyActions();
 	}}
 	onpointerdown={down}
 	oncontextmenu={openActorMenu}

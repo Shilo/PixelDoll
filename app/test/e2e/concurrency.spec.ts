@@ -254,9 +254,8 @@ test('a Free/Trial connection resumes a permitted pending enhancement', async ({
 	await page.locator('.project-btn').click();
 	await page
 		.locator('#project-menu')
-		.getByRole('button', { name: 'Add character', exact: true })
+		.getByRole('button', { name: 'New character', exact: true })
 		.click();
-	await page.getByRole('menuitem', { name: 'Create…', exact: true }).click();
 	const sheet = page.getByRole('region', { name: 'New character', exact: true });
 	await sheet
 		.getByRole('textbox', { name: 'Describe the character', exact: true })

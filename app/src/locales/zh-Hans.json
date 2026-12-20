@@ -819,8 +819,6 @@
 	},
 	"newCharacterButton": {
 		"newCharacter": "新建角色",
-		"createFromScratch": "创建…",
-		"addCharacter": "添加角色",
 		"fromFile": "从文件…",
 		"fromPixelLab": "从 PixelLab…",
 		"fromCloudSync": "从云同步…"
@@ -5131,7 +5129,6 @@
 		"openDesktop": "打开 PixelDoll"
 	},
 	"drawing": {
-		"yourArt": "我的作品",
 		"drawNew": "绘制",
 		"importImage": "导入图片",
 		"dropArt": "将 ZIP 或图片拖放到这里",
