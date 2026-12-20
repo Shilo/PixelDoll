@@ -159,7 +159,7 @@
 		{
 			id: 'phaser',
 			name: exportFormatNames.phaser,
-			sub: 'export.target.phaser.sub',
+			sub: 'export.target.layerSheetsRuntime',
 			detail: 'export.target.phaser.detail'
 		}
 	];
@@ -1136,7 +1136,7 @@
 												{/if}
 												<span class="target-label"
 													><span class="engine-name">{e.name}</span><span class="engine-sub"
-														>{t(active && selected ? selected.sub : e.sub)}</span
+														>{t(e.sub)}</span
 													></span
 												>
 												<input

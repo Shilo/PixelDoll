@@ -1467,12 +1467,11 @@
 				"detail": "Unity 에디터의 가져오기 도구가 레이어가 있는 프리팹과 애니메이션 에셋을 만들어요. 함께 제공되는 런타임으로 재생과 장비를 제어해요. 2D Sprite 패키지가 필요해요."
 			},
 			"phaser": {
-				"sub": "아틀라스 + 런타임",
-				"detail": "Phaser 3 / 4 아틀라스와 장비, 색상, 동기화 재생을 위한 Container 런타임이에요."
+				"detail": "Phaser 3 및 4용 레이어별 시트와 Container 런타임이에요. 시트를 아틀라스로 등록하고 장비, 색상, 동기화된 재생을 제어해요."
 			},
 			"gdevelop": {
 				"sub": "프로젝트 + 런타임",
-				"detail": "GDevelop 프로젝트를 열어 미리 보거나, Sprite 오브젝트와 런타임 이벤트를 게임에 복사하세요."
+				"detail": "GDevelop 프로젝트를 열어 미리 보거나, Sprite 오브젝트와 JavaScript 이벤트를 게임에 복사하세요."
 			},
 			"aseprite": {
 				"sub": "레이어가 있는 애니메이션",

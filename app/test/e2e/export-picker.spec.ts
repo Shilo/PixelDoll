@@ -4465,8 +4465,11 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	await page.getByRole('menuitemradio', { name: 'Phaser 3 and 4' }).click();
 	await expect(phaserRadio).toBeChecked();
 	await expect(phaserButton).toHaveAccessibleName('Phaser version: Phaser 3 and 4');
-	await expect(phaserCard.getByText('Atlases + runtime', { exact: true })).toBeVisible();
+	await expect(phaserCard.getByText('Layer sheets + runtime', { exact: true })).toBeVisible();
 	await expect(dialog.locator('#export-description')).toContainText('Container runtime');
+	await expect(dialog.locator('#export-description')).toContainText(
+		'registers the sheets as atlases'
+	);
 	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	// RPG Maker: one split card. Its body only selects; its version button selects and opens the version menu (the app's
 	// popover menu). The zip holds only that layout's sheets at the root, at the demo's own cell size, with no layer files.

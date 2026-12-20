@@ -1507,12 +1507,11 @@
 				"detail": "O importador do editor do Unity cria um prefab em camadas e recursos de animação. O runtime incluído controla a reprodução e o equipamento. Requer o pacote 2D Sprite."
 			},
 			"phaser": {
-				"sub": "Atlas + runtime",
-				"detail": "Atlas para Phaser 3 / 4 e runtime de Container para equipamentos, cores e reprodução sincronizada."
+				"detail": "Folhas por camada para Phaser 3 e 4 e um runtime baseado em Container. Ele registra as folhas como atlas e controla o equipamento, as cores e a reprodução sincronizada."
 			},
 			"gdevelop": {
 				"sub": "Projeto + runtime",
-				"detail": "Abra o projeto do GDevelop para visualizá-lo ou copie seus objetos Sprite e o evento de runtime para o seu jogo."
+				"detail": "Abra o projeto do GDevelop para pré-visualizá-lo ou copie seus objetos Sprite e o evento JavaScript para o seu jogo."
 			},
 			"aseprite": {
 				"sub": "Animação em camadas",
@@ -1520,7 +1519,7 @@
 			},
 			"generic": {
 				"sub": "Folhas por camada + manifesto",
-				"detail": "Folhas de sprites PNG por camada e um manifesto JSON com tempos, pivôs, equipamentos e paletas. Sua engine precisa de código para ler o manifesto."
+				"detail": "Folhas de sprites PNG por camada e um manifesto JSON com tempos, pivôs, equipamentos e paletas. Seu motor precisa de código para ler o manifesto."
 			},
 			"javascript": {
 				"detail": "Folhas por camada, um runtime JavaScript sem dependências e um exemplo para o navegador. Use seu próprio renderizador."

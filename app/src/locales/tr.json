@@ -1505,12 +1505,11 @@
 				"detail": "Unity düzenleyicisindeki içe aktarıcı, katmanlı bir prefab ve animasyon varlıkları oluşturur. Birlikte gelen çalışma zamanı oynatmayı ve ekipmanı yönetir. 2D Sprite paketi gerekir."
 			},
 			"phaser": {
-				"sub": "Atlaslar + çalışma zamanı",
-				"detail": "Ekipman, renkler ve eşzamanlı oynatma için Phaser 3 / 4 atlasları ve Container çalışma zamanı."
+				"detail": "Phaser 3 ve 4 için katman başına sayfalar ve bir Container çalışma zamanı içerir. Sayfaları atlas olarak kaydeder ve ekipmanı, renkleri ve eşzamanlı oynatmayı yönetir."
 			},
 			"gdevelop": {
 				"sub": "Proje + çalışma zamanı",
-				"detail": "Önizlemek için GDevelop projesini açın veya Sprite nesnelerini ve çalışma zamanı olayını oyununuza kopyalayın."
+				"detail": "Önizlemek için GDevelop projesini açın veya Sprite nesnelerini ve JavaScript olayını oyununuza kopyalayın."
 			},
 			"aseprite": {
 				"sub": "Katmanlı animasyon",
@@ -1521,7 +1520,7 @@
 				"detail": "Katman başına PNG sprite sayfası ve zamanlama, pivotlar, ekipman ve palet bilgilerini içeren bir JSON manifest. Oyun motorunuzun manifesti okumak için koda ihtiyacı var."
 			},
 			"javascript": {
-				"detail": "Katman başına sayfa, bağımlılıksız bir JavaScript çalışma zamanı ve tarayıcı örneği içerir. Kendi görüntüleyicinizi kullanın."
+				"detail": "Katman başına sayfa, bağımlılıksız bir JavaScript çalışma zamanı ve tarayıcı örneği içerir. Kendi işleyicinizle çizin."
 			},
 			"pixi": {
 				"detail": "Katman başına sayfa, PixiJS v8 için bir çalışma zamanı ve tarayıcı örneği içerir. Oyununuzda kendi PixiJS kurulumunuzu kullanın."

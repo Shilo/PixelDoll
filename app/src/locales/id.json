@@ -1467,12 +1467,11 @@
 				"detail": "Pengimpor di editor Unity membuat prefab berlapis dan aset animasi. Runtime yang disertakan mengatur pemutaran dan perlengkapan. Memerlukan paket 2D Sprite."
 			},
 			"phaser": {
-				"sub": "Atlas + runtime",
-				"detail": "Atlas Phaser 3 / 4 dan runtime Container untuk perlengkapan, warna, dan pemutaran yang tersinkron."
+				"detail": "Sprite sheet per lapisan untuk Phaser 3 dan 4 serta runtime berbasis Container. Runtime mendaftarkan sheet sebagai atlas dan mengatur perlengkapan, warna, dan pemutaran tersinkron."
 			},
 			"gdevelop": {
 				"sub": "Proyek + runtime",
-				"detail": "Buka proyek GDevelop untuk melihat pratinjaunya atau salin objek Sprite dan event runtime ke game Anda."
+				"detail": "Buka proyek GDevelop untuk melihat pratinjaunya atau salin objek Sprite dan event JavaScript ke game Anda."
 			},
 			"aseprite": {
 				"sub": "Animasi berlapis",

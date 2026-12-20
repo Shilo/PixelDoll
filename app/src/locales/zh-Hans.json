@@ -1467,12 +1467,11 @@
 				"detail": "Unity 编辑器导入器会创建分层预制件和动画资源。附带的运行时可控制播放和装备。需要安装 2D Sprite 包。"
 			},
 			"phaser": {
-				"sub": "图集 + 运行时",
-				"detail": "用于装备、颜色和同步播放的 Phaser 3 / 4 图集与 Container 运行时。"
+				"detail": "包含 Phaser 3 和 4 的分层图集以及 Container 运行时。运行时会将这些图像注册为纹理图集，并控制装备、颜色和同步播放。"
 			},
 			"gdevelop": {
 				"sub": "项目 + 运行时",
-				"detail": "打开 GDevelop 项目进行预览，或将其中的 Sprite 对象和运行时事件复制到你的游戏中。"
+				"detail": "打开 GDevelop 项目进行预览，或将其中的 Sprite 对象和 JavaScript 事件复制到你的游戏中。"
 			},
 			"aseprite": {
 				"sub": "分层动画",

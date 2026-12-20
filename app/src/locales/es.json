@@ -1502,15 +1502,14 @@
 			},
 			"unity": {
 				"sub": "Importador de prefabs + runtime",
-				"detail": "El importador del editor de Unity crea un prefab por capas y recursos de animación. El runtime incluido controla la reproducción y el equipo. Requiere el paquete 2D Sprite."
+				"detail": "El importador del editor de Unity crea un prefab por capas y recursos de animación. El runtime incluido controla la reproducción y el equipamiento. Requiere el paquete 2D Sprite."
 			},
 			"phaser": {
-				"sub": "Atlas + runtime",
-				"detail": "Atlas de Phaser 3 / 4 y un runtime de Container para equipamiento, colores y reproducción sincronizada."
+				"detail": "Hojas por capa para Phaser 3 y 4 y un runtime basado en Container. Registra las hojas como atlas y controla el equipamiento, los colores y la reproducción sincronizada."
 			},
 			"gdevelop": {
 				"sub": "Proyecto + runtime",
-				"detail": "Abre el proyecto de GDevelop para previsualizarlo o copia sus objetos Sprite y su evento del runtime en tu juego."
+				"detail": "Abre el proyecto de GDevelop para previsualizarlo o copia sus objetos Sprite y el evento de JavaScript en tu juego."
 			},
 			"aseprite": {
 				"sub": "Animación por capas",

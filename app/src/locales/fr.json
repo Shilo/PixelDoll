@@ -1505,12 +1505,11 @@
 				"detail": "L’importateur de l’éditeur Unity crée un prefab à calques et des ressources d’animation. Le runtime inclus gère la lecture et l’équipement. Requiert le package 2D Sprite."
 			},
 			"phaser": {
-				"sub": "Atlas + runtime",
-				"detail": "Atlas Phaser 3 / 4 et runtime Container pour l’équipement, les couleurs et la lecture synchronisée."
+				"detail": "Feuilles par calque pour Phaser 3 et 4 et un runtime basé sur Container. Il enregistre les feuilles comme atlas et gère l’équipement, les couleurs et la lecture synchronisée."
 			},
 			"gdevelop": {
 				"sub": "Projet + runtime",
-				"detail": "Ouvrez le projet GDevelop pour le prévisualiser ou copiez ses objets Sprite et son événement de runtime dans votre jeu."
+				"detail": "Ouvrez le projet GDevelop pour le prévisualiser ou copiez ses objets Sprite et son événement JavaScript dans votre jeu."
 			},
 			"aseprite": {
 				"sub": "Animation à calques",

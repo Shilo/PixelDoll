@@ -1505,12 +1505,11 @@
 				"detail": "Unity Editor importer creates a layered prefab and animation assets. The included runtime controls playback and equipment. Requires the 2D Sprite package."
 			},
 			"phaser": {
-				"sub": "Atlases + runtime",
-				"detail": "Phaser 3 / 4 atlases and a Container runtime for equipment, colors and synchronized playback."
+				"detail": "Phaser 3 and 4 layer sheets and a Container runtime. It registers the sheets as atlases and controls equipment, colors and synchronized playback."
 			},
 			"gdevelop": {
 				"sub": "Project + runtime",
-				"detail": "Open the GDevelop project to preview it, or copy its Sprite objects and runtime event into your game."
+				"detail": "Open the GDevelop project to preview it, or copy its Sprite objects and JavaScript event into your game."
 			},
 			"aseprite": {
 				"sub": "Layered animation",

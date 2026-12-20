@@ -1505,12 +1505,11 @@
 				"detail": "Der Unity-Editor-Importer erstellt ein Ebenen-Prefab und Animationsdateien. Der enthaltene Laufzeitcode steuert Wiedergabe und Ausrüstung. Benötigt das Paket 2D Sprite."
 			},
 			"phaser": {
-				"sub": "Atlanten + Laufzeitcode",
-				"detail": "Atlanten für Phaser 3 / 4 und Laufzeitcode mit Container für Ausrüstung, Farben und synchronisierte Wiedergabe."
+				"detail": "Spritesheets pro Ebene für Phaser 3 und 4 und ein Container-Laufzeitmodul. Es registriert die Sheets als Atlanten und steuert Ausrüstung, Farben und synchronisierte Wiedergabe."
 			},
 			"gdevelop": {
 				"sub": "Projekt + Laufzeitcode",
-				"detail": "Öffne das GDevelop-Projekt zur Vorschau oder kopiere seine Sprite-Objekte und das Ereignis mit dem Laufzeitcode in dein Spiel."
+				"detail": "Öffne das GDevelop-Projekt zur Vorschau oder kopiere seine Sprite-Objekte und das JavaScript-Ereignis in dein Spiel."
 			},
 			"aseprite": {
 				"sub": "Animation mit Ebenen",
