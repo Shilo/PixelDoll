@@ -494,6 +494,20 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 	await expect(proceed({ dryRun: true }, 'client-b')).resolves.toMatchObject({
 		data: { continuationOf: original }
 	});
+	expect((await paidActivity('client-a', [activityId])).agentWork).toContainEqual(
+		expect.objectContaining({
+			activityId,
+			requestId,
+			stateControl: { activityId: original, ownedByThisConnection: false }
+		})
+	);
+	expect((await paidActivity('client-b', [activityId], [activityId])).agentWork).toContainEqual(
+		expect.objectContaining({
+			activityId,
+			ownedByThisConnection: false,
+			stateControl: { activityId: original, ownedByThisConnection: true }
+		})
+	);
 	fixture.records.set(characterId, {
 		manifest: { rig: { animations: [{ id: 'angry', kind: 'state' }] } }
 	});

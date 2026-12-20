@@ -193,6 +193,28 @@ test('Enhance asks for the shortfall and saves its answer after approval', async
 	expect(fixture.api).toHaveBeenCalledOnce();
 });
 
+test('a reviewed quote cannot start a second enhancement while the first is running', async () => {
+	await approve();
+	let finish!: (value: { enhanced_prompt: string }) => void;
+	fixture.api.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+	const stale = await quoted();
+	const first = enhance(await quoted());
+	try {
+		await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledOnce());
+		await expect(enhance(await quoted())).resolves.toMatchObject({
+			data: { started: false, status: 'already_started', existingActivityId: expect.any(String) }
+		});
+		expect(fixture.api).toHaveBeenCalledOnce();
+	} finally {
+		finish?.({ enhanced_prompt: 'A dented iron helmet' });
+		await first;
+	}
+	await expect(enhance(stale)).resolves.toMatchObject({
+		data: { started: false, status: 'already_finished' }
+	});
+	await expect(enhance(await quoted())).resolves.toMatchObject({ data: { outcome: 'enhanced' } });
+});
+
 test('an inline Enhance retries the final receipt write and preserves the charged answer', async () => {
 	const enhancedText = 'A dented iron helmet with rivets';
 	fixture.api.mockImplementationOnce(async () => {

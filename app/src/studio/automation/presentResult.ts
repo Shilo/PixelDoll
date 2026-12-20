@@ -31,7 +31,7 @@ function activitySummary(data: Row): Row {
 			entry,
 			'id activityId kind name label outcome state answer characterId itemId draftId moveId move stateId batchId candidateId targetId error result tool controlAction nextAction stopAction ' +
 				'maxGenerations approxMaxUsd approvalAnswer enhancedText usedFor ownedByThisConnection reportedGenerations reportedUsd mayHaveUnknownCharge chargePending ' +
-				'costUnknown generations usd approxUsd usdBasis carried position queuePosition heldBy stoppedState hasPendingJobs ' +
+				'costUnknown generations usd approxUsd usdBasis carried position queuePosition heldBy stoppedState stateControl hasPendingJobs ' +
 				'chargeNote itemOutcomes skipped facingGates keptReviewId stopReason canceledBeforeSubmit ' +
 				'remainingSubmissionsStopped dismissedStoppedMove holdsCharacter slot worn partialResultSaved repairReviewPending'
 		);

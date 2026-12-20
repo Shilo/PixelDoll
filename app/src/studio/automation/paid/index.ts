@@ -132,6 +132,7 @@ type Request = {
 	usdBasis: ReturnType<typeof accountUsd>['usdBasis'];
 };
 type Session = {
+	admitting?: number;
 	grant?: Grant;
 	automatic?: AutomaticGrant;
 	request?: Request;
@@ -286,6 +287,11 @@ async function requestBudget(
 		);
 	if (scope.pending || (!inline && scope.inlineStart))
 		throw new AgentError('A spending approval is already pending.', 'busy');
+	if (scope.admitting)
+		throw new AgentError(
+			'A paid start is still being admitted. Check get_activity, then request the budget again.',
+			'busy'
+		);
 	const requested = Number(args.generations);
 	const purpose = inline
 		? approvalPurpose(inline)
@@ -634,11 +640,17 @@ async function saveReceipt(key: string, receipt: StoredReceipt, patch: Partial<R
 			status.outcome &&
 			status.outcome !== current.outcome &&
 			!restoreVariation;
+		const firstSettlement =
+			!keepOutcome &&
+			!current.settledAt &&
+			status.outcome &&
+			protectsCompletedStart(status.outcome);
 		return {
 			...rows,
 			[key]: {
 				...current,
 				...(keepOutcome ? {} : status),
+				...(firstSettlement && { settledAt: new Date().toISOString() }),
 				...(reportedGenerations === undefined
 					? {}
 					: {
@@ -1067,8 +1079,19 @@ export async function paidActivity(
 		activityIds.includes(row.activityId) ||
 		(!!row.targetId && activityIds.includes(row.targetId));
 	// Filter for presentation only. The stored keys still prevent duplicate paid requests.
-	const rows = Object.entries(requireReceiptRecords(await readReceipts()))
-		.filter((entry): entry is [string, StoredReceipt] => isStoredReceipt(entry[1]))
+	const records = Object.entries(requireReceiptRecords(await readReceipts())).filter(
+		(entry): entry is [string, StoredReceipt] => isStoredReceipt(entry[1])
+	);
+	const byActivity = new Map(records.map(([, row]) => [row.activityId, row]));
+	const stateControl = (row: StoredReceipt) => {
+		const activityId = stateStartId(row);
+		if (activityId === row.activityId) return {};
+		const original = byActivity.get(activityId);
+		return original?.kind === 'state' && original.characterId === row.characterId
+			? { stateControl: { activityId, ownedByThisConnection: original.owner === owner } }
+			: {};
+	};
+	const rows = records
 		.filter(([, row]) => {
 			if (row.owner === owner) return asked(row);
 			// Target IDs and IDs derived from them cannot recover another connection's receipt.
@@ -1082,8 +1105,9 @@ export async function paidActivity(
 				const current = await refreshReceipt(key, row);
 				// A presented activityId still reports its settled outcome, so a waiting connection learns the work finished.
 				if (!current) return;
-				if (row.owner !== owner) return earlierView(current);
-				const view = publicReceipt(current);
+				if (row.owner !== owner) return { ...earlierView(current), ...stateControl(current) };
+				const control = stateControl(current);
+				const view = { ...publicReceipt(current), ...control };
 				if (current.outcome !== 'review') return view;
 				if (current.kind === 'move' && current.moveId) {
 					const rec = await db.get<StoredProject>('projects', current.characterId);
@@ -1091,7 +1115,12 @@ export async function paidActivity(
 					if (candidate?.spec.activityScope === current.activityId)
 						return { ...view, candidateId: await candidateIdOf(candidate) };
 				}
-				if (current.kind === 'state' && current.targetId) {
+				if (
+					current.kind === 'state' &&
+					current.targetId &&
+					(stateStartId(current) === current.activityId ||
+						control.stateControl?.ownedByThisConnection)
+				) {
 					const rec = await db.get<StoredProject>('projects', current.characterId);
 					const attempt = paidStateAttempt(rec, stateStartId(current));
 					if (attempt) {
@@ -1103,7 +1132,9 @@ export async function paidActivity(
 				return view;
 			}
 			const current = await observed(row, false, scopeJobs(row.activityId));
-			return mayBeEarlier(current) ? earlierView(current) : undefined;
+			return mayBeEarlier(current)
+				? { ...earlierView(current), ...stateControl(current) }
+				: undefined;
 		})
 	);
 	const enhancements = activityIds.some((id) => id.startsWith('enhance:'))
@@ -1185,6 +1216,8 @@ const startView = async (
 });
 
 const RECENT_START_MS = 30 * 60_000;
+const protectsCompletedStart = (outcome: Outcome) =>
+	outcome === 'created' || outcome === 'saved' || outcome === 'review' || outcome === 'stopped';
 // Agents ended turns with work at 13%: the start is not the result.
 const KEEP_FOLLOWING =
 	'Started, not finished. Keep calling get_activity with this activityId until its outcome settles (created, saved, review, failed, canceled or stopped). Do not end your turn or tell the user it is done while it runs.';
@@ -1430,14 +1463,12 @@ async function startedEarlier(fingerprint: string, owner: string) {
 		.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 	for (const row of rows) {
 		const current = await observed(row, false, scopeJobs(row.activityId));
-		const recent = Date.now() - Date.parse(current.startedAt) < RECENT_START_MS;
+		const recent =
+			current.outcome !== row.outcome ||
+			Date.now() - Date.parse(current.settledAt ?? current.startedAt) < RECENT_START_MS;
 		const live = inProgress(current) || chargePending(current);
 		const unresolved = live || current.outcome === 'unknown';
-		if (
-			!unresolved &&
-			!(recent && ['created', 'saved', 'review', 'stopped'].includes(current.outcome))
-		)
-			continue;
+		if (!unresolved && !(recent && protectsCompletedStart(current.outcome))) continue;
 		const pendingReceipt = { outcome: current.outcome, startedAt: current.startedAt };
 		if (!unresolved)
 			return {
@@ -1675,7 +1706,7 @@ function handler(
 			...input
 		} = args;
 		// A start without requestId gets a fresh one, so one call starts the work. An identical start is still guarded by
-		// its fingerprint (startedEarlier, claim); only replaying a reply lost over 30 minutes after it started needs an
+		// its fingerprint (startedEarlier, claim); only replaying a reply lost over 30 minutes after it settled needs an
 		// explicit id.
 		const requestId =
 			typeof rawId === 'string'
@@ -1938,6 +1969,10 @@ function handler(
 			grant: Grant,
 			waiting = false
 		): Promise<ToolResult> {
+			if (!waiting && !reviewGrant) {
+				const asking = pendingBudget(scope);
+				if (asking) return asking;
+			}
 			const automatic = scope?.automatic;
 			/** The grant this start's reservation is held on: a queued start moves onto the budget that replaces it. */
 			let bound = grant;
@@ -1964,6 +1999,7 @@ function handler(
 			receipt.outcome = 'queued';
 			active.add(receipt.activityId);
 			let queueBehind = false;
+			if (scope) scope.admitting = (scope.admitting ?? 0) + 1;
 			try {
 				const admit = () => {
 					queueBehind = admitOrQueue(plan);
@@ -1986,6 +2022,8 @@ function handler(
 				refund();
 				finishAutomatic?.();
 				throw error;
+			} finally {
+				if (scope) scope.admitting = (scope.admitting ?? 1) - 1;
 			}
 			const approved = () =>
 				authorized() &&
@@ -3382,28 +3420,35 @@ function currentEnhance(row: EnhanceReceipt) {
 	return expireEnhanceText(row, now);
 }
 
-function duplicateEnhanceStatus(row: EnhanceReceipt) {
-	const { outcome, at } = currentEnhance(row);
-	if (outcome === 'running' || outcome === 'waiting_approval' || outcome === 'unknown')
-		return 'already_started';
-	if (
-		(outcome === 'enhanced' || outcome === 'rejected') &&
-		Date.now() - Date.parse(at) < RECENT_START_MS
-	)
-		return 'already_finished';
-}
-
-function findDuplicateEnhance(rows: Record<string, EnhanceReceipt>, fingerprint: string) {
+function findDuplicateEnhance(
+	rows: Record<string, EnhanceReceipt>,
+	fingerprint: string,
+	reviewedActivityId?: string
+) {
+	let previous: { activityId: string; status: 'already_started' | 'already_finished' } | undefined;
 	for (const row of Object.values(rows).reverse()) {
 		if (row.fingerprint !== fingerprint) continue;
-		const status = duplicateEnhanceStatus(row);
-		if (status) return { activityId: row.activityId, status };
+		const { outcome, at, activityId } = currentEnhance(row);
+		if (outcome === 'running' || outcome === 'waiting_approval')
+			return { activityId, status: 'already_started' } as const;
+		if (previous) continue;
+		if (outcome === 'unknown') previous = { activityId, status: 'already_started' };
+		else if (
+			(outcome === 'enhanced' || outcome === 'rejected') &&
+			Date.now() - Date.parse(at) < RECENT_START_MS
+		)
+			previous = { activityId, status: 'already_finished' };
 	}
+	return previous?.activityId === reviewedActivityId ? undefined : previous;
 }
 
 type EnhanceDuplicate = NonNullable<ReturnType<typeof findDuplicateEnhance>>;
 
-async function saveEnhanceReceipt(key: string, row: EnhanceReceipt, claim?: { reviewed: boolean }) {
+async function saveEnhanceReceipt(
+	key: string,
+	row: EnhanceReceipt,
+	claim?: { reviewedActivityId?: string }
+) {
 	let replay: EnhanceReceipt | undefined;
 	let duplicate: EnhanceDuplicate | undefined;
 	await db.update<Record<string, unknown>>('projects', ENHANCE_RECEIPTS, (value = {}) => {
@@ -3412,7 +3457,7 @@ async function saveEnhanceReceipt(key: string, row: EnhanceReceipt, claim?: { re
 		if (claim) {
 			replay = rows[key];
 			if (replay) return rows;
-			if (!claim.reviewed) duplicate = findDuplicateEnhance(rows, row.fingerprint);
+			duplicate = findDuplicateEnhance(rows, row.fingerprint, claim.reviewedActivityId);
 			if (duplicate) return rows;
 		}
 		const now = Date.now();
@@ -3518,7 +3563,12 @@ const enhancePromptTool: ToolHandler = async (
 		return { plan, request, maximum, quote };
 	};
 	const initial = await prepare(signal);
-	const { plan, request, maximum, quote } = initial;
+	const { plan, request, maximum } = initial;
+	const previous = await readEnhanceReceipts();
+	const observedActivity = findDuplicateEnhance(previous, fingerprint)?.activityId;
+	const quote = observedActivity
+		? await sha256(`${initial.quote}:${observedActivity}`)
+		: initial.quote;
 	const estimate = {
 		kind: plan.kind,
 		endpoint: request.path,
@@ -3551,11 +3601,9 @@ const enhancePromptTool: ToolHandler = async (
 			nextAction: status === 'already_finished' ? ALREADY_FINISHED : ALREADY_STARTED
 		}
 	});
-	const reviewed = args.expectedQuote === quote;
-	if (!reviewed) {
-		const existing = findDuplicateEnhance(await readEnhanceReceipts(), fingerprint);
-		if (existing) return duplicate(existing);
-	}
+	const reviewedActivityId = args.expectedQuote === quote ? observedActivity : undefined;
+	const existing = findDuplicateEnhance(previous, fingerprint, reviewedActivityId);
+	if (existing) return duplicate(existing);
 	const refused = priceRefusal(args, price, maximum, scope);
 	if (refused) return refused;
 	const asking = pendingBudget(scope);
@@ -3582,13 +3630,13 @@ const enhancePromptTool: ToolHandler = async (
 	};
 	let providerRequestSent = false;
 	const claim = async () => {
-		const earlier = await saveEnhanceReceipt(key, row, { reviewed });
+		const earlier = await saveEnhanceReceipt(key, row, { reviewedActivityId });
 		if (earlier.replay) return replay(earlier.replay);
 		if (earlier.duplicate) return duplicate(earlier.duplicate);
 	};
 	const afterApproval = async (signal: AbortSignal) => {
 		preflight(0);
-		return (await prepare(signal)).quote === quote;
+		return (await prepare(signal)).quote === initial.quote;
 	};
 	if (scope?.automatic && hasCoverage(scope, maximum)) await scope.automatic.verify();
 	if (!singleUse && !hasCoverage(scope, maximum)) {

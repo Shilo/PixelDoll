@@ -366,6 +366,30 @@ test('failed work starts again with what its receipt knows, and stopped foreign 
 	).toEqual(['get_activity']);
 });
 
+test('a State continuation follows the original review owner without moving its charge receipt', () => {
+	for (const owned of [false, true]) {
+		const agentWork = [
+			{
+				...receipt({ kind: 'state', outcome: 'review' }),
+				activityId: 'paid:continuation',
+				stateId: 'happy',
+				ownedByThisConnection: !owned,
+				stateControl: { activityId: 'paid:original', ownedByThisConnection: owned }
+			}
+		];
+		expect(nextSteps('get_activity', {}, { agentWork }, all)).toEqual([
+			expect.objectContaining(
+				owned
+					? { tool: 'get_activity', args: { ids: ['paid:original'] } }
+					: {
+							tool: 'request_operation_control',
+							args: { activityId: 'paid:original', characterId: 'rig-1' }
+						}
+			)
+		]);
+	}
+});
+
 test('a review another connection owns points to control, and control leads to the free decision', () => {
 	const foreign = (kind: string, extra: Record<string, Json> = {}) => ({
 		agentWork: [

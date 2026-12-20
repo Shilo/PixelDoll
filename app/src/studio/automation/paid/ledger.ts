@@ -101,6 +101,7 @@ export interface Receipt {
 	moveId?: string;
 	name: string;
 	startedAt: string;
+	settledAt?: string;
 	started: boolean;
 	outcome: Outcome;
 	stopReason?: WorkAdmissionReason;

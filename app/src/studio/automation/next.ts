@@ -730,6 +730,24 @@ function activity(data: Data, has: (tool: string) => boolean, delivery?: string)
 		// Only settled work changes connections; running work from an earlier connection is followed with get_activity.
 		// Moves and Try On looks in review need no control: any connection may decide them.
 		const review = outcome === 'review' && OWNED_REVIEWS.has(String(entry.kind));
+		const stateControl = isData(entry.stateControl) ? entry.stateControl : undefined;
+		const stateActivity = str(stateControl?.activityId);
+		if (stateActivity && characterId && (review || outcome === 'stopped' || outcome === 'failed')) {
+			steps.push(
+				stateControl?.ownedByThisConnection === true
+					? {
+							tool: 'get_activity',
+							why: 'Follow the original State activity for review or continuation. This receipt records a separate charge.',
+							args: { ids: [stateActivity] }
+						}
+					: {
+							tool: 'request_operation_control',
+							why: 'Ask for control of the original State. Its continuation keeps a separate charge receipt.',
+							args: { activityId: stateActivity, characterId }
+						}
+			);
+			continue;
+		}
 		if (
 			entry.ownedByThisConnection === false &&
 			str(entry.activityId) &&

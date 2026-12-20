@@ -2646,6 +2646,34 @@ describe('desktop paid tools', () => {
 		}
 	});
 
+	test('an implicit retry still finds a long-running paid start after it settles', async () => {
+		await approve();
+		let finish!: () => void;
+		fixture.start.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+		const begin = () =>
+			paidTools.create_character({ details: 'A green knight' }, signal(), 'client-a');
+		const { data } = await begin();
+		const { activityId } = data as { activityId: string };
+		try {
+			const records = fixture.records.get('studio-paid-receipts') as Record<
+				string,
+				{ startedAt: string }
+			>;
+			Object.values(records)[0].startedAt = new Date(Date.now() - 31 * 60_000).toISOString();
+		} finally {
+			finish();
+		}
+		await vi.waitFor(async () =>
+			expect((await paidActivity('client-a', [activityId])).agentWork).toContainEqual(
+				expect.objectContaining({ activityId, outcome: 'stopped' })
+			)
+		);
+		await expect(begin()).resolves.toMatchObject({
+			data: { started: false, status: 'already_finished', existingActivityId: activityId }
+		});
+		expect(fixture.start).toHaveBeenCalledOnce();
+	});
+
 	test('a fresh connection can recover a lost first reply with the same random ID and invocation', async () => {
 		await approve();
 		const requestId = crypto.randomUUID();
@@ -3721,6 +3749,23 @@ describe('paid moves queued behind running move work', () => {
 		await vi.waitFor(async () =>
 			expect(await paidBudget('client-a')).toMatchObject({ remaining: 7 })
 		);
+	});
+
+	test('a replacement budget waits for a Move reservation to enter the queue', async () => {
+		await approve('client-a', 4);
+		fixture.admit.mockImplementation(busy);
+		const input = await quoted('add_move', { action: 'walk', characterId: 'rig-fixture' });
+		let replacement: Promise<unknown> | undefined;
+		fixture.beforeUpdate = () => {
+			fixture.beforeUpdate = undefined;
+			replacement = paidTools
+				.request_budget({ generations: 3, purpose: 'Next Move' }, signal(), 'client-a')
+				.catch((error: unknown) => error);
+		};
+		await expect(paidTools.add_move(input, signal(), 'client-a')).resolves.toMatchObject({
+			data: { outcome: 'queued' }
+		});
+		expect(await replacement).toMatchObject({ code: 'busy' });
 	});
 
 	test('a queued start whose budget expired before its turn ends unsent and says to request one', async () => {
