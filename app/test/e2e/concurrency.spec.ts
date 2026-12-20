@@ -381,6 +381,20 @@ test('Stop all from a second tab stops every running, starting and waiting job a
 			{ exact: true }
 		)
 	).toBeVisible();
+	// Record each stop the leading tab carries out on a job it is still sending.
+	await page.evaluate(async () => {
+		const queuePath = '/src/lib/pixellab/queue.ts';
+		const { queue } = (await import(queuePath)) as typeof import('../../src/lib/pixellab/queue.ts');
+		const cancel = queue.cancel.bind(queue),
+			seen: string[] = [];
+		(window as unknown as { startingStops: string[] }).startingStops = seen;
+		queue.cancel = (id, queuedOnly) => {
+			const starting = queue.snapshot().jobs.find((job) => job.id === id)?.state === 'submitting';
+			const stop = cancel(id, queuedOnly);
+			if (starting) seen.push(id);
+			return stop;
+		};
+	});
 	await activity.getByRole('button', { name: 'Stop all', exact: true }).click();
 	const confirm = second.getByRole('alertdialog', { name: 'Stop all 25 jobs?', exact: true });
 	await expect(confirm).toContainText(
@@ -389,6 +403,12 @@ test('Stop all from a second tab stops every running, starting and waiting job a
 	await confirm.getByRole('button', { name: 'Stop all', exact: true }).click();
 	// The held POST leaves only after the stop: PixelLab accepts it, and the leading tab stops it as well.
 	await expect(starting.getByText('Stopping…', { exact: true })).toBeVisible();
+	// Release only once the leading tab has the stop for the job it is still sending.
+	await expect
+		.poll(() =>
+			page.evaluate(() => (window as unknown as { startingStops: string[] }).startingStops.length)
+		)
+		.toBe(1);
 	await page.evaluate(() => (window as unknown as { releasePost: () => void }).releasePost());
 	await expect(activity.locator('.act-group').filter({ hasText: 'Generating' })).toHaveCount(0);
 	await expect(activity.locator('.act-group').filter({ hasText: 'Waiting' })).toHaveCount(0);
