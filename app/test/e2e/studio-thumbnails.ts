@@ -7,6 +7,7 @@ import {
 	selectPlaybackClip
 } from './immersive-helpers.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
+import type { CellKey, Project, Sha256 } from '../../src/lib/store/manifest.ts';
 
 test('move and outfit thumbnails load only with their tab and preserve saved colors', async ({
 	page
@@ -657,8 +658,10 @@ test.describe('responsive item thumbnail fitting', () => {
 				imagePath = '/src/lib/image/png.ts',
 				{ makeImg } = await import(imagePath);
 			s.ui.playing = false;
-			const project = s.store.project,
-				base = project.manifest.items.find((i: { slot: string }) => i.slot === 'head');
+			const project: Project = s.store.project;
+			const { rig } = project.manifest;
+			const base = project.manifest.items.find((item) => item.slot === 'head')!;
+			const directions = rig.directions.filter((direction) => !direction.mirrorOf);
 			const shapes = [
 				{ id: 'wide', w: 160, h: 4, x: 0, y: 0, artW: 160, artH: 4 },
 				{ id: 'tall', w: 3, h: 144, x: 0, y: 0, artW: 3, artH: 144 },
@@ -672,19 +675,36 @@ test.describe('responsive item thumbnail fitting', () => {
 				for (let y = shape.y; y < shape.y + shape.artH; y++)
 					for (let x = shape.x; x < shape.x + shape.artW; x++)
 						img.data.set([27, 169, 211, 255], (y * shape.w + x) * 4);
-				const hash = 'thumbnail-' + shape.id;
+				const hash: Sha256 = `sha256:thumbnail-${shape.id}`;
 				project.images.set(hash, img);
+				// Keep the artwork visible on every move so missing-frame styling cannot affect the pixel checks.
+				const coverage: CellKey[] = [];
+				const cells = Object.fromEntries(
+					rig.animations.map((clip) => [
+						clip.id,
+						Object.fromEntries(
+							directions.map(({ id }) => [
+								id,
+								Array.from({ length: clip.cells }, (_, cell) => {
+									coverage.push(`${clip.id}/${id}/${cell}`);
+									return hash;
+								})
+							])
+						)
+					])
+				);
 				return {
 					...structuredClone(base),
-					id: hash,
+					id: 'thumbnail-' + shape.id,
 					name: 'Thumbnail ' + shape.id,
+					coverage,
 					layers: [
 						{
 							id: 'main',
 							role: 'fg',
 							z: 1,
 							cell: { w: shape.w, h: shape.h },
-							cells: { walk: { south: [hash] } }
+							cells
 						}
 					]
 				};

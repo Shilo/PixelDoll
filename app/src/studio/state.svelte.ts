@@ -57,7 +57,6 @@ import {
 import {
 	deriveMaterials,
 	randomOutfit,
-	missingFrames,
 	randomVariants,
 	recolor,
 	storeVariants
@@ -163,6 +162,7 @@ import {
 	displayMoveJob,
 	itemReferenceFrame,
 	missingMoves,
+	shownItemFacings,
 	wearClip,
 	pixelSize,
 	uniqueBy
@@ -1158,8 +1158,7 @@ async function preparePreview(
 		delete doc.drafts[slot];
 		const { [slot]: _replaced, ...rest } = sharedPreviews.slots;
 		sharedPreviews.slots = { ...rest, [slot]: { entry, copy } };
-		const project = view.project,
-			m = project?.manifest;
+		const project = view.project;
 		if (project) displaceSharedPreviews(slot, { ...doc.items, [slot]: copy.item.id });
 		const shown =
 			project && experience.mode === 'preview' ? wearClip(project, copy.item, ui.anim) : undefined;
@@ -1167,11 +1166,9 @@ async function preparePreview(
 			ui.anim = shown;
 			ui.frame = 0;
 		}
-		if (m && experience.mode === 'preview' && missingFrames(m, copy.item, ui.anim, ui.dir).length) {
-			const facing = m.rig.directions.find(
-				(d) => !missingFrames(m, copy.item, ui.anim, d.id).length
-			);
-			if (facing) ui.dir = facing.id;
+		if (project && experience.mode === 'preview') {
+			const facings = shownItemFacings(project, copy.item, ui.anim);
+			if (facings.length && !facings.includes(ui.dir)) ui.dir = facings[0];
 		}
 		// A picker owns its marker and may have closed while the art was loading.
 		changedGear(slot, copy.item.id, pending.mark);
@@ -3430,19 +3427,15 @@ export function wear(id: string, quiet = false): Message | undefined {
 	ui.selected = id;
 	// Put on while Preview shows a move it has no frames for: it would be worn and invisible, so Preview shows one that has
 	// them (the Wear row of the tile's menu names it).
-	const m = store.project?.manifest,
+	const project = store.project,
 		shown =
-			!on && store.project && experience.mode === 'preview'
-				? wearClip(store.project, it, ui.anim)
-				: undefined;
-	if (shown) {
+			!on && project && experience.mode === 'preview' ? wearClip(project, it, ui.anim) : undefined;
+	if (shown && project) {
 		ui.anim = shown;
 		ui.frame = 0;
 		// It may be drawn in only some views there: face one that shows it.
-		if (missingFrames(m!, it, shown, ui.dir).length) {
-			const facing = m!.rig.directions.find((d) => !missingFrames(m!, it, shown, d.id).length);
-			if (facing) ui.dir = facing.id;
-		}
+		const facings = shownItemFacings(project, it, shown);
+		if (facings.length && !facings.includes(ui.dir)) ui.dir = facings[0];
 	}
 	const changed = doc.items[it.slot] !== (on ? null : id);
 	const note = changed

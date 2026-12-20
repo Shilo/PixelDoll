@@ -318,13 +318,12 @@ export async function exportFiles(
 		: o.engines.includes('rpg-maker-xp')
 			? 'xp'
 			: null;
-	// The gear Play mode and the runtimes leave out (export.omissions), so it can be fixed. RPG Maker sheets bake
-	// only their walking clips.
-	if (!rpg) {
+	// The gear Play mode and the runtimes leave out (export.omissions), so it can be fixed.
+	function noteGearGaps(shownGaps: readonly GearGap[]) {
 		const sourceKeys = new Map([...identities].map(([key, id]) => [id, key]));
 		const byItem = new Map<Item, GearGap[]>();
 		// A clip made from another repeats that clip's gaps, which are already named.
-		for (const gap of gaps.filter(({ clip }) => !derivedPublic.has(clip)))
+		for (const gap of shownGaps.filter(({ clip }) => !derivedPublic.has(clip)))
 			byItem.set(gap.item, [...(byItem.get(gap.item) ?? []), gap]);
 		const note = (text: string, display: Message) => {
 			warnings.push(text);
@@ -352,8 +351,8 @@ export async function exportFiles(
 				);
 		}
 	}
-	// Followed frames are approximate: name them, and the ones a check flagged, so they can be drawn for real. RPG Maker
-	// sheets bake only some of a clip's frames, so they get no clip-level notes, as with the gaps above.
+	if (!rpg) noteGearGaps(gaps);
+	// Followed frames are approximate. RPG Maker draws only a few poses, so it omits these clip-level follow notes.
 	for (const [id, { cells, checks }] of rpg ? [] : followInfo(followed)) {
 		const item = followed.manifest.items.find((it) => it.id === id);
 		if (!item) continue;
@@ -556,6 +555,15 @@ export async function exportFiles(
 			files.push(...r.files);
 			warnings.push(...r.warnings);
 			for (const [text, display] of r.warningMessages) warningMessages.set(text, display);
+			const rpgGaps = gaps.filter(({ clip, direction, item }) =>
+				r.omittedGear.get(`${clip}/${direction}`)?.has(item.id)
+			);
+			if (rpgGaps.length) {
+				const note = 'Some artwork is missing from the walking sheets.';
+				warnings.push(note);
+				warningMessages.set(note, message('export.notes.missingRpg'));
+				noteGearGaps(rpgGaps);
+			}
 		} catch (error) {
 			if (!(error instanceof Error) || !error.message.startsWith('RPG Maker: ')) throw error;
 			return {

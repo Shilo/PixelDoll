@@ -7,6 +7,25 @@ import { engines, exportOptions, folderExportFixture } from './export-folder-fix
 
 const sha256 = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
 const decoder = new TextDecoder();
+
+test('RPG Maker reports missing gear in a fallback row that it actually bakes', async () => {
+	const project = await folderExportFixture();
+	const { rig, items } = project.manifest;
+	const body = items.find(({ id }) => id === rig.baseItem)!;
+	const cells = body.layers[0].cells!;
+	delete cells.walk.north;
+	for (const id of ['spare', 'unused'])
+		rig.animations.push({ id, cells: 1, frames: [{ cell: 0, ms: 100 }], loop: false });
+	cells.spare = { north: cells.rest.south };
+	cells.unused = { south: cells.rest.south };
+	const result = await buildExport(project, exportOptions('rpg-maker'));
+	expect(result.kind).toBe('requested');
+	const archive = await unzip(result.zip!);
+	const readme = decoder.decode(archive.get('README.txt'));
+	expect(readme).toContain('hat: No frames for spare facing north.');
+	expect(readme).not.toMatch(/^hat:.*unused/m);
+});
+
 const runtimeFiles = {
 	godot: ['paperdoll.gd', 'AGENTS.md', 'CLAUDE.md'],
 	phaser: ['PaperdollContainer.js', 'types.d.ts', 'AGENTS.md', 'CLAUDE.md'],

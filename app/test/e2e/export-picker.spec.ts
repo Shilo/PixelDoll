@@ -4708,8 +4708,10 @@ test('RPG Maker walk choice updates omissions and accepted artwork findings', as
 	]);
 	const entries = await unzip(new Uint8Array(await readFile((await download.path())!)));
 	const notes = new TextDecoder().decode(entries.get('README.txt')!);
-	expect(notes).toContain('RPG Maker: walk, cross-punch are left out');
-	expect(notes).not.toContain('walk-sneak');
+	const omittedMoves = notes.split('\n').find((line) => /^RPG Maker: .*left out/.test(line));
+	expect(omittedMoves).toContain('RPG Maker: walk, cross-punch are left out');
+	expect(omittedMoves).not.toContain('walk-sneak');
+	expect(notes).toContain('Steel longsword: No frames for walk-sneak facing');
 	expect(notes).not.toContain('Accepted artwork findings');
 });
 
