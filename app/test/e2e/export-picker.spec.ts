@@ -2142,7 +2142,14 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			}
 		);
 		await state.openProject(state.doc.id);
-		return { manifest: (await db.get('projects', state.doc.id)).manifest, revision: state.doc.rev };
+		return {
+			record: await db.get('projects', state.doc.id),
+			items: state.doc.items,
+			variants: state.doc.variants,
+			drafts: state.doc.drafts,
+			undo: state.doc.undo,
+			redo: state.doc.redo
+		};
 	});
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const dialog = page.getByRole('dialog');
@@ -2171,6 +2178,7 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 		['unity', 'Unity'],
 		['phaser-ae', 'Phaser'],
 		['phaser', 'Phaser 3 and 4'],
+		['pixi', 'PixiJS'],
 		['gdevelop', 'GDevelop'],
 		['rpg-maker', 'RPG Maker'],
 		['rpg-maker-xp', 'XP and Pokémon Essentials'],
@@ -2243,6 +2251,9 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			}
 		} else if (engine === 'unity') {
 			expect(playback(JSON.parse(text('unity/pixeldoll_unity.json')).animations)).toEqual(shipped);
+		} else if (engine === 'pixi') {
+			expect(entries.has('pixi/paperdoll.mjs')).toBe(true);
+			expect(text('pixi/example.html')).toContain('./pixi-paperdoll.mjs');
 		} else if (engine === 'phaser-ae') {
 			// every file the game manifest must list is in the ZIP, under the folder the README suggests
 			const assets: string[] = JSON.parse(text('phaser-ae/assets.json'));
@@ -2335,9 +2346,14 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 				dbPath = '/src/lib/store/db.ts';
 			const state = await import(statePath),
 				db = await import(dbPath);
+			// Reloading an unchanged open character advances the UI revision. Compare the saved record.
 			return {
-				manifest: (await db.get('projects', state.doc.id)).manifest,
-				revision: state.doc.rev
+				record: await db.get('projects', state.doc.id),
+				items: state.doc.items,
+				variants: state.doc.variants,
+				drafts: state.doc.drafts,
+				undo: state.doc.undo,
+				redo: state.doc.redo
 			};
 		})
 	).toEqual(original);
@@ -4360,7 +4376,7 @@ test('export picker has accessible categories, local icons and a native GDevelop
 	).toBeVisible();
 	await expect(dialog.getByRole('heading', { name: 'Assets', exact: true })).toBeVisible();
 	const radios = dialog.getByRole('radio');
-	await expect(radios).toHaveCount(8);
+	await expect(radios).toHaveCount(9);
 	expect(
 		await radios.evaluateAll((inputs) => inputs.map((input) => input.getAttribute('aria-label')))
 	).toEqual([
@@ -4370,6 +4386,7 @@ test('export picker has accessible categories, local icons and a native GDevelop
 		'GDevelop',
 		'RPG Maker',
 		'JavaScript',
+		'PixiJS',
 		'Aseprite',
 		'PNG + JSON'
 	]);

@@ -360,6 +360,7 @@ export const EXPORT_ENGINES = [
 	'phaser',
 	'phaser-ae',
 	'javascript',
+	'pixi',
 	'gdevelop',
 	'aseprite',
 	'rpg-maker',

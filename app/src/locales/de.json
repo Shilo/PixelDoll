@@ -1475,7 +1475,7 @@
 			"directionStripsHint": "Nur für PNG + JSON. Fügt der ZIP-Datei und dem verknüpften Projektordner horizontale PNGs für Werkzeuge wie GameMaker hinzu.",
 			"mirroredFrames": "Gespiegelte Frames einschließen",
 			"mirroredFramesHint": "Speichert jede gespiegelte Ansicht, etwa Westen als Spiegelung von Osten, in eigenen Sheet-Zeilen für Werkzeuge, die Sheets selbst zerlegen. Sonst speichern die Sheets sie nur einmal und die mitgelieferten Runtimes spiegeln sie. Aseprite und RPG Maker speichern gespiegelte Ansichten immer mit.",
-			"actionLayersHint": "Fügt dem ZIP Körperteile für kompatible Laufangriffe hinzu. Verwendet die Einstellungen für Bewegungen und Taille aus dem Spielmodus, auch wenn „Beim Angriff weiterlaufen“ dort aus ist. Nur Phaser, GDevelop, Godot und Unity verwenden diese Ebenen.",
+			"actionLayersHint": "Fügt dem ZIP Körperteile für kompatible Laufangriffe hinzu. Verwendet die Einstellungen für Bewegungen und Taille aus dem Spielmodus, auch wenn „Beim Angriff weiterlaufen“ dort aus ist. JavaScript, PixiJS, Phaser, GDevelop, Godot und Unity verwenden diese Ebenen.",
 			"actionLayersOn": "An",
 			"actionLayersOff": "Aus",
 			"format": "Exportformat",
@@ -1521,6 +1521,10 @@
 			"javascript": {
 				"sub": "Eigenständige Laufzeit",
 				"detail": "Ebenen-Spritesheets, ein JavaScript-Player ohne Abhängigkeiten und ein Browserbeispiel. Rendere mit deinem eigenen Renderer."
+			},
+			"pixi": {
+				"sub": "Ebenen-Sheets + Player",
+				"detail": "Ebenen-Sheets, ein Player für PixiJS v8 und ein Browserbeispiel. Verwende im Spiel deine eigene PixiJS-Installation."
 			},
 			"rpgMaker": {
 				"sub": "Geh-Spritesheets",

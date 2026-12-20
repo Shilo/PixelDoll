@@ -1475,7 +1475,7 @@
 			"directionStripsHint": "Yalnızca PNG + JSON için. GameMaker gibi araçlar için yatay PNG dosyalarını ZIP’e ve bağlı proje klasörüne ekler.",
 			"mirroredFrames": "Yansıtılmış kareleri ekle",
 			"mirroredFramesHint": "Doğuyu yansıtan batı gibi her yansıtılmış yönü, sayfaları kendisi bölen araçlar için sayfada kendi satırlarına kaydeder. Aksi halde sayfalar onu bir kez saklar ve dahil edilen çalışma zamanları onu çevirir. Aseprite ve RPG Maker yansıtılmış yönleri de her zaman saklar.",
-			"actionLayersHint": "Uyumlu yürüyüş saldırıları için gövde parçalarını ZIP dosyasına ekler. Oyun modunda \"Saldırırken yürü\" kapalı olsa bile oradaki hareket ve bel ayarlarını kullanır. Bu katmanları yalnızca Phaser, GDevelop, Godot ve Unity kullanır.",
+			"actionLayersHint": "Uyumlu yürüyüş saldırıları için gövde parçalarını ZIP dosyasına ekler. Oyun modunda \"Saldırırken yürü\" kapalı olsa bile oradaki hareket ve bel ayarlarını kullanır. JavaScript, PixiJS, Phaser, GDevelop, Godot ve Unity bu katmanları kullanır.",
 			"actionLayersOn": "Açık",
 			"actionLayersOff": "Kapalı",
 			"format": "Dışa aktarım biçimi",
@@ -1521,6 +1521,10 @@
 			"javascript": {
 				"sub": "Bağımsız çalışma zamanı",
 				"detail": "Katmanlı sprite sayfaları, bağımlılıksız bir JavaScript oynatıcısı ve tarayıcı örneği. Kendi işleyicinizle çizin."
+			},
+			"pixi": {
+				"sub": "Katman sayfaları ve oynatıcı",
+				"detail": "Katman sayfaları, PixiJS v8 için bir oynatıcı ve bir tarayıcı örneği. Oyununuzda kendi PixiJS kurulumunuzu kullanın."
 			},
 			"rpgMaker": {
 				"sub": "Yürüme sayfaları",

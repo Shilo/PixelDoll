@@ -1475,7 +1475,7 @@
 			"directionStripsHint": "For PNG + JSON only. Adds horizontal PNGs for tools such as GameMaker to the ZIP and linked project folder.",
 			"mirroredFrames": "Include mirrored frames",
 			"mirroredFramesHint": "Stores each mirrored view, such as west mirroring east, in its own sheet rows for tools that slice sheets themselves. Otherwise the sheets store it once and the included runtimes flip it. Aseprite and RPG Maker always store mirrored views too.",
-			"actionLayersHint": "Adds body fragments for compatible walking attacks to the ZIP. Uses your move and waist settings from Play mode, even if Walk while attacking is off there. Only Phaser, GDevelop, Godot and Unity use these layers.",
+			"actionLayersHint": "Adds body fragments for compatible walking attacks to the ZIP. Uses your move and waist settings from Play mode, even if Walk while attacking is off there. JavaScript, PixiJS, Phaser, GDevelop, Godot and Unity use these layers.",
 			"actionLayersOn": "On",
 			"actionLayersOff": "Off",
 			"format": "Export format",
@@ -1521,6 +1521,10 @@
 			"javascript": {
 				"sub": "Standalone runtime",
 				"detail": "Layer sheets, a zero-dependency JavaScript player, and a browser example. Draw with your own renderer."
+			},
+			"pixi": {
+				"sub": "Layer sheets + player",
+				"detail": "Layer sheets, a PixiJS v8 player, and a browser example. Use your own PixiJS installation in your game."
 			},
 			"rpgMaker": {
 				"sub": "Walking sheets",

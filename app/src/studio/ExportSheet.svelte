@@ -56,7 +56,15 @@
 		openRename
 	} from './state.svelte.ts';
 	import { displayMove } from './displayMove.ts';
-	import { ChevronRight, CodeXml, Download, Github, Settings2, TriangleAlert } from './icons.ts';
+	import {
+		ChevronRight,
+		CodeXml,
+		Download,
+		Github,
+		Layers2,
+		Settings2,
+		TriangleAlert
+	} from './icons.ts';
 	import ExportVersionCard from './ExportVersionCard.svelte';
 	import { getLocale, t } from 'whisper-i18n/svelte';
 	import { intl } from 'whisper-i18n';
@@ -200,6 +208,12 @@
 					name: exportFormatNames.javascript,
 					sub: 'export.target.javascript.sub',
 					detail: 'export.target.javascript.detail'
+				},
+				{
+					id: 'pixi',
+					name: exportFormatNames.pixi,
+					sub: 'export.target.pixi.sub',
+					detail: 'export.target.pixi.detail'
 				}
 			]
 		},
@@ -232,6 +246,7 @@
 	/** Formats whose runtime plays the character's Play mode animations (playRole). */
 	const PLAY_ROLE_ENGINES = new Set<Engine>([
 		'javascript',
+		'pixi',
 		'phaser',
 		'phaser-ae',
 		'godot',
@@ -1104,6 +1119,8 @@
 											<label class="export-target">
 												{#if e.id === 'javascript'}
 													<CodeXml class="target-code-icon" size={24} aria-hidden="true" />
+												{:else if e.id === 'pixi'}
+													<Layers2 class="target-code-icon" size={24} aria-hidden="true" />
 												{:else}
 													<span
 														class="target-icon"

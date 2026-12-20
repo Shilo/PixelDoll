@@ -702,7 +702,7 @@ and actually moving.
 ### Play your Play mode animations in a game
 
 The **Play mode** settings in Top-down and Side-scroller choose which animation the character uses to stand, walk, run,
-jump and attack. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop and JavaScript carry those choices, so the game
+jump and attack. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop, JavaScript and PixiJS carry those choices, so the game
 can play an action the same way Play mode does, with the same code. Ask for the action and a direction or the
 movement itself:
 

@@ -1475,7 +1475,7 @@
 			"directionStripsHint": "Solo para PNG + JSON. Añade al ZIP y a la carpeta de proyecto vinculada archivos PNG horizontales para herramientas como GameMaker.",
 			"mirroredFrames": "Incluir fotogramas reflejados",
 			"mirroredFramesHint": "Guarda cada vista reflejada, como el oeste reflejado del este, en sus propias filas de la hoja para herramientas que cortan las hojas por su cuenta. Si no, las hojas la guardan una vez y los runtimes incluidos la reflejan. Aseprite y RPG Maker siempre guardan también las vistas reflejadas.",
-			"actionLayersHint": "Añade al ZIP fragmentos del cuerpo para ataques compatibles al caminar. Usa los ajustes de movimiento y cintura del modo de juego, aunque «Caminar mientras atacas» esté desactivado allí. Solo Phaser, GDevelop, Godot y Unity usan estas capas.",
+			"actionLayersHint": "Añade al ZIP fragmentos del cuerpo para ataques compatibles al caminar. Usa los ajustes de movimiento y cintura del modo de juego, aunque «Caminar mientras atacas» esté desactivado allí. JavaScript, PixiJS, Phaser, GDevelop, Godot y Unity usan estas capas.",
 			"actionLayersOn": "Activado",
 			"actionLayersOff": "Desactivado",
 			"format": "Formato de exportación",
@@ -1521,6 +1521,10 @@
 			"javascript": {
 				"sub": "Runtime independiente",
 				"detail": "Hojas de sprites por capas, un reproductor JavaScript sin dependencias y un ejemplo para el navegador. Usa tu propio renderizador."
+			},
+			"pixi": {
+				"sub": "Hojas por capa y reproductor",
+				"detail": "Hojas por capas, un reproductor para PixiJS v8 y un ejemplo para navegador. Usa tu propia instalación de PixiJS en el juego."
 			},
 			"rpgMaker": {
 				"sub": "Hojas de caminata",

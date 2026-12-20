@@ -1437,7 +1437,7 @@
 			"directionStripsHint": "Khusus PNG + JSON. Menambahkan PNG horizontal untuk alat seperti GameMaker ke ZIP dan folder proyek tertaut.",
 			"mirroredFrames": "Sertakan frame cermin",
 			"mirroredFramesHint": "Menyimpan setiap tampilan cermin, misalnya barat yang mencerminkan timur, di baris sheet tersendiri untuk alat yang memotong sheet sendiri. Jika tidak, sheet menyimpannya sekali dan runtime yang disertakan membaliknya. Aseprite dan RPG Maker selalu ikut menyimpan tampilan cermin.",
-			"actionLayersHint": "Menambahkan bagian tubuh untuk serangan sambil berjalan yang kompatibel ke ZIP. Memakai pengaturan gerakan dan pinggang dari mode bermain, meski \"Berjalan saat menyerang\" dimatikan di sana. Hanya Phaser, GDevelop, Godot, dan Unity yang memakai lapisan ini.",
+			"actionLayersHint": "Menambahkan bagian tubuh untuk serangan sambil berjalan yang kompatibel ke ZIP. Memakai pengaturan gerakan dan pinggang dari mode bermain, meski \"Berjalan saat menyerang\" dimatikan di sana. JavaScript, PixiJS, Phaser, GDevelop, Godot, dan Unity memakai lapisan ini.",
 			"actionLayersOn": "Aktif",
 			"actionLayersOff": "Nonaktif",
 			"format": "Format ekspor",
@@ -1483,6 +1483,10 @@
 			"javascript": {
 				"sub": "Runtime mandiri",
 				"detail": "Lembar sprite berlapis, pemutar JavaScript tanpa dependensi, dan contoh untuk browser. Gunakan perender Anda sendiri."
+			},
+			"pixi": {
+				"sub": "Lembar lapisan dan pemutar",
+				"detail": "Lembar lapisan, pemutar untuk PixiJS v8, dan contoh untuk browser. Gunakan instalasi PixiJS Anda sendiri di game."
 			},
 			"rpgMaker": {
 				"sub": "Sprite sheet berjalan",

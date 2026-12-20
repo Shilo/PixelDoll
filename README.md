@@ -92,7 +92,7 @@ Run, Walk or Idle poses (a wind-up, the widest stride, a recovery), such as `wal
 code. With none of those in a facing, `play_role` leaves the doll as it is and returns an empty Dictionary, so the game
 can hold the current pose, as Play mode does.
 
-Every runtime has the same calls (`playRole` and `resolveRole` in JavaScript, Phaser, Phaser AE and GDevelop; `PlayRole`
+Every runtime has the same calls (`playRole` and `resolveRole` in JavaScript, PixiJS, Phaser, Phaser AE and GDevelop; `PlayRole`
 and `ResolveRole` in Unity). See [Play mode actions](docs/manifest-spec.md) in the manifest reference. The runtime APIs also cover
 turning, applying saved outfits, changing exported palette variants, and playing one-shot actions. Compatible
 exports can layer an attack over a walk. An attack can also be steered mid-swing. Gear that follows its joint has those frames baked into the export, and gear

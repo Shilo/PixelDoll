@@ -15,12 +15,17 @@ export async function savedExport(page: Page, dev: string) {
 	const id: string = await page.evaluate(async () => {
 		const statePath = '/src/studio/state.svelte.ts',
 			createPath = '/src/studio/create.ts',
-			rigPath = '/src/lib/rig/rig.ts';
+			rigPath = '/src/lib/rig/rig.ts',
+			movesPath = '/src/lib/rig/moves.ts';
 		const state = await import(statePath),
 			{ saveCopy } = await import(createPath),
-			{ baseHashOf } = await import(rigPath);
+			{ baseHashOf, DEFAULT_MOVE } = await import(rigPath),
+			{ retainMoves } = await import(movesPath);
 		const source = state.store.project,
-			manifest = structuredClone(source.manifest);
+			moves = source.manifest.rig.animations
+				.filter(({ id }: { id: string }) => id !== DEFAULT_MOVE)
+				.map(({ id }: { id: string }) => id),
+			manifest = await retainMoves(source.manifest, new Set(moves));
 		const body = manifest.items.find((item: { id: string }) => item.id === manifest.rig.baseItem);
 		// The real demo is covered by the existing export tests. Settings need only two small clips and saved outfits.
 		manifest.items = [body];
