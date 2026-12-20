@@ -2012,6 +2012,7 @@
     "activity.waitingBody": "246add5b",
     "activity.stopInRunningTab": "97eae6df",
     "activity.saving": "50cd6a54",
+    "activity.stopping": "bbe85741",
     "activity.stopNoAnswer": "fa22ccaa",
     "activity.stopNotConfirmed": "ac8c5217",
     "activity.pausedStorage": "68cbfeb1",

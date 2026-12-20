@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Ring } from '@shilo/bronze-ui/svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 	import { onMount } from 'svelte';
 	import {
@@ -92,12 +93,19 @@
 	async function cancelRecords(waiting: string[], running: string[] = []) {
 		const target = otherQueueTab();
 		const failures: { id: string; error: unknown }[] = [];
-		for (const ids of [waiting, running])
-			(await Promise.allSettled(ids.map((id) => queue.cancel(id)))).forEach((result, index) => {
-				if (result.status === 'rejected') failures.push({ id: ids[index], error: result.reason });
-			});
+		for (const id of [...waiting, ...running]) stopping.add(id);
+		try {
+			for (const ids of [waiting, running])
+				(await Promise.allSettled(ids.map((id) => queue.cancel(id)))).forEach((result, index) => {
+					if (result.status === 'rejected') failures.push({ id: ids[index], error: result.reason });
+				});
+		} finally {
+			for (const id of [...waiting, ...running]) stopping.delete(id);
+		}
 		reportStopFailures(failures, (error) => activityStopError(error, target));
 	}
+	// Stops still waiting on PixelLab or on the tab running them (up to 15 s): shown as Stopping and not offered again.
+	const stopping = new SvelteSet<string>();
 	function reportStopFailures(
 		failures: { id: string; error: unknown }[],
 		explain: (error: LocalizedError) => string
@@ -182,10 +190,11 @@
 		jobs.filter((r) => !['running', 'submitting', 'queued'].includes(r.state)).slice(0, 12)
 	);
 	// What one Stop all reaches now: a submitting job waits for PixelLab's answer, and a saving one has already finished.
-	const stoppable = $derived([
-		...queued,
-		...running.filter((r) => r.state === 'running' && !r.saving)
-	]);
+	const stoppable = $derived(
+		[...queued, ...running.filter((r) => r.state === 'running' && !r.saving)].filter(
+			(r) => !stopping.has(r.id)
+		)
+	);
 	// The jobs the open Stop all confirmation names: exactly those are stopped, even if others start or finish meanwhile.
 	let stopAllTargets = $state.raw<JobRec[]>([]);
 	function stopAll() {
@@ -577,7 +586,9 @@
 							>
 							<span class="act-meta num"
 								>{r.submittedAt ? mins(now - r.submittedAt) : ''}<br /><span class="api-action"
-									>{#if r.saving}{t('activity.saving')}{:else}<button
+									>{#if r.saving}{t('activity.saving')}{:else if stopping.has(r.id)}<span
+											class="muted">{t('activity.stopping')}</span
+										>{:else}<button
 											class="bu-action btn link small"
 											data-variant="quiet"
 											disabled={r.state === 'submitting'}
@@ -616,12 +627,13 @@
 								></span
 							>
 							<span class="act-meta"
-								><button
-									class="bu-action btn link small"
-									data-variant="quiet"
-									data-trail="activity.cancelQueued"
-									onclick={() => void cancelRecords([r.id])}>{t('common.cancel')}</button
-								></span
+								>{#if stopping.has(r.id)}<span class="muted">{t('activity.stopping')}</span
+									>{:else}<button
+										class="bu-action btn link small"
+										data-variant="quiet"
+										data-trail="activity.cancelQueued"
+										onclick={() => void cancelRecords([r.id])}>{t('common.cancel')}</button
+									>{/if}</span
 							>
 						</li>
 					{/each}
