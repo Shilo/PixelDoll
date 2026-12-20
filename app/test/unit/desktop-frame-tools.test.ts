@@ -1,6 +1,5 @@
-import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { demoFixture } from './demo-fixture.ts';
 import { LocalizedError } from '../../src/lib/message.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
@@ -142,8 +141,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 
 beforeEach(async () => {
 	vi.clearAllMocks();
-	const fixture = new URL('../../public/fixtures/s2/', import.meta.url);
-	view.project = await loadFixture((file) => readFile(new URL(file, fixture)));
+	view.project = await demoFixture();
 	doc.id = characterId;
 	doc.undo = [];
 	stored.rec = {

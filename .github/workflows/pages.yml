@@ -81,7 +81,7 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - &install-app
         name: Install dependencies
-        env:
+        env: &pixiful-pin
           PIXIFUL_COMMIT: ${{ needs.pixiful.outputs.commit }}
           PIXIFUL_RELEASE_VERSION: ${{ needs.pixiful.outputs.version }}
         run: npm run pixiful:install # installs PIXIFUL_COMMIT; the committed lock keeps following main
@@ -196,6 +196,8 @@ jobs:
       - run: npx playwright install chromium ${{ steps.plan.outputs.shell_only == 'true' && '--only-shell' || '' }}
         timeout-minutes: 5 # usually under 15 s; a stalled download fails here instead of holding the job for 15 minutes
       - run: npm run e2e -- --test-list "$RUNNER_TEMP/e2e-shard.txt" # list + GitHub annotations for failures and flakes (playwright.config.ts)
+        # Both prebuild and predev verify Pixiful. Keep the same revision even if upstream advances.
+        env: *pixiful-pin
         timeout-minutes: 10 # a step timeout fails the step (job timeouts cancel it), so traces still upload
       - if: ${{ !cancelled() && hashFiles('app/test-results/**/trace.zip') != '' }} # failures and retried flakes
         uses: actions/upload-artifact@v7

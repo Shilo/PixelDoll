@@ -18643,7 +18643,11 @@ test('a saved character opens the image editor on mobile without Developer mode'
 	await expect(standingMenu.getByRole('menuitem')).toHaveText(['Enlarge', 'Open in image editor…']);
 	await page.keyboard.press('Escape');
 	await expect(standingSouth).toBeFocused();
+	// Selecting Walk resets the frame, but playback can tick before the Next click.
+	const pause = bar.getByRole('button', { name: 'Pause', exact: true });
+	if (await pause.count()) await pause.click();
 	await bar.getByRole('combobox', { name: 'Move', exact: true }).selectOption('walk');
+	await expect(bar.getByText('Frame 1 of 8', { exact: true })).toBeVisible();
 	await bar.getByRole('button', { name: 'Next frame', exact: true }).click();
 	await bar.getByRole('button', { name: 'All directions', exact: true }).click();
 	const west = inspection.getByRole('button', {

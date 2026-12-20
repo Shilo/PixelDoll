@@ -124,14 +124,17 @@ export async function equipmentGroup(page: Page, name: string) {
 	// The rail scrolls smoothly (Equipped sits above the first slot, so even Head moves): wait until the list rests.
 	let last = Number.NaN;
 	await expect
-		.poll(async () => {
-			const top = await section(page, name).evaluate(
-				(element) => element.closest('.section-list')!.scrollTop
-			);
-			const rests = top === last;
-			last = top;
-			return rests;
-		})
+		.poll(
+			async () => {
+				const top = await section(page, name).evaluate(
+					(element) => element.closest('.section-list')!.scrollTop
+				);
+				const rests = top === last;
+				last = top;
+				return rests;
+			},
+			{ intervals: [100, 150] }
+		) // Keep sampling through the transition instead of backing off to a second.
 		.toBe(true);
 }
 

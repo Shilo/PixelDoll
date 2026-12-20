@@ -1419,12 +1419,10 @@ describe('sync engine on GitHub', () => {
 // edits and syncs with lagging listings. After quiescence every device converges, and every write that was not
 // overwritten later is still in the body or a conflict note.
 describe('sync fuzz', () => {
-	let seed = 1;
-	const rand = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32;
-	const pick = <T>(list: T[]) => list[(rand() * list.length) | 0];
+	async function run(seed: number) {
+		const rand = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32;
+		const pick = <T>(list: T[]) => list[(rand() * list.length) | 0];
 
-	async function run(s: number) {
-		seed = s;
 		const remote = new SimProvider();
 		const devices = [0, 1, 2].map(() => new Device(remote));
 		devices[0].library.save(C, {
@@ -1471,10 +1469,16 @@ describe('sync fuzz', () => {
 		process.env.GITHUB_ACTIONS || process.env.npm_lifecycle_event === 'test:all' ? 300 : 30;
 	it(`converges and loses no write over ${seeds} seeds`, async () => {
 		const failures: string[] = [];
-		for (let s = 1; s <= seeds; s++) {
-			const result = await run(s);
-			if (!result.converged || result.lost.length)
-				failures.push(`seed ${s}: converged=${result.converged} lost=${result.lost.join(',')}`);
+		// Overlap asynchronous hashing and compression, keeping each history strictly ordered.
+		for (let first = 1; first <= seeds; first += 3) {
+			const batch = Array.from({ length: Math.min(3, seeds - first + 1) }, (_, i) => first + i);
+			const results = await Promise.all(batch.map(run));
+			for (const [i, result] of results.entries()) {
+				if (!result.converged || result.lost.length)
+					failures.push(
+						`seed ${batch[i]}: converged=${result.converged} lost=${result.lost.join(',')}`
+					);
+			}
 		}
 		expect(failures).toEqual([]);
 	}, 120_000);

@@ -3,7 +3,7 @@
 // - needs a scope: spec names, or --all for the full suite, which CI already runs on PRs and main;
 // - waits its turn: one run at a time on this machine, across every checkout and agent session, because overlapping runs
 //   saturate the CPU and fail each other's tests on timeouts (docs/testing/test-performance.md);
-// - runs below normal priority, so the desktop stays responsive (the build, servers and browsers inherit it).
+// - runs below normal priority except on Windows, where this can starve loopback servers of file I/O.
 // A run with its own E2E_PREVIEW_PORT builds into its own dist-e2e-<port> folder and removes it afterwards (dist-dir.ts);
 // every other run keeps the E2E_DIST_DIR it was given, or uses dist/.
 import { execFileSync, spawn } from 'node:child_process';
@@ -205,7 +205,8 @@ const run = (cmd, cmdArgs) =>
 
 let devOnly = false;
 if (workstation) {
-	yieldToDesktop();
+	// Match Vitest on Windows. Keep the caller's priority, never promote an already lowered process.
+	if (process.platform !== 'win32') yieldToDesktop();
 	let config;
 	for (const [i, arg] of args.entries()) {
 		const [flag, inline] = arg.split('=', 2);

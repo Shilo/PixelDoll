@@ -1,6 +1,5 @@
-import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { demoFixture } from './demo-fixture.ts';
 import { FOLLOW_JOINTS } from '../../src/lib/compose/follow.ts';
 import { LocalizedError } from '../../src/lib/message.ts';
 import type { Item, Project } from '../../src/lib/store/manifest.ts';
@@ -146,8 +145,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 
 beforeEach(async () => {
 	vi.clearAllMocks();
-	const fixture = new URL('../../public/fixtures/s2/', import.meta.url);
-	view.project = await loadFixture((file) => readFile(new URL(file, fixture)));
+	view.project = await demoFixture();
 	view.items = { body: view.project.manifest.rig.baseItem, head: 'helmet_steel' };
 	doc.id = 'rig-dress';
 	doc.items = { ...view.items };
