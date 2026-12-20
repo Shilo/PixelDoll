@@ -82,6 +82,7 @@ for (const [width, height, touch] of [
 				field?: string;
 				surface?: string;
 				close: string;
+				afterClose?: () => Promise<unknown>;
 			}[] = [
 				{
 					name: 'Connect PixelLab',
@@ -92,15 +93,27 @@ for (const [width, height, touch] of [
 				{
 					name: 'Import from file',
 					open: async () => {
-						await page.locator('.project-btn').click();
-						await page
-							.locator('#project-menu')
-							.getByRole('button', { name: 'New character', exact: true })
-							.click();
-						await page.getByRole('button', { name: 'Import character', exact: true }).click();
+						const importButton = page.getByRole('button', {
+							name: 'Import character',
+							exact: true
+						});
+						// Closing Import returns to the creation screen. Reopen directly from there.
+						if (!(await importButton.isVisible())) {
+							await page.locator('.project-btn').click();
+							await page
+								.locator('#project-menu')
+								.getByRole('button', { name: 'New character', exact: true })
+								.click();
+						}
+						await importButton.click();
 						await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 					},
-					close: 'Close'
+					close: 'Close',
+					afterClose: () =>
+						page
+							.locator('.experience-header')
+							.getByRole('button', { name: /^Back to / })
+							.click()
 				},
 				{
 					name: 'Export',
@@ -158,6 +171,7 @@ for (const [width, height, touch] of [
 						.getByRole('button', { name: entry.close, exact: true })
 						.click();
 					await expect(dialog).toHaveCount(0);
+					await entry.afterClose?.();
 				});
 			}
 			await openAccount(page);

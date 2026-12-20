@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { enterStudio, equipmentGroup, equipmentMode, openStudio } from './immersive-helpers.ts';
+import {
+	enterStudio,
+	equipmentGroup,
+	equipmentMode,
+	openStudio,
+	selectPlaybackClip
+} from './immersive-helpers.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 
 test('move and outfit thumbnails load only with their tab and preserve saved colors', async ({
@@ -83,7 +89,7 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 	};
 	const expectCharacterFacts = async () => {
 		const row = page.locator('.character-row').first();
-		await expect(row.locator('.character-fact')).toHaveCount(3);
+		await expect(row.locator('.character-fact')).toHaveCount(4);
 		expect(
 			await row.evaluate((element) => {
 				const bounds = element.getBoundingClientRect();
@@ -111,6 +117,7 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 	await expectFixedRow('.menu:popover-open .character-entry > .row', '.row-name');
 	await page.keyboard.press('Escape');
 	await enterStudio(page);
+	await selectPlaybackClip(page, 'walk');
 	await expect(page.locator('.outfit-thumb')).toHaveCount(0);
 	await expect(page.locator('.move-thumb')).toHaveCount(0);
 	expect(await page.evaluate(() => Reflect.get(window, '__moveThumbnailDraws'))).toBe(0);
@@ -229,7 +236,9 @@ test('move and outfit thumbnails load only with their tab and preserve saved col
 	const moveUpdates = await page.evaluate(async () => {
 		const statePath = '/src/studio/state.svelte.ts',
 			state = await import(statePath);
-		const animation = state.store.project.manifest.rig.animations[0];
+		const animation = state.store.project.manifest.rig.animations.find(
+			(clip: { id: string }) => clip.id === 'walk'
+		)!;
 		const originalFrames = animation.frames;
 		const originalItems = { ...state.doc.items };
 		const originalVariants = { ...state.doc.variants };

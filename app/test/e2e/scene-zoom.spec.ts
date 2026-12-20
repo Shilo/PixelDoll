@@ -1334,6 +1334,8 @@ test('wheel, keys, middle click and native controls only change zoom where the s
 	expect(lowered.zoom, 'minus zooms out from the focused scene').toBeLessThan(lowered.max);
 	await page.keyboard.press('0');
 	await expectAtFit(preview, '0 resets Preview exactly');
+	const animationMenu = await openPlaybackPicker(page);
+	await animationMenu.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
 	await page
 		.getByRole('button', { name: /^(Play|Pause)$/ })
 		.first()

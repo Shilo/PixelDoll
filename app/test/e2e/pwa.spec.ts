@@ -493,8 +493,7 @@ test('an offline launch needs no optional languages and retains a language used 
 		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 		const german = 'Adventurer anpassen';
 		await expect(customize).toHaveText(german);
-		await page.getByRole('button', { name: 'Figur hinzufügen', exact: true }).first().click();
-		await page.getByRole('menuitem', { name: 'Erstellen…', exact: true }).click();
+		await page.getByRole('button', { name: 'Neue Figur', exact: true }).click();
 		const creator = page.getByRole('region', { name: 'Neue Figur', exact: true });
 		await page.getByRole('button', { name: /^Zurück zu / }).click();
 		await expect(creator).toBeHidden();
