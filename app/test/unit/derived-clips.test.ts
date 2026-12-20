@@ -10,8 +10,12 @@ import {
 	sourceFrames
 } from '../../src/lib/rig/derivedClips.ts';
 import { FLIGHT_SECONDS } from '../../src/studio/experience/jump.ts';
-import type { Keypoint, Project, RigAnimation } from '../../src/lib/store/manifest.ts';
-import { folderExportFixture } from './export-folder-fixture.ts';
+import type { Keypoint, Manifest, Project, RigAnimation } from '../../src/lib/store/manifest.ts';
+import { buildExport } from '../../src/lib/export/build.ts';
+import { makeImg } from '../../src/lib/image/png.ts';
+import { cellHash } from '../../src/lib/rig/rig.ts';
+import { unzip } from '../../src/lib/store/zip.ts';
+import { exportOptions, folderExportFixture } from './export-folder-fixture.ts';
 
 /** Ankles whose left foot leads the right by `lead` (a share of the cell) along the view's facing. */
 const ankles = (forward: [number, number], leads: number[]): Keypoint[][] =>
@@ -156,4 +160,50 @@ test('a missing source frame stays a gap in the derived clip, never authored tra
 	expect(row).toHaveLength(attack.cells.east!.length);
 	expect(Object.hasOwn(row, 1)).toBe(false);
 	expect(Object.hasOwn(row, 0)).toBe(true);
+});
+
+test('the export omits tucked hair on a derived attack facing with a missing pose', async () => {
+	const project = await walking(eight);
+	const { items, rig, slots } = project.manifest;
+	const hat = items.find(({ id }) => id === 'hat')!;
+	const hair = { ...structuredClone(hat), id: 'hair', name: 'Hair', slot: 'hair', materials: [] };
+	const hairDepth = hat.layers[0].z - 1;
+	hair.layers[0].z = hairDepth;
+	slots.find(({ id }) => id === 'head')!.clips = ['hair'];
+	slots.push({ id: 'hair', class: 'rigid', anchor: 'head', z: hairDepth });
+	items.push(hair);
+
+	const image = makeImg(rig.cell.w, rig.cell.h);
+	// One pixel is covered by the brim, and one remains visible below it.
+	for (const y of [18, 30]) image.data.set([121, 73, 45, 255], (y * image.w + 20) * 4);
+	const hash = await cellHash(image);
+	project.images.set(hash, image);
+	const cells = hair.layers[0].cells!;
+	for (const directions of Object.values(cells))
+		for (const row of Object.values(directions ?? {})) row.fill(hash);
+	const attack = deriveClip(project, 'walk~attack')!;
+	const east = cells.walk.east!.slice();
+	// Keep coverage and every other facing intact so the missing artwork is what triggers omission.
+	delete east[attack.cells.east![1]];
+	cells.walk.east = east;
+
+	const options = exportOptions('generic');
+	const result = await buildExport(project, {
+		...options,
+		look: { ...options.look, items: { ...options.look.items, hair: hair.id } },
+		roles: { attack: [{ clip: attack.id, directions: ['east', 'south'] }] }
+	});
+	expect(result.kind).toBe('requested');
+	expect(result.errors).toEqual([]);
+	const archive = await unzip(result.zip!);
+	const manifest: Manifest = JSON.parse(new TextDecoder().decode(archive.get('manifest.json')));
+	const exportedAttack = 'walk-attack';
+	expect(manifest.export?.roles?.attack).toEqual([
+		{ clip: exportedAttack, directions: expect.arrayContaining(['east', 'south']) }
+	]);
+	const tucked = manifest.items.find((item) => item.variantOf === hair.id && item.under === hat.id);
+	expect(tucked).toBeDefined();
+	const omissions = manifest.export?.omissions?.filter(({ clip }) => clip === exportedAttack);
+	expect(omissions?.find(({ direction }) => direction === 'east')?.items).toContain(tucked!.id);
+	expect(omissions?.find(({ direction }) => direction === 'south')).toBeUndefined();
 });

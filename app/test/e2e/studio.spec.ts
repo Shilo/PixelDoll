@@ -54,6 +54,31 @@ test.beforeEach(async ({ context }) => {
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort()); // stay offline by default; a test's own route overrides this
 });
 
+test('item extraction chooses an aligned Standing PNG through the file picker', async ({
+	page
+}) => {
+	await openStudio(page, '/');
+	await newItem(page, 'Head');
+	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: 'Extract Head', exact: true });
+	async function choosePng(size: number) {
+		const image = makeImg(size, size);
+		image.data.set([100, 149, 237, 255], (size + 1) * 4);
+		const buffer = Buffer.from(await encodePngBytes(image));
+		await page.getByRole('button', { name: 'Import items', exact: true }).click();
+		const extract = page.getByRole('menuitem', { name: 'Extract from dressed image…' });
+		const [picker] = await Promise.all([page.waitForEvent('filechooser'), extract.click()]);
+		await picker.setFiles({ name: 'south.png', mimeType: 'image/png', buffer });
+	}
+	await choosePng(32);
+	await expect(
+		page.getByRole('alert').filter({ hasText: '64 × 64 px Standing frame' })
+	).toBeVisible();
+	await expect(editor).toHaveCount(0);
+	await choosePng(64);
+	await expect(editor.getByRole('button', { name: 'Preview item', exact: true })).toBeVisible();
+});
+
 test.describe("What's new", () => {
 	test.use({ serviceWorkers: 'block' });
 
@@ -2974,7 +2999,18 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await expect.poll(scroll).toBe(originalScroll);
 	await add.click();
 	const form = addSheet.getByRole('form', { name: 'Create custom slot' });
-	await expect(form.getByRole('textbox', { name: 'Slot name', exact: true })).toBeVisible();
+	const name = form.getByRole('textbox', { name: 'Slot name', exact: true });
+	await expect(name).toBeVisible();
+	const closeButton = addSheet.getByRole('button', { name: 'Close', exact: true });
+	const closeBefore = (await closeButton.boundingBox())!;
+	await name.fill('Head');
+	await expect(name).toHaveAttribute('aria-invalid', 'true');
+	const validation = addSheet.locator('#slot-add-note');
+	await expect(validation).toBeVisible();
+	expect((await closeButton.boundingBox())!.y).toBeCloseTo(closeBefore.y, 0);
+	await name.clear();
+	await expect(validation).toBeHidden();
+	expect((await closeButton.boundingBox())!.y).toBeCloseTo(closeBefore.y, 0);
 	const createBounds = (await form
 		.getByRole('button', { name: 'Create slot', exact: true })
 		.boundingBox())!;
@@ -3246,6 +3282,30 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	const original = await keys();
 	const source = (await hair.boundingBox())!;
 	await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+	await expect(hair).toHaveCSS('cursor', /tool-cursor-grab-[\w-]+\.png.*\bgrab$/);
+	const cursorSizes = await hair.evaluate(async (element) => {
+		const style = getComputedStyle(element);
+		const base = [...document.styleSheets].find(({ href }) =>
+			href?.includes('/tool-cursors-')
+		)?.href;
+		if (!base) throw new Error('Missing the lazy tool cursor stylesheet');
+		return Promise.all(
+			['grab', 'grabbing', 'aim'].map(async (tool) => {
+				const cursor = style.getPropertyValue(`--tool-cursor-${tool}`);
+				const url = /url\(["']?([^"')]+)["']?\)/.exec(cursor)?.[1];
+				if (!url) throw new Error(`Missing ${tool} cursor URL`);
+				const image = new Image();
+				image.src = new URL(url, base).href;
+				await image.decode();
+				return [image.naturalWidth, image.naturalHeight];
+			})
+		);
+	});
+	expect(cursorSizes).toEqual([
+		[24, 24],
+		[24, 24],
+		[24, 24]
+	]);
 	await page.mouse.down();
 	await page.mouse.move(source.x + source.width / 2 + 2, source.y + source.height / 2 + 2);
 	await page.mouse.up();
@@ -3257,6 +3317,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	await page.mouse.down();
 	await page.mouse.move(target.x + target.width / 2, target.y + 2, { steps: 6 });
 	await expect(page.locator('.slot-drop-line')).toBeVisible();
+	await expect(hair).toHaveCSS('cursor', /tool-cursor-grabbing-[\w-]+\.png.*\bgrabbing$/);
 	const topLine = (await list.locator('.slot-drop-line').boundingBox())!;
 	const topList = (await list.boundingBox())!;
 	expect(topLine.y).toBeGreaterThanOrEqual(topList.y);
@@ -3470,6 +3531,11 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	await touch('touchMove', [{ x: box.x + 15, y: box.y - 100, id: 1 }]);
 	await touch('touchEnd', []);
 	await page.clock.runFor(350);
+	expect(
+		await page.evaluate(() =>
+			performance.getEntriesByType('resource').some(({ name }) => name.includes('/tool-cursor'))
+		)
+	).toBe(false);
 	await expect
 		.poll(() => list.evaluate((element) => element.scrollTop))
 		.toBeGreaterThan(initialScroll);
@@ -7360,7 +7426,8 @@ test('New item’s Import items menu opens Import or the drawing surface, and ea
 		'From file…',
 		'From PixelLab…',
 		'',
-		'Draw…'
+		'Draw…',
+		'Extract from dressed image…'
 	]);
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	const items = page.getByRole('dialog', { name: 'Import items', exact: true });
@@ -13760,7 +13827,8 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 		'From file…',
 		'From PixelLab…',
 		'',
-		'Draw…'
+		'Draw…',
+		'Extract from dressed image…'
 	]);
 	await page.getByRole('menuitem', { name: 'From file…', exact: true }).click();
 	await page

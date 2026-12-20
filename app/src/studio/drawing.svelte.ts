@@ -8,13 +8,14 @@ import { intl } from 'whisper-i18n';
 import { formatNumber, getLocale, t } from 'whisper-i18n/svelte';
 import { composeCell } from '../lib/compose/compose.ts';
 import { followView } from '../lib/compose/follow.ts';
-import type { Img } from '../lib/image/png.ts';
+import { makeImg, type Img } from '../lib/image/png.ts';
 import { lazy } from '../lib/lazy.ts';
 import { errorMessage, LocalizedError, message, type Message } from '../lib/message.ts';
 import { DEFAULT_MOVE, DIRECTIONS, type DirectionName, type RigDirection } from '../lib/rig/rig.ts';
 import {
 	drawingFits,
 	drawnFacings,
+	extractItemPixels,
 	hasStanding,
 	noLongerFits,
 	standingArt
@@ -90,6 +91,8 @@ export interface DrawingRequest {
 	under?: DrawingLayer;
 	/** Opened on an imported picture, which counts as unsaved work. */
 	imported?: boolean;
+	/** The art is a mask. Return the same isolated artwork for preview and save. */
+	extract?: (facing: DirectionName, mask: Img) => Img;
 	/** Makes the thing from the art layer, per facing and frame. A thrown error keeps the surface open and shows why. */
 	save(art: ReadonlyMap<DirectionName, Img[]>): Promise<void>;
 }
@@ -220,11 +223,28 @@ export const drawItem = (
 	files: readonly File[] = [],
 	still?: () => boolean
 ) => opening((launch) => openItemDrawing(launch, slot, name, files), still);
-async function openItemDrawing(launch: Launch, slot: string, name: string, files: readonly File[]) {
+
+export const extractItem = (slot: string, name: string, files: readonly File[]) =>
+	opening((launch) => openItemDrawing(launch, slot, name, files, 'extract'));
+
+async function openItemDrawing(
+	launch: Launch,
+	slot: string,
+	name: string,
+	files: readonly File[],
+	mode: 'draw' | 'extract' = 'draw'
+) {
 	const { project, projectId, facings } = openCharacter();
 	const { cell } = project.manifest.rig;
 	const shown = shownFacing(facings);
-	const placed = await placeArtFacings(files, facings, shown, cell);
+	const extracting = mode === 'extract';
+	const placed = await placeArtFacings(
+		files,
+		facings,
+		shown,
+		cell,
+		extracting ? 'exact' : 'center'
+	);
 	if (!launch.wanted()) return;
 	const checkBasis = basisCheck(projectId, project.manifest);
 	const facing = placed.has(shown) ? shown : (placed.keys().next().value ?? shown);
@@ -232,33 +252,43 @@ async function openItemDrawing(launch: Launch, slot: string, name: string, files
 	const outfit = { ...doc.items, [slot]: null };
 	openDrawing(
 		{
-			title: t('drawing.itemTitle', { name }),
+			title: t(extracting ? 'drawing.extractTitle' : 'drawing.itemTitle', { name }),
 			saveLabel: t('drawing.add', { name }),
-			hint: t('drawing.itemHint', { name }),
+			hint: extracting ? t('drawing.extractHint') : t('drawing.itemHint', { name }),
 			width: cell.w,
 			height: cell.h,
-			facings,
+			facings: extracting ? facings.filter((at) => placed.has(at)) : facings,
 			facing,
 			frames: 1,
 			frameMs: 100,
-			art: { name, image: (at) => placed.get(at) },
-			under: {
-				name: t('drawing.character'),
-				image: (at) => composeCell(project, outfit, DEFAULT_MOVE, at, 0)
-			},
-			imported: placed.size > 0,
+			art: extracting
+				? { name: t('drawing.itemMask'), image: () => undefined }
+				: { name, image: (at) => placed.get(at) },
+			under: extracting
+				? { name: t('drawing.character'), guide: true, image: (at) => placed.get(at) }
+				: {
+						name: t('drawing.character'),
+						image: (at) => composeCell(project, outfit, DEFAULT_MOVE, at, 0)
+					},
+			imported: !extracting && placed.size > 0,
+			extract: extracting ? (at, mask) => extractItemPixels(placed.get(at), mask) : undefined,
 			async save(art) {
+				if (extracting && ![...art.values()].some(([image]) => hasPixels(image)))
+					throw new LocalizedError('Paint over some item pixels first.', 'drawing.error.emptyMask');
+				const views = extracting
+					? new Map(facings.map((at) => [at, art.get(at) ?? [makeImg(cell.w, cell.h)]]))
+					: art;
 				const standing = await checkBasis();
 				const { item, notes, worn } = await addHandItem(
 					projectId,
-					{ name, slot, art: new Map([...art].map(([at, [image]]) => [at, image])) },
+					{ name, slot, art: new Map([...views].map(([at, [image]]) => [at, image])) },
 					standing
 				);
 				toast(
 					[
 						message(worn ? 'drawing.itemAdded' : 'itemDrafts.added', { name: item.name }),
 						...notes,
-						...itemGaps(item, art, worn)
+						...itemGaps(item, views, worn)
 					],
 					{ tone: 'success' }
 				);

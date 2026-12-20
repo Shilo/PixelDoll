@@ -1,7 +1,7 @@
 // An item drawn by hand (Pixiful's drawing surface, studio/drawing.svelte.ts): the same shape as a freshly made Standing item,
 // free and without paid history, so every other Studio feature treats it like any other item.
 import { stableStringify } from '../image/hash.ts';
-import { binaryAlpha, type Img } from '../image/png.ts';
+import { binaryAlpha, makeImg, type Img } from '../image/png.ts';
 import { requireSlot, slotLadder } from '../items/slots.ts';
 import { cellHash, DEFAULT_MOVE } from '../rig/rig.ts';
 import { LocalizedError } from '../message.ts';
@@ -18,6 +18,15 @@ export interface HandItemInput {
 
 export const drawSomething = () =>
 	new LocalizedError('Draw something first.', 'drawing.error.empty');
+
+/** Preview and save the same item pixels, with the standard authored-item alpha. */
+export function extractItemPixels(source: Img | undefined, mask: Img): Img {
+	const result = makeImg(mask.w, mask.h);
+	if (!source) return result;
+	for (let i = 0; i < result.data.length; i += 4)
+		if (mask.data[i + 3]) result.data.set(source.data.subarray(i, i + 4), i);
+	return binaryAlpha(result);
+}
 
 /** A drawn facing or the frame it was drawn in is gone: adding the drawing would drop part of it. */
 export const noLongerFits = () =>

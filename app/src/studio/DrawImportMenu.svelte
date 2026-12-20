@@ -2,7 +2,7 @@
 	// Your own art instead of a generation: bring it in from a file (the usual way), from PixelLab where offered, or draw
 	// it on the drawing surface (drawing.svelte.ts).
 	import { t } from 'whisper-i18n/svelte';
-	import { Brush, FileArchive, Grid2x2 } from './icons.ts';
+	import { Brush, FileArchive, Grid2x2, Scissors } from './icons.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import SurfaceChevron from './SurfaceChevron.svelte';
@@ -11,17 +11,20 @@
 		id,
 		label,
 		ondraw,
+		onextract,
 		onimport,
 		onpixellab
 	}: {
 		id: string;
 		label: string;
 		ondraw?: () => void;
+		onextract?: (files: readonly File[]) => void;
 		onimport: () => void;
 		/** Read existing PixelLab artwork for this creation flow. */
 		onpixellab?: () => void;
 	} = $props();
 	let menu: HTMLElement;
+	let extractionInput = $state<HTMLInputElement>();
 	function choose(action: () => void) {
 		menu.hidePopover();
 		action();
@@ -78,8 +81,36 @@
 				><SurfaceChevron /></button
 			>
 		{/if}
+		{#if onextract}
+			<button
+				type="button"
+				class="row bu-action"
+				data-variant="quiet"
+				role="menuitem"
+				data-trail="drawing.extract"
+				onclick={() => choose(() => extractionInput?.click())}
+				><Scissors size={18} aria-hidden="true" /><span class="row-name"
+					>{openerLabel(t('drawing.extractFromImage'))}</span
+				><SurfaceChevron /></button
+			>
+		{/if}
 	</div>
 </div>
+{#if onextract}
+	<input
+		bind:this={extractionInput}
+		type="file"
+		accept="image/png"
+		multiple
+		hidden
+		onchange={(event) => {
+			const input = event.currentTarget;
+			const files = Array.from(input.files ?? []);
+			input.value = '';
+			if (files.length) onextract?.(files);
+		}}
+	/>
+{/if}
 
 <style>
 	.row > :global(svg:first-child) {

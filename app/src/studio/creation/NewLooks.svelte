@@ -39,7 +39,7 @@
 	import ItemSlotChoices from './ItemSlotChoices.svelte';
 	import { itemImportShortcut, setupItemStage } from './itemStage.svelte.ts';
 	import PixelLabArtSheet from '../PixelLabArtSheet.svelte';
-	import { artName, drawItem } from '../drawing.svelte.ts';
+	import { artName, drawItem, extractItem } from '../drawing.svelte.ts';
 	import PaidAction from './PaidAction.svelte';
 
 	let { compact }: { compact: boolean } = $props();
@@ -282,7 +282,15 @@
 	{compact}
 	footer={receipt}
 	oninspect={inspectSlot}
-	importShortcut={() => itemImportShortcut(slot, preparing, drawArt, () => (pickingArt = true))}
+	importShortcut={() =>
+		itemImportShortcut(
+			slot,
+			preparing,
+			drawArt,
+			() => (pickingArt = true),
+			(files) =>
+				void extractItem(slot, form.name.trim() || itemNameFrom(form.prompt) || slotName, files)
+		)}
 />
 {#if pickingArt}<PixelLabArtSheet
 		onclose={() => (pickingArt = false)}

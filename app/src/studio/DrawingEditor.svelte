@@ -15,7 +15,7 @@
 	import { appBuildDetails } from '../lib/app-build.ts';
 	import { colorAt, paintSwatches } from '../lib/frames/unified-projection.ts';
 	import { displayMessage } from '../lib/i18n.ts';
-	import type { Img } from '../lib/image/png.ts';
+	import { makeImg, type Img } from '../lib/image/png.ts';
 	import { errorMessage } from '../lib/message.ts';
 	import type { DirectionName } from '../lib/rig/rig.ts';
 	import { displayDirection } from './displayDirection.ts';
@@ -46,13 +46,18 @@
 	let edited = $state(false);
 	let dirty = $state(false);
 	let busy = $state(false);
+	let preview = $state(false);
 	let error = $state('');
 	let resize: (count: number) => void = () => {};
+	let togglePreview: () => void = () => {};
 
 	function requestSurfaceExit() {
 		if (busy) return;
 		if (!controller) close(false);
-		else if (!controller.dismissTransient()) void editorHost?.requestClose();
+		else if (!controller.dismissTransient()) {
+			if (preview) togglePreview();
+			else void editorHost?.requestClose();
+		}
 	}
 
 	function mountSurface(dialog: HTMLDialogElement) {
@@ -96,6 +101,18 @@
 				onChange: (value) => resize(Number(value))
 			});
 		return {
+			controls: request.extract
+				? [
+						{
+							id: 'preview-item',
+							kind: 'button',
+							label: t('drawing.previewItem'),
+							pressed: preview,
+							disabled: busy,
+							onClick: () => togglePreview()
+						}
+					]
+				: undefined,
 			timelineControls: controls,
 			renameLayers: false,
 			status: error
@@ -147,7 +164,7 @@
 			title: request.title,
 			layers: [
 				...(under ? [{ key: UNDER, name: under.name }] : []),
-				{ key: ART, name: request.art.name }
+				{ key: ART, name: request.art.name, opacity: request.extract ? 0.5 : undefined }
 			],
 			frames: keys.map(({ facing: f, frame }) => ({ key: frameKey(f, frame), duration: frameMs })),
 			cels: keys.flatMap(({ facing: f, frame }, i) => [
@@ -156,7 +173,9 @@
 					: []),
 				{ layer: ART, frame: frameKey(f, frame), width, height, data: artImages[i]?.data }
 			]),
-			palette: palette([...artImages, ...(under?.guide ? [] : underImages)]),
+			palette: request.extract
+				? ['#ff4cc5', '#32f4ea']
+				: palette([...artImages, ...(under?.guide ? [] : underImages)]),
 			target: { layer: ART, frame: frameKey(at, 0) }
 		};
 	}
@@ -188,6 +207,7 @@
 			const target = untrack(() => request);
 			let artLayer = '',
 				underLayer = '';
+			const frameFacings = new Map<string, DirectionName>();
 			const protectedReason = t('drawing.protected', {
 				layer: target.under?.name ?? '',
 				art: target.art.name
@@ -204,6 +224,7 @@
 				});
 				artLayer = mapping.layers[ART];
 				underLayer = mapping.layers[UNDER] ?? '';
+				for (const f of target.facings) frameFacings.set(mapping.frames[frameKey(f, 0)], f);
 				c.setClips(
 					target.facings.map((f) => ({
 						key: f,
@@ -217,6 +238,29 @@
 				// An imported picture is lined up first.
 				c.setTool(target.imported ? 'move' : 'pencil');
 			}
+
+			function itemArt(facing: DirectionName, data?: Uint8ClampedArray): Img {
+				const { width: w, height: h } = target;
+				const image = data?.length === w * h * 4 ? { w, h, data } : makeImg(w, h);
+				return target.extract ? target.extract(facing, image) : image;
+			}
+
+			togglePreview = () => {
+				if (busy) return;
+				preview = !preview;
+				c.setDisplay(
+					preview
+						? {
+								readOnlyMessage: t('drawing.previewReadOnly'),
+								render(frameId) {
+									const mask = c.readDisplayCel({ frameId, layerId: artLayer });
+									const image = itemArt(frameFacings.get(frameId) ?? facing, mask?.data);
+									return { width: image.w, height: image.h, data: image.data };
+								}
+							}
+						: null
+				);
+			};
 
 			/** Each facing's frames in order, as the clips stand now: Undo and Redo change them too. */
 			function clipFrames() {
@@ -240,16 +284,14 @@
 						(f) =>
 							[
 								f,
-								(order.get(f) ?? []).map((frameId): Img => {
-									const image = {
-										w: target.width,
-										h: target.height,
-										data: new Uint8ClampedArray(target.width * target.height * 4)
-									};
+								(order.get(f) ?? []).map((frameId) => {
 									const cel = cels.get(frameId);
-									if (cel && cel.width === target.width && cel.height === target.height)
-										image.data.set(cel.data);
-									return image;
+									return itemArt(
+										f,
+										cel?.width === target.width && cel.height === target.height
+											? cel.data
+											: undefined
+									);
 								})
 							] as const
 					)
@@ -321,6 +363,7 @@
 				else if (event.type === 'dirty') dirty = event.dirty;
 				else if (event.type === 'clip' && event.key) facing = event.key as DirectionName;
 				else if (event.type === 'commit') {
+					if (preview) c.invalidateDisplay();
 					frames = clipFrames().get(facing)?.length ?? frames;
 					if (event.changes.some(({ kind }) => kind === 'pixels' || kind === 'structure'))
 						edited = true;

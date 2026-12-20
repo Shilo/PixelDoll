@@ -1,0 +1,7 @@
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) and (prefers-contrast: no-preference) {
+	:root {
+		--tool-cursor-aim: url('./cursors/tool-cursor-aim.png?no-inline') 12 12, crosshair;
+		--tool-cursor-grab: url('./cursors/tool-cursor-grab.png?no-inline') 12 12, grab;
+		--tool-cursor-grabbing: url('./cursors/tool-cursor-grabbing.png?no-inline') 12 12, grabbing;
+	}
+}

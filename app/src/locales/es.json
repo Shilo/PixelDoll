@@ -5277,6 +5277,12 @@
 	},
 	"drawing": {
 		"drawNew": "Dibujar",
+		"extractFromImage": "Extraer de una imagen con ropa",
+		"extractTitle": "Extraer {name}",
+		"extractHint": "Pinta sobre el objeto para seleccionar sus píxeles. Usa la vista previa para comprobar qué se guardará.",
+		"itemMask": "Máscara del objeto",
+		"previewItem": "Vista previa del objeto",
+		"previewReadOnly": "Desactiva la vista previa para cambiar la máscara.",
 		"importImage": "Importar imagen",
 		"dropArt": "Suelta aquí un ZIP o imágenes",
 		"chooseFiles": "Elegir archivos",
@@ -5310,6 +5316,9 @@
 		"error": {
 			"frames": "No se pudo cambiar el número de fotogramas.",
 			"empty": "Primero dibuja algo.",
+			"emptyMask": "Pinta primero sobre algunos píxeles del objeto.",
+			"sourcePng": "Elige una imagen PNG.",
+			"sourceSize": "Elige un PNG que coincida con el fotograma de pie del personaje de {width} × {height} px.",
 			"unchanged": "Primero cambia el dibujo en al menos una dirección.",
 			"changed": "Este personaje cambió mientras dibujabas, así que no se añadió nada. Guarda de nuevo para añadirlo.",
 			"noLongerFits": "El tamaño del marco o las orientaciones de este personaje cambiaron, así que el dibujo ya no encaja. No se añadió nada.",

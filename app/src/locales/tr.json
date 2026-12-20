@@ -5277,6 +5277,12 @@
 	},
 	"drawing": {
 		"drawNew": "Çiz",
+		"extractFromImage": "Giydirilmiş görselden ayıkla",
+		"extractTitle": "Eşya ayıkla: {name}",
+		"extractHint": "Piksellerini seçmek için eşyanın üzerini boyayın. Neyin kaydedileceğini önizlemeden kontrol edin.",
+		"itemMask": "Eşya maskesi",
+		"previewItem": "Eşya önizlemesi",
+		"previewReadOnly": "Maskeyi değiştirmek için önizlemeyi kapatın.",
 		"importImage": "Görsel içe aktarın",
 		"dropArt": "Buraya bir ZIP veya görseller bırakın",
 		"chooseFiles": "Dosya seçin",
@@ -5310,6 +5316,9 @@
 		"error": {
 			"frames": "Kare sayısı değiştirilemedi.",
 			"empty": "Önce bir şey çizin.",
+			"emptyMask": "Önce eşyanın birkaç pikselini boyayın.",
+			"sourcePng": "Bir PNG görseli seçin.",
+			"sourceSize": "Karakterin {width} × {height} px boyutundaki ayakta durma karesiyle eşleşen bir PNG seçin.",
 			"unchanged": "Önce çizimi en az bir yönde değiştirin.",
 			"changed": "Siz çizerken bu karakter değişti, bu yüzden hiçbir şey eklenmedi. Eklemek için yeniden kaydedin.",
 			"noLongerFits": "Bu karakterin kare boyutu veya yönleri değişti, bu yüzden çizim artık uymuyor. Hiçbir şey eklenmedi.",

@@ -22,6 +22,7 @@ export type CreationImport = () =>
 			label: string;
 			open?: () => void;
 			draw?: () => void;
+			extract?: (files: readonly File[]) => void;
 			pixellab?: () => void;
 	  }
 	| undefined;

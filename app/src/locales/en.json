@@ -5277,6 +5277,12 @@
 	},
 	"drawing": {
 		"drawNew": "Draw",
+		"extractFromImage": "Extract from dressed image",
+		"extractTitle": "Extract {name}",
+		"extractHint": "Paint over the item to select its pixels. Use Preview item to check what will be saved.",
+		"itemMask": "Item mask",
+		"previewItem": "Preview item",
+		"previewReadOnly": "Turn off Preview item to change the mask.",
 		"importImage": "Import image",
 		"dropArt": "Drop a ZIP or images here",
 		"chooseFiles": "Choose files",
@@ -5310,6 +5316,9 @@
 		"error": {
 			"frames": "The frame count couldn’t be changed.",
 			"empty": "Draw something first.",
+			"emptyMask": "Paint over some item pixels first.",
+			"sourcePng": "Choose a PNG image.",
+			"sourceSize": "Choose a PNG that matches the character’s {width} × {height} px Standing frame.",
 			"unchanged": "Change the drawing in at least one facing first.",
 			"changed": "This character changed while you were drawing, so nothing was added. Save again to add it.",
 			"noLongerFits": "This character’s frame size or facings changed, so this drawing no longer fits it. Nothing was added.",

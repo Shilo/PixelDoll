@@ -7067,6 +7067,10 @@ test.describe('live views actions', () => {
 		expect(west, 'open stage west of the character').not.toBeNull();
 		await page.mouse.move(west!, ay - 300);
 		await page.mouse.down({ button: 'right' });
+		await expect(host.locator('.world-input')).toHaveCSS(
+			'cursor',
+			/tool-cursor-aim-[\w-]+\.png.*\bcrosshair$/
+		);
 		await expect(attack, 'a held right press shows Attack pressed').toHaveAttribute(
 			'data-active',
 			''
