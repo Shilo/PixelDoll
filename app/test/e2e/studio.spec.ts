@@ -984,7 +984,7 @@ test('tips point at each control in order, end on their action, and come back in
 	await newCharacter.click();
 	await expect(tip).toHaveCount(0);
 	await expect(creationPanel(page, 'New character')).toBeVisible();
-	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Back to Characters', exact: true }).click();
 	// Connect explains PixelLab on its sign-up button the first time, inside the dialog; typing a key means they have met it.
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.getByRole('button', { name: 'Connect PixelLab…', exact: true }).click();

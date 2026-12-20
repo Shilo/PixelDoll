@@ -2142,7 +2142,14 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 			}
 		);
 		await state.openProject(state.doc.id);
-		return { manifest: (await db.get('projects', state.doc.id)).manifest, revision: state.doc.rev };
+		return {
+			record: await db.get('projects', state.doc.id),
+			items: state.doc.items,
+			variants: state.doc.variants,
+			drafts: state.doc.drafts,
+			undo: state.doc.undo,
+			redo: state.doc.redo
+		};
 	});
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
 	const dialog = page.getByRole('dialog');
@@ -2335,9 +2342,14 @@ test('actual UI ZIPs materialize global playback in every engine and asset forma
 				dbPath = '/src/lib/store/db.ts';
 			const state = await import(statePath),
 				db = await import(dbPath);
+			// Reloading an unchanged open character advances the UI revision. Compare the saved record.
 			return {
-				manifest: (await db.get('projects', state.doc.id)).manifest,
-				revision: state.doc.rev
+				record: await db.get('projects', state.doc.id),
+				items: state.doc.items,
+				variants: state.doc.variants,
+				drafts: state.doc.drafts,
+				undo: state.doc.undo,
+				redo: state.doc.redo
 			};
 		})
 	).toEqual(original);
@@ -3044,6 +3056,7 @@ test('Export navigation and settings fit phones, landscape and both themes, incl
 	await dialog.getByRole('button', { name: 'Settings', exact: true }).click();
 	await dialog.getByRole('checkbox', { name: 'Include dressed character sheets' }).check();
 	await dialog.getByRole('button', { name: 'Back to Export', exact: true }).click();
+	await dialog.getByRole('radio', { name: 'PNG + JSON', exact: true }).check();
 	await expect(dialog.locator('.export-summary dd').nth(1)).toHaveText('Current look');
 	for (const theme of ['light', 'dark'])
 		for (const viewport of [
@@ -3853,19 +3866,22 @@ test('Share popover follows the selected move, direction and Animate switch on d
 		})
 	).toBeLessThanOrEqual(12);
 	await expect(shareClipPicker(popover)).toBeFocused();
-	await expect(shareClipPicker(popover)).toHaveAttribute('value', 'walk');
+	await expect(shareClipPicker(popover)).toHaveAttribute('value', 'default');
+	await expect(popover.getByRole('switch')).toBeDisabled();
 	await shareClipPicker(popover).press('ArrowDown');
 	const clipMenu = popover.getByRole('menu', { name: 'States and moves', exact: true });
 	await expect(
 		clipMenu.getByRole('group', { name: 'States', exact: true }).getByRole('menuitemradio')
-	).toHaveText(['All states']);
+	).toHaveText(['All states', 'Standing']);
 	await expect(
 		clipMenu.getByRole('menuitemradio', { name: 'All states', exact: true })
-	).toBeDisabled();
+	).toBeEnabled();
 	await expect(
 		clipMenu.getByRole('group', { name: 'Moves', exact: true }).getByRole('menuitemradio')
 	).toHaveText(['All moves', 'Walk', 'Cross punch']);
-	await expect(clipMenu.getByRole('menuitemradio', { name: 'Walk', exact: true })).toBeFocused();
+	await expect(
+		clipMenu.getByRole('menuitemradio', { name: 'Standing', exact: true })
+	).toBeFocused();
 	await page.keyboard.press('Escape');
 	await expect(clipMenu).toBeHidden();
 	await expect(shareClipPicker(popover)).toBeFocused();
@@ -4567,12 +4583,21 @@ test('Export notes another saved character with the same Export ID and renames f
 	await openStudio(page, dev);
 	// Two characters can share an Export ID, for example after Cloud Sync brings one in from another device.
 	await page.evaluate(async () => {
-		const statePath = '/src/studio/state.svelte.ts';
+		const statePath = '/src/studio/state.svelte.ts',
+			dbPath = '/src/lib/store/db.ts';
 		const state = (await import(statePath)) as typeof import('../../src/studio/state.svelte.ts');
+		const db = (await import(dbPath)) as typeof import('../../src/lib/store/db.ts');
 		const first = await state.copyDemo();
 		const alias = state.store.projects.find((entry) => entry.id === first)!.exportId;
-		await state.copyDemo();
-		await state.saveIdentity(state.doc.id, {}, undefined, alias);
+		const saved = (await db.get<StoredProject>('projects', first))!;
+		const other = 'rig-export-id-conflict';
+		// Copying the same demo reopens its existing record. Seed the separate record that sync would bring in.
+		await db.put('projects', other, {
+			...saved,
+			id: other,
+			manifest: { ...saved.manifest, name: 'Adventurer rival', exportId: alias }
+		});
+		await state.refreshProjects();
 	});
 	if (await page.locator('.customize-action').isVisible())
 		await page.locator('.customize-action').click();
