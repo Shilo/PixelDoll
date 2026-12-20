@@ -357,8 +357,11 @@ test('a Stop that arrives while a job is starting but not yet sent sends nothing
 		await vi.waitFor(() =>
 			expect(f.follower.snapshot().jobs.find((r) => r.id === rec.id)?.state).toBe('submitting')
 		);
+		const leaderCancel = vi.spyOn(f.leader, 'cancel');
 		const stop = f.follower.cancel(rec.id);
-		await new Promise((resolve) => setTimeout(resolve, 50)); // the stop reaches the leader first
+		// The relayed stop reaches the leader before the input arrives.
+		await vi.waitFor(() => expect(leaderCancel).toHaveBeenCalledWith(rec.id));
+		leaderCancel.mockRestore();
 		release();
 		await stop;
 		await vi.waitFor(() => expect(f.store.get(rec.id)?.state).toBe('canceled'));
