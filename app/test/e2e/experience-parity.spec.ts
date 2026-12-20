@@ -2075,9 +2075,11 @@ test('every character rides the Griffin by default, and Fly toggles flight like 
 	const picker = mountMenu.getByRole('button', { name: 'Mount: Griffin (demo)', exact: true });
 	await picker.click();
 	const menu = page.getByRole('menu', { name: 'Mount', exact: true });
-	// The Griffin leads under Your characters, then a divider, then the open character riding itself.
+	// No mount leads the menu; the Griffin leads under Your characters, then a divider, then the open character riding
+	// itself.
 	await expect(menu.locator('.menu-sec')).toHaveText('Your characters');
 	await expect(menu.getByRole('menuitemradio')).toHaveText([
+		'No mount',
 		'Griffin (demo)',
 		'Adventurer (demo) (itself)'
 	]);
@@ -2225,6 +2227,83 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 	expect(await griffinFly()).toBeUndefined();
 });
 
+test('the Griffin demo rides no mount by default, and No mount or the Griffin can be chosen and kept', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1920, height: 900 });
+	await landing(page);
+	const cast = (id: string) => page.locator(`.cast-character[data-character-id="${id}"]`);
+	// With mounts shown, the Adventurer rides the Griffin and the Griffin stands on its own, never on a Griffin.
+	await selection(page).focus();
+	await page.keyboard.press('f');
+	await expect(cast('fixture:s2')).toHaveAttribute('data-mounted', 'true');
+	await page.keyboard.press('ArrowRight');
+	await expect(page.locator('.cast-character.chosen')).toHaveAttribute(
+		'data-character-id',
+		'fixture:griffin'
+	);
+	await expect(cast('fixture:griffin')).not.toHaveAttribute('data-mounted');
+	await page.keyboard.press('Enter');
+	await pause(page);
+	const toggle = page.locator('.mount-toggle');
+	const settings = page.getByRole('dialog', { name: 'Settings' });
+	const mountRow = (value: string) =>
+		settings.getByRole('button', { name: `Mount: ${value}`, exact: true });
+	const mountMenu = page.getByRole('menu', { name: 'Mount', exact: true });
+	const seatRows = [
+		settings.getByRole('button', { name: 'Seat position', exact: true }),
+		settings.locator('[data-setting="riding-pose"]'),
+		settings.locator('[data-setting="hide-legs"]'),
+		settings.locator('[data-setting="mount-fly"]')
+	];
+	const actions = page.getByRole('group', { name: 'Game actions', exact: true });
+	const choose = async (from: string, to: string) => {
+		await mountRow(from).click();
+		await mountMenu.getByRole('menuitemradio', { name: to, exact: true }).click();
+	};
+	// Mounts show but nothing carries it: the toolbar's Mount button reads unmounted, and Mount settings say why.
+	await expect(toggle).not.toHaveAttribute('data-active');
+	await toggle.click();
+	await expect(mountRow('No mount')).toBeVisible();
+	await expect(settings.getByText('Stays on foot even when mounts show.')).toBeVisible();
+	for (const row of seatRows) await expect(row).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	await expect(world(page)).toHaveAttribute('data-mount-facing', '');
+	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
+	await expect(actions.getByRole('button', { name: 'Mount', exact: true })).toHaveCount(0);
+
+	// No mount leads the menu. The Griffin is a real choice for itself, kept across a reload.
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await toggle.click();
+	await mountRow('No mount').click();
+	await expect(mountMenu.getByRole('menuitemradio').first()).toHaveText('No mount');
+	await mountMenu
+		.getByRole('menuitemradio', { name: 'Griffin (demo) (itself)', exact: true })
+		.click();
+	await expect(mountRow('Griffin (demo)')).toBeVisible();
+	await expect(world(page)).toHaveAttribute('data-mount', /^character /);
+	for (const row of seatRows.slice(0, 2)) await expect(row).toBeVisible();
+	await page.reload();
+	await pause(page);
+	await toggle.click();
+	await expect(mountRow('Griffin (demo)')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
+	await expect(actions.getByRole('button', { name: 'Mount', exact: true })).toBeVisible();
+
+	// Back to No mount, its default, which stays after a reload too.
+	await page.getByRole('button', { name: 'Preview', exact: true }).click();
+	await toggle.click();
+	await choose('Griffin (demo)', 'No mount');
+	await expect(mountRow('No mount')).toBeVisible();
+	await expect(world(page)).not.toHaveAttribute('data-mount', /^character /);
+	await page.reload();
+	await pause(page);
+	await toggle.click();
+	await expect(mountRow('No mount')).toBeVisible();
+});
+
 test('an early Griffin press wins over the character startup is opening', async ({ page }) => {
 	let release = () => {};
 	const held = new Promise<void>((resolve) => (release = resolve));
@@ -2249,7 +2328,7 @@ test('an early Griffin press wins over the character startup is opening', async 
 	}
 });
 
-test('the Griffin stays open after a reload and rides itself by default', async ({ page }) => {
+test('the Griffin stays open after a reload and rides no mount by default', async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await landing(page);
 	await page.locator('.character-row').filter({ hasText: 'Griffin' }).click();
@@ -2260,15 +2339,17 @@ test('the Griffin stays open after a reload and rides itself by default', async 
 	await page.locator('.mount-toggle').click();
 	const settings = page.getByRole('dialog', { name: 'Settings' });
 	await settings.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
-	await settings.getByRole('button', { name: 'Mount: Griffin (demo)', exact: true }).click();
+	// Bundled with No mount, so it never rides a Griffin; it can still choose itself.
+	await settings.getByRole('button', { name: 'Mount: No mount', exact: true }).click();
 	const menu = page.getByRole('menu', { name: 'Mount', exact: true });
 	await expect(menu.getByRole('menuitemradio')).toHaveText([
+		'No mount',
 		'Griffin (demo) (itself)',
 		'Adventurer (demo)'
 	]);
 	await page.keyboard.press('Escape');
 	await page.keyboard.press('Escape');
-	await expect(world(page)).toHaveAttribute('data-mount', /^character south \d+$/);
+	await expect(world(page)).toHaveAttribute('data-mount-facing', '');
 });
 
 test('recoloring a mount updates the character riding it', async ({ page }) => {

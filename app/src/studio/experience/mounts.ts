@@ -44,6 +44,12 @@ export function sampleMountFrame(view: MountView, elapsedMs: number): number {
 	);
 }
 
+/** How far the mount's own clock runs in a step of `dt` ms whose ground clip runs `ground` ms (PlayFrame.mountDelta).
+ *  Flying (a lifted view), it flaps at its clip's own pace at all times: hovering in place or travelling, at any stick
+ *  strength. On the ground its Walk keeps pace with travel. */
+export const mountClockDelta = (view: Pick<MountView, 'lift'>, ground: number, dt: number) =>
+	view.lift ? (Number.isFinite(dt) ? Math.max(0, dt) : 0) : ground;
+
 export interface RiderContact extends Point {
 	/** `hip` is the rig's hip anchor and `joints` the clip's measured hips (a fitted State): candidates, not reviewed
 	 *  saddle contact. */

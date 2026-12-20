@@ -4,6 +4,7 @@
 	import { openerLabel } from '../openerLabel.ts';
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { displayMessage, displayNestedMessage } from '../../lib/i18n.ts';
+	import { ridesMount } from '../../lib/rig/mount-link.ts';
 	import { message } from '../../lib/message.ts';
 	import { tabActivity, workTabs } from '../activityStatus.svelte.ts';
 	import { onMount, tick, untrack } from 'svelte';
@@ -214,8 +215,13 @@
 	 *  with selection and Play). */
 	const stowable = $derived(!!view.project && pairHoldsItem(view.project, view.items));
 	const stowLabel = $derived(t('liveViews.stow'));
+	// Show mount puts this character on its mount, unless it rides nothing (mount-link.ts).
+	const ridden = $derived.by(() => {
+		void doc.rev;
+		return experience.mountShown && ridesMount(m?.rig.mount);
+	});
 	const mountTitle = $derived(
-		experience.mountShown ? t('toolbar.titleMountSettingsMounted') : t('toolbar.mountSettings')
+		ridden ? t('toolbar.titleMountSettingsMounted') : t('toolbar.mountSettings')
 	);
 	const clips = $derived(playbackClips(m?.rig.animations ?? []));
 	const moveRefs = $derived(m?.rig.animations ?? []);
@@ -233,7 +239,7 @@
 	const canPlay = $derived(
 		(experience.presentation === 'animation' &&
 			selectedMove?.frames.some((frame) => frame.cell !== selectedMove.frames[0]?.cell)) ||
-			experience.mountShown
+			ridden
 	);
 	const name = $derived(characterName());
 	const query = $derived(search);
@@ -272,7 +278,7 @@
 				: list.map((p) => ({ offset: 0, p }))
 	);
 	const movesOff = $derived(
-		message(experience.mountShown ? 'experience.movesOffMounted' : 'experience.movesOffWalking')
+		message(ridden ? 'experience.movesOffMounted' : 'experience.movesOffWalking')
 	);
 	// Wardrobe, Moves and States carry a dot for this character's work there, red when some failed (activityStatus.svelte.ts);
 	// disabled Moves and States leave theirs to More.
@@ -1727,7 +1733,7 @@
 		aria-label={t('toolbar.mountSettings')}
 		aria-haspopup="dialog"
 		aria-keyshortcuts="F"
-		data-active={experience.mountShown || undefined}
+		data-active={ridden || undefined}
 		title={hoverPointer.current
 			? t('liveViews.withShortcut', { action: mountTitle, key: 'F' })
 			: mountTitle}

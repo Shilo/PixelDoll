@@ -1025,6 +1025,8 @@
 		"mount": "乗り物",
 		"mountItself": "{name}（自分自身）",
 		"mountMissing": "利用できないキャラクター",
+		"noMount": "乗り物なし",
+		"noMountHelp": "乗り物を表示していても徒歩のままです。",
 		"mountGone": "リンクした乗り物は削除されました。別の乗り物を選んでください。",
 		"mountUnread": "乗り物を読み込めませんでした。再読み込みしてもう一度お試しください。",
 		"flying": "飛行",
@@ -1207,6 +1209,7 @@
 		"materialUnavailable": "地面のマテリアルを読み込めないため、静止シーンを表示しています。",
 		"sceneUnavailable": "ライブシーンを表示できません。ページを再読み込みしてください。",
 		"characterPreviewWASDOrArrowsChangeFacing": "キャラクターのプレビュー。WASDまたは矢印キーで向きを変えます。Fで乗り物を表示します。1、2、3キーでビューを切り替えます。",
+		"characterPreviewOnFoot": "キャラクターのプレビュー。WASDまたは矢印キーで向きを変えます。1、2、3キーでビューを切り替えます。",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "アイテム{count}個を非表示：{move}のフレームが不足しています"

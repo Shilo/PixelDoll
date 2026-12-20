@@ -3,7 +3,7 @@
 import { makeImg } from '../../lib/image/png.ts';
 import { over } from '../../lib/compose/compose.ts';
 import { addDerivedClips, deriveClip, parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
-import { DEFAULT_MOUNT, mountId } from '../../lib/rig/mount-link.ts';
+import { DEFAULT_MOUNT, mountId, NO_MOUNT } from '../../lib/rig/mount-link.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
 import { applyRiderPose } from '../mountPreview.ts';
@@ -30,6 +30,7 @@ import {
 	setShowMount
 } from '../experience/riderPose.ts';
 import { experience } from '../experience/state.svelte.ts';
+import { NO_MOUNT_REASON } from '../experience/mountSource.ts';
 import { AgentError, type Json } from './contract.ts';
 import { checkWork, planEvidence, type SheetCell } from './evidence.ts';
 
@@ -84,6 +85,7 @@ export async function renderMounted(
 		import('../mountLink.svelte.ts')
 	]);
 	const mount = await loadedMount(p);
+	if (mount.kind === 'none') throw new AgentError(NO_MOUNT_REASON, 'not_ready');
 	const riders = dirs.map((facing) => ({
 		facing,
 		rider: mountedRider(id, p, outfit, { facing, stowed, mount })
@@ -205,18 +207,19 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 		target !== undefined || mountFly !== undefined
 			? await Promise.all([import('../mountLink.svelte.ts'), import('../state.svelte.ts')])
 			: undefined;
-	if (mounts && target !== undefined && !mounts[0].mountChoices().some((ref) => ref.id === target))
+	if (
+		mounts &&
+		target !== undefined &&
+		target !== NO_MOUNT &&
+		!mounts[0].mountChoices().some((ref) => ref.id === target)
+	)
 		throw new AgentError(
-			'Choose a characterId from list_characters, or an empty mount for the default Griffin.',
+			`Choose a characterId from list_characters, an empty mount for the default Griffin, or "${NO_MOUNT}" to ride nothing.`,
 			'not_found'
 		);
-	// The default saves no link (mount-link.ts).
-	const linked =
-		target === undefined
-			? project.manifest.rig.mount
-			: target === DEFAULT_MOUNT
-				? undefined
-				: { character: target };
+	// Named outright, so the Griffin demo, bundled with no mount, can still choose the Griffin; saveMountLink stores the
+	// default as no link.
+	const linked = target === undefined ? project.manifest.rig.mount : { character: target };
 	// The mount as it will be ridden, read before anything changes so its Fly clip is checked against its own moves.
 	const ridden = mounts
 		? await mounts[0].loadedMount({
@@ -225,6 +228,11 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 			})
 		: undefined;
 	if (mountFly !== undefined) {
+		if (ridden?.kind === 'none')
+			throw new AgentError(
+				'This character rides no mount, so it has no mount Fly clip. Give it a mount with mount, or leave mountFly out.',
+				'not_ready'
+			);
 		if (ridden?.kind !== 'character')
 			throw new AgentError(
 				'The mount cannot be read now, so its Fly clip cannot change. Try again after it loads.',
@@ -237,7 +245,7 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 			);
 	}
 	// The only write that can be refused (another tab changed the link), so it goes before the preferences.
-	if (mounts && target !== undefined) await mounts[1].saveMountLink(id, linked ?? null);
+	if (mounts && target !== undefined) await mounts[1].saveMountLink(id, { character: target });
 	// Each applies even when the browser refuses to save an earlier one.
 	const writes: boolean[] = [];
 	if (args.role !== undefined) writes.push(chooseLiveRole(id, args.role as ChoiceRole, clipId));
@@ -253,7 +261,8 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 			})
 		);
 	}
-	if (args.mount !== undefined) writes.push(setShowMount(true));
+	// Choosing a mount shows it; No mount leaves the shared Show mount choice alone.
+	if (target !== undefined && target !== NO_MOUNT) writes.push(setShowMount(true));
 	if (pose !== undefined || args.mount !== undefined) applyRiderPose();
 	const saved = writes.every(Boolean);
 	const choices = currentLiveRoleChoices(id);

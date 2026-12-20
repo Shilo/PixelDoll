@@ -1052,6 +1052,8 @@
 		"mount": "Mount",
 		"mountItself": "{name} (itself)",
 		"mountMissing": "Unavailable character",
+		"noMount": "No mount",
+		"noMountHelp": "Stays on foot even when mounts show.",
 		"mountGone": "The linked mount was deleted. Choose another mount.",
 		"mountUnread": "The mount couldn’t be read. Reload to try again.",
 		"flying": "Flying",
@@ -1239,6 +1241,7 @@
 		"materialUnavailable": "Ground material unavailable. Showing the static scene.",
 		"sceneUnavailable": "Live scene unavailable. Reload to try again.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Character preview. WASD or arrows change facing. F shows the mount. Keys 1, 2, 3 switch views.",
+		"characterPreviewOnFoot": "Character preview. WASD or arrows change facing. Keys 1, 2, 3 switch views.",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} item hidden: missing {move} frames",

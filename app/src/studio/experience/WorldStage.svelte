@@ -18,6 +18,7 @@
 	} from '../state.svelte.ts';
 	import { message } from '../../lib/message.ts';
 	import { projectBodyFitting } from '../../lib/frames/body-fitting.ts';
+	import { ridesMount } from '../../lib/rig/mount-link.ts';
 	import {
 		experience,
 		characters,
@@ -79,6 +80,7 @@
 	import { focusTile } from './tileFocus.ts';
 	import { frameRecorder } from './paint.ts';
 	import {
+		mountClockDelta,
 		mountedFrame,
 		mountedLayers,
 		placeRider,
@@ -359,7 +361,12 @@
 		const p = view.project;
 		return grounding?.body ?? (p ? paintedFrame(p, {}) : null);
 	});
-	const mountVisible = $derived(experience.mountShown && experience.screen !== 'creation');
+	// The open character rides something (mount-link.ts), so Show mount puts it on its mount.
+	const rides = $derived.by(() => {
+		void doc.rev;
+		return ridesMount(view.project?.manifest.rig.mount);
+	});
+	const mountVisible = $derived(experience.mountShown && experience.screen !== 'creation' && rides);
 	// The saved Idle, Walk, Attack and Jump of the open character (Live views settings).
 	const roles = $derived(currentLiveClips(doc.id, view.project?.manifest.rig.animations ?? []));
 	// Attack and Jump fall back to Walk's clips made into an attack or jump (derivedClips.ts), playable here like any clip.
@@ -839,9 +846,10 @@
 		if (!actions.holds('stick')) attack('stick', () => stickAim);
 		if (starting) playAudioCue('press');
 	}
-	/** F and the Mount action, in every view; the live views mount only on the floor. */
+	/** F and the Mount action, in every view; the live views mount only on the floor. A character that rides nothing has
+	 *  nothing to show, so F leaves the shared choice alone, as its missing Mount button does. */
 	function toggleMount() {
-		if (ui.sheet || (experience.mode !== 'preview' && !actions.grounded)) return false;
+		if (ui.sheet || !rides || (experience.mode !== 'preview' && !actions.grounded)) return false;
 		showMount(!experience.mountShown);
 		return true;
 	}
@@ -2343,7 +2351,11 @@
 					: '';
 				if (nextStowNote !== stowNote) stowNote = nextStowNote;
 				if (mounted?.view && (live || !ui.sheet) && !document.hidden)
-					mountElapsed += step ? step.mountDelta : ui.playing ? dt : 0;
+					mountElapsed += step
+						? mountClockDelta(mounted.view, step.mountDelta, dt)
+						: ui.playing
+							? dt
+							: 0;
 				delete host.dataset.mountLegs;
 				delete host.dataset.mountLegSource;
 				const actor = result ? prepareActor(a, p, mounted, result, source, paintedProject) : null;
@@ -2820,7 +2832,9 @@
 			? t(
 					fitting && 'project' in fitting
 						? 'itemDrafts.fittingStage'
-						: 'worldStage.characterPreviewWASDOrArrowsChangeFacing'
+						: rides
+							? 'worldStage.characterPreviewWASDOrArrowsChangeFacing'
+							: 'worldStage.characterPreviewOnFoot'
 				)
 			: experience.mode === 'side'
 				? t(flier === null ? 'liveViews.stageSide' : 'liveViews.stageSideFly')
@@ -2889,6 +2903,7 @@
 			side={experience.mode === 'side'}
 			{held}
 			mounted={experience.mountShown}
+			mountable={rides}
 			sprinting={sprintOn}
 			{stowable}
 			stowed={experience.stowed}

@@ -33,7 +33,7 @@ const fill = (image: Img, x0: number, y0: number, x1: number, y1: number) => {
 };
 
 describe('mountClips', () => {
-	it('keeps flight out of the ground clips and pairs a hover with a flight', () => {
+	it('keeps flight out of the ground clips and flies with one clip, still or moving, the hover covering its gaps', () => {
 		const clips = mountClips([
 			clip('default'),
 			clip('walk'),
@@ -44,7 +44,7 @@ describe('mountClips', () => {
 		expect(clips.ground.walk[0]).toBe('walk');
 		expect(clips.ground.idle).not.toContain('fly');
 		expect(clips.air).toEqual({
-			idle: ['hover-in-place', 'fly'],
+			idle: ['fly', 'hover-in-place'],
 			walk: ['fly', 'hover-in-place']
 		});
 	});
@@ -74,12 +74,12 @@ describe('mountClips', () => {
 		expect(mountClips([clip('default'), clip('walk'), clip('gallop')]).air).toBeNull();
 	});
 
-	it('flies with its chosen Fly clip whatever its name, still hovering with its hover clip', () => {
+	it('flies with its chosen Fly clip whatever its name, hovering in place with it too', () => {
 		const animations = [clip('default'), clip('walk'), clip('ascend'), clip('hover')];
 		const clips = mountClips(animations, { fly: 'ascend' });
-		expect(clips.air).toEqual({ idle: ['hover', 'ascend'], walk: ['ascend', 'hover'] });
+		expect(clips.air).toEqual({ idle: ['ascend', 'hover'], walk: ['ascend', 'hover'] });
 		expect(clips.ground.walk).not.toContain('ascend');
-		// Without a hover clip, the chosen clip holds still too.
+		// Without a hover clip, nothing covers its gaps.
 		expect(mountClips([clip('default'), clip('ascend')], { fly: 'ascend' }).air).toEqual({
 			idle: ['ascend', 'ascend'],
 			walk: ['ascend', 'ascend']

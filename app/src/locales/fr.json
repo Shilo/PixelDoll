@@ -1052,6 +1052,8 @@
 		"mount": "Monture",
 		"mountItself": "{name} (lui-même)",
 		"mountMissing": "Personnage indisponible",
+		"noMount": "Aucune monture",
+		"noMountHelp": "Reste à pied même quand les montures sont affichées.",
 		"mountGone": "La monture liée a été supprimée. Choisissez une autre monture.",
 		"mountUnread": "La monture n’a pas pu être lue. Rechargez pour réessayer.",
 		"flying": "En vol",
@@ -1239,6 +1241,7 @@
 		"materialUnavailable": "Le matériau du sol est indisponible. La scène statique est affichée.",
 		"sceneUnavailable": "La scène en direct est indisponible. Rechargez la page pour réessayer.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Aperçu du personnage. WASD ou les flèches changent l’orientation. F affiche la monture. Les touches 1, 2, 3 changent de vue.",
+		"characterPreviewOnFoot": "Aperçu du personnage. WASD ou les flèches changent l’orientation. Les touches 1, 2, 3 changent de vue.",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} objet masqué : images manquantes pour {move}",

@@ -1,5 +1,5 @@
 <!-- The live views' actions. Touch shows a thumb cluster at the stage's lower right: the Attack stick with Jump, Sprint,
-     Mount and Stow on an arc around it (config.ts MOTION.actions); Stow's slot is empty without a held item. A mouse shows a compact icon bar there, with shortcut tooltips.
+     Mount and Stow on an arc around it (config.ts MOTION.actions); Stow's slot is empty without a held item, and Mount's for a character that rides nothing. A mouse shows a compact icon bar there, with shortcut tooltips.
      Nothing here ever takes keyboard focus: Space (and W or Up in Side-scroller), Shift, E and F stay the stage's (gameAction.ts). Jump and Attack last
      while held; Sprint, Mount and Fly (Jump on a mount that flies) toggle. A press in the air does nothing, without dimming the buttons on every jump.
      Each shows its press whichever input acts: touch, the mouse (a right press attacks) or the keyboard (`held`). -->
@@ -18,6 +18,7 @@
 		side,
 		held,
 		mounted,
+		mountable = true,
 		sprinting,
 		stowable,
 		stowed,
@@ -38,6 +39,8 @@
 		/** Attack, Jump and Shift held by any input, including the Move stick's lift and a right mouse press. */
 		held: { attack: boolean; jump: boolean; shift: boolean };
 		mounted: boolean;
+		/** The character rides something (mount-link.ts ridesMount), so Mount shows; its slot stays empty otherwise. */
+		mountable?: boolean;
 		/** The Sprint toggle's state (Shift sprints without it). */
 		sprinting: boolean;
 		/** A held item is equipped, so Stow shows; `stowed` is the shared Stow flag (R). */
@@ -117,11 +120,16 @@
 				onactivate={onsprint}><ChevronsRight aria-hidden="true" /></TouchActionButton
 			>
 		</div>
-		<div class="button-place" style={place(arc.mount)}>
-			<TouchActionButton label={mount} size={arc.mount.size} pressed={mounted} onactivate={onmount}
-				><PawPrint aria-hidden="true" /></TouchActionButton
-			>
-		</div>
+		{#if mountable}
+			<div class="button-place" style={place(arc.mount)}>
+				<TouchActionButton
+					label={mount}
+					size={arc.mount.size}
+					pressed={mounted}
+					onactivate={onmount}><PawPrint aria-hidden="true" /></TouchActionButton
+				>
+			</div>
+		{/if}
 		{#if stowable}
 			<div class="button-place" style={place(arc.stow)}>
 				<TouchActionButton label={stow} size={arc.stow.size} pressed={stowed} onactivate={onstow}
@@ -180,17 +188,19 @@
 			title={t('liveViews.withShortcut', { action: sprint, key: t('liveViews.shiftKey') })}
 			{@attach gameAction(() => onsprint())}><ChevronsRight size={18} aria-hidden="true" /></button
 		>
-		<button
-			type="button"
-			class="bu-action"
-			data-variant="quiet"
-			aria-label={mount}
-			data-trail="game.mount"
-			aria-pressed={mounted}
-			aria-keyshortcuts="F"
-			title={t('liveViews.withShortcut', { action: mount, key: 'F' })}
-			{@attach gameAction(() => onmount())}><PawPrint size={18} aria-hidden="true" /></button
-		>
+		{#if mountable}
+			<button
+				type="button"
+				class="bu-action"
+				data-variant="quiet"
+				aria-label={mount}
+				data-trail="game.mount"
+				aria-pressed={mounted}
+				aria-keyshortcuts="F"
+				title={t('liveViews.withShortcut', { action: mount, key: 'F' })}
+				{@attach gameAction(() => onmount())}><PawPrint size={18} aria-hidden="true" /></button
+			>
+		{/if}
 		{#if stowable}
 			<button
 				type="button"

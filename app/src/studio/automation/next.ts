@@ -1,6 +1,7 @@
 // The usual next tools after a result, with the ids to pass, so a small model can follow a workflow without guessing.
 // Pure: reads only the tool name, its arguments and its result data.
 import catalog from './catalog.json';
+import { NO_MOUNT } from '../../lib/rig/mount-link.ts';
 import { remakeReason } from './coverageGaps.ts';
 import {
 	ALREADY_FINISHED,
@@ -1434,9 +1435,11 @@ export function nextSteps(
 				args: { characterId }
 			}
 		];
-	else if (tool === 'set_play_role' && characterId)
+	else if (tool === 'set_play_role' && characterId) {
+		// A character that rides no mount renders on foot only; render_frames refuses mounted for it.
+		const rides = data.mount !== NO_MOUNT;
 		steps = [
-			str(input.mount) || input.mountFly !== undefined
+			rides && (str(input.mount) || input.mountFly !== undefined)
 				? show(characterId, { mounted: true })
 				: input.role === 'fly'
 					? // Its own Fly clip plays only while it is ridden, so no render of it shows the choice.
@@ -1447,9 +1450,10 @@ export function nextSteps(
 						}
 					: str(input.role)
 						? show(characterId, { playRole: input.role! })
-						: show(characterId, input.ridingPose !== undefined ? { mounted: true } : {})
+						: show(characterId, rides && input.ridingPose !== undefined ? { mounted: true } : {})
 		];
-	else if (FRAME_EDITS.has(tool) && characterId) steps = frameSteps(tool, input, data, characterId);
+	} else if (FRAME_EDITS.has(tool) && characterId)
+		steps = frameSteps(tool, input, data, characterId);
 	else if ((tool === 'wear_items' || tool === 'wear_outfit') && characterId)
 		steps = [
 			show(characterId),

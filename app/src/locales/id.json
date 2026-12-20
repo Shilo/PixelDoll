@@ -1025,6 +1025,8 @@
 		"mount": "Tunggangan",
 		"mountItself": "{name} (dirinya sendiri)",
 		"mountMissing": "Karakter tidak tersedia",
+		"noMount": "Tanpa tunggangan",
+		"noMountHelp": "Tetap berjalan kaki meski tunggangan ditampilkan.",
 		"mountGone": "Tunggangan yang ditautkan telah dihapus. Pilih tunggangan lain.",
 		"mountUnread": "Tunggangan tidak dapat dibaca. Muat ulang untuk mencoba lagi.",
 		"flying": "Sedang terbang",
@@ -1207,6 +1209,7 @@
 		"materialUnavailable": "Material lantai tidak tersedia. Adegan statis ditampilkan.",
 		"sceneUnavailable": "Adegan langsung tidak tersedia. Muat ulang untuk mencoba lagi.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Pratinjau karakter. Ubah arah hadap dengan WASD atau tombol panah. F menampilkan tunggangan. Beralih tampilan dengan tombol 1, 2, 3.",
+		"characterPreviewOnFoot": "Pratinjau karakter. Ubah arah hadap dengan WASD atau tombol panah. Beralih tampilan dengan tombol 1, 2, 3.",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "{count} item disembunyikan: bingkai {move} tidak lengkap"

@@ -5,6 +5,7 @@ import { makeImg, type Img } from '../../lib/image/png.ts';
 import { over } from '../../lib/compose/compose.ts';
 import { stableStringify } from '../../lib/image/hash.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
+import { ridesMount } from '../../lib/rig/mount-link.ts';
 import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts';
 import { characterFacts } from '../model.ts';
 import { characterBodySize, previewBounds, standingFrame } from './bounds.ts';
@@ -46,7 +47,7 @@ export function castKey(id: string) {
 /** Whether Stow has anything to put away: a held item on the character or, while it is mounted, on the mount. */
 export function pairHoldsItem(project: Project, items: Preset['items']) {
 	if (holdsItem(project.manifest, items)) return true;
-	if (!experience.mountShown) return false;
+	if (!experience.mountShown || !ridesMount(project.manifest.rig.mount)) return false;
 	const source = resolveMount(project);
 	return (
 		source.kind === 'character' && holdsItem(source.mount.project.manifest, source.mount.items)
@@ -201,7 +202,11 @@ export function castVariant(
 	bodyFitting?: BodyFitting
 ): Omit<NonNullable<CastVariant['cast']>, 'key'> {
 	const stowed = experience.stowed && holdsItem(project.manifest, items);
-	const mounted = experience.mountShown && mountedStill(id, project, items, revision, bodyFitting);
+	// A character that rides nothing shows on foot, as on stage.
+	const mounted =
+		experience.mountShown &&
+		ridesMount(project.manifest.rig.mount) &&
+		mountedStill(id, project, items, revision, bodyFitting);
 	if (mounted)
 		return {
 			still: mounted,

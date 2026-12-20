@@ -55,7 +55,7 @@ export interface DressState {
 	current?: Outfit;
 	/** Local seat adjustments for a bundled character, whose source art is read-only. */
 	mountSeatOffsets?: MountSeatOffsets;
-	/** The character a bundled character rides (Rig.mount); null rides the default mount (mount-link.ts) over the bundled link. */
+	/** The character a bundled character rides (Rig.mount); null keeps the bundled link (state.svelte.ts demoMount). */
 	mount?: MountLink | null;
 	itemIds: string[];
 }
@@ -145,8 +145,8 @@ export async function openFixture(
 	if (saved?.format !== CURRENT_FORMAT) return { project };
 	applyDress(project.manifest, saved);
 	if (saved.mountSeatOffsets) project.manifest.rig.mountSeatOffsets = saved.mountSeatOffsets;
+	// null keeps the link the demo is bundled with (the Griffin rides none), as does no choice at all.
 	if (saved.mount) project.manifest.rig.mount = saved.mount;
-	else if (saved.mount === null) delete project.manifest.rig.mount;
 	return { project, current: saved.current };
 }
 

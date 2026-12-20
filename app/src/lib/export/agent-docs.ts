@@ -103,7 +103,7 @@ the way Play mode does. Prefer them over hard-coded clip ids whenever the game h
 - When the action has nothing to play, the JavaScript-family runtimes throw before changing anything; Godot returns {}
   and Unity returns false, both with a warning. resolveRole (resolve_role, ResolveRole) checks first. Play mode then
   holds the current pose: through the flight for a jump, for an attack's length (280 to 360 ms) for an attack.
-- Not exported: Play mode's run speed, jump timing, and hidden legs. A full character export includes mount.json for the character it rides (the Griffin demo by default), except for RPG Maker or when an export note says the mount was left out; a single-item or single-move ZIP has none.
+- Not exported: Play mode's run speed, jump timing, and hidden legs. A full character export includes mount.json for the character it rides (the Griffin demo by default), except for a character set to ride no mount, for RPG Maker or when an export note says the mount was left out; a single-item or single-move ZIP has none.
 - An export made without Play mode data has no export.roles: play clips by id with play().
 
 ## Do not
@@ -436,7 +436,8 @@ export function packageReadme(
 			contents.push(
 				`${MOUNT_PAIR_FILE} seats this character on the character it rides. Export that one separately and whole: a ZIP of one move can lack the clips named here. mount.exportId, when present, is the exportId in its manifest; the name can repeat.`,
 				`Per facing and mode it names both clips. Draw the mount with its pivot at the ground point plus mount.offset, and this character with its pivot at the ground point plus the rider offset of the mount clip's current frame. mount.json frames follow the clip's frames list in order (its position in the list, not its cell number). Draw the mount over this character when mountInFront is true, else behind it. Modes flyIdle and fly exist only for a mount that flies, and only toward facings it has flight art for: while flying toward a facing without them, use idle and walk on the ground.`,
-				`Play each clip on its own timing, unless rider.cell or mount.cell is present: then hold that cell of the clip and do not advance it. A mount that holds a cell has one frames entry. Holding is normal for a character without a riding or idle clip, and the cell can belong to a longer clip such as the walk.`,
+				`Play each clip on its own timing (flyIdle and fly flap at that pace whether the pair hovers or travels, at any speed), unless rider.cell or mount.cell is present: then hold that cell of the clip and do not advance it. A mount that holds a cell has one frames entry. Holding is normal for a character without a riding or idle clip, and the cell can belong to a longer clip such as the walk.`,
+				`While the pair jumps without flying, keep both clips as they are: the rider does not play its own jump clip on the mount.`,
 				`The rider offsets already include rig.mountSeatOffsets and the riding contact: do not add those or riderSeat again.`
 			);
 		if (has('outfits/'))

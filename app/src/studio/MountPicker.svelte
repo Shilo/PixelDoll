@@ -1,13 +1,13 @@
 <script lang="ts">
-	// Mount settings' Mount row: what the open character rides. The bundled default mount, or any saved character, the open
-	// one included (characterMount.ts). The choice saves with the character (Rig.mount), so its exports carry the pair.
+	// Mount settings' Mount row: what the open character rides. No mount, the bundled default mount, or any saved character,
+	// the open one included (characterMount.ts). The choice saves with the character (Rig.mount), so its exports carry the pair.
 	import { t } from 'whisper-i18n/svelte';
-	import { Check, ChevronDown, PawPrint } from './icons.ts';
+	import { Check, ChevronDown, Footprints, PawPrint } from './icons.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
 	import CharacterThumb from './experience/CharacterThumb.svelte';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
-	import { DEFAULT_MOUNT } from '../lib/rig/mount-link.ts';
+	import { DEFAULT_MOUNT, NO_MOUNT } from '../lib/rig/mount-link.ts';
 
 	let {
 		selected,
@@ -15,7 +15,7 @@
 		ownId,
 		onselect
 	}: {
-		/** The ridden character's ID (mount-link.ts mountId). */
+		/** The ridden character's ID, or NO_MOUNT (mount-link.ts mountId). */
 		selected: string;
 		characters: readonly { id: string; name: string }[];
 		/** The open character: listed first, as riding itself. */
@@ -34,7 +34,9 @@
 		...characters.filter((entry) => entry.id !== ownId && entry.id !== DEFAULT_MOUNT)
 	]);
 	const value = $derived(
-		characters.find((entry) => entry.id === selected)?.name ?? t('toolbar.mountMissing')
+		selected === NO_MOUNT
+			? t('toolbar.noMount')
+			: (characters.find((entry) => entry.id === selected)?.name ?? t('toolbar.mountMissing'))
 	);
 	const label = (entry: { id: string; name: string }) =>
 		entry.id === ownId ? t('toolbar.mountItself', { name: entry.name }) : entry.name;
@@ -83,6 +85,8 @@
 >
 	<PopoverArrow />
 	<div class="menu-surface bu-popover-surface bu-floating">
+		{@render option(NO_MOUNT, t('toolbar.noMount'))}
+		<hr class="bu-separator" />
 		<div role="group" aria-label={t('experience.yourCharacters')}>
 			<div class="menu-sec" aria-hidden="true">{t('experience.yourCharacters')}</div>
 			{#if defaultMount}{@render option(defaultMount.id, label(defaultMount))}{/if}
@@ -110,7 +114,11 @@
 		}}
 	>
 		<span class="mount-art" aria-hidden="true">
-			{#if expanded}<CharacterThumb {id} {name} size={32} />{/if}
+			{#if id === NO_MOUNT}<Footprints size={20} />{:else if expanded}<CharacterThumb
+					{id}
+					{name}
+					size={32}
+				/>{/if}
 		</span>
 		<span class="mount-name">{name}</span>
 		{#if selected === id}<Check size={16} aria-hidden="true" />{/if}

@@ -97,7 +97,8 @@ export interface PlayFrame {
 	attack?: AttackChoice;
 	/** The playing attack turned to this sequence. */
 	turned?: BodySequence;
-	/** How far the mount's own gait advances (it holds in the air). */
+	/** How far the mount's own ground clip advances: its Walk with travel, its Idle at its own pace, neither in a jump.
+	 *  A flying mount runs at its own pace instead (mountClockDelta). */
 	mountDelta: number;
 }
 
@@ -222,9 +223,10 @@ export class PlayStep {
 		let flight: BodySequence | undefined, shown: BodySequence | undefined;
 		if (!input.pose) {
 			// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
-			// Jump plays only in the walking facing, as in every exported runtime (roleFacing's exact rule).
+			// Jump plays only in the walking facing, as in every exported runtime (roleFacing's exact rule). On a mount
+			// the mount does the jumping: the rider keeps its riding pose.
 			const leap =
-				flying && loco.direction
+				flying && !mounted && loco.direction
 					? roleFacing(roleCandidates(a, roles.jump), 'exact', { x: 0, y: 0 }, loco.direction)
 					: null;
 			flight = leap ? a.animations.get(leap.clip)?.get(leap.direction) : undefined;
@@ -233,7 +235,7 @@ export class PlayStep {
 				p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });
 				actionCell = actions.attack ? actions.attackCell() : actions.jumpCell(shown);
 			}
-			// Without Jump art the body holds its pose in the air and resumes its gait on landing.
+			// Without Jump art (or on a mount) the body holds its pose in the air and resumes its gait on landing.
 			// Walk standing in for Run (no Run art in this facing) still steps with the faster ground speed.
 			const gait =
 				sprinting && loco.clip === roles.walk[0] ? { ...loco, requestedClip: loco.clip } : loco;
@@ -298,7 +300,11 @@ export class PlayStep {
 			arrived,
 			attack,
 			turned,
-			mountDelta: airborne(actions.jump) ? 0 : travelDelta(velocity, dt, travelRate)
+			mountDelta: flying
+				? 0
+				: velocity.x || velocity.y
+					? travelDelta(velocity, dt, travelRate)
+					: Math.max(0, dt)
 		};
 	}
 

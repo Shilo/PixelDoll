@@ -3,7 +3,7 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { recolor } from '../lib/dress/dress.ts';
 import { openSource } from '../lib/dress/project.ts';
-import { mountId } from '../lib/rig/mount-link.ts';
+import { mountId, NO_MOUNT } from '../lib/rig/mount-link.ts';
 
 import type { Project } from '../lib/store/manifest.ts';
 import { ProjectNotFoundError } from '../lib/store/project.ts';
@@ -78,6 +78,7 @@ export function mountChoices(linked?: MountResolution | null): { id: string; nam
 /** The loaded mount character for `id`, starting a read when it is missing or was saved since;
  *  the last outcome shows until that read lands. */
 export function mountCharacter(id: string): MountResolution {
+	if (id === NO_MOUNT) return { kind: 'none' };
 	const revision = linkedRevision(id);
 	if (store.projects.length && loaded.get(id)?.revision !== revision)
 		queueMicrotask(() => read(id, revision));
@@ -88,6 +89,7 @@ export function mountCharacter(id: string): MountResolution {
  *  work draws from this answer: asking resolveMount again could give a later one. */
 export async function loadedMount(rider: Project): Promise<MountResolution> {
 	const id = mountId(rider.manifest.rig.mount);
+	if (id === NO_MOUNT) return { kind: 'none' };
 	// A failed read is tried again: the one that failed may have been a passing storage error.
 	for (let retried = false; ;) {
 		const revision = linkedRevision(id);

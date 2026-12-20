@@ -1052,6 +1052,8 @@
 		"mount": "Montaria",
 		"mountItself": "{name} (ele mesmo)",
 		"mountMissing": "Personagem indisponível",
+		"noMount": "Sem montaria",
+		"noMountHelp": "Fica a pé mesmo quando as montarias aparecem.",
 		"mountGone": "A montaria vinculada foi excluída. Escolha outra montaria.",
 		"mountUnread": "Não foi possível ler a montaria. Recarregue para tentar de novo.",
 		"flying": "Voando",
@@ -1241,6 +1243,7 @@
 		"materialUnavailable": "O material do chão não está disponível. A cena estática é exibida.",
 		"sceneUnavailable": "A cena ao vivo não está disponível. Recarregue a página para tentar de novo.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Prévia do personagem. Use WASD ou as setas para mudar de direção. F mostra a montaria. Use as teclas 1, 2 e 3 para alternar as vistas.",
+		"characterPreviewOnFoot": "Prévia do personagem. Use WASD ou as setas para mudar de direção. Use as teclas 1, 2 e 3 para alternar as vistas.",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} item oculto: faltam quadros de {move}",

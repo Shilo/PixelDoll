@@ -3,7 +3,7 @@
 	import { getLocale, t } from 'whisper-i18n/svelte';
 	import { intl } from 'whisper-i18n';
 	import { errorMessage, message } from '../lib/message.ts';
-	import { DEFAULT_MOUNT, mountId } from '../lib/rig/mount-link.ts';
+	import { mountId, NO_MOUNT } from '../lib/rig/mount-link.ts';
 	import { DEFAULT_MOVE } from '../lib/rig/rig.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import { displayDirectionInSentence } from './displayDirection.ts';
@@ -71,6 +71,9 @@
 		void doc.rev;
 		return manifest?.rig.mount?.character;
 	});
+	const selected = $derived(mountId(link ? { character: link } : undefined));
+	// It rides nothing: the rows that seat it on a mount have nothing to change.
+	const walks = $derived(selected === NO_MOUNT);
 	const linked = $derived(view.project ? resolveMount(view.project) : null);
 	const characters = $derived(mountChoices(linked));
 	const canFly = $derived(
@@ -78,14 +81,18 @@
 	);
 	// The row stays enabled while a choice saves: disabling it would drop the focus the closing menu just returned to it.
 	let linking = false;
-	// Choosing a mount means wanting to see the character on it. The default mount saves no link (mount-link.ts).
+	// Choosing a mount means wanting to see the character on it, and No mount (NO_MOUNT) to see it on foot. Preview
+	// takes up or gives back the Riding pose either way.
 	function chooseMount(id: string) {
 		if (!doc.id || linking) return;
-		const chosen = id === DEFAULT_MOUNT ? undefined : id;
-		const show = () => experience.mountShown || showMount(true);
-		if (chosen === link) return show();
+		// No mount leaves Show mount as it is: that shows every other character on its mount.
+		const show = () => {
+			if (!experience.mountShown && id !== NO_MOUNT) showMount(true);
+			else applyRiderPose();
+		};
+		if (id === selected) return show();
 		linking = true;
-		saveMountLink(doc.id, chosen ? { character: chosen } : null)
+		saveMountLink(doc.id, { character: id })
 			.then(show)
 			.catch((error: unknown) => toast(errorMessage(error), { tone: 'danger', error }))
 			.finally(() => (linking = false));
@@ -118,12 +125,8 @@
 			<span class="row-name">{t('toolbar.showMount')}</span>
 		</SettingsItemToggle>
 		{#if doc.id}
-			<MountPicker
-				selected={mountId(link ? { character: link } : undefined)}
-				{characters}
-				ownId={doc.id}
-				onselect={chooseMount}
-			/>
+			<MountPicker {selected} {characters} ownId={doc.id} onselect={chooseMount} />
+			{#if walks}<p class="bu-muted small no-mount">{t('toolbar.noMountHelp')}</p>{/if}
 		{/if}
 		{#if linked?.kind === 'character'}
 			<!-- The mount's own choice, kept here beside the preview where a mount that will not fly gets noticed. -->
@@ -159,7 +162,7 @@
 		{/if}
 	{/snippet}
 	{#snippet poseControls(automaticClip: string | null)}
-		{#if doc.id}
+		{#if doc.id && !walks}
 			<div class="riding-pose" data-setting="riding-pose" tabindex="-1">
 				<PlaybackPicker
 					settings
@@ -184,18 +187,20 @@
 		{/if}
 	{/snippet}
 </MountPreview>
-<SettingsItemSegmented
-	label={t('toolbar.hideLegs')}
-	setting="hide-legs"
-	options={legOptions}
-	value={experience.mountLegs}
-	disabled={legsKept(manifest, pose ?? null)}
-	onselect={(value: MountLegMode) => saved(setMountLegs(value))}
->
-	{#snippet icon()}<Footprints size={18} aria-hidden="true" />{/snippet}
-</SettingsItemSegmented>
-{#if experience.mountShown && experience.mountLegIssue}
-	<p class="bu-muted small">{experience.mountLegIssue}</p>
+{#if !walks}
+	<SettingsItemSegmented
+		label={t('toolbar.hideLegs')}
+		setting="hide-legs"
+		options={legOptions}
+		value={experience.mountLegs}
+		disabled={legsKept(manifest, pose ?? null)}
+		onselect={(value: MountLegMode) => saved(setMountLegs(value))}
+	>
+		{#snippet icon()}<Footprints size={18} aria-hidden="true" />{/snippet}
+	</SettingsItemSegmented>
+	{#if experience.mountShown && experience.mountLegIssue}
+		<p class="bu-muted small">{experience.mountLegIssue}</p>
+	{/if}
 {/if}
 
 <style>
@@ -207,7 +212,8 @@
 		display: grid;
 		gap: 4px;
 	}
-	.mount-fly p {
+	.mount-fly p,
+	.no-mount {
 		margin: 0;
 	}
 	.riding-pose .bu-notice {

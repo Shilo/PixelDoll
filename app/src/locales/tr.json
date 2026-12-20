@@ -1052,6 +1052,8 @@
 		"mount": "Binek",
 		"mountItself": "{name} (kendisi)",
 		"mountMissing": "Kullanılamayan karakter",
+		"noMount": "Binek yok",
+		"noMountHelp": "Binekler gösterilse de yaya kalır.",
 		"mountGone": "Bağlı binek silindi. Başka bir binek seçin.",
 		"mountUnread": "Binek okunamadı. Yeniden denemek için sayfayı yenileyin.",
 		"flying": "Uçuş",
@@ -1239,6 +1241,7 @@
 		"materialUnavailable": "Zemin malzemesi kullanılamıyor. Sabit sahne gösteriliyor.",
 		"sceneUnavailable": "Canlı sahne kullanılamıyor. Tekrar denemek için sayfayı yenileyin.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Karakter önizlemesi. Yönü WASD veya ok tuşlarıyla değiştirin. F bineği gösterir. Görünümü değiştirmek için 1, 2, 3 tuşlarını kullanın.",
+		"characterPreviewOnFoot": "Karakter önizlemesi. Yönü WASD veya ok tuşlarıyla değiştirin. Görünümü değiştirmek için 1, 2, 3 tuşlarını kullanın.",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} eşya gizli: {move} kareleri eksik",

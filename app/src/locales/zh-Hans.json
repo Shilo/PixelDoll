@@ -1025,6 +1025,8 @@
 		"mount": "坐骑",
 		"mountItself": "{name}（自身）",
 		"mountMissing": "不可用的角色",
+		"noMount": "无坐骑",
+		"noMountHelp": "即使显示坐骑，也保持步行。",
 		"mountGone": "关联的坐骑已删除。请选择其他坐骑。",
 		"mountUnread": "无法读取坐骑。请重新加载后重试。",
 		"flying": "飞行中",
@@ -1207,6 +1209,7 @@
 		"materialUnavailable": "无法加载地面材质，正在显示静态场景。",
 		"sceneUnavailable": "实时场景不可用，请重新加载页面后再试。",
 		"characterPreviewWASDOrArrowsChangeFacing": "角色预览。使用 WASD 或方向键更改朝向。按 F 显示坐骑。按键 1、2、3 切换视图。",
+		"characterPreviewOnFoot": "角色预览。使用 WASD 或方向键更改朝向。按键 1、2、3 切换视图。",
 		"notice": {
 			"hiddenItemsInMove": {
 				"other": "已隐藏 {count} 件物品：缺少 {move} 的帧"

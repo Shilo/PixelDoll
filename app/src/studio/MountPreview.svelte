@@ -11,6 +11,7 @@
 	import { openFixture } from '../lib/dress/project.ts';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import type { Img } from '../lib/image/png.ts';
+	import { ridesMount } from '../lib/rig/mount-link.ts';
 	import { DIRECTIONS, type DirectionName, type MountSeatOffsets } from '../lib/rig/rig.ts';
 	import {
 		AUTOMATIC_MOUNT_SEAT,
@@ -93,7 +94,12 @@
 	const facing = $derived(facings.includes(chosenFacing) ? chosenFacing : facings[0]);
 	const grounding = $derived(rider ? previewBounds(rider.project) : null);
 	const pose = $derived(rider ? activeRiderPose(rider.id, rider.project.manifest) : undefined);
-	const riding = $derived(experience.mountShown && !!rider);
+	// A rider set to No mount (mount-link.ts) stands on foot here, with no seat to adjust.
+	const rides = $derived.by(() => {
+		void doc.rev;
+		return !!rider && ridesMount(rider.project.manifest.rig.mount);
+	});
+	const riding = $derived(experience.mountShown && rides);
 	const authored = $derived(store.project?.manifest);
 	const editable = $derived(!!authored && !!doc.id);
 	const opening = $derived(!!openingProjectId());
@@ -101,7 +107,7 @@
 		rider && availability
 			? resolveLive(availability, {
 					velocity: { x: 0, y: 0 },
-					riding: true,
+					riding: rides,
 					riderPose: pose,
 					items: rider.items,
 					defaultDirection: facing,
@@ -134,7 +140,7 @@
 		playing: boolean;
 	};
 	let draft = $state.raw<Draft | null>(null);
-	const editing = $derived(editable && draft?.id === doc.id ? draft : null);
+	const editing = $derived(editable && rides && draft?.id === doc.id ? draft : null);
 	const previewPlaying = $derived(editing?.playing ?? playing);
 	$effect.pre(() => {
 		if (draft && !editing) draft = null;
@@ -492,35 +498,35 @@
 
 {@render visibility()}
 
-<div class="seat-setting" class:editing={!!editing} data-setting="rider-seat">
-	<SettingsItemButton
-		aria-label={t('settings.seatPosition')}
-		title={t('settings.adjustSeat')}
-		aria-expanded={!!editing}
-		aria-controls={editing ? controlsId : undefined}
-		aria-describedby={editable ? `${controlsId}-value` : `${controlsId}-help`}
-		disabled={!editable || busy || (opening && !editing)}
-		bind:element={adjustButton}
-		onclick={() => void (editing ? endEdit() : beginEdit())}
-	>
-		<Armchair size={18} aria-hidden="true" />
-		<span class="seat-label">{t('settings.seatPosition')}</span>
-		{#if editable}
-			<span class="seat-detail" id={`${controlsId}-value`}>
-				{#if !editing}<span>{displayDirection(facing)} · </span>{/if}
-				<output class="seat-value" aria-live={editing ? 'polite' : 'off'}>
-					{t('settings.seatOffset', offset)}
-				</output>
-			</span>
+{#if rides}<div class="seat-setting" class:editing={!!editing} data-setting="rider-seat">
+		<SettingsItemButton
+			aria-label={t('settings.seatPosition')}
+			title={t('settings.adjustSeat')}
+			aria-expanded={!!editing}
+			aria-controls={editing ? controlsId : undefined}
+			aria-describedby={editable ? `${controlsId}-value` : `${controlsId}-help`}
+			disabled={!editable || busy || (opening && !editing)}
+			bind:element={adjustButton}
+			onclick={() => void (editing ? endEdit() : beginEdit())}
+		>
+			<Armchair size={18} aria-hidden="true" />
+			<span class="seat-label">{t('settings.seatPosition')}</span>
+			{#if editable}
+				<span class="seat-detail" id={`${controlsId}-value`}>
+					{#if !editing}<span>{displayDirection(facing)} · </span>{/if}
+					<output class="seat-value" aria-live={editing ? 'polite' : 'off'}>
+						{t('settings.seatOffset', offset)}
+					</output>
+				</span>
+			{/if}
+			<Pencil size={16} aria-hidden="true" />
+		</SettingsItemButton>
+		{#if !editable}
+			<p class="seat-help" id={`${controlsId}-help`}>
+				{t('settings.seatNeedsCharacter')}
+			</p>
 		{/if}
-		<Pencil size={16} aria-hidden="true" />
-	</SettingsItemButton>
-	{#if !editable}
-		<p class="seat-help" id={`${controlsId}-help`}>
-			{t('settings.seatNeedsCharacter')}
-		</p>
-	{/if}
-</div>
+	</div>{/if}
 
 {#if editing}
 	<div class="seat-editor" id={controlsId}>

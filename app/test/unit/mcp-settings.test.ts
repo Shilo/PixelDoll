@@ -579,15 +579,29 @@ test('set_play_role sets the Riding pose, layering and mount, and reads them wit
 	expect(s.saveMountLink).toHaveBeenCalledWith('rig-a', { character: 'rig-horse' });
 	expect(s.setRidingPose).toHaveBeenCalledWith('rig-a', 'sit');
 	expect(s.chooseLiveLayering).toHaveBeenCalledWith('rig-a', { on: true, waist: -2 });
-	// An empty mount, like choosing the Griffin, rides the default and saves no link; either shows the mount.
+	// An empty mount names the Griffin outright, so the Griffin demo (bundled with no mount) can ride it too;
+	// saveMountLink stores the default as no link (mount-link.ts storedMount). Either shows the mount.
 	for (const mount of ['', 'fixture:griffin']) {
 		s.setShowMount.mockClear();
 		expect(await setPlayRole('rig-a', project, { mount })).toMatchObject({
 			mount: 'fixture:griffin'
 		});
-		expect(s.saveMountLink).toHaveBeenLastCalledWith('rig-a', null);
+		expect(s.saveMountLink).toHaveBeenLastCalledWith('rig-a', { character: 'fixture:griffin' });
 		expect(s.setShowMount).toHaveBeenCalledWith(true);
 	}
+	// none rides nothing, never read as a character from the list.
+	s.setShowMount.mockClear();
+	expect(await setPlayRole('rig-a', project, { mount: 'none' })).toMatchObject({ mount: 'none' });
+	// It leaves the shared Show mount choice, which shows every other character mounted, alone.
+	expect(s.setShowMount).not.toHaveBeenCalled();
+	expect(s.saveMountLink).toHaveBeenLastCalledWith('rig-a', { character: 'none' });
+	// With no mount there is no mount Fly clip to choose, and nothing is saved.
+	s.saveMountLink.mockClear();
+	s.loadedMount.mockResolvedValueOnce({ kind: 'none' });
+	await expect(setPlayRole('rig-a', project, { mount: 'none', mountFly: 'walk' })).rejects.toThrow(
+		'rides no mount'
+	);
+	expect(s.saveMountLink).not.toHaveBeenCalled();
 	expect(
 		nextSteps('set_play_role', { characterId: 'rig-a', role: 'attack' }, read, () => true)[0]
 	).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a', playRole: 'attack' } });
@@ -656,6 +670,17 @@ test('set_play_role chooses the Fly clip a character uses as a mount, its own or
 	expect(
 		nextSteps('set_play_role', { characterId: 'rig-a', mountFly: '-' }, {}, () => true)[0]
 	).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a', mounted: true } });
+	// A character set to ride no mount is shown on foot: render_frames refuses mounted for it.
+	for (const input of [{ mount: 'none' }, { ridingPose: 'sit' }] as Record<string, string>[]) {
+		const step = nextSteps(
+			'set_play_role',
+			{ characterId: 'rig-a', ...input },
+			{ mount: 'none' },
+			() => true
+		)[0];
+		expect(step).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a' } });
+		expect(step.args).not.toHaveProperty('mounted');
+	}
 	// A plain read does not wait for the mount, so it reports no mountFly.
 	s.loadedMount.mockClear();
 	expect(await setPlayRole('rig-a', project, {})).not.toHaveProperty('mountFly');

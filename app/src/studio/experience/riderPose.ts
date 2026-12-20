@@ -3,6 +3,7 @@
 // persist through mountStorage.ts.
 import { clipKind } from '../../lib/runtime/timeline.js';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
+import { ridesMount } from '../../lib/rig/mount-link.ts';
 import type { Manifest } from '../../lib/store/manifest.ts';
 import type { MountLegMode } from './mountLegs.ts';
 import {
@@ -61,7 +62,11 @@ export function activeRiderPose(projectId: string, manifest: Manifest | undefine
  * replaced, unless the selection has changed since. Returns the clip Preview should show.
  */
 export function syncRiderPose(projectId: string, manifest: Manifest | undefined, selected: string) {
-	const pose = experience.mountShown ? activeRiderPose(projectId, manifest) : undefined;
+	// A character that rides nothing stays on foot, so Preview keeps its own clip.
+	const pose =
+		experience.mountShown && ridesMount(manifest?.rig.mount)
+			? activeRiderPose(projectId, manifest)
+			: undefined;
 	const replaced = experience.riderPoseReplaced;
 	const own = replaced?.projectId === projectId ? replaced : null;
 	if (own && own.pose !== pose) {

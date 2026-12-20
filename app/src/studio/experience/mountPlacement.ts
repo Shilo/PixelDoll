@@ -69,7 +69,8 @@ export function mountPlacement(
 	const mount = grounding?.facings.get(mountFacing);
 	const rider = grounding?.facings.get(p.direction);
 
-	if (source.kind === 'loading') return null;
+	// Nothing to draw yet, or nothing to ride at all: the character stands on its own.
+	if (source.kind === 'loading' || source.kind === 'none') return null;
 	const result: MountViewResult =
 		source.kind === 'character'
 			? characterMountView(source.mount, mountFacing, {

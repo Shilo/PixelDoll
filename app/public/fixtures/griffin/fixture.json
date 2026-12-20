@@ -132,7 +132,10 @@
     "baseItem": "base",
     "baseHash": "",
     "view": "low top-down",
-    "template": "lion"
+    "template": "lion",
+    "mount": {
+      "character": "none"
+    }
   },
   "materials": [
     {

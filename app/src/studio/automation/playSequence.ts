@@ -10,8 +10,9 @@ import { previewBounds } from '../experience/bounds.ts';
 import { rideImage } from '../experience/castMount.ts';
 import { currentLiveClips, currentLiveLayering } from '../experience/liveViews.ts';
 import { mountPlacement } from '../experience/mountPlacement.ts';
-import { mountMotion, type MountResolution } from '../experience/mountSource.ts';
-import { sampleMountFrame } from '../experience/mounts.ts';
+import { ridesMount } from '../../lib/rig/mount-link.ts';
+import { mountMotion, NO_MOUNT_REASON, type MountResolution } from '../experience/mountSource.ts';
+import { mountClockDelta, sampleMountFrame } from '../experience/mounts.ts';
 import { directionInfo, unit, type Vector } from '../experience/movement.ts';
 import { mountFacing, PlayStep, type PlayScene } from '../experience/playStep.ts';
 import {
@@ -160,7 +161,7 @@ export function runScript(
 						mount
 					)
 				: null;
-			if (place?.view) mountElapsed += frame.mountDelta;
+			if (place?.view) mountElapsed += mountClockDelta(place.view, frame.mountDelta, dt);
 			if (t < next - 1e-6) continue;
 			next += frameMs;
 			const result = rendered!;
@@ -286,6 +287,8 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		layering: currentLiveLayering(c.id),
 		facing: c.open ? ui.dir : undefined
 	};
+	if (mounted && !ridesMount(project.manifest.rig.mount))
+		throw new AgentError(NO_MOUNT_REASON, 'not_ready');
 	const mount = mounted
 		? await (await import('../mountLink.svelte.ts')).loadedMount(project)
 		: undefined;

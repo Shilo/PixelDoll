@@ -1052,6 +1052,8 @@
 		"mount": "Reittier",
 		"mountItself": "{name} (sich selbst)",
 		"mountMissing": "Nicht verfügbare Figur",
+		"noMount": "Kein Reittier",
+		"noMountHelp": "Bleibt zu Fuß, auch wenn Reittiere angezeigt werden.",
 		"mountGone": "Das verknüpfte Reittier wurde gelöscht. Wähle ein anderes Reittier.",
 		"mountUnread": "Das Reittier konnte nicht gelesen werden. Lade die Seite neu, um es noch einmal zu versuchen.",
 		"flying": "Im Flug",
@@ -1239,6 +1241,7 @@
 		"materialUnavailable": "Das Bodenmaterial ist nicht verfügbar. Die statische Szene wird angezeigt.",
 		"sceneUnavailable": "Die Live-Szene ist nicht verfügbar. Lade die Seite neu.",
 		"characterPreviewWASDOrArrowsChangeFacing": "Figurenvorschau. Ändere die Blickrichtung mit WASD oder den Pfeiltasten. F zeigt das Reittier. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
+		"characterPreviewOnFoot": "Figurenvorschau. Ändere die Blickrichtung mit WASD oder den Pfeiltasten. Die Tasten 1, 2 und 3 wechseln die Ansicht.",
 		"notice": {
 			"hiddenItemsInMove": {
 				"one": "{count} Gegenstand ausgeblendet: Bilder für {move} fehlen",

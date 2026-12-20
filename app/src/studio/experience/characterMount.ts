@@ -63,10 +63,11 @@ const flies = (clip: RigAnimation) => clipWords(clip).some(matches(FLY_WORDS));
 
 /**
  * The clips a mount plays on the ground and in the air. Ground clips are its ordinary Idle and Walk (liveRoles.ts) chosen
- * among clips that do not fly. Air clips are those that name flight: one naming hovering or idling holds still, any other
- * flies; either stands in for the other. A clip that also names an attack or jump is neither: a wing attack is no way to
- * travel. Its Fly choice (Play mode) picks the clip it flies with, whatever its name, still hovering with a hover clip
- * when it has another; NO_FLIGHT keeps it on the ground. Null `air` means the character cannot fly.
+ * among clips that do not fly. Air clips are those that name flight: the mount flies with one that does not name
+ * hovering or idling, and plays it hovering in place too, so it flaps at all times; a hover clip covers facings the
+ * flight lacks, or flies when there is no other. A clip that also names an attack or jump is neither: a wing attack is no
+ * way to travel. Its Fly choice (Play mode) picks the clip it flies with, whatever its name; NO_FLIGHT keeps it on the
+ * ground. Null `air` means the character cannot fly.
  */
 export function mountClips(animations: readonly RigAnimation[], roles?: LiveRoleChoices) {
 	const choice = flightChoice(animations, roles);
@@ -90,7 +91,8 @@ export function mountClips(animations: readonly RigAnimation[], roles?: LiveRole
 	const fly = picked ?? air.find((clip) => clip !== hover && clip.kind !== 'state') ?? hover;
 	return {
 		ground: { idle: ground.idle, walk: ground.walk },
-		air: hover && fly ? { idle: [hover.id, fly.id], walk: [fly.id, hover.id] } : null
+		// Flight is one clip, still or moving, so the mount never stops flapping; the hover clip covers facings it lacks.
+		air: hover && fly ? { idle: [fly.id, hover.id], walk: [fly.id, hover.id] } : null
 	};
 }
 /** A character's Fly choice as it applies: NO_FLIGHT, a saved clip other than Standing (never a way to fly), or undefined
@@ -247,7 +249,9 @@ function buildView(
 			clips: air ?? clips.ground,
 			items: mount.items
 		});
-	let p = pose(facing, moving);
+	// Flight plays one clip still or moving, so it resolves its facing as travelling either way: stopping never turns a
+	// flying mount to another clip or facing.
+	let p = pose(facing, !!air || moving);
 	// A flight clip with no playable art toward this facing falls back to a still (Standing, or one frame of a broken
 	// timeline): the mount stays on the ground there instead of hovering in it.
 	if (air && (p.kind !== 'animation' || ![...air.idle, ...air.walk].includes(p.clip ?? ''))) {
@@ -277,7 +281,7 @@ function buildView(
 		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
 	// Seen from the front or behind, the head hides the back. The side view shows how high it really is.
 	const isSide = (direction?: DirectionName | null) => direction === 'east' || direction === 'west';
-	const profile = pose('east', !!air && moving);
+	const profile = pose('east', !!air);
 	const side = !isSide(p.direction) && isSide(profile.direction) ? backOf(profile) : null;
 	const height = Math.min(back.height, Math.round((side?.height ?? Infinity) * AXIAL_BACK));
 	const saddle = saddleItem(mount.project, mount.items);

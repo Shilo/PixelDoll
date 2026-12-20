@@ -1,7 +1,7 @@
 // Studio state: UI (size class, theme, tabs, sheets, playback), the open project + outfit with undo/redo and autosave,
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
-import { DEFAULT_MOUNT, type MountLink } from '../lib/rig/mount-link.ts';
+import { DEFAULT_MOUNT, storedMount, type MountLink } from '../lib/rig/mount-link.ts';
 import type { Snippet } from 'svelte';
 import { formDrafts } from './formDrafts.ts';
 import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
@@ -617,10 +617,11 @@ export function initUi() {
 				return;
 			}
 			if (data?.mountLink === true && typeof data.projectId === 'string') {
-				noteContentSave(data.projectId);
-				followMountLink(data.projectId).catch((error: unknown) =>
-					console.error('refresh mount link', error)
-				);
+				const id = data.projectId;
+				noteContentSave(id);
+				followMountLink(id).catch((error: unknown) => console.error('refresh mount link', error));
+				// Its listed look too, so a cached mounted thumbnail (character selection) redraws on foot or on the new mount.
+				void syncListedLook(id);
 				return;
 			}
 			if (data?.contentSaved === true) {
@@ -4301,11 +4302,10 @@ export async function saveMountSeatOffsets(
 	}
 	return record.manifest.rig.mountSeatOffsets;
 }
-/** The link saved for a demo, or the one it is bundled with while none was chosen. */
+/** The link saved for a demo, or the one it is bundled with while none was chosen (null, or nothing saved), as
+ *  openFixture shows it. */
 const demoMount = (saved: DressState | undefined, bundled: Manifest) =>
-	saved?.format === CURRENT_FORMAT && saved.mount !== undefined
-		? (saved.mount ?? undefined)
-		: bundled.rig.mount;
+	(saved?.format === CURRENT_FORMAT && saved.mount) || bundled.rig.mount;
 function showMountLink(id: string, request: number, link: MountLink | undefined) {
 	const project = store.project;
 	if (!project || doc.id !== id || request !== openRequest) return;
@@ -4313,6 +4313,21 @@ function showMountLink(id: string, request: number, link: MountLink | undefined)
 	else delete project.manifest.rig.mount;
 	store.project = { ...project };
 	doc.rev++;
+	// Preview takes up or gives back the Riding pose as the character now rides or walks, whichever tab chose it.
+	const anim = syncRiderPose(id, project.manifest, ui.anim);
+	if (anim !== ui.anim) {
+		ui.anim = anim;
+		ui.frame = 0;
+	}
+}
+/** The listed look of a character whose saved record another tab changed: its record, or a demo's dress state. */
+async function syncListedLook(id: string) {
+	if (!id.startsWith('fixture:')) return syncStoredProject(id);
+	const saved = await db.get<DressState>('projects', `dress-${id}`).catch(() => undefined);
+	if (saved)
+		store.projects = store.projects.map((ref) =>
+			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
+		);
 }
 /** Another tab saved the link of the character open here: show it, keeping this tab's unsaved outfit. */
 async function followMountLink(id: string) {
@@ -4327,8 +4342,10 @@ async function followMountLink(id: string) {
 		if (record?.manifest) showMountLink(id, request, record.manifest.rig.mount);
 	}
 }
-/** Link the character `id` rides, or unlink it (null). A Studio choice like the seat offsets: saved at once, never undone.
- *  It replaces only the link shown here, so a choice another tab saved since is shown instead of overwritten. */
+/** Link the character `id` rides (NO_MOUNT for none), or give it back its default (null). A Studio choice like the seat
+ *  offsets: saved at once, never undone. The default is stored as no link: the Griffin for a saved character, the bundled
+ *  link for a demo. It replaces only the link shown here, so a choice another tab saved since is shown instead of
+ *  overwritten. */
 export async function saveMountLink(id: string, link: MountLink | null) {
 	const request = openRequest;
 	const changed = new LocalizedError(
@@ -4364,7 +4381,7 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 						kind: 'dress',
 						...current
 					};
-					next.mount = link;
+					next.mount = storedMount(link, bundled.rig.mount);
 					return next;
 				},
 				[],
@@ -4375,7 +4392,7 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 				throw error;
 			});
 		identityChannel?.postMessage({ mountLink: true, projectId: id });
-		showMountLink(id, request, saved.mount ?? undefined);
+		showMountLink(id, request, demoMount(saved, bundled));
 		store.projects = store.projects.map((ref) =>
 			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
 		);
@@ -4385,7 +4402,8 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 		.update<StoredProject>('projects', id, (record) => {
 			if (doc.id !== id || request !== openRequest || record?.origin !== 'studio') throw changed;
 			unchanged(record.manifest.rig.mount);
-			if (link) record.manifest.rig.mount = link;
+			const stored = storedMount(link);
+			if (stored) record.manifest.rig.mount = stored;
 			else delete record.manifest.rig.mount;
 			record.savedAt = new Date().toISOString();
 			return record;
