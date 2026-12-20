@@ -24,6 +24,7 @@ import {
 	applyItemRules,
 	dressOf,
 	ruleEdits,
+	replayRuleEdits,
 	itemRules,
 	archiveFixtureDress,
 	mergeSlotEdits,
@@ -1671,20 +1672,24 @@ export async function refreshCharacterDirections(id: string): Promise<boolean> {
 }
 
 // ---- undo/redo: snapshots of the dress state (outfit, colors, presets, layer order, hides) ----
+type DressSnapshot = DressState & { ruleSlots?: Record<string, string> };
+const currentDress = () =>
+	dressOf(store.project!.manifest, {
+		items: $state.snapshot(doc.items),
+		variants: $state.snapshot(doc.variants)
+	});
 const snap = () =>
-	JSON.stringify(
-		dressOf(store.project!.manifest, {
-			items: $state.snapshot(doc.items),
-			variants: $state.snapshot(doc.variants)
-		})
-	);
+	JSON.stringify({
+		...currentDress(),
+		ruleSlots: Object.fromEntries(store.project!.manifest.items.map(({ id, slot }) => [id, slot]))
+	} satisfies DressSnapshot);
 const slotsNow = () => JSON.stringify(store.project!.manifest.slots);
 const rulesNow = () => JSON.stringify(itemRules(store.project!.manifest.items));
 /** Apply an undo or redo step. A slot the step removes stays while it holds items or item attempts (an attempt's own
  *  definition must not disappear under it), and the person is told. */
 function restore(e: UndoStep) {
 	discardSharedPreviews();
-	const d = JSON.parse(e.snap!) as DressState,
+	const d = JSON.parse(e.snap!) as DressSnapshot,
 		m = store.project!.manifest;
 	const keep = busySlots(m),
 		from = e.from ? (JSON.parse(e.from) as Slot[]) : m.slots,
@@ -1698,7 +1703,9 @@ function restore(e: UndoStep) {
 		)
 	);
 	d.presets = d.presets.filter((preset) => !trashed.has(preset.id));
-	d.rules = e.rulesFrom ? ruleEdits(JSON.parse(e.rulesFrom), d.rules) : {};
+	d.rules = e.rulesFrom
+		? replayRuleEdits(m.items, JSON.parse(e.rulesFrom), d.rules, d.ruleSlots)
+		: {};
 	applyDress(m, d);
 	doc.items = { ...d.current!.items };
 	// An item deleted for good since the snapshot (its Trash entry gone, or another tab) is not worn as a dangling id.
@@ -2287,7 +2294,7 @@ function takeUnsaved(
 		return null;
 	};
 	let d:
-		| (DressState & {
+		| (DressSnapshot & {
 				slotBase?: Slot[];
 				presetBase?: Preset[];
 				ruleBase?: DressState['rules'];
@@ -2344,7 +2351,8 @@ function takeUnsaved(
 		const slots = d.slotBase ? mergeSlotEdits(d.slotBase, d.slots, m.slots, keep) : m.slots;
 		// Likewise only its outfit changes: an outfit moved to the Trash or restored since stays that way.
 		const presets = d.presetBase ? mergePresetEdits(d.presetBase, d.presets, m.presets) : m.presets;
-		const rules = d.ruleBase && d.rules ? ruleEdits(d.ruleBase, d.rules) : {};
+		const rules =
+			d.ruleBase && d.rules ? replayRuleEdits(m.items, d.ruleBase, d.rules, d.ruleSlots) : {};
 		const materials = d.materialBase
 			? mergeMaterialEdits(d.materialBase, d.materials, m.materials)
 			: m.materials;
@@ -4234,7 +4242,7 @@ export async function saveMountSeatOffsets(
 	if (id.startsWith('fixture:')) {
 		if (!store.project || dressUnread === id) throw changed;
 		const key = `dress-${id}`;
-		const fallback = JSON.parse(snap()) as DressState;
+		const fallback = structuredClone(currentDress());
 		const showOffsets = (offsets: MountSeatOffsets | undefined) => {
 			const project = store.project;
 			if (!project || doc.id !== id || request !== openRequest) return;
@@ -4360,7 +4368,7 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 	if (id.startsWith('fixture:')) {
 		if (dressUnread === id) throw changed;
 		const key = `dress-${id}`;
-		const fallback = JSON.parse(snap()) as DressState;
+		const fallback = structuredClone(currentDress());
 		const bundled = await fixtureManifest(id);
 		const saved = await db
 			.update<DressState>(
