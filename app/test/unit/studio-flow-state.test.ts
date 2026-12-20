@@ -2672,39 +2672,65 @@ describe('undo history', () => {
 		expect(s.doc.undo).toEqual([]);
 	});
 
-	test('a quiet reload restores an interrupted outfit save alongside newer saved equipment', async () => {
-		const { s, saved } = await opened('rig-a');
-		const { dressOf } = await import('../../src/lib/dress/project.ts');
-		const pending = new Map<string, string>();
-		vi.stubGlobal('localStorage', {
-			getItem: (key: string) => pending.get(key) ?? null,
-			setItem: (key: string, value: string) => pending.set(key, value),
-			removeItem: (key: string) => pending.delete(key)
-		});
-		const record = saved.get('rig-a');
-		const initial = structuredClone(record.dress.current);
-		const key = 'pixeldoll.unsaved.rig-a';
-		pending.set(
-			key,
-			JSON.stringify({
-				...dressOf(record.manifest, {
-					...initial,
-					items: { ...initial.items, head: 'hat_wizard' }
-				}),
-				outfitBase: initial
-			})
-		);
-		record.dress.current.items.back = 'cape_red';
+	test.each([true, false])(
+		'a quiet reload keeps moved-item rules intact (scoped snapshot=%s)',
+		async (scoped) => {
+			const { s, saved } = await opened('rig-a');
+			const { dressOf } = await import('../../src/lib/dress/project.ts');
+			const pending = new Map<string, string>();
+			vi.stubGlobal('localStorage', {
+				getItem: (key: string) => pending.get(key) ?? null,
+				setItem: (key: string, value: string) => pending.set(key, value),
+				removeItem: (key: string) => pending.delete(key)
+			});
+			const record = saved.get('rig-a');
+			const initial = structuredClone(record.dress.current);
+			const ruleBase = dressOf(record.manifest).rules;
+			const draft: Manifest = structuredClone(record.manifest);
+			Object.assign(
+				draft.items.find((item) => item.id === 'hat_wizard')!,
+				{
+					hides: ['hair'],
+					follow: 'turn'
+				}
+			);
+			draft.items.find((item) => item.id === 'cape_red')!.hides = ['feet'];
+			const key = 'pixeldoll.unsaved.rig-a';
+			pending.set(
+				key,
+				JSON.stringify({
+					...dressOf(draft, {
+						...initial,
+						items: { ...initial.items, head: 'hat_wizard' }
+					}),
+					outfitBase: initial,
+					ruleBase,
+					ruleSlots: scoped ? { hat_wizard: 'head', cape_red: 'back' } : undefined
+				})
+			);
+			record.dress.current.items.back = 'cape_red';
+			const moved = itemIn(record, 'hat_wizard');
+			moved.slot = 'torso_inner';
+			moved.hides = ['back'];
+			moved.follow = 'off';
 
-		await s.openProject('rig-a', { quiet: true });
+			await s.openProject('rig-a', { quiet: true });
 
-		expect(s.doc.items).toMatchObject({ head: 'hat_wizard', back: 'cape_red' });
-		expect(saved.get('rig-a').dress.current.items).toMatchObject({
-			head: 'hat_wizard',
-			back: 'cape_red'
-		});
-		expect(pending.has(key)).toBe(false);
-	});
+			expect(s.doc.items).toMatchObject({ torso_inner: 'hat_wizard', back: 'cape_red' });
+			expect(saved.get('rig-a').dress.current.items).toMatchObject({
+				torso_inner: 'hat_wizard',
+				back: 'cape_red'
+			});
+			expect(itemIn(saved.get('rig-a'), 'hat_wizard')).toMatchObject({
+				hides: ['back'],
+				follow: 'off'
+			});
+			expect(itemIn(saved.get('rig-a'), 'cape_red').hides ?? null).toEqual(
+				scoped ? ['feet'] : null
+			);
+			expect(pending.has(key)).toBe(false);
+		}
+	);
 
 	test('a dress step made before Adjust frame still undoes and redoes over the changed frame', async () => {
 		const { s, saved } = await opened('rig-a');
@@ -2847,6 +2873,17 @@ describe('undo history', () => {
 		expect(saved.get('rig-a').manifest.rig.mountSeatOffsets).toEqual({ north: original.north });
 	});
 
+	test('the first demo mount seat save stores dress state without replay scope', async () => {
+		const id = 'fixture:s2';
+		const { s, saved } = await opened(id);
+		const key = `dress-${id}`;
+		expect(saved.has(key)).toBe(false);
+		const offset = { x: 2, y: -1 };
+		await s.saveMountSeatOffsets(id, [{ facing: 'south', before: { x: 0, y: 0 }, after: offset }]);
+		expect(saved.get(key)).toMatchObject({ mountSeatOffsets: { south: offset } });
+		expect(saved.get(key)).not.toHaveProperty('ruleSlots');
+	});
+
 	test('setting handedness keeps the target worn, saves its rule and adds only one history step', async () => {
 		const { s, saved } = await opened('rig-a');
 		const { manifest } = s.store.project!;
@@ -2936,6 +2973,33 @@ describe('undo history', () => {
 		expect(saved.get('rig-a').character.looks).toBe('old looks');
 		await s.redo();
 		expect(saved.get('rig-a').character.looks).toBe('new looks');
+	});
+
+	test('Undo keeps the new category rules when another tab moved the item', async () => {
+		const { s, saved } = await opened('rig-a');
+		const id = 'hat_wizard';
+		const savedItem = () => itemIn(saved.get('rig-a'), id);
+		savedItem().hides = ['hair'];
+		await s.openProject('rig-a');
+		s.toggleHide(id, 'hair');
+		await s.flushSave();
+		expect(savedItem().hides).toEqual([]);
+
+		await s.undo();
+		await s.flushSave();
+		expect(savedItem().hides).toEqual(['hair']);
+		await s.redo();
+		await s.flushSave();
+
+		savedItem().slot = 'torso_inner';
+		savedItem().hides = ['back'];
+		await s.openProject('rig-a');
+		await s.undo();
+		await s.flushSave();
+		expect(savedItem()).toMatchObject({ slot: 'torso_inner', hides: ['back'] });
+		await s.redo();
+		await s.flushSave();
+		expect(savedItem()).toMatchObject({ slot: 'torso_inner', hides: ['back'] });
 	});
 
 	test('moving an item to another category is a step that Undo moves back and Redo moves again', async () => {

@@ -282,6 +282,24 @@ export function ruleEdits(
 	}
 	return edits;
 }
+/** Rules from a dress snapshot belong to the category where the edit was made. */
+export function replayRuleEdits(
+	items: Manifest['items'],
+	base: DressState['rules'],
+	snapshot: DressState['rules'],
+	slots: Readonly<Record<string, string>> | undefined
+): DressState['rules'] {
+	if (!slots || typeof slots !== 'object' || Array.isArray(slots)) return {};
+	const edits = ruleEdits(base, snapshot);
+	return Object.fromEntries(
+		items.flatMap(({ id, slot }) =>
+			Object.hasOwn(slots, id) && slots[id] === slot && Object.hasOwn(edits, id)
+				? [[id, edits[id]]]
+				: []
+		)
+	);
+}
+
 /** Rule edits over saved rules, rule by rule. */
 export const withRuleEdits = (
 	saved: DressState['rules'] | undefined,
