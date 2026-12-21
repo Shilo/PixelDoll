@@ -146,7 +146,13 @@ import type {
 import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
 import { insertSlotInLadder, slotLadder } from '../lib/items/slots.ts';
-import { handItem, standingArt, type HandItemInput } from '../lib/handmade/item.ts';
+import {
+	handItem,
+	handItemSlotVersion,
+	lookSlotChanged,
+	standingArt,
+	type HandItemInput
+} from '../lib/handmade/item.ts';
 import { carryTryOnLooks } from '../lib/items/look-version.ts';
 import { leftLooksBehind, retainShopDirectionSource } from '../lib/store/shop-batches.ts';
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
@@ -5792,6 +5798,11 @@ export async function addHandItem(
 		await db.updateCharacter<StoredProject>(projectId, await pngBlobs(made.images), (rec) => {
 			checkIntake?.();
 			if (!rec) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
+			if (
+				input.referenceSlotVersion &&
+				handItemSlotVersion(rec.manifest, input.slot) !== input.referenceSlotVersion
+			)
+				throw lookSlotChanged();
 			if (
 				stableStringify(rec.manifest.rig) !== stableStringify(saved.manifest.rig) ||
 				standingArt(rec.manifest) !== standing

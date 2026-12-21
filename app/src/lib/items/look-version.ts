@@ -5,7 +5,7 @@ import { DEFAULT_MOVE, matchesStanding, rigArtworkVersion, type Rig } from '../r
 import type { Slot } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
 import { shopDirectionSource, type ShopBatch } from '../store/shop-batches.ts';
-import { behaviorOf, requireSlot, SLOTS } from './slots.ts';
+import { behaviorOf, requireSlot, retainSlotDirections, SLOTS } from './slots.ts';
 
 export const bodyLayer = ({ manifest }: StoredProject) =>
 	manifest.items.find((item) => item.id === manifest.rig.baseItem)?.layers[0];
@@ -22,6 +22,16 @@ export const slotVersion = (slot: Slot) => ({
 	clips: slot.clips,
 	zOverrides: slot.zOverrides
 });
+
+/** Compare the category as it draws on these facings. Omitted and empty overrides draw identically. */
+export function effectiveLookSlotVersion(slot: Slot, directions: Rig['directions']): string {
+	const [effective] = retainSlotDirections([slot], directions);
+	const version = slotVersion(effective);
+	return stableStringify({
+		...version,
+		zOverrides: version.zOverrides?.length ? version.zOverrides : undefined
+	});
+}
 
 const versionInput = (rec: StoredProject, slot: Slot) =>
 	stableStringify({
@@ -110,15 +120,33 @@ export function carryTryOnLooks(before: StoredProject, after: StoredProject): vo
 			(entry) => entry.id === plan.spec.slot
 		);
 		if (!slot) continue;
-		const version = () => versionInput({ ...after, ...batch.directionSource }, slot);
+		const version = () => {
+			const source = { ...after, ...batch.directionSource };
+			const current = [...source.manifest.slots, ...SLOTS].find((entry) => entry.id === slot.id);
+			if (!current) return versionInput(source, slot);
+			// Inserting a default category or saving an outfit can drop overrides for absent facings.
+			// Update the raw fingerprint only when that leaves the category used by the look the same.
+			const { directions } = source.manifest.rig;
+			return versionInput(
+				source,
+				current === slot ||
+					effectiveLookSlotVersion(slot, directions) ===
+						effectiveLookSlotVersion(current, directions)
+					? current
+					: slot
+			);
+		};
 		const old = versionInput(was, slot);
 		// A version that does not match was outdated before this edit, or the edit already refreshed it.
-		if (version() === old || sha256Sync(old) !== plan.version) continue;
+		let next = version();
+		if (next === old || sha256Sync(old) !== plan.version) continue;
 		if (
 			!batch.directionSource &&
 			versionInput(lookSource(before, batch), slot) !== versionInput(lookSource(after, batch), slot)
-		)
+		) {
 			batch.directionSource = shopDirectionSource(before);
-		refreshLookVersion(batch, sha256Sync(version()));
+			next = version();
+		}
+		refreshLookVersion(batch, sha256Sync(next));
 	}
 }

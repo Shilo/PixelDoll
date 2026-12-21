@@ -18,7 +18,9 @@ import {
 	extractItemPixels,
 	hasStanding,
 	noLongerFits,
-	standingArt
+	savedLookSelection,
+	standingArt,
+	type SavedLookArtwork
 } from '../lib/handmade/item.ts';
 import { placeImage } from '../lib/handmade/place.ts';
 import { hasPixels } from '../lib/rig/normalize.ts';
@@ -234,7 +236,7 @@ export const extractItem = (slot: string, name: string, files: readonly File[]) 
 export const extractSavedLook = (
 	slot: string,
 	name: string,
-	source: { facing: DirectionName; image: Img },
+	source: SavedLookArtwork,
 	trigger: HTMLElement | null,
 	onSaved: () => void
 ) =>
@@ -248,20 +250,17 @@ async function openItemDrawing(
 	name: string,
 	source:
 		| { mode: 'draw' | 'extract'; files: readonly File[] }
-		| { mode: 'look'; facing: DirectionName; image: Img; onSaved: () => void }
+		| ({ mode: 'look'; onSaved: () => void } & SavedLookArtwork)
 ) {
 	const { project, projectId, facings } = openCharacter();
 	const { cell } = project.manifest.rig;
 	const shown = shownFacing(facings);
 	const extracting = source.mode !== 'draw';
-	if (
-		source.mode === 'look' &&
-		(!facings.includes(source.facing) || source.image.w !== cell.w || source.image.h !== cell.h)
-	)
-		throw noLongerFits();
+	if (source.mode === 'look' && !facings.includes(source.facing)) throw noLongerFits();
+	const size = source.mode === 'look' ? source.frame : cell;
 	const placed =
 		source.mode === 'look'
-			? new Map([[source.facing, source.image]])
+			? new Map([[source.facing, source.guide]])
 			: await placeArtFacings(source.files, facings, shown, cell, extracting ? 'exact' : 'center');
 	if (!launch.wanted()) return;
 	const checkBasis = basisCheck(projectId, project.manifest, source.mode === 'look');
@@ -273,8 +272,8 @@ async function openItemDrawing(
 			title: t(extracting ? 'drawing.extractTitle' : 'drawing.itemTitle', { name }),
 			saveLabel: t('drawing.add', { name }),
 			hint: extracting ? t('drawing.extractHint') : t('drawing.itemHint', { name }),
-			width: cell.w,
-			height: cell.h,
+			width: size.w,
+			height: size.h,
 			facings: extracting ? facings.filter((at) => placed.has(at)) : facings,
 			facing,
 			frames: 1,
@@ -283,7 +282,11 @@ async function openItemDrawing(
 				? { name: t('drawing.itemMask'), image: () => undefined }
 				: { name, image: (at) => placed.get(at) },
 			under: extracting
-				? { name: t('drawing.character'), guide: true, image: (at) => placed.get(at) }
+				? {
+						name: t(source.mode === 'look' ? 'studio.titleItem' : 'drawing.character'),
+						guide: true,
+						image: (at) => placed.get(at)
+					}
 				: {
 						name: t('drawing.character'),
 						image: (at) => composeCell(project, outfit, DEFAULT_MOVE, at, 0)
@@ -294,12 +297,16 @@ async function openItemDrawing(
 				if (extracting && ![...art.values()].some(([image]) => hasPixels(image)))
 					throw new LocalizedError('Paint over some item pixels first.', 'drawing.error.emptyMask');
 				const views = extracting
-					? new Map(facings.map((at) => [at, art.get(at) ?? [makeImg(cell.w, cell.h)]]))
+					? new Map(facings.map((at) => [at, art.get(at) ?? [makeImg(size.w, size.h)]]))
 					: art;
+				const itemArt =
+					source.mode === 'look'
+						? savedLookSelection(source, views.get(source.facing)![0])
+						: { art: new Map([...views].map(([at, [image]]) => [at, image])) };
 				const standing = await checkBasis();
 				const { item, notes, worn } = await addHandItem(
 					projectId,
-					{ name, slot, art: new Map([...views].map(([at, [image]]) => [at, image])) },
+					{ name, slot, ...itemArt },
 					standing
 				);
 				if (worn && source.mode === 'look') source.onSaved();
