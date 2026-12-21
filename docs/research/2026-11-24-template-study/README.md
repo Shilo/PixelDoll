@@ -220,7 +220,8 @@ body three-quarter. Every candidate needs south and north checked, not just east
 - **Codex needs two flags here.** `codex exec` outside a git repository needs `--skip-git-repo-check`, and images are
   attached with `-i <file>`.
 - **The agent key needs resolving outside the dev server.** `.env` stores the agent key as a `${NAME}` reference, which
-  `node --env-file` does not expand. Spike scripts resolve it (`spikes/api/mocap-salvage/env.mts`).
+  `node --env-file` does not expand. The shared [spike configuration](../../../spikes/api/lib/agent.mjs) resolves the
+  reference and selects the API endpoint.
 
 ## Reproduce
 

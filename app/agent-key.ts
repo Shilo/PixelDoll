@@ -3,7 +3,11 @@ import { parseEnv } from 'node:util';
 
 /** Resolve the agent-only .env entry without loading secrets into Vite's environment. */
 export function resolveAgentKey(source: string, env: NodeJS.ProcessEnv): string {
-	const value = parseEnv(source).PIXELLAB_API_KEY_AGENT_DEV?.trim() ?? '';
+	return resolveAgentKeyValue(parseEnv(source).PIXELLAB_API_KEY_AGENT_DEV, env);
+}
+
+export function resolveAgentKeyValue(rawValue: string | undefined, env: NodeJS.ProcessEnv): string {
+	const value = rawValue?.trim() ?? '';
 	if (!value.startsWith('${')) return value;
 	// ponytail: one whole-value reference only, not interpolation, recursion, defaults or shell evaluation.
 	const reference = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/.exec(value);
@@ -15,10 +19,10 @@ export function resolveAgentKey(source: string, env: NodeJS.ProcessEnv): string 
 
 /** An agent token referencing PIXELLAB_SECRET_DEV targets a local API server; any other token keeps the public API. */
 export const LOCAL_API = 'http://localhost:8000/v2';
+export const agentApiBaseForValue = (value: string | undefined) =>
+	value?.trim() === '${PIXELLAB_SECRET_DEV}' ? LOCAL_API : undefined;
 export const agentApiBase = (source: string) =>
-	parseEnv(source).PIXELLAB_API_KEY_AGENT_DEV?.trim() === '${PIXELLAB_SECRET_DEV}'
-		? LOCAL_API
-		: undefined;
+	agentApiBaseForValue(parseEnv(source).PIXELLAB_API_KEY_AGENT_DEV);
 
 // Request guard for the dev server's /__dev endpoints (vite.config.ts): same-origin requests from this machine only.
 // Loopback socket, Host = localhost, Sec-Fetch-Site = same-origin, and no proxy headers (HTTP-aware proxies and tunnels add

@@ -1,6 +1,6 @@
 // Minimal PixelLab REST v2 client. Browser-portable except the optional disk logger (pass `log` = null in browser).
 // ponytail: plain fetch + polling loop; no retries beyond 429 backoff — add when we see flaky 5xx.
-const BASE = 'https://api.pixellab.ai/v2';
+export const BASE = 'https://api.pixellab.ai/v2';
 
 export function client({ key, log = null, base = BASE }) {
   if (!key) throw new Error('missing API key');

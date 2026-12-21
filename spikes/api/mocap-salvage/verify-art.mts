@@ -1,11 +1,13 @@
 // Free check: does the managed benchmark's registered south/east art equal the Lab's c27man references (after padding)?
 import "./env.mts";
+import { spikeAgentConfig } from "../lib/agent.mjs";
 import { fixture } from "./arms.mts";
 import { decodePngBytes } from "../../../app/src/lib/image/pngraw.ts";
-const key = process.env.PIXELLAB_API_KEY_AGENT_DEV!;
+const { key, base } = spikeAgentConfig();
+if (!key) throw new Error("missing API key");
 const ch = await (
   await fetch(
-    "https://api.pixellab.ai/v2/characters/f69d3f89-043e-4e04-b904-dd97871c5d06",
+    `${base}/characters/f69d3f89-043e-4e04-b904-dd97871c5d06`,
     { headers: { Authorization: "Bearer " + key } },
   )
 ).json();
