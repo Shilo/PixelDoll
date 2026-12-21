@@ -168,16 +168,20 @@ export async function openSource(
 	return { project, current: (rec as ProjectRecord).dress?.current, missingImages, record: rec };
 }
 
-/** An item's own hiding and joint-follow rules; null keeps its category's default. */
+/** An item's own outfit rules; null keeps its category's default. */
 export interface ItemRules {
 	hides: string[] | null;
 	follow: NonNullable<Manifest['items'][number]['follow']> | null;
+	untucks: string[] | null;
 }
-const CATEGORY_RULES: ItemRules = { hides: null, follow: null };
+const CATEGORY_RULES: ItemRules = { hides: null, follow: null, untucks: null };
 
 export const itemRules = (items: Manifest['items']): DressState['rules'] =>
 	Object.fromEntries(
-		items.map((it) => [it.id, { hides: it.hides ?? null, follow: it.follow ?? null }])
+		items.map((it) => [
+			it.id,
+			{ hides: it.hides ?? null, follow: it.follow ?? null, untucks: it.untucks ?? null }
+		])
 	);
 
 export const dressOf = (m: Manifest, current?: Outfit): DressState => ({
@@ -310,7 +314,18 @@ export const withRuleEdits = (
 	return out;
 };
 
-export function applyItemRules(items: Manifest['items'], rules: DressState['rules'] | undefined) {
+// A stale array can still name a category another tab deleted.
+function retainUntucks(targets: string[], ownSlot: string, slotIds: ReadonlySet<string>) {
+	const kept = targets.filter((slot) => slot !== ownSlot && slotIds.has(slot));
+	return kept.length ? kept : null;
+}
+
+export function applyItemRules(
+	items: Manifest['items'],
+	slots: readonly Slot[],
+	rules: DressState['rules'] | undefined
+) {
+	const slotIds = new Set(slots.map(({ id }) => id));
 	for (const it of items) {
 		const own = rules && Object.hasOwn(rules, it.id) ? rules[it.id] : undefined;
 		// Rules saved by an earlier version are ignored.
@@ -323,6 +338,11 @@ export function applyItemRules(items: Manifest['items'], rules: DressState['rule
 		if (Object.hasOwn(own, 'follow')) {
 			if (own.follow) it.follow = own.follow;
 			else delete it.follow;
+		}
+		if (own.untucks === null || Array.isArray(own.untucks)) {
+			const untucks = own.untucks && retainUntucks(own.untucks, it.slot, slotIds);
+			if (untucks) it.untucks = untucks;
+			else delete it.untucks;
 		}
 	}
 }
@@ -343,7 +363,7 @@ export function applyDress(m: Manifest, d: DressState) {
 	if (Array.isArray(d.slots)) m.slots = mergeSlots(m, d.slots);
 	for (const it of m.items)
 		it.materials = m.materials.filter((x) => x.owner === it.id).map((x) => x.id);
-	applyItemRules(m.items, d.rules);
+	applyItemRules(m.items, m.slots, d.rules);
 }
 
 /** B15: persist a base region split (splitBase + deriveMaterials ran on `m`): new cell blobs, then one atomic update of the
@@ -512,6 +532,17 @@ export async function saveDress(
 					previous?.format === CURRENT_FORMAT && Array.isArray(previous.slots)
 						? previous.slots
 						: (slotSave?.base ?? d.slots);
+				const slots = merged(theirs, m.items);
+				const slotIds = new Set(slots.map(({ id }) => id));
+				const savedRules =
+					slotSave?.rules && previous?.format === CURRENT_FORMAT
+						? withRuleEdits(previous.rules, rules)
+						: rules;
+				for (const { id, slot } of m.items) {
+					const own = Object.hasOwn(savedRules, id) ? savedRules[id] : undefined;
+					if (own && Array.isArray(own.untucks))
+						savedRules[id] = { ...own, untucks: retainUntucks(own.untucks, slot, slotIds) };
+				}
 				return {
 					id: key,
 					kind: 'dress',
@@ -525,11 +556,8 @@ export async function saveDress(
 							? previous.presets
 							: undefined
 					),
-					slots: merged(theirs, m.items),
-					rules:
-						slotSave?.rules && previous?.format === CURRENT_FORMAT
-							? withRuleEdits(previous.rules, rules)
-							: rules,
+					slots,
+					rules: savedRules,
 					mountSeatOffsets:
 						previous?.format === CURRENT_FORMAT ? previous.mountSeatOffsets : undefined,
 					mount: previous?.format === CURRENT_FORMAT ? previous.mount : undefined
