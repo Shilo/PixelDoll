@@ -1,86 +1,257 @@
-!macro VerifyBinaryAvailable executablePath
-  ${If} ${FileExists} "${executablePath}"
-    Push $0
-    System::Call 'kernel32::CreateFileW(w "${executablePath}", i 0x40000000, i 0, p 0, i 3, i 128, p 0) p.r0'
-    ${If} $0 P= -1
-      nsis_tauri_utils::StrReplace "$(appRunning)" "{{product_name}}" "${PRODUCTNAME}"
-      Pop $0
-      SetErrorLevel 1
-      Abort $0
-    ${EndIf}
-    System::Call 'kernel32::CloseHandle(p r0)'
-    Pop $0
-  ${EndIf}
-!macroend
-
-; Sets $0 to 1 when the file is in use by a running process, so it cannot be replaced or removed.
-!macro PixelDollFileInUse file
+; Keep the process check separate from the file access guard. A reader,
+; mapped file, or permissions problem can block this open without a process.
+!macro VerifyBinaryAvailable executablePath access sharing attempts
+  Push $0
+  Push $1
   Push $R9
-  StrCpy $0 0
-  ${If} ${FileExists} "${file}"
-    System::Call 'kernel32::CreateFileW(w "${file}", i 0x40000000, i 0, p 0, i 3, i 128, p 0) p.R9'
-    ${If} $R9 P= -1
-      StrCpy $0 1
-    ${Else}
-      System::Call 'kernel32::CloseHandle(p R9)'
+  StrCpy $R9 ${attempts}
+  ${Do}
+    System::Call 'kernel32::CreateFileW(w "${executablePath}", i ${access}, i ${sharing}, p 0, i 3, i 128, p 0) p.r0 ?e'
+    Pop $1
+    ${If} $0 P<> -1
+      System::Call 'kernel32::CloseHandle(p r0)'
+      StrCpy $1 0
+      ${ExitDo}
     ${EndIf}
+    ${If} $1 <> 32
+    ${AndIf} $1 <> 33
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R9 $R9 - 1
+    ${IfThen} $R9 = 0 ${|} ${ExitDo} ${|}
+    Sleep 100
+  ${Loop}
+  ${If} $1 <> 0
+  ${AndIf} $1 <> 2
+  ${AndIf} $1 <> 3
+    StrCpy $0 "${executablePath}"
+    SetErrorLevel 1
+    Abort "$(pixelDollFileUnavailable)"
   ${EndIf}
   Pop $R9
+  Pop $1
+  Pop $0
 !macroend
 
-; Sets $0 to 1 when the shell or its companion is in use.
-!macro PixelDollInUse
-  !insertmacro PixelDollFileInUse "$INSTDIR\pixeldoll-mcp.exe"
-  ${If} $0 = 0
-    !insertmacro PixelDollFileInUse "$INSTDIR\${MAINBINARYNAME}.exe"
+!macro RemovePixelDollExecutable path
+  Push $0
+  Push $1
+  Push $R9
+  StrCpy $R9 30
+  ${Do}
+    System::Call 'kernel32::DeleteFileW(w "${path}") i.r0 ?e'
+    Pop $1
+    ${If} $0 <> 0
+    ${OrIf} $1 = 2
+    ${OrIf} $1 = 3
+      ${ExitDo}
+    ${EndIf}
+    Sleep 100
+    IntOp $R9 $R9 - 1
+  ${LoopUntil} $R9 = 0
+  ${If} $R9 = 0
+    StrCpy $0 "${path}"
+    SetErrorLevel 1
+    Abort "$(pixelDollFileNotRemoved)"
   ${EndIf}
+  Pop $R9
+  Pop $1
+  Pop $0
 !macroend
 
-; A person running setup or the uninstaller by hand is asked before a running PixelDoll is closed. Silent and passive
-; runs never close it: they refuse in VerifyBinaryAvailable, so no automated run can end work in progress.
-; Studio is asked to quit the way the tray's Quit does, so it saves first or asks the owner. Requests already sent to
-; PixelLab keep running and PixelDoll checks on them the next time it opens. Only companions, which hold no work, are
-; ended outright. The installer then holds the companions' install lease until the files are written or removed, so an
-; AI app that restarts its server cannot start PixelDoll again in the middle.
-!macro OfferToClosePixelDoll
-  !define /redef PIXELDOLL_CLOSE_ID ${__LINE__}
-  ${IfNot} ${Silent}
-  ${AndIf} $PassiveMode <> 1
-  ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
-    Push $0
-    Push $1
-    Push $2
-    !insertmacro PixelDollInUse
-    ${If} $0 = 1
-      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(pixelDollCloseToContinue)" IDOK pixeldoll_close_${PIXELDOLL_CLOSE_ID}
-      SetErrorLevel 1
-      Abort "$(pixelDollCloseDeclined)"
-      pixeldoll_close_${PIXELDOLL_CLOSE_ID}:
-      !insertmacro PixelDollFileInUse "$INSTDIR\${MAINBINARYNAME}.exe"
-      ${If} $0 = 1
-        DetailPrint "$(pixelDollWaitingToClose)"
-        Exec '"$INSTDIR\${MAINBINARYNAME}.exe" --quit'
-        ; Up to 2 minutes, so the owner can answer if Studio asks about work that is not saved.
+; $0 returns whether a live process was verified at this executable path.
+; When stopping the companion, keep the same handle through verification
+; and termination so that a reused process ID cannot receive the signal.
+Var PixelDollLocalProcessId
+!macro PixelDollFindProcess executable action
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+  Push $R6
+  Push $R7
+  StrCpy $0 0
+  StrCpy $R6 "$INSTDIR\${executable}"
+  ; Open for metadata only, which works even if a reader denies sharing.
+  System::Call 'kernel32::CreateFileW(w R6, i 0, i 7, p 0, i 3, i 0, p 0) p.R4'
+  ${If} $R4 P<> -1
+    System::Call 'kernel32::GetFinalPathNameByHandleW(p R4, w .R5, i ${NSIS_MAX_STRLEN}, i 0) i.R3'
+    System::Call 'kernel32::CloseHandle(p R4)'
+    ${If} $R3 > 0
+    ${AndIf} $R3 < ${NSIS_MAX_STRLEN}
+      StrCpy $R6 $R5 8
+      ${If} $R6 == "\\?\UNC\"
+        StrCpy $R6 $R5 "" 8
+        StrCpy $R6 "\\$R6"
+      ${Else}
+        StrCpy $R6 $R5 "" 4
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  System::Call 'kernel32::CreateToolhelp32Snapshot(i 2, i 0) p.R0'
+  ${If} $R0 P<> -1
+    ; PROCESSENTRY32W in the x86 Unicode installer has nine 32-bit fields
+    ; followed by a 260-character executable name.
+    System::Alloc 556
+    Pop $R1
+    ${If} $R1 P<> 0
+      System::Call '*$R1(i 556)'
+      System::Call 'kernel32::Process32FirstW(p R0, p R1) i.R2'
+      ${While} $R2 <> 0
+        IntOp $R3 $R1 + 36
+        System::Call '*$R3(&w260 .R5)'
+        ${If} $R5 == "${executable}"
+          System::Call '*$R1(i, i, i.R3)'
+          !if "${action}" == "stop"
+            System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i R3) p.R4'
+          !else
+            System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i R3) p.R4'
+          !endif
+          ${If} $R4 P<> 0
+            System::Call 'kernel32::QueryFullProcessImageNameW(p R4, i 0, w .R5, *i ${NSIS_MAX_STRLEN}) i.R3'
+            ${If} $R3 <> 0
+            ${AndIf} $R5 == $R6
+              System::Call 'kernel32::WaitForSingleObject(p R4, i 0) i.R3'
+              ${If} $R3 = 258
+                !if "${action}" == "find"
+                  StrCpy $0 1
+                !else
+                  ; Studio's single-instance IPC only reaches this logon session.
+                  System::Call 'kernel32::GetCurrentProcessId() i.R3'
+                  System::Call 'kernel32::ProcessIdToSessionId(i R3, *i .R5) i.R7'
+                  ${If} $R7 <> 0
+                    System::Call 'kernel32::GetProcessId(p R4) i.R3'
+                    System::Call 'kernel32::ProcessIdToSessionId(i R3, *i .R3) i.R7'
+                    ${If} $R7 <> 0
+                    ${AndIf} $R3 = $R5
+                      StrCpy $0 1
+                      !if "${action}" == "stop"
+                        System::Call 'kernel32::TerminateProcess(p R4, i 0)'
+                      !else
+                        System::Call 'kernel32::GetProcessId(p R4) i.R7'
+                        StrCpy $PixelDollLocalProcessId $R7
+                      !endif
+                    ${EndIf}
+                  ${EndIf}
+                !endif
+              ${EndIf}
+            ${EndIf}
+            System::Call 'kernel32::CloseHandle(p R4)'
+            !if "${action}" != "stop"
+              ${IfThen} $0 = 1 ${|} ${ExitWhile} ${|}
+            !endif
+          ${EndIf}
+        ${EndIf}
+        System::Call 'kernel32::Process32NextW(p R0, p R1) i.R2'
+      ${EndWhile}
+      System::Free $R1
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p R0)'
+  ${EndIf}
+  Pop $R7
+  Pop $R6
+  Pop $R5
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+!macroend
+
+!macro QuitPixelDoll allowReplacement
+  Push $R8
+  !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
+  ${If} $0 = 1
+    !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" local
+    ${If} $0 = 0
+      ; It may have exited between the first two snapshots.
+      !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
+    ${Else}
+      StrCpy $R8 $PixelDollLocalProcessId
+      DetailPrint "$(pixelDollWaitingToClose)"
+      ClearErrors
+      Exec '"$INSTDIR\${MAINBINARYNAME}.exe" --quit'
+      ${IfNot} ${Errors}
+        ; Studio may need to ask the owner about unsaved work.
         StrCpy $1 1200
         ${Do}
           Sleep 100
-          !insertmacro PixelDollFileInUse "$INSTDIR\${MAINBINARYNAME}.exe"
+          !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" local
           ${IfThen} $0 = 0 ${|} ${ExitDo} ${|}
+          !if "${allowReplacement}" == "yes"
+            ${IfThen} $PixelDollLocalProcessId <> $R8 ${|} ${ExitDo} ${|}
+          !endif
           IntOp $1 $1 - 1
         ${LoopUntil} $1 = 0
-        ${If} $0 = 1
-          SetErrorLevel 1
-          Abort "$(pixelDollCloseFailed)"
-        ${EndIf}
       ${EndIf}
+      !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
+      !if "${allowReplacement}" == "yes"
+        ${If} $0 = 1
+          !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" local
+          ${If} $0 = 1
+          ${AndIf} $PixelDollLocalProcessId <> $R8
+            ; Recheck the newly launched copy after the companion lease is held.
+            StrCpy $0 0
+          ${Else}
+            !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
+          ${EndIf}
+        ${EndIf}
+      !endif
     ${EndIf}
-    ; Every by-hand run over an installed copy takes the lease, also when nothing was running and nobody was asked, so
-    ; no companion can start while the files change. Each companion holds the lease shared until it exits; one that
-    ; starts while setup holds it refuses to run.
+    ${If} $0 = 1
+      SetErrorLevel 1
+      Abort "$(pixelDollCloseFailed)"
+    ${EndIf}
+  ${EndIf}
+  Pop $R8
+!macroend
+
+!macro ConfirmPixelDollClose allowReplacement
+  !define /redef PIXELDOLL_CLOSE_ID ${__LINE__}
+  MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(pixelDollCloseToContinue)" IDOK pixeldoll_close_${PIXELDOLL_CLOSE_ID}
+  SetErrorLevel 1
+  Abort "$(pixelDollCloseDeclined)"
+  pixeldoll_close_${PIXELDOLL_CLOSE_ID}:
+  StrCpy $2 1
+  !insertmacro QuitPixelDoll "${allowReplacement}"
+!macroend
+
+; Keep the lease throughout the file changes, even on a clean interactive run.
+!macro OfferToClosePixelDoll
+  Push $0
+  Push $1
+  Push $2
+  StrCpy $2 0
+  !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
+  ${If} $0 = 0
+    !insertmacro PixelDollFindProcess "pixeldoll-mcp.exe" find
+  ${EndIf}
+  ${If} $0 = 1
+    ${If} ${Silent}
+    ${OrIf} $PassiveMode = 1
+      SetErrorLevel 1
+      Abort "$(pixelDollCloseDeclined)"
+    ${EndIf}
+    !insertmacro ConfirmPixelDollClose yes
+  ${EndIf}
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+  ${AndIf} ${FileExists} "$INSTDIR\."
     StrCpy $1 100
     ${Do}
-      nsis_tauri_utils::KillProcessCurrentUser "pixeldoll-mcp.exe"
-      Pop $2
+      ${If} $2 = 1
+        !insertmacro PixelDollFindProcess "pixeldoll-mcp.exe" stop
+      ${EndIf}
+      ${If} $2 = 0
+        !insertmacro PixelDollFindProcess "pixeldoll-mcp.exe" find
+        ${If} $0 = 1
+          !insertmacro ConfirmPixelDollClose yes
+          ; The quit wait also uses $1.
+          StrCpy $1 100
+        ${EndIf}
+      ${EndIf}
       System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0'
       ${If} $0 P<> -1
         StrCpy $NativeUpdateLease $0
@@ -91,29 +262,21 @@
     ${LoopUntil} $1 = 0
     ${If} $1 = 0
       SetErrorLevel 1
-      Abort "$(pixelDollCloseFailed)"
+      Abort "$(pixelDollInstallLeaseUnavailable)"
     ${EndIf}
-    ; A companion that started before the lease may have opened PixelDoll again, hidden and with no work of the owner's.
-    !insertmacro PixelDollFileInUse "$INSTDIR\${MAINBINARYNAME}.exe"
-    ${If} $0 = 1
-      nsis_tauri_utils::KillProcessCurrentUser "${MAINBINARYNAME}.exe"
-      Pop $2
-      StrCpy $1 100
-      ${Do}
-        Sleep 100
-        !insertmacro PixelDollInUse
-        ${IfThen} $0 = 0 ${|} ${ExitDo} ${|}
-        IntOp $1 $1 - 1
-      ${LoopUntil} $1 = 0
+    ; A companion may have started Studio before setup acquired the lease.
+    ${If} $2 = 1
+      !insertmacro QuitPixelDoll no
+    ${Else}
+      !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
       ${If} $0 = 1
-        SetErrorLevel 1
-        Abort "$(pixelDollCloseFailed)"
+        !insertmacro ConfirmPixelDollClose no
       ${EndIf}
     ${EndIf}
-    Pop $2
-    Pop $1
-    Pop $0
   ${EndIf}
+  Pop $2
+  Pop $1
+  Pop $0
 !macroend
 
 ; Lets AI apps start companions again once setup or the uninstaller no longer needs the files.
@@ -179,24 +342,7 @@ FunctionEnd
   ${If} $NativeRestart = 1
     ; The updater launches NSIS just before exiting Studio. Wait for the executable
     ; to unlock before taking over the install lease held by the exiting process.
-    Push $0
-    Push $1
-    StrCpy $1 100
-    ${DoWhile} $1 > 0
-      System::Call 'kernel32::CreateFileW(w "$INSTDIR\${MAINBINARYNAME}.exe", i 0x40000000, i 0, p 0, i 3, i 128, p 0) p.r0'
-      ${If} $0 P<> -1
-        System::Call 'kernel32::CloseHandle(p r0)'
-        ${ExitDo}
-      ${EndIf}
-      Sleep 100
-      IntOp $1 $1 - 1
-    ${Loop}
-    ${If} $1 = 0
-      SetErrorLevel 1
-      Abort "$(pixelDollNativeUpdateBusy)"
-    ${EndIf}
-    Pop $1
-    Pop $0
+    !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 1 100
     ; A companion can win the race after Studio exits. Refuse the update if it
     ; obtained the lease, even though Studio confirmed it was safe to close.
     System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0'
@@ -209,12 +355,12 @@ FunctionEnd
     !insertmacro OfferToClosePixelDoll
     ; Only a by-hand run holds the lease here, so silent runs still refuse a running PixelDoll below.
     ${If} $NativeUpdateLease != ""
-      !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
+      !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 1 30
       !insertmacro MoveCompanionAside
     ${EndIf}
   ${EndIf}
-  !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
-  !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
+  !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe" 0x40000000 1 30
+  !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 1 30
 !macroend
 
 ; Setup wrote the new companion: drop the old one. Setup could not (the owner chose Ignore): keep the old one working.
@@ -262,8 +408,10 @@ FunctionEnd
   ${If} $UpdateMode <> 1
     !insertmacro OfferToClosePixelDoll
   ${EndIf}
-  !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe"
-  !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; Require delete access before unregistering. Write access catches mapped
+  ; images, which can pass a delete-access probe and still block Delete.
+  !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe" 0x40010000 7 30
+  !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40010000 7 30
   ${If} $UpdateMode <> 1
     ${IfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
       DetailPrint "$(pixelDollRegistrationRemains)"

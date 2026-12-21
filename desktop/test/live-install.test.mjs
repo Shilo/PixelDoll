@@ -697,7 +697,8 @@ public static class PixelDollWin32 {
 				# A run that stopped after the question leaves only Cancel (id 2) to close it; NSIS may confirm with Yes (id 6).
 				$usable = { param($b) $b -ne [System.IntPtr]::Zero -and [PixelDollWin32]::IsWindowVisible($b) -and [PixelDollWin32]::IsWindowEnabled($b) }
 				if ($text -like '*Are you sure*') { $id = 6 }
-				elseif ($asked -and -not (& $usable ([PixelDollWin32]::GetDlgItem($handle, $id)))) { $id = 2 }
+				elseif (($asked -or $text -match 'Installation Aborted|Uninstallation Aborted') -and
+					-not (& $usable ([PixelDollWin32]::GetDlgItem($handle, $id)))) { $id = 2 }
 				$button = [PixelDollWin32]::GetDlgItem($handle, $id)
 				if (& $usable $button) {
 					# WM_COMMAND with BN_CLICKED is what a click sends the dialog; a posted BM_CLICK is lost when setup is not in front.
@@ -855,6 +856,46 @@ public static class PixelDollWin32 {
 		return app;
 	};
 
+	await step('locked executables do not trigger the running PixelDoll prompt', () => bounded(180_000, 'locked-file', async () => {
+		await stopApp();
+		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
+		const before = await registry(uninstallKey);
+		const reader = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', [
+			"$ErrorActionPreference = 'Stop'",
+			"$file = [IO.File]::Open($env:PIXELDOLL_TEST_LOCKED_FILE, 'Open', 'Read', 'Read')",
+			"try { [Console]::WriteLine('locked'); [void][Console]::ReadLine() } finally { $file.Dispose() }"
+		].join('; ')], {
+			env: { ...process.env, PIXELDOLL_TEST_LOCKED_FILE: companion },
+			stdio: ['pipe', 'pipe', 'pipe'],
+			windowsHide: true
+		});
+		const readerExited = once(reader, 'exit');
+		try {
+			const ready = await Promise.race([
+				once(reader.stdout, 'data', { signal: AbortSignal.timeout(10_000) }).then(([value]) => String(value).trim()),
+				readerExited.then(([code]) => 'File reader exited with ' + code)
+			]);
+			assert.equal(ready, 'locked');
+			for (const [label, executable] of [['setup', installer], ['uninstall', uninstaller]]) {
+				const child = spawn(executable, [], { stdio: 'ignore' });
+				await once(child, 'spawn');
+				const result = await driveDialogs('Cancel', label + '-locked-file');
+				assert.equal(result.stuck, null, JSON.stringify(result));
+				assert.equal(result.asked, null, 'A file reader caused a close-process prompt.');
+				assert(result.statuses.some((line) =>
+					line.includes('Windows could not open') && line.includes('pixeldoll-mcp.exe') && line.includes('error 32')
+				), JSON.stringify(result));
+				assert(Object.values(result.exits).includes(1), JSON.stringify(result));
+				assert.deepEqual(await registry(uninstallKey), before);
+				for (const file of [gui, companion, uninstaller]) assert(await exists(file), file + ' was removed.');
+			}
+		} finally {
+			reader.stdin.end();
+			await readerExited;
+			await endInstallers();
+		}
+	}));
+
 	await step('running setup by hand while PixelDoll is running asks before closing it', (t) => bounded(8 * 60_000, 'setup-by-hand', async () => {
 		t.after(endInstallers);
 		await stopApp();
@@ -996,6 +1037,10 @@ public static class PixelDollWin32 {
 		assertAnswered(declined, 'Cancel', 'The uninstaller');
 		note('uninstall kept open', declined);
 
+		const reconnecting = reconnectingApp();
+		t.after(() => reconnecting.stop());
+		await until('the reconnecting AI app to call PixelDoll', () => reconnecting.served > 0, 90_000);
+		const startsBeforeUninstall = reconnecting.starts;
 		// The owner's path with PixelDoll still open: the uninstaller window, the Delete app data box ticked, Uninstall,
 		// OK when it asks to close PixelDoll, then Close.
 		const remove = spawn(uninstaller, [], { stdio: 'ignore' });
@@ -1088,6 +1133,9 @@ public static class PixelDollWin32 {
 		`, 300_000);
 		await until('the uninstaller to finish', async () =>
 			!(await exists(installDirectory)) && !(await registry(uninstallKey)), 120_000);
+		await until('the AI app to try reconnecting after uninstall', () => reconnecting.starts > startsBeforeUninstall, 10_000);
+		await reconnecting.stop();
+		assert.equal(reconnecting.error, undefined);
 		const { asked } = JSON.parse(clicked);
 		assert.match(asked ?? '', /Click OK to close PixelDoll and continue/, 'The uninstaller did not ask before closing PixelDoll.');
 		for (const path of [installDirectory, startMenu, desktopShortcut, appData, roamingAppData])
