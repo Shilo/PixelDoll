@@ -687,6 +687,7 @@ describe('automatic startup updates revalidate asynchronous work', () => {
 			now: () => Date.now(),
 			getEntriesByType: () => [{ type: 'navigate' }]
 		});
+		vi.stubGlobal('localStorage', { getItem: () => null });
 		const marker = new Map<string, string>();
 		vi.stubGlobal('sessionStorage', {
 			getItem: (key: string) => marker.get(key) ?? null,
