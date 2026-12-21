@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { makeImg } from '../../src/lib/image/png.ts';
+import { composeCell } from '../../src/lib/compose/compose.ts';
 import type {
 	DirectionName,
 	Item,
@@ -11,6 +12,7 @@ import type {
 import {
 	advancePlayback,
 	buildPresentation,
+	previewComposition,
 	livePlaybackDelta,
 	liveActionFallback,
 	actionGait,
@@ -567,9 +569,15 @@ describe('production body presentation', () => {
 describe('synchronized production equipment', () => {
 	test('authored transparent cells are covered, incomplete sequences hide the entire item, and repair restores it', () => {
 		const project = fixture(['south']);
+		const outfit = { head: 'hat' };
+		const inspectedFrame = (cell: number) => {
+			const view = previewComposition(project, outfit);
+			return composeCell(view.project, view.outfit('walk', 'south'), 'walk', 'south', cell).data;
+		};
 		let a = buildPresentation(project),
 			walk = resolvePreview(a, { clip: 'walk', direction: 'south' });
 		expect(renderPresentation(a, { head: 'hat' }, walk, 0).image?.data[7]).toBe(255);
+		expect(inspectedFrame(0)[7]).toBe(255);
 		expect(renderPresentation(a, { head: 'hat' }, walk, 1).hiddenItems).toEqual([]);
 		delete project.manifest.items[1].layers[0].cells!.walk.south![1];
 		a = buildPresentation(project);
@@ -580,6 +588,9 @@ describe('synchronized production equipment', () => {
 		// Incomplete in every view this character has: no facing is named, since turning would not bring it back.
 		expect(first.issue).toBe('1 item hidden — missing walk frames');
 		expect(first.image?.data[7]).toBe(0);
+		expect(inspectedFrame(0)).toEqual(first.image?.data);
+		expect(inspectedFrame(1)).toEqual(second.image?.data);
+		expect(outfit.head).toBe('hat');
 		expect(first.issueKey).toBe(second.issueKey);
 		expect(
 			renderPresentation(
