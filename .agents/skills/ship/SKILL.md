@@ -32,8 +32,9 @@ If this thread works directly on `main`, skip steps 3 and 6: there is nothing to
 
    Then run this as one chain from `main`'s checkout, so nothing unmerged can be deleted:
    `git merge-base --is-ancestor <branch> main && git worktree remove <path> && git branch -D <branch>`.
-   An empty leftover folder is normal on Windows. If the branch is in the main checkout itself, `git switch main` there and
-   leave out `worktree remove`.
+   On Windows, removal can report `Permission denied` because your session holds the folder. If the folder is empty and
+   `git worktree list` no longer shows it, that is normal: rerun the chain without `worktree remove`.
+   If the branch is in the main checkout itself, `git switch main` there and leave out `worktree remove`.
 7. **Settle** only if you have nothing to tell the user beyond the routine results of these steps. Draft the report first.
    Any issue, concern, risk, question, fix you had to make, other thread's commits published, anything kept, or useful
    information beyond these steps means do not settle: settling hides the thread, so the user would miss it. If unsure, do
