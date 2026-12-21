@@ -593,33 +593,36 @@
 				</div>{/if}
 		</div>
 	{/if}
-	<a
-		class="bu-action btn"
-		data-variant="outline"
-		href={accountUrl}
-		target="_blank"
-		rel="noreferrer"
-		aria-describedby={externalHint}
-		data-trail="connect.getKey"
-		>{t('connectSheet.getSecretKey')}
-		<ExternalLink size={14} aria-hidden="true" /></a
-	>
-
-	<span class="actions">
-		{#if app.keyRejected && !checking}<button
-				type="button"
-				class="bu-action btn plain"
-				data-variant="quiet"
-				data-trail="connect.forgetRejected"
-				onclick={forget}>{t('connectSheet.forgetKey')}</button
-			>{/if}
-		{#if replacing && !checking}<button
-				type="button"
-				class="bu-action btn plain"
-				data-variant="quiet"
-				data-trail="connect.keepKey"
-				onclick={cancelReplace}>{t('connectSheet.keepKey')}</button
-			>{/if}
+	{#if !checking && (app.keyRejected || replacing)}
+		<span class="actions connect-key-options">
+			{#if app.keyRejected}<button
+					type="button"
+					class="bu-action btn plain"
+					data-variant="quiet"
+					data-trail="connect.forgetRejected"
+					onclick={forget}>{t('connectSheet.forgetKey')}</button
+				>{/if}
+			{#if replacing}<button
+					type="button"
+					class="bu-action btn plain"
+					data-variant="quiet"
+					data-trail="connect.keepKey"
+					onclick={cancelReplace}>{t('connectSheet.keepKey')}</button
+				>{/if}
+		</span>
+	{/if}
+	<span class="connect-actions">
+		<a
+			class="bu-action btn"
+			data-variant="outline"
+			href={accountUrl}
+			target="_blank"
+			rel="noreferrer"
+			aria-describedby={externalHint}
+			data-trail="connect.getKey"
+			>{t('connectSheet.getSecretKey')}
+			<ExternalLink size={14} aria-hidden="true" /></a
+		>
 		<span class="api-action"
 			><button
 				class="bu-action btn primary"
@@ -640,6 +643,41 @@
 {/snippet}
 
 <style>
+	.connect-actions {
+		display: inline-flex;
+		gap: 8px 12px;
+		max-inline-size: 100%;
+	}
+	:global(dialog.sheet:is(.bottom, .side)) .connect-key-options {
+		flex-basis: 100%;
+		justify-content: flex-end;
+	}
+	:global(dialog.sheet:is(.bottom, .side)) .connect-actions {
+		flex-basis: 100%;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+	}
+	.connect-actions .api-action {
+		align-items: stretch;
+	}
+	.connect-actions .btn {
+		height: auto;
+		min-height: var(--ctl-h);
+		white-space: normal;
+		overflow-wrap: anywhere;
+		line-height: 1.25;
+		padding-block: 8px;
+	}
+	.connect-actions .api-action > .btn {
+		flex: 1;
+	}
+	:global(dialog.sheet:is(.bottom, .side)) .connect-actions .btn {
+		min-height: max(var(--ctl-h), 44px);
+	}
+	.connect-actions a :global(svg) {
+		flex: none;
+	}
+
 	.purchase-scope {
 		display: block;
 		overflow-wrap: anywhere;
@@ -652,7 +690,7 @@
 		justify-content: space-between;
 		text-align: start;
 	}
-	/* The purchase note takes its own row so the key link and Connect always stay together. */
+	/* The purchase note takes its own row so it stays above the actions. */
 	.connect-note {
 		display: block;
 		flex-basis: 100%;
