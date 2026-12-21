@@ -5294,6 +5294,7 @@
 	"drawing": {
 		"drawNew": "Desenhar",
 		"extractFromImage": "Extrair de uma imagem com roupa",
+		"extractLook": "Extrair item",
 		"extractTitle": "Extrair {name}",
 		"extractHint": "Pinte sobre o item para selecionar seus pixels. Use a prévia para conferir o que será salvo.",
 		"itemMask": "Máscara do item",
@@ -5337,6 +5338,7 @@
 			"sourceSize": "Escolha um PNG do mesmo tamanho que o quadro em pé do personagem, {width} × {height} px.",
 			"unchanged": "Mude o desenho em pelo menos uma direção primeiro.",
 			"changed": "Este personagem mudou enquanto você desenhava, então nada foi adicionado. Salve de novo para adicionar.",
+			"lookSourceChanged": "A imagem da pose em pé mudou. Feche o editor e use uma imagem alinhada à pose em pé atual.",
 			"noLongerFits": "O tamanho do quadro ou as direções deste personagem mudaram, então o desenho não serve mais. Nada foi adicionado.",
 			"removed": "Este personagem foi removido.",
 			"noStanding": "Este personagem não tem uma vista Em pé para desenhar.",

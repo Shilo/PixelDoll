@@ -158,10 +158,9 @@ export function cancelLaunch() {
 	launches++;
 }
 
-/** Refuses the first Save after the body it was drawn on changed (another tab); saving again keeps the drawing anyway,
- *  unless the frame or a facing it was drawn in is gone, which would drop part of it. Returns the Standing art the save
- *  is for, which the write compares again: another tab can still change it in between. */
-function basisCheck(projectId: string, manifest: StoredProject['manifest']) {
+/** Refuses Save after the Standing artwork changes. For a freehand drawing, a second Save can keep it if it still fits.
+ *  A saved look uses pixels from the original pose. The write compares the Standing art again to catch a concurrent edit. */
+function basisCheck(projectId: string, manifest: StoredProject['manifest'], fromLook = false) {
 	let basis = standingArt(manifest);
 	return async () => {
 		await flushSave();
@@ -170,6 +169,11 @@ function basisCheck(projectId: string, manifest: StoredProject['manifest']) {
 		if (!drawingFits(manifest, saved.manifest)) throw noLongerFits();
 		const now = standingArt(saved.manifest);
 		if (now === basis) return now;
+		if (fromLook)
+			throw new LocalizedError(
+				'The Standing artwork changed. Close the editor and use artwork aligned to the current Standing pose.',
+				'drawing.error.lookSourceChanged'
+			);
 		basis = now;
 		throw characterChanged();
 	};
@@ -222,31 +226,45 @@ export const drawItem = (
 	name: string,
 	files: readonly File[] = [],
 	still?: () => boolean
-) => opening((launch) => openItemDrawing(launch, slot, name, files), still);
+) => opening((launch) => openItemDrawing(launch, slot, name, { mode: 'draw', files }), still);
 
 export const extractItem = (slot: string, name: string, files: readonly File[]) =>
-	opening((launch) => openItemDrawing(launch, slot, name, files, 'extract'));
+	opening((launch) => openItemDrawing(launch, slot, name, { mode: 'extract', files }));
+
+export const extractSavedLook = (
+	slot: string,
+	name: string,
+	source: { facing: DirectionName; image: Img },
+	trigger: HTMLElement | null,
+	onSaved: () => void
+) =>
+	opening((launch) =>
+		openItemDrawing({ ...launch, trigger }, slot, name, { mode: 'look', ...source, onSaved })
+	);
 
 async function openItemDrawing(
 	launch: Launch,
 	slot: string,
 	name: string,
-	files: readonly File[],
-	mode: 'draw' | 'extract' = 'draw'
+	source:
+		| { mode: 'draw' | 'extract'; files: readonly File[] }
+		| { mode: 'look'; facing: DirectionName; image: Img; onSaved: () => void }
 ) {
 	const { project, projectId, facings } = openCharacter();
 	const { cell } = project.manifest.rig;
 	const shown = shownFacing(facings);
-	const extracting = mode === 'extract';
-	const placed = await placeArtFacings(
-		files,
-		facings,
-		shown,
-		cell,
-		extracting ? 'exact' : 'center'
-	);
+	const extracting = source.mode !== 'draw';
+	if (
+		source.mode === 'look' &&
+		(!facings.includes(source.facing) || source.image.w !== cell.w || source.image.h !== cell.h)
+	)
+		throw noLongerFits();
+	const placed =
+		source.mode === 'look'
+			? new Map([[source.facing, source.image]])
+			: await placeArtFacings(source.files, facings, shown, cell, extracting ? 'exact' : 'center');
 	if (!launch.wanted()) return;
-	const checkBasis = basisCheck(projectId, project.manifest);
+	const checkBasis = basisCheck(projectId, project.manifest, source.mode === 'look');
 	const facing = placed.has(shown) ? shown : (placed.keys().next().value ?? shown);
 	// The character as dressed now, without what this slot wears, which the new item takes the place of.
 	const outfit = { ...doc.items, [slot]: null };
@@ -284,6 +302,7 @@ async function openItemDrawing(
 					{ name, slot, art: new Map([...views].map(([at, [image]]) => [at, image])) },
 					standing
 				);
+				if (worn && source.mode === 'look') source.onSaved();
 				toast(
 					[
 						message(worn ? 'drawing.itemAdded' : 'itemDrafts.added', { name: item.name }),

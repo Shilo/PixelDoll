@@ -12404,6 +12404,93 @@ async function tryOnLooksFixture(page: Page, context: BrowserContext) {
 	};
 }
 
+test('extracting a saved Try on look keeps the original and adds the masked Standing pixels', async ({
+	page,
+	context
+}) => {
+	const {
+		api,
+		posts,
+		newLooksTile,
+		form,
+		batchName,
+		connect,
+		batch,
+		review,
+		first,
+		firstName,
+		rust,
+		shop,
+		showsColor
+	} = await tryOnLooksFixture(page, context);
+	api.batchComplete = true;
+	await newLooksTile.click();
+	await form.getByRole('radio', { name: 'Legs', exact: true }).click();
+	const quantity = form.getByRole('slider', { name: 'How many looks?', exact: true });
+	await quantity.press('Home');
+	await quantity.press('ArrowRight');
+	await form.getByRole('textbox', { name: 'Describe the item', exact: true }).fill(batchName);
+	await form.getByRole('button', { name: /^Create looks/ }).click();
+	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('fixture-draft-key');
+	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+	await expect(batch).toHaveAccessibleDescription('3 looks');
+	await batch.click();
+	const originalId = await lookTileId(first);
+	const lookOptions = review.getByRole('button', {
+		name: `More options for ${firstName}`,
+		exact: true
+	});
+	await first.hover();
+	const extract = page.getByRole('menuitem', { name: 'Extract item…', exact: true });
+	const editor = page.getByRole('dialog', { name: `Extract ${firstName}`, exact: true });
+	await lookOptions.click();
+	await extract.click();
+	await editor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
+	await expect(lookOptions).toBeFocused();
+	await expect(first).toHaveAttribute('aria-pressed', 'false');
+	await first.click();
+	await expect(first).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await lookOptions.click();
+	await extract.click();
+	const art = editor.getByRole('application');
+	await expect(art).toHaveAccessibleName(/Canvas, 64 by 64 pixels/);
+	const point = await editor
+		.getByRole('button', { name: 'Character', exact: true })
+		.locator('canvas')
+		.evaluate((canvas: HTMLCanvasElement, color) => {
+			const { width, height } = canvas;
+			const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+			for (let i = 0; i < data.length; i += 4) {
+				if (color.every((value, channel) => data[i + channel] === value))
+					return { x: (i / 4) % width, y: Math.floor(i / 4 / width) };
+			}
+			throw new Error('The source guide is missing the saved look color');
+		}, rust);
+	const [left, top, scale] = (await art.getAttribute('data-view'))!.split(',').map(Number);
+	await art.click({
+		position: { x: left + (point.x + 0.5) * scale, y: top + (point.y + 0.5) * scale }
+	});
+	const preview = editor.getByRole('button', { name: 'Preview item', exact: true });
+	await preview.click();
+	await expect(preview).toHaveAttribute('aria-pressed', 'true');
+	await editor.getByRole('button', { name: `Add ${firstName}`, exact: true }).click();
+	await expect(editor).toHaveCount(0);
+	await expect(batch).toHaveAccessibleDescription('3 looks');
+	const original = review.locator(`[data-tile="${originalId}"] button.item-tile`);
+	await expect(original).toBeVisible();
+	await expect(original).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await page.getByRole('tab', { name: 'Equipped', exact: true }).click();
+	await expect(page.getByRole('button', { name: `Legs: ${firstName}`, exact: true })).toBeVisible();
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await reloadStudio(page);
+	await expect(page.getByRole('button', { name: `Legs: ${firstName}`, exact: true })).toBeVisible();
+	await shop.click();
+	await expect(batch).toHaveAccessibleDescription('3 looks');
+	expect(posts).toEqual(['/v2/inpaint-v3']);
+});
+
 test('item drafts share one paid request and saved looks survive backup, adding and reloading', async ({
 	browser,
 	page,
@@ -13415,12 +13502,25 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await expect(trashAction).toBeHidden();
 	await expect(second).toHaveAttribute('aria-pressed', 'false');
 	// A nested menu consumes the tile press, but both the menu and the folder still dismiss.
+	// Keep both tiles visible before opening it. Scrolling the trigger away dismisses the menu before the press.
+	const menuViewport = page.viewportSize()!;
+	await page.setViewportSize({ ...menuViewport, height: 1200 });
+	await expect(headGear).toBeInViewport({ ratio: 1 });
 	await first.click({ button: 'right' });
 	await expect(trashAction).toBeVisible();
-	await headGear.click();
+	await expect(headGear).toBeInViewport({ ratio: 1 });
+	const outsidePoint = await headGear.evaluate((tile) => {
+		const rect = tile.getBoundingClientRect();
+		for (const x of [rect.left + 12, rect.right - 12])
+			for (const y of [rect.bottom - 12, rect.top + 12])
+				if (tile.contains(document.elementFromPoint(x, y))) return { x, y };
+		throw new Error('The menu covers the entire outside tile');
+	});
+	await page.mouse.click(outsidePoint.x, outsidePoint.y);
 	await expect(trashAction).toBeHidden();
 	await expect(review).toBeHidden();
 	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
+	await page.setViewportSize(menuViewport);
 	await batch.click();
 	await first.click({ button: 'right' });
 	const touch = await page.context().newCDPSession(page);

@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { t } from 'whisper-i18n/svelte';
 	import DeleteRow from './DeleteRow.svelte';
-	import { openingTrigger, popoverFocus } from './experience/focus.ts';
-	import { ListChecks, Plus } from './icons.ts';
+	import { openingTrigger, outsideClosedMenus, popoverFocus } from './experience/focus.ts';
+	import { ListChecks, Pencil, Plus } from './icons.ts';
 	import ItemTileMore from './ItemTileMore.svelte';
+	import { openerLabel } from './openerLabel.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import TileMarks, { type Mark } from './TileMarks.svelte';
 	import { swallowTilePress } from './tilePress.ts';
@@ -12,6 +13,7 @@
 		id,
 		name,
 		add,
+		onextract,
 		keepAll,
 		marks = [],
 		onedit,
@@ -20,6 +22,7 @@
 		id?: string;
 		name: string;
 		add?: { label: string; run: () => void };
+		onextract?: (opener: HTMLElement | null) => void;
 		keepAll?: { label: string; disabled: boolean; run: () => void };
 		marks?: Mark[];
 		ontrash: () => void;
@@ -68,6 +71,19 @@
 					}}><Plus size={16} aria-hidden="true" />{add.label}</button
 				>
 			{/if}
+			{#if onextract}
+				<button
+					class="row bu-action"
+					data-variant="quiet"
+					role="menuitem"
+					type="button"
+					onclick={(event) => {
+						const target = event.currentTarget;
+						menu.hidePopover();
+						onextract?.(outsideClosedMenus(target));
+					}}><Pencil size={16} aria-hidden="true" />{openerLabel(t('drawing.extractLook'))}</button
+				>
+			{/if}
 			{#if keepAll}
 				<button
 					class="row bu-action"
@@ -95,7 +111,7 @@
 					}}><ListChecks size={16} aria-hidden="true" />{t('bulkEdit.select')}</button
 				>
 			{/if}
-			{#if add || keepAll || onedit}
+			{#if add || onextract || keepAll || onedit}
 				<hr class="bu-separator" />
 			{/if}
 			<DeleteRow
