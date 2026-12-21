@@ -34,8 +34,11 @@ If this thread works directly on `main`, skip steps 3 and 6: there is nothing to
    `git merge-base --is-ancestor <branch> main && git worktree remove <path> && git branch -D <branch>`.
    An empty leftover folder is normal on Windows. If the branch is in the main checkout itself, `git switch main` there and
    leave out `worktree remove`.
-7. **Settle** only if every step succeeded and nothing needs the user: call the T3 tool `t3_thread_organize` with
-   `action: "settle"` and no `threadId`, as the last call. If it is missing or fails, say so.
+7. **Settle** only if you have nothing to tell the user beyond the routine results of these steps. Draft the report first.
+   Any issue, concern, risk, question, fix you had to make, other thread's commits published, anything kept, or useful
+   information beyond these steps means do not settle: settling hides the thread, so the user would miss it. If unsure, do
+   not settle, and never leave something out of the report so that you can. Otherwise call the T3 tool
+   `t3_thread_organize` with `action: "settle"` and no `threadId`, as the last call. If it is missing or fails, say so.
 
 Report briefly: commit on `main`, checks run, pushed and deployed or not, other commits the push published, anything kept
 and why.
