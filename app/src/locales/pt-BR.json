@@ -2979,6 +2979,7 @@
 				"characterSprite": "Sprite do personagem",
 				"concept": "Use um esboço ou um desenho do personagem.",
 				"chooseAgain": "Escolha sua imagem de referência novamente. Apenas o texto e as opções foram salvos.",
+				"saveUnavailable": "Não foi possível salvar esta imagem com o rascunho. Você ainda pode usá-la nesta aba.",
 				"continueWithout": "Continuar sem imagem",
 				"style": "Use uma arte como referência de estilo.",
 				"tooLarge": "Escolha uma referência de até {max} × {max} px.",

@@ -2892,6 +2892,7 @@
 				"characterSprite": "角色精灵图",
 				"concept": "使用草图或角色设计图。",
 				"chooseAgain": "请重新选择参考图。仅保存了文本和选项。",
+				"saveUnavailable": "此图片无法随草稿保存。仍可在当前标签页中使用。",
 				"continueWithout": "不使用图片并继续",
 				"style": "使用美术图作为风格参考。",
 				"tooLarge": "请选择不超过 {max} × {max} 像素的参考图。",

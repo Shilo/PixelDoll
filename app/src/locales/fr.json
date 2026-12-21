@@ -2971,6 +2971,7 @@
 				"characterSprite": "Sprite du personnage",
 				"concept": "Utilisez un croquis ou un dessin du personnage.",
 				"chooseAgain": "Choisissez à nouveau votre image de référence. Seuls le texte et les choix ont été enregistrés.",
+				"saveUnavailable": "Cette image n’a pas pu être enregistrée avec le brouillon. Vous pouvez encore l’utiliser dans cet onglet.",
 				"continueWithout": "Continuer sans image",
 				"style": "Utilisez une illustration comme référence de style.",
 				"tooLarge": "Choisissez une référence de {max} × {max} px maximum.",

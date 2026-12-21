@@ -2892,6 +2892,7 @@
 				"characterSprite": "Sprite karakter",
 				"concept": "Gunakan sketsa atau desain karakter.",
 				"chooseAgain": "Pilih lagi gambar referensi Anda. Hanya teks dan pilihan yang disimpan.",
+				"saveUnavailable": "Gambar ini tidak dapat disimpan bersama draf. Anda masih dapat menggunakannya di tab ini.",
 				"continueWithout": "Lanjutkan tanpa gambar",
 				"style": "Gunakan ilustrasi sebagai acuan gaya.",
 				"tooLarge": "Pilih referensi berukuran maksimal {max} × {max} px.",

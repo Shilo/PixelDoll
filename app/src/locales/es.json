@@ -2971,6 +2971,7 @@
 				"characterSprite": "Sprite del personaje",
 				"concept": "Usa un boceto o un diseño de personaje.",
 				"chooseAgain": "Vuelve a elegir tu imagen de referencia. Solo se guardaron el texto y las opciones.",
+				"saveUnavailable": "No se pudo guardar esta imagen con el borrador. Puedes seguir usándola en esta pestaña.",
 				"continueWithout": "Continuar sin imagen",
 				"style": "Usa una ilustración como referencia de estilo.",
 				"tooLarge": "Elige una referencia de hasta {max} × {max} px.",

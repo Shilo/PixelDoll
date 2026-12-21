@@ -1,4 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { CREATOR_REFERENCE_PREFIX } from '../../src/lib/store/creator-reference.ts';
+import type { PickedReference } from '../../src/lib/image/reference.ts';
+import { bytesToBase64, makeImg } from '../../src/lib/image/png.ts';
+import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import {
 	draftChanged,
 	isNudeBase,
@@ -10,6 +14,40 @@ import {
 
 const key = 'pixeldoll.studio.creatorDraft';
 let stored: Map<string, string>;
+const database = vi.hoisted(() => new Map<string, unknown>());
+const writes = vi.hoisted(() =>
+	vi.fn(async (_store: string, key: string, value: unknown) => {
+		database.set(key, value);
+	})
+);
+vi.mock('../../src/lib/store/db.ts', () => ({
+	get: async (_store: string, key: string) => database.get(key),
+	put: writes,
+	del: async (_store: string, key: string) => database.delete(key)
+}));
+const pixels = makeImg(1, 1);
+pixels.data.fill(255);
+const base64 = bytesToBase64(await encodePngBytes(pixels));
+const image = (name = 'hero.png'): PickedReference => ({
+	base64,
+	name,
+	width: 1,
+	height: 1,
+	previewBox: '0 0 1 1'
+});
+function holdReferenceWrite() {
+	let finish!: () => void;
+	writes.mockImplementationOnce(
+		(_store, id, value) =>
+			new Promise<void>((resolve) => {
+				finish = () => {
+					database.set(id, value);
+					resolve();
+				};
+			})
+	);
+	return () => finish();
+}
 /** Each call is another tab over the same storage. */
 async function tab() {
 	vi.resetModules();
@@ -18,6 +56,8 @@ async function tab() {
 
 beforeEach(() => {
 	stored = new Map();
+	database.clear();
+	writes.mockClear();
 	vi.stubGlobal('localStorage', {
 		getItem: (name: string) => stored.get(name) ?? null,
 		setItem: (name: string, value: string) => void stored.set(name, value),
@@ -25,15 +65,79 @@ beforeEach(() => {
 	});
 });
 
-test('keeps text and choices, but never the image', async () => {
+test('publishes the reference ID only once its image is stored, and keeps it across text edits', async () => {
 	const { saveCreatorDraft } = await tab();
 	const draft = { ...newCharacterDraft(), name: 'Rowan', body: undefined };
-	saveCreatorDraft({
+	const pending = saveCreatorDraft({ ...draft, reference: image() });
+	expect(stored.get(key)).not.toContain('referenceId');
+	await pending;
+	const id = JSON.parse(stored.get(key)!).referenceId;
+	expect(database.has(CREATOR_REFERENCE_PREFIX + id)).toBe(true);
+	expect(stored.get(key)).not.toContain(image().base64);
+	saveCreatorDraft({ ...draft, name: 'Ash', reference: image() });
+	expect(JSON.parse(stored.get(key)!).referenceId).toBe(id);
+	expect(writes).toHaveBeenCalledTimes(1);
+	const reader = await tab();
+	expect(reader.readCreatorDraft()).toEqual({
 		...draft,
-		reference: { base64: 'pixels', width: 1, height: 1 } as never
+		name: 'Ash',
+		referenceMissing: true,
+		referenceId: id
 	});
-	expect(stored.get(key)).not.toContain('pixels');
-	expect((await tab()).readCreatorDraft()).toEqual({ ...draft, referenceMissing: true });
+	expect(await reader.readCreatorReference(id)).toEqual(image());
+});
+
+test('a draft parked before hydration still points to its image when opened again', async () => {
+	const original = await tab();
+	await original.saveCreatorDraft({ ...newCharacterDraft(), reference: image() });
+	const reader = await tab();
+	const parked = reader.readCreatorDraft()!;
+	reader.clearCreatorDraft();
+	reader.showCreatorDraft(parked);
+	expect(reader.readCreatorDraft()?.referenceId).toBe(parked.referenceId);
+	expect(await reader.readCreatorReference(parked.referenceId)).toEqual(image());
+});
+
+test('finishing hydration is no edit and leaves the draft another tab saved since', async () => {
+	const other = await tab();
+	await other.saveCreatorDraft({ ...newCharacterDraft(), name: 'Old', reference: image() });
+	const reader = await tab();
+	const draft = reader.readCreatorDraft()!;
+	const hydration = reader.readCreatorReference(draft.referenceId);
+	other.saveCreatorDraft({ ...newCharacterDraft(), name: 'Newer' });
+	reader.saveCreatorDraft({ ...draft, reference: await hydration, referenceMissing: undefined });
+	expect(reader.peekCreatorDraft()?.name).toBe('Newer');
+});
+
+test('a late image write cannot replace a newer draft or bring back a cleared one', async () => {
+	const first = await tab(),
+		second = await tab();
+	const draft = { ...newCharacterDraft(), name: 'Left', reference: image('left.png') };
+	const finish = holdReferenceWrite();
+	const oldWrite = first.saveCreatorDraft(draft);
+	await Promise.resolve();
+	second.saveCreatorDraft({ ...newCharacterDraft(), name: 'Right' });
+	finish();
+	await oldWrite;
+	expect(first.peekCreatorDraft()?.name).toBe('Right');
+	expect(first.waitingCreatorDraft()).not.toContain('referenceId');
+
+	const newerWrite = first.saveCreatorDraft({ ...draft, reference: image('new-left.png') });
+	first.clearCreatorDraft();
+	await newerWrite;
+	expect(first.peekCreatorDraft()).toBeUndefined();
+	expect(database.size).toBe(0);
+});
+
+test('a failed image write keeps text and the missing-reference guard', async () => {
+	const first = await tab();
+	writes.mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'));
+	await first.saveCreatorDraft({ ...newCharacterDraft(), name: 'Kept', reference: image() });
+	const reader = await tab();
+	expect(reader.readCreatorDraft()).toMatchObject({ name: 'Kept', referenceMissing: true });
+	expect(reader.readCreatorReference(reader.readCreatorDraft()?.referenceId)).toBeUndefined();
+	await first.saveCreatorDraft({ ...newCharacterDraft(), name: 'Edited', reference: image() });
+	expect(first.waitingCreatorDraft()).toContain('referenceId');
 });
 
 test('a saved draft can be read without taking it over', async () => {
@@ -114,14 +218,18 @@ test('a draft kept after leaving shows again without replacing one saved since, 
 test('a draft put in place of a waiting one can give way to it again, but not to one saved since', async () => {
 	const here = await tab(),
 		other = await tab();
-	other.saveCreatorDraft({ ...newCharacterDraft(), name: 'Waiting' });
+	await other.saveCreatorDraft({ ...newCharacterDraft(), name: 'Waiting', reference: image() });
 	const waiting = here.waitingCreatorDraft();
 	expect(waiting).toContain('Waiting');
-	const restore = here.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' })!;
+	const restore = (await here.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' }))!;
+	if (typeof restore !== 'function') throw Error('Draft replacement did not return a rollback');
 	expect((await tab()).readCreatorDraft()?.name).toBe('Attempt');
 	restore();
 	expect(here.waitingCreatorDraft()).toBe(waiting);
-	const late = here.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' })!;
+	const restored = here.readCreatorDraft();
+	expect(await here.readCreatorReference(restored?.referenceId)).toEqual(image());
+	const late = (await here.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' }))!;
+	if (typeof late !== 'function') throw Error('Draft replacement did not return a rollback');
 	other.saveCreatorDraft({ ...newCharacterDraft(), name: 'Newer' });
 	late();
 	expect((await tab()).readCreatorDraft()?.name).toBe('Newer');
@@ -133,8 +241,52 @@ test('a draft put in place of a waiting one can give way to it again, but not to
 			throw new DOMException('full', 'QuotaExceededError');
 		}
 	});
-	expect(here.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' })).toBeUndefined();
+	expect(
+		await here.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' })
+	).toBeUndefined();
 	expect(here.waitingCreatorDraft()).toContain('Newer');
+});
+
+test('Edit setup asks again when its image is still saving and another tab edits the waiting draft', async () => {
+	const here = await tab(),
+		other = await tab();
+	other.saveCreatorDraft({ ...newCharacterDraft(), name: 'Waiting' });
+	const finish = holdReferenceWrite();
+	const replacing = here.replaceCreatorDraft({
+		...newCharacterDraft(),
+		name: 'Attempt',
+		reference: image()
+	});
+	await Promise.resolve();
+	other.saveCreatorDraft({ ...newCharacterDraft(), name: 'Newer' });
+	finish();
+	expect(await replacing).toBe('changed');
+	expect(here.peekCreatorDraft()?.name).toBe('Newer');
+	expect(database.size).toBe(0);
+});
+
+test('Edit setup cannot delete a form image that publishes while the setup image is saving', async () => {
+	const here = await tab();
+	const finishForm = holdReferenceWrite();
+	const form = { ...newCharacterDraft(), name: 'Form', reference: image('form.png') };
+	const saving = here.saveCreatorDraft(form);
+	await Promise.resolve();
+	const finishSetup = holdReferenceWrite();
+	const setup = here.replaceCreatorDraft({
+		...form,
+		name: 'Setup',
+		reference: image('setup.png')
+	});
+	await Promise.resolve();
+	finishForm();
+	await saving;
+	finishSetup();
+	expect(await setup).toBe('changed');
+	const reader = await tab();
+	const restored = reader.readCreatorDraft();
+	expect(restored?.name).toBe('Form');
+	expect(await reader.readCreatorReference(restored?.referenceId)).toEqual(form.reference);
+	expect(database.size).toBe(1);
 });
 
 test('in a temporary copy a replaced draft succeeds without touching the saved one', async () => {
@@ -143,10 +295,10 @@ test('in a temporary copy a replaced draft succeeds without touching the saved o
 	vi.stubGlobal('location', new URL('https://pixeldoll.app/?workspace-copy'));
 	try {
 		const copy = await tab();
-		const restore = copy.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' });
-		expect(restore).toBeTypeOf('function');
+		const restore = await copy.replaceCreatorDraft({ ...newCharacterDraft(), name: 'Attempt' });
+		if (typeof restore !== 'function') throw Error('Draft replacement did not return a rollback');
 		expect([...stored]).toEqual([[key, library]]);
-		restore!();
+		restore();
 		expect([...stored]).toEqual([[key, library]]);
 	} finally {
 		vi.unstubAllGlobals();
@@ -177,18 +329,18 @@ test("discarding in one tab keeps another tab's newer draft", async () => {
 	second.clearCreatorDraft();
 	expect(second.readCreatorDraft()).toBeUndefined();
 
-	// Two tabs typing the same text (their images differ, and neither is kept) each own only their own save.
+	// Two tabs typing the same text with different images each own only their own save.
 	const third = await tab(),
 		fourth = await tab();
 	const same = { ...newCharacterDraft(), name: 'Twin' };
-	third.saveCreatorDraft({ ...same, reference: { base64: 'left' } as never });
-	fourth.saveCreatorDraft({ ...same, reference: { base64: 'right' } as never });
+	await third.saveCreatorDraft({ ...same, reference: image('left.png') });
+	await fourth.saveCreatorDraft({ ...same, reference: image('right.png') });
 	expect(stored.get(key)).not.toMatch(/left|right/);
 	third.clearCreatorDraft();
-	expect((await tab()).peekCreatorDraft()).toEqual({ ...same, referenceMissing: true });
+	expect((await tab()).peekCreatorDraft()).toMatchObject({ ...same, referenceMissing: true });
 	// Saving the same text again is no edit, so it writes nothing.
 	const kept = stored.get(key);
-	fourth.saveCreatorDraft({ ...same, reference: { base64: 'right' } as never });
+	fourth.saveCreatorDraft({ ...same, reference: image('right.png') });
 	expect(stored.get(key)).toBe(kept);
 	fourth.clearCreatorDraft();
 	expect(stored.has(key)).toBe(false);

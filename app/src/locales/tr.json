@@ -2971,6 +2971,7 @@
 				"characterSprite": "Karakter sprite’ı",
 				"concept": "Bir eskiz veya karakter tasarımı kullanın.",
 				"chooseAgain": "Referans görselinizi yeniden seçin. Yalnızca metin ve seçimler kaydedildi.",
+				"saveUnavailable": "Bu görsel taslakla birlikte kaydedilemedi. Görseli bu sekmede kullanmaya devam edebilirsiniz.",
 				"continueWithout": "Görsel olmadan devam et",
 				"style": "Stil örneği olarak bir görsel kullanın.",
 				"tooLarge": "En fazla {max} × {max} piksel boyutunda bir referans seçin.",

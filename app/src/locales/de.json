@@ -2971,6 +2971,7 @@
 				"characterSprite": "Figuren-Sprite",
 				"concept": "Nutze eine Skizze oder einen Charakterentwurf.",
 				"chooseAgain": "Wähle dein Referenzbild erneut. Nur der Text und die Auswahl wurden gespeichert.",
+				"saveUnavailable": "Dieses Bild konnte nicht mit dem Entwurf gespeichert werden. Du kannst es in diesem Tab weiterhin verwenden.",
 				"continueWithout": "Ohne Bild fortfahren",
 				"style": "Nutze eine Illustration als Stilvorlage.",
 				"tooLarge": "Wähle ein Referenzbild mit höchstens {max} × {max} px.",
