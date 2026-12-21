@@ -29,7 +29,6 @@ ManifestDPIAwareness PerMonitorV2
 !include "FileAssociation.nsh"
 !include "Win\COM.nsh"
 !include "Win\Propkey.nsh"
-!include "Win\RestartManager.nsh"
 !include "StrFunc.nsh"
 ${StrCase}
 ${StrLoc}
@@ -551,8 +550,11 @@ LangString pixelDollNativeUpdateBusy 0 "Close PixelDoll and any connected AI app
 LangString pixelDollNativeUpdateFailed 0 "PixelDoll could not replace the installed files. Close PixelDoll and any connected AI apps, then run setup again."
 LangString pixelDollCloseToContinue 0 "PixelDoll is running, or an AI app is using it.$\n$\nClick OK to close PixelDoll and continue. PixelDoll saves your work first, or asks you if it cannot. Connected AI apps lose PixelDoll until they reconnect."
 LangString pixelDollWaitingToClose 0 "Waiting for PixelDoll to close. If it asks about work that is not saved, answer it first."
-LangString pixelDollCloseDeclined 0 "PixelDoll is still running. Close it and run this again."
+LangString pixelDollCloseDeclined 0 "Close PixelDoll and any connected AI apps, then run this again."
 LangString pixelDollCloseFailed 0 "PixelDoll is still open. Quit it from the system tray, close any connected AI apps, then run this again."
+LangString pixelDollFileUnavailable 0 "Windows could not open $0 for replacement or removal (error $1). Close any app using the file, check your permissions, then run this again."
+LangString pixelDollInstallLeaseUnavailable 0 "Setup could not get exclusive access to the PixelDoll install folder. Close any connected AI apps and other PixelDoll setup windows, then run this again."
+LangString pixelDollFileNotRemoved 0 "Windows could not remove $0 (error $1). Close any app using the file, then run the uninstaller again."
 {{/each}}
 !insertmacro MUI_RESERVEFILE_LANGDLL
 {{#each language_files}}
@@ -745,9 +747,7 @@ Section Install
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
-  ${If} $NativeRestart <> 1
-    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
-  ${Else}
+  ${If} $NativeRestart = 1
     ClearErrors
     GetTempFileName $NativeUpdateStage "$INSTDIR"
     IfErrors pixeldoll_stage_abort
@@ -911,21 +911,17 @@ Section Uninstall
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
-
-  ; Delete the app directory and its content from disk
-  ; Copy main executable
-  Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; Keep the uninstall entry if a new file lock prevented removal.
+  {{#each binaries}}
+    !insertmacro RemovePixelDollExecutable "$INSTDIR\\{{this}}"
+  {{/each}}
+  !insertmacro RemovePixelDollExecutable "$INSTDIR\${MAINBINARYNAME}.exe"
 
   ; Delete resources
   {{#each resources}}
     Delete "$INSTDIR\\{{this.[1]}}"
   {{/each}}
 
-  ; Delete external binaries
-  {{#each binaries}}
-    Delete "$INSTDIR\\{{this}}"
-  {{/each}}
   ; Companions cannot start while the lease is held, so release it only once both executables are gone.
   !insertmacro ReleasePixelDollLease
   Delete "$INSTDIR\.pixeldoll-update.lock"
