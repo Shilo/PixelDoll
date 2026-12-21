@@ -5286,6 +5286,7 @@
 	"drawing": {
 		"drawNew": "Dessiner",
 		"extractFromImage": "Extraire d’un sprite habillé",
+		"extractLook": "Extraire l’objet",
 		"extractTitle": "Extraire {name}",
 		"extractHint": "Peignez sur l’objet pour sélectionner ses pixels. Utilisez l’aperçu pour vérifier ce qui sera enregistré.",
 		"itemMask": "Masque de l’objet",
@@ -5329,6 +5330,7 @@
 			"sourceSize": "Choisissez un PNG qui correspond à l’image de pose debout du personnage ({width} × {height} px).",
 			"unchanged": "Modifiez d’abord le dessin dans au moins une direction.",
 			"changed": "Ce personnage a changé pendant que vous dessiniez, rien n’a donc été ajouté. Enregistrez à nouveau pour l’ajouter.",
+			"lookSourceChanged": "L’image de la pose debout a changé. Fermez l’éditeur et utilisez une image alignée sur la pose debout actuelle.",
 			"noLongerFits": "La taille de l’image ou les orientations de ce personnage ont changé : le dessin ne correspond plus. Rien n’a été ajouté.",
 			"removed": "Ce personnage a été supprimé.",
 			"noStanding": "Ce personnage n’a pas de vue Debout sur laquelle dessiner.",

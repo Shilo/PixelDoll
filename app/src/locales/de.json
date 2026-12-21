@@ -5286,6 +5286,7 @@
 	"drawing": {
 		"drawNew": "Zeichnen",
 		"extractFromImage": "Aus bekleidetem Bild extrahieren",
+		"extractLook": "Gegenstand extrahieren",
 		"extractTitle": "{name} extrahieren",
 		"extractHint": "Male über den Gegenstand, um seine Pixel auszuwählen. Prüfe mit der Vorschau, was gespeichert wird.",
 		"itemMask": "Gegenstandsmaske",
@@ -5329,6 +5330,7 @@
 			"sourceSize": "Wähle ein PNG, das zum Standpose-Frame der Figur ({width} × {height} px) passt.",
 			"unchanged": "Ändere die Zeichnung zuerst in mindestens einer Blickrichtung.",
 			"changed": "Diese Figur hat sich beim Zeichnen geändert, daher wurde nichts hinzugefügt. Speichere erneut, um es hinzuzufügen.",
+			"lookSourceChanged": "Das Bild der Standpose hat sich geändert. Schließe den Editor und verwende ein Bild, das zur aktuellen Standpose passt.",
 			"noLongerFits": "Die Frame-Größe oder die Blickrichtungen dieser Figur haben sich geändert, daher passt die Zeichnung nicht mehr. Es wurde nichts hinzugefügt.",
 			"removed": "Diese Figur wurde entfernt.",
 			"noStanding": "Diese Figur hat keine Standpose zum Zeichnen.",

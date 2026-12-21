@@ -5286,6 +5286,7 @@
 	"drawing": {
 		"drawNew": "Draw",
 		"extractFromImage": "Extract from dressed image",
+		"extractLook": "Extract item",
 		"extractTitle": "Extract {name}",
 		"extractHint": "Paint over the item to select its pixels. Use Preview item to check what will be saved.",
 		"itemMask": "Item mask",
@@ -5329,6 +5330,7 @@
 			"sourceSize": "Choose a PNG that matches the character’s {width} × {height} px Standing frame.",
 			"unchanged": "Change the drawing in at least one facing first.",
 			"changed": "This character changed while you were drawing, so nothing was added. Save again to add it.",
+			"lookSourceChanged": "The Standing artwork changed. Close the editor and use artwork aligned to the current Standing pose.",
 			"noLongerFits": "This character’s frame size or facings changed, so this drawing no longer fits it. Nothing was added.",
 			"removed": "This character was removed.",
 			"noStanding": "This character has no Standing view to draw on.",

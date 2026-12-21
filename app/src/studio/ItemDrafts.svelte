@@ -9,6 +9,7 @@
 	import { live, queue } from '../lib/pixellab/queue.ts';
 	import type { CellKey } from '../lib/store/manifest.ts';
 	import { displayDirection } from './displayDirection.ts';
+	import { canDraw, extractSavedLook } from './drawing.svelte.ts';
 	import { selectedTab, successorFocus } from './experience/focus.ts';
 	import { gearFeedback } from './experience/gearFeedback.ts';
 	import { focusTile, tileButtons, tileFocus } from './experience/tileFocus.ts';
@@ -40,6 +41,7 @@
 		previewItemVariation,
 		itemVariationMaterials,
 		randomItemVariationColors,
+		savedLookExtraction,
 		previewDirectionFit,
 		previewEmptyItemSlot,
 		saveDirectionFit,
@@ -509,6 +511,19 @@
 			}
 		};
 	}
+	function extractLook(batch: Batch, candidate: Candidate, opener: HTMLElement | null) {
+		if (busy || !panelIsOpen() || openId !== batch.id || edit.active || ui.sheet || ui.drawing)
+			return;
+		const source = savedLookExtraction(batch.id, candidate.id);
+		if (!source) {
+			toast(message('bulkEdit.changed'), { tone: 'warning' });
+			return;
+		}
+		const comparison = request;
+		void extractSavedLook(batch.slot, candidate.name, source, opener, () => {
+			if (mounted && openId === batch.id && request === comparison) currentOutfit();
+		});
+	}
 	function folderKeep(folder: Batch) {
 		if (!folder.candidates.length || folder.originalPose) return;
 		const ready = folder.candidates.filter(canBulkKeepLook);
@@ -752,6 +767,9 @@
 							name={candidate.name}
 							{marks}
 							add={menuAdd(batch, candidate)}
+							onextract={candidate.extractionFacing && !busy && canDraw()
+								? (opener) => extractLook(batch, candidate, opener)
+								: undefined}
 							{onedit}
 							ontrash={() =>
 								(trash = { name: candidate.name, batchId: batch.id, candidateId: candidate.id })}
