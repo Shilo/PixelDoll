@@ -304,6 +304,7 @@ FetchEvent.prototype.respondWith = function (response) {
 
 		held = server.hold('release.json');
 		fresh = await context.newPage();
+		const navigationControl = await context.newCDPSession(fresh);
 		await fresh.bringToFront();
 		await pauseDownloadClock(fresh);
 		// A new tab opens where the existing tab is, New character. This launch checks Characters.
@@ -366,8 +367,26 @@ FetchEvent.prototype.respondWith = function (response) {
 			.toBe(true);
 		await fresh.mouse.click(customize.x + customize.width / 2, customize.y + customize.height / 2);
 		await fresh.keyboard.press('2');
-		navigation.release();
+		await navigationControl.send('Page.stopLoading');
+		const updateDialog = fresh.getByRole('dialog');
+		const recovery = updateDialog.getByRole('button', { name: 'Reload', exact: true });
+		await expect(recovery).toHaveCount(0);
+		await fresh.keyboard.press('Tab');
+		await fresh.clock.fastForward(20_000);
+		await expect(recovery).toBeFocused();
+		await fresh.keyboard.press('Escape');
+		await expect(recovery).toBeVisible();
+		await expect(updateDialog.getByRole('button', { name: 'Close', exact: true })).toBeDisabled();
+		const startupMarker = `pixeldoll.startupUpdate:${server.url}`;
+		expect(
+			await fresh.evaluate((key) => sessionStorage.getItem(key), startupMarker)
+		).not.toBeNull();
+		await fresh.keyboard.press('Enter');
 		await loadedBuild(fresh, b, STAGING_TIMEOUT);
+		navigation.release();
+		await expect
+			.poll(() => fresh!.evaluate((key) => sessionStorage.getItem(key), startupMarker))
+			.toBeNull();
 		expect(
 			await fresh.evaluate(() => ({
 				dialog: sessionStorage.getItem('pwa-startup-reload-dialog'),

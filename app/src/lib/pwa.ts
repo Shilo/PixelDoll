@@ -605,6 +605,13 @@ interface StartupUpdate {
 	beforeReload: () => void;
 }
 
+let committedReload: (() => void) | undefined;
+
+/** Reissue the committed navigation without another activation, save or Desktop fence. */
+export function retryUpdateReload() {
+	if (get(pwa).reloading) committedReload?.();
+}
+
 export async function applyUpdate(
 	prepare: () => Promise<void>,
 	automatic?: StartupUpdate,
@@ -618,11 +625,15 @@ export async function applyUpdate(
 		() => {
 			automatic?.beforeReload();
 			try {
+				committedReload = () => {
+					if (navigation === 'fresh-navigation') location.replace(base.href);
+					else location.reload();
+				};
 				pwa.update((s) => ({ ...s, reloading: true }));
 				flushSync();
-				if (navigation === 'fresh-navigation') location.replace(base.href);
-				else location.reload();
+				committedReload();
 			} catch (error) {
+				committedReload = undefined;
 				pwa.update((s) => ({ ...s, reloading: false }));
 				throw error;
 			}
