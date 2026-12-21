@@ -44,7 +44,7 @@
 		openNewState
 	} from './state.svelte.ts';
 	import { bakedFrame, composeCell, equipped } from '../lib/compose/compose.ts';
-	import { followView } from '../lib/compose/follow.ts';
+	import { previewComposition } from './experience/presentation.ts';
 	import { clipKind } from '../lib/runtime/timeline.js';
 	import { clipItemCoverage, clipMissingItems } from './itemGeneration.ts';
 	import { savedClipItemGeneration } from './savedClipItemGeneration.ts';
@@ -112,14 +112,20 @@
 	// ---------- preview: the character as dressed now, every facing, one shared crop ----------
 	const rows = $derived.by((): Img[][] => {
 		void doc.rev;
-		// Shown as Play mode and exports draw it: joint follow fills item gaps.
-		const project = view.project && followView(view.project);
-		if (!project || !clip || !m) return [];
+		if (!view.project || !clip || !m) return [];
 		const items = view.items;
+		const { project, outfit } = previewComposition(view.project, items);
 		const bounds = bakedFrame({ ...project.manifest, items: equipped(project.manifest, items) });
 		const cells = clip.frames.flatMap((frame) =>
 			m.rig.directions.map((direction) =>
-				composeCell(project, items, clip.id, direction.id, frame.cell, bounds)
+				composeCell(
+					project,
+					outfit(clip.id, direction.id),
+					clip.id,
+					direction.id,
+					frame.cell,
+					bounds
+				)
 			)
 		);
 		const cropped = cropAll(cells),
