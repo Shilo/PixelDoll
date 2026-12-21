@@ -1947,7 +1947,9 @@ function liveParts(r: StoredProject): Part[] {
 			field(manifestOf, key)
 		),
 		...r.manifest.items.flatMap((it) =>
-			(['name', 'exportId', 'hides', 'materials'] as const).map((key) => field(itemOf(it.id), key))
+			(['name', 'exportId', 'hides', 'untucks', 'follow', 'materials'] as const).map((key) =>
+				field(itemOf(it.id), key)
+			)
 		),
 		...r.manifest.rig.animations.flatMap((a) =>
 			(['name', 'exportId'] as const).map((key) => field(moveOf(a.id), key))
@@ -2200,7 +2202,7 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 		materials = mergeMaterialEdits(mineMaterials, live.materials, savedMaterials),
 		liveRules = itemRules(live.items),
 		pendingRules = ruleEdits(mineRules, liveRules);
-	applyItemRules(live.items, saved.rules);
+	applyItemRules(live.items, next, saved.rules);
 	// A follower may still show an item's old category. Track the rules as applied to this view
 	// so filtering out its own category never becomes an edit on the next save.
 	const savedRules = Object.fromEntries(
@@ -2210,7 +2212,7 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 	// Take back the saved slot and color values this view left unchanged (a pull, restore or another tab may have replaced
 	// them): the view then shows what is saved, and its next autosave never writes the stale values back.
 	adoptOutfit(saved.current, cur);
-	applyItemRules(live.items, pendingRules);
+	applyItemRules(live.items, next, pendingRules);
 	if (
 		stableStringify(liveRules) !== stableStringify(itemRules(live.items)) ||
 		stableStringify(next) !== stableStringify(live.slots) ||
@@ -2319,6 +2321,10 @@ function takeUnsaved(
 				(rule) =>
 					obj(rule) &&
 					(!Object.hasOwn(rule, 'hides') || rule.hides === null || Array.isArray(rule.hides)) &&
+					(!Object.hasOwn(rule, 'untucks') ||
+						rule.untucks === null ||
+						(Array.isArray(rule.untucks) &&
+							rule.untucks.every((slot) => typeof slot === 'string'))) &&
 					(!Object.hasOwn(rule, 'follow') ||
 						rule.follow === null ||
 						['off', 'move', 'turn'].includes(rule.follow as string))

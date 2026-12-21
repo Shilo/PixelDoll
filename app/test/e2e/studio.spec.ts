@@ -17389,6 +17389,18 @@ test('tile status shows on the tile and in its name, and Recolor opens the itemâ
 	await wholeHair.click();
 	await expect(wholeHair).toBeChecked();
 	await expect(details).not.toContainText('This item may partly cover Hair.');
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'Undo Show all of Hair under it', exact: true }).click();
+	details = await selectedItemDetails(page);
+	await openItemSection(details, 'Outfit');
+	await expect(wholeHair).not.toBeChecked();
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'Redo Show all of Hair under it', exact: true }).click();
+	await reloadStudio(page);
+	await pickItem(page, 'Steel helmet');
+	details = await selectedItemDetails(page);
+	await openItemSection(details, 'Outfit');
+	await expect(wholeHair).toBeChecked();
 	await wholeHair.click();
 	await expect(wholeHair).not.toBeChecked();
 	await hairChip.click();

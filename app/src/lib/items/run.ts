@@ -3258,14 +3258,11 @@ export async function poseItemClip(
 /** Write a clip's cells (the given directions only) into an accepted item, with their provenance and QA. */
 export const ITEM_MOVE_SAVE_CONFLICT =
 	'This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity.';
-function clipArtwork(item: Item) {
-	const {
-		materials: _materials,
-		hides: _hides,
-		untucks: _untucks,
-		follow: _follow,
-		...artwork
-	} = itemContent(item);
+// Outfit rules and derived colors can change while artwork is being generated or reviewed.
+const OUTFIT_ITEM_FIELDS = ['hides', 'follow', 'untucks'] as const;
+function itemArtwork(item: Item) {
+	const { materials: _materials, ...artwork } = itemContent(item);
+	for (const field of OUTFIT_ITEM_FIELDS) delete artwork[field];
 	return stableStringify(artwork);
 }
 
@@ -3318,7 +3315,7 @@ async function prepareClip(
 		slot = itemAnimationSlot(ctx.rec.manifest, item),
 		key = item.key!;
 	const version = rigArtworkVersion(rig, ctx.rec.character),
-		originalItem = clipArtwork(item);
+		originalItem = itemArtwork(item);
 	const count = rig.animations.find((a) => a.id === anim)?.cells;
 	const expected = new Set(
 		dirs
@@ -3571,7 +3568,7 @@ async function publishClip(
 			!currentItem ||
 			(standingReview && !matchesStandingReview(current, standingReview)) ||
 			rigArtworkVersion(current.manifest.rig, current.character) !== version ||
-			clipArtwork(currentItem) !== originalItem
+			itemArtwork(currentItem) !== originalItem
 		)
 			throw new LocalizedError(ITEM_MOVE_SAVE_CONFLICT, 'itemRoute.errors.itemMoveSaveConflict');
 		// Outfit autosave owns these fields, including when it runs while a paid edit is pending.
@@ -3700,7 +3697,7 @@ export async function repairAlreadyApplied(projectId: string, review: RepairRevi
 	return (
 		!!current &&
 		[review.clip, review.passClip].some(
-			(clip) => !!clip && clipArtwork(current) === clipArtwork(clip.out)
+			(clip) => !!clip && itemArtwork(current) === itemArtwork(clip.out)
 		)
 	);
 }
@@ -3785,7 +3782,7 @@ export async function acceptItemReview(
 ): Promise<void> {
 	const ctx = await loadProject(projectId),
 		item = ctx.rec.manifest.items.find((i) => i.id === itemId);
-	const expected = reviewContent(reviewed),
+	const expected = itemArtwork(reviewed),
 		version = rigArtworkVersion(ctx.rec.manifest.rig, ctx.rec.character);
 	if (
 		!item ||
@@ -3794,7 +3791,7 @@ export async function acceptItemReview(
 		item.status !== 'accepted' ||
 		!item.qa ||
 		item.baseHash !== ctx.rec.manifest.rig.baseHash ||
-		reviewContent(item) !== expected ||
+		itemArtwork(item) !== expected ||
 		(keepWithout &&
 			stableStringify(gapMoves(ctx.rec.manifest, item)) !== stableStringify(keepWithout))
 	) {
@@ -3809,7 +3806,7 @@ export async function acceptItemReview(
 		if (
 			rigArtworkVersion(current.manifest.rig, current.character) !== version ||
 			!currentItem ||
-			reviewContent(currentItem) !== expected
+			itemArtwork(currentItem) !== expected
 		) {
 			throw itemReviewChangedError();
 		}
@@ -3821,13 +3818,6 @@ export async function acceptItemReview(
 	});
 }
 
-/** Item fields the outfit autosave writes at any time: its colors and its hide and follow rules. The Studio also derives
- *  colors on open for an item saved without them (an edited copy) and saves them later, so they are no part of a review. */
-const OUTFIT_ITEM_FIELDS = ['hides', 'follow'] as const;
-function reviewContent(item: Item) {
-	const { materials: _materials, hides: _hides, follow: _follow, ...content } = itemContent(item);
-	return stableStringify(content);
-}
 function itemReviewChangedError() {
 	return new LocalizedError(
 		'This item or its checks changed. Reopen it before accepting its current artwork.',
