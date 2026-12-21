@@ -165,23 +165,6 @@
 			<span class="sr" role="status"
 				>{ready ? updateAction : updateStatus || (checking ? updateAction : '')}</span
 			>
-			{#if !workspaceCopy}
-				<SettingsItemToggle
-					setting="startup-auto-update"
-					checked={$startupUpdatePreference}
-					aria-labelledby={autoUpdateId}
-					aria-describedby={autoUpdateId + '-help'}
-					onchange={(event) => changeAutoUpdate(event.currentTarget)}
-				>
-					<AppWindow size={18} aria-hidden="true" />
-					<span class="update-label">
-						<span id={autoUpdateId}>{t('versionRow.autoUpdateOnStartup')}</span>
-						<span id={autoUpdateId + '-help'} class="bu-muted bu-small"
-							>{t('versionRow.autoUpdateOnStartupHelp')}</span
-						>
-					</span>
-				</SettingsItemToggle>
-			{/if}
 		{/if}
 		{#if !workspaceCopy}
 			<SettingsItemButton
@@ -231,6 +214,23 @@
 			<span class="row-name">{t('versionRow.terms')}</span>
 			<ExternalLink size={16} aria-hidden="true" />
 		</SettingsItemButton>
+		{#if $pwa.enabled && !workspaceCopy}
+			<SettingsItemToggle
+				setting="startup-auto-update"
+				checked={$startupUpdatePreference}
+				aria-labelledby={autoUpdateId}
+				aria-describedby={autoUpdateId + '-help'}
+				onchange={(event) => changeAutoUpdate(event.currentTarget)}
+			>
+				<AppWindow size={18} aria-hidden="true" />
+				<span class="update-label">
+					<span id={autoUpdateId}>{t('versionRow.autoUpdateOnStartup')}</span>
+					<span id={autoUpdateId + '-help'} class="bu-muted bu-small"
+						>{t('versionRow.autoUpdateOnStartupHelp')}</span
+					>
+				</span>
+			</SettingsItemToggle>
+		{/if}
 		<span id={externalHint} hidden>{t('noticeLink.opensInANewTab')}</span>
 	</div>
 </div>
