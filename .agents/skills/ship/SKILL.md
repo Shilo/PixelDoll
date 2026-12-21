@@ -12,12 +12,14 @@ Follow AGENTS.md. Fix conflicts, test failures and CI failures yourself, then re
 the user's decision or still fails, stop, keep everything and tell them. Never force, stash, reset or discard to get past
 a refusal.
 
+If this thread works directly on `main`, skip steps 3 and 6: there is nothing to merge or delete.
+
 1. **Commit** only this thread's changes on its branch. Leave changes you did not make and report them.
 2. **Integrate and test** in this checkout: `git fetch origin`, then merge `main` and `origin/main` into the branch. Run
    the checks AGENTS.md "Testing" requires for your changes on the merged result, never a full suite. Skip checks
    that already passed on identical content.
 3. **Merge**: in the checkout that has `main` (`git worktree list`), run `git -C <path> merge --ff-only <tested sha>`. If
-   none has it, run `git fetch . <tested sha>:main`. If `main` moved, repeat step 2.
+   none has it, run `git fetch . <full tested sha>:main`. If `main` moved, repeat step 2.
 4. **Push** (`ship push` only): `git push origin <tested sha>:main`. If rejected, repeat step 2. Wait in the background for
    every run in `gh run list --branch main --event push --commit <full sha>`; runs can take a minute to appear, and none
    is fine only if no workflow's `paths` match the push. Done means all passed and the Pages `deploy` job, if any, was not
