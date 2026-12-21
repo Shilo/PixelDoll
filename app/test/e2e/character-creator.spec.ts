@@ -577,11 +577,31 @@ test.describe('creation safety', () => {
 		const create = panel.getByRole('button', { name: 'Create character', exact: true });
 		const without = panel.getByRole('button', { name: 'Continue without image', exact: true });
 		const drop = panel.locator('.reference .drop');
+		const savedId = () =>
+			page.evaluate(
+				() => JSON.parse(localStorage.getItem('pixeldoll.studio.creatorDraft') ?? '{}').referenceId
+			);
+		const loseSavedImage = async () => {
+			await expect.poll(savedId).toBeTruthy();
+			await page.evaluate(
+				async (id) => {
+					const path = '/src/lib/store/db.ts';
+					const { del } = await import(path);
+					await del('projects', `creator-reference:${id}`);
+				},
+				await savedId()
+			);
+			await page.reload();
+		};
 		// Nothing typed: the image alone is worth a reminder.
 		await panel.locator('.reference input[type=file]').setInputFiles(image);
 		await expect(create).not.toHaveAttribute('aria-disabled', 'true');
-		// A reload while the screen is open reopens it with its draft, but not the image.
+		// A reload while the screen is open restores the unsent reference with the draft.
+		await expect.poll(savedId).toBeTruthy();
 		await page.reload();
+		await expect(panel.getByText('hero.png', { exact: true })).toBeVisible();
+		await expect(create).not.toHaveAttribute('aria-disabled', 'true');
+		await loseSavedImage();
 		await expect(create).toHaveAttribute('aria-disabled', 'true', { timeout: 20_000 });
 		await expect(create).toHaveAccessibleDescription(/Choose your reference image again/);
 		await expect(without).toBeVisible();
@@ -602,13 +622,30 @@ test.describe('creation safety', () => {
 		await details.fill('A calm hero');
 		await panel.locator('.reference input[type=file]').setInputFiles(image);
 		await expect(panel.getByText('hero.png', { exact: true })).toBeVisible();
-		await page.reload();
+		await loseSavedImage();
 		await expect(create).toHaveAttribute('aria-disabled', 'true', { timeout: 20_000 });
 		await without.press('Enter');
 		await expect(create).not.toHaveAttribute('aria-disabled', 'true');
 		// Never Create itself: a held Enter would press it.
 		await expect(drop).toBeFocused();
 		await expect(details).toHaveValue('A calm hero');
+
+		await page.evaluate(() => {
+			const put = IDBObjectStore.prototype.put;
+			IDBObjectStore.prototype.put = function (value, key) {
+				if (String(key).startsWith('creator-reference:')) {
+					IDBObjectStore.prototype.put = put;
+					throw new DOMException('full', 'QuotaExceededError');
+				}
+				return put.call(this, value, key);
+			};
+		});
+		await panel.locator('.reference input[type=file]').setInputFiles(image);
+		await expect(
+			panel.getByText('This image could not be saved with the draft.', { exact: false })
+		).toBeVisible();
+		await expect(panel.getByText('hero.png', { exact: true })).toBeVisible();
+		await expect(create).not.toHaveAttribute('aria-disabled', 'true');
 	});
 
 	test('same seeded output creates separate projects and a resumed workflow preserves its identity', async ({

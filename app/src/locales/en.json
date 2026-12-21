@@ -2971,6 +2971,7 @@
 				"characterSprite": "Character sprite",
 				"concept": "Use a sketch or character design.",
 				"chooseAgain": "Choose your reference image again. Only the text and choices were saved.",
+				"saveUnavailable": "This image could not be saved with the draft. You can still use it in this tab.",
 				"continueWithout": "Continue without image",
 				"style": "Use artwork as a style guide.",
 				"tooLarge": "Choose a reference no larger than {max} × {max} px.",

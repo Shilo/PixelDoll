@@ -46,7 +46,11 @@ import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/re
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
 import { gearFeedback } from './experience/gearFeedback.ts';
 import { clearDestination } from './startupDestination.ts';
-import { clearCreatorDraft, deleteCreatorDraft } from './creatorDraft.ts';
+import {
+	cancelCreatorDraftPublication,
+	clearCreatorDraft,
+	deleteCreatorDraft
+} from './creatorDraft.ts';
 import {
 	closeCreation,
 	creatingCharacter,
@@ -3028,6 +3032,7 @@ export async function deleteLocalWorkAndReload(): Promise<void> {
 	await flushSave();
 	blocked();
 	await deleteLocalWork();
+	cancelCreatorDraftPublication();
 	await clearDebugLog().catch((error: unknown) => console.warn('clear debug log', error));
 	await deleteSyncData();
 	// Stop resumes and unload snapshots: the deleted work must not come back from this tab's memory.
