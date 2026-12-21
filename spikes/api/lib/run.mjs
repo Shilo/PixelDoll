@@ -1,7 +1,8 @@
 // Node-only experiment harness: output dir, call log (base64 stripped), balance-delta cost tracking, image saving.
 import fs from 'node:fs';
 import path from 'node:path';
-import { client, findImages, fetchBytes } from './api.mjs';
+import { findImages, fetchBytes } from './api.mjs';
+import { spikeAgentClient } from './agent.mjs';
 import { decode, encode, fromB64, fromRawB64 } from './img.mjs';
 
 export const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..');
@@ -14,7 +15,7 @@ export function experiment(name) {
     call: (c) => fs.appendFileSync(logFile, JSON.stringify({ t: new Date().toISOString(), ...strip(c) }) + '\n'),
     event: (e) => fs.appendFileSync(logFile, JSON.stringify({ t: new Date().toISOString(), event: strip(e) }) + '\n'),
   };
-  const api = process.env.PIXELLAB_API_KEY_AGENT_DEV ? client({ key: process.env.PIXELLAB_API_KEY_AGENT_DEV, log }) : null; // offline scripts need no key
+  const api = spikeAgentClient(log);
   const save = (file, im) => { fs.writeFileSync(path.join(dir, file), encode(im)); return im; };
   const saveJson = (file, obj) => fs.writeFileSync(path.join(dir, file), JSON.stringify(strip(obj), null, 2));
   const load = (file) => decode(fs.readFileSync(path.isAbsolute(file) ? file : path.join(dir, file)));
