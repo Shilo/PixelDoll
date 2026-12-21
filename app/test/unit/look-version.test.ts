@@ -1,6 +1,7 @@
 import { beforeAll, expect, test, vi } from 'vitest';
 import { sha256, sha256Sync } from '../../src/lib/image/hash.ts';
 import { itemVariantVersionInput } from '../../src/lib/items/look-version.ts';
+import { retainSlotDirections, SLOTS } from '../../src/lib/items/slots.ts';
 import * as db from '../../src/lib/store/db.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
@@ -11,6 +12,52 @@ vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
 }));
 
 beforeAll(() => db.installWorkspaceCopy(new Map(), new Map()));
+
+test.each(['trim unavailable overrides', 'store empty overrides'])(
+	'category cleanup keeps a saved look current when we %s',
+	async (change) => {
+		const { manifest } = await equipmentFixture();
+		manifest.rig.directions = [{ id: 'south' }];
+		const slot = SLOTS.find(({ id }) => id === 'main_hand')!;
+		manifest.slots = manifest.slots.filter(({ id }) => id !== slot.id);
+		if (change === 'store empty overrides') manifest.slots.push({ ...slot, zOverrides: undefined });
+		const record = {
+			id: `held-look-${change}`,
+			manifest,
+			origin: 'studio',
+			savedAt: ''
+		} as StoredProject;
+		const plan = {
+			spec: { slot: slot.id },
+			requestHash: 'paid',
+			version: sha256Sync(itemVariantVersionInput(record, slot.id))
+		};
+		record.itemVariations = {
+			looks: { id: 'looks', plan, finishes: {} }
+		} as unknown as StoredProject['itemVariations'];
+		await db.put('projects', record.id, record);
+		const saved = await db.update<StoredProject>('projects', record.id, (rec) => {
+			rec!.manifest.slots = rec!.manifest.slots.filter(({ id }) => id !== slot.id);
+			rec!.manifest.slots.push(
+				...(change === 'trim unavailable overrides'
+					? retainSlotDirections([slot], rec!.manifest.rig.directions)
+					: [{ ...slot, zOverrides: [] }])
+			);
+			return rec!;
+		});
+		const oldVersion = saved.itemVariations!.looks.plan.version;
+		expect(oldVersion).toBe(sha256Sync(itemVariantVersionInput(saved, slot.id)));
+		expect(saved.itemVariations!.looks.directionSource).toBeUndefined();
+		const changed = await db.update<StoredProject>('projects', record.id, (rec) => {
+			rec!.manifest.slots.find(({ id }) => id === slot.id)!.z++;
+			return rec!;
+		});
+		expect(changed.itemVariations!.looks.plan.version).toBe(oldVersion);
+		expect(changed.itemVariations!.looks.plan.version).not.toBe(
+			sha256Sync(itemVariantVersionInput(changed, slot.id))
+		);
+	}
+);
 
 test('the waiting-free hash matches WebCrypto at every padding length', async () => {
 	for (let n = 0; n < 130; n++) {

@@ -11,7 +11,7 @@ import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
 import { deriveMaterials, randomVariants, recolor } from '../lib/dress/dress.ts';
-import { hasStanding } from '../lib/handmade/item.ts';
+import { hasStanding, savedLookArtwork } from '../lib/handmade/item.ts';
 import { editGens, putItem, type StandingItemModel } from '../lib/items/items.ts';
 import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
 import { fitStandingDirection, standingFitMirrors } from '../lib/rig/directions.ts';
@@ -426,10 +426,8 @@ export function savedLookExtraction(batchId: string, candidateId: string) {
 		return;
 	const preview = itemVariationPreview();
 	const project = preview?.item === candidateId && !preview.fitted ? preview.project : review;
-	return {
-		facing,
-		image: composeCell(project, { [batch.slot]: candidateId }, DEFAULT_MOVE, facing, 0)
-	};
+	const item = project.manifest.items.find(({ id }) => id === candidateId);
+	if (item) return savedLookArtwork(project, item, facing);
 }
 export function itemVariationMaterials(candidateId: string): Material[] {
 	const source = reviews.get(reviewKey(doc.id, candidateId))?.result.preview;
@@ -882,7 +880,7 @@ async function loadCandidate(ctx: RigCtx, batch: StoredVariationBatch, index: nu
 const sourceCell = (result: ItemResult, batch: StoredVariationBatch) =>
 	result.cells.find(({ key, area }) => key === batch.plan.cell && area > 0);
 
-/** The mask editor saves on the rig canvas as a single front layer. */
+/** Saved looks can be extracted on their original independently drawn Standing frame. */
 function lookExtractionFacing(batch: StoredVariationBatch, project: Project, id: string) {
 	const { clip, direction, cell } = poseFrom(batch.plan.cell);
 	const { rig, items } = project.manifest;
@@ -896,19 +894,10 @@ function lookExtractionFacing(batch: StoredVariationBatch, project: Project, id:
 		return;
 	const item = items.find((item) => item.id === id);
 	if (!item || item.baseCut?.[clip]?.[direction]?.[0]?.length) return;
-	const layers = item.layers.filter((layer) => layer.cells?.[clip]?.[direction]?.[0]);
-	if (layers.length !== 1) return;
-	const [layer] = layers;
-	const size = layer.cell ?? rig.cell;
-	const pivot = layer.pivot ?? rig.pivot;
-	if (
-		layer.role === 'fg' &&
-		size.w === rig.cell.w &&
-		size.h === rig.cell.h &&
-		pivot.x === rig.pivot.x &&
-		pivot.y === rig.pivot.y
-	)
-		return direction;
+	const front = item.layers.filter(({ role }) => role === 'fg').length;
+	const back = item.layers.filter(({ role }) => role === 'bg').length;
+	if (front !== 1 || back > 1 || item.layers.length !== front + back) return;
+	if (item.layers.some((layer) => layer.cells?.[clip]?.[direction]?.[0])) return direction;
 }
 
 async function readBatch(
