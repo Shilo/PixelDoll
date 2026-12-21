@@ -155,7 +155,12 @@ export function restoreTrigger(target: HTMLElement | null) {
 		if (visibleInViewport(target) && dialog.contains(target)) target.focus({ preventScroll: true });
 		return;
 	}
+	const movedExport = target
+		?.closest('.header-export')
+		?.closest('.experience[data-overflow~="export"]')
+		?.querySelector<HTMLElement>('.experience-header [popovertarget="experience-options"]');
 	const fallback = [
+		movedExport,
 		...document.querySelectorAll<HTMLElement>('.project-btn,.experience-header button')
 	].find(visibleInViewport);
 	(visibleInViewport(target) ? target : fallback)?.focus({ preventScroll: true });
