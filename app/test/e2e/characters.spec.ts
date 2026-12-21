@@ -102,6 +102,8 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 	const { rig, items } = project.manifest;
 	const body = items.find(({ id }) => id === rig.baseItem)!;
 	const hat = items.find(({ id }) => id === 'hat_wizard')!;
+	hat.untucks = ['hair'];
+	hat.follow = 'turn';
 	for (const { layers } of [body, hat])
 		for (const layer of layers) {
 			layer.cells![DEFAULT_MOVE] = Object.fromEntries(
@@ -336,10 +338,22 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 	await edit.getByRole('button', { name: 'Save as new item', exact: true }).click();
 	await expect(edit).toBeHidden();
 	const saved = (await read()).find(({ id }) => id === source.id)!;
-	expect(saved.manifest.items.find(({ id }) => id === hat.id)?.layers).toEqual(
-		source.manifest.items.find(({ id }) => id === hat.id)?.layers
-	);
-	expect(saved.manifest.items.some(({ name }) => name === `${hat.name} (edited)`)).toBe(true);
+	expect(saved.manifest.items.find(({ id }) => id === hat.id)).toMatchObject({
+		layers: source.manifest.items.find(({ id }) => id === hat.id)!.layers,
+		untucks: ['hair'],
+		follow: 'turn'
+	});
+	expect(saved.manifest.items.find(({ name }) => name === `${hat.name} (edited)`)).toMatchObject({
+		untucks: ['hair'],
+		follow: 'turn'
+	});
+	const editedHat = page.getByRole('dialog', { name: `${hat.name} (edited)`, exact: true });
+	await expect(editedHat).toBeVisible();
+	await openItemSection(editedHat, 'Outfit');
+	await expect(
+		editedHat.getByRole('switch', { name: 'Show all of Hair under it', exact: true })
+	).toBeChecked();
+	await expect(editedHat).not.toContainText('This item may partly cover Hair.');
 	expect(posted).toHaveLength(2);
 	expect(posted[1].description).toContain('Make the brim broader');
 	expect(posted[1].method).toBe('edit_with_reference');
