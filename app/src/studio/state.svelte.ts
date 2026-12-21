@@ -49,7 +49,10 @@ import { clearDestination } from './startupDestination.ts';
 import {
 	cancelCreatorDraftPublication,
 	clearCreatorDraft,
-	deleteCreatorDraft
+	deleteCreatorDraft,
+	readCreateSetup,
+	saveCreateSetup,
+	type SavedCreateSetup
 } from './creatorDraft.ts';
 import {
 	closeCreation,
@@ -8131,6 +8134,7 @@ function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	};
 }
 /** `views`: the standing views, shown while the rest of creation finishes (not persisted: a resume re-reads the cached draw). */
+type CreateFormSnapshot = { setup: CharacterDraft; saved: string | null };
 interface CreateAttempt {
 	id: string;
 	spec: CreateSpec;
@@ -8139,12 +8143,16 @@ interface CreateAttempt {
 	progress: Progress | null;
 	error: string | LocalizedError;
 	views: { id: DirectionName; img: Img }[];
-	/** The New character form this came from, for Edit setup, and its saved draft (creatorDraft.ts). Until a reload. */
-	draft?: { setup: CharacterDraft; saved: string | null };
+	/** The form as submitted. The saved draft token belongs only to the tab that submitted it. */
+	draft?: CreateFormSnapshot;
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
-type CreateDraft = FlowDraft<CreateSpec> & { id: string; projectId?: string };
+type CreateDraft = FlowDraft<CreateSpec> & {
+	id: string;
+	projectId?: string;
+	formSetup?: SavedCreateSetup;
+};
 /** What a create saves of its spec. Builds without four-legged bodies find a create by `spec.projectId` and would offer to
  *  continue one as a paid humanoid, so a four-legged create keeps its character ID beside the spec, where only builds that
  *  know the body look. */
@@ -8178,7 +8186,8 @@ function removeCreate(run: CreateAttempt) {
 	if (index >= 0) creates.splice(index, 1);
 	if (createPresentation.id === run.id) createPresentation.id = '';
 }
-function addCreate(id: string, spec: CreateSpec) {
+function addCreate(id: string, spec: CreateSpec, formSetup?: SavedCreateSetup) {
+	const setup = readCreateSetup(formSetup, spec.reference);
 	creates.push({
 		id,
 		spec,
@@ -8186,7 +8195,8 @@ function addCreate(id: string, spec: CreateSpec) {
 		projectId: '',
 		progress: null,
 		error: '',
-		views: []
+		views: [],
+		...(setup && { draft: { setup, saved: null } })
 	});
 	return creates[creates.length - 1];
 }
@@ -8210,7 +8220,7 @@ export function endCreatePresentation() {
 const canDriveCreate = () => !hmrReloading && queue.role !== 'follower';
 export async function startCreate(
 	input: CreateSpec,
-	present = false,
+	present: boolean | CreateFormSnapshot = false,
 	attemptId?: string,
 	publishedOnly = false,
 	reuseOnly = false
@@ -8231,6 +8241,7 @@ export async function startCreate(
 	const id = attemptId ?? spec.projectId;
 	const run = creates.find((attempt) => attempt.id === id) ?? addCreate(id, spec);
 	if (run.running || run.projectId) return;
+	if (typeof present === 'object') run.draft = present;
 	if (present) presentCreate(run.id);
 	run.running = true;
 	const key = createDraftKey(run.id);
@@ -8238,15 +8249,19 @@ export async function startCreate(
 	const current = () => canDriveCreate() && active;
 	let callbacksDone = false;
 	Object.assign(run, { spec, error: '', progress: null, views: [] });
+	const stored = {
+		...createDraftSpec(spec),
+		...(run.draft && { formSetup: saveCreateSetup($state.snapshot(run.draft.setup)) })
+	};
 	try {
 		await db.put('projects', key, {
 			id: key,
-			...createDraftSpec(spec),
+			...stored,
 			status: 'running',
 			requestText: requestTextOf(spec)
 		});
 		// The form's draft now lives in the saved attempt.
-		if (run.draft) clearCreatorDraft(run.draft.saved);
+		if (run.draft?.saved) clearCreatorDraft(run.draft.saved);
 		const flow = await createFlow();
 		if (!current()) return;
 		const id = await flow.createCharacter(
@@ -8287,7 +8302,7 @@ export async function startCreate(
 			run.error = e instanceof LocalizedError ? e : errorText(e);
 			const error = await persistFlowFailure(
 				key,
-				{ ...createDraftSpec(spec), progress: $state.snapshot(run.progress) },
+				{ ...stored, progress: $state.snapshot(run.progress) },
 				e
 			);
 			if (current()) {
@@ -8338,13 +8353,14 @@ export async function resumeCreate() {
 				if (!canDriveCreate()) return;
 				if (!published && cleared)
 					// Saved as stopped first, so an update or another reload finds it waiting too.
-					addCreate(id, record.spec).error = await persistFlowFailure(
+					addCreate(id, record.spec, record.formSetup).error = await persistFlowFailure(
 						record.id,
-						createDraftSpec(record.spec),
+						{ ...createDraftSpec(record.spec), formSetup: record.formSetup },
 						restoredFlowError(record, STOPPED)
 					);
 				else if (!published && deferKeylessFlow('create')) createResumed = false;
-				else
+				else {
+					addCreate(id, record.spec, record.formSetup);
 					void startCreate(
 						record.spec,
 						false,
@@ -8352,8 +8368,9 @@ export async function resumeCreate() {
 						!!published,
 						record.spec.sideFacingAngle === 22.5
 					);
+				}
 			} else {
-				const run = addCreate(id, record.spec);
+				const run = addCreate(id, record.spec, record.formSetup);
 				run.progress = record.progress ?? null;
 				run.error = restoredFlowError(record, STOPPED);
 			}
@@ -8372,7 +8389,7 @@ export async function discardCreate(id: string) {
 	try {
 		await db.del('projects', createDraftKey(id));
 		// Still saved when the attempt itself never was.
-		if (run.draft) clearCreatorDraft(run.draft.saved);
+		if (run.draft?.saved) clearCreatorDraft(run.draft.saved);
 		removeCreate(run);
 		return true;
 	} catch (error) {

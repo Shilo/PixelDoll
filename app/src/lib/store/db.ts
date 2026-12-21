@@ -237,8 +237,13 @@ export async function readDebugSnapshot() {
 			records.onsuccess = () => {
 				const row = records.result;
 				if (!row) return;
-				if (!String(row.key).startsWith(CREATOR_REFERENCE_PREFIX))
-					projects.set(String(row.key), row.value);
+				const key = String(row.key);
+				if (!key.startsWith(CREATOR_REFERENCE_PREFIX)) {
+					if (key.startsWith(CREATE_DRAFT_PREFIX) && row.value && typeof row.value === 'object') {
+						const { formSetup: _privateForm, ...record } = row.value;
+						projects.set(key, record);
+					} else projects.set(key, row.value);
+				}
 				row.continue();
 			};
 		}

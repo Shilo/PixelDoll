@@ -597,10 +597,7 @@
 					if (closed || submitted || creating) return;
 					submitted = true;
 					formDrafts.character = undefined;
-					void startCreate(spec, true);
-					// The attempt keeps the form it was made from, for Edit setup.
-					const run = creates.find((attempt) => attempt.id === createPresentation.id);
-					if (run) run.draft = draft;
+					void startCreate(spec, draft);
 				});
 			},
 			createMinimumTier(spec),

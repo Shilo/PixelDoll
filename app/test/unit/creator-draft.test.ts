@@ -65,6 +65,21 @@ beforeEach(() => {
 	});
 });
 
+test('attempt setup keeps the form and reference details without storing the image twice', async () => {
+	const { readCreateSetup, saveCreateSetup } = await tab();
+	const draft = {
+		...newCharacterDraft(),
+		name: 'Rowan',
+		auto: false,
+		seed: '231',
+		reference: image()
+	};
+	const setup = saveCreateSetup(draft);
+	expect(setup.reference).not.toHaveProperty('base64');
+	expect(readCreateSetup(setup, image())).toEqual(draft);
+	expect(readCreateSetup(setup, undefined)?.referenceMissing).toBe(true);
+});
+
 test('publishes the reference ID only once its image is stored, and keeps it across text edits', async () => {
 	const { saveCreatorDraft } = await tab();
 	const draft = { ...newCharacterDraft(), name: 'Rowan', body: undefined };
