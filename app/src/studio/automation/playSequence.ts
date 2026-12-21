@@ -12,7 +12,6 @@ import { currentLiveClips, currentLiveLayering } from '../experience/liveViews.t
 import { mountPlacement } from '../experience/mountPlacement.ts';
 import { ridesMount } from '../../lib/rig/mount-link.ts';
 import { mountMotion, NO_MOUNT_REASON, type MountResolution } from '../experience/mountSource.ts';
-import { mountClockDelta, sampleMountFrame } from '../experience/mounts.ts';
 import { directionInfo, unit, type Vector } from '../experience/movement.ts';
 import { mountFacing, PlayStep, type PlayScene } from '../experience/playStep.ts';
 import {
@@ -111,7 +110,6 @@ export function runScript(
 	let reference: DirectionName | undefined = scene.facing,
 		t = 0,
 		next = frameMs,
-		mountElapsed = 0,
 		key = '',
 		rendered: RenderedPresentation | null = null;
 	steps.forEach((step, index) => {
@@ -157,18 +155,21 @@ export function runScript(
 						p,
 						bounds,
 						undefined,
-						{ moving: p.moving, flying, stowed },
+						{
+							...frame.mountMotion,
+							flying,
+							stowed
+						},
 						mount
 					)
 				: null;
-			if (place?.view)
-				mountElapsed += mountClockDelta(place.view, frame.mountDelta, dt, frame.flightRate);
+			const mountIndex = play.mountFrame(place?.view ?? undefined, frame, dt);
 			if (t < next - 1e-6) continue;
 			next += frameMs;
 			const result = rendered!;
 			let image = result.image,
 				ground = { x: 0, y: 0 };
-			if (image && place?.view && p.clip && p.direction)
+			if (image && place?.view && p.clip && p.direction && mountIndex !== undefined)
 				({ image, ground } = rideImage(
 					project,
 					place,
@@ -176,7 +177,7 @@ export function runScript(
 					image,
 					p.clip,
 					p.direction,
-					sampleMountFrame(place.view, mountElapsed)
+					mountIndex
 				));
 			else if (image) {
 				const origin = bounds.facings.get(p.direction ?? reference!);

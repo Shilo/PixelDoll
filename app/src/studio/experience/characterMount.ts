@@ -16,11 +16,14 @@ import {
 	type LiveRoleChoices
 } from './liveRoles.ts';
 import type { MountFrame, MountView, MountViewResult } from './mounts.ts';
-import { directionInfo } from './movement.ts';
+import { directionInfo, nearestDirection } from './movement.ts';
 import {
 	buildPresentation,
+	jumpSequence,
 	renderPresentation,
 	resolveLive,
+	resolvePreview,
+	withDerivedClips,
 	type PresentationAvailability,
 	type PresentationOptions
 } from './presentation.ts';
@@ -39,6 +42,8 @@ export interface MountCharacter {
 export interface MountMotion {
 	moving: boolean;
 	flying: boolean;
+	sprinting?: boolean;
+	jumping?: boolean;
 	/** Its held items are put away, as its rider's are: one Stow choice covers the pair. */
 	stowed?: boolean;
 }
@@ -81,7 +86,14 @@ export function mountClips(animations: readonly RigAnimation[], roles?: LiveRole
 					(clip.id !== DEFAULT_MOVE && flies(clip) && !clipWords(clip).some(namesAction))
 			);
 	const ground = liveClips(
-		animations.filter((clip) => clip.id === chosen || grounded || !flies(clip)),
+		animations.filter(
+			(clip) =>
+				grounded ||
+				clip.id === chosen ||
+				!flies(clip) ||
+				clipWords(clip).some(namesAction) ||
+				([roles?.idle, roles?.walk, roles?.run, roles?.jump] as const).includes(clip.id)
+		),
 		roles
 	);
 	const hovers = (clip: RigAnimation) =>
@@ -90,7 +102,7 @@ export function mountClips(animations: readonly RigAnimation[], roles?: LiveRole
 	const hover = air.find(hovers) ?? picked ?? air[0];
 	const fly = picked ?? air.find((clip) => clip !== hover && clip.kind !== 'state') ?? hover;
 	return {
-		ground: { idle: ground.idle, walk: ground.walk },
+		ground,
 		// Flight is one clip, still or moving, so the mount never stops flapping; the hover clip covers facings it lacks.
 		air: hover && fly ? { idle: [fly.id, hover.id], walk: [fly.id, hover.id] } : null
 	};
@@ -217,22 +229,32 @@ const availability = new WeakMap<Project, PresentationAvailability>();
 export function characterMountView(
 	mount: MountCharacter,
 	facing: DirectionName,
-	motion: MountMotion
+	{ moving, flying, sprinting = false, jumping = false, stowed = false }: MountMotion
 ): MountViewResult {
-	const key = stableStringify([mount.items, facing, motion, mount.roles ?? null]);
 	let cache = views.get(mount.project);
 	if (!cache) views.set(mount.project, (cache = new Map()));
+	const look = [mount.items, facing, stowed, mount.roles ?? null];
+	const flightKey = flying ? stableStringify([...look, 'fly']) : undefined;
+	const flight = flightKey && cache.get(flightKey);
+	if (flight) return flight;
+	const key = stableStringify([...look, moving, flying, sprinting && moving, jumping]);
 	const cached = cache.get(key);
 	if (cached) return cached;
-	const result = buildView(mount, facing, motion);
-	cache.set(key, result);
+	const result = buildView(mount, facing, {
+		moving,
+		flying,
+		sprinting: sprinting && moving,
+		jumping,
+		stowed
+	});
+	cache.set(flightKey && result.ok && result.view.lift ? flightKey : key, result);
 	return result;
 }
 
 function buildView(
 	mount: MountCharacter,
 	facing: DirectionName,
-	{ moving, flying, stowed = false }: MountMotion
+	{ moving, flying, sprinting = false, jumping = false, stowed = false }: MountMotion
 ): MountViewResult {
 	let assets = availability.get(mount.project);
 	if (!assets)
@@ -241,14 +263,22 @@ function buildView(
 			(assets = buildPresentation(mount.project, { bodyFitting: mount.bodyFitting }))
 		);
 	const clips = mountClips(mount.project.manifest.rig.animations, mount.roles);
+	if (jumping) assets = withDerivedClips(assets, clips.ground);
 	let air = flying ? clips.air : null;
-	const pose = (direction: DirectionName, moves: boolean) =>
-		resolveLive(assets, {
-			velocity: (moves && directionInfo(direction)?.vector) || { x: 0, y: 0 },
-			defaultDirection: direction,
-			clips: air ?? clips.ground,
+	const walk = clips.ground.walk[0];
+	const pose = (direction: DirectionName, moves: boolean) => {
+		const vector = directionInfo(direction)?.vector;
+		return resolveLive(assets, {
+			velocity: (moves && vector) || { x: 0, y: 0 },
+			defaultDirection:
+				vector && !moves ? (nearestDirection(assets.directions, vector) ?? direction) : direction,
+			clips: air ?? {
+				idle: clips.ground.idle,
+				walk: sprinting ? clips.ground.run : clips.ground.walk
+			},
 			items: mount.items
 		});
+	};
 	// Flight plays one clip still or moving, so it resolves its facing as travelling either way: stopping never turns a
 	// flying mount to another clip or facing.
 	let p = pose(facing, !!air || moving);
@@ -258,6 +288,9 @@ function buildView(
 		air = null;
 		p = pose(facing, moving);
 	}
+	const leap = jumping && !air ? jumpSequence(assets, clips.ground.jump, p.direction) : undefined;
+	if (leap)
+		p = resolvePreview(assets, { clip: leap.derived ?? leap.clip, direction: leap.direction });
 	if (p.kind === 'unavailable' || !p.direction || !p.clip)
 		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
 	const timelineOf = (of: typeof p) => of.sequence?.frames ?? [{ cell: of.cell, ms: 1000 }];
@@ -302,9 +335,12 @@ function buildView(
 		const image = drawn.image ?? makeImg(drawn.frame.w, drawn.frame.h);
 		const without = bare && renderPresentation(assets, bare, p, cell).image;
 		const body = renderPresentation(assets, bodyOnly, p, cell).image;
+		const jumpBack = leap && body && backSeat(body, drawn.frame.x);
 		const onBack = {
 			x: back.x,
-			y: ((body && lowestRow(body)) ?? drawn.frame.y) - height
+			y:
+				((body && lowestRow(body)) ?? drawn.frame.y) -
+				(jumpBack ? Math.min(height, jumpBack.height) : height)
 		};
 		// Measured with the gear in hand, so Stow never moves the rider.
 		const saddled = without && held.image && saddleSeat(addedPixels(held.image, without));
@@ -324,7 +360,10 @@ function buildView(
 	const view: MountView = {
 		direction: p.direction,
 		frames,
-		clip: p.clip,
+		clip: leap?.derived ?? p.clip,
+		moving: !!air || moving,
+		jumping: !!leap,
+		travelPace: !leap && !air && moving && p.kind === 'animation' && p.clip === walk,
 		...(p.kind === 'still' && { cell: p.cell }),
 		...(stowHidden.size && { stowHidden: [...stowHidden] }),
 		lift

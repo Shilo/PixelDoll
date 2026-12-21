@@ -1025,6 +1025,8 @@
 		"mount": "坐骑",
 		"mountItself": "{name}（自身）",
 		"mountMissing": "不可用的角色",
+		"openMount": "打开{name}",
+		"openMountConfirm": "切换到{name}？",
 		"noMount": "无坐骑",
 		"noMountHelp": "即使显示坐骑，也保持步行。",
 		"mountGone": "关联的坐骑已删除。请选择其他坐骑。",

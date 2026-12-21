@@ -63,14 +63,19 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   control shows when either holds something. The notice names held items of either that have no stowed look to show; AI
   apps read the mount's as `mountStowHidden`, by its own item IDs. The seat is measured with them in hand, so Stow never
   moves the rider, and `mount.json` holds for both.
-- **Clips.** The mount walks while the pair moves and idles otherwise, from its Idle and Walk Play choices among clips
-  that do not name flight. Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
+- **Clips.** In Studio Play and scripted Play, the mount uses its own Idle, Walk, Run and Jump choices. Run
+  falls back to faster Walk. Jump samples its authored or gait-derived clip against the jump arc and holds the
+  ground pose if no Jump plays in that facing. A rider attack leaves the mount's clip, facing and clock alone.
+  The mounted rider keeps its riding pose outside attacks. See the [state table](../design/mounted-playback-plan.md).
+  Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
   air clips, unless they also name an attack or jump (attack, slash, punch, strike, stab, swing, kick, shoot, cast,
   thrust, jump, leap or hop); one naming hovering or idling covers facings the flight clip lacks, or flies when there is no other. Other wording is read as it stands:
   "Wing slam" counts as flight unless its **Fly** choice says otherwise. That choice, under **As a mount** in Play mode
   and on the mount's row in Mount settings, belongs to the mount character, so every rider flies the same. Automatic
-  reads the words above; a chosen Move or State flies whatever its name and can still be its Idle or Walk on the ground; **Don't fly** keeps it on the ground, where
-  flight-named clips can then walk. Standing is never a Fly clip. Flight is one clip, hovering in place or travelling, and it never stops flapping: at its own pace hovering and up to cruising speed, and faster in proportion to any faster speed, up to the sprint multiplier at a full sprint (`PlayFrame.flightRate`, `mountClockDelta`); on the ground the Walk keeps pace with travel and the Idle with the clock, and both hold through a jump. On a mount the rider never plays its own Jump: it keeps its riding pose. Fly has no fallback: a character with no flight clip
+  reads the words above. Explicit ground choices may also use flight-named clips. **Don't fly** keeps the mount on the ground,
+  where flight-named clips can then walk. Standing is never a Fly clip. Flight uses one looping clip for both hovering
+  and travel. It flaps at its own pace up to cruising speed, then faster up to the sprint multiplier.
+  A character with no flight clip
   stays on the ground, and so does a flying mount toward a facing its flight clips have no art for. It is not a Play
   action, so `export.roles` never carries it: exports show it in `mount.json`'s `flyIdle` and `fly` modes. A mount
   with air clips offers
@@ -80,8 +85,8 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   prompt or category) adds to each frame, so a dressed saddle moves the rider with it. Without one it is the
   top of the back at the mount's pivot column, measured once per facing above the mount's lowest drawn row: while
   standing for the ground clips, across the flight clip in the air. The front and rear views, where the head
-  hides the back, sit at most a fifth higher than the side view. A head, wing or tail crossing the back therefore
-  never lifts the rider, and the rider still follows the body as it bobs or flaps. Seat offsets still apply.
+  hides the back, sit at most a fifth higher than the side view. Jump cells can lower the contact below that ground
+  estimate when the mount tucks its legs. The rider follows the body as it bobs or flaps. Seat offsets still apply.
 - **Occlusion.** A flat character has no part labels, so facings toward the viewer draw the whole mount over the rider
   (its head and chest hide the lap behind them); other facings draw the whole mount behind the rider, and Hide leg cuts the
   rider's legs as usual.

@@ -3314,6 +3314,26 @@ test('a character that cannot open says why before the demo replaces it', async 
 	);
 });
 
+test('a mount that cannot open leaves the current character usable', async () => {
+	mocks.source.mockRejectedValue(new Error('broken mount'));
+	const s = await import('../../src/studio/state.svelte.ts');
+	const project = await equipmentFixture();
+	s.doc.id = 'rig-rider';
+	s.store.project = project;
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+
+	await s.openProject('fixture:griffin', { keepCurrentOnError: true });
+
+	expect(mocks.source).toHaveBeenCalledTimes(1);
+	expect(s.doc.id).toBe('rig-rider');
+	expect(s.doc.error).toBe('');
+	expect(s.doc.loading).toBe(false);
+	expect(s.store.project).toBe(project);
+	expect(s.ui.toast).toEqual(
+		message('state.couldNotOpenThatCharacterError', { error: 'broken mount' })
+	);
+});
+
 test('an unreadable character list is reported instead of showing only the demos silently', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	vi.spyOn(console, 'error').mockImplementation(() => {});

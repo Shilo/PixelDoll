@@ -1025,6 +1025,8 @@
 		"mount": "Tunggangan",
 		"mountItself": "{name} (dirinya sendiri)",
 		"mountMissing": "Karakter tidak tersedia",
+		"openMount": "Buka {name}",
+		"openMountConfirm": "Beralih ke {name}?",
 		"noMount": "Tanpa tunggangan",
 		"noMountHelp": "Tetap berjalan kaki meski tunggangan ditampilkan.",
 		"mountGone": "Tunggangan yang ditautkan telah dihapus. Pilih tunggangan lain.",

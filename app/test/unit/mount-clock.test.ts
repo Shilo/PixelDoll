@@ -126,6 +126,37 @@ test('on a mount the rider keeps its riding pose through a jump; on foot it play
 	}
 });
 
+test('a mount keeps its gait phase through turns and samples Jump on a separate clock', () => {
+	const mount = {
+		id: 'mount',
+		name: 'Mount',
+		project,
+		items: { body: project.manifest.rig.baseItem }
+	};
+	const result = characterMountView(mount, 'south', { moving: true, flying: false });
+	if (!result.ok) throw new Error(result.reason);
+	const gait = {
+		...result.view,
+		travelPace: false,
+		frames: [50, 100, 50].map((ms) => ({ ...result.view.frames[0], ms }))
+	};
+	const turn = {
+		...gait,
+		direction: 'east' as const,
+		frames: gait.frames.map((frame) => ({ ...frame, ms: frame.ms * 2 }))
+	};
+	const jump = { ...turn, clip: 'jump', jumping: true };
+	const play = new PlayStep();
+	const frame = play.advance({ ...scene, mounted: true }, { velocity: { x: 1, y: 0 } }, TICK);
+	expect(play.mountFrame(gait, frame, 70)).toBe(0);
+	expect(play.mountFrame(gait, frame, 70)).toBe(1);
+	expect(play.mountFrame(turn, frame, 0)).toBe(1);
+	expect(play.mountFrame(turn, { ...frame, jumpPhase: 0.9 }, 200)).toBe(1);
+	expect(play.mountFrame(jump, { ...frame, jumpPhase: 0.9 }, 200)).toBe(2);
+	expect(play.mountFrame(turn, frame, 40)).toBe(1);
+	expect(play.mountFrame({ ...turn, clip: 'run' }, frame, 40)).toBe(0);
+});
+
 test('the bundled Griffin flaps through its Fly clip at one pace hovering, at a weak or full stick and stopping, and faster sprinting', async () => {
 	const griffin = await loadFixture((path) =>
 		readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
@@ -144,7 +175,7 @@ test('the bundled Griffin flaps through its Fly clip at one pace hovering, at a 
 	// One clip, every frame, still or moving: hovering is flying in place.
 	const [hover, travel] = [view(false), view(true)];
 	expect(hover.clip).toBe('fly');
-	expect(travel.clip).toBe('fly');
+	expect(travel).toBe(hover);
 	expect(hover.lift).toBeGreaterThan(0);
 	expect(hover.frames.map((frame) => frame.ms)).toEqual(travel.frames.map((frame) => frame.ms));
 	expect(hover.frames.length).toBeGreaterThan(1);

@@ -1052,6 +1052,8 @@
 		"mount": "Montura",
 		"mountItself": "{name} (sí mismo)",
 		"mountMissing": "Personaje no disponible",
+		"openMount": "Abrir {name}",
+		"openMountConfirm": "¿Cambiar a {name}?",
 		"noMount": "Sin montura",
 		"noMountHelp": "Va a pie aunque se muestren las monturas.",
 		"mountGone": "La montura vinculada se eliminó. Elige otra montura.",

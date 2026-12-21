@@ -629,6 +629,17 @@ export function roleCandidates(
 	return clips.map((clip) => ({ clip, directions: [...(a.animations.get(clip)?.keys() ?? [])] }));
 }
 
+/** A jump uses the ground facing, with the same exact-facing fallback order on foot and mounted. */
+export function jumpSequence(
+	a: PresentationAvailability,
+	clips: readonly string[],
+	direction: DirectionName | null
+) {
+	if (!direction) return undefined;
+	const jump = roleFacing(roleCandidates(a, clips), 'exact', { x: 0, y: 0 }, direction);
+	return jump ? a.animations.get(jump.clip)?.get(jump.direction) : undefined;
+}
+
 /** The shown worn items besides the body. */
 function wornItems(a: PresentationAvailability, items: Preset['items']) {
 	const m = a.project.manifest;

@@ -20,18 +20,19 @@
 	} from './experience/riderPose.ts';
 	import type { MountLegMode } from './experience/mountLegs.ts';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
-	import { Bird, Footprints, PawPrint, TriangleAlert } from './icons.ts';
+	import { ArrowRight, Bird, Footprints, PawPrint, TriangleAlert } from './icons.ts';
 	import { mountCanFly } from './experience/characterMount.ts';
 	import { resolveMount } from './experience/mountSource.ts';
 	import FlyPicker from './FlyPicker.svelte';
 	import MountPicker from './MountPicker.svelte';
+	import ConfirmDialog from './ConfirmDialog.svelte';
 	import { mountChoices } from './mountLink.svelte.ts';
 	import { applyRiderPose, showMount } from './mountPreview.ts';
 	import { lookClipThumbnail } from './moveThumbnails.ts';
 	import MountPreview from './MountPreview.svelte';
 	import SettingsItemSegmented from './SettingsItemSegmented.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
-	import { doc, saveMountLink, store, toast, ui, view } from './state.svelte.ts';
+	import { doc, openProject, saveMountLink, store, toast, ui, view } from './state.svelte.ts';
 
 	const manifest = $derived(store.project?.manifest);
 	const moves = $derived(manifest?.rig.animations ?? []);
@@ -75,6 +76,34 @@
 	// It rides nothing: the rows that seat it on a mount have nothing to change.
 	const walks = $derived(selected === NO_MOUNT);
 	const linked = $derived(view.project ? resolveMount(view.project) : null);
+	const target = $derived(
+		linked?.kind === 'character' && linked.mount.id === selected && selected !== doc.id
+			? linked.mount
+			: undefined
+	);
+	let switchMount = $state<{ id: string; name: string; rider: string }>();
+	let opening = $state(false);
+	const switchReady = $derived(
+		!!switchMount && target?.id === switchMount.id && doc.id === switchMount.rider
+	);
+	async function openMount() {
+		const request = switchMount;
+		if (!request || opening || !switchReady) return;
+		opening = true;
+		try {
+			await openProject(request.id, {
+				keepCurrentOnError: true,
+				canOpen: () =>
+					doc.id === request.rider && target?.id === request.id && ui.sheet === 'settings'
+			});
+			if (doc.id === request.id && ui.sheet === 'settings') ui.sheet = null;
+		} catch (error) {
+			toast(errorMessage(error), { tone: 'danger', error });
+		} finally {
+			opening = false;
+			switchMount = undefined;
+		}
+	}
 	const characters = $derived(mountChoices(linked));
 	const canFly = $derived(
 		linked?.kind === 'character' && mountCanFly(linked.mount.project, linked.mount.roles)
@@ -125,7 +154,23 @@
 			<span class="row-name">{t('toolbar.showMount')}</span>
 		</SettingsItemToggle>
 		{#if doc.id}
-			<MountPicker {selected} {characters} ownId={doc.id} onselect={chooseMount} />
+			<div class={['mount-choice', { 'has-target': target }]}>
+				<MountPicker {selected} {characters} ownId={doc.id} onselect={chooseMount} />
+				{#if target}
+					<button
+						type="button"
+						class="bu-action open-mount"
+						data-variant="outline"
+						data-trail="mountPicker.openCharacter"
+						aria-label={t('toolbar.openMount', { name: target.name })}
+						title={t('toolbar.openMount', { name: target.name })}
+						onclick={() => {
+							if (target && doc.id)
+								switchMount = { id: target.id, name: target.name, rider: doc.id };
+						}}><ArrowRight size={18} aria-hidden="true" /></button
+					>
+				{/if}
+			</div>
 			{#if walks}<p class="bu-muted small no-mount">{t('toolbar.noMountHelp')}</p>{/if}
 		{/if}
 		{#if linked?.kind === 'character'}
@@ -202,8 +247,44 @@
 		<p class="bu-muted small">{experience.mountLegIssue}</p>
 	{/if}
 {/if}
+{#if switchMount}
+	<ConfirmDialog
+		title={t('toolbar.openMountConfirm', { name: switchMount.name })}
+		action={t('create.sheet.openCharacter')}
+		busyAction={t('openWorkspace.opening')}
+		busy={opening}
+		blocked={!switchReady}
+		problem={!opening && !switchReady ? t('toolbar.mountMissing') : ''}
+		onconfirm={() => void openMount()}
+		oncancel={() => (switchMount = undefined)}
+	>
+		{#snippet actionButton(label, disabled, activate)}
+			<button
+				class="bu-btn"
+				data-variant="primary"
+				data-trail="confirm.accept"
+				type="button"
+				{disabled}
+				onclick={activate}
+			>
+				{label}
+			</button>
+		{/snippet}
+	</ConfirmDialog>
+{/if}
 
 <style>
+	.mount-choice.has-target {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 44px;
+		gap: 4px;
+	}
+	.open-mount {
+		display: grid;
+		place-items: center;
+		padding: 0;
+		min-height: 44px;
+	}
 	.riding-pose {
 		display: grid;
 		gap: 6px;
