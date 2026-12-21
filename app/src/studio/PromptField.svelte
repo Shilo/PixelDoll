@@ -12,6 +12,8 @@
 		ENHANCE_INPUT_LIMIT,
 		enhanceErrorMessage,
 		enhancePrompt,
+		EnhanceTooLong,
+		shortenEnhancement,
 		type EnhanceSpec
 	} from './promptEnhance.ts';
 	import { toast } from './state.svelte.ts';
@@ -54,7 +56,7 @@
 		/** The longest enhanced text this field can keep. */
 		maxOutput: number;
 		/** Turns the enhanced text into this field's text, or rejects it with a notice. */
-		accept?: (enhanced: string) => string | Message;
+		accept?: (enhanced: string, shorten?: boolean) => string | Message;
 		enhanceDisabled?: boolean;
 		/** Without a key, Enhance asks to connect instead of staying disabled. */
 		onconnect?: () => void;
@@ -79,6 +81,20 @@
 	} = $props();
 
 	let area: HTMLTextAreaElement;
+	let returnedArea = $state<HTMLTextAreaElement>();
+	type PromptContext = {
+		before: string;
+		saved: string;
+		spec: EnhanceSpec;
+		key: string;
+		limit: number;
+		maxlength?: number;
+		revision: number;
+	};
+	let recovery = $state.raw<PromptContext & { returned: string; shortened: string | Message }>();
+	let pending = $state.raw<PromptContext>();
+	let revision = 0;
+	let copiedReturned = $state(false);
 	let undo = $state<{ saved: string; after: string; afterSaved?: string }>();
 	let copied = $state(false);
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -107,12 +123,76 @@
 	/** Restores the text from before the last enhancement. */
 	function undoEnhance() {
 		if (!undo) return;
+		recovery = undefined;
 		const { saved } = undo;
 		undo = undefined;
 		if (restore) restore(saved);
 		else onreplace(saved);
 		// The Undo button leaves with this click; keep the keyboard in the field it changed.
 		area.focus();
+	}
+
+	function samePrompt(review: PromptContext) {
+		return (
+			value === review.before &&
+			spec === review.spec &&
+			app.key === review.key &&
+			maxOutput === review.limit &&
+			maxlength === review.maxlength &&
+			revision === review.revision &&
+			(!save || save() === review.saved)
+		);
+	}
+	$effect(() => {
+		if (recovery && !samePrompt(recovery)) recovery = undefined;
+		if (pending && !samePrompt(pending)) pending = undefined;
+	});
+
+	function fits(text: string) {
+		return Array.from(text).length <= maxOutput && (maxlength == null || text.length <= maxlength);
+	}
+
+	function replacePrompt(next: string, saved: string) {
+		onreplace(next);
+		undo = { saved, after: next, afterSaved: save?.() };
+	}
+
+	function dismissRecovery() {
+		recovery = undefined;
+		area.focus();
+	}
+
+	function useShortened() {
+		if (!recovery || disabled || busy || !samePrompt(recovery)) return;
+		const { shortened, saved } = recovery;
+		if (typeof shortened !== 'string' || !fits(shortened)) return;
+		replacePrompt(shortened, saved);
+		dismissRecovery();
+	}
+
+	function announceCopy(returned = false) {
+		if (returned) copiedReturned = true;
+		else copied = true;
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => {
+			copied = false;
+			copiedReturned = false;
+		}, 2000);
+	}
+
+	async function copyReturned() {
+		const reviewed = recovery;
+		if (!reviewed) return;
+		try {
+			await navigator.clipboard.writeText(reviewed.returned);
+			if (recovery === reviewed) announceCopy(true);
+		} catch {
+			if (recovery === reviewed) {
+				returnedArea?.focus();
+				returnedArea?.select();
+				onmessage(message('create.form.selectToCopy'));
+			}
+		}
 	}
 
 	/** Runs Enhance. Callers use it to resume after connecting. */
@@ -123,45 +203,72 @@
 			onconnect?.();
 			return;
 		}
-		const before = value,
-			saved = save ? save() : value,
-			asked = spec,
-			limit = maxOutput;
+		const context = {
+			before: value,
+			saved: save ? save() : value,
+			spec,
+			key,
+			limit: maxOutput,
+			maxlength,
+			revision
+		};
+		recovery = undefined;
+		copiedReturned = false;
 		abort = new AbortController();
+		pending = context;
 		busy = true;
+		function recover(returned: string) {
+			const shortened = accept
+				? accept(returned, true)
+				: shortenEnhancement(returned, maxOutput, maxlength);
+			recovery = {
+				...context,
+				returned,
+				shortened:
+					typeof shortened === 'string' && (!shortened || !fits(shortened))
+						? message('create.form.tooLong')
+						: shortened
+			};
+		}
 		try {
-			const enhanced = await enhancePrompt(key, asked, text, maxOutput, abort.signal, activity);
+			const enhanced = await enhancePrompt(key, spec, text, maxOutput, abort.signal, activity);
 			if (abort.signal.aborted) return;
-			if (value !== before || spec !== asked || maxOutput !== limit || app.key !== key) {
+			if (pending !== context || !samePrompt(context)) {
 				onmessage(message('create.form.settingsChanged'));
 				return;
 			}
 			const next = accept ? accept(enhanced) : enhanced;
 			if (typeof next !== 'string') {
-				onmessage(next);
+				if (next.key === 'create.form.tooLong') recover(enhanced);
+				else onmessage(next);
 				return;
 			}
-			onreplace(next);
-			undo = { saved, after: next, afterSaved: save?.() };
+			if (!fits(next)) recover(enhanced);
+			else replacePrompt(next, context.saved);
 		} catch (error) {
-			if (!abort.signal.aborted) onmessage(enhanceErrorMessage(error));
+			if (abort.signal.aborted) return;
+			if (error instanceof EnhanceTooLong) {
+				if (pending === context && samePrompt(context)) recover(error.text);
+				else onmessage(message('create.form.settingsChanged'));
+			} else onmessage(enhanceErrorMessage(error));
 		} finally {
 			// Always settle: a field unmounted mid-request still shares `busy` with its form.
+			pending = undefined;
 			busy = false;
 		}
 	}
 
 	/** Forgets Undo when something outside the field changed what the enhancement was based on. */
 	export function clearUndo() {
+		revision++;
 		undo = undefined;
+		recovery = undefined;
 	}
 
 	async function copy() {
 		try {
 			await navigator.clipboard.writeText(value);
-			copied = true;
-			clearTimeout(copyTimer);
-			copyTimer = setTimeout(() => (copied = false), 2000);
+			announceCopy();
 		} catch {
 			// Leave the whole text selected so it can be copied by hand.
 			area.focus();
@@ -199,7 +306,9 @@
 		class="bu-input input {className}"
 		{value}
 		oninput={(event) => {
+			revision++;
 			copied = false;
+			recovery = undefined;
 			onvalue(event.currentTarget.value);
 		}}
 		onpaste={(event) => {
@@ -261,8 +370,55 @@
 			</button>
 		{/if}
 	</div>
-	<span class="sr" aria-live="polite">{copied ? t('toolbar.copiedPrompt') : ''}</span>
+	<span class="sr" aria-live="polite"
+		>{copied || copiedReturned ? t('toolbar.copiedPrompt') : ''}</span
+	>
 </div>
+<span class="sr" role="status"
+	>{recovery && samePrompt(recovery) ? t('create.form.tooLong') : ''}</span
+>
+{#if recovery && samePrompt(recovery)}
+	<div class="bu-notice recovery" data-size="compact" data-tone="warning">
+		<p>{t('create.form.tooLong')}</p>
+		<details>
+			<summary>{t('create.form.reviewEnhancement')}</summary>
+			<label>
+				{t('create.form.returnedEnhancement')}
+				<textarea
+					class="bu-input"
+					rows={4}
+					readonly
+					value={recovery.returned}
+					bind:this={returnedArea}></textarea>
+			</label>
+			{#if typeof recovery.shortened === 'string'}
+				<label>
+					{t('create.form.shortenedEnhancement')}
+					<textarea class="bu-input" rows={4} readonly value={recovery.shortened}></textarea>
+				</label>
+			{:else}
+				<p>{t(recovery.shortened.key, recovery.shortened.vars)}</p>
+			{/if}
+			<button type="button" class="bu-action" data-variant="quiet" onclick={copyReturned}
+				>{t(copiedReturned ? 'toolbar.copiedPrompt' : 'create.form.copyEnhancement')}</button
+			>
+		</details>
+		<div class="recovery-actions">
+			{#if typeof recovery.shortened === 'string'}
+				<button
+					type="button"
+					class="bu-action"
+					data-variant="primary"
+					disabled={disabled || busy}
+					onclick={useShortened}>{t('create.form.useShortenedEnhancement')}</button
+				>
+			{/if}
+			<button type="button" class="bu-action" data-variant="quiet" onclick={dismissRecovery}
+				>{t('create.form.dismissEnhancement')}</button
+			>
+		</div>
+	</div>
+{/if}
 {#if funding}<p class="muted small" id={fundingId}>{cost}. {t('tierNotice.usdFunding')}</p>{/if}
 
 <style>
@@ -304,7 +460,41 @@
 		color: var(--bu-muted);
 		opacity: 0.5;
 	}
+	.recovery,
+	.recovery details[open],
+	.recovery label {
+		display: grid;
+		gap: 8px;
+		min-inline-size: 0;
+	}
+	.recovery summary {
+		cursor: pointer;
+		align-content: center;
+	}
+	.recovery summary,
+	.recovery button {
+		min-block-size: 32px;
+	}
+	.recovery details button {
+		justify-self: start;
+	}
+	.recovery p {
+		margin: 0;
+	}
+	.recovery textarea {
+		inline-size: 100%;
+		resize: vertical;
+	}
+	.recovery-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
 	@media (pointer: coarse) {
+		.recovery summary,
+		.recovery button {
+			min-block-size: 44px;
+		}
 		.prompt-field > textarea {
 			padding-block-end: 52px;
 		}

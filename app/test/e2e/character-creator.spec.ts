@@ -1494,6 +1494,78 @@ test('Appearance enhancement cannot clear selected hints with repeated clauses o
 	await expect(trait(sheet, 'Kind')).toHaveAccessibleName('Elf');
 });
 
+test('oversized enhanced prompt can be reviewed, shortened and undone, and an empty answer is distinct', async ({
+	page,
+	context
+}) => {
+	const api = new CharacterApi();
+	let result = `Kind: Orc\n${'A copper-trimmed traveler with a red cloak. '.repeat(65)}A gold clasp.`;
+	let calls = 0;
+	await context.route('https://*.pixellab.ai/**', async (route) => {
+		const req = route.request();
+		if (new URL(req.url()).pathname === '/v2/enhance-character-v3-prompt') {
+			calls++;
+			await route.fulfill({ json: { enhanced_prompt: result } });
+		} else await fulfill(route, await api.handle(req.method(), req.url(), req.postDataJSON()));
+	});
+	const sheet = await open(page);
+	const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
+	const field = promptField(sheet, 'Describe the character');
+	await details.fill('Pointed ears');
+	await pick(sheet, 'Kind', 'Elf');
+	await pick(sheet, 'Build', 'Broad');
+	await advanced(sheet);
+	const exact = sheet.getByRole('textbox', { name: 'Exact prompt', exact: true });
+	const original = await exact.inputValue();
+	const enhance = field.getByRole('button', { name: 'Enhance', exact: true });
+	const useShortened = sheet.getByRole('button', { name: 'Use shortened text', exact: true });
+
+	await enhance.click();
+	await connect(page);
+	await expect(useShortened).toBeVisible();
+	await expect(exact).toHaveValue(original);
+	await sheet.getByText('Review returned text', { exact: true }).click();
+	await expect(sheet.getByRole('textbox', { name: 'Full returned text' })).toHaveValue(result);
+	await sheet.getByRole('button', { name: 'Copy returned text', exact: true }).click();
+	expect(await page.evaluate(() => sessionStorage.getItem('creator-copy'))).toBe(result);
+	const shortened = await sheet.getByRole('textbox', { name: 'Text to use' }).inputValue();
+	expect(shortened).toContain('copper-trimmed traveler');
+	expect(shortened).not.toContain('A gold clasp.');
+	await useShortened.click();
+	await expect(details).toHaveValue(shortened);
+	await expect(details).toBeFocused();
+	expect((await exact.inputValue()).length).toBeLessThanOrEqual(2000);
+	await expect(trait(sheet, 'Kind')).toHaveAccessibleName('Elf');
+	await field.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(exact).toHaveValue(original);
+	expect(calls).toBe(1);
+
+	await enhance.click();
+	await expect(useShortened).toBeVisible();
+	await details.fill('New description');
+	await details.fill('Pointed ears');
+	await expect(useShortened).toHaveCount(0);
+
+	await enhance.click();
+	await expect(useShortened).toBeVisible();
+	await pick(sheet, 'Kind', 'Human');
+	await expect(useShortened).toHaveCount(0);
+
+	await enhance.click();
+	await expect(useShortened).toBeVisible();
+	await sheet.getByRole('button', { name: 'Dismiss returned text', exact: true }).click();
+	await expect(details).toHaveValue('Pointed ears');
+	await expect(details).toBeFocused();
+	await expect(useShortened).toHaveCount(0);
+
+	result = '  \n  ';
+	await enhance.click();
+	await expect(sheet.getByText('PixelLab returned no text. Your text was kept.')).toBeVisible();
+	await expect(details).toHaveValue('Pointed ears');
+	await expect(useShortened).toHaveCount(0);
+	expect(calls).toBe(5);
+});
+
 test('leaving while Enhance runs leaves the field usable when New character opens again', async ({
 	page,
 	context
