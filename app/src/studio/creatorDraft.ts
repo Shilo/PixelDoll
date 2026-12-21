@@ -2,7 +2,11 @@ import { workspaceCopy, workspaceKeys } from '../lib/store/workspace-mode.ts';
 import { CREATOR_REFERENCE_PREFIX } from '../lib/store/creator-reference.ts';
 import * as db from '../lib/store/db.ts';
 import { base64ToBytes, bytesToBase64, decodePng, pngSize } from '../lib/image/png.ts';
-import { REFERENCE_MAX_MB, type PickedReference } from '../lib/image/reference.ts';
+import {
+	REFERENCE_MAX_MB,
+	type ImageReference,
+	type PickedReference
+} from '../lib/image/reference.ts';
 import { DIRECTIONS } from '../lib/rig/rig.ts';
 import {
 	bodyTypeOf,
@@ -195,6 +199,29 @@ export function readCreatorDraft(): CharacterDraft | undefined {
 	ownContent = serialize(saved.draft, saved.id);
 	shown = null;
 	return saved.draft;
+}
+
+export type SavedCreateSetup = Omit<CharacterDraft, 'reference' | 'referenceId'> & {
+	reference?: Omit<PickedReference, 'base64'>;
+};
+
+/** Only the form choices and image presentation. The attempt already stores the submitted image in its request. */
+export function saveCreateSetup(draft: CharacterDraft): SavedCreateSetup {
+	const { reference, referenceId: _referenceId, ...form } = draft;
+	if (!reference) return form;
+	const { base64: _base64, ...metadata } = reference;
+	return { ...form, reference: metadata };
+}
+
+export function readCreateSetup(
+	setup: SavedCreateSetup | undefined,
+	image: ImageReference | undefined
+): CharacterDraft | undefined {
+	if (!setup) return undefined;
+	const { reference, ...form } = setup;
+	if (!valid(form)) return undefined;
+	if (reference && image) return { ...form, reference: { ...reference, ...image } };
+	return reference ? { ...form, referenceMissing: true } : form;
 }
 
 /** Only hydrate the reference that belongs to this tab's restored draft. */
