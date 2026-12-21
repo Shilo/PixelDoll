@@ -1030,6 +1030,86 @@ test.describe('character actions on a touch screen', () => {
 	});
 });
 
+test.describe('Characters export', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('the Characters header exports the selected character without opening customization', async ({
+		page
+	}) => {
+		await skipTips(page);
+		await page.addInitScript(() => localStorage.setItem('pixeldoll.visited', '1'));
+		await page.setViewportSize({ width: 1440, height: 850 });
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const exportModule = /\/assets\/ExportSheet-[^/]+\.js(?:\?.*)?$/;
+		// Startup warms the sheet module, so hold its request before navigating to the app.
+		await page.route(exportModule, async (route) => {
+			await held;
+			await route.continue();
+		});
+		const requested = page.waitForRequest(exportModule);
+		await page.goto('/');
+		const selection = page.locator('.experience.selection');
+		const header = selection.locator('.experience-header');
+		const exportButton = header.getByRole('button', { name: 'Export', exact: true });
+		await selection.getByRole('button', { name: 'Select Griffin (demo)', exact: true }).click();
+		const griffin = selection.getByRole('heading', { name: 'Griffin', exact: true });
+		await expect(griffin).toBeVisible();
+		const next = await selection
+			.getByRole('button', { name: 'Next character', exact: true })
+			.boundingBox();
+		await exportButton.click();
+		try {
+			await requested;
+			await expect(selection.locator('.selection-world')).toHaveAttribute('inert', '');
+			await page.mouse.click(next!.x + next!.width / 2, next!.y + next!.height / 2);
+		} finally {
+			release();
+		}
+		const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
+		await sheet.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			sheet.getByRole('button', { name: /^Download ZIP/ }).click()
+		]);
+		const files = await unzip(await readFile(await download.path()));
+		const path = [...files.keys()].find((name) => name.endsWith('manifest.json'));
+		expect(path).toBeDefined();
+		const manifest = JSON.parse(new TextDecoder().decode(files.get(path!)));
+		expect(manifest.name).toBe('Griffin');
+		await expect(sheet).toHaveCount(0);
+		await expect(selection).toBeVisible();
+		await expect(exportButton).toBeFocused();
+		await page.setViewportSize({ width: 320, height: 568 });
+		await expect(exportButton).toBeInViewport({ ratio: 1 });
+		await expect(selection).toHaveAttribute('data-overflow', /audio/);
+		await expect
+			.poll(() => header.evaluate((node) => node.scrollWidth - node.clientWidth))
+			.toBeLessThanOrEqual(1);
+		await exportButton.click();
+		await expect(sheet).toBeVisible();
+		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(exportButton).toBeFocused();
+		const search = selection.getByRole('searchbox', { name: 'Search characters', exact: true });
+		await search.fill('No character has this name');
+		await expect(exportButton).toBeDisabled();
+		await search.clear();
+		await expect(exportButton).toBeEnabled();
+		await exportButton.click();
+		await expect(sheet).toBeVisible();
+		await page.setViewportSize({ width: 240, height: 568 });
+		await expect(selection).toHaveAttribute('data-overflow', /export/);
+		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+		const more = header.getByRole('button', { name: 'More options', exact: true });
+		await expect(more).toBeFocused();
+		await more.click();
+		await page.locator('#experience-options .mobile-export').click();
+		await expect(sheet).toBeVisible();
+		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(more).toBeFocused();
+	});
+});
+
 test('the New character header button opens creation directly on desktop and phone', async ({
 	page
 }) => {
