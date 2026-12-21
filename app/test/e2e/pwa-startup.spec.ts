@@ -465,6 +465,67 @@ test('the first fresh launch discovers and applies a fast new deployment that no
 	}
 });
 
+test('the startup update preference keeps a fast deployment ready for manual updating', async ({
+	page,
+	context
+}) => {
+	const a = await testRelease('startup-manual-a', '11.7.1'),
+		b = await testRelease('startup-manual-b', '11.7.2'),
+		server = await pwaServer(a);
+	const about = (tab: Page) => tab.getByRole('button', { name: 'About', exact: true });
+	const preference = (tab: Page) =>
+		tab.getByRole('switch', { name: 'Apply web app updates on startup', exact: true });
+	let fresh: Page | undefined;
+	try {
+		await cachedApp(page, server.url, a);
+		await about(page).click();
+		await expect(preference(page)).toBeChecked();
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await settings.getByRole('searchbox', { name: 'Search settings' }).fill('updates on startup');
+		await settings.getByRole('button', { name: /^Apply web app updates on startup/ }).click();
+		await expect(preference(page)).toBeFocused();
+		await preference(page).press('Space');
+		await expect(preference(page)).not.toBeChecked();
+
+		server.deploy(b);
+		fresh = await context.newPage();
+		await fresh.bringToFront();
+		await pauseDownloadClock(fresh);
+		await fresh.goto(server.url);
+		await expectControlledNavigation(fresh);
+		await expect(fresh.locator('.customize-action')).toBeEnabled();
+		await expect(fresh.locator('.bu-toast').filter({ hasText: 'Update to v11.7.2' })).toBeVisible({
+			timeout: STAGING_TIMEOUT
+		});
+		await loadedBuild(fresh, a);
+		await expect.poll(() => workerBuild(fresh!, 'waiting')).toBe(b.release.build);
+		await expect(
+			fresh.getByRole('dialog', { name: 'Updating PixelDoll', exact: true })
+		).toHaveCount(0);
+		await fresh.clock.resume();
+
+		await about(fresh).click();
+		await expect(preference(fresh)).not.toBeChecked();
+		await fresh
+			.getByRole('dialog', { name: 'Settings', exact: true })
+			.getByRole('button', { name: 'Update to v11.7.2', exact: true })
+			.click();
+		await loadedBuild(fresh, b, STAGING_TIMEOUT);
+		await about(fresh).click();
+		await expect(preference(fresh)).not.toBeChecked();
+		const updatedSettings = fresh.getByRole('dialog', { name: 'Settings', exact: true });
+		await updatedSettings.getByRole('button', { name: 'Reset all settings…', exact: true }).click();
+		await fresh
+			.getByRole('alertdialog', { name: 'Reset all settings?', exact: true })
+			.getByRole('button', { name: 'Reset settings', exact: true })
+			.click();
+		await expect(preference(fresh)).toBeChecked();
+	} finally {
+		await fresh?.close();
+		await server.close();
+	}
+});
+
 test('saved failed generation does not block either startup or manual updates when Activity is idle', async ({
 	page
 }) => {

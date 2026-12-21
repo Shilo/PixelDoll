@@ -419,6 +419,11 @@
 						'versionRow.terms'
 					],
 					names: ['PixelDoll', __APP_VERSION__, __APP_COMMIT__]
+				},
+				{
+					id: 'startup-auto-update',
+					label: 'versionRow.autoUpdateOnStartup',
+					terms: ['versionRow.autoUpdateOnStartupHelp']
 				}
 			]
 		}
@@ -461,6 +466,7 @@
 		available.flatMap((section) =>
 			section.entries
 				.filter((entry) => entry.id !== 'reset' || canReset)
+				.filter((entry) => entry.id !== 'startup-auto-update' || ($pwa.enabled && !workspaceCopy))
 				.map((entry) => ({ section, entry }))
 		)
 	);
