@@ -3485,7 +3485,7 @@ const ENHANCE_NEXT: Record<EnhanceOutcome, string> = {
 	expired: 'The saved reply is no longer available. This requestId has already been used.',
 	canceled: 'PixelDoll stopped before contacting PixelLab. No budget was spent.',
 	rejected:
-		'PixelLab answered and the call was charged, but the answer does not fit this field, as in Studio. Keep the original text or edit it by hand; do not enhance it again without asking the user.',
+		'PixelLab answered and the call was charged, but the answer could not be used. Keep the original text or edit it by hand; do not enhance it again without asking the user.',
 	failed:
 		'PixelLab refused this request, so it was not charged. Tell the user why; their text is unchanged.',
 	unknown:

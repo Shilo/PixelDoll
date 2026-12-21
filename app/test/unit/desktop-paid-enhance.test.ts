@@ -328,6 +328,23 @@ test('overlapping starts with the same requestId submit only once', async () => 
 	expect(await remaining()).toBe(0.9);
 });
 
+test.each([
+	{ output: '   ', reason: 'create.form.enhanceEmpty' },
+	{ output: 'x'.repeat(2100), reason: 'create.form.tooLong' }
+])('an unusable answer settles its charge and is not resent', async ({ output, reason }) => {
+	await approve();
+	const start = await quoted();
+	fixture.api.mockResolvedValueOnce({ enhanced_prompt: output });
+	const first = await enhance(start);
+	expect(first.data).toMatchObject({ outcome: 'rejected', reason });
+	expect(first.data).not.toHaveProperty('enhancedText');
+	expect(await remaining()).toBe(0.9);
+	await expect(enhance(start)).resolves.toMatchObject({
+		data: { outcome: 'rejected', repeated: true }
+	});
+	expect(fixture.api).toHaveBeenCalledTimes(1);
+});
+
 test('an unanswered call keeps its charge and is never resent; a refused one is refunded', async () => {
 	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
 	await approve();

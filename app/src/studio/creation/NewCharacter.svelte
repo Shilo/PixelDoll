@@ -920,7 +920,7 @@
 					readPrompt(d, saved);
 				}}
 				spec={detailsSpec}
-				accept={(enhanced) => enhancedDetails(d, enhanced)}
+				accept={(enhanced, shorten) => enhancedDetails(d, enhanced, shorten)}
 				activity={{ scope: `${enhanceScope}:details`, label: 'Enhance character prompt' }}
 				maxOutput={2000}
 				enhanceDisabled={enhanceBlocked}

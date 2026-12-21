@@ -33,6 +33,65 @@ import { modelPicker } from './model-picker.ts';
 const ID = 'f6a0bdc5-354e-4682-8df3-55fc3d118737';
 const moreOptions = 'button[popovertarget="experience-options"]';
 
+test('State enhancement ignores a late answer after switching pose ideas away and back', async ({
+	page,
+	context
+}, info) => {
+	await context.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key');
+	});
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	let calls = 0;
+	await context.route('https://*.pixellab.ai/**', async (route) => {
+		const path = new URL(route.request().url()).pathname;
+		if (path.endsWith('/balance')) {
+			await route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+				}
+			});
+		} else if (path.endsWith('/enhance-animation-v3-prompt')) {
+			calls++;
+			await held;
+			await route.fulfill({ json: { enhanced_prompt: 'Keep the left arm raised.' } });
+		} else await route.abort();
+	});
+	await openStudio(
+		page,
+		info.config.projects.find(({ name }) => name === 'browser-selftests')!.use.baseURL!
+	);
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		await (await import(path)).copyDemo();
+	});
+	await equipmentMode(page, 'States');
+	await page.getByRole('button', { name: 'New state…', exact: true }).click();
+	const state = creationPanel(page, 'New state');
+	const ideas = state.getByRole('group', { name: 'Pose ideas' });
+	const crossed = ideas.getByRole('button', { name: 'Arms crossed', exact: true });
+	const text = state.getByRole('textbox', { name: 'Describe the pose', exact: true });
+	try {
+		await crossed.click();
+		const original = await text.inputValue();
+		await state.getByRole('button', { name: 'Enhance', exact: true }).click();
+		await expect.poll(() => calls).toBe(1);
+		await ideas.getByRole('button', { name: 'Hands on hips', exact: true }).click();
+		await expect(text).not.toHaveValue(original);
+		await crossed.click();
+		await expect(text).toHaveValue(original);
+		release();
+		await expect(page.getByText('Settings changed. Your text was kept.')).toBeVisible();
+		await expect(text).toHaveValue(original);
+		await expect(state.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+		expect(calls).toBe(1);
+	} finally {
+		release();
+	}
+});
+
 test('Edit appearance makes reviewed character and equipment copies from saved pixels', async ({
 	page,
 	context

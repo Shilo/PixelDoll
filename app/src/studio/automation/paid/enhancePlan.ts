@@ -29,6 +29,7 @@ import { LocalizedError } from '../../../lib/message.ts';
 import {
 	ENHANCE_INPUT_LIMIT,
 	enhanceErrorMessage,
+	EnhanceEmpty,
 	EnhanceTooLong,
 	type EnhanceImage,
 	type EnhanceSpec
@@ -324,7 +325,8 @@ export type EnhanceFailure = { outcome: 'rejected' | 'failed' | 'unknown'; reaso
  *  (not charged), or a lost answer that may have been charged and must never be resent. */
 export function enhanceFailure(error: unknown, path: string): EnhanceFailure {
 	const reason = displayMessage(enhanceErrorMessage(error));
-	if (error instanceof EnhanceTooLong) return { outcome: 'rejected', reason };
+	if (error instanceof EnhanceTooLong || error instanceof EnhanceEmpty)
+		return { outcome: 'rejected', reason };
 	if (error instanceof ApiError && paidRequestRejected(path, error.status, error.body))
 		return { outcome: 'failed', reason };
 	return { outcome: 'unknown', reason };
