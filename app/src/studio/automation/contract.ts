@@ -9,6 +9,7 @@ import { keyForms, scrubText } from '../../lib/debug/sanitize.ts';
 import type { NextStep } from './next.ts';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+export const MAX_MCP_RESULT_BYTES = 100 * 1024;
 /** The catalog's requestId `pattern`, so the schema and the handlers accept the same ids. */
 export const UUID_V4_PATTERN =
 	'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$';
