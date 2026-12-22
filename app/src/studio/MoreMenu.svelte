@@ -78,6 +78,8 @@
 	const m = $derived(store.project?.manifest);
 	const undoText = $derived(historyText('undo'));
 	const redoText = $derived(historyText('redo'));
+	const activity = $derived(activityStatus.elsewhere);
+	const activityDescriptionId = $props.id();
 	const closeOptions = () => document.getElementById('experience-options')?.hidePopover();
 </script>
 
@@ -259,6 +261,7 @@
 			class="row bu-action"
 			data-variant="quiet"
 			data-trail="more.activity"
+			aria-describedby={activity ? activityDescriptionId : undefined}
 			onclick={() => {
 				closeOptions();
 				ui.sheet = 'activity';
@@ -268,6 +271,13 @@
 				{@const title = ownerTabTitle()}
 				<span class="faint small"
 					>{title ? t('toolbar.tabTitle', { title }) : t('toolbar.otherTab')}</span
+				>
+			{/if}{#if activity}
+				<span class="attention-dot" data-activity={activity} aria-hidden="true"></span>
+				<span id={activityDescriptionId} hidden
+					>{t(
+						activity === 'stopped' ? 'toolbar.activityAttention' : 'toolbar.activityRunning'
+					)}</span
 				>
 			{/if}{#if activityStatus.stopped}<span class="badge danger"
 					>{formatNumber(activityStatus.stopped)}</span
@@ -456,6 +466,9 @@
 		height: 8px;
 		border-radius: 50%;
 		background: var(--bu-accent);
+	}
+	.attention-dot[data-activity='stopped'] {
+		background: var(--bu-danger);
 	}
 	@container (max-width: 300px) {
 		.wardrobe-status {

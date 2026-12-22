@@ -800,9 +800,19 @@ test('full screen and view navigation stay separate while Activity is in the hea
 		});
 	});
 	// Running work marks More with a dot instead of adding a bar control.
-	await expect(
-		page.locator('.experience-header [popovertarget="experience-options"][data-activity="busy"]')
-	).toBeVisible();
+	const more = page.getByRole('button', { name: 'More options', exact: true });
+	const menu = page.locator('#experience-options');
+	const activity = menu.getByRole('button', { name: /^Activity/ });
+	const activityDot = activity.locator('.attention-dot');
+	await expect(more).toHaveAccessibleDescription('Work is running in Activity');
+	await more.click();
+	await expect(activity).toHaveAccessibleDescription('Work is running in Activity');
+	await expect(activityDot).toBeVisible();
+	const runningColor = await more.evaluate(
+		(button) => getComputedStyle(button, '::after').backgroundColor
+	);
+	await expect(activityDot).toHaveCSS('background-color', runningColor);
+	await page.keyboard.press('Escape');
 	for (const width of [320, 360, 390, 760, 920, 1024, 1101, 1279, 1280, 1440]) {
 		await page.setViewportSize({ width, height: 900 });
 		// The switch re-centers on the character one frame after a resize (ResizeObserver), so let it settle.
@@ -838,6 +848,32 @@ test('full screen and view navigation stay separate while Activity is in the hea
 			await page.keyboard.press('Escape');
 		}
 	}
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const syncPath = '/src/lib/sync/connection.ts';
+		const { gens } = await import(statePath);
+		const { studioHooks } = await import(syncPath);
+		gens.find(
+			(job: { draft: { rigId: string } }) => job.draft.rigId === 'fullscreen-layout'
+		).phase = 'failed';
+		studioHooks.attention(true);
+	});
+	await expect(more).toHaveAccessibleDescription(
+		'Work in Activity needs attention Cloud Sync needs your attention'
+	);
+	await more.click();
+	const cloudDot = menu
+		.getByRole('button', { name: /Settings.*Cloud Sync needs your attention/ })
+		.locator('.attention-dot');
+	await expect(activity).toHaveAccessibleDescription('Work in Activity needs attention');
+	await expect(activityDot).toBeVisible();
+	await expect(cloudDot).toBeVisible();
+	await expect(activityDot).not.toHaveCSS('background-color', runningColor);
+	await expect(activityDot).toHaveCSS(
+		'background-color',
+		await more.evaluate((button) => getComputedStyle(button, '::after').backgroundColor)
+	);
+	await expect(cloudDot).toHaveCSS('background-color', runningColor);
 });
 
 test('full screen hides when unsupported or prohibited', async ({ page }) => {
