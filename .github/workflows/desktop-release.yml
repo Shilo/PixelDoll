@@ -284,7 +284,8 @@ jobs:
       - name: Offer it in releases/desktop.json
         run: node desktop/scripts/desktop-release.mjs feed
 
-  # An approved release that is already published only needs its feed written or deployed: no approval, no secrets.
+  # A published release that only needs its feed written or deployed. It asks for approval too: after a bad release is
+  # withdrawn (docs/architecture/desktop-distribution.md), a scheduled run must not offer it to everyone again.
   resume:
     needs: decide
     if: >-
@@ -292,6 +293,7 @@ jobs:
       (needs.decide.outputs.action == 'feed' || needs.decide.outputs.action == 'deploy')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    environment: desktop-release
     permissions:
       contents: write
       actions: write

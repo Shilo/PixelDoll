@@ -224,9 +224,33 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			{ exact: true }
 		)
 	).toBeVisible();
-	await page.evaluate(() =>
-		localStorage.setItem('pixeldoll.studio.creatorDraft', '{"prompt":"private unsent hero"}')
-	);
+	// A tiny inline PNG is below the generic scrubber's length threshold.
+	const creatorReference =
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL9sAAAAASUVORK5CYII=';
+	await page.evaluate(async (base64) => {
+		localStorage.setItem('pixeldoll.studio.creatorDraft', '{"prompt":"private unsent hero"}');
+		const path = '/src/lib/store/db.ts';
+		const { put } = await import(path);
+		await put('projects', 'creator-reference:private-attachment', {
+			name: 'private-creator-reference.png',
+			png: new Blob(['private creator artwork'], { type: 'image/png' })
+		});
+		await put('projects', 'studio-create:private-setup', {
+			id: 'studio-create:private-setup',
+			spec: {
+				name: 'debug creation receipt',
+				directions: [{ id: 'south' }],
+				reference: { base64, format: 'png', width: 1, height: 1 }
+			},
+			status: 'failed',
+			formSetup: { details: 'private stopped creator form' }
+		});
+		await put('projects', 'studio-create', {
+			id: 'studio-create',
+			spec: { name: 'legacy debug creation receipt', reference: { base64, width: 1, height: 1 } },
+			status: 'failed'
+		});
+	}, creatorReference);
 	const waitDebug = page.waitForEvent('download');
 	await backUp.click();
 	const debugDownload = await waitDebug;
@@ -251,10 +275,40 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		.join('\n');
 	expect(debugText).not.toContain('fake-workspace-test-key-no-network');
 	expect(debugText).not.toContain('private unsent hero');
+	expect(debugText).not.toContain('creator-reference:private-attachment');
+	expect(debugText).not.toContain('private-creator-reference.png');
+	expect(debugText).toContain('debug creation receipt');
+	expect(debugText).not.toContain('private stopped creator form');
+	expect(debugText.includes(creatorReference), 'Debug ZIP contains inline reference artwork').toBe(
+		false
+	);
+	const debugRecords = JSON.parse(new TextDecoder().decode(debugZip.get('debug/records.json')));
+	expect(debugRecords['studio-create:private-setup'].spec).toEqual({
+		name: 'debug creation receipt',
+		directions: [{ id: 'south' }]
+	});
+	expect(debugRecords['studio-create'].spec).toEqual({ name: 'legacy debug creation receipt' });
+	expect(
+		await page.evaluate(async () => {
+			const path = '/src/lib/store/db.ts';
+			const { get } = (await import(path)) as typeof import('../../src/lib/store/db.ts');
+			return Promise.all(
+				['studio-create:private-setup', 'studio-create'].map(async (key) => {
+					const record = await get<{ spec: { reference: { base64: string } } }>('projects', key);
+					return record?.spec.reference.base64;
+				})
+			);
+		})
+	).toEqual([creatorReference, creatorReference]);
 	expect(debugText).toContain('/edit-animation-v2');
 	expect(
 		JSON.parse(new TextDecoder().decode(debugZip.get('debug/storage.json'))).local.pixellabApiKey
 	).toBe('[redacted]');
+	await page.evaluate(async () => {
+		const path = '/src/lib/store/db.ts';
+		const { del } = await import(path);
+		await del('projects', 'studio-create');
+	});
 	await debugToggle.uncheck();
 	await expect(debugMark).toBeHidden();
 	await page.evaluate(async () => {

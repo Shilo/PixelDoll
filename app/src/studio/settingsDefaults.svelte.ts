@@ -8,6 +8,7 @@ import {
 	type ExportSettings
 } from '../lib/store/export-settings.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+import { pwa } from '../lib/pwa.ts';
 import { developerModeEnabled } from './developerMode.svelte.ts';
 import { mountAtDefaults, ridingPosesSaved } from './experience/riderPose.ts';
 import { liveRolesSaved, liveViewsAtDefaults } from './experience/liveViews.ts';
@@ -24,6 +25,7 @@ import type { ResetScope } from './resetSettings.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import { suggestionSectionAtDefaults } from './promptSuggestions.svelte.ts';
 import { doc, ui } from './state.svelte.ts';
+import { startupUpdatePreference } from './startupUpdatePreference.ts';
 import {
 	demoItemsShown,
 	hasHiddenCharacterWardrobes,
@@ -32,6 +34,8 @@ import {
 } from './wardrobeVisibility.svelte.ts';
 
 const language = fromStore(languagePreference);
+const startupUpdates = fromStore(startupUpdatePreference);
+const pwaState = fromStore(pwa);
 // Unknown until read; an unreadable record counts as changed so Reset stays available to repair it.
 let exportDefaults = $state<boolean | null>(null);
 let exportPagesShown = 0;
@@ -165,6 +169,7 @@ const atDefaults = {
 export function settingsAtDefaults(scope: ResetScope) {
 	return scope === 'all'
 		? Object.values(atDefaults).every((check) => check()) &&
+				(!pwaState.current.enabled || startupUpdates.current) &&
 				!hasHiddenCharacterWardrobes() &&
 				!ridingPosesSaved() &&
 				!liveRolesSaved()

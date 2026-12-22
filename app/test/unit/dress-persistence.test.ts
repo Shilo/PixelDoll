@@ -1,6 +1,12 @@
 import { expect, test, vi } from 'vitest';
 import { CURRENT_FORMAT, type Manifest, type Slot } from '../../src/lib/store/manifest.ts';
-import { dressOf, mergeSlotEdits, saveDress, saveSplit } from '../../src/lib/dress/project.ts';
+import {
+	applyDress,
+	dressOf,
+	mergeSlotEdits,
+	saveDress,
+	saveSplit
+} from '../../src/lib/dress/project.ts';
 import {
 	deleteItem,
 	deleteItems,
@@ -124,14 +130,19 @@ test('a stale outfit save keeps pulled item rules and carries its own hide and f
 	});
 });
 
-test('a stale view changing one rule of an item keeps the change another tab made to its other rule', async () => {
-	const live = record(),
-		stale = structuredClone(live.manifest);
+test('a stale view saves its changed item rules and keeps a different rule changed by another tab', async () => {
+	const live = record();
+	live.manifest.slots.push({ id: 'hair' } as Slot);
+	const stale = structuredClone(live.manifest);
+	stale.slots.push({ id: 'removed' } as Slot);
+	stale.items[1].slot = live.manifest.items[1].slot = 'head';
+	stale.items[1].untucks = ['removed'];
 	const rules = dressOf(stale).rules;
-	// Another tab saved new hide targets for the hat; this view only changes how it follows.
-	live.manifest.items[1].hides = ['hair'];
+	// Another tab saved new hide targets for the hat; this view changes its follow and tuck rules.
+	live.manifest.items[1].hides = ['gloves'];
 	records.set(live.id, live);
 	stale.items[1].follow = 'move';
+	stale.items[1].untucks = ['removed', 'hair'];
 	await saveDress(
 		live.id,
 		stale,
@@ -139,7 +150,40 @@ test('a stale view changing one rule of an item keeps the change another tab mad
 		{ base: stale.slots, rules }
 	);
 	const hat = (records.get(live.id) as StoredProject).manifest.items[1];
-	expect([hat.hides, hat.follow]).toEqual([['hair'], 'move']);
+	expect(hat).toMatchObject({ hides: ['gloves'], follow: 'move', untucks: ['hair'] });
+});
+
+test('an older dress snapshot preserves its source tuck rules and an explicit default clears them', () => {
+	const { manifest } = record();
+	const hat = manifest.items[1];
+	hat.untucks = ['hair'];
+	const old = dressOf(manifest);
+	delete old.rules.hat.untucks;
+	applyDress(manifest, old);
+	expect(hat.untucks).toEqual(['hair']);
+	old.rules.hat.untucks = null;
+	applyDress(manifest, old);
+	expect(hat).not.toHaveProperty('untucks');
+});
+
+test('saving stale fixture rules cannot bring back a deleted tuck target', async () => {
+	const id = 'fixture:untuck';
+	const { manifest, dress } = record();
+	const hat = manifest.items[1];
+	hat.slot = 'head';
+	manifest.slots.push({ id: 'hair' } as Slot, { id: 'removed' } as Slot);
+	const base = dressOf(manifest, dress.current);
+	const latest = structuredClone(base);
+	latest.slots = latest.slots.filter(({ id }) => id !== 'removed');
+	records.set(`dress-${id}`, latest);
+
+	hat.untucks = ['removed', 'hair'];
+	const saved = await saveDress(id, manifest, dress.current, {
+		base: base.slots,
+		rules: base.rules
+	});
+	expect(saved.rules.hat.untucks).toEqual(['hair']);
+	expect(records.get(`dress-${id}`)).toMatchObject({ rules: { hat: { untucks: ['hair'] } } });
 });
 
 test('an autosave from before an item move cannot restore its old equipment key', async () => {

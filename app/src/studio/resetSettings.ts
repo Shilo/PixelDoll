@@ -1,4 +1,5 @@
 import type { WhisperKey } from 'whisper-i18n/svelte';
+import { get } from 'svelte/store';
 import { resetAudio } from './audio.svelte.ts';
 import { selectLanguage } from '../lib/i18n.ts';
 import { defaultExportSettings, resetExportSettings } from '../lib/store/export-settings.ts';
@@ -15,6 +16,9 @@ import {
 import { creationSections, creationSettingsKey, isCreationSection } from './creationSettings.ts';
 import { resetAllSuggestions, resetSuggestionSection } from './promptSuggestions.svelte.ts';
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
+import { pwa } from '../lib/pwa.ts';
+import { startupAutoUpdateEnabled } from '../lib/startup-update.ts';
+import { saveStartupUpdatePreference } from './startupUpdatePreference.ts';
 import { settingsLabels } from './settingsNavigation.svelte.ts';
 import { doc, isDemo, refreshShared, setTheme, store } from './state.svelte.ts';
 import {
@@ -55,6 +59,13 @@ export async function resetSettings(scope: ResetScope): Promise<WhisperKey[]> {
 	}
 	if (!workspaceCopy && sections.length) noteCreationSettings();
 	if (!workspaceCopy) {
+		if (
+			scope === 'all' &&
+			get(pwa).enabled &&
+			!startupAutoUpdateEnabled() &&
+			!saveStartupUpdatePreference(true)
+		)
+			failures.push('versionRow.autoUpdateOnStartup');
 		if (scope === 'all' && !resetAllSuggestions()) failures.push('promptSuggestions.heading');
 		else if (isCreationSection(scope) && !resetSuggestionSection(scope))
 			failures.push('promptSuggestions.heading');

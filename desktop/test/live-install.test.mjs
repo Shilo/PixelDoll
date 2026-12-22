@@ -25,7 +25,11 @@ const hosted = process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIR
 const local = process.env.LOCALAPPDATA ?? '';
 const installDirectory = join(local, 'PixelDoll');
 const stateDirectory = join(local, 'PixelDoll MCP');
-const appData = join(local, 'app.pixeldoll.desktop');
+const identifier = 'dev.shilogic.pixeldoll';
+/** The app ID of version 1.0.0, whose library an update moves (src-tauri/src/data_dirs.rs). */
+const formerIdentifier = 'app.pixeldoll.desktop';
+const appData = join(local, identifier);
+const formerAppData = join(local, formerIdentifier);
 const gui = join(installDirectory, 'pixeldoll.exe');
 const companion = join(installDirectory, 'pixeldoll-mcp.exe');
 const uninstaller = join(installDirectory, 'uninstall.exe');
@@ -47,6 +51,11 @@ const powershell = (command, timeout = 60_000) => exec(
 	['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); ${command}`],
 	{ windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024 }
 ).then(({ stdout }) => stdout.trim());
+
+/** The app ID a shortcut carries. */
+const shortcutAppId = (path) => powershell(
+	`(New-Object -ComObject Shell.Application).Namespace('${dirname(path)}').ParseName('${basename(path)}').ExtendedProperty('System.AppUserModel.ID')`
+);
 
 /** The values of a registry key by name (the default value as ''), or undefined when the key is absent. */
 async function registry(key) {
@@ -76,7 +85,7 @@ async function appProcesses() {
 		return list();
 	});
 	return JSON.parse(stdout || '[]').filter((entry) =>
-		entry.Name.toLowerCase() !== 'msedgewebview2.exe' || entry.CommandLine?.includes('app.pixeldoll.desktop')
+		entry.Name.toLowerCase() !== 'msedgewebview2.exe' || [appData, formerAppData].some((folder) => entry.CommandLine?.includes(`${folder}\\`))
 	);
 }
 
@@ -206,7 +215,7 @@ test('the production Windows package installs, serves MCP from the live site, su
 	};
 
 	// Nothing is changed before the machine is known to be clean.
-	for (const path of [installDirectory, stateDirectory, appData])
+	for (const path of [installDirectory, stateDirectory, appData, formerAppData])
 		assert.equal(await exists(path), false, `${path} exists: this is not a clean machine.`);
 	for (const key of [uninstallKey, installKey, linkKey])
 		assert.equal(await registry(key), undefined, `${key} exists: this is not a clean machine.`);
@@ -460,6 +469,8 @@ test('the production Windows package installs, serves MCP from the live site, su
 		await before.close();
 		await stopApp();
 		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
+		const movesLibrary = await exists(formerAppData);
+		assert.equal(movesLibrary, version === '1.0.0');
 		// The updater's own command line: passive, in place, and reopening Studio once Studio has closed.
 		const started = Date.now();
 		const setup = spawn(installer, ['/P', '/R', '/UPDATE', '/PIXELDOLLNATIVERESTART'], { stdio: 'ignore' });
@@ -481,7 +492,12 @@ test('the production Windows package installs, serves MCP from the live site, su
 		assert.deepEqual(names(await client.tools()), names(fullTools));
 		const { characters } = data(await client.call('list_characters'), 'list_characters');
 		assert(characters.some(({ id }) => id === characterId), 'The update lost the copy made before it.');
-		note('update', { from, to: version, installMs: Date.now() - started, characters: characters.length,
+		assert(await exists(appData), 'The library is not under the current app ID.');
+		assert.equal(await exists(formerAppData), false, 'The library of version 1.0.0 is still in its old folder.');
+		// Windows drops notifications for an app ID that no Start menu shortcut carries.
+		for (const shortcut of [startMenu, desktopShortcut])
+			assert.equal(await shortcutAppId(shortcut), identifier, `${shortcut} has another app ID.`);
+		note('update', { from, to: version, movesLibrary, installMs: Date.now() - started, characters: characters.length,
 			files: (await readdir(installDirectory)).sort() });
 		await client.close();
 	});
@@ -947,7 +963,7 @@ public static class PixelDollWin32 {
 
 	await step('installing again keeps the library, and uninstalling with Delete app data removes everything', async (t) => {
 		t.after(endInstallers);
-		const roamingAppData = join(process.env.APPDATA ?? '', 'app.pixeldoll.desktop');
+		const roamingAppData = join(process.env.APPDATA ?? '', identifier);
 		const runKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 		// Claude Code counts as installed when its command is on a known path, so uninstall has a registration to remove.
 		const claudeConfig = join(process.env.USERPROFILE ?? '', '.claude.json');

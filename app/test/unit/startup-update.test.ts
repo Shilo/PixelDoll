@@ -28,6 +28,7 @@ async function documentEnvironment(
 		focused?: boolean;
 		online?: boolean;
 		session?: Map<string, string>;
+		preferences?: Map<string, string>;
 		base?: string;
 	} = {}
 ) {
@@ -46,6 +47,13 @@ async function documentEnvironment(
 		listeners.get(type)?.delete(listener);
 	};
 	const session = options.session ?? new Map<string, string>();
+	const preferences = options.preferences ?? new Map<string, string>();
+	const localStorage = {
+		getItem: vi.fn((key: string) => preferences.get(key) ?? null),
+		setItem: vi.fn((key: string, value: string) => {
+			preferences.set(key, value);
+		})
+	};
 	const sessionStorage = {
 		getItem: vi.fn((key: string) => session.get(key) ?? null),
 		setItem: vi.fn((key: string, value: string) => {
@@ -72,6 +80,7 @@ async function documentEnvironment(
 	const network = { onLine: options.online ?? true };
 	vi.stubGlobal('navigator', network);
 	vi.stubGlobal('sessionStorage', sessionStorage);
+	vi.stubGlobal('localStorage', localStorage);
 	vi.stubGlobal('HTMLInputElement', Field);
 	vi.stubGlobal('performance', {
 		now: () => now,
@@ -85,6 +94,7 @@ async function documentEnvironment(
 		fields,
 		session,
 		sessionStorage,
+		localStorage,
 		network,
 		observe: () => {
 			cleanup.push(policy.observeStartupUpdate());
@@ -108,6 +118,78 @@ async function documentEnvironment(
 }
 
 describe('nonblocking startup reload opportunity', () => {
+	it('respects a saved opt-out and only reopens the automatic opportunity on a new launch', async () => {
+		const preferences = new Map<string, string>();
+		const first = await documentEnvironment({ preferences });
+		first.observe();
+		first.open();
+		expect(first.policy.setStartupAutoUpdateEnabled(false)).toBe(true);
+		expect(first.policy.claimStartupUpdate()).toBe(false);
+
+		const next = await documentEnvironment({ preferences });
+		expect(next.policy.startupAutoUpdateEnabled()).toBe(false);
+		next.observe();
+		next.open();
+		expect(next.policy.claimStartupUpdate()).toBe(false);
+		expect(next.policy.setStartupAutoUpdateEnabled(true)).toBe(true);
+		expect(next.policy.claimStartupUpdate()).toBe(false);
+
+		const later = await documentEnvironment({ preferences });
+		later.observe();
+		later.open();
+		expect(later.policy.claimStartupUpdate()).toBe(true);
+	});
+
+	it('cancels a claimed reload when another tab opts out before the storage event arrives', async () => {
+		const app = await documentEnvironment();
+		app.observe();
+		app.open();
+		expect(app.policy.claimStartupUpdate()).toBe(true);
+		app.localStorage.setItem('pixeldoll.startupAutoUpdate', 'off');
+		expect(() => app.policy.markStartupUpdateReload()).toThrow(app.policy.StartupUpdateCancelled);
+		expect(app.sessionStorage.setItem).not.toHaveBeenCalled();
+		app.localStorage.setItem('pixeldoll.startupAutoUpdate', 'on');
+		expect(() => app.policy.assertStartupUpdate()).toThrow(app.policy.StartupUpdateCancelled);
+	});
+
+	it('reports a refused preference write and keeps the previous setting', async () => {
+		const app = await documentEnvironment();
+		app.localStorage.setItem.mockImplementation(() => {
+			throw new Error('Storage denied');
+		});
+		expect(app.policy.setStartupAutoUpdateEnabled(false)).toBe(false);
+		expect(app.policy.startupAutoUpdateEnabled()).toBe(true);
+	});
+
+	it('falls back to manual updates if the stored preference cannot be read', async () => {
+		const app = await documentEnvironment();
+		app.observe();
+		app.open();
+		expect(app.policy.claimStartupUpdate()).toBe(true);
+		app.localStorage.getItem.mockImplementation(() => {
+			throw new Error('Storage denied');
+		});
+		expect(app.policy.startupAutoUpdateEnabled()).toBe(false);
+		expect(() => app.policy.markStartupUpdateReload()).toThrow(app.policy.StartupUpdateCancelled);
+		expect(app.sessionStorage.setItem).not.toHaveBeenCalled();
+	});
+
+	it('detects an off/on sequence from another tab without reopening the current opportunity', async () => {
+		const preferences = new Map<string, string>();
+		const writer = await documentEnvironment({ preferences });
+		expect(writer.policy.setStartupAutoUpdateEnabled(true)).toBe(true);
+		const pending = await documentEnvironment({ preferences });
+		pending.observe();
+		pending.open();
+		expect(pending.policy.claimStartupUpdate()).toBe(true);
+		expect(writer.policy.setStartupAutoUpdateEnabled(false)).toBe(true);
+		expect(writer.policy.setStartupAutoUpdateEnabled(true)).toBe(true);
+		expect(pending.policy.startupAutoUpdateEnabled()).toBe(true);
+		expect(() => pending.policy.markStartupUpdateReload()).toThrow(
+			pending.policy.StartupUpdateCancelled
+		);
+	});
+
 	it('opens only when the app mounts, permits one attempt, and expires at fifteen seconds', async () => {
 		const app = await documentEnvironment();
 		app.observe();

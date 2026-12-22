@@ -2,32 +2,32 @@
 	"schema": 1,
 	"platforms": {
 		"windows-x86_64": {
-			"version": "1.0.0",
-			"tag": "desktop-v1.0.0",
-			"url": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.0/PixelDoll_1.0.0_x64-setup.exe",
-			"download": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.0/PixelDoll_1.0.0_x64-setup.exe",
-			"signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNkhCWTFRUmR1ejV4QjZpYXBpa1BqQk1KMFZZblFURDIrVE8wTzhWUm5jTnBHL1ZtQlZwOXZHaHRrbEN5cmFxdDRvckRYbjlySThGalk1MGZnem9qZ05teU51ekt6WkE4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDU4MDA2CWZpbGU6UGl4ZWxEb2xsXzEuMC4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjAuMAp2TVNqeSt3eUo1UGltYVR5OWUzZDl2NHFldWhCL2hXNlV3alFCbmlsWXNmUkNlNGxGN2pxanBtREw2c1J1VDBJUW9SSUZYdG5JbHlzMGc0a0E1TEdEQT09Cg=="
+			"version": "1.0.2",
+			"tag": "desktop-v1.0.2",
+			"url": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.2/PixelDoll_1.0.2_x64-setup.exe",
+			"download": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.2/PixelDoll_1.0.2_x64-setup.exe",
+			"signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNkhCWTFRUmR1ejAvbndEcFovdFZrV1l2VjN3OWsxZTdNcUR1ckR6SUgrRFdnZWFBNlIwUTJtM2tJY0c4Q2pGU3lDa2dOdURDa2U2YVVBMDBGYjBtbUorcTFGR1VRcHc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTc4MTA3CWZpbGU6UGl4ZWxEb2xsXzEuMC4yX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjAuMgprbHFGdXYyNFVUQ01QK3U2REZteWN0eFU0ZHlRNnZDNkl6cW9MaDJpamp4REJLQkIyWGFVeFpaRk05QmE4RS9Kek5xS0kwRGhrODAyU1VlbWVZY1JBdz09Cg=="
 		},
 		"macos-aarch64": {
-			"version": "1.0.0",
-			"tag": "desktop-v1.0.0",
-			"url": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.0/PixelDoll_1.0.0_universal.app.tar.gz",
-			"download": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.0/PixelDoll_1.0.0_universal.dmg",
-			"signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNkhCWTFRUmR1ejBqVG0vWGk3N3VvU1Qwbkh1eDBCRW5YVjRrOExpbHJQck9HZDR3NkhkN1dyYmxhYVgxMERaU2g3MENPa3ZYaVJxd01XMTJzcE9XQmhrU2tnVWMvekFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDU4MDA2CWZpbGU6UGl4ZWxEb2xsXzEuMC4wX3VuaXZlcnNhbC5hcHAudGFyLmd6CXZlcnNpb246MS4wLjAKUDQ3UWU2WW41VDZXRmVoTGt4bGhiQWg1d3FDWm4xdGV4M2xFSzkwSTZ6MEtqNzFGY044ajVKRGh1by9HNGI5ejFEQjhJZnlWZHVkNE1QcGoveVd2QlE9PQo="
+			"version": "1.0.2",
+			"tag": "desktop-v1.0.2",
+			"url": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.2/PixelDoll_1.0.2_universal.app.tar.gz",
+			"download": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.2/PixelDoll_1.0.2_universal.dmg",
+			"signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNkhCWTFRUmR1enpKUWpuNWZWdDY5ZEtYRDRJQUprSHYzNkxIUWZncXlXRXRBb1czMGpJV2J6aVh0U0FiRlZtNGtLYTFoMnZzMmZjOEdweVVsRzJ3L0psZFZDdjlnalFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTc4MTA3CWZpbGU6UGl4ZWxEb2xsXzEuMC4yX3VuaXZlcnNhbC5hcHAudGFyLmd6CXZlcnNpb246MS4wLjIKaysyaGd6NHcvMXRZdlAyZm8zd0VNeEVsbkFIU1Y5bWJBY3llUldtaVJwdExPdGs4Z2xIWmVSanBWNWJyb05VRFdnMXBMT2RVYnlKUVVFdzd5a2lIRHc9PQo="
 		},
 		"macos-x86_64": {
-			"version": "1.0.0",
-			"tag": "desktop-v1.0.0",
-			"url": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.0/PixelDoll_1.0.0_universal.app.tar.gz",
-			"download": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.0/PixelDoll_1.0.0_universal.dmg",
-			"signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNkhCWTFRUmR1ejBqVG0vWGk3N3VvU1Qwbkh1eDBCRW5YVjRrOExpbHJQck9HZDR3NkhkN1dyYmxhYVgxMERaU2g3MENPa3ZYaVJxd01XMTJzcE9XQmhrU2tnVWMvekFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDU4MDA2CWZpbGU6UGl4ZWxEb2xsXzEuMC4wX3VuaXZlcnNhbC5hcHAudGFyLmd6CXZlcnNpb246MS4wLjAKUDQ3UWU2WW41VDZXRmVoTGt4bGhiQWg1d3FDWm4xdGV4M2xFSzkwSTZ6MEtqNzFGY044ajVKRGh1by9HNGI5ejFEQjhJZnlWZHVkNE1QcGoveVd2QlE9PQo="
+			"version": "1.0.2",
+			"tag": "desktop-v1.0.2",
+			"url": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.2/PixelDoll_1.0.2_universal.app.tar.gz",
+			"download": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.2/PixelDoll_1.0.2_universal.dmg",
+			"signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNkhCWTFRUmR1enpKUWpuNWZWdDY5ZEtYRDRJQUprSHYzNkxIUWZncXlXRXRBb1czMGpJV2J6aVh0U0FiRlZtNGtLYTFoMnZzMmZjOEdweVVsRzJ3L0psZFZDdjlnalFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTc4MTA3CWZpbGU6UGl4ZWxEb2xsXzEuMC4yX3VuaXZlcnNhbC5hcHAudGFyLmd6CXZlcnNpb246MS4wLjIKaysyaGd6NHcvMXRZdlAyZm8zd0VNeEVsbkFIU1Y5bWJBY3llUldtaVJwdExPdGs4Z2xIWmVSanBWNWJyb05VRFdnMXBMT2RVYnlKUVVFdzd5a2lIRHc9PQo="
 		},
 		"linux-x86_64": {
-			"version": "1.0.0",
-			"tag": "desktop-v1.0.0",
-			"url": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.0/PixelDoll_1.0.0_amd64.deb",
-			"download": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.0/PixelDoll_1.0.0_amd64.deb",
-			"signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNkhCWTFRUmR1ejBoTko2bUV1ZUZhNHBrb3RKZ2pTRE11anl1NzRwbFBqbG5ENWNOcGF3SERZa2Q3MGluSm5xdm04QlFTS1BMbSsyMHowemdLWGMzbUQ1by9WZHZqWFFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NDU4MDA2CWZpbGU6UGl4ZWxEb2xsXzEuMC4wX2FtZDY0LmRlYgl2ZXJzaW9uOjEuMC4wCjNEMkdqZEFEVXFTREExTXZFdWprbmtESlEzUEZkZzVMdlNEbVlNVFdOMWY0ZzhhUCswNUNuZnI3Y0w3dW5sTkp1em9remdUQ0tnblNMMzJ1N0VRWUFnPT0K"
+			"version": "1.0.2",
+			"tag": "desktop-v1.0.2",
+			"url": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.2/PixelDoll_1.0.2_amd64.deb",
+			"download": "https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.0.2/PixelDoll_1.0.2_amd64.deb",
+			"signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUNkhCWTFRUmR1endQcUZNOXZUMEFlOWJVdXZkSmNpYzF6MWRTM0VIOURzNEY4ZDlGa3AwYlVVVDJoSXhxWlJnOG0yVkdsZXpWL0tWdnU4THVINHBTeHpVempSSHg2U0FBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTc4MTA4CWZpbGU6UGl4ZWxEb2xsXzEuMC4yX2FtZDY0LmRlYgl2ZXJzaW9uOjEuMC4yCjFJeWhRbmU0TEFBb3VRa1pQS1pPaGY1ME92dHo4QndORUhWWXNUcFpsRmJubE1GZ2RKZ1dPUytZTHhjajB5My8vTi8rdGpTV3E2azJjbU00eXhEWkNnPT0K"
 		}
 	}
 }

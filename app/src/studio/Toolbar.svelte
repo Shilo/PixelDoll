@@ -37,6 +37,7 @@
 		doc,
 		store,
 		openProject,
+		openingProjectId,
 		undo,
 		redo,
 		refreshProjects,
@@ -69,6 +70,7 @@
 	} from './icons.ts';
 	let {
 		preparing,
+		selectionAvailable,
 		panelOpen,
 		panelSide,
 		onpanel,
@@ -77,6 +79,7 @@
 	}: {
 		/** Saved work is still opening: actions that need it wait. */
 		preparing: boolean;
+		selectionAvailable: boolean;
 		panelOpen: boolean;
 		panelSide: PanelSide | 'bottom';
 		onpanel: () => void;
@@ -102,6 +105,12 @@
 	});
 
 	const m = $derived(store.project?.manifest);
+	const selectionExportDisabled = $derived(
+		!selectionAvailable || !m || preparing || doc.loading || !!doc.error || !!openingProjectId()
+	);
+	const exportDisabled = $derived(
+		experience.screen === 'characters' ? selectionExportDisabled : !m
+	);
 	const facts = $derived(m && characterFacts(m));
 	const CREATION_TITLES = {
 		state: 'moves.addState',
@@ -237,6 +246,7 @@
 	/** Keep Export reachable while there is room by moving presentation shortcuts first. */
 	const OVERFLOW = ['undo', 'redo', 'share', 'fullscreen', 'audio', 'export'] as const;
 	const CREATION_OVERFLOW = ['fullscreen', 'audio'] as const;
+	const CHARACTERS_OVERFLOW = [...CREATION_OVERFLOW, 'export'] as const;
 	/** The narrowest a truncated character name may get before the next action moves into More. */
 	const MIN_NAME = 96;
 	let fitFrame = 0;
@@ -250,9 +260,14 @@
 		const name = header.querySelector<HTMLElement>('.name-text, .creation-caption');
 		const title = header.querySelector<HTMLElement>('.creation-title');
 		const views = header.querySelector<HTMLElement>('.view-modes');
+		const identity = experience.screen === 'characters' ? header.querySelector('.identity') : null;
+		const actions = header.querySelector('.header-actions');
 		views?.style.removeProperty('--view-shift');
 		const crowded = () =>
 			header.scrollWidth > header.clientWidth + 1 ||
+			(!!identity &&
+				!!actions &&
+				identity.getBoundingClientRect().right > actions.getBoundingClientRect().left) ||
 			(!!title && title.scrollWidth > title.clientWidth + 1) ||
 			(!!name &&
 				name.clientWidth <
@@ -261,14 +276,18 @@
 						: Math.min(name.scrollWidth, MIN_NAME)));
 		const moved: string[] = [];
 		delete root.dataset.overflow;
-		if (experience.screen === 'studio' || experience.screen === 'creation')
-			for (const action of experience.screen === 'creation' ? CREATION_OVERFLOW : OVERFLOW) {
-				if (!crowded()) break;
-				if (action === 'audio' && !header.querySelector('.header-audio')?.checkVisibility())
-					continue;
-				moved.push(action);
-				root.dataset.overflow = moved.join(' ');
-			}
+		const overflow =
+			experience.screen === 'creation'
+				? CREATION_OVERFLOW
+				: experience.screen === 'characters'
+					? CHARACTERS_OVERFLOW
+					: OVERFLOW;
+		for (const action of overflow) {
+			if (!crowded()) break;
+			if (action === 'audio' && !header.querySelector('.header-audio')?.checkVisibility()) continue;
+			moved.push(action);
+			root.dataset.overflow = moved.join(' ');
+		}
 		if (views) centerOnStage(header, views);
 		// A focused action that moved into More hands focus to More rather than dropping it on the page.
 		const focus = fitFocus;
@@ -323,6 +342,22 @@
 		scheduleFit();
 	});
 </script>
+
+{#snippet exportButton()}
+	<button
+		class="bu-action header-export"
+		data-trail="toolbar.export"
+		data-variant="outline"
+		aria-label={t('toolbar.export')}
+		title={t('toolbar.export')}
+		aria-haspopup="dialog"
+		onclick={() => {
+			if (!exportDisabled) ui.sheet = 'export';
+		}}
+		disabled={exportDisabled}
+		><Download size={16} /><span>{openerLabel(t('toolbar.export'))}</span><SurfaceChevron /></button
+	>
+{/snippet}
 
 {#snippet panelToggle()}
 	<button
@@ -440,6 +475,7 @@
 	<div class="header-actions" inert={preparing}>
 		{#if experience.screen === 'characters'}
 			<AudioSettingsButton />
+			{@render exportButton()}
 			<NewCharacterButton />
 		{:else if experience.screen === 'creation'}
 			<AudioSettingsButton />
@@ -517,17 +553,7 @@
 				disabled={!m}
 				><Share2 size={16} /><span>{openerLabel(t('common.share'))}</span><SurfaceChevron /></button
 			>
-			<button
-				class="bu-action header-export"
-				data-trail="toolbar.export"
-				data-variant="outline"
-				aria-label={t('toolbar.export')}
-				title={t('toolbar.export')}
-				onclick={() => (ui.sheet = 'export')}
-				disabled={!m}
-				><Download size={16} /><span>{openerLabel(t('toolbar.export'))}</span><SurfaceChevron
-				/></button
-			>
+			{@render exportButton()}
 		{/if}
 		<GlobalActions
 			showAudio={false}
@@ -536,7 +562,7 @@
 	</div>
 </header>
 <SharePopover />
-<MoreMenu />
+<MoreMenu {selectionExportDisabled} />
 
 <div
 	id="project-menu"
@@ -658,7 +684,7 @@
 	.experience-header .identity {
 		--letter-offset: 40px;
 		width: calc(16px + var(--letter-offset) * 620 / 165);
-		max-width: 100%;
+		flex: none;
 		padding: 0 4px 0 12px;
 	}
 	:global(.phone-layout) .experience-header .identity {

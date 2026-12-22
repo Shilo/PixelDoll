@@ -29,13 +29,16 @@ import { LocalizedError } from '../../../lib/message.ts';
 import {
 	ENHANCE_INPUT_LIMIT,
 	enhanceErrorMessage,
+	EnhanceEmpty,
 	EnhanceTooLong,
+	shortenEnhancement,
 	type EnhanceImage,
 	type EnhanceSpec
 } from '../../promptEnhance.ts';
 import { stateGenerationSource } from '../../stateGenerationSource.ts';
 import {
 	AgentError,
+	MAX_MCP_RESULT_BYTES,
 	playbackIndexOf,
 	requireSlotIn,
 	validate,
@@ -93,7 +96,8 @@ export interface EnhancePlan {
 	outputLimit: number;
 	label: string;
 	/** Turns the enhanced text into the field's text, or says why the field cannot keep it. */
-	accept: (enhanced: string) => string | { rejected: string };
+	accept: (enhanced: string) => string | { rejected: string; tooLong: boolean };
+	shorten: (returned: string) => string | undefined;
 }
 
 /** The longest prompt each kind's enhancer accepts. */
@@ -142,7 +146,14 @@ export async function enhancePlan(input: Args, signal: AbortSignal): Promise<Enh
 	validate({ type: 'object', properties, additionalProperties: false }, args, 'context');
 	const prompt = text(input.text);
 	if (!prompt) throw new AgentError('Write the prompt to enhance first.');
-	const base = { kind, outputLimit: OUTPUT_LIMIT[kind], label: ACTIVITY_LABEL[kind] };
+	const outputLimit = OUTPUT_LIMIT[kind];
+	const base = {
+		kind,
+		outputLimit,
+		label: ACTIVITY_LABEL[kind],
+		shorten: (returned: string) =>
+			shortenEnhancement(returned, outputLimit, kind === 'state' ? Infinity : outputLimit)
+	};
 	if (kind === 'character') {
 		// Studio's Details Enhance: the whole appearance goes out, and only the improved Details prose comes back.
 		if (args.model !== undefined && !MODEL_IDS.some((id) => id === args.model))
@@ -166,7 +177,13 @@ export async function enhancePlan(input: Args, signal: AbortSignal): Promise<Enh
 			text: description,
 			accept: (enhanced) => {
 				const details = enhancedDetails(draft, enhanced);
-				return typeof details === 'string' ? details : { rejected: displayMessage(details) };
+				return typeof details === 'string'
+					? details
+					: { rejected: displayMessage(details), tooLong: details.key === 'create.form.tooLong' };
+			},
+			shorten: (returned) => {
+				const details = enhancedDetails(draft, returned, true);
+				return typeof details === 'string' ? details : undefined;
 			}
 		};
 	}
@@ -318,13 +335,36 @@ export async function enhancePlan(input: Args, signal: AbortSignal): Promise<Enh
 	};
 }
 
-export type EnhanceFailure = { outcome: 'rejected' | 'failed' | 'unknown'; reason: string };
+export type EnhanceFailure = {
+	outcome: 'rejected' | 'failed' | 'unknown';
+	reason: string;
+	returned?: string;
+};
+
+export type EnhanceRecovery = {
+	returnedText?: string;
+	returnedTextOmitted?: true;
+	shortenedText?: string;
+};
+
+/** Keep replies that might fit in MCP. Delivery accounts for the actual response envelope. */
+export function enhanceRecovery(plan: EnhancePlan, returned: string): EnhanceRecovery {
+	const shortenedText = plan.shorten(returned) || undefined;
+	// MCP wraps the tool JSON in a text content entry, so escaped characters count twice.
+	const fits =
+		new TextEncoder().encode(JSON.stringify(JSON.stringify(returned))).byteLength <=
+		MAX_MCP_RESULT_BYTES;
+	return fits
+		? { returnedText: returned, shortenedText }
+		: { returnedTextOmitted: true, shortenedText };
+}
 
 /** How a failed call ended, in Studio's words: an answer the field cannot keep (charged), a request PixelLab refused
  *  (not charged), or a lost answer that may have been charged and must never be resent. */
 export function enhanceFailure(error: unknown, path: string): EnhanceFailure {
 	const reason = displayMessage(enhanceErrorMessage(error));
-	if (error instanceof EnhanceTooLong) return { outcome: 'rejected', reason };
+	if (error instanceof EnhanceTooLong) return { outcome: 'rejected', reason, returned: error.text };
+	if (error instanceof EnhanceEmpty) return { outcome: 'rejected', reason };
 	if (error instanceof ApiError && paidRequestRejected(path, error.status, error.body))
 		return { outcome: 'failed', reason };
 	return { outcome: 'unknown', reason };

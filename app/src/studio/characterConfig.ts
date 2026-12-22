@@ -121,6 +121,8 @@ export const bodyTypeOf = (d: Pick<CharacterDraft, 'bodyType'>): { bodyType?: 'f
 
 export interface CharacterDraft {
 	reference?: PickedReference;
+	/** Local attachment ID for a restored, unsent draft. Never part of the creation request. */
+	referenceId?: string;
 	/** The draft came back without the reference image it had, so the form asks for it again. */
 	referenceMissing?: boolean;
 	/** Absent: humanoid. */
