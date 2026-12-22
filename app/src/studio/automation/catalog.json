@@ -1734,7 +1734,7 @@
 	{
 		"name": "enhance_prompt",
 		"title": "Enhance a prompt",
-		"description": "Enhance Studio prompt text. Paid. Start with requestId. Returns enhancedText. Show the rewritten text to the user before using it.",
+		"description": "Enhance Studio prompt text. Paid. Start with requestId. Returns enhancedText, or overlong text as returnedText with optional shortenedText. returnedTextOmitted means the full reply exceeded the transport limit. Show the rewrite before using it.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["kind", "text"],
