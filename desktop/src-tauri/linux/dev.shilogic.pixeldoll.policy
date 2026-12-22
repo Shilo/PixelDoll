@@ -2,7 +2,7 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
   "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>PixelDoll</vendor>
+  <vendor>Shilo</vendor>
   <vendor_url>https://pixeldoll.app/</vendor_url>
   <action id="dev.shilogic.pixeldoll">
     <description>Install a PixelDoll update</description>
