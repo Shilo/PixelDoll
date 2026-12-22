@@ -14,7 +14,7 @@ a refusal.
 
 If this thread works directly on `main`, skip steps 3 and 6: there is nothing to merge or delete.
 
-1. **Commit** only this thread's changes on its branch. Leave changes you did not make and report them.
+1. **Commit** only this thread's changes on its branch. Leave changes you did not make in this checkout and report them.
 2. **Integrate and test** in this checkout: `git fetch origin`, then merge `main` and `origin/main` into the branch. Run
    the checks AGENTS.md "Testing" requires for your changes on the merged result, never a full suite. Skip checks
    that already passed on identical content.
@@ -35,11 +35,15 @@ If this thread works directly on `main`, skip steps 3 and 6: there is nothing to
    On Windows, removal can report `Permission denied` because your session holds the folder. If the folder is empty and
    `git worktree list` no longer shows it, that is normal: rerun the chain without `worktree remove`.
    If the branch is in the main checkout itself, `git switch main` there and leave out `worktree remove`.
-7. **Settle** only if you have nothing to tell the user beyond the routine results of these steps. Draft the report first.
-   Any issue, concern, risk, question, fix you had to make, other thread's commits published, anything kept, or useful
-   information beyond these steps means do not settle: settling hides the thread, so the user would miss it. If unsure, do
-   not settle, and never leave something out of the report so that you can. Otherwise call the T3 tool
-   `t3_thread_organize` with `action: "settle"` and no `threadId`, as the last call. If it is missing or fails, say so.
+7. **Settle** only if the report holds nothing the user needs beyond the routine results of these steps. Routine: an empty
+   leftover worktree folder, others' untouched edits in another checkout, merging again because `main` moved, and fixes
+   made while shipping that change no behavior (formatting, lint, types, test setup, or flaky timing that keeps the timing
+   guarantee), or that update a test to behavior this thread was asked to change. Not routine, so do not settle: any other
+   fix that changes app behavior or a test's expected result, a skipped or removed test, another thread's commits
+   published, anything kept, an unfinished step, or any risk, question or finding the user should act on. Settling hides
+   the thread, so if unsure, do not settle, and never leave something out of the report so that you can. Otherwise call
+   the T3 tool `t3_thread_organize` with `action: "settle"` and no `threadId`, as the last call. If it is missing or
+   fails, say so.
 
 Report briefly: commit on `main`, checks run, pushed and deployed or not, other commits the push published, anything kept
 and why.
