@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The report preview: exactly the text the public issue will carry, then Copy report or Open on GitHub, where the
-	// user posts it with their own account. Its header and footer stay in place while the preview changes.
+	// user posts it with their own account. A centered sheet like the others: the X in the header, actions in the footer.
 	// Private details this problem can offer are listed unticked above the preview, which shows each one as it is ticked.
 	import { untrack } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
@@ -205,20 +205,20 @@
 			role="region"
 			tabindex="0"
 			aria-label={t('report.preview')}>{text}</pre>
-		<p class="bu-sr" role="status" aria-live="polite">
-			{copied === 'done' ? t('report.copied') : ''}
-		</p>
-	</div>
-	<!-- Whole buttons wrap, never their labels; the primary stays last. -->
-	<footer class="sheet-foot report-actions">
 		{#if copied === 'failed'}<p
-				class="bu-notice copy-warning"
+				class="bu-notice"
 				data-size="compact"
 				data-tone="warning"
 				role="alert"
 			>
 				{t('report.copyFailed')}
 			</p>{/if}
+		<p class="bu-sr" role="status" aria-live="polite">
+			{copied === 'done' ? t('report.copied') : ''}
+		</p>
+	</div>
+	<!-- Whole buttons wrap, never their labels; the primary stays last. -->
+	<footer class="sheet-foot report-actions">
 		<button class="bu-btn" data-trail="report.copy" onclick={copy}
 			>{#if copied === 'done'}<Check size={16} aria-hidden="true" />{:else}<Copy
 					size={16}
@@ -242,9 +242,9 @@
 </dialog>
 
 <style>
-	/* Let the preview use the space left by the options while keeping the report actions steady. */
+	/* A column whose preview gives up height first, so the header and actions stay in view on short screens. */
 	.report-dialog {
-		height: 640px;
+		max-height: calc(100dvh - 32px);
 	}
 	.report-dialog[open] {
 		display: flex;
@@ -256,8 +256,9 @@
 		font-size: 14px;
 	}
 	.report-preview {
-		flex: 1 1 auto;
+		flex: 0 1 auto;
 		min-height: 4.5em;
+		max-height: 320px;
 		margin: 0;
 		padding: 10px 12px;
 		overflow: auto;
@@ -271,11 +272,6 @@
 	}
 	.bu-notice {
 		margin: 0;
-	}
-	.copy-warning {
-		flex-basis: 100%;
-		min-width: 0;
-		overflow-wrap: anywhere;
 	}
 	.report-details {
 		display: grid;
@@ -339,7 +335,7 @@
 		gap: 6px;
 	}
 	/* The standard sheet footer: buttons as wide as their labels, at the end, primary last. */
-	.report-actions > :is(button, a) {
+	.report-actions > * {
 		gap: 6px;
 		white-space: nowrap;
 		text-decoration: none;
