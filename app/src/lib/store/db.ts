@@ -239,8 +239,16 @@ export async function readDebugSnapshot() {
 				if (!row) return;
 				const key = String(row.key);
 				if (!key.startsWith(CREATOR_REFERENCE_PREFIX)) {
-					if (key.startsWith(CREATE_DRAFT_PREFIX) && row.value && typeof row.value === 'object') {
+					if (
+						(key === 'studio-create' || key.startsWith(CREATE_DRAFT_PREFIX)) &&
+						row.value &&
+						typeof row.value === 'object'
+					) {
 						const { formSetup: _privateForm, ...record } = row.value;
+						if (record.spec && typeof record.spec === 'object' && !Array.isArray(record.spec)) {
+							const { reference: _privateReference, ...spec } = record.spec;
+							record.spec = spec;
+						}
 						projects.set(key, record);
 					} else projects.set(key, row.value);
 				}
