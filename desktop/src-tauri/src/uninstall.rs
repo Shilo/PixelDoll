@@ -226,7 +226,9 @@ pub fn finish(app: &AppHandle) {
         failures.push(format!("remove PixelDoll from AI apps: {error}"));
     }
     if delete_data {
-        let directories = app_data(app);
+        // As the Windows uninstaller removes %APPDATA% and %LOCALAPPDATA%\<identifier>. AI app setup recovery backups live
+        // in the MCP state folder and are kept, as on Windows.
+        let directories = crate::data_dirs::all(app);
         for directory in &directories {
             match std::fs::remove_dir_all(directory) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -246,33 +248,6 @@ pub fn finish(app: &AppHandle) {
     for failure in failures {
         eprintln!("PixelDoll uninstall could not {failure}");
     }
-}
-
-/// The folders Delete app data removes, as the Windows uninstaller removes %APPDATA% and %LOCALAPPDATA%\<identifier>
-/// (the library, settings and the webview profile). On Linux settings live apart, in ~/.config/<identifier>. AI app
-/// setup recovery backups live in the MCP state folder and are kept, as on Windows.
-fn app_data(app: &AppHandle) -> Vec<PathBuf> {
-    let paths = app.path();
-    let mut directories: Vec<PathBuf> = [
-        paths.app_data_dir(),
-        paths.app_local_data_dir(),
-        paths.app_config_dir(),
-        paths.app_cache_dir(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    // WebKit keeps a Mac app's website data under ~/Library/WebKit/<identifier> and its cookies under
-    // ~/Library/HTTPStorages/<identifier>.
-    #[cfg(target_os = "macos")]
-    if let Ok(home) = paths.home_dir() {
-        for folder in ["Library/WebKit", "Library/HTTPStorages"] {
-            directories.push(home.join(folder).join(&app.config().identifier));
-        }
-    }
-    directories.sort();
-    directories.dedup();
-    directories
 }
 
 /// WebKit's helper processes outlive this exit by a moment and can write the profile again, which recreated

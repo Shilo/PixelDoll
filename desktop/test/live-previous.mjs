@@ -1,4 +1,5 @@
-// Finds the published Windows package that a new one would update, and downloads it for live-install.test.mjs.
+// Finds the published package that a new one would update, and downloads it for live-install.test.mjs (Windows) or
+// live-install-unix.test.mjs (macOS, Linux). The new package's name says which platform.
 //   node test/live-previous.mjs <new installer> <output directory> [url]
 // A release names the URL it is about to replace in the feed. Without one, the feed the site serves says what is
 // published. The saved path goes to the step output `path`. It stays empty when no lower version is published: when a
@@ -8,11 +9,13 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
 const FEED = 'https://pixeldoll.app/releases/desktop.json';
-const PACKAGE = /^https:\/\/github\.com\/Shilo\/PixelDoll\/releases\/download\/desktop-v(\d+\.\d+\.\d+)\/(PixelDoll_\1_x64-setup\.exe)$/;
+const PACKAGE = /^https:\/\/github\.com\/Shilo\/PixelDoll\/releases\/download\/desktop-v(\d+\.\d+\.\d+)\/(PixelDoll_\1_(.+))$/;
+/** The feed entry of each file a person installs. */
+const PLATFORMS = { 'x64-setup.exe': 'windows-x86_64', 'universal.dmg': 'macos-aarch64', 'amd64.deb': 'linux-x86_64' };
 
 const [candidate, directory, named] = process.argv.slice(2);
-const newVersion = /^PixelDoll_(\d+\.\d+\.\d+)_x64-setup\.exe$/.exec(basename(candidate ?? ''))?.[1];
-if (!newVersion || !directory) throw new Error('Usage: live-previous.mjs <new installer> <output directory> [url]');
+const [, newVersion, kind] = /^PixelDoll_(\d+\.\d+\.\d+)_(.+)$/.exec(basename(candidate ?? '')) ?? [];
+if (!PLATFORMS[kind] || !directory) throw new Error('Usage: live-previous.mjs <new installer> <output directory> [url]');
 
 /** The bytes at `url`, or undefined when nothing is there. */
 async function get(url) {
@@ -26,11 +29,11 @@ async function previous() {
 	let url = named;
 	if (!url) {
 		const feed = await get(FEED);
-		url = feed && JSON.parse(feed.toString()).platforms?.['windows-x86_64']?.url;
+		url = feed && JSON.parse(feed.toString()).platforms?.[PLATFORMS[kind]]?.download;
 		if (!url) return { unpublished: true, reason: 'Nothing is published yet.' };
 	}
-	const [, version, name] = PACKAGE.exec(url) ?? [];
-	if (!version) throw new Error(`${url} is not a published PixelDoll installer.`);
+	const [, version, name, publishedKind] = PACKAGE.exec(url) ?? [];
+	if (publishedKind !== kind) throw new Error(`${url} is not a published PixelDoll installer.`);
 	if (version.localeCompare(newVersion, 'en', { numeric: true }) >= 0) {
 		// A release always replaces a lower version. Other runs may check the published version itself.
 		if (named) throw new Error(`${version} is published, so ${newVersion} cannot update it.`);

@@ -1,5 +1,5 @@
 {
-  "identifier": "app.pixeldoll.desktop-test",
+  "identifier": "dev.shilogic.pixeldoll.test",
   "build": {
     "frontendDist": "../dist-isolated"
   },
