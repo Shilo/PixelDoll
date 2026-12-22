@@ -136,7 +136,7 @@ export async function listen(server) {
 // onProxy replaces the default proxy that rejects all WebView2 network traffic (the manual live harness forwards PixelLab).
 export async function fixture(t, liveUrl, { onProxy } = {}) {
 	const [guiSource, mcpSource] = await Promise.all([
-		binary('PIXELDOLL_DESKTOP_TEST_GUI', 'app.pixeldoll.desktop-test'),
+		binary('PIXELDOLL_DESKTOP_TEST_GUI', 'dev.shilogic.pixeldoll.test'),
 		binary('PIXELDOLL_DESKTOP_TEST_MCP', 'pixeldoll-mcp-v1-test-')
 	]);
 	const parent = new URL('../target/', import.meta.url);

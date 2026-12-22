@@ -190,14 +190,14 @@ jobs:
           if [ "$(lsb_release -rs)" != "22.04" ]; then
             result=$([ "$ANSWER" = yes ] && echo YES || echo NO)
             printf '%s\n' 'polkit.addRule(function (action, subject) {' \
-              '  if (action.id == "app.pixeldoll.desktop.install-update" && subject.user == "runner")' \
+              '  if (action.id == "dev.shilogic.pixeldoll" && subject.user == "runner")' \
               "    return polkit.Result.$result;" \
               '});' | sudo tee /etc/polkit-1/rules.d/49-pixeldoll-updater-test.rules
           else
             # polkit 0.105 (Ubuntu 22.04) reads local authority files instead of JavaScript rules.
             sudo mkdir -p /etc/polkit-1/localauthority/50-local.d
             printf '%s\n' '[PixelDoll updater test]' 'Identity=unix-user:runner' \
-              'Action=app.pixeldoll.desktop.install-update' "ResultAny=$ANSWER" "ResultInactive=$ANSWER" "ResultActive=$ANSWER" \
+              'Action=dev.shilogic.pixeldoll' "ResultAny=$ANSWER" "ResultInactive=$ANSWER" "ResultActive=$ANSWER" \
               | sudo tee /etc/polkit-1/localauthority/50-local.d/49-pixeldoll-updater-test.pkla
           fi
           sudo systemctl restart polkit
