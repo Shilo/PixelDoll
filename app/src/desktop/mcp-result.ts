@@ -1,4 +1,10 @@
-import { AgentError, errorData, type ToolResult } from '../studio/automation/contract.ts';
+import {
+	AgentError,
+	errorData,
+	MAX_MCP_RESULT_BYTES,
+	type Json,
+	type ToolResult
+} from '../studio/automation/contract.ts';
 import { encodeSheet } from '../studio/automation/evidence.ts';
 import {
 	imageDelivery,
@@ -15,11 +21,44 @@ export interface McpResult {
 	isError?: true;
 }
 
-const MAX_RESULT_BYTES = 100 * 1024;
 const encoder = new TextEncoder();
 const size = (value: McpResult) => encoder.encode(JSON.stringify(value)).length;
-const fits = (value: McpResult) => size(value) <= MAX_RESULT_BYTES;
+const fits = (value: McpResult) => size(value) <= MAX_MCP_RESULT_BYTES;
 const text = (value: unknown): Content => ({ type: 'text', text: JSON.stringify(value) });
+function omitReturnedEnhancement(data: Json): Json {
+	if (
+		!data ||
+		typeof data !== 'object' ||
+		Array.isArray(data) ||
+		typeof data.returnedText !== 'string'
+	)
+		return data;
+	const { returnedText: _text, ...receipt } = data;
+	return {
+		...receipt,
+		returnedTextOmitted: true,
+		...(!receipt.shortenedText && {
+			nextAction:
+				'PixelLab charged for this reply. Its text is too large to return. Keep the original text and ask before starting another enhancement.'
+		})
+	};
+}
+function fitEnhancementReceipt(data: Json, tool: string): McpResult | undefined {
+	if (tool === 'enhance_prompt') {
+		const bounded = { content: [text(omitReturnedEnhancement(data))] };
+		return fits(bounded) ? bounded : undefined;
+	}
+	if (tool !== 'get_activity' || !data || typeof data !== 'object' || Array.isArray(data)) return;
+	const detail = { ...data };
+	// A full lookup can include the same receipt in both matched and agentWork. Keep the latter intact if possible.
+	for (const key of ['matched', 'agentWork', 'activities'] as const) {
+		const entries = detail[key];
+		if (!Array.isArray(entries)) continue;
+		detail[key] = entries.map(omitReturnedEnhancement);
+		const bounded = { content: [text(detail)] };
+		if (fits(bounded)) return bounded;
+	}
+}
 const tooLarge = (): McpResult =>
 	mcpError(
 		new AgentError(
@@ -32,7 +71,8 @@ export async function mcpResult(result: ToolResult, request: DeliveryRequest): P
 	const images = result.images ?? [];
 	if (!images.length) {
 		const response: McpResult = { content: [text(result.data)] };
-		return fits(response) ? response : tooLarge();
+		if (fits(response)) return response;
+		return fitEnhancementReceipt(result.data, request.name) ?? tooLarge();
 	}
 	const describe = (
 		delivered: number,
@@ -82,7 +122,7 @@ export async function mcpResult(result: ToolResult, request: DeliveryRequest): P
 		data = await encodeSheet(original, pages);
 		const response = preview(data);
 		if (fits(response)) return response;
-		const room = Math.max(0, MAX_RESULT_BYTES - (size(response) - data.length));
+		const room = Math.max(0, MAX_MCP_RESULT_BYTES - (size(response) - data.length));
 		fraction = room / data.length;
 		if (shrink) {
 			const max = Math.max(original.scale, ...pages.map(({ scale }) => scale));

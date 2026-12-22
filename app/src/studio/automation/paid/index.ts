@@ -100,7 +100,7 @@ import {
 } from './plans.ts';
 import { accountUsd, modelGuidance, usdFields } from './modelGuidance.ts';
 import { planQuote } from './quote.ts';
-import type { EnhanceFailure, EnhanceKind } from './enhancePlan.ts';
+import type { EnhanceFailure, EnhanceKind, EnhanceRecovery } from './enhancePlan.ts';
 import {
 	paidStateAttempt,
 	stateFitOutcome,
@@ -3473,8 +3473,11 @@ type EnhanceReceipt = {
 	price?: Record<string, Json>;
 	approvalAnswer?: Request['answer'];
 	enhancedText?: string;
+	recovery?: EnhanceRecovery;
+	receiptSaved?: false;
 	reason?: string;
 };
+const unsettledEnhanceStorage = new Map<string, EnhanceReceipt>();
 const ENHANCE_NEXT: Record<EnhanceOutcome, string> = {
 	waiting_approval: 'Wait for spending approval. Enhance runs by itself if approved.',
 	quote_changed: QUOTE_CHANGED_AT_TURN,
@@ -3482,7 +3485,8 @@ const ENHANCE_NEXT: Record<EnhanceOutcome, string> = {
 		'This exact call is still waiting for PixelLab. Repeat it with the same requestId shortly; never start it with a new one.',
 	enhanced:
 		'Show the user the enhanced text. If they want it, pass it unchanged to the tool in usedFor; that call prices and starts the generation separately.',
-	expired: 'The saved reply is no longer available. This requestId has already been used.',
+	expired:
+		'PixelLab charged for this reply. The saved text has expired. Do not resend this requestId.',
 	canceled: 'PixelDoll stopped before contacting PixelLab. No budget was spent.',
 	rejected:
 		'PixelLab answered and the call was charged, but the answer could not be used. Keep the original text or edit it by hand; do not enhance it again without asking the user.',
@@ -3495,11 +3499,27 @@ const ENHANCE_NEXT: Record<EnhanceOutcome, string> = {
 const readEnhanceReceipts = async () => {
 	const rows = (await db.get<unknown>('projects', ENHANCE_RECEIPTS)) ?? {};
 	if (!isReceiptRecord(rows)) throw damagedReceipt();
-	return rows as Record<string, EnhanceReceipt>;
+	const receipts = { ...rows } as Record<string, EnhanceReceipt>;
+	for (const [key, fallback] of unsettledEnhanceStorage) {
+		const stored = receipts[key];
+		// A removed or replaced receipt cannot authorize access to text still in this tab.
+		if (
+			stored?.outcome === 'running' &&
+			stored.activityId === fallback.activityId &&
+			stored.owner === fallback.owner &&
+			stored.fingerprint === fallback.fingerprint
+		) {
+			const current = expireEnhanceText(fallback, Date.now());
+			receipts[key] = current;
+			if (current !== fallback) unsettledEnhanceStorage.set(key, current);
+		} else unsettledEnhanceStorage.delete(key);
+	}
+	return receipts;
 };
 function expireEnhanceText(row: EnhanceReceipt, now: number): EnhanceReceipt {
-	if (row.outcome !== 'enhanced' || now - Date.parse(row.at) < ENHANCE_TEXT_MS) return row;
-	const { enhancedText: _text, ...rest } = row;
+	if ((row.outcome !== 'enhanced' && !row.recovery) || now - Date.parse(row.at) < ENHANCE_TEXT_MS)
+		return row;
+	const { enhancedText: _text, recovery: _recovery, ...rest } = row;
 	return { ...rest, outcome: 'expired' };
 }
 
@@ -3587,6 +3607,8 @@ const enhanceView = (
 		inputLimit: row.inputLimit,
 		usedFor: row.usedFor,
 		...(row.enhancedText !== undefined && { enhancedText: row.enhancedText }),
+		...row.recovery,
+		...(row.receiptSaved === false && { receiptSaved: false }),
 		...(row.outcome === 'unknown' && { mayHaveUnknownCharge: true }),
 		...(row.reason && { reason: row.reason }),
 		...(row.outcome === 'canceled' && row.reason && { error: row.reason }),
@@ -3595,7 +3617,13 @@ const enhanceView = (
 		...(row.approvalAnswer && { approvalAnswer: row.approvalAnswer }),
 		nextAction:
 			(row.approvalAnswer && row.approvalAnswer !== 'allowed' && BUDGET_NEXT[row.approvalAnswer]) ||
-			ENHANCE_NEXT[row.outcome]
+			(row.recovery?.shortenedText
+				? 'PixelLab charged for this reply. Show the available text and ask the user whether to use shortenedText. Ask before starting another enhancement.'
+				: row.recovery?.returnedText
+					? 'PixelLab charged for this reply. Show returnedText so the user can edit it to fit. Ask before starting another enhancement.'
+					: row.recovery
+						? 'PixelLab charged for this reply. It is too large to return and could not be shortened. Keep the original text. Ask before starting another enhancement.'
+						: ENHANCE_NEXT[row.outcome])
 	}
 });
 
@@ -3652,8 +3680,10 @@ const enhancePromptTool: ToolHandler = async (
 	if (!paidStudioReady())
 		throw new AgentError('Studio is still loading or unavailable.', 'not_ready');
 	const revision = getKeyRevision();
-	const [{ enhancePlan, enhanceFailure, ENHANCE_TARGET, enhanceInputLimit }, enhancer] =
-		await Promise.all([import('./enhancePlan.ts'), import('../../promptEnhance.ts')]);
+	const [
+		{ enhancePlan, enhanceFailure, enhanceRecovery, ENHANCE_TARGET, enhanceInputLimit },
+		enhancer
+	] = await Promise.all([import('./enhancePlan.ts'), import('../../promptEnhance.ts')]);
 	const prepare = async (signal: AbortSignal) => {
 		const plan = await enhancePlan(input, signal);
 		const request = await enhancer.encodedRequest(plan.spec, plan.text);
@@ -3779,12 +3809,10 @@ const enhancePromptTool: ToolHandler = async (
 					await saveEnhanceReceipt(key, row);
 					return enhanceView(row, scope, {});
 				} catch (error) {
-					// A failed receipt write can be retried after submission, using the outcome launch recorded.
-					if (!providerRequestSent) {
-						row.outcome = 'canceled';
-						row.approvalAnswer = resumeSignal.aborted ? 'canceled' : answer;
-						row.reason = paidStartError(error);
-					}
+					if (providerRequestSent) throw error;
+					row.outcome = 'canceled';
+					row.approvalAnswer = resumeSignal.aborted ? 'canceled' : answer;
+					row.reason = paidStartError(error);
 					await saveEnhanceReceipt(key, row);
 					return enhanceView(row, scope, {});
 				} finally {
@@ -3886,6 +3914,7 @@ const enhancePromptTool: ToolHandler = async (
 				} else {
 					row.outcome = 'rejected';
 					row.reason = accepted.rejected;
+					if (accepted.tooLong) row.recovery = enhanceRecovery(plan, enhanced);
 				}
 			}
 		} catch (error) {
@@ -3896,6 +3925,7 @@ const enhancePromptTool: ToolHandler = async (
 				const failure = enhanceFailure(error, request.path);
 				row.outcome = failure.outcome;
 				row.reason = failure.reason;
+				if (failure.returned !== undefined) row.recovery = enhanceRecovery(plan, failure.returned);
 				if (failure.outcome === 'failed') charged = 0;
 			}
 		} finally {
@@ -3904,7 +3934,22 @@ const enhancePromptTool: ToolHandler = async (
 			finishAutomatic?.(charged);
 		}
 		row.at = new Date().toISOString();
-		await saveEnhanceReceipt(key, row);
+		try {
+			await saveEnhanceReceipt(key, row);
+		} catch (error) {
+			if (!providerRequestSent) throw error;
+			// Retry only the receipt write. The paid reply is already settled in memory.
+			try {
+				await saveEnhanceReceipt(key, row);
+			} catch {
+				row.receiptSaved = false;
+				unsettledEnhanceStorage.set(key, row);
+				setTimeout(() => {
+					if (unsettledEnhanceStorage.get(key) === row)
+						unsettledEnhanceStorage.set(key, expireEnhanceText(row, Infinity));
+				}, ENHANCE_TEXT_MS);
+			}
+		}
 		return enhanceView(row, scope, {});
 	}
 };
