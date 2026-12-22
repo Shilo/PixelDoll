@@ -45,7 +45,12 @@ import { itemVariantVersionInput } from '../../src/lib/items/variations.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import type { EditAnimationV2, EditImagesV2, InpaintV3 } from '../../src/lib/pixellab/routes.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
-import { itemSheetCells, itemSheetLayout, itemSheetWindows } from '../../src/lib/items/items.ts';
+import {
+	HAND_MARK,
+	itemSheetCells,
+	itemSheetLayout,
+	itemSheetWindows
+} from '../../src/lib/items/items.ts';
 import { answer, FRAME, sheetCharacter } from '../fixtures/item-sheet.ts';
 import './studio-thumbnails.ts';
 import './dialog-dismissal.ts';
@@ -12044,7 +12049,7 @@ function tryOnPoint(page: Page, color: number[]) {
  * A Standing character in Jeans and a hat with Try on open, and a PixelLab mock that bills one Inpaint V3 request
  * whose six looks dedupe to three. `api` sets the plan and completes the job; `posts` records every POST.
  */
-async function tryOnLooksFixture(page: Page, context: BrowserContext) {
+async function tryOnLooksFixture(page: Page, context: BrowserContext, held = false) {
 	const { manifest, images, jeans } = await sheetCharacter();
 	const [body, original] = manifest.items;
 	const size = 64;
@@ -12164,12 +12169,38 @@ async function tryOnLooksFixture(page: Page, context: BrowserContext) {
 					decodePngBytes(base64ToBytes(image.base64))
 				)
 			);
-			expect([sheet.w, sheet.h, mask.w, mask.h]).toEqual([192, 128, 192, 128]);
+			const cellSize = held ? 96 : size;
+			const cols = sheet.w / cellSize;
+			if (held) {
+				expect(cols % 1).toBe(0);
+				expect(sheet.h % cellSize).toBe(0);
+			} else expect([sheet.w, sheet.h, mask.w, mask.h]).toEqual([192, 128, 192, 128]);
 			// Empty cells and repeated designs should never become extra drafts.
 			for (const [index, color] of [rust, null, blue, rust, olive, blue].entries()) {
 				if (!color) continue;
-				const dx = (index % 3) * size;
-				const dy = Math.floor(index / 3) * size;
+				const dx = (index % cols) * cellSize;
+				const dy = Math.floor(index / cols) * cellSize;
+				if (dy + cellSize > sheet.h) break;
+				if (held) {
+					let wristY = -1;
+					let wristX = -1;
+					for (let y = 0; y < cellSize; y++)
+						for (let x = 0; x < cellSize; x++) {
+							const p = ((dy + y) * sheet.w + dx + x) * 4;
+							if (HAND_MARK.every((channel, i) => sheet.data[p + i] === channel)) {
+								sheet.data.set(color, p);
+								wristX = x;
+								wristY = y;
+							}
+						}
+					expect(wristY).toBeGreaterThan(0);
+					for (let y = wristY - 2; y <= wristY; y++)
+						for (let x = 8; x <= wristX; x++) {
+							const p = ((dy + y) * sheet.w + dx + x) * 4;
+							if (mask.data[p] === 255) sheet.data.set(color, p);
+						}
+					continue;
+				}
 				for (let y = 0; y < size; y++)
 					for (let x = 0; x < size; x++) {
 						const p = ((dy + y) * sheet.w + dx + x) * 4;
@@ -12403,6 +12434,184 @@ async function tryOnLooksFixture(page: Page, context: BrowserContext) {
 		showsColor
 	};
 }
+
+test('extracting a saved Try on look keeps the original and adds the masked Standing pixels', async ({
+	page,
+	context
+}) => {
+	const {
+		api,
+		posts,
+		newLooksTile,
+		form,
+		batchName,
+		connect,
+		batch,
+		review,
+		first,
+		firstName,
+		rust,
+		shop,
+		showsColor
+	} = await tryOnLooksFixture(page, context);
+	api.batchComplete = true;
+	await newLooksTile.click();
+	await form.getByRole('radio', { name: 'Legs', exact: true }).click();
+	const quantity = form.getByRole('slider', { name: 'How many looks?', exact: true });
+	await quantity.press('Home');
+	await quantity.press('ArrowRight');
+	await form.getByRole('textbox', { name: 'Describe the item', exact: true }).fill(batchName);
+	await form.getByRole('button', { name: /^Create looks/ }).click();
+	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('fixture-draft-key');
+	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+	await expect(batch).toHaveAccessibleDescription('3 looks');
+	await batch.click();
+	const originalId = await lookTileId(first);
+	const lookOptions = review.getByRole('button', {
+		name: `More options for ${firstName}`,
+		exact: true
+	});
+	await first.hover();
+	const extract = page.getByRole('menuitem', { name: 'Extract item…', exact: true });
+	const editor = page.getByRole('dialog', { name: `Extract ${firstName}`, exact: true });
+	await lookOptions.click();
+	await extract.click();
+	await editor.getByRole('button', { name: 'Close Pixiful', exact: true }).click();
+	await expect(lookOptions).toBeFocused();
+	await expect(first).toHaveAttribute('aria-pressed', 'false');
+	await first.click();
+	await expect(first).toHaveAttribute('aria-pressed', 'true');
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await lookOptions.click();
+	await extract.click();
+	const art = editor.getByRole('application');
+	await expect(art).toHaveAccessibleName(/Canvas, 64 by 64 pixels/);
+	const point = await editor
+		.getByRole('button', { name: 'Item', exact: true })
+		.locator('canvas')
+		.evaluate((canvas: HTMLCanvasElement, color) => {
+			const { width, height } = canvas;
+			const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+			for (let i = 0; i < data.length; i += 4) {
+				if (color.every((value, channel) => data[i + channel] === value))
+					return { x: (i / 4) % width, y: Math.floor(i / 4 / width) };
+			}
+			throw new Error('The source guide is missing the saved look color');
+		}, rust);
+	const [left, top, scale] = (await art.getAttribute('data-view'))!.split(',').map(Number);
+	await art.click({
+		position: { x: left + (point.x + 0.5) * scale, y: top + (point.y + 0.5) * scale }
+	});
+	const preview = editor.getByRole('button', { name: 'Preview item', exact: true });
+	await preview.click();
+	await expect(preview).toHaveAttribute('aria-pressed', 'true');
+	await editor.getByRole('button', { name: `Add ${firstName}`, exact: true }).click();
+	await expect(editor).toHaveCount(0);
+	await expect(batch).toHaveAccessibleDescription('3 looks');
+	const original = review.locator(`[data-tile="${originalId}"] button.item-tile`);
+	await expect(original).toBeVisible();
+	await expect(original).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await page.getByRole('tab', { name: 'Equipped', exact: true }).click();
+	await expect(page.getByRole('button', { name: `Legs: ${firstName}`, exact: true })).toBeVisible();
+	await expect.poll(() => showsColor(rust)).toBe(true);
+	await reloadStudio(page);
+	await expect(page.getByRole('button', { name: `Legs: ${firstName}`, exact: true })).toBeVisible();
+	await shop.click();
+	await expect(batch).toHaveAccessibleDescription('3 looks');
+	expect(posts).toEqual(['/v2/inpaint-v3']);
+});
+
+test('a padded Try on prop keeps its outside tip and pivot through extraction and export', async ({
+	page,
+	context
+}) => {
+	const {
+		api,
+		posts,
+		form,
+		batchName,
+		batch,
+		connect,
+		first,
+		firstName,
+		newLooksTile,
+		review,
+		rust,
+		shop
+	} = await tryOnLooksFixture(page, context, true);
+	api.batchComplete = true;
+	await newLooksTile.click();
+	await form.getByRole('radio', { name: 'Main hand', exact: true }).click();
+	await form.getByRole('textbox', { name: 'Describe the item', exact: true }).fill(batchName);
+	await form.getByRole('button', { name: /^Create looks/ }).click();
+	await connect.getByLabel('Paste your Secret API key', { exact: true }).fill('fixture-draft-key');
+	await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+	await expect(batch).toBeVisible({ timeout: 12_000 });
+	await batch.click();
+	const originalId = await lookTileId(first);
+	await first.hover();
+	await review.getByRole('button', { name: `More options for ${firstName}`, exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Extract item…', exact: true }).click();
+	const editor = page.getByRole('dialog', { name: `Extract ${firstName}`, exact: true });
+	const art = editor.getByRole('application');
+	await expect(art).toHaveAccessibleName(/Canvas, 96 by 96 pixels/);
+	const tip = await art.evaluate((canvas: HTMLCanvasElement, color) => {
+		const { width, height } = canvas;
+		const { data } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+		const [left, top, scale, dpr] = canvas.dataset.view!.split(',').map(Number);
+		for (let x = 0; x < 16; x++)
+			for (let y = 0; y < 96; y++) {
+				const px = left + (x + 0.5) * scale;
+				const py = top + (y + 0.5) * scale;
+				const p = (Math.floor(py) * width + Math.floor(px)) * 4;
+				if (color.every((value, channel) => data[p + channel] === value))
+					return { x, y, position: { x: px / dpr, y: py / dpr } };
+			}
+		throw new Error('The guide is missing the prop tip outside the body frame');
+	}, rust);
+	await art.click({ position: tip.position });
+	await editor.getByRole('button', { name: `Add ${firstName}`, exact: true }).click();
+	await expect(editor).toHaveCount(0);
+	await reloadStudio(page);
+	await expect(
+		page.getByRole('button', { name: `Main hand: ${firstName}`, exact: true })
+	).toBeVisible();
+	await shop.click();
+	await batch.click();
+	await review.locator(`[data-tile="${originalId}"] button.item-tile`).hover();
+	await review.getByRole('button', { name: `More options for ${firstName}`, exact: true }).click();
+	await expect(page.getByRole('menuitem', { name: 'Extract item…', exact: true })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Export', exact: true }).click();
+	const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
+	await sheet.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+	await sheet.getByRole('checkbox', { name: 'Include PixelDoll project' }).check();
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		sheet.getByRole('button', { name: /^Download ZIP/ }).click()
+	]);
+	const { readCharacterZip } = await import('../../src/lib/store/import.ts');
+	const bytes = new Uint8Array(readFileSync((await download.path())!));
+	const { project } = await readCharacterZip(bytes);
+	const item = project.manifest.items.find(({ name }) => name === firstName)!;
+	const [front, back] = item.layers;
+	expect(front).toMatchObject({ role: 'fg', cell: { w: 96, h: 96 }, pivot: { x: 48, y: 76 } });
+	expect(back).toMatchObject({ role: 'bg', cell: front.cell, pivot: front.pivot });
+	const pixels = project.images.get(front.cells!.default.south![0]!)!;
+	const tipIndex = (tip.y * pixels.w + tip.x) * 4;
+	expect([...pixels.data.subarray(tipIndex, tipIndex + 4)]).toEqual(rust);
+	const files = await unzip(bytes);
+	const exported = JSON.parse(new TextDecoder().decode(files.get('manifest.json')!)) as Manifest;
+	const exportedItem = exported.items.find(({ name }) => name === firstName)!;
+	const exportedFront = exportedItem.layers.find(({ role }) => role === 'fg')!;
+	expect(exportedFront).toMatchObject({ cell: front.cell, pivot: front.pivot });
+	const standingSheet = exportedFront.sheets![exported.rig.animations[0].id];
+	const png = await decodePngBytes(files.get(standingSheet)!);
+	expect([png.w, png.h]).toEqual([96, 96]);
+	expect([...png.data.subarray(tipIndex, tipIndex + 4)]).toEqual(rust);
+	expect(posts).toEqual(['/v2/inpaint-v3']);
+});
 
 test('item drafts share one paid request and saved looks survive backup, adding and reloading', async ({
 	browser,
@@ -13415,12 +13624,25 @@ test('saved Try on looks hold up in the overview, phone and landscape, live view
 	await expect(trashAction).toBeHidden();
 	await expect(second).toHaveAttribute('aria-pressed', 'false');
 	// A nested menu consumes the tile press, but both the menu and the folder still dismiss.
+	// Keep both tiles visible before opening it. Scrolling the trigger away dismisses the menu before the press.
+	const menuViewport = page.viewportSize()!;
+	await page.setViewportSize({ ...menuViewport, height: 1200 });
+	await expect(headGear).toBeInViewport({ ratio: 1 });
 	await first.click({ button: 'right' });
 	await expect(trashAction).toBeVisible();
-	await headGear.click();
+	await expect(headGear).toBeInViewport({ ratio: 1 });
+	const outsidePoint = await headGear.evaluate((tile) => {
+		const rect = tile.getBoundingClientRect();
+		for (const x of [rect.left + 12, rect.right - 12])
+			for (const y of [rect.bottom - 12, rect.top + 12])
+				if (tile.contains(document.elementFromPoint(x, y))) return { x, y };
+		throw new Error('The menu covers the entire outside tile');
+	});
+	await page.mouse.click(outsidePoint.x, outsidePoint.y);
 	await expect(trashAction).toBeHidden();
 	await expect(review).toBeHidden();
 	await expect(headGear).toHaveAttribute('aria-pressed', 'true');
+	await page.setViewportSize(menuViewport);
 	await batch.click();
 	await first.click({ button: 'right' });
 	const touch = await page.context().newCDPSession(page);
@@ -17389,6 +17611,18 @@ test('tile status shows on the tile and in its name, and Recolor opens the item�
 	await wholeHair.click();
 	await expect(wholeHair).toBeChecked();
 	await expect(details).not.toContainText('This item may partly cover Hair.');
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'Undo Show all of Hair under it', exact: true }).click();
+	details = await selectedItemDetails(page);
+	await openItemSection(details, 'Outfit');
+	await expect(wholeHair).not.toBeChecked();
+	await details.getByRole('button', { name: 'Close', exact: true }).click();
+	await page.getByRole('button', { name: 'Redo Show all of Hair under it', exact: true }).click();
+	await reloadStudio(page);
+	await pickItem(page, 'Steel helmet');
+	details = await selectedItemDetails(page);
+	await openItemSection(details, 'Outfit');
+	await expect(wholeHair).toBeChecked();
 	await wholeHair.click();
 	await expect(wholeHair).not.toBeChecked();
 	await hairChip.click();

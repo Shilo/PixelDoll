@@ -16,6 +16,7 @@ import {
 	withDefaultItemExportIds
 } from './identity.ts';
 import { characterDeletion } from './character-deletion.ts';
+import { CREATOR_REFERENCE_PREFIX } from './creator-reference.ts';
 import { carryTryOnLooks } from '../items/look-version.ts';
 import { connectedHint } from '../sync/connection.ts';
 
@@ -211,7 +212,7 @@ export const clear = async (s: StoreName) => {
 	else await tx(s, 'readwrite', (o) => o.clear());
 };
 
-/** For a debugging backup: every saved record and job, and the hash, size and type of all artwork, in one snapshot. */
+/** For a debugging backup: saved records except private form attachments, jobs, and the artwork index. */
 export async function readDebugSnapshot() {
 	const db = await open();
 	return new Promise<{
@@ -236,7 +237,13 @@ export async function readDebugSnapshot() {
 			records.onsuccess = () => {
 				const row = records.result;
 				if (!row) return;
-				projects.set(String(row.key), row.value);
+				const key = String(row.key);
+				if (!key.startsWith(CREATOR_REFERENCE_PREFIX)) {
+					if (key.startsWith(CREATE_DRAFT_PREFIX) && row.value && typeof row.value === 'object') {
+						const { formSetup: _privateForm, ...record } = row.value;
+						projects.set(key, record);
+					} else projects.set(key, row.value);
+				}
 				row.continue();
 			};
 		}

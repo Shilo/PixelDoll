@@ -8,7 +8,13 @@ import {
 	facingsOfFiles,
 	standingArchive
 } from '../../src/lib/handmade/character.ts';
-import { drawingFits, extractItemPixels, handItem } from '../../src/lib/handmade/item.ts';
+import {
+	drawingFits,
+	extractItemPixels,
+	handItem,
+	savedLookArtwork,
+	savedLookSelection
+} from '../../src/lib/handmade/item.ts';
 import { placeImage } from '../../src/lib/handmade/place.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { applyMoveImport, planMoveImport } from '../../src/lib/rig/moveImport.ts';
@@ -143,6 +149,83 @@ describe('hand-drawn items', () => {
 			['bg', 'bg']
 		]);
 		expect(item.layers[1].cells!.default).toEqual({ south: [null], east: [null] });
+	});
+
+	test('a saved held look keeps selected pixels in both native frames and preserves the displayed recolor', async () => {
+		const project = await hero();
+		const { manifest, images } = project;
+		const slot = { ...SLOTS.find(({ id }) => id === 'main_hand')!, id: 'custom_held' };
+		manifest.slots.push(slot);
+		const front = rect(2, 10, 20, 10, [200, 40, 10], 48);
+		const back = rect(10, 13, 16, 13, [30, 70, 150], 48);
+		const frame = { w: 48, h: 48, x: 22, y: 38 };
+		const backFrame = { w: 48, h: 48, x: 18, y: 41 };
+		const original = await handItem(manifest, {
+			id: 'original',
+			name: 'Saved prop',
+			slot: slot.id,
+			frame,
+			art: new Map([['south', front]]),
+			back: { frame: backFrame, art: new Map([['south', back]]) }
+		});
+		manifest.items.push(original.item);
+		for (const [hash, image] of original.images) images.set(hash, image);
+		const frontLayer = original.item.layers[0];
+		const visible = rect(2, 10, 20, 10, [50, 180, 80], 48);
+		const view = {
+			...project,
+			layerImages: new Map([
+				[frontLayer, new Map([[frontLayer.cells!.default.south![0]!, visible]])]
+			])
+		};
+		const source = savedLookArtwork(view, original.item, 'south')!;
+		expect(source.frame).toEqual({ w: 52, h: 51, x: 22, y: 41 });
+		const pixel = (image: Img, x: number, y: number) => [
+			...image.data.subarray((y * image.w + x) * 4, (y * image.w + x) * 4 + 4)
+		];
+		expect(pixel(source.guide, 2, 13)).toEqual([50, 180, 80, 255]);
+		expect(pixel(source.guide, 20, 13)).toEqual([50, 180, 80, 255]);
+		const mask = makeImg(source.frame.w, source.frame.h);
+		for (const x of [2, 20]) mask.data[(13 * mask.w + x) * 4 + 3] = 255;
+		const selection = {
+			id: 'extracted',
+			name: 'Extracted prop',
+			slot: slot.id,
+			...savedLookSelection(source, extractItemPixels(source.guide, mask))
+		};
+		const saved = await handItem(manifest, selection);
+		await expect(
+			handItem({ ...manifest, rig: { ...manifest.rig, pivot: { x: 17, y: 31 } } }, selection)
+		).rejects.toMatchObject({ translation: { key: 'drawing.error.noLongerFits' } });
+		await expect(
+			handItem(
+				{
+					...manifest,
+					slots: manifest.slots.map((category) =>
+						category.id === slot.id ? { ...category, bgZ: slot.bgZ! - 1 } : category
+					)
+				},
+				selection
+			)
+		).rejects.toMatchObject({ translation: { key: 'drawing.error.lookSlotChanged' } });
+		await expect(
+			handItem({ ...manifest, slots: manifest.slots.filter(({ id }) => id !== slot.id) }, selection)
+		).rejects.toMatchObject({ translation: { key: 'drawing.error.lookSlotChanged' } });
+		expect(saved.item.layers.map(({ role, z, cell, pivot }) => ({ role, z, cell, pivot }))).toEqual(
+			[
+				{ role: 'fg', z: slot.z, cell: { w: 48, h: 48 }, pivot: { x: 22, y: 38 } },
+				{ role: 'bg', z: slot.bgZ, cell: { w: 48, h: 48 }, pivot: { x: 18, y: 41 } }
+			]
+		);
+		const [savedFront, savedBack] = saved.item.layers.map((layer) =>
+			saved.images.get(layer.cells!.default.south![0]!)!
+		);
+		expect(pixel(savedFront, 2, 10)).toEqual([50, 180, 80, 255]);
+		expect(pixel(savedFront, 20, 10)).toEqual([50, 180, 80, 255]);
+		expect(pixel(savedFront, 19, 10)).toEqual([0, 0, 0, 0]);
+		expect(pixel(savedBack, 16, 13)).toEqual([30, 70, 150, 255]);
+		expect(pixel(savedBack, 15, 13)).toEqual([0, 0, 0, 0]);
+		expect(saved.item.layers.map((layer) => layer.cells!.default.east)).toEqual([[null], [null]]);
 	});
 
 	test('art in a facing the character no longer draws is refused, not dropped', async () => {

@@ -14,6 +14,32 @@ let marker = '';
 let cancel = () => {};
 let appTraversals = 0;
 
+const autoUpdatePreference = 'pixeldoll.startupAutoUpdate';
+let initialPreference: string | null;
+
+function readAutoUpdatePreference(): string | null {
+	try {
+		return localStorage.getItem(autoUpdatePreference);
+	} catch {
+		return 'off'; // The saved choice cannot be verified, so wait for an explicit update.
+	}
+}
+
+export function startupAutoUpdateEnabled(): boolean {
+	return readAutoUpdatePreference() !== 'off';
+}
+
+export function setStartupAutoUpdateEnabled(enabled: boolean): boolean {
+	try {
+		// An off/on sequence can finish before another tab receives either storage event.
+		localStorage.setItem(autoUpdatePreference, enabled ? `on:${crypto.randomUUID()}` : 'off');
+	} catch {
+		return false;
+	}
+	if (!enabled) cancel();
+	return true;
+}
+
 export function cancelStartupUpdate() {
 	cancel();
 }
@@ -29,7 +55,9 @@ export function observeStartupUpdate() {
 	const navigation = performance.getEntriesByType('navigation')[0] as
 		PerformanceNavigationTiming | undefined;
 	const lifecycle = document as Document & { wasDiscarded?: boolean; prerendering?: boolean };
+	initialPreference = readAutoUpdatePreference();
 	eligible =
+		initialPreference !== 'off' &&
 		!!navigation &&
 		['navigate', 'reload'].includes(navigation.type) &&
 		!lifecycle.wasDiscarded &&
@@ -112,6 +140,8 @@ export function openStartupUpdateWindow() {
 	if (eligible) armDeadline();
 }
 export function assertStartupUpdate() {
+	// Another tab may save the preference before its storage event reaches this document.
+	if (eligible && readAutoUpdatePreference() !== initialPreference) cancel();
 	if (
 		!eligible ||
 		!opened ||

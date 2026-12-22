@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Ring } from '@shilo/bronze-ui/svelte';
 	import SettingsItemButton from './SettingsItemButton.svelte';
+	import SettingsItemToggle from './SettingsItemToggle.svelte';
 	import AffiliationNotice from './AffiliationNotice.svelte';
 	import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
 	import { onMount } from 'svelte';
@@ -10,6 +11,7 @@
 	import { message } from '../lib/message.ts';
 	import { repository, termsUrl } from '../lib/repository.ts';
 	import {
+		AppWindow,
 		Copy,
 		Download,
 		ExternalLink,
@@ -21,6 +23,10 @@
 		Sparkles
 	} from './icons.ts';
 	import { checkForUpdate, pwa, requestUpdate } from '../lib/pwa.ts';
+	import {
+		saveStartupUpdatePreference,
+		startupUpdatePreference
+	} from './startupUpdatePreference.ts';
 	import { updateNotice } from './updateNotice.svelte.ts';
 	import { toast } from './state.svelte.ts';
 	import { workspaceCopy } from '../lib/store/workspace-mode.ts';
@@ -42,6 +48,7 @@
 	const id = $props.id();
 	const externalHint = `${id}-external`;
 	const statusId = `${id}-update-status`;
+	const autoUpdateId = `${id}-auto-update`;
 	const version = $derived(t('toolbar.version', { version: appVersion }));
 	const mode = $derived(import.meta.env.DEV ? t('versionRow.development') : undefined);
 	const ready = $derived($pwa.ready || $pwa.reloadOnly ? $pwa.available : null);
@@ -66,6 +73,12 @@
 	});
 
 	onMount(updateNotice.showInAbout);
+
+	function changeAutoUpdate(input: HTMLInputElement) {
+		const saved = saveStartupUpdatePreference(input.checked);
+		input.checked = $startupUpdatePreference;
+		if (!saved) toast(message('versionRow.autoUpdateSaveFailed'), { tone: 'warning' });
+	}
 
 	function handleUpdate() {
 		if (ready) requestUpdate('about');
@@ -126,6 +139,7 @@
 		{/if}
 		{#if $pwa.enabled}
 			<SettingsItemButton
+				data-reveal-focus
 				aria-labelledby={statusId + '-action'}
 				aria-describedby={updateStatus ? statusId : undefined}
 				aria-disabled={checking || undefined}
@@ -200,6 +214,23 @@
 			<span class="row-name">{t('versionRow.terms')}</span>
 			<ExternalLink size={16} aria-hidden="true" />
 		</SettingsItemButton>
+		{#if $pwa.enabled && !workspaceCopy}
+			<SettingsItemToggle
+				setting="startup-auto-update"
+				checked={$startupUpdatePreference}
+				aria-labelledby={autoUpdateId}
+				aria-describedby={autoUpdateId + '-help'}
+				onchange={(event) => changeAutoUpdate(event.currentTarget)}
+			>
+				<AppWindow size={18} aria-hidden="true" />
+				<span class="update-label">
+					<span id={autoUpdateId}>{t('versionRow.autoUpdateOnStartup')}</span>
+					<span id={autoUpdateId + '-help'} class="bu-muted bu-small"
+						>{t('versionRow.autoUpdateOnStartupHelp')}</span
+					>
+				</span>
+			</SettingsItemToggle>
+		{/if}
 		<span id={externalHint} hidden>{t('noticeLink.opensInANewTab')}</span>
 	</div>
 </div>

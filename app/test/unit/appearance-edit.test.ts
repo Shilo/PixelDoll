@@ -99,6 +99,8 @@ test.each([false, true])(
 			[]
 		);
 		expect(result.item.coverage).toEqual(['walk/south/0']);
+		expect(result.item).not.toHaveProperty('untucks');
+		expect(result.item).not.toHaveProperty('follow');
 		expect(result.item.slot).toBe(selected.slot);
 		expect(result.item.drawnFor).toBe(selected.drawnFor);
 		expect(itemAnimationSlot(project.manifest, result.item).anchor).toBe('hand_r');
@@ -135,7 +137,13 @@ test('a standing item recolor keeps its alignment and survives unrelated body fr
 	hat.anchorCell = 'default/south/0';
 
 	const target = { projectId: 'rig-source', itemId: hat.id };
+	const defaultRules = (await appearanceSource(project, target))!;
+	hat.untucks = ['hair'];
+	hat.follow = 'off';
+	expect((await appearanceSource(project, target))?.version).toBe(defaultRules.version);
+	hat.hides = ['face'];
 	const source = (await appearanceSource(project, target))!;
+	expect(source.version).not.toBe(defaultRules.version);
 	rig.baseHash = hat.baseHash = 'sha256:with-another-move';
 	expect((await appearanceSource(project, target))?.version).toBe(source.version);
 
@@ -153,6 +161,8 @@ test('a standing item recolor keeps its alignment and survives unrelated body fr
 			[]
 		);
 	const edited = await variant(recolor);
+	expect(edited.item).toMatchObject({ hides: ['face'], untucks: ['hair'], follow: 'off' });
+	expect(edited.item.untucks).not.toBe(hat.untucks);
 	expect(edited.item.baseCut).toEqual(hat.baseCut);
 	expect(edited.item.anchorCell).toBe(hat.anchorCell);
 	recolor.data[pixel] = 0;

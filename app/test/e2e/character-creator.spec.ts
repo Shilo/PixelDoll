@@ -381,6 +381,69 @@ test.describe('creation safety', () => {
 		await expect(name).toHaveValue('');
 	});
 
+	test('Edit setup restores the explicit seed of a failed creation after reload', async ({
+		page,
+		context
+	}) => {
+		const api = new CharacterApi();
+		const sent: number[] = [];
+		await context.route('https://*.pixellab.ai/**', async (route) => {
+			const request = route.request();
+			const url = new URL(request.url());
+			if (request.method() === 'POST' && url.pathname === '/v2/create-character-v3') {
+				sent.push(request.postDataJSON().seed);
+				await route.fulfill({ status: 422, json: { message: 'Offline fixture stopped creation' } });
+			} else
+				await fulfill(
+					route,
+					await api.handle(request.method(), request.url(), request.postDataJSON())
+				);
+		});
+		const sheet = await open(page);
+		const name = sheet.getByRole('textbox', { name: 'Character name (optional)', exact: true });
+		const details = sheet.getByRole('textbox', { name: 'Describe the character', exact: true });
+		const seed = sheet.getByRole('textbox', { name: 'Seed', exact: true });
+		await name.fill('Remember this setup');
+		await details.fill('A plain human');
+		await sheet.getByRole('radio', { name: 'Side-scroller 2', exact: true }).click();
+		const sprite = makeImg(16, 16);
+		sprite.data.fill(255, 0, 512);
+		await sheet.locator('.reference input[type=file]').setInputFiles({
+			name: 'setup-hero.png',
+			mimeType: 'image/png',
+			buffer: Buffer.from(await encodePngBytes(sprite))
+		});
+		await expect(sheet.getByText('setup-hero.png', { exact: true })).toBeVisible();
+		await advanced(sheet);
+		await seed.fill('231');
+		await sheet.getByRole('button', { name: 'Create character', exact: true }).click();
+		await connect(page);
+		await expect(sheet.getByRole('button', { name: /^Edit setup/ })).toBeVisible();
+		expect(sent).toEqual([231]);
+		await page.reload();
+		await expect
+			.poll(() =>
+				page.evaluate(async () => {
+					const statePath = '/src/studio/state.svelte.ts';
+					const state = (await import(
+						statePath
+					)) as typeof import('../../src/studio/state.svelte.ts');
+					const run = state.creates.find(({ spec }) => spec.name === 'Remember this setup');
+					if (!run || !run.error || run.running) return false;
+					state.reviewFailedCreate(run.id);
+					return true;
+				})
+			)
+			.toBe(true);
+		await sheet.getByRole('button', { name: /^Edit setup/ }).click();
+		await expect(name).toHaveValue('Remember this setup');
+		await expect(details).toHaveValue('A plain human');
+		await expect(sheet.getByText('setup-hero.png', { exact: true })).toBeVisible();
+		await advanced(sheet);
+		await expect(seed).toHaveValue('231');
+		expect(sent).toEqual([231]);
+	});
+
 	test('Edit setup opens the stopped attempt, and replaces an unsent draft only when told to', async ({
 		page
 	}) => {
@@ -577,11 +640,31 @@ test.describe('creation safety', () => {
 		const create = panel.getByRole('button', { name: 'Create character', exact: true });
 		const without = panel.getByRole('button', { name: 'Continue without image', exact: true });
 		const drop = panel.locator('.reference .drop');
+		const savedId = () =>
+			page.evaluate(
+				() => JSON.parse(localStorage.getItem('pixeldoll.studio.creatorDraft') ?? '{}').referenceId
+			);
+		const loseSavedImage = async () => {
+			await expect.poll(savedId).toBeTruthy();
+			await page.evaluate(
+				async (id) => {
+					const path = '/src/lib/store/db.ts';
+					const { del } = await import(path);
+					await del('projects', `creator-reference:${id}`);
+				},
+				await savedId()
+			);
+			await page.reload();
+		};
 		// Nothing typed: the image alone is worth a reminder.
 		await panel.locator('.reference input[type=file]').setInputFiles(image);
 		await expect(create).not.toHaveAttribute('aria-disabled', 'true');
-		// A reload while the screen is open reopens it with its draft, but not the image.
+		// A reload while the screen is open restores the unsent reference with the draft.
+		await expect.poll(savedId).toBeTruthy();
 		await page.reload();
+		await expect(panel.getByText('hero.png', { exact: true })).toBeVisible();
+		await expect(create).not.toHaveAttribute('aria-disabled', 'true');
+		await loseSavedImage();
 		await expect(create).toHaveAttribute('aria-disabled', 'true', { timeout: 20_000 });
 		await expect(create).toHaveAccessibleDescription(/Choose your reference image again/);
 		await expect(without).toBeVisible();
@@ -602,13 +685,30 @@ test.describe('creation safety', () => {
 		await details.fill('A calm hero');
 		await panel.locator('.reference input[type=file]').setInputFiles(image);
 		await expect(panel.getByText('hero.png', { exact: true })).toBeVisible();
-		await page.reload();
+		await loseSavedImage();
 		await expect(create).toHaveAttribute('aria-disabled', 'true', { timeout: 20_000 });
 		await without.press('Enter');
 		await expect(create).not.toHaveAttribute('aria-disabled', 'true');
 		// Never Create itself: a held Enter would press it.
 		await expect(drop).toBeFocused();
 		await expect(details).toHaveValue('A calm hero');
+
+		await page.evaluate(() => {
+			const put = IDBObjectStore.prototype.put;
+			IDBObjectStore.prototype.put = function (value, key) {
+				if (String(key).startsWith('creator-reference:')) {
+					IDBObjectStore.prototype.put = put;
+					throw new DOMException('full', 'QuotaExceededError');
+				}
+				return put.call(this, value, key);
+			};
+		});
+		await panel.locator('.reference input[type=file]').setInputFiles(image);
+		await expect(
+			panel.getByText('This image could not be saved with the draft.', { exact: false })
+		).toBeVisible();
+		await expect(panel.getByText('hero.png', { exact: true })).toBeVisible();
+		await expect(create).not.toHaveAttribute('aria-disabled', 'true');
 	});
 
 	test('same seeded output creates separate projects and a resumed workflow preserves its identity', async ({

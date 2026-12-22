@@ -15,6 +15,7 @@ import { STOW_RUNS_KEY } from './stow-runs.ts';
 import { RECENTLY_DELETED_PREFIX } from './recently-deleted.ts';
 import { CHARACTER_DELETION_PREFIX } from './character-deletion.ts';
 import type { StoredProject } from './project.ts';
+import { CREATOR_REFERENCE_PREFIX } from './creator-reference.ts';
 
 const WORK_KEYS = new Set([
 	'studio-drafts',
@@ -29,6 +30,7 @@ const workKey = (key: string) =>
 	key.startsWith('rig-') ||
 	key.startsWith('dress-') ||
 	key.startsWith(CREATE_DRAFT_PREFIX) ||
+	key.startsWith(CREATOR_REFERENCE_PREFIX) ||
 	key.startsWith(RECENTLY_DELETED_PREFIX) ||
 	key.startsWith(CHARACTER_DELETION_PREFIX) ||
 	key.startsWith(ZIP_IMPORT_RECEIPT_PREFIX) ||

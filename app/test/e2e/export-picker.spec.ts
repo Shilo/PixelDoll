@@ -224,9 +224,21 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			{ exact: true }
 		)
 	).toBeVisible();
-	await page.evaluate(() =>
-		localStorage.setItem('pixeldoll.studio.creatorDraft', '{"prompt":"private unsent hero"}')
-	);
+	await page.evaluate(async () => {
+		localStorage.setItem('pixeldoll.studio.creatorDraft', '{"prompt":"private unsent hero"}');
+		const path = '/src/lib/store/db.ts';
+		const { put } = await import(path);
+		await put('projects', 'creator-reference:private-attachment', {
+			name: 'private-creator-reference.png',
+			png: new Blob(['private creator artwork'], { type: 'image/png' })
+		});
+		await put('projects', 'studio-create:private-setup', {
+			id: 'studio-create:private-setup',
+			spec: { name: 'debug creation receipt', directions: [{ id: 'south' }] },
+			status: 'failed',
+			formSetup: { details: 'private stopped creator form' }
+		});
+	});
 	const waitDebug = page.waitForEvent('download');
 	await backUp.click();
 	const debugDownload = await waitDebug;
@@ -251,6 +263,10 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 		.join('\n');
 	expect(debugText).not.toContain('fake-workspace-test-key-no-network');
 	expect(debugText).not.toContain('private unsent hero');
+	expect(debugText).not.toContain('creator-reference:private-attachment');
+	expect(debugText).not.toContain('private-creator-reference.png');
+	expect(debugText).toContain('debug creation receipt');
+	expect(debugText).not.toContain('private stopped creator form');
 	expect(debugText).toContain('/edit-animation-v2');
 	expect(
 		JSON.parse(new TextDecoder().decode(debugZip.get('debug/storage.json'))).local.pixellabApiKey

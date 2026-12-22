@@ -23,6 +23,7 @@ const library = (jobs: [string, unknown][] = [], extra: [string, unknown][] = []
 			['studio-drafts', { id: 'studio-drafts', gens: [] }],
 			['m3-drafts', { id: 'm3-drafts', drafts: [] }],
 			['studio-create:1', { id: 'studio-create:1', spec: { directions: [] }, status: 'error' }],
+			['creator-reference:attachment', { png: new Blob(['local image']) }],
 			['studio-move', { id: 'studio-move', status: 'error' }],
 			['studio-setup', { id: 'studio-setup', status: 'error' }],
 			[ZIP_IMPORT_RECEIPT_PREFIX + 'request', { characterId: 'rig-a' }],
@@ -48,6 +49,7 @@ test('deletes only known work kinds and keeps settings, archives, older records 
 	);
 	expect([...chosen.projects].sort()).toEqual(
 		[
+			'creator-reference:attachment',
 			'dress-fixture:s2',
 			'm3-drafts',
 			ZIP_IMPORT_RECEIPT_PREFIX + 'request',

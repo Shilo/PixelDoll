@@ -11,6 +11,7 @@ import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
 import { deriveMaterials, randomVariants, recolor } from '../lib/dress/dress.ts';
+import { hasStanding, savedLookArtwork } from '../lib/handmade/item.ts';
 import { editGens, putItem, type StandingItemModel } from '../lib/items/items.ts';
 import { requireSlot, slotLadder, SLOTS } from '../lib/items/slots.ts';
 import { fitStandingDirection, standingFitMirrors } from '../lib/rig/directions.ts';
@@ -128,6 +129,7 @@ type Candidate = {
 	phase: 'preview' | 'finishing' | 'complete' | 'stopped';
 	warning: boolean;
 	discardable: boolean;
+	extractionFacing?: DirectionName;
 };
 type BatchView = {
 	originalPose?: true;
@@ -406,6 +408,26 @@ export function previewEmptyItemSlot(slot: string) {
 
 export function itemVariationReviewPoses(candidateId: string) {
 	return reviews.get(reviewKey(doc.id, candidateId))?.result.cells.map(({ key }) => key) ?? [];
+}
+
+export function savedLookExtraction(batchId: string, candidateId: string) {
+	const ctx = currentContext();
+	const batch = ctx && cache.get(doc.id)?.find(({ id }) => id === batchId);
+	const candidate = batch?.candidates.find(({ id }) => id === candidateId);
+	const facing = candidate?.extractionFacing;
+	const review = facing && reviews.get(reviewKey(doc.id, candidateId))?.result.preview;
+	if (
+		!ctx ||
+		!batch?.version ||
+		!facing ||
+		!review ||
+		!previewVersionMatches(ctx, batch.slot, batch.version)
+	)
+		return;
+	const preview = itemVariationPreview();
+	const project = preview?.item === candidateId && !preview.fitted ? preview.project : review;
+	const item = project.manifest.items.find(({ id }) => id === candidateId);
+	if (item) return savedLookArtwork(project, item, facing);
 }
 export function itemVariationMaterials(candidateId: string): Material[] {
 	const source = reviews.get(reviewKey(doc.id, candidateId))?.result.preview;
@@ -858,6 +880,26 @@ async function loadCandidate(ctx: RigCtx, batch: StoredVariationBatch, index: nu
 const sourceCell = (result: ItemResult, batch: StoredVariationBatch) =>
 	result.cells.find(({ key, area }) => key === batch.plan.cell && area > 0);
 
+/** Saved looks can be extracted on their original independently drawn Standing frame. */
+function lookExtractionFacing(batch: StoredVariationBatch, project: Project, id: string) {
+	const { clip, direction, cell } = poseFrom(batch.plan.cell);
+	const { rig, items } = project.manifest;
+	if (
+		batch.directionSource ||
+		clip !== DEFAULT_MOVE ||
+		cell !== 0 ||
+		!hasStanding(project.manifest) ||
+		!rig.directions.some(({ id, mirrorOf }) => id === direction && !mirrorOf)
+	)
+		return;
+	const item = items.find((item) => item.id === id);
+	if (!item || item.baseCut?.[clip]?.[direction]?.[0]?.length) return;
+	const front = item.layers.filter(({ role }) => role === 'fg').length;
+	const back = item.layers.filter(({ role }) => role === 'bg').length;
+	if (front !== 1 || back > 1 || item.layers.length !== front + back) return;
+	if (item.layers.some((layer) => layer.cells?.[clip]?.[direction]?.[0])) return direction;
+}
+
 async function readBatch(
 	ctx: RigCtx,
 	batch: StoredVariationBatch,
@@ -921,6 +963,7 @@ async function readBatch(
 			result.candidates.push({
 				id,
 				name: draft.spec.name,
+				extractionFacing: lookExtractionFacing(batch, review.preview, id),
 				image:
 					review.thumbnail ??
 					composeCell(review.preview, { [batch.input.slot]: id }, clip, direction, cell),

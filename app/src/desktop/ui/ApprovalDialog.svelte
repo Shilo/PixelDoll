@@ -47,6 +47,7 @@
 	title={approvalTitle(approval)}
 	action={approvalAction(approval)}
 	cancel={t('common.cancel')}
+	anchor="heading"
 	{blocked}
 	onconfirm={() => respond(true)}
 	oncancel={() => respond(false)}
