@@ -17,8 +17,8 @@ this file first, then follow the section for your target engine below.
   GDevelop, Aseprite.
   layers/base/ is the character's body. Every other folder is an item; items the user named "Base" export as
   base_2, base_3 and so on.
-- PNG sheets at the root and no manifest.json: an RPG Maker sheet export. Rows are down, left, right, up and the
-  columns are that maker version's steps.
+- No manifest.json: an RPG Maker sheet export. README.txt names the PNG sheets and the folder they are in. Rows are
+  down, left, right, up and the columns are that maker version's steps.
 
 ## Read in this order
 

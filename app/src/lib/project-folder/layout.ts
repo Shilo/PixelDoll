@@ -50,15 +50,16 @@ const SHEET_DIRS: Partial<Record<Engine, readonly string[]>> = {
 	'rpg-maker-xp': ['Graphics/Characters']
 };
 
-/** The game's own folder for character sheets inside the picked one, or undefined when it has none. */
+/** The game's own folder for character sheets inside the picked one, or undefined when it has none. One that cannot be
+ *  read (a link, a locked file of that name) counts as none: the sheets then stay with the character, as Settings says,
+ *  and a picked folder that cannot be read at all still fails when the link looks at the character's own subfolder. */
 export async function findSheetsDir(target: FolderTarget, engine: Engine) {
 	const isFolder = async (path: string) => {
 		try {
 			await target.read(path);
 			return false;
 		} catch (error) {
-			if (error instanceof NotAFileError) return true;
-			throw error;
+			return error instanceof NotAFileError;
 		}
 	};
 	for (const dir of SHEET_DIRS[engine] ?? [])
