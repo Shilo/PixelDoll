@@ -76,8 +76,6 @@ export const PLAYBACK_HEIGHT = 54;
 export const VIEW_TABS = 40;
 /** The side rail's first row: Customize's panel tabs, 44 px. */
 const PANEL_ROW = 44;
-/** In the live views the eye line sits this share of the visible character height above the feet. */
-export const EYE = 0.86;
 /** The still world's horizon, as a share of the way from the header down to the floor line: the eye line of a typical
  * character there. */
 const HORIZON = 0.64;
@@ -186,12 +184,14 @@ export function layout(
 	const portrait = screen === 'studio' && sheet && w < h;
 	const target = portrait ? sheetTarget(h) : Math.max(240, h * 0.45);
 	const extraPlayback = playbackHeight - PLAYBACK_HEIGHT;
+	// A phone with the panel open needs headroom for a rider and room for the toolbar.
+	const portraitRoom = playbackExtra === PREVIEW_EXTRA ? 252 : Math.ceil(PHONE_HERO / COMPACT_FILL);
 	const heroFloor =
 		headerBottom +
 		tabs +
 		STAGE_FLOOR +
 		(portrait
-			? Math.ceil(PHONE_HERO / COMPACT_FILL) + Math.max(0, extraPlayback)
+			? portraitRoom + Math.max(0, extraPlayback)
 			: PHONE_HERO / 0.75 - (showPlayback ? 0 : PLAYBACK_HEIGHT));
 	let sheetHeight = sheet
 		? Math.round(Math.min(h - 250, target, Math.max(MIN_SHEET, h - heroFloor)))
@@ -218,7 +218,9 @@ export function layout(
 	const stage: Box = { l: left, r: w - (reserved - left), t: headerBottom + tabs, b: sheetTop };
 	const stageWidth = stage.r - stage.l,
 		compactPlayback = stageWidth <= COMPACT_STAGE + playbackExtra,
-		cycleFacing = stageWidth < CYCLE_STAGE;
+		cycleFacing =
+			stageWidth < CYCLE_STAGE ||
+			(sheetHeight > 0 && stageWidth < 384 && playbackExtra === PREVIEW_EXTRA);
 	// A phone held sideways (short, with the floating view tabs) lowers the bar to the window edge and lets the hero
 	// fill more of the little height left, so it still draws at 2 whole pixels per pixel.
 	const tight = studio && short && !sheet && tabs > 0;
@@ -383,35 +385,10 @@ export function slideStage(open: Layout, closed: Layout, progress: number): Layo
 	};
 }
 
-/** How far a live actor reaches, from the feet: `above` (the tallest gear, a mount, the jump's apex), its standing
- * `body` height and `below` (a mount's hooves). In art px for liveFrame, in CSS px as drawn for liveFeetY. */
 export interface LiveReach {
 	above: number;
 	body: number;
 	below: number;
-}
-
-/**
- * Top-down and Side-scroller have no playback bar, so they stand the character's body at the middle of the free stage.
- * Fitting this frame (the reach, pivoted at the body's middle) into liveRoom finds the largest scale that keeps the whole
- * reach inside the stage that way.
- */
-export function liveFrame(frame: { x: number; w: number }, reach: LiveReach) {
-	return {
-		x: frame.x,
-		w: frame.w,
-		y: Math.max(0, reach.above - reach.body / 2),
-		h: Math.max(0, reach.above - reach.body / 2) + reach.body / 2 + reach.below
-	};
-}
-export function liveRoom(
-	g: Layout,
-	touchRight: number | null = null
-): { above: number; side: number; below: number } {
-	const half = Math.max(0, g.stage.b - g.stage.t - 32) / 2;
-	const side =
-		touchRight === null ? heroRoom(g).side : Math.max(1, (touchRight - g.stage.l - g.edge) / 2);
-	return { above: half, below: half, side };
 }
 
 /**

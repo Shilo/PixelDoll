@@ -2515,9 +2515,10 @@ test('world stays fixed across character and mount changes', async ({ page }, in
 	const sizes = [...SIZES, [768, 1024], [1024, 768], [900, 1440], [1920, 1080]];
 	for (const [width, height] of sizes) {
 		await page.setViewportSize({ width, height });
-		for (const scale of [6, 7]) {
+		for (const scale of [0, 6, 7]) {
 			await choose('Adventurer');
-			await setScale(page, scale);
+			if (scale) await setScale(page, scale);
+			else await resetZoom(page, selection(page));
 			await castSettled(page);
 			const before = await backdrop(page);
 			const camera = () =>
@@ -2533,7 +2534,7 @@ test('world stays fixed across character and mount changes', async ({ page }, in
 			expect(next.ground).toBeCloseTo(hero.ground, 0);
 			expect(next.center).toBeCloseTo(hero.center, 0);
 			await resetZoom(page, selection(page));
-			await setScale(page, scale);
+			if (scale) await setScale(page, scale);
 			await castSettled(page);
 			expect((await backdrop(page)).image).toEqual(before.image);
 		}
@@ -2574,7 +2575,9 @@ test('world stays fixed across character and mount changes', async ({ page }, in
 	const floor = () =>
 		page.evaluate(() => {
 			const { anchor, focal, horizon, depth } = Reflect.get(window, '__groundUniforms');
-			return { anchor, focal, horizon, depth };
+			const { sceneFit, sceneZoom, feetY } =
+				document.querySelector<HTMLElement>('.world-stage')!.dataset;
+			return { anchor, focal, horizon, depth, sceneFit, sceneZoom, feetY };
 		});
 	for (const mode of ['Top-down', 'Side-scroller']) {
 		await page
@@ -2602,9 +2605,23 @@ test('world stays fixed across character and mount changes', async ({ page }, in
 				await expect(host).toHaveAttribute('data-mount', /character/);
 				await castSettled(page);
 				expect(await floor()).toEqual(prior);
+				if (!scale) {
+					await page.keyboard.press('Space');
+					await expect(host).toHaveAttribute('data-mount-clip', 'fly');
+					expect(await floor()).toEqual(prior);
+					const stage = await page.locator('.experience-stage').boundingBox();
+					expect((await actorBounds(page, 240)).top).toBeGreaterThanOrEqual(stage!.y);
+					expect(Number(await host.getAttribute('data-reach-top'))).toBeGreaterThanOrEqual(
+						stage!.y
+					);
+					await page.keyboard.press('Space');
+					await expect(host).not.toHaveAttribute('data-mount-clip', 'fly');
+					expect(await floor()).toEqual(prior);
+				}
 				expect((await readScene(host)).zoom).toBe(zoom);
 				await page.keyboard.press('f');
 				await expect(host).not.toHaveAttribute('data-mount', /character/);
+				expect(await floor()).toEqual(prior);
 			}
 		}
 	}

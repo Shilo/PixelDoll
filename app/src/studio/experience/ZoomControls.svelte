@@ -18,13 +18,18 @@
 		onchange: (scale: number | null) => void;
 	} = $props();
 	const percent = $derived(Math.round(zoom.scale * 100));
+	const formatted = $derived(
+		new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'percent' }).format(
+			percent / 100
+		)
+	);
 	const words = $derived(
 		labels ?? {
 			group: t('zoomControls.sceneZoom'),
 			hint: t('zoomControls.titleWheelOrPinchToZoomFocus'),
 			reset: t('zoomControls.resetSceneZoom'),
 			resetHint: t('zoomControls.titleResetToTheFit0Or'),
-			percent: `${t('zoomControls.sceneZoom')} ${percent}%`
+			percent: `${t('zoomControls.sceneZoom')} ${formatted}`
 		}
 	);
 </script>
@@ -46,7 +51,7 @@
 		aria-label={words.reset}
 		aria-describedby={description}
 		title={words.resetHint}
-		onclick={() => onchange(null)}>{percent}%</button
+		onclick={() => onchange(null)}>{formatted}</button
 	>
 	<button
 		class="bu-action"

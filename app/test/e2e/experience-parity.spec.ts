@@ -6306,9 +6306,22 @@ test.describe('Preview facing lineup', () => {
 			s.store.project = { ...s.store.project!, manifest: { ...m } };
 			s.doc.rev++;
 		}, DIRECTIONS);
+		await expect(page.locator('.playback-bar .facing-cycle')).toBeVisible();
+		await expect.poll(camera).toEqual(beforeWrap);
+		await page.setViewportSize({ width: 390, height: 844 });
 		await expect(page.locator('.playback-bar .facing-buttons button')).toHaveCount(8);
+		await page.setViewportSize({ width: 320, height: 568 });
 		await expect.poll(camera).toEqual(beforeWrap);
 		const heights = new Set<number>();
+		// The open sheet cycles directions here. Closing it gives eight buttons three rows.
+		const panelToggle = page.locator('#customization-toggle');
+		await panelToggle.click();
+		await expect(page.locator('.playback-bar .facing-buttons button')).toHaveCount(8);
+		heights.add(
+			await page.locator('.playback-bar').evaluate((bar) => bar.getBoundingClientRect().height)
+		);
+		await panelToggle.click();
+		await expect(page.locator('.playback-bar .facing-cycle')).toBeVisible();
 		for (const theme of ['dark', 'light'] as const) {
 			await page.evaluate(async (theme) => {
 				const path = '/src/studio/state.svelte.ts';
@@ -7774,7 +7787,17 @@ test.describe('live view framing', () => {
 			await modes(page).getByRole('button', { name: 'Top-down', exact: true }).click();
 			await host.focus();
 			const fitZoom = Number(await host.getAttribute('data-scene-zoom'));
-			for (let step = 0; step < 6; step++) await page.keyboard.press('+');
+			// The shared ladder includes exact fits from other views, so the number of steps varies.
+			for (
+				let step = 0;
+				step < 12 && Number(await host.getAttribute('data-scene-zoom')) <= fitZoom * 1.8;
+				step++
+			) {
+				await page.keyboard.press('+');
+				await page.evaluate(
+					() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+				);
+			}
 			await expect
 				.poll(async () => Number(await host.getAttribute('data-scene-zoom')))
 				.toBeGreaterThan(fitZoom * 1.8);

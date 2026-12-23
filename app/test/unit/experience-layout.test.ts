@@ -1,20 +1,24 @@
+import {
+	stageFit,
+	WORLD_BODY_HEIGHT,
+	LIVE_CONTROLS,
+	liveGround
+} from '../../src/studio/experience/zoom.ts';
 import { describe, expect, test } from 'vitest';
 import { actorScale } from '../../src/studio/experience/bounds.ts';
 import { actionBox, actionScale } from '../../src/studio/experience/actionArc.ts';
 import {
-	EYE,
+	PREVIEW_EXTRA,
+	previewPlaybackHeight,
 	heroRoom,
 	heroScale,
 	layout,
 	liveFeetY,
-	liveFrame,
 	liveNoteRoom,
 	liveNotesBeside,
-	liveRoom,
 	liveTouchRight,
 	PLAYBACK_BUTTON,
 	placeStillWorld,
-	placeWorld,
 	ringRise,
 	slideStage,
 	TOUCH_CLUSTER_WIDTH
@@ -352,20 +356,27 @@ describe('scene geometry', () => {
 		[320, 568],
 		[568, 320]
 	] as const)
-		test(`${w}×${h} keeps a 2x whole-pixel hero with grounded feet`, () => {
-			const g = layout(w, h, 'studio'),
-				// The demo's painted outfit stands about 62 px above its pivot in a 64 px frame.
-				scale = actorScale({ w: 64, h: 64, x: 32, y: 62 }, heroRoom(g));
-			expect(scale).toBeGreaterThanOrEqual(2);
+		test(`${w}×${h} reserves a readable hero with room for a mount`, () => {
+			const base = layout(w, h, 'studio', 0, true, 'right', true, PREVIEW_EXTRA);
+			const g = layout(
+				w,
+				h,
+				'studio',
+				previewPlaybackHeight(base),
+				true,
+				'right',
+				true,
+				PREVIEW_EXTRA
+			);
+			const height = stageFit(g, false, 1) * WORLD_BODY_HEIGHT;
+			expect(height).toBeGreaterThanOrEqual(64);
 			expect(g.feet.y).toBeLessThan(g.playbackTop);
-			expect(g.feet.y).toBeLessThan(g.sheetTop);
-			// The whole hero stays below the header and the floating view tabs.
-			expect(g.feet.y - 62 * scale).toBeGreaterThanOrEqual(g.stage.t);
+			expect(g.feet.y - 2 * height).toBeGreaterThanOrEqual(g.stage.t);
 		});
 
-	test('side-scroller floor horizon sits on the eye line', () => {
+	test('a floor projected at a fixed eye line preserves comparable travel speeds', () => {
 		const g = layout(1440, 900, 'studio'),
-			eye = placeWorld(g, worldArt('dark'), g.feet, g.feet.y - EYE * 400).eye;
+			eye = g.feet.y - 344;
 		const p = projection({
 			width: 1440,
 			height: 900,
@@ -640,12 +651,7 @@ describe('live view framing', () => {
 		[1920, 1080],
 		[320, 568]
 	] as const;
-	// A 45 px body with a tall hat (to 70 px), the jump's apex (35%) and 2 px below the feet.
-	const reach = { above: 70 + 45 * 0.35, body: 45, below: 2 };
-	const frame = { x: 16, w: 32 };
-
-	test('an open portrait sheet keeps the whole outfit beside full-size touch controls and releases the space on close', () => {
-		const outfit = { x: 34, w: 65 };
+	test('an open portrait sheet reserves full-size touch controls and releases the space on close', () => {
 		for (const [w, h] of [
 			[320, 568],
 			[390, 780],
@@ -658,9 +664,6 @@ describe('live view framing', () => {
 			expect(cluster).toBe(1);
 			const right = liveTouchRight(open, cluster)!;
 			expect(right).toBeLessThan(w - open.edge - actionBox().width);
-			const scale = actorScale(liveFrame(outfit, reach), liveRoom(open, right), 2);
-			expect(scale).toBeGreaterThanOrEqual(1.5);
-			expect(outfit.w * scale).toBeLessThanOrEqual(right - open.edge);
 			const midway = slideStage(open, closed, 0.5);
 			expect(liveTouchRight(midway, cluster, 0.5)).toBeGreaterThan(right);
 			expect(liveTouchRight(closed, cluster)).toBeNull();
@@ -669,20 +672,13 @@ describe('live view framing', () => {
 		expect(liveTouchRight(layout(844, 390, 'studio'), 1)).toBeNull();
 	});
 
-	test('the default fit stands the body at the stage middle with the whole reach inside, below Preview', () => {
+	test('live fit keeps 2.4 standing heights above the ground and clears the action bar', () => {
 		for (const [w, h] of sizes) {
-			const g = layout(w, h, 'studio');
-			const scale = actorScale(liveFrame(frame, reach), liveRoom(g));
-			const feet = liveFeetY(g, {
-				above: reach.above * scale,
-				body: reach.body * scale,
-				below: reach.below * scale
-			});
-			const bodyMiddle = feet - (reach.body * scale) / 2;
-			expect(Math.abs(bodyMiddle - (g.stage.t + g.stage.b) / 2)).toBeLessThanOrEqual(1);
-			expect(feet - reach.above * scale).toBeGreaterThanOrEqual(g.stage.t + 16 - 1);
-			expect(feet + reach.below * scale).toBeLessThanOrEqual(g.stage.b - 16 + 1);
-			expect(feet).toBeLessThanOrEqual(g.feet.y);
+			const g = layout(w, h, 'studio', 0, true, 'right', true, PREVIEW_EXTRA);
+			const body = stageFit(g, true, 1) * WORLD_BODY_HEIGHT;
+			const feet = liveGround(g, body / WORLD_BODY_HEIGHT);
+			expect(feet - 2.4 * body).toBeGreaterThanOrEqual(g.stage.t + 16);
+			expect(feet).toBeLessThanOrEqual(g.stage.b - 16 - LIVE_CONTROLS);
 		}
 	});
 

@@ -33,9 +33,7 @@
 	import { MOTION, WORLDS, worldArt } from './config.ts';
 	import { REFLECTION, drawReflection, reflectionCanvas, reflectionStyle } from './reflection.ts';
 	import {
-		heroRoom,
 		type Layout,
-		liveFeetY,
 		liveNoteRoom,
 		liveNotesBeside,
 		liveTouchRight,
@@ -74,6 +72,8 @@
 		sceneArtFits,
 		sceneCamera,
 		WORLD_BODY_HEIGHT,
+		rigScale,
+		liveGround,
 		stageFit,
 		zoomBox,
 		zoomCeiling,
@@ -354,7 +354,7 @@
 			? (characterBodySize(view.project)?.h ?? WORLD_BODY_HEIGHT)
 			: WORLD_BODY_HEIGHT;
 	});
-	const unitsPerPixel = $derived(WORLD_BODY_HEIGHT / referenceHeight);
+
 	const bodyBounds = $derived.by(() => {
 		void doc.rev;
 		return view.project ? previewBounds(view.project) : null;
@@ -540,16 +540,16 @@
 			return p.direction === direction && p.kind === selected.kind && p.clip === selected.clip;
 		});
 	});
-	function previewLineup(place: Layout, body: Frame, dpr: number, room = heroRoom(place)) {
+	function previewLineup(place: Layout, body: Frame, dpr: number) {
+		const fit = stageFit(place, false, dpr);
 		return planLineup({
 			selected: shownDirection,
 			body,
-			room,
 			width: place.stage.r - place.stage.l,
 			dpr,
 			available: lineupDirections,
 			reach: reach ?? body,
-			fixedScale: stageFit(place, false, dpr) * unitsPerPixel
+			fixedScale: rigScale(fit, fit, referenceHeight, dpr)
 		});
 	}
 	const panelRows = $derived(
@@ -1766,7 +1766,6 @@
 			const live = experience.mode !== 'preview';
 			const fittingPose = fitting && 'project' in fitting ? fitting : undefined;
 			const stageDirection = fittingPose?.direction ?? shownDirection;
-			const room = heroRoom(place);
 			const inspecting = !live && experience.sceneZoom !== null;
 			const sliding =
 				panelRows && panelProgress !== null
@@ -1774,7 +1773,7 @@
 					: null;
 			// Preview fills a wide stage with a lineup of facings; the live views keep one moving actor.
 			const fittedRow =
-				!live && bodyFrame ? (sliding?.lineup ?? previewLineup(place, bodyFrame, dpr, room)) : null;
+				!live && bodyFrame ? (sliding ?? previewLineup(place, bodyFrame, dpr)) : null;
 			// Try on draws one actor in the same slot and scale as the selected Preview facing.
 			const framingRow =
 				fitting && !fittingPose
@@ -1790,20 +1789,18 @@
 						: fittedRow;
 			const row = fitting ? undefined : framingRow;
 			const cameraFit = stageFit(place, live, dpr);
-			const fit = cameraFit * unitsPerPixel;
+
 			const shared = sharedZoom('studio', cameraFit);
 			const worldFactor = cameraFit ? shared.scale / cameraFit : 1;
+			const actorScale = rigScale(cameraFit, shared.scale, referenceHeight, dpr);
+			const fit = actorScale / worldFactor;
 			let panY = 0;
 			const gearAbove = live ? Math.max(reach?.y ?? 0, bodyFrame?.y ?? 0) : 0;
 			if (live) {
 				if (touchRight !== null)
 					anchor.x = Math.min(anchor.x, Math.floor((place.stage.l + place.edge + touchRight) / 2));
-				const span = Math.max(0, place.stage.b - place.stage.t - 32);
-				// Keep projection depth independent of zoom. Pan the rendered scene to keep the feet visible.
-				const feetAt = (factor: number) =>
-					liveFeetY(place, { above: 0, body: span * 0.5 * factor, below: 0 });
-				anchor.y = feetAt(1);
-				panY = feetAt(worldFactor) - anchor.y;
+				anchor.y = liveGround(place, cameraFit);
+				panY = liveGround(place, cameraFit, worldFactor) - anchor.y;
 			}
 			const magnification = worldFactor;
 			const art = worldArt(ui.theme);
@@ -1852,7 +1849,7 @@
 			) => {
 				// At fractional source-pixel scales, rounding the padded frame origin
 				// before rasterization displaces the painted body's center.
-				if (!Number.isInteger(scale * zoom.value * dpr))
+				if (!Number.isInteger(scale * (live ? 1 : zoom.value) * dpr))
 					return { x: point.x - frame.x * scale, y: point.y - frame.y * scale };
 				return inspecting
 					? cameraFramePosition(frame, point, scale, zoom, dpr)
@@ -1907,6 +1904,7 @@
 				}
 			}
 			host.dataset.sceneZoom = String(shared.scale);
+			host.dataset.standingHeight = String(actorScale * referenceHeight);
 			host.dataset.sceneFit = String(shared.fit);
 			host.dataset.sceneCamera = String(zoom.value);
 			host.dataset.sceneAnchor = `${zoom.anchor.x},${zoom.anchor.y}`;
@@ -2293,7 +2291,7 @@
 								? zoomPoint(anchor, options.zoom.anchor, options.zoom.value, options.zoom.offset)
 								: anchor;
 					const fit = bodyFrame ?? frame,
-						scale = live ? shared.scale * unitsPerPixel : cameraFit * unitsPerPixel;
+						scale = live ? actorScale : actorScale / worldFactor;
 					const snap = (n: number) => Math.round(n * dpr) / dpr;
 					const facings = visibleFacings,
 						at = (d: DirectionName) =>

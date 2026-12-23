@@ -110,9 +110,9 @@ export const experience = $state({
 	presentation: 'animation' as string,
 	/** The chosen zoom in CSS px per world unit, shared by all views; null shows each view's fit. */
 	sceneZoom: null as number | null,
-	/** The shared upper zoom bound: twice the largest fit seen this session (zoom.ts zoomCeiling). */
-	zoomCeiling: 0,
-	/** Latest screen and presentation fits in CSS px per art px (0 until seen); all join the shared zoom ladder. */
+	/** The shared upper zoom bound: at least 800%, or twice the largest fit seen this session (zoom.ts zoomCeiling). */
+	zoomCeiling: 8,
+	/** Latest screen and presentation fits in CSS px per world unit (0 until seen); all join the shared zoom ladder. */
 	zoomFits: { characters: 0, studio: 0, preview: 0, topdown: 0, side: 0 },
 	/** The active Studio camera, published by WorldStage for the world backdrop. */
 	sceneCamera: null as SceneCamera | null

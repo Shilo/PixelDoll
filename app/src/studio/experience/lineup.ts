@@ -3,7 +3,6 @@
 import type { DirectionName } from '../../lib/rig/rig.ts';
 import type { Frame } from '../../lib/compose/compose.ts';
 import { PAIRS } from '../characterConfig.ts';
-import { actorScale, snapActorScale } from './bounds.ts';
 
 /** Which facings join the selected one, best first: front and back, then the east side. West-side facings are
  * usually mirrors of their east twins, so they come last, and a facing never stands beside its own twin. */
@@ -29,10 +28,6 @@ const ROW: DirectionName[] = [
 	'north'
 ];
 export const MAX_FACINGS = 5;
-/** A lineup is only worth it while every facing keeps at least this share of the single facing's scale. */
-export const MIN_SHARE = 0.5;
-/** Nor below 2 screen pixels per sprite pixel, where pixel art stops reading on small screens. */
-const MIN_SCALE = 2;
 /** Space between neighbors, as a share of the body's width. */
 const GAP = 0.25;
 /** Clear space kept at each side of the stage. */
@@ -74,21 +69,12 @@ export interface Lineup {
 /** A side rail only changes width. Its open slots fit at both endpoints, so keep their order
  * and move directly between the endpoint scales. The world uses the continuous fit. */
 export function slideLineup(open: Lineup, closed: Lineup, progress: number, dpr: number) {
-	const fit = closed.scale + (open.scale - closed.scale) * progress;
-	// Endpoint scales are already snapped. Multiplying a fractional-DPR fit again can fall just below its pixel.
-	const scale = fit === open.scale || fit === closed.scale ? fit : snapActorScale(fit, dpr);
+	const scale = closed.scale + (open.scale - closed.scale) * progress;
+	if (scale === open.scale || !open.scale) return open;
 	return {
-		fit,
-		lineup:
-			scale === open.scale || !open.scale
-				? open
-				: {
-						facings: open.facings,
-						scale,
-						offsets: open.offsets.map(
-							(offset) => Math.round((offset * scale * dpr) / open.scale) / dpr
-						)
-					}
+		facings: open.facings,
+		scale,
+		offsets: open.offsets.map((offset) => Math.round((offset * scale * dpr) / open.scale) / dpr)
 	};
 }
 
@@ -109,61 +95,33 @@ export function inspectionLineup(options: {
 	};
 }
 
-/** How many facings fit and at what shared scale. Height fitting uses the bare body (`body`), as for a single
- * facing; widths use `reach`, the room any of the character's items can need (bounds.ts reachFrame), so no outfit
- * crosses a neighbor or the stage edge and equipping gear never resizes the lineup. */
+/** Keep the selected facing centered. Wider artwork consumes slots, never scale. */
 export function planLineup(options: {
 	available: readonly DirectionName[];
 	selected: DirectionName;
 	body: Frame;
 	reach: Frame;
-	room: { above: number; side: number; below: number };
 	/** Stage width in px. */
 	width: number;
 	dpr?: number;
 	/** A change in visible facings can remove companions, never resize the selected actor. */
-	fixedScale?: number;
+	fixedScale: number;
 }): Lineup {
-	const { available, selected, body, reach, room, dpr = 1 } = options;
-	const single = options.fixedScale ?? actorScale(body, room, dpr),
-		density = Math.max(1, dpr),
-		width = Math.max(0, options.width - 2 * MARGIN);
-	const alone = { facings: [selected], scale: single, offsets: [0] };
-	// Only a stage with floor to spare beside the facing gets a lineup: when the width already limits the single
-	// facing, the stage is full.
-	const tall = Math.min(
-		body.y > 0 ? room.above / body.y : Infinity,
-		body.h > body.y ? room.below / (body.h - body.y) : Infinity
-	);
-	if (room.side / Math.max(1, body.x, body.w - body.x) < tall) return alone;
+	const { available, selected, body, reach, fixedScale: scale, dpr = 1 } = options;
+	const density = Math.max(1, dpr);
+	const half = options.width / 2 - MARGIN;
+	const stride = (reach.w + body.w * GAP) * scale;
 	const candidates = pickFacings(available, selected, MAX_FACINGS);
 	for (let n = candidates.length; n >= 2; n--) {
-		const centered = options.fixedScale !== undefined;
-		const gap = body.w * GAP,
-			fit =
-				width /
-				Math.max(
-					1,
-					(centered ? 2 * Math.floor(n / 2) : n - 1) * (reach.w + gap) +
-						2 * Math.max(reach.x, reach.w - reach.x)
-				),
-			scale = Math.min(
-				single,
-				options.fixedScale === undefined ? snapActorScale(fit, density) : fit
-			);
-		if (options.fixedScale !== undefined && scale < single) continue;
-		if (scale < Math.max(MIN_SCALE, MIN_SHARE * single)) continue;
 		const facings = pickFacings(available, selected, n);
-		return {
-			facings,
-			scale,
-			offsets: facings.map(
-				(_, index) =>
-					Math.round(
-						(index - (centered ? focalSlot(n) : (n - 1) / 2)) * (reach.w + gap) * scale * density
-					) / density
-			)
-		};
+		const offsets = facings.map(
+			(_, index) => Math.round((index - focalSlot(n)) * stride * density) / density
+		);
+		if (
+			offsets[0] - reach.x * scale >= -half &&
+			offsets[n - 1] + (reach.w - reach.x) * scale <= half
+		)
+			return { facings, scale, offsets };
 	}
-	return alone;
+	return { facings: [selected], scale, offsets: [0] };
 }

@@ -388,17 +388,8 @@
 	// The cast is drawn from 64 px frames whose bodies stand about 50 px tall and 48 px wide.
 	const castScale = $derived(heroScale(g, 50, 48));
 	const castSize = $derived(64 * castScale);
-	// Fit the library's standing silhouettes once. Mounted artwork can hide neighbors,
-	// but changing the cast variant must not change the rider's scale.
-	const castSpan = $derived(
-		Math.max(
-			...list.map(({ id }) => {
-				const art = groundedThumb(castSize, stills.get(id), ui.dpr);
-				return (2 * Math.max(-art.l, art.r)) / castSize;
-			}),
-			0.01
-		)
-	);
+	// Reserve a typical standing silhouette even while artwork loads or search filters the list.
+	const castSpan = 0.85;
 	// New character's guide stands at the size Characters shows its hero.
 	const heroHeight = $derived(
 		experience.screen === 'characters' || characterCreation
@@ -478,7 +469,7 @@
 		})
 	);
 	const culledOffsets = $derived(
-		selectionCamera.value > 1 || experience.mountShown
+		selectionArt.length > 1
 			? selectionArt
 					.filter(
 						({ offset, box }) => offset && !sceneArtFits(box, selectionCamera, selectionClearance)
