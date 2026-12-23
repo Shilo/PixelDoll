@@ -4,6 +4,7 @@ import { cellHash, playlist, type Keypoint } from '../../src/lib/rig/rig.ts';
 import { rpgMakerFiles, type RpgLayout } from '../../src/lib/export/rpg-maker.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
 import { exportManifest } from '../../src/lib/export/generic.ts';
+import { editIdentity, editOutfitIdentity } from '../../src/lib/store/identity.ts';
 import type { Manifest, Project } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
@@ -228,15 +229,10 @@ test('each card writes only its own layout: $ sheets for MZ, MV, VX Ace and VX, 
 	);
 	expect(xp.guide).not.toContain('16 px lower');
 	// A project folder that keeps the sheets in the game's own folder leaves nothing to copy.
-	const kept = rpgMakerFiles(
-		p,
-		p.manifest,
-		'vx',
-		undefined,
-		undefined,
-		undefined,
-		'img/characters'
-	);
+	const kept = rpgMakerFiles(p, p.manifest, 'vx', undefined, undefined, undefined, {
+		folder: true,
+		sheetsDir: 'img/characters'
+	});
 	expect(kept.guide).toMatch(
 		/^PixelDoll keeps this character's PNG files in img\/characters of the game\./
 	);
@@ -640,6 +636,28 @@ test('an outfit that draws the same sheet as an earlier one adds no file; a name
 		`$character_${hash}.png`,
 		`$character_${hash}_night.png`
 	]);
+});
+
+test('a project folder updates the same sheets after a rename, and an outfit’s own sheet while it is worn', async () => {
+	const p = await project({ size: 32, character: 'Hero' });
+	const publish = async () => {
+		const { errors, entries } = await exportFiles(p, {
+			engines: ['rpg-maker'],
+			baked: true,
+			layout: 'folder',
+			sheetsDir: 'img/characters'
+		});
+		expect(errors).toEqual([]);
+		return entries.map(({ name }) => name).filter((name) => name.endsWith('.png'));
+	};
+	editIdentity(p.manifest, 'rig-1', undefined, 'Hero');
+	const first = await publish();
+	expect(first).toContain('$hero.png');
+
+	editIdentity(p.manifest, 'rig-1', undefined, 'Knight');
+	editOutfitIdentity(p.manifest.presets, p.manifest.presets[1].id, 'Evening', undefined);
+	p.manifest.presets[1].items = { ...p.manifest.presets[0].items }; // worn as the current look
+	expect(await publish()).toEqual(first);
 });
 
 test('a walk too short for a frame between its steps passes through the standing pose in XP', async () => {

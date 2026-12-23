@@ -205,7 +205,17 @@ test.each(engines)('%s folder keeps character files and separates its runtime', 
 	expect(!!folder.bundle).toBe(hasRuntime(engine));
 	if (!Object.hasOwn(runtimeFiles, engine)) {
 		expect(folder.bundle).toBeUndefined();
-		expect(folder.entries).toEqual(zip.entries);
+		// RPG Maker's README differs in one point: a folder never lets outfits share a sheet, so none goes stale there.
+		const shared = ' (outfits that look the same share one)';
+		const comparable = (entries: typeof zip.entries) =>
+			entries.map(({ name, data }) =>
+				name === 'README.txt'
+					? { name, data: decoder.decode(data).replace(shared, '') }
+					: { name, data }
+			);
+		expect(comparable(folder.entries)).toEqual(comparable(zip.entries));
+		const readme = folder.entries.find(({ name }) => name === 'README.txt')!;
+		expect(decoder.decode(readme.data)).not.toContain(shared);
 		return;
 	}
 	const sharedEngine = engine as keyof typeof runtimeFiles;
