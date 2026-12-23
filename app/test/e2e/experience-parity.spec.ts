@@ -2273,9 +2273,16 @@ test('every character rides the Griffin by default, V flies it while Space still
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	await expect(jump).toBeVisible();
 	await expect(fly).toHaveCount(0);
+	const grounded = page.locator('.stage-toast', { hasText: "Adventurer (demo) can't fly" });
+	await expect(grounded).toHaveCount(0);
 	await page.keyboard.press('v');
+	await expect(grounded).toBeVisible();
 	await jumped(page, () => page.keyboard.press('Space'));
 	expect(await altitude()).toBe(0);
+	const attack = actions.getByRole('button', { name: 'Attack', exact: true });
+	const mountAttack = actions.getByRole('button', { name: 'Mount attack', exact: true });
+	await expect(mountAttack).toHaveAttribute('title', /^Mount attack /);
+	await expect(attack).toHaveCount(0);
 	await world(page).focus();
 	await page.keyboard.down('e');
 	await expect(world(page)).toHaveAttribute('data-attacker', 'mount');
@@ -2284,12 +2291,25 @@ test('every character rides the Griffin by default, V flies it while Space still
 	await expect(world(page)).toHaveAttribute('data-attacker', '');
 	// On foot it attacks itself again, and flies without any flight art.
 	await page.keyboard.press('f');
+	await expect(attack).toBeVisible();
+	await expect(mountAttack).toHaveCount(0);
 	await page.keyboard.press('v');
 	await expect(fly).toHaveAttribute('aria-pressed', 'true');
 	await page.keyboard.down('e');
 	await expect(world(page)).toHaveAttribute('data-attacker', 'rider');
 	await page.keyboard.up('e');
+	// Mounting on the ground says nothing about flight; mounting in the air says why it descends.
+	await page.getByRole('button', { name: 'Side-scroller', exact: true }).click();
+	await world(page).focus();
 	await page.keyboard.press('f');
+	await expect(mountAttack).toBeVisible();
+	await expect(grounded).toHaveCount(0);
+	await page.keyboard.press('f');
+	await page.keyboard.press('v');
+	await expect(fly).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('f');
+	await expect(grounded).toBeVisible();
+	await expect.poll(altitude).toBe(0);
 	// Choosing the Griffin again clears the link and survives a reload.
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();

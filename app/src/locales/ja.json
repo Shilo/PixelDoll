@@ -1241,7 +1241,8 @@
 			"legsUnavailable": "脚を隠せません",
 			"mountViewMissing": "乗り物を非表示：{direction}向きの画像なし",
 			"hiddenWhileStowed": "納めると非表示: {names}",
-			"hiddenOnMount": "乗り物で非表示：{names}。{move}のフレームが不足しています。"
+			"hiddenOnMount": "乗り物で非表示：{names}。{move}のフレームが不足しています。",
+			"mountCannotFly": "{name}は飛べません"
 		}
 	},
 	"zoomControls": {
@@ -4355,6 +4356,7 @@
 		"attackKeys": "Q、E、または右クリック",
 		"automaticFaster": "自動：{clip}（速く）",
 		"attack": "攻撃",
+		"mountAttack": "乗り物の攻撃",
 		"jump": "ジャンプ",
 		"fly": "飛ぶ",
 		"flyAnimation": "飛行モーション",

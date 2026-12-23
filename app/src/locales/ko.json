@@ -1241,7 +1241,8 @@
 			"legsUnavailable": "다리 숨기기를 사용할 수 없어요",
 			"mountViewMissing": "탈것 숨김: {direction} 방향 이미지 없음",
 			"hiddenWhileStowed": "납도하면 숨김: {names}",
-			"hiddenOnMount": "탈것에서 숨김: {names}. {move} 프레임 부족."
+			"hiddenOnMount": "탈것에서 숨김: {names}. {move} 프레임 부족.",
+			"mountCannotFly": "날 수 없는 탈것: {name}"
 		}
 	},
 	"zoomControls": {
@@ -4355,6 +4356,7 @@
 		"attackKeys": "Q, E 또는 오른쪽 클릭",
 		"automaticFaster": "자동: {clip}, 더 빠르게",
 		"attack": "공격",
+		"mountAttack": "탈것 공격",
 		"jump": "점프",
 		"fly": "날기",
 		"flyAnimation": "비행 동작",

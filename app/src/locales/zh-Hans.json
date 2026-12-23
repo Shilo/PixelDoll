@@ -1241,7 +1241,8 @@
 			"legsUnavailable": "无法隐藏腿部",
 			"mountViewMissing": "坐骑已隐藏：没有「{direction}」朝向的视图",
 			"hiddenWhileStowed": "背负时隐藏：{names}",
-			"hiddenOnMount": "坐骑上已隐藏：{names}。缺少 {move} 的帧。"
+			"hiddenOnMount": "坐骑上已隐藏：{names}。缺少 {move} 的帧。",
+			"mountCannotFly": "{name}无法飞行"
 		}
 	},
 	"zoomControls": {
@@ -4355,6 +4356,7 @@
 		"attackKeys": "Q、E 或右键",
 		"automaticFaster": "自动：{clip}，加快",
 		"attack": "攻击",
+		"mountAttack": "坐骑攻击",
 		"jump": "跳跃",
 		"fly": "飞行",
 		"flyAnimation": "飞行动作",

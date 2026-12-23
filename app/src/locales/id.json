@@ -1241,7 +1241,8 @@
 			"legsUnavailable": "Menyembunyikan kaki tidak tersedia",
 			"mountViewMissing": "Tunggangan disembunyikan: tidak ada tampilan {direction}",
 			"hiddenWhileStowed": "Tersembunyi saat tersarung: {names}",
-			"hiddenOnMount": "Tersembunyi pada tunggangan: {names}. Bingkai {move} tidak lengkap."
+			"hiddenOnMount": "Tersembunyi pada tunggangan: {names}. Bingkai {move} tidak lengkap.",
+			"mountCannotFly": "{name} tidak bisa terbang"
 		}
 	},
 	"zoomControls": {
@@ -4355,6 +4356,7 @@
 		"attackKeys": "Q, E, atau klik kanan",
 		"automaticFaster": "Otomatis: {clip}, lebih cepat",
 		"attack": "Serangan",
+		"mountAttack": "Serangan tunggangan",
 		"jump": "Lompat",
 		"fly": "Terbang",
 		"flyAnimation": "Animasi terbang",

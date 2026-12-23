@@ -1275,7 +1275,8 @@
 			"legsUnavailable": "Bacak gizleme kullanılamıyor",
 			"mountViewMissing": "Binek gizlendi: {direction} görünümü yok",
 			"hiddenWhileStowed": "Kaldırınca gizli: {names}",
-			"hiddenOnMount": "Binekte gizli: {names}. {move} kareleri eksik."
+			"hiddenOnMount": "Binekte gizli: {names}. {move} kareleri eksik.",
+			"mountCannotFly": "{name} uçamaz"
 		}
 	},
 	"zoomControls": {
@@ -4474,6 +4475,7 @@
 		"attackKeys": "Q, E veya sağ tık",
 		"automaticFaster": "Otomatik: {clip}, daha hızlı",
 		"attack": "Saldırı",
+		"mountAttack": "Binek saldırısı",
 		"jump": "Zıplama",
 		"fly": "Uç",
 		"flyAnimation": "Uçuş animasyonu",

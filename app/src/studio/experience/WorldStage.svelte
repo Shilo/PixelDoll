@@ -477,9 +477,19 @@
 	const canFly = $derived(!!carrier?.lift);
 	// Fly belongs to this visit of a live view (reset), never to a saved preference: Play always opens on the floor.
 	let flying = $state(false);
+	/** The mount that was asked to fly and cannot, by name: V does nothing on it, and mounting it in the air descends. */
+	let flightlessMount = $state('');
+	const refuseFlight = () => (flightlessMount = carrier?.mount?.name ?? '');
 	$effect(() => {
+		if (canFly) {
+			flightlessMount = '';
+			return;
+		}
 		// Riding something that cannot fly ends the flight, rather than leaving it to resume by itself on dismount.
-		if (!canFly) flying = false;
+		untrack(() => {
+			if (flying) refuseFlight();
+			flying = false;
+		});
 	});
 	// How far any of the character's gear can reach: Preview uses this to check which neighbors fit.
 	const reach = $derived.by(() => {
@@ -621,6 +631,7 @@
 		letGo();
 		play.reset();
 		flying = false;
+		flightlessMount = '';
 		actorAt = null;
 		reportedDiagnostics.clear();
 		attackNote = '';
@@ -661,6 +672,7 @@
 					: t(experience.mode === 'side' ? 'liveViews.hintSide' : 'liveViews.hintTopDown')),
 			liveView && tryOnView && t('itemDrafts.tryingOnName', { name: tryOnView.name }),
 			mountIssue,
+			flightlessMount && t('worldStage.notice.mountCannotFly', { name: flightlessMount }),
 			liveHidden &&
 				t('worldStage.notice.hiddenItemsInMove', {
 					count: liveHidden.items.length,
@@ -771,7 +783,11 @@
 	}
 	/** V and the Fly button: takes off, or lands again. */
 	function toggleFlight() {
-		if (!playing() || !canFly) return false;
+		if (!playing()) return false;
+		if (!canFly) {
+			refuseFlight();
+			return false;
+		}
 		flying = !flying;
 		return true;
 	}
@@ -2850,6 +2866,7 @@
 			{held}
 			mounted={experience.mountShown}
 			mountable={rides}
+			mountAttacks={!!carrier?.mountAttacks}
 			flying={canFly ? flying : null}
 			sprinting={sprintOn}
 			{stowable}

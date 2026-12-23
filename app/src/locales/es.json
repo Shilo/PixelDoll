@@ -1275,7 +1275,8 @@
 			"legsUnavailable": "Ocultar piernas no disponible",
 			"mountViewMissing": "Montura oculta: sin vista «{direction}»",
 			"hiddenWhileStowed": "Oculto al envainar: {names}",
-			"hiddenOnMount": "Oculto en la montura: {names}. Faltan fotogramas de {move}."
+			"hiddenOnMount": "Oculto en la montura: {names}. Faltan fotogramas de {move}.",
+			"mountCannotFly": "{name} no puede volar"
 		}
 	},
 	"zoomControls": {
@@ -4474,6 +4475,7 @@
 		"attackKeys": "Q, E o clic derecho",
 		"automaticFaster": "Automático: {clip}, más rápido",
 		"attack": "Ataque",
+		"mountAttack": "Ataque de la montura",
 		"jump": "Salto",
 		"fly": "Volar",
 		"flyAnimation": "Animación de vuelo",

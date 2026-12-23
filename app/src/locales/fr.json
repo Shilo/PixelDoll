@@ -1275,7 +1275,8 @@
 			"legsUnavailable": "Masquage des jambes indisponible",
 			"mountViewMissing": "Monture masquée : pas de vue « {direction} »",
 			"hiddenWhileStowed": "Masqué une fois rengainé : {names}",
-			"hiddenOnMount": "Masqué sur la monture : {names}. Images manquantes pour {move}."
+			"hiddenOnMount": "Masqué sur la monture : {names}. Images manquantes pour {move}.",
+			"mountCannotFly": "{name} ne peut pas voler"
 		}
 	},
 	"zoomControls": {
@@ -4474,6 +4475,7 @@
 		"attackKeys": "Q, E ou clic droit",
 		"automaticFaster": "Automatique : {clip}, plus vite",
 		"attack": "Attaque",
+		"mountAttack": "Attaque de la monture",
 		"jump": "Saut",
 		"fly": "Voler",
 		"flyAnimation": "Animation de vol",

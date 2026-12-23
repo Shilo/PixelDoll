@@ -22,6 +22,7 @@
 		held,
 		mounted,
 		mountable = true,
+		mountAttacks = false,
 		sprinting,
 		stowable,
 		stowed,
@@ -45,6 +46,8 @@
 		mounted: boolean;
 		/** The character rides something (mount-link.ts ridesMount), so Mount shows; its slot stays empty otherwise. */
 		mountable?: boolean;
+		/** Attack is the mount's own now, so its button says so. */
+		mountAttacks?: boolean;
 		/** Whether Fly is on; null hides it, for a character set not to fly or a mount without a flight animation. */
 		flying: boolean | null;
 		/** The Sprint toggle's state (Shift sprints without it). */
@@ -66,7 +69,7 @@
 		onmount: () => void;
 		onstow: () => void;
 	} = $props();
-	const attack = $derived(t('liveViews.attack')),
+	const attack = $derived(t(mountAttacks ? 'liveViews.mountAttack' : 'liveViews.attack')),
 		jump = $derived(t('liveViews.jump')),
 		fly = $derived(t('liveViews.fly')),
 		sprint = $derived(t('liveViews.sprint')),

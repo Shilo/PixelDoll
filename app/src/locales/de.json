@@ -1275,7 +1275,8 @@
 			"legsUnavailable": "Beine ausblenden nicht möglich",
 			"mountViewMissing": "Reittier ausgeblendet: keine Ansicht für {direction}",
 			"hiddenWhileStowed": "Verstaut ausgeblendet: {names}",
-			"hiddenOnMount": "Am Reittier ausgeblendet: {names}. Bilder für {move} fehlen."
+			"hiddenOnMount": "Am Reittier ausgeblendet: {names}. Bilder für {move} fehlen.",
+			"mountCannotFly": "{name} kann nicht fliegen"
 		}
 	},
 	"zoomControls": {
@@ -4474,6 +4475,7 @@
 		"attackKeys": "Q, E oder Rechtsklick",
 		"automaticFaster": "Automatisch: {clip}, schneller",
 		"attack": "Angriff",
+		"mountAttack": "Reittierangriff",
 		"jump": "Sprung",
 		"fly": "Fliegen",
 		"flyAnimation": "Fluganimation",

@@ -1277,7 +1277,8 @@
 			"legsUnavailable": "Não é possível ocultar as pernas",
 			"mountViewMissing": "Montaria oculta: sem vista na direção {direction}",
 			"hiddenWhileStowed": "Oculto ao embainhar: {names}",
-			"hiddenOnMount": "Oculto na montaria: {names}. Faltam quadros de {move}."
+			"hiddenOnMount": "Oculto na montaria: {names}. Faltam quadros de {move}.",
+			"mountCannotFly": "{name} não consegue voar"
 		}
 	},
 	"zoomControls": {
@@ -4482,6 +4483,7 @@
 		"attackKeys": "Q, E ou botão direito",
 		"automaticFaster": "Automático: {clip}, mais rápido",
 		"attack": "Ataque",
+		"mountAttack": "Ataque da montaria",
 		"jump": "Pulo",
 		"fly": "Voar",
 		"flyAnimation": "Animação de voo",
@@ -4509,8 +4511,8 @@
 		"hintSide": "Use A/D ou mantenha o clique para mover, e W para pular",
 		"flyHelp": "Voar (V) decola e pousa. Pular também funciona no ar.",
 		"hintTouch": "Arraste para mover",
-		"stageTopDown": "Mundo de teste do personagem. WASD, setas, clique ou arraste para mover; Shift dispara. Q, E ou botão direito ataca, Espaço pula, V voa, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
-		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift dispara. Q, E ou botão direito ataca, Espaço, W ou a seta para cima pula, V voa, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
+		"stageTopDown": "Mundo de teste do personagem. WASD, setas, clique ou arraste para mover; Shift para correr. Q, E ou botão direito ataca, Espaço pula, V voa, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
+		"stageSide": "Mundo de teste em rolagem lateral. A/D, setas esquerda e direita, clique ou arraste para mover; Shift para correr. Q, E ou botão direito ataca, Espaço, W ou a seta para cima pula, V voa, F monta, R guarda. As teclas 1, 2 e 3 trocam a visualização.",
 		"stow": "Guardar"
 	},
 	"search": {

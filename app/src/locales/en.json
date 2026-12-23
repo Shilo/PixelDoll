@@ -1275,7 +1275,8 @@
 			"legsUnavailable": "Leg hiding unavailable",
 			"mountViewMissing": "Mount hidden: no {direction} view",
 			"hiddenWhileStowed": "Hidden while put away: {names}",
-			"hiddenOnMount": "Hidden on the mount: {names}. Missing {move} frames."
+			"hiddenOnMount": "Hidden on the mount: {names}. Missing {move} frames.",
+			"mountCannotFly": "{name} can't fly"
 		}
 	},
 	"zoomControls": {
@@ -4474,6 +4475,7 @@
 		"attackKeys": "Q, E, or right-click",
 		"automaticFaster": "Automatic: {clip}, faster",
 		"attack": "Attack",
+		"mountAttack": "Mount attack",
 		"jump": "Jump",
 		"fly": "Fly",
 		"flyAnimation": "Fly animation",
