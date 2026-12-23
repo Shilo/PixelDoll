@@ -5,8 +5,10 @@ import {
 	currentCharacterAction,
 	equipmentGroup,
 	equipmentMode,
+	openInspect,
 	openPlaybackPicker,
 	playbackPicker,
+	previewLayout,
 	selectPlaybackClip,
 	DEMO_COUNT,
 	skipTips,
@@ -1977,10 +1979,11 @@ touchTest(
 		const adjustSeat = mountMenu.getByRole('button', { name: 'Seat position', exact: true });
 		const shown = mountMenu.getByRole('switch', { name: 'Show character mounted', exact: true });
 		await expect(shown).not.toBeChecked();
-		// The seat follows the visibility controls: Show mounted, the mount picker and its menu, the Fly clip, then Flying.
+		// The seat follows the visibility controls: Show mounted, the row with the mount picker, its menu and Open, the Fly
+		// clip, then Flying.
 		await expect(
 			mountMenu.locator(
-				'[data-setting="show-mount"] + [data-setting="mount-character"] + .mount-menu + [data-setting="mount-fly"] + [data-setting="mount-flying"] + [data-setting="rider-seat"]'
+				'[data-setting="show-mount"] + .mount-choice:has(> [data-setting="mount-character"] + .mount-menu) + [data-setting="mount-fly"] + [data-setting="mount-flying"] + [data-setting="rider-seat"]'
 			)
 		).toBeVisible();
 		await expect(riderPose).toContainText('Automatic');
@@ -2583,17 +2586,24 @@ test('imported move names remain readable, distinct and contained in Preview and
 	await expect(page.getByRole('button', { name: /^(Play|Pause)$/ })).toHaveCount(0);
 	const sizes = [
 		{ width: 1440, height: 900 },
+		// The narrowest stage that keeps every action in the bar, then one just too narrow for them.
+		{ width: 903, height: 820 },
 		{ width: 900, height: 820 },
 		{ width: 390, height: 844 },
 		{ width: 360, height: 640 },
 		{ width: 844, height: 390 }
 	];
-	for (const size of sizes) {
+	const layouts = sizes.map(({ width, height }) => previewLayout(width, height));
+	expect(new Set(layouts.map((g) => g.compactPlayback)), 'both toolbars are covered').toEqual(
+		new Set([false, true])
+	);
+	for (const [index, size] of sizes.entries()) {
+		const { compactPlayback, cycleFacing } = layouts[index];
 		await page.setViewportSize(size);
 		const bar = page.getByRole('toolbar', { name: 'Preview controls', exact: true });
 		await expect(move).toBeInViewport();
-		// Narrow phones move Inspect into More rather than shrinking the bar's targets below 44 px.
-		if (size.width <= 430) {
+		// A narrow stage moves Inspect into More rather than shrinking the bar's targets below 44 px.
+		if (compactPlayback) {
 			await expect(bar.getByRole('button', { name: 'View frames', exact: true })).toBeHidden();
 			await page.getByRole('button', { name: 'More options', exact: true }).click();
 			await expect(
@@ -2653,10 +2663,21 @@ test('imported move names remain readable, distinct and contained in Preview and
 			expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(size.width);
 			await page.keyboard.press('Escape');
 		}
-		await bar.getByRole('button', { name: 'Face north', exact: true }).click();
+		if (cycleFacing) {
+			// A sheet too narrow for eight buttons turns the character with one: a full circle passes every facing.
+			const cycle = bar.getByRole('button', { name: /^Facing: / });
+			const faced = new Set<string | null>();
+			for (let step = 0; step < directions.length; step++) {
+				const from = (await world(page).getAttribute('data-facing'))!;
+				await cycle.click();
+				await expect(world(page)).not.toHaveAttribute('data-facing', from);
+				faced.add(await world(page).getAttribute('data-facing'));
+			}
+			expect(faced.size).toBe(directions.length);
+		} else await bar.getByRole('button', { name: 'Face north', exact: true }).click();
 		await expect(world(page)).toHaveAttribute('data-facing', 'north');
 	}
-	await page.getByRole('button', { name: 'View frames', exact: true }).click();
+	await openInspect(page);
 	const inspect = page.getByRole('dialog', { name: 'View frames', exact: true });
 	const inspectMove = inspect.getByRole('combobox', { name: 'Move', exact: true });
 	await expect(inspectMove).toHaveValue(longId);
@@ -4571,6 +4592,8 @@ test.describe('two-finger equipment input', () => {
 		const start = { x: box.x + 12, y: box.y + box.height / 2, id: 1 };
 		const moving = { ...start, x: start.x + 42 };
 		const hat = page.getByRole('button', { name: /^Wizard hat(,|$)/ });
+		// The phone panel shows one full row, so the second row is scrolled to, as a finger would.
+		await hat.scrollIntoViewIfNeeded();
 		const target = (await hat.boundingBox())!;
 		const second = { x: target.x + target.width / 2, y: target.y + target.height / 2, id: 2 };
 		const cdp = await context.newCDPSession(page);
@@ -4986,7 +5009,7 @@ for (const viewport of [
 		await page.locator('.customize-action').click();
 		await expect(page.getByRole('tablist', { name: 'Customization panels' })).toBeVisible();
 		await pause(page);
-		const g = layout(viewport.width, viewport.height, 'studio');
+		const g = previewLayout(viewport.width, viewport.height);
 		// Customize: the same still world, behind a sheet too.
 		expect(await worldIssues(page)).toEqual([]);
 		expect(await worldPlacement(page)).toEqual(characters);
@@ -6928,7 +6951,7 @@ test.describe('Preview facing lineup', () => {
 					previousCount = count;
 				}
 				// Nothing is drawn past the stage: the row never reaches under the panel or off screen.
-				const g = layout(width, height, 'studio');
+				const g = previewLayout(width, height);
 				const painted = await paintedStage(page);
 				expect(painted.top, `${name} at ${width}×${height}`).toBeGreaterThanOrEqual(g.stage.t);
 				expect(painted.left, `${name} at ${width}×${height}`).toBeGreaterThanOrEqual(g.stage.l);
@@ -7379,7 +7402,10 @@ test.describe('live views actions', () => {
 				}).observe(element, { attributeFilter: ['data-attack-legs'] });
 			});
 			const north = Number((await host.getAttribute('data-position'))!.split(',')[1]);
-			await page.mouse.move(ax, ay + 160);
+			// Aim straight down, between the feet and the stage's bottom edge. A right press outside the stage opens the
+			// browser's own menu, which ends the walk.
+			const stage = (await host.boundingBox())!;
+			await page.mouse.move(ax, (ay + stage.y + stage.height) / 2);
 			await page.mouse.down({ button: 'right' });
 			try {
 				await expect(host).toHaveAttribute('data-attack', 'cross-punch south');

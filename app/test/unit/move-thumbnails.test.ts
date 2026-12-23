@@ -158,6 +158,8 @@ test('move thumbnails show hair when headgear lacks a later frame, matching the 
 	const project = structuredClone(source);
 	const hat = project.manifest.items.find((item) => item.id === 'hat_wizard')!;
 	hat.hides = ['hair'];
+	// Left to follow, it would stay on without its frame.
+	hat.follow = 'off';
 	const items = { head: hat.id, hair: 'hair_brown' };
 	const clip = 'walk';
 	const direction = 'south';

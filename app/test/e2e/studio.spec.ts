@@ -506,8 +506,9 @@ test('Audio settings start after a gesture and preserve independent levels and m
 	await topBar.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
 	await expect(master).not.toBeChecked();
+	// Characters has no room for the shortcut at this width: it shows for one frame, then More holds it. New character
+	// below has the room.
 	await master.check();
-	await expect(shortcut).toBeVisible();
 	await settings.getByRole('button', { name: 'Close', exact: true }).click();
 	await page.getByRole('button', { name: 'New character', exact: true }).first().click();
 	const creator = page.getByRole('region', { name: 'New character', exact: true });
@@ -1581,10 +1582,10 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		suggestions(tab).getByRole('textbox', { name: /^Prompt \(English\): \d+$/ });
 	await controlAt('Item', 'suggestion-profile');
 	const picker = settings.getByRole('combobox', { name: 'Slot', exact: true });
-	await picker.selectOption('hair');
+	await picker.selectOption('item.hair');
 	await titles().first().fill('Short curls');
 	await titles().first().press('Tab');
-	await picker.selectOption('head');
+	await picker.selectOption('item.head');
 	const rows = suggestions().locator('li');
 	const add = suggestions().getByRole('button', { name: 'Add suggestion', exact: true });
 	await add.click();
@@ -1632,7 +1633,7 @@ test('Settings saves creation choices across reload and resets them by scope', a
 	await expect(modelPicker(settings)).toHaveAttribute('value', 'automatic');
 	await expect(modelPicker(sheet(second))).toHaveAttribute('value', 'automatic');
 	await expect(titles(second).first()).toHaveValue('iron knight helmet');
-	await picker.selectOption('hair');
+	await picker.selectOption('item.hair');
 	await expect(titles().first()).toHaveValue('short spiky hair');
 	await second.close();
 	await expect(await controlAt('Character', 'character-model')).toHaveAttribute('value', 'pro');
@@ -7196,6 +7197,8 @@ test('a draft can be worn while it loads: landed views show, pending ones say lo
 	page,
 	context
 }, info) => {
+	// Wide enough for the East and North companions beside the selected facing, which never shrinks to make room.
+	await page.setViewportSize({ width: 1920, height: 1080 });
 	const requests: string[] = [];
 	await context.route('https://api.pixellab.ai/**', (r) => {
 		requests.push(r.request().method());
@@ -14124,11 +14127,14 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 
 	await page.setViewportSize({ width: 320, height: 568 });
 	await expect(experience).toHaveClass(/sheet-layout/);
-	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	await expect(page.locator('.world-actors')).toHaveJSProperty('width', 320);
 	const phoneFraming = await framing();
+	const phoneLineup = (await stage.getAttribute('data-lineup'))!;
 	await shop.click();
+	await expect(stage).toHaveAttribute('data-lineup', phoneLineup);
 	await expect.poll(framing).toEqual(phoneFraming);
 	await equipped.click();
+	await expect(stage).toHaveAttribute('data-lineup', phoneLineup);
 	await expect.poll(framing).toEqual(phoneFraming);
 	await page.setViewportSize(viewport);
 	await shop.click();

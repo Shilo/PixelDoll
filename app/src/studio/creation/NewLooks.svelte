@@ -30,7 +30,7 @@
 	import { promptSuggestions } from '../promptSuggestions.svelte.ts';
 	import { notSentByChoice } from '../problemSummary.ts';
 	import ReferenceField from '../ReferenceField.svelte';
-	import { profileOf, shownCategories, slotLabelMessage } from '../slots.ts';
+	import { shownCategories, slotLabelMessage, suggestionListOf } from '../slots.ts';
 	import { busySlots, doc, leaveCreation, store, toast } from '../state.svelte.ts';
 	import { isSubmitShortcut } from '../submitShortcut.ts';
 	import CreationPanel from './CreationPanel.svelte';
@@ -61,14 +61,14 @@
 	const manifest = $derived(store.project?.manifest);
 	const slots = $derived(itemVariationSlots());
 	const shown = $derived(manifest ? shownCategories(manifest, busySlots(manifest)) : []);
-	const defaultSlot = $derived(slots.find((slot) => slot.key === 'torso_inner') ?? slots[0]);
+	const shownSlots = $derived(slots.filter(({ key }) => shown.some((slot) => slot.key === key)));
+	const defaultSlot = $derived(
+		shownSlots.find((slot) => slot.key === 'torso_inner') ?? shownSlots[0] ?? slots[0]
+	);
 	const active = $derived(slots.find((slot) => slot.key === form.category) ?? defaultSlot);
 	const slot = $derived(active?.key ?? '');
 	setupItemStage(() => slot);
-	const profile = $derived(manifest && slot ? profileOf(manifest, slot) : 'body');
-	const suggestions = $derived(
-		promptSuggestions(`item.${profile === 'body' ? 'accessory' : profile}`)
-	);
+	const suggestions = $derived(promptSuggestions(suggestionListOf(manifest, slot)));
 	const handUnguided = $derived(!!slot && itemVariationHandUnguided(slot));
 	let enhancing = $state(false);
 	const preferredModel = $derived(form.model ?? defaultModel);

@@ -157,7 +157,7 @@ import {
 	itemPoseBatchGens,
 	poseFitIssues
 } from '../lib/items/items.ts';
-import { itemAnimationSlot, requireSlot } from '../lib/items/slots.ts';
+import { animalSlots, itemAnimationSlot, requireSlot } from '../lib/items/slots.ts';
 import { itemMoveFrame } from '../lib/items/move-frame.ts';
 import {
 	animateAnchoredItem,
@@ -2208,7 +2208,10 @@ export async function createCharacter(
 		app: 'PixelDoll 0.1.0',
 		rig,
 		materials: [],
-		slots: [{ id: 'body', z: 10, class: 'base', required: true }],
+		slots: [
+			{ id: 'body', z: 10, class: 'base', required: true },
+			...(humanoidBody(rig) ? [] : animalSlots(rig))
+		],
 		items: [
 			{
 				id: 'base',
@@ -5032,7 +5035,7 @@ async function bodyClip(
 				words: viewWords(m, spec.id, d)
 			}
 		});
-		return { d, keypoints: out.measured as Keypoint[][], out };
+		return { d, keypoints: out.measured.map((k) => k ?? []), out };
 	}
 	let keypoints: Keypoint[][],
 		source: JobRec | undefined,

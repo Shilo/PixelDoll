@@ -131,6 +131,7 @@ export { default as Hand } from '@lucide/svelte/icons/hand';
 export { default as BicepsFlexed } from '@lucide/svelte/icons/biceps-flexed';
 export { default as Backpack } from '@lucide/svelte/icons/backpack';
 export { default as Shield } from '@lucide/svelte/icons/shield';
+export { default as ShieldHalf } from '@lucide/svelte/icons/shield-half';
 export { default as Tag } from '@lucide/svelte/icons/tag';
 export { default as Star } from '@lucide/svelte/icons/star';
 export { default as Gem } from '@lucide/svelte/icons/gem';

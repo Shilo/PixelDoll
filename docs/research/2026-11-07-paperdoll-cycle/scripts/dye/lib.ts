@@ -1,7 +1,7 @@
 // Labeled dye-material corpus for the 2026-11-07 cycle: retained PixelLab item layers in the repository.
 // Sources: the demo fixture (app/public/fixtures/s2), dev fixtures s1 and s5, and the frozen benchmark
 // (app/test/fixtures/bench, extracted with production code through this cycle's runPipe). Production code is imported, never copied.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { decodePngBytes, encodePngBytes } from '../../../../../app/src/lib/image/pngraw.ts';
 import { makeImg, type Img } from '../../../../../app/src/lib/image/png.ts';
@@ -32,6 +32,7 @@ const cut = (sheet: Img, C: number, row: number, col: number): Img => {
 const empty = (im: Img) => { for (let i = 3; i < im.data.length; i += 4) if (im.data[i]) return false; return true; };
 
 async function fixtureItems(dir: string, tag: string): Promise<Item[]> {
+  if (!existsSync(new URL(`${dir}/fixture.json`, ROOT))) return []; // s1 and s5 left the repository later
   const f = JSON.parse(readFileSync(new URL(`${dir}/fixture.json`, ROOT), 'utf8'));
   const anims: Record<string, number> = Object.fromEntries(f.rig.animations.map((a: { id: string; cells: number }) => [a.id, a.cells]));
   const rows = f.rig.directions.filter((d: { mirrorOf?: string }) => !d.mirrorOf).length;
@@ -41,7 +42,7 @@ async function fixtureItems(dir: string, tag: string): Promise<Item[]> {
     for (const l of it.layers) for (const [anim, rel] of Object.entries(l.sheets as Record<string, string>)) {
       const sheet = await png(`${dir}/${rel}`), n = anims[anim], C = sheet.w / n;
       const rowsHere = sheet.h / C;
-      if (rowsHere !== Math.round(rowsHere) || rowsHere > rows) throw new Error(`${it.id} ${anim}: unexpected sheet ${sheet.w}x${sheet.h}`);
+      if (rowsHere !== Math.round(rowsHere)) throw new Error(`${it.id} ${anim}: unexpected sheet ${sheet.w}x${sheet.h}`);
       for (let r = 0; r < rowsHere; r++) for (let c = 0; c < n; c++) {
         const im = cut(sheet, C, r, c);
         if (empty(im)) continue;

@@ -35,11 +35,12 @@ function leads(m: Manifest, walk: RigAnimation, dir: DirectionName): number[] | 
 	const f = FORWARD[dir],
 		src = walk.sources?.[dir];
 	if (!f) return;
-	const of = (keys?: { label: string; x: number; y: number }[][]) => {
+	// a clip drawn without joints (a four-legged body) can hold an empty entry per frame
+	const of = (keys?: ({ label: string; x: number; y: number }[] | null)[]) => {
 		if (keys?.length !== walk.cells) return;
 		const out = keys.map((k) => {
-			const l = k.find((q) => q.label === 'LEFT LEG'),
-				r = k.find((q) => q.label === 'RIGHT LEG');
+			const l = k?.find((q) => q.label === 'LEFT LEG'),
+				r = k?.find((q) => q.label === 'RIGHT LEG');
 			return l && r ? (l.x - r.x) * f[0] * m.rig.cell.w + (l.y - r.y) * f[1] * m.rig.cell.h : NaN;
 		});
 		return out.some(Number.isNaN) ? undefined : out;

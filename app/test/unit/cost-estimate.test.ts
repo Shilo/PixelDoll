@@ -13,6 +13,7 @@ import {
 	type CostInputs
 } from '../../src/studio/costEstimate.ts';
 import { planRate, pricedTier, spentUsd, usdOf } from '../../src/lib/pixellab/plans.ts';
+import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import {
 	characterRecordedCost,
 	charactersRecordedCost,
@@ -209,6 +210,17 @@ const of = (m: Manifest, id = 'rig-test') => characterOf(id, m, defaults);
 const firstPass = (inputs: CostInputs) => ({ ...inputs, retries: 0 });
 
 describe('cost estimate', () => {
+	test('a new move of an animal is priced on the model the account can use', () => {
+		const human = manifest({ cell: 64, directions: FOUR }),
+			animal = manifest({ cell: 64, directions: FOUR });
+		animal.rig.template = 'horse';
+		const trial = { subscription: { status: 'trial', plan: 'Free' } } as Balance;
+		expect(of(animal).moveModel).toBe('pixminimax');
+		expect(characterOf('rig-test', animal, { ...defaults, balance: trial }).moveModel).toBe('v3');
+		expect(characterOf('rig-test', human, { ...defaults, balance: trial }).moveModel).toBe(
+			'skeleton-v3'
+		);
+	});
 	test('prices shared standing inpaint receipts once and local artwork at zero', () => {
 		const batch = call('/inpaint-v3', 10, {
 			jobId: 'standing-batch',

@@ -621,8 +621,8 @@
 		"refitIntro": "{from} 캐릭터의 아이템으로 무료로 맞췄어요. 이 프레임들을 확인하세요:",
 		"remakeToFit": "{name} 캐릭터에 맞는 버전을 만드세요.",
 		"moveGaps": "{directions} 방향의 {move} 프레임 일부에서는 아이템이 보이지 않아요.",
-		"moveFollowed": "이 동작({move})에서는 관절을 따라가는 대략적인 프레임으로 아이템을 보여 줘요.",
-		"clipFollowed": "대략적: 관절을 따라감",
+		"moveFollowed": "이 동작({move})에서는 몸을 따라가는 대략적인 프레임으로 아이템을 보여 줘요.",
+		"clipFollowed": "대략적: 몸을 따라감",
 		"followHeading": "동작에 이 아이템의 프레임이 없을 때",
 		"followHide": "숨기기",
 		"followJoint": {
@@ -641,10 +641,10 @@
 			"head": "머리와 함께 회전",
 			"body": "몸과 함께 회전"
 		},
-		"followNote": "Standing 프레임을 관절에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
+		"followNote": "Standing 프레임을 몸에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
 		"followHideNote": "프레임이 없는 동작에서는 숨겨져요.",
 		"followReset": "카테고리 기본값 사용",
-		"followUnavailable": "관절이 없거나 따라갈 Standing 프레임이 없는 동작에서는 계속 숨겨져요.",
+		"followUnavailable": "Standing 프레임이 없거나 몸에서의 위치가 분명하지 않은 동작에서는 계속 숨겨져요.",
 		"copyFrom": "복사 원본: {name}",
 		"copyFrames": {
 			"other": "{from} 캐릭터에서 {name} 캐릭터에 누락된 프레임 {n}개를 추가해요. 생성할 필요가 없어요."
@@ -791,7 +791,7 @@
 			"checksNote": "표시된 방향도 그대로 보입니다. 다시 그려서 재시도하세요.",
 			"hiddenIn": "납도하면 {moves}에서 숨겨져요.",
 			"hiddenFacing": "납도하면 {moves}의 {directions} 방향에서 숨겨져요.",
-			"approximate": "{moves}에서는 대략적인 위치예요. 리그에 관절이 없어서 몸의 윤곽으로 배치해요.",
+			"approximate": "{moves}에서는 대략적인 위치예요. 관절이 없어서 몸 그림에 맞춰 배치해요.",
 			"missing": "그려지지 않음",
 			"preview": "{name} 납도, {direction} 방향",
 			"edit": "납도 모습 편집, {direction} 방향",
@@ -1581,7 +1581,7 @@
 			"stowFollowedCheck": {
 				"other": "아이템 {item}: 등에 넣은 프레임 {count}개를 확인해야 해요"
 			},
-			"followed": "아이템 {item}: 동작 {moves}에서 관절을 따라감(대략적인 프레임)",
+			"followed": "아이템 {item}: 동작 {moves}에서 몸을 따라감(대략적인 프레임)",
 			"followedCheck": {
 				"other": "아이템 {item}: 관절을 따라간 프레임 {count}개를 확인해야 해요"
 			}
@@ -2019,9 +2019,13 @@
 			"neck": "목",
 			"shoulders": "어깨",
 			"arm_acc": "팔",
-			"accessory": "액세서리"
+			"accessory": "액세서리",
+			"saddle": "안장",
+			"armor": "갑옷",
+			"tail": "꼬리"
 		},
 		"icons": {
+			"paw": "발바닥",
 			"tag": "태그",
 			"star": "별",
 			"gem": "보석"
@@ -2044,7 +2048,16 @@
 			"shoulders": ["강철 견갑", "털 망토"],
 			"accessory": ["황동 브로치", "리본 나비매듭", "부적 주머니"],
 			"arms": ["가죽 장갑", "철 건틀릿", "천 붕대"],
-			"arm_acc": ["가죽 팔 보호대", "강철 완갑", "천 팔 감개"]
+			"arm_acc": ["가죽 팔 보호대", "강철 완갑", "천 팔 감개"],
+			"animal": {
+				"saddle": ["갈색 가죽 안장", "강철 전투 안장", "붉은 왕실 안장"],
+				"armor": ["강철 판금 갑옷", "사슬 갑옷", "누비 천 갑옷"],
+				"head": ["가죽 굴레", "강철 머리 갑옷", "휘어진 뿔"],
+				"neck": ["가시 목걸이", "방울 목걸이", "꽃목걸이"],
+				"back": ["줄무늬 담요", "가죽 안장 가방", "깃털 날개"],
+				"legs": ["천 다리 감개", "강철 다리 갑옷", "털 다리 토시"],
+				"tail": ["리본", "가시 꼬리 갑옷", "불타는 꼬리"]
+			}
 		},
 		"enterName": "이름을 입력하세요.",
 		"nameExists": "{name} 항목이 이미 있어요.",
@@ -3413,6 +3426,12 @@
 		"standingFromBelly": "엎드렸다 일어나기",
 		"yawning": "하품",
 		"bark": "짖기",
+		"bite": "물기",
+		"clawSwipe": "할퀴기",
+		"pounce": "덮치기",
+		"rearUp": "앞발 들고 서기",
+		"hindKick": "뒷발차기",
+		"howl": "울부짖기",
 		"fastWalk": "빠르게 걷기",
 		"sneaking": "살금살금 걷기",
 		"attack": "공격",
@@ -3560,6 +3579,8 @@
 			"sit": "앉기",
 			"kneel": "무릎 꿇기",
 			"wave": "손 흔들기",
+			"sleep": "잠자기",
+			"fightStance": "전투 자세",
 			"riding": "탑승"
 		},
 		"changeHint": "새 상태로 저장하고 원본은 그대로 둬요. PixelLab 요금이 부과돼요.",
@@ -4238,7 +4259,7 @@
 		"otherWays": "다른 방법",
 		"addNamed": "{name} 추가",
 		"wornEstimate": {
-			"other": "착용 중인 아이템 {n}개를 나중에 추가: 약 {gens}회 생성."
+			"other": "선택 사항: 착용 중인 아이템 {n}개를 나중에 이 동작에 맞춰 그리면 약 {gens}회 생성."
 		},
 		"noStandingDesign": "이 동작에 사용할 서 있는 자세의 디자인이 저장되어 있지 않습니다.",
 		"noDesign": "이 아이템에는 서 있는 자세의 디자인이 저장되어 있지 않아서 동작에 맞출 수 없어요.",
@@ -5202,7 +5223,7 @@
 		"protected": "이 레이어는 가이드라서 저장되지 않아요: {layer}. 여기에 그리세요: {art}",
 		"itemAdded": "추가하고 착용했어요: {name}",
 		"placeHint": "이미지를 제자리로 옮긴 다음 저장하세요.",
-		"noJoints": "모든 프레임에서 서 있기 자세의 위치만 옮기면 장비가 관절을 따라갈 수 있어요. 자세를 다시 그리면 장비가 보이지 않을 수 있어요.",
+		"noJoints": "모든 프레임에서 서 있기 자세의 위치만 옮기면 장비가 계속 보일 수 있어요. 자세를 다시 그리면 장비가 보이지 않을 수 있어요.",
 		"blankFacings": "아직 그림이 없는 방향: {facings}.",
 		"standingOnly": "서 있기에서만 보이고 동작에서는 보이지 않아요.",
 		"error": {

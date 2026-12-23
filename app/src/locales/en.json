@@ -635,8 +635,8 @@
 		"refitIntro": "Fitted for free from {from}’s item. Review these frames:",
 		"remakeToFit": "Create a version fitted to {name}.",
 		"moveGaps": "The item won’t show in some {move} frames facing {directions}.",
-		"moveFollowed": "In {move}, the item shows approximate frames that follow its joint.",
-		"clipFollowed": "Approximate: follows its joint",
+		"moveFollowed": "In {move}, the item shows approximate frames that follow the body.",
+		"clipFollowed": "Approximate: follows the body",
 		"followHeading": "When a move has no frames for this item",
 		"followHide": "Hide",
 		"followJoint": {
@@ -655,10 +655,10 @@
 			"head": "Turn with head",
 			"body": "Turn with body"
 		},
-		"followNote": "It shows its Standing frame, moved with the joint. Generate the move for exact frames.",
+		"followNote": "It shows its Standing frame, moved with the body. Generate the move for exact frames.",
 		"followHideNote": "It is hidden in moves it has no frames for.",
 		"followReset": "Use category default",
-		"followUnavailable": "Moves without joints or without a Standing frame to follow still hide it.",
+		"followUnavailable": "It stays hidden without a Standing frame, or where a move leaves its place on the body unclear.",
 		"copyFrom": "Copy from {name}",
 		"copyFrames": {
 			"one": "Adds {n} missing frame to {name} from {from}. No generation needed.",
@@ -816,7 +816,7 @@
 			"checksNote": "Flagged views still show. Redraw to try again.",
 			"hiddenIn": "When put away, it’s hidden in {moves}.",
 			"hiddenFacing": "When put away, it’s hidden facing {directions} in {moves}.",
-			"approximate": "Approximate in {moves}: the body’s outline places it, as the rig has no joints there.",
+			"approximate": "Approximate in {moves}: the body’s artwork places it, as there are no joints there.",
 			"missing": "Not drawn",
 			"preview": "{name} sheathed, facing {direction}",
 			"edit": "Edit sheathed look, facing {direction}",
@@ -1627,7 +1627,7 @@
 				"one": "{item}: {count} stowed frame needs a look",
 				"other": "{item}: {count} stowed frames need a look"
 			},
-			"followed": "{item} follows its joint in {moves} (approximate frames)",
+			"followed": "{item} follows the body in {moves} (approximate frames)",
 			"followedCheck": {
 				"one": "{item}: {count} followed frame needs a look",
 				"other": "{item}: {count} followed frames need a look"
@@ -2079,9 +2079,13 @@
 			"neck": "Neck",
 			"shoulders": "Shoulders",
 			"arm_acc": "Arms",
-			"accessory": "Accessory"
+			"accessory": "Accessory",
+			"saddle": "Saddle",
+			"armor": "Armor",
+			"tail": "Tail"
 		},
 		"icons": {
+			"paw": "Paw",
 			"tag": "Tag",
 			"star": "Star",
 			"gem": "Gem"
@@ -2104,7 +2108,16 @@
 			"shoulders": ["steel pauldrons", "fur mantle"],
 			"accessory": ["brass brooch", "ribbon bow", "charm pouch"],
 			"arms": ["leather gloves", "iron gauntlets", "cloth wraps"],
-			"arm_acc": ["leather bracers", "steel vambraces", "cloth arm wraps"]
+			"arm_acc": ["leather bracers", "steel vambraces", "cloth arm wraps"],
+			"animal": {
+				"saddle": ["brown leather saddle", "steel war saddle", "red royal saddle"],
+				"armor": ["steel plate armor", "chainmail armor", "quilted cloth armor"],
+				"head": ["leather bridle", "steel head armor", "curved horns"],
+				"neck": ["spiked collar", "bell collar", "flower garland"],
+				"back": ["striped blanket", "leather saddlebags", "feathered wings"],
+				"legs": ["cloth leg wraps", "steel leg armor", "fur leg warmers"],
+				"tail": ["ribbon bow", "spiked tail armor", "flaming tail"]
+			}
 		},
 		"enterName": "Enter a name.",
 		"nameExists": "{name} already exists.",
@@ -3504,6 +3517,12 @@
 		"standingFromBelly": "Standing from belly",
 		"yawning": "Yawning",
 		"bark": "Bark",
+		"bite": "Bite",
+		"clawSwipe": "Claw swipe",
+		"pounce": "Pounce",
+		"rearUp": "Rear up",
+		"hindKick": "Hind kick",
+		"howl": "Howl",
 		"fastWalk": "Fast walk",
 		"sneaking": "Sneaking",
 		"attack": "Attack",
@@ -3651,6 +3670,8 @@
 			"sit": "Sit",
 			"kneel": "Kneel",
 			"wave": "Wave",
+			"sleep": "Sleep",
+			"fightStance": "Fighting stance",
 			"riding": "Riding"
 		},
 		"changeHint": "Saves a new state and leaves the original alone. PixelLab charges for this.",
@@ -4354,8 +4375,8 @@
 		"otherWays": "Other ways",
 		"addNamed": "Add {name}",
 		"wornEstimate": {
-			"one": "Adding your {n} worn item afterward: about {gens} gens.",
-			"other": "Adding your {n} worn items afterward: about {gens} gens."
+			"one": "Optional afterward: drawing your {n} worn item for this move costs about {gens} gens.",
+			"other": "Optional afterward: drawing your {n} worn items for this move costs about {gens} gens."
 		},
 		"noStandingDesign": "There’s no saved standing design for this move.",
 		"noDesign": "This item has no saved standing design, so it can’t be fitted to moves.",
@@ -5335,7 +5356,7 @@
 		"protected": "{layer} is a guide and is not saved. Draw on {art}.",
 		"itemAdded": "Added {name} and put it on.",
 		"placeHint": "Move the picture into place, then Save.",
-		"noJoints": "Gear can follow the joints of the Standing pose if every frame only shifts it. Redrawing the pose may hide gear.",
+		"noJoints": "Gear can stay on if every frame only shifts the Standing pose. Redrawing the pose may hide gear.",
 		"blankFacings": "No artwork yet for: {facings}.",
 		"standingOnly": "It shows in Standing only, not in moves.",
 		"error": {

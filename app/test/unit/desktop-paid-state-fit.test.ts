@@ -27,6 +27,7 @@ const fixture = vi.hoisted(() => ({
 	save: vi.fn(),
 	standingPose: vi.fn(),
 	generated: true,
+	template: undefined as string | undefined,
 	characterId: 'rig-fixture',
 	doc: { id: 'rig-fixture' }
 }));
@@ -87,7 +88,10 @@ vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 			rec: {
 				manifest: {
 					name: 'Ranger',
-					rig: { animations: [{ id: 'angry', kind: 'state', cells: 1, frames: [] }] }
+					rig: {
+						template: fixture.template,
+						animations: [{ id: 'angry', kind: 'state', cells: 1, frames: [] }]
+					}
 				}
 			},
 			project: {}
@@ -140,6 +144,7 @@ beforeEach(() => {
 	fixture.records.clear();
 	fixture.jobs = [];
 	fixture.generated = true;
+	fixture.template = undefined;
 	fixture.doc.id = characterId;
 	fixture.target.mockReset().mockResolvedValue({
 		stateId: 'angry',
@@ -269,6 +274,13 @@ test('a State that needs no fit returns nothing to measure and spends nothing', 
 	fixture.generated = false;
 	const start = await fit({ expectedQuote: 'f'.repeat(64) });
 	expect(start.data).toMatchObject({ started: false, nothingToMeasure: true });
+	fixture.generated = true;
+	fixture.template = 'horse';
+	expect((await fit({ dryRun: true })).data).toMatchObject({
+		nothingToMeasure: true,
+		generations: 0,
+		reason: expect.stringMatching(/four-legged/)
+	});
 	expect(fixture.quote).not.toHaveBeenCalled();
 	expect(fixture.measure).not.toHaveBeenCalled();
 	expect(fixture.authorize).not.toHaveBeenCalled();

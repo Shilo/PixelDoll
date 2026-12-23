@@ -1,4 +1,9 @@
 import { expect, type APIResponse, type Locator, type Page } from '@playwright/test';
+import {
+	layout,
+	PREVIEW_EXTRA,
+	previewPlaybackHeight
+} from '../../src/studio/experience/geometry.ts';
 import { TIP_IDS } from '../../src/studio/tips/ids.ts';
 
 /** Bundled demos listed before the user's characters: the Adventurer, then the Griffin it rides. */
@@ -288,6 +293,13 @@ export async function pickItem(page: Page, name: string) {
 		.count();
 	await item.click();
 	if (worn) await item.click();
+}
+
+/** Preview with its panel open, as the app lays it out (state.svelte.ts experienceLayout). */
+export function previewLayout(width: number, height: number) {
+	const place = (playbackHeight: number) =>
+		layout(width, height, 'studio', playbackHeight, true, 'right', true, PREVIEW_EXTRA);
+	return place(previewPlaybackHeight(place(0)));
 }
 
 /** Open Inspect from the playback bar, or from More where a narrow stage moves it (geometry.ts compactPlayback). */

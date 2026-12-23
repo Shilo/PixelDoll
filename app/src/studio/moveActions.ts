@@ -56,7 +56,38 @@ export type MoveAction = {
 	skeleton?: SkeletonPreset;
 	native?: CharacterActionTemplate;
 	authored?: true;
+	/** Always drawn from its description: PixelLab has no version of its own that this body could run. */
+	described?: true;
 };
+
+const ANIMAL_WALK =
+	'walking forward, lifting and placing each leg in turn, continuous even strides, no stopping or settling into a standing pose';
+/** What a four-legged body does in place of a person's punches and kicks. This wording drew the action in every view of a
+ *  wolf or a horse; "a hit" in Hurt drew blood (docs/research/2026-12-23-animal-moves.md). */
+const ANIMAL_ACTIONS: readonly (readonly [id: string, group: MoveActionGroup, prompt: string])[] = [
+	['jump', 'movement', 'leaping up with all four legs off the ground, then landing'],
+	['bite', 'combat', 'lunging the head forward and biting, jaws open then snapping shut'],
+	['claw-swipe', 'combat', 'raising one front paw and swiping it forward, then setting it down'],
+	[
+		'pounce',
+		'combat',
+		'crouching low, then pouncing forward with both front legs reaching out, and landing'
+	],
+	['rear-up', 'combat', 'rearing up on the hind legs, front legs kicking the air, then landing'],
+	['hind-kick', 'combat', 'kicking back hard with both hind legs, then landing'],
+	[
+		'hurt',
+		'reactions',
+		'recoiling backward in pain with the head pulled low, then standing up straight again'
+	],
+	['death', 'reactions', 'legs giving way, falling onto its side and lying still'],
+	[
+		'howl',
+		'everyday',
+		'tilting the head back and howling at the sky with all four paws on the ground'
+	],
+	['eating', 'everyday', 'lowering the head to the ground and eating']
+];
 
 export function skeletonPreset(preset: SkeletonPreset): MoveTemplate | undefined {
 	const { body, clip } = preset;
@@ -78,17 +109,19 @@ export function skeletonPreset(preset: SkeletonPreset): MoveTemplate | undefined
 }
 
 /** The ready-made actions of a registered body. A rig that cannot take Skeleton V3 (a generated four-legged one, whose
- *  rig.template names its body) gets no skeleton clips: its actions are the native templates alone. */
+ *  rig.template names its body) gets no skeleton clips: PixelLab's native gaits and the animal actions. */
 export function moveActions(body: string | undefined, skeletons = true): MoveAction[] {
 	const options: MoveAction[] = [];
 	for (const [key, action] of Object.entries(CHARACTER_ACTION_TEMPLATES)) {
+		// The others are punches and kicks.
+		if (!skeletons && !action.loop) continue;
 		options.push({
 			id: key,
 			name: key,
 			group: key === 'breathing-idle' ? 'rests' : action.loop ? 'movement' : 'combat',
 			frames: action.frames,
 			loop: action.loop,
-			prompt: moveTemplatePrompt(key),
+			prompt: !skeletons && key === 'walk' ? ANIMAL_WALK : moveTemplatePrompt(key),
 			native: key as CharacterActionTemplate
 		});
 	}
@@ -135,6 +168,9 @@ export function moveActions(body: string | undefined, skeletons = true): MoveAct
 			});
 		}
 	}
+	if (!skeletons)
+		for (const [id, group, prompt] of ANIMAL_ACTIONS)
+			options.push({ id, name: id, group, frames: 8, loop: false, prompt, described: true });
 	return options;
 }
 
@@ -163,13 +199,16 @@ export function groupMoveActions(
 		['movement', 'rests', 'combat', 'reactions', 'everyday', 'variations', 'redraw'] as const
 	).flatMap((group) => {
 		const entries = actions.filter((action) => groupOf(action) === group);
-		const common = entries.filter(({ native, authored }) => native || authored);
-		const rest = entries.filter(({ native, authored }) => !native && !authored).sort(order);
+		const common = entries.filter(
+			({ skeleton, native, authored }) => native || authored || !skeleton
+		);
+		const rest = entries.filter((action) => !common.includes(action)).sort(order);
 		return entries.length ? [{ group, entries: [...common, ...rest] }] : [];
 	});
 }
 
 export function actionModels(action: MoveAction): MoveAnimationModel[] {
+	if (action.described) return ['pixminimax', 'v3'];
 	return [
 		...(action.skeleton || action.authored ? (['skeleton-v3'] as const) : []),
 		...(action.native ? (['pixminimax'] as const) : []),

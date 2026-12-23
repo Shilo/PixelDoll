@@ -621,8 +621,8 @@
 		"refitIntro": "Disesuaikan gratis dari item {from}. Periksa frame berikut:",
 		"remakeToFit": "Buat versi yang disesuaikan untuk {name}.",
 		"moveGaps": "Item tidak akan terlihat di sebagian frame {move} yang menghadap {directions}.",
-		"moveFollowed": "Di {move}, item menampilkan frame perkiraan yang mengikuti sendinya.",
-		"clipFollowed": "Perkiraan: mengikuti sendinya",
+		"moveFollowed": "Di {move}, item menampilkan frame perkiraan yang mengikuti tubuh.",
+		"clipFollowed": "Perkiraan: mengikuti tubuh",
 		"followHeading": "Saat animasi tidak punya frame untuk item ini",
 		"followHide": "Sembunyikan",
 		"followJoint": {
@@ -641,10 +641,10 @@
 			"head": "Putar dengan kepala",
 			"body": "Putar dengan tubuh"
 		},
-		"followNote": "Menampilkan frame Standing-nya, digeser bersama sendi. Buat animasinya untuk frame yang tepat.",
+		"followNote": "Menampilkan frame Standing-nya, digeser bersama tubuh. Buat animasinya untuk frame yang tepat.",
 		"followHideNote": "Disembunyikan di animasi yang tidak punya frame-nya.",
 		"followReset": "Gunakan bawaan kategori",
-		"followUnavailable": "Animasi tanpa sendi atau tanpa frame Standing untuk diikuti tetap menyembunyikannya.",
+		"followUnavailable": "Item tetap tersembunyi jika tidak punya frame Standing atau jika posisinya di tubuh tidak jelas dalam suatu animasi.",
 		"copyFrom": "Salin dari {name}",
 		"copyFrames": {
 			"other": "Menambahkan {n} frame yang hilang ke {name} dari {from}. Tidak perlu pembuatan."
@@ -791,7 +791,7 @@
 			"checksNote": "Tampilan yang ditandai tetap ditampilkan. Gambar ulang untuk mencoba lagi.",
 			"hiddenIn": "Saat tersarung, item ini tersembunyi di {moves}.",
 			"hiddenFacing": "Saat tersarung, item ini tersembunyi menghadap {directions} di {moves}.",
-			"approximate": "Perkiraan di {moves}: siluet tubuh menentukan posisinya karena rig tidak punya sendi di sana.",
+			"approximate": "Perkiraan di {moves}: gambar tubuh menentukan posisinya karena tidak ada sendi di sana.",
 			"missing": "Belum digambar",
 			"preview": "{name} tersarung, menghadap {direction}",
 			"edit": "Edit tampilan tersarung, menghadap {direction}",
@@ -1581,7 +1581,7 @@
 			"stowFollowedCheck": {
 				"other": "{item}: {count} frame di punggung perlu dicek"
 			},
-			"followed": "{item} mengikuti sendinya di {moves} (frame perkiraan)",
+			"followed": "{item} mengikuti tubuh di {moves} (frame perkiraan)",
 			"followedCheck": {
 				"other": "{item}: {count} frame yang mengikuti sendi perlu dicek"
 			}
@@ -2019,9 +2019,13 @@
 			"neck": "Leher",
 			"shoulders": "Bahu",
 			"arm_acc": "Lengan",
-			"accessory": "Aksesori"
+			"accessory": "Aksesori",
+			"saddle": "Pelana",
+			"armor": "Zirah",
+			"tail": "Ekor"
 		},
 		"icons": {
+			"paw": "Tapak kaki",
 			"tag": "Label",
 			"star": "Bintang",
 			"gem": "Permata"
@@ -2044,7 +2048,16 @@
 			"shoulders": ["pelindung bahu dari baja", "mantel bahu berbulu"],
 			"accessory": ["bros kuningan", "pita berbentuk kupu-kupu", "kantong jimat"],
 			"arms": ["sarung tangan kulit", "sarung tangan zirah besi", "balutan kain"],
-			"arm_acc": ["pelindung lengan kulit", "pelindung lengan baja", "balutan kain lengan"]
+			"arm_acc": ["pelindung lengan kulit", "pelindung lengan baja", "balutan kain lengan"],
+			"animal": {
+				"saddle": ["pelana kulit cokelat", "pelana perang baja", "pelana kerajaan merah"],
+				"armor": ["zirah pelat baja", "zirah rantai", "zirah kain berlapis"],
+				"head": ["kekang kulit", "pelindung kepala baja", "tanduk melengkung"],
+				"neck": ["kalung berduri", "kalung lonceng", "kalung bunga"],
+				"back": ["selimut bergaris", "tas pelana kulit", "sayap berbulu"],
+				"legs": ["balutan kaki kain", "pelindung kaki baja", "penghangat kaki berbulu"],
+				"tail": ["pita simpul", "pelindung ekor berduri", "ekor berapi"]
+			}
 		},
 		"enterName": "Masukkan nama.",
 		"nameExists": "{name} sudah ada.",
@@ -3413,6 +3426,12 @@
 		"standingFromBelly": "Berdiri dari tengkurap",
 		"yawning": "Menguap",
 		"bark": "Menggonggong",
+		"bite": "Menggigit",
+		"clawSwipe": "Mencakar",
+		"pounce": "Menerkam",
+		"rearUp": "Mengangkat kaki depan",
+		"hindKick": "Menendang ke belakang",
+		"howl": "Melolong",
 		"fastWalk": "Jalan cepat",
 		"sneaking": "Mengendap-endap",
 		"attack": "Serangan",
@@ -3560,6 +3579,8 @@
 			"sit": "Duduk",
 			"kneel": "Berlutut",
 			"wave": "Melambai",
+			"sleep": "Tidur",
+			"fightStance": "Kuda-kuda",
 			"riding": "Menunggang"
 		},
 		"changeHint": "Menyimpan keadaan baru tanpa mengubah aslinya. PixelLab mengenakan biaya untuk ini.",
@@ -4238,7 +4259,7 @@
 		"otherWays": "Cara lain",
 		"addNamed": "Tambahkan {name}",
 		"wornEstimate": {
-			"other": "Menambahkan {n} item yang sedang dikenakan setelahnya: sekitar {gens} gen."
+			"other": "Opsional setelahnya: menggambar {n} item yang sedang dikenakan untuk gerakan ini, sekitar {gens} gen."
 		},
 		"noStandingDesign": "Tidak ada desain berdiri yang tersimpan untuk gerakan ini.",
 		"noDesign": "Item ini tidak memiliki desain berdiri yang tersimpan, jadi tidak dapat disesuaikan ke gerakan.",
@@ -5202,7 +5223,7 @@
 		"protected": "{layer} adalah panduan dan tidak disimpan. Gambar di {art}.",
 		"itemAdded": "{name} ditambahkan dan dipakai.",
 		"placeHint": "Pindahkan gambar ke tempatnya, lalu simpan.",
-		"noJoints": "Jika tiap frame hanya menggeser pose Berdiri, perlengkapan bisa mengikuti sendinya. Menggambar ulang pose bisa membuat perlengkapan tidak terlihat.",
+		"noJoints": "Jika tiap frame hanya menggeser pose Berdiri, perlengkapan bisa tetap terlihat. Menggambar ulang pose bisa membuat perlengkapan tidak terlihat.",
 		"blankFacings": "Belum ada gambar untuk: {facings}.",
 		"standingOnly": "Hanya terlihat saat Berdiri, tidak dalam animasi.",
 		"error": {

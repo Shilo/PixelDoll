@@ -635,8 +635,8 @@
 		"refitIntro": "Ajusté gratuitement à partir de l’objet de {from}. Vérifiez ces images :",
 		"remakeToFit": "Créez une version adaptée à {name}.",
 		"moveGaps": "L’objet n’apparaîtra pas dans certaines images de {move} vers {directions}.",
-		"moveFollowed": "Dans {move}, l’objet affiche des images approximatives qui suivent son articulation.",
-		"clipFollowed": "Approximatif : suit son articulation",
+		"moveFollowed": "Dans {move}, l’objet affiche des images approximatives qui suivent le corps.",
+		"clipFollowed": "Approximatif : suit le corps",
 		"followHeading": "Quand une animation n’a pas d’images pour cet objet",
 		"followHide": "Masquer",
 		"followJoint": {
@@ -655,10 +655,10 @@
 			"head": "Tourner avec la tête",
 			"body": "Tourner avec le corps"
 		},
-		"followNote": "Il affiche son image Standing, déplacée avec l’articulation. Générez l’animation pour des images exactes.",
+		"followNote": "Il affiche son image Standing, déplacée avec le corps. Générez l’animation pour des images exactes.",
 		"followHideNote": "Il est masqué dans les animations sans ses images.",
 		"followReset": "Utiliser le réglage de la catégorie",
-		"followUnavailable": "Les animations sans articulations ou sans image Standing à suivre le masquent toujours.",
+		"followUnavailable": "Il reste masqué s’il n’a pas d’image Standing ou si sa place sur le corps n’est pas claire dans une animation.",
 		"copyFrom": "Copier depuis {name}",
 		"copyFrames": {
 			"one": "Ajoute {n} image manquante à {name} depuis {from}. Aucune génération nécessaire.",
@@ -816,7 +816,7 @@
 			"checksNote": "Les vues signalées restent affichées. Redessinez pour réessayer.",
 			"hiddenIn": "Rengainé, il est masqué dans {moves}.",
 			"hiddenFacing": "Rengainé, il est masqué orienté {directions} dans {moves}.",
-			"approximate": "Approximatif dans {moves} : la silhouette du corps le place, car le rig n’a pas d’articulations à cet endroit.",
+			"approximate": "Approximatif dans {moves} : le dessin du corps le place, car il n’y a pas d’articulations à cet endroit.",
 			"missing": "Non dessiné",
 			"preview": "{name} rengainé, orienté {direction}",
 			"edit": "Modifier l’aspect rengainé, orienté {direction}",
@@ -1627,7 +1627,7 @@
 				"one": "{item} : {count} image rangée dans le dos est à vérifier",
 				"other": "{item} : {count} images rangées dans le dos sont à vérifier"
 			},
-			"followed": "{item} suit son articulation dans {moves} (images approximatives)",
+			"followed": "{item} suit le corps dans {moves} (images approximatives)",
 			"followedCheck": {
 				"one": "{item} : {count} image suivie est à vérifier",
 				"other": "{item} : {count} images suivies sont à vérifier"
@@ -2079,9 +2079,13 @@
 			"neck": "Cou",
 			"shoulders": "Épaules",
 			"arm_acc": "Bras",
-			"accessory": "Accessoire"
+			"accessory": "Accessoire",
+			"saddle": "Selle",
+			"armor": "Armure",
+			"tail": "Queue"
 		},
 		"icons": {
+			"paw": "Patte",
 			"tag": "Étiquette",
 			"star": "Étoile",
 			"gem": "Gemme"
@@ -2104,7 +2108,24 @@
 			"shoulders": ["spalières en acier", "mantelet en fourrure"],
 			"accessory": ["broche en laiton", "nœud de ruban", "bourse à porte-bonheur"],
 			"arms": ["gants en cuir", "gantelets en fer", "bandages en tissu"],
-			"arm_acc": ["brassards en cuir", "canons d’avant-bras en acier", "bandes de tissu aux bras"]
+			"arm_acc": ["brassards en cuir", "canons d’avant-bras en acier", "bandes de tissu aux bras"],
+			"animal": {
+				"saddle": ["selle en cuir marron", "selle de guerre en acier", "selle royale rouge"],
+				"armor": [
+					"armure de plaques en acier",
+					"armure en cotte de mailles",
+					"armure de tissu matelassé"
+				],
+				"head": ["bride en cuir", "armure de tête en acier", "cornes recourbées"],
+				"neck": ["collier à pointes", "collier à grelots", "guirlande de fleurs"],
+				"back": ["couverture à rayures", "sacoches de selle en cuir", "ailes à plumes"],
+				"legs": [
+					"bandes de tissu aux pattes",
+					"armure de pattes en acier",
+					"jambières en fourrure"
+				],
+				"tail": ["nœud de ruban", "armure de queue à pointes", "queue enflammée"]
+			}
 		},
 		"enterName": "Saisissez un nom.",
 		"nameExists": "{name} existe déjà.",
@@ -3504,6 +3525,12 @@
 		"standingFromBelly": "Se lever depuis le ventre",
 		"yawning": "Bâiller",
 		"bark": "Aboyer",
+		"bite": "Mordre",
+		"clawSwipe": "Coup de patte",
+		"pounce": "Bondir sur la proie",
+		"rearUp": "Se cabrer",
+		"hindKick": "Ruer",
+		"howl": "Hurler",
 		"fastWalk": "Marche rapide",
 		"sneaking": "Se faufiler",
 		"attack": "Attaque",
@@ -3651,6 +3678,8 @@
 			"sit": "S’asseoir",
 			"kneel": "S’agenouiller",
 			"wave": "Saluer",
+			"sleep": "Dormir",
+			"fightStance": "Posture de combat",
 			"riding": "À cheval"
 		},
 		"changeHint": "Enregistre un nouvel état sans modifier l’original. PixelLab le facture.",
@@ -4354,8 +4383,8 @@
 		"otherWays": "Autres options",
 		"addNamed": "Ajouter {name}",
 		"wornEstimate": {
-			"one": "Ajouter ensuite ton {n} objet porté : environ {gens} gén.",
-			"other": "Ajouter ensuite tes {n} objets portés : environ {gens} gén."
+			"one": "Facultatif ensuite : dessiner ton {n} objet porté pour ce mouvement, environ {gens} gén.",
+			"other": "Facultatif ensuite : dessiner tes {n} objets portés pour ce mouvement, environ {gens} gén."
 		},
 		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour ce mouvement.",
 		"noDesign": "Aucun modèle en pose debout n’est enregistré pour cet objet : il ne peut donc pas être ajusté aux mouvements.",
@@ -5335,7 +5364,7 @@
 		"protected": "{layer} est un repère et n’est pas enregistré. Dessinez sur {art}.",
 		"itemAdded": "{name} ajouté et équipé.",
 		"placeHint": "Déplacez l’image à sa place, puis enregistrez.",
-		"noJoints": "Si chaque image ne fait que décaler la pose Debout, l’équipement peut suivre ses articulations. Redessiner la pose peut masquer l’équipement.",
+		"noJoints": "Si chaque image ne fait que décaler la pose Debout, l’équipement peut rester visible. Redessiner la pose peut masquer l’équipement.",
 		"blankFacings": "Pas encore de dessin pour : {facings}.",
 		"standingOnly": "Visible uniquement en pose Debout, pas dans les animations.",
 		"error": {

@@ -1,0 +1,18 @@
+[
+	{ "id": "boots", "slot": "feet", "prompt": "brown leather boots with gold buckles", "expect": { "Leather": ["Leather", "Boots"], "Gold": ["Gold", "Metal", "Buckles"] } },
+	{ "id": "shirt", "slot": "torso_inner", "prompt": "white linen shirt with blue trim", "expect": { "White cloth": ["Cloth", "Linen", "Shirt"], "Blue trim": ["Trim", "Cloth", "Blue"] } },
+	{ "id": "plumed-helmet", "slot": "head", "prompt": "steel helmet with a red plume", "expect": { "Steel": ["Metal", "Steel"], "Plume": ["Feather", "Plume"] } },
+	{ "id": "black-hair", "slot": "hair", "prompt": "long black hair", "expect": { "Hair": ["Hair"] } },
+	{ "id": "ribbon-braid", "slot": "hair", "prompt": "blonde braided hair with a green ribbon", "expect": { "Hair": ["Hair"], "Ribbon": ["Ribbon", "Cloth", "Green"] } },
+	{ "id": "trousers", "slot": "legs", "prompt": "dark blue trousers with a brown belt", "expect": { "Trousers": ["Cloth", "Trousers"], "Belt": ["Leather", "Belt"] } },
+	{ "id": "clasp-cloak", "slot": "back", "prompt": "green cloak with a gold clasp", "expect": { "Cloak": ["Cloth", "Cloak"], "Clasp": ["Metal", "Gold", "Clasp"] } },
+	{ "id": "gauntlets", "slot": "arms", "prompt": "iron gauntlets", "expect": { "Iron": ["Metal", "Iron"] } },
+	{ "id": "mask", "slot": "face_acc", "prompt": "silver mask with gold trim", "expect": { "Silver": ["Metal", "Silver", "Mask"], "Gold": ["Metal", "Gold", "Trim"] } },
+	{ "id": "belted-chainmail", "slot": "torso_inner", "prompt": "chainmail shirt with a brown leather belt", "expect": { "Mail": ["Metal", "Chainmail"], "Belt": ["Leather", "Belt"] } },
+	{ "id": "hood", "slot": "head", "prompt": "purple hood with silver embroidery", "expect": { "Hood": ["Cloth", "Hood"], "Embroidery": ["Embroidery", "Metal", "Silver", "Cloth"] } },
+	{ "id": "gray-hair", "slot": "hair", "prompt": "silver gray hair", "expect": { "Hair": ["Hair"] } },
+	{ "id": "sash-robe", "slot": "torso_inner", "prompt": "black robe with a red sash", "expect": { "Robe": ["Cloth", "Robe"], "Sash": ["Cloth", "Sash", "Red"] } },
+	{ "id": "crystal-staff", "slot": "main_hand", "prompt": "wooden staff with a blue crystal", "expect": { "Wood": ["Wood", "Staff"], "Crystal": ["Gem", "Crystal"] } },
+	{ "id": "rimmed-shield", "slot": "off_hand", "prompt": "round wooden shield with an iron rim", "expect": { "Wood": ["Wood", "Shield"], "Iron": ["Metal", "Iron", "Rim"] } },
+	{ "id": "bronze-axe", "slot": "main_hand", "prompt": "bronze axe with a leather grip", "expect": { "Bronze": ["Metal", "Bronze", "Axe"], "Grip": ["Leather", "Grip", "Wood"] } }
+]
