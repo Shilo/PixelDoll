@@ -38,6 +38,21 @@ still; the wolf walked in its one take. "walking forward, lifting and placing ea
 walked in every view of all three takes (two of the horse, one of the wolf), so a four-legged body gets that text. Text V3
 walked with the app's text, with smaller steps.
 
+#### Rising feet
+
+In some described walks the lowest paw or hoof rises above its row in Standing. Measured in 30 raw views, eight frames each:
+
+| Body, model       | Views | Rise per frame (mean) | Largest rise |
+| ----------------- | ----- | --------------------- | ------------ |
+| Horse, PixMiniMax | 15    | 0.6 px                | 3 px         |
+| Wolf, PixMiniMax  | 9     | 1.0 px                | 7 px         |
+| Horse, V3         | 6     | 1.3 px                | 4 px         |
+
+Moving each frame so that the lowest row stays on the standing row is wrong. In most views the back stays level and only the
+legs change, so the correction shakes the body: in the wolf's largest case by up to 10 px. Moving a frame only as far as the back
+and the feet rise together never shook it noticeably, but it changed most frames of the default model by 0 or 1 px. Walks
+therefore stay as drawn.
+
 ## Poses
 
 New state, Pro, 10 generations per pose for all three drawn views. The wolf (Rear up: the horse), one take each; every view was looked at.
