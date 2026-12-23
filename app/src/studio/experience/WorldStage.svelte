@@ -80,18 +80,18 @@
 	import { focusTile } from './tileFocus.ts';
 	import { frameRecorder } from './paint.ts';
 	import {
-		mountClockDelta,
 		mountedFrame,
 		mountedLayers,
 		placeRider,
 		sampleMountFrame,
+		type MountView,
 		type MountViewResult
 	} from './mounts.ts';
 	import type { Img } from '../../lib/image/png.ts';
 	import { addMockupLayer } from '../variationMockup.svelte.ts';
 	import { splitMountedRider } from './mountLegs.ts';
 	import { activeRiderPose, legsKept, setFlying } from './riderPose.ts';
-	import { mountCanFly } from './characterMount.ts';
+	import { characterMountView, mountCanFly, type MountMotion } from './characterMount.ts';
 	import { pairHoldsItem } from './castMount.ts';
 	import { mountMotion, resolveMount } from './mountSource.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
@@ -458,12 +458,17 @@
 				return failure.reason;
 		}
 	}
-	function mountedPresentation(direction: DirectionName | null, p: Presentation) {
+	function mountedPresentation(
+		direction: DirectionName | null,
+		p: Presentation,
+		motion?: Partial<MountMotion>
+	) {
 		const project = view.project;
 		if (!mountVisible || !project) return null;
 		return mountPlacement(project, direction, p, grounding, undefined, {
-			...mountMotion(p.moving),
-			stowed: stowShown
+			...mountMotion(motion?.moving ?? p.moving),
+			...motion,
+			stowed: motion?.stowed ?? stowShown
 		});
 	}
 	// How far any of the character's gear can reach: Preview's lineup sizes and spaces its facings by it.
@@ -483,8 +488,10 @@
 		// A tried-on look reaches like a kept one would.
 		if (tryOnLook)
 			frames.push(paintedFrame(tryOnLook.project, { [tryOnLook.slot]: tryOnLook.candidate.id }));
-		// Each mounted pose sits the rider on its own contact: the shown clip and the Attack and Jump it may play.
+		// Each mounted pose seats the rider at its own contact. Include the mount's full ground and flight reach.
 		if (!mountVisible || !availability) return unionFrame(frames);
+		const source = resolveMount(p);
+		if (source.kind !== 'character') return unionFrame(frames);
 		const clips = [
 			...new Set([
 				riderPose,
@@ -494,30 +501,56 @@
 				...roles.walk,
 				...roles.attack,
 				...roles.attackUp,
-				...roles.attackDown,
-				...roles.jump
+				...roles.attackDown
 			])
 		].filter((clip): clip is string => !!clip && availability?.animations.has(clip) === true);
-		if (mountVisible && availability) {
-			for (const direction of availability.directions) {
-				for (const clip of clips) {
-					if (!availability.animations.get(clip)?.has(direction)) continue;
-					const rider = resolvePreview(availability, { clip, direction });
-					const frame = rider.direction && facingReach.get(rider.direction);
-					if (!frame) continue;
-					for (const facing of availability.directions) {
-						const mounted = mountedPresentation(facing, rider);
-						if (mounted?.view)
-							frames.push(
-								mountedFrame(
-									frame,
-									mounted.ground,
-									mounted.view,
-									mounted.contact,
-									mounted.riderGround
-								)
-							);
-					}
+		const motions = [
+			{ moving: false, flying: false },
+			{ moving: true, flying: false },
+			{ moving: true, flying: false, sprinting: true },
+			{ moving: false, flying: false, jumping: true },
+			{ moving: true, flying: false, jumping: true },
+			{ moving: true, flying: false, jumping: true, sprinting: true },
+			{ moving: true, flying: true }
+		];
+		// Fit both flying and grounded art with the held outfit. The frame and seat stay the
+		// same when gear is stowed, so play controls need not recalculate the envelope.
+		const mountViews = availability.directions.flatMap((facing) => {
+			const frames = new Set<MountView['frames']>();
+			return motions.flatMap((motion) => {
+				const art = characterMountView(source.mount, facing, motion);
+				if (!art.ok || frames.has(art.view.frames)) return [];
+				frames.add(art.view.frames);
+				return [{ facing, motion, art }];
+			});
+		});
+		for (const direction of availability.directions) {
+			for (const clip of clips) {
+				if (!availability.animations.get(clip)?.has(direction)) continue;
+				const rider = resolvePreview(availability, { clip, direction });
+				const frame = rider.direction && facingReach.get(rider.direction);
+				if (!frame) continue;
+				for (const { facing, motion, art } of mountViews) {
+					const mounted = mountPlacement(
+						p,
+						facing,
+						rider,
+						grounding,
+						undefined,
+						motion,
+						source,
+						art
+					);
+					if (mounted?.view)
+						frames.push(
+							mountedFrame(
+								frame,
+								mounted.ground,
+								mounted.view,
+								mounted.contact,
+								mounted.riderGround
+							)
+						);
 				}
 			}
 		}
@@ -1746,7 +1779,8 @@
 			actor: ReturnType<typeof prepareActor>,
 			left: number,
 			top: number,
-			scale: number
+			scale: number,
+			mountIndex?: number
 		) => {
 			const mounted = actor.mounted;
 			if (!mounted?.view) {
@@ -1759,7 +1793,7 @@
 				);
 				return null;
 			}
-			const index = sampleMountFrame(mounted.view, mountElapsed);
+			const index = mountIndex ?? sampleMountFrame(mounted.view, mountElapsed);
 			const pose = mounted.view.frames[index];
 			const placement = placeRider(mounted.ground, mounted.contact, pose);
 			for (const layer of mountedLayers(pose, placement, actor.source, actor.legs?.behind)) {
@@ -2334,8 +2368,12 @@
 					? `${legs.pose.direction} ${legs.backward ? 'backward' : 'forward'} ${legs.cell}`
 					: '';
 				const mountDirection = mountFacing(loco, stageDirection);
-				host.dataset.mountFacing = mountVisible ? mountDirection : '';
-				const mounted = mountedPresentation(mountDirection, p);
+				const mounted = mountedPresentation(
+					mountDirection,
+					p,
+					step ? play.mountMotion(step) : undefined
+				);
+				host.dataset.mountFacing = mountVisible ? (mounted?.view?.direction ?? mountDirection) : '';
 				mountIssue =
 					mounted && !mounted.view ? displayMountIssue(mounted.failure, mounted.direction) : '';
 				// One Stow choice covers the pair, so one notice names what it hides on either.
@@ -2353,12 +2391,11 @@
 						})
 					: '';
 				if (nextStowNote !== stowNote) stowNote = nextStowNote;
-				if (mounted?.view && (live || !ui.sheet) && !document.hidden)
-					mountElapsed += step
-						? mountClockDelta(mounted.view, step.mountDelta, dt, step.flightRate)
-						: ui.playing
-							? dt
-							: 0;
+				const playMountIndex = step
+					? play.mountFrame(mounted?.view ?? undefined, step, dt)
+					: undefined;
+				if (mounted?.view && !live && !ui.sheet && !document.hidden && ui.playing)
+					mountElapsed += dt;
 				delete host.dataset.mountLegs;
 				delete host.dataset.mountLegSource;
 				const actor = result ? prepareActor(a, p, mounted, result, source, paintedProject) : null;
@@ -2584,7 +2621,7 @@
 					}
 					for (const other of others)
 						if (other.actor) drawActor(other.actor, other.x, other.y, scale);
-					const mountIndex = actor ? drawActor(actor, x, y - lift, scale) : null;
+					const mountIndex = actor ? drawActor(actor, x, y - lift, scale, playMountIndex) : null;
 					// The hero drawn from its own composition can name the item under a click (selectAt).
 					if (
 						!live &&
@@ -2719,8 +2756,10 @@
 					if (mounted?.view && mountIndex !== null) {
 						host.dataset.mountContact = mounted.contact.source;
 						host.dataset.mount = `character ${mounted.view.direction} ${mountIndex}`;
+						host.dataset.mountClip = mounted.view.clip ?? '';
 					} else {
 						delete host.dataset.mount;
+						delete host.dataset.mountClip;
 						delete host.dataset.mountContact;
 					}
 					host.dataset.position = `${play.position.x.toFixed(2)},${play.position.y.toFixed(2)}`;

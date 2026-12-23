@@ -862,6 +862,8 @@
     "toolbar.mount": "d5605821",
     "toolbar.mountItself": "8b123208",
     "toolbar.mountMissing": "1ba41efc",
+    "toolbar.openMount": "f687d181",
+    "toolbar.openMountConfirm": "c0fa6ef1",
     "toolbar.noMount": "6a9ddd26",
     "toolbar.noMountHelp": "319b0c6b",
     "toolbar.mountGone": "76649537",

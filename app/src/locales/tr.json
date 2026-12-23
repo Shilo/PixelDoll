@@ -1052,6 +1052,8 @@
 		"mount": "Binek",
 		"mountItself": "{name} (kendisi)",
 		"mountMissing": "Kullanılamayan karakter",
+		"openMount": "{name} karakterini aç",
+		"openMountConfirm": "Karakter değiştirilsin mi? ({name})",
 		"noMount": "Binek yok",
 		"noMountHelp": "Binekler gösterilse de yaya kalır.",
 		"mountGone": "Bağlı binek silindi. Başka bir binek seçin.",

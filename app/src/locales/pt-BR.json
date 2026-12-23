@@ -1052,6 +1052,8 @@
 		"mount": "Montaria",
 		"mountItself": "{name} (ele mesmo)",
 		"mountMissing": "Personagem indisponível",
+		"openMount": "Abrir {name}",
+		"openMountConfirm": "Mudar para {name}?",
 		"noMount": "Sem montaria",
 		"noMountHelp": "Fica a pé mesmo quando as montarias aparecem.",
 		"mountGone": "A montaria vinculada foi excluída. Escolha outra montaria.",
