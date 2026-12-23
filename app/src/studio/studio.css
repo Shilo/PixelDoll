@@ -214,24 +214,7 @@ html[data-app='studio'] body {
 	height: calc(var(--ctl-h) - 4px);
 	min-width: calc(var(--ctl-h) - 4px);
 	padding: 0 10px;
-	border: 0;
-	border-radius: var(--r-ctl);
-	background: transparent;
-	color: var(--text-2);
 	font-weight: 500;
-}
-.seg > button:hover:not(:disabled):not([aria-disabled='true']) {
-	color: var(--text);
-}
-.seg > button[aria-pressed='true'],
-.seg > button[aria-selected='true'],
-.seg > button[aria-checked='true'] {
-	background: var(--bg-raised);
-	color: var(--text);
-	box-shadow:
-		0 1px 2px rgb(0 0 0 / 0.2),
-		0 0 0 0.5px var(--line);
-	font-weight: 600;
 }
 .chips {
 	display: flex;
@@ -682,23 +665,22 @@ dialog select option {
 	gap: 10px;
 	min-height: 34px;
 	padding: 3px 8px;
-	border: 0;
-	border-radius: var(--r-ctl);
-	background: transparent;
 	color: var(--text);
 	text-align: left;
 }
-.row:hover:not(:disabled):not([aria-disabled='true']) {
+.row.bu-action {
+	justify-content: flex-start;
+}
+/* A settings row is one switch, so the whole row answers the pointer. */
+label.row {
+	border-radius: var(--r-ctl);
+}
+label.row:hover:not(:has(> input:disabled)) {
 	background: var(--bg-hover);
 }
-.row.danger {
+/* An unavailable row keeps its place, dimmed by Bronze, and says why underneath (DeleteRow). */
+.row.danger:not([aria-disabled='true']) {
 	color: var(--bad);
-}
-/* An unavailable row keeps its place, dimmed like Bronze's unavailable actions, and says why underneath (DeleteRow). */
-.row[aria-disabled='true'] {
-	color: var(--text);
-	opacity: 0.42;
-	cursor: not-allowed;
 }
 .row-reason {
 	display: block;
@@ -863,9 +845,6 @@ dialog select option {
 }
 .menu .row {
 	min-height: var(--ctl-h);
-}
-.item-menu .row {
-	justify-content: flex-start;
 }
 .item-menu .row :is(svg, .row-aside) {
 	flex: none;
@@ -1257,7 +1236,6 @@ dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
 	width: auto;
 	padding: 0 12px;
 	border-radius: 14px;
-	background: transparent;
 	box-shadow: inset 0 0 0 1px var(--line-strong);
 	color: var(--text-2);
 	font-size: var(--fs-sm);
@@ -1319,10 +1297,6 @@ dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
 }
 
 /* ---------- B10 (T1 UX fixes) ---------- */
-.seg > button:disabled {
-	opacity: 0.35;
-	cursor: default;
-}
 .stage-note {
 	position: relative;
 	order: -1;

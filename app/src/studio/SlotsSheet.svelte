@@ -11,6 +11,7 @@
 	// hiding and showing happen in Wardrobe itself. Nothing here generates, unequips or changes exports except a custom
 	// slot's own drawing order, and every change is one undo step except deleting a slot together with its items.
 	import { untrack } from 'svelte';
+	import { SegmentedControl } from '@shilo/bronze-ui/svelte';
 	import Sheet from './Sheet.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import GroupIcon from './GroupIcon.svelte';
@@ -355,23 +356,21 @@
 			</p>
 			{#if heldChoice}
 				<div class="field">
-					<span class="label" id="slot-hand">{t('slotsSheet.hand')}</span>
-					<div class="seg" role="radiogroup" aria-labelledby="slot-hand">
-						{#each ['right', 'left'] as value (value)}
-							<button
-								type="button"
-								role="radio"
-								aria-checked={form.hand === value}
-								aria-disabled={!!locked || undefined}
-								onclick={() => {
-									if (locked) return;
-									form.hand = value;
-									followDepth();
-								}}>{value === 'right' ? t('slotsSheet.right') : t('slotsSheet.left')}</button
-							>
-							>
-						{/each}
-					</div>
+					<span class="label" aria-hidden="true">{t('slotsSheet.hand')}</span>
+					<fieldset class="hand" disabled={!!locked}>
+						<SegmentedControl
+							label={t('slotsSheet.hand')}
+							options={[
+								{ value: 'right', label: t('slotsSheet.right') },
+								{ value: 'left', label: t('slotsSheet.left') }
+							]}
+							value={form.hand}
+							onchange={(hand) => {
+								form.hand = hand;
+								followDepth();
+							}}
+						/>
+					</fieldset>
 				</div>
 			{:else}
 				<label class="field"
@@ -413,7 +412,8 @@
 				</p>{/if}
 			<button
 				type="button"
-				class="row danger delete-slot"
+				class="row bu-action danger delete-slot"
+				data-variant="quiet"
 				data-trail="slots.delete"
 				onclick={() => {
 					deleteProblem = '';
@@ -529,6 +529,12 @@
 {/if}
 
 <style>
+	.hand {
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
 	.slot-list {
 		display: flex;
 		flex-direction: column;

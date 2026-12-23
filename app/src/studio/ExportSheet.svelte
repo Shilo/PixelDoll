@@ -1415,6 +1415,9 @@
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
+	.export-move small {
+		display: block;
+	}
 	.export-move input {
 		flex: none;
 	}

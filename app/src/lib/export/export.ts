@@ -120,6 +120,8 @@ export interface ExportOptions {
 	filesOnly?: boolean;
 	/** One engine, with character files and its shared runtime delivered separately. Implies filesOnly. */
 	layout?: 'zip' | 'folder';
+	/** The game's own folder a project folder puts RPG Maker sheets into, for the guide. Without one they are copied. */
+	sheetsDir?: string;
 	projectData?: ImportedCharacter['extra'];
 	/** Narrow the engine files after fitting is resolved against the original editable project. */
 	scopeEngineProject?: (project: Project) => Promise<Project>;
@@ -572,7 +574,8 @@ export async function exportFiles(
 					sourceKeys: new Map(clips.map(({ id, key }) => [id, key]))
 				},
 				composites,
-				followedCells
+				followedCells,
+				o.sheetsDir
 			);
 			rpgGuide = r.guide;
 			files.push(...r.files);
@@ -646,6 +649,7 @@ export async function exportFiles(
 			runtimePath,
 			includeEditable,
 			rpgGuide,
+			sheetsDir: o.sheetsDir,
 			warnings: [...new Set([...notes, ...warnings])],
 			appearance: appearanceNotes?.map(({ text }) => text)
 		});

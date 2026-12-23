@@ -7,10 +7,12 @@
 	import type { Material } from '../lib/store/manifest.ts';
 	import { doc, store, setVariant, previewVariant, clearVariantPreview } from './state.svelte.ts';
 	import { displaySwatch } from './displaySwatch.ts';
+	import { shownShades } from './shownShades.ts';
 	import { Plus } from './icons.ts';
 	let { mat, name }: { mat: Material; name: string } = $props();
 
 	const m = $derived(store.project?.manifest);
+	const shades = $derived(store.project ? shownShades(store.project, mat) : []);
 	const chosen = $derived(m ? variantOf(m, doc.variants, mat.id) : undefined);
 	// the picker opens on the color in use (T1 P3), not a fixed gray
 	const custom = $derived(
@@ -47,6 +49,10 @@
 	});
 </script>
 
+{#snippet steps(ramp: string[])}
+	{#each shades as i (i)}<i style:background={ramp[i]}></i>{/each}
+{/snippet}
+
 <div class="swatches" role="radiogroup" aria-label={t('colors.miColor', { mi: name })}>
 	<button
 		class="swatch"
@@ -57,9 +63,7 @@
 		aria-label={mat.defaultVariant ? t('colors.titleSavedColor') : t('colors.titleOriginal')}
 		onclick={() => setVariant(mat.id, null)}
 	>
-		{#each mat.defaultVariant ? (variantRampOf(mat, mat.defaultVariant) ?? mat.ramp) : mat.ramp as c, i (i)}<i
-				style:background={c}
-			></i>{/each}
+		{@render steps((mat.defaultVariant && variantRampOf(mat, mat.defaultVariant)) || mat.ramp)}
 	</button>
 	{#each Object.keys(SWATCHES) as swatch (swatch)}
 		{@const r = variantRampOf(mat, swatch)}
@@ -74,7 +78,7 @@
 				aria-label={label}
 				onclick={() => setVariant(mat.id, swatch)}
 			>
-				{#each r as c, i (i)}<i style:background={c}></i>{/each}
+				{@render steps(r)}
 			</button>
 		{/if}
 	{/each}

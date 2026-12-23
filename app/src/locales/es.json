@@ -655,10 +655,10 @@
 			"head": "Girar con la cabeza",
 			"body": "Girar con el cuerpo"
 		},
-		"followNote": "Muestra su fotograma de Standing, movido con el cuerpo. Genera la animación para tener fotogramas exactos.",
+		"followNote": "Muestra su fotograma de la pose De pie, movido con el cuerpo. Genera la animación para tener fotogramas exactos.",
 		"followHideNote": "Se oculta en las animaciones en las que no tiene fotogramas.",
 		"followReset": "Usar el valor de la categoría",
-		"followUnavailable": "Sigue oculto si no tiene un fotograma de Standing o si su lugar en el cuerpo no está claro en una animación.",
+		"followUnavailable": "Sigue oculto si no tiene un fotograma de la pose De pie o si su lugar en el cuerpo no está claro en una animación.",
 		"copyFrom": "Copiar de {name}",
 		"copyFrames": {
 			"one": "Añade {n} fotograma faltante a {name} desde {from}. No hace falta generar.",
@@ -1982,6 +1982,36 @@
 		"bodyQuality": "{move} {direction}: {reason}",
 		"bridgedJoints": "las articulaciones del fotograma de movimiento {frame} de {total} se dedujeron de los fotogramas vecinos",
 		"shortFrames": "PixelLab envió {count} fotogramas en lugar de {expected}, así que el primero o el último pueden ser distintos",
+		"body": {
+			"arms": "los brazos están a unos {px} px de la pose pedida",
+			"feet": "los pies están hasta {px} px más arriba o más abajo que en De pie",
+			"colors": "algunos colores no están en el cuerpo de pie; busca un sombreado distinto o un arma, accesorio o efecto dibujado",
+			"edge": {
+				"one": "{count} píxel toca el borde del fotograma; busca una parte recortada",
+				"other": "{count} píxeles tocan el borde del fotograma; busca una parte recortada"
+			},
+			"lostColors": {
+				"one": "al fotograma {frames} le faltan colores del cuerpo de pie; busca una parte perdida, como el pelo",
+				"other": "a los fotogramas {frames} les faltan colores del cuerpo de pie; busca una parte perdida, como el pelo"
+			},
+			"looseMarks": {
+				"one": "{count} píxel está separado del cuerpo; busca marcas no deseadas, como motas, letras o un globo de diálogo",
+				"other": "{count} píxeles están separados del cuerpo; busca marcas no deseadas, como motas, letras o un globo de diálogo"
+			},
+			"sideways": {
+				"one": "el cuerpo se pone de lado o cae en el fotograma {frames}; comprueba que siga mirando en esta dirección",
+				"other": "el cuerpo se pone de lado o cae en los fotogramas {frames}; comprueba que siga mirando en esta dirección"
+			},
+			"turnsAway": {
+				"one": "el cuerpo se da la vuelta en el fotograma {frames}; comprueba que siga mirando en esta dirección",
+				"other": "el cuerpo se da la vuelta en los fotogramas {frames}; comprueba que siga mirando en esta dirección"
+			},
+			"lifted": "el movimiento se elevó para que quepa en el marco de {size} px: los pies suben hasta {px} px en {frames} de {total} fotogramas",
+			"emptyFrame": "uno de los fotogramas está vacío",
+			"missingJoints": "PixelLab no encontró articulaciones válidas en uno de los fotogramas",
+			"frameCount": "el número de fotogramas no coincide con las poses pedidas",
+			"headroom": "solo quedan {count} px libres sobre la cabeza; los peinados altos o los sombreros pueden necesitar un marco más grande"
+		},
 		"health": {
 			"clean": "Sin problemas",
 			"accepted": "Aceptado",
@@ -4387,10 +4417,10 @@
 		"otherWays": "Otras opciones",
 		"addNamed": "Añadir {name}",
 		"wornEstimate": {
-			"one": "Opcional después: dibujar tu {n} objeto equipado para este movimiento, unas {gens} generaciones.",
-			"other": "Opcional después: dibujar tus {n} objetos equipados para este movimiento, unas {gens} generaciones."
+			"one": "Opcional después: dibujar tu {n} objeto equipado para esta animación, unas {gens} generaciones.",
+			"other": "Opcional después: dibujar tus {n} objetos equipados para esta animación, unas {gens} generaciones."
 		},
-		"noStandingDesign": "No hay un diseño en reposo guardado para este movimiento.",
+		"noStandingDesign": "No hay un diseño en reposo guardado para esta animación.",
 		"noDesign": "Este objeto no tiene un diseño en reposo guardado, así que no se puede ajustar a los movimientos.",
 		"borrowed": "Dibujado para el cuerpo de {from}. Haz una copia para este personaje para añadirlo a movimientos.",
 		"reviewsInTurn": "Los objetos redibujados en todas las direcciones a la vez van al final, de uno en uno: cada uno espera tu revisión antes de que empiece el siguiente.",
@@ -4618,8 +4648,10 @@
 		"section": "Proyecto de juego",
 		"reload": "Recargar",
 		"shared": "Runtime compartido: {path}",
+		"sheets": "Hojas del personaje: {path}",
+		"rpgFolder": "Elige la carpeta principal del juego para que las hojas vayan donde {format} las lee.",
 		"manualStep": {
-			"rpg": "{format} carga los personajes desde su propia carpeta (img/characters, o Graphics/Characters en XP, VX Ace y VX). Tras una actualización, copia allí las hojas como indica el README.txt del personaje.",
+			"rpg": "{format} carga los personajes desde su propia carpeta (img/characters, o Graphics/Characters en XP, VX Ace y VX). Usa «Cambiar carpeta» y elige la carpeta principal del juego, y PixelDoll mantendrá allí las hojas. Si no, cópialas tras cada actualización como indica el README.txt del personaje.",
 			"gdevelop": "Si combinaste este personaje en otro proyecto de GDevelop, lleva allí las actualizaciones como indica el gdevelop/README.txt del personaje.",
 			"phaserAe": "Después de añadir movimientos u objetos, agrega las rutas nuevas de phaser-ae/assets.json a game/manifest.json, como indica el phaser-ae/README.txt del personaje."
 		}

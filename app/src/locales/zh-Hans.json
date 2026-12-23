@@ -641,10 +641,10 @@
 			"head": "随头部旋转",
 			"body": "随身体旋转"
 		},
-		"followNote": "显示其 Standing 帧，并随身体移动。生成该动作可获得准确的帧。",
+		"followNote": "显示其站立帧，并随身体移动。生成该动作可获得准确的帧。",
 		"followHideNote": "在没有其帧的动作中隐藏。",
 		"followReset": "使用类别默认值",
-		"followUnavailable": "没有 Standing 帧，或在某个动作中无法确定其在身体上的位置时，仍会隐藏。",
+		"followUnavailable": "没有站立帧，或在某个动作中无法确定其在身体上的位置时，仍会隐藏。",
 		"copyFrom": "从{name}复制",
 		"copyFrames": {
 			"other": "从{from}为{name}补充 {n} 个缺失帧，无需生成。"
@@ -1924,6 +1924,31 @@
 		"bodyQuality": "{move} {direction}：{reason}",
 		"bridgedJoints": "动作帧 {frame}/{total} 的关节根据相邻帧推断得出",
 		"shortFrames": "PixelLab 发送了 {count} 帧而不是 {expected} 帧，因此第一帧或最后一帧可能不同",
+		"body": {
+			"arms": "手臂与要求的姿势相差约 {px} px",
+			"feet": "脚的位置比“站立”最多高或低 {px} px",
+			"colors": "有些颜色是站立身体上没有的；请检查明暗是否改变，或是否画进了武器、道具或特效",
+			"edge": {
+				"other": "有 {count} 个像素触及帧边缘；请检查是否有部分被裁掉"
+			},
+			"lostColors": {
+				"other": "第 {frames} 帧缺少站立身体的颜色；请检查是否有部分丢失，例如头发"
+			},
+			"looseMarks": {
+				"other": "有 {count} 个像素与身体分离；请检查是否有多余的痕迹，例如斑点、文字或对话气泡"
+			},
+			"sideways": {
+				"other": "身体在第 {frames} 帧转向侧面或倒下；请检查是否仍面向此方向"
+			},
+			"turnsAway": {
+				"other": "身体在第 {frames} 帧转过身去；请检查是否仍面向此方向"
+			},
+			"lifted": "动作已上移以放进 {size} px 的帧：{total} 帧中有 {frames} 帧的脚最多抬高 {px} px",
+			"emptyFrame": "有一帧是空的",
+			"missingJoints": "PixelLab 在其中一帧上找不到有效的关节",
+			"frameCount": "帧数与要求的姿势数量不符",
+			"headroom": "头顶空间只有 {count} px；高发型或帽子可能需要更大的帧"
+		},
 		"health": {
 			"clean": "良好",
 			"accepted": "已接受",
@@ -2874,7 +2899,7 @@
 			"baseClothing": "基础衣着",
 			"baseClothingHelp": "素白内衣是基础身体的一部分，可能透过敞开的衣服显露。编辑确切提示词可覆盖此指导。请检查生成后的覆盖情况。",
 			"nothingWorn": "不穿任何衣物",
-			"noBaseClothing": "此提示词没有指定基础衣着，画在身体上的衣服可能会在物品周围露出。请在“基础衣着”中选择一项。",
+			"noBaseClothing": "此提示词没有指定基础衣着，画在身体上的衣服可能会在装备周围露出。请在“基础衣着”中选择一项。",
 			"underwear": "内衣",
 			"exactPrompt": "确切提示词",
 			"bodySize": "身体尺寸",
@@ -3433,7 +3458,7 @@
 		"bite": "撕咬",
 		"clawSwipe": "爪击",
 		"pounce": "扑击",
-		"rearUp": "扬起前蹄",
+		"rearUp": "抬起前腿",
 		"hindKick": "后踢",
 		"howl": "嚎叫",
 		"fastWalk": "快走",
@@ -4263,7 +4288,7 @@
 		"otherWays": "其他方式",
 		"addNamed": "添加{name}",
 		"wornEstimate": {
-			"other": "可选：随后为此动作绘制已穿戴的{n}件物品，约{gens}次生成。"
+			"other": "可选：随后为此动作绘制已穿戴的{n}件装备，约{gens}次生成。"
 		},
 		"noStandingDesign": "没有可用于此动作的已保存站姿设计。",
 		"noDesign": "这件物品没有已保存的站姿设计，因此无法适配到动作。",
@@ -4489,8 +4514,10 @@
 		"section": "游戏项目",
 		"reload": "重新加载",
 		"shared": "共享运行时：{path}",
+		"sheets": "角色图表：{path}",
+		"rpgFolder": "请选择游戏的主文件夹，这样图表会放到 {format} 读取的位置。",
 		"manualStep": {
-			"rpg": "{format} 从自己的文件夹（img/characters，XP、VX Ace 和 VX 为 Graphics/Characters）加载角色。更新后，请按照角色的 README.txt 将图表复制到那里。",
+			"rpg": "{format} 从自己的文件夹（img/characters，XP、VX Ace 和 VX 为 Graphics/Characters）加载角色。使用“更换文件夹”并选择游戏的主文件夹，PixelDoll 就会把图表保存在那里。否则，请在每次更新后按照角色的 README.txt 复制。",
 			"gdevelop": "如果你已将此角色合并到另一个 GDevelop 项目中，请按照角色的 gdevelop/README.txt 将更新带入该项目。",
 			"phaserAe": "添加动作或物品后，请按照角色的 phaser-ae/README.txt 将 phaser-ae/assets.json 中的新路径添加到 game/manifest.json。"
 		}

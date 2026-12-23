@@ -22,7 +22,7 @@
 </script>
 
 <button
-	class={['row', className]}
+	class={['row bu-action', className]}
 	data-variant="quiet"
 	role="menuitem"
 	data-trail={trail}

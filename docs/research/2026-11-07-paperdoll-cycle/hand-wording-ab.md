@@ -248,3 +248,12 @@ arms as well as "pointing down" did and lets the item's description decide its o
 front of the body can be hidden in the back view and reinvented by the back-view moves (docs/known-issues.md); the dot was
 left unpainted in 1 of 9 dress results (2 px). 533 subscription generations for the round, including the test body and its
 moves; no credit spent.
+
+## Upright objects re-checked (2026-12-23)
+
+The wrist dot also settled the older complaint that torches, candles and bouquets come out upside down. "a burning wooden
+torch", "a lit candle" and "a bouquet of red and white flowers" were made for the main hand of a 4-view 92 px body with the
+current wording: 12 of 12 standing views show the flame or the flowers up, in the right hand. The torch then fitted to a
+4-frame walk stays upright and in the hand in 16 of 16 frames. About 43 generations. One seed per item, so a rare
+upside-down result is still possible; a weapon with a clear crossguard is turned for free, anything else is redrawn
+(docs/known-issues.md). No correction step is planned.

@@ -37,7 +37,8 @@ import type { Translate, WhisperKey, WhisperVars } from 'whisper-i18n/svelte';
 export function bodyQualityNote(
 	warning: string,
 	translate?: Translate,
-	displayDirection: (direction: DirectionName) => string = (direction) => direction
+	displayDirection: (direction: DirectionName) => string = (direction) => direction,
+	displayMoveName: (move: string) => string = (move) => move[0].toUpperCase() + move.slice(1)
 ): string {
 	// The item-review note of a new move (create.ts): checked first, since an item name may contain a slash.
 	const review = /^(.+): item quality checks need review\. No paid retry was started\.$/.exec(
@@ -47,35 +48,79 @@ export function bodyQualityNote(
 	const scoped = /^([^/]+)\/([^:]+): ([\s\S]*)$/.exec(warning);
 	if (!scoped) return warning;
 	const [, clip, rawDirection, reason] = scoped;
-	const move = clip[0].toUpperCase() + clip.slice(1);
+	const move = displayMoveName(clip);
 	const knownDirection = DIRECTIONS.find((direction) => direction === rawDirection);
 	const direction = knownDirection ? displayDirection(knownDirection) : rawDirection;
+	const plain = bodyReasonMessage(reason);
 	return copy(translate)(`${move} ${direction}: ${reason}`, 'studioModel.bodyQuality', {
 		move,
 		direction,
-		reason: bodyReason(reason, translate)
+		reason: plain ? copy(translate)(reason, plain.key, plain.vars) : reason
 	});
 }
-/** Body-check reasons the app words itself (create.ts) in the active language; measured observations stay as written. */
-function bodyReason(reason: string, translate?: Translate): string {
-	const bridged = /^joints of motion frame (\d+) of (\d+) were inferred from its neighbors$/.exec(
-		reason
-	);
-	if (bridged)
-		return copy(translate)(reason, 'studioModel.bridgedJoints', {
-			frame: Number(bridged[1]),
-			total: Number(bridged[2])
-		});
-	const short =
-		/^PixelLab sent (\d+) frames instead of (\d+), so the first or last frame may differ$/.exec(
-			reason
-		);
-	if (short)
-		return copy(translate)(reason, 'studioModel.shortFrames', {
-			count: Number(short[1]),
-			expected: Number(short[2])
-		});
-	return reason;
+/** Body-check notes (clipQa in lib/rig/clips.ts, lib/rig/freeze.ts, create.ts) by the words they are saved with, and the
+ *  names of their captured values: a character's checks keep the measured English text, so it is matched when shown. */
+const BODY_REASONS: readonly (readonly [RegExp, WhisperKey, ...string[]])[] = [
+	[
+		/^joints of motion frame (\d+) of (\d+) were inferred from its neighbors$/,
+		'studioModel.bridgedJoints',
+		'frame',
+		'total'
+	],
+	[
+		/^PixelLab sent (\d+) frames instead of (\d+), so the first or last frame may differ$/,
+		'studioModel.shortFrames',
+		'count',
+		'expected'
+	],
+	[
+		/^motion lifted to fit the (\d+) px frame: feet rise up to (\d+) px in (\d+) of (\d+) frames$/,
+		'studioModel.body.lifted',
+		'size',
+		'px',
+		'frames',
+		'total'
+	],
+	[
+		/^estimated arm-joint difference ([\d.]+) px from requested pose/,
+		'studioModel.body.arms',
+		'px'
+	],
+	[/^silhouette bottom differs up to (\d+) px from /, 'studioModel.body.feet', 'px'],
+	[/^palette similarity /, 'studioModel.body.colors'],
+	[/^(\d+) opaque pixels touch the frame border/, 'studioModel.body.edge', 'count'],
+	[
+		/^colors of the standing body are missing in frames? ([\d, ]+);/,
+		'studioModel.body.lostColors',
+		'frames'
+	],
+	[/^(\d+) disconnected pixels retained/, 'studioModel.body.looseMarks', 'count'],
+	[
+		/^the body turns side-on or falls in frames? ([\d, ]+) \(/,
+		'studioModel.body.sideways',
+		'frames'
+	],
+	[/^the body turns away in frames? ([\d, ]+) \(/, 'studioModel.body.turnsAway', 'frames'],
+	[/^empty (?:animation frame|cell)$/, 'studioModel.body.emptyFrame'],
+	[/^missing or invalid frame joints$/, 'studioModel.body.missingJoints'],
+	[/^requested pose count does not match frames$/, 'studioModel.body.frameCount'],
+	[/^headroom (\d+) px; tall hair or hats /, 'studioModel.body.headroom', 'count']
+];
+/** A body-check note in plain words; undefined for a note this list does not know, which is shown as written. */
+function bodyReasonMessage(reason: string): Message | undefined {
+	for (const [pattern, key, ...names] of BODY_REASONS) {
+		const values = pattern.exec(reason)?.slice(1);
+		if (!values) continue;
+		const vars: WhisperVars = {};
+		for (const [i, name] of names.entries()) {
+			// A list of frame numbers picks its plural by how many it names.
+			if (values[i].includes(',')) vars[name] = values[i];
+			else vars[name] = Number(values[i]);
+			if (names.length === 1 && name === 'frames') vars.count = values[i].split(',').length;
+		}
+		return message(key, vars);
+	}
+	return undefined;
 }
 
 /** A rig setup warning (lib/rig/setup.ts) in the active language; clip-scoped observations read like body quality notes. */
@@ -86,7 +131,7 @@ export function setupWarningNote(
 	displayMoveName: (move: string) => string = (move) => move
 ): string {
 	const headroom =
-		/^(\S+) leaves (\d+) px above the head; tall hair or hats may need a larger frame\.$/.exec(
+		/^(\S+?)(?: leaves|: standing headroom) (\d+) px(?: above the head)?; tall hair or hats may need a larger frame\.?$/.exec(
 			warning
 		);
 	const known = headroom && DIRECTIONS.find((direction) => direction === headroom[1]);
@@ -116,7 +161,7 @@ export function setupWarningNote(
 		return copy(translate)(warning, 'setup.warnings.moveSkippedEmpty', {
 			move: displayMoveName(empty[1])
 		});
-	return bodyQualityNote(warning, translate, displayDirection);
+	return bodyQualityNote(warning, translate, displayDirection, displayMoveName);
 }
 
 /** A character's shape at a glance: "64 px · 4 directions · 2 moves · 6 items". */
@@ -777,7 +822,7 @@ function describeReason(s: string): { text: string; translation: Message | strin
 		return say(s, 'studioModel.qa.heldLoop');
 	if (s === 'The held item hangs or sways instead of turning with the hand; check that it should')
 		return say(s, 'studioModel.qa.heldHang');
-	return { text: s, translation: s };
+	return { text: s, translation: bodyReasonMessage(s) ?? s };
 }
 
 export const plainReason = (raw: string): string => describeReason(raw).text;

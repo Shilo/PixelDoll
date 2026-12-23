@@ -42,7 +42,8 @@
 			{@const applied = !!suggestion.action && active === suggestion.action}
 			<button
 				type="button"
-				class="suggestion"
+				class="suggestion bu-action"
+				data-variant="outline"
 				aria-pressed={suggestion.action
 					? active === suggestion.action
 					: suggestion.prompt.trim() === text}
@@ -69,31 +70,13 @@
 		overflow-wrap: anywhere;
 		min-block-size: 28px;
 		padding: 0 10px;
-		border: 1px solid transparent;
 		border-radius: 999px;
-		background: color-mix(in srgb, var(--bu-text) 5%, transparent);
-		color: var(--bu-muted);
-		font: inherit;
 		font-size: var(--fs-sm);
-		cursor: pointer;
-	}
-	.suggestion:hover {
-		border-color: var(--bu-border);
-		color: var(--bu-text);
-	}
-	.suggestion:focus-visible {
-		outline: 2px solid var(--bu-focus);
-		outline-offset: 2px;
-	}
-	.suggestion[aria-pressed='true'] {
-		border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-		background: var(--accent-soft);
-		color: var(--accent-text);
 	}
 	/* Pressed, but its built-in motion no longer runs: the outline and dashes keep the fill meaning "this runs". */
 	.suggestion[aria-pressed='true'][data-described] {
+		--bu-selected: transparent;
 		border-style: dashed;
-		background: transparent;
 		color: var(--bu-muted);
 	}
 	@media (pointer: coarse) {

@@ -78,7 +78,8 @@
 </script>
 
 {#if !inWindow}<button
-		class="row"
+		class="row bu-action"
+		data-variant="quiet"
 		role="menuitem"
 		data-trail="characterMenu.details"
 		onclick={() =>
@@ -95,7 +96,8 @@
 	/>
 	<hr class="bu-separator" />{/if}
 {#if id.startsWith('rig-')}<button
-		class="row"
+		class="row bu-action"
+		data-variant="quiet"
 		role="menuitem"
 		aria-haspopup="dialog"
 		data-trail="characterMenu.appearance"
@@ -103,7 +105,8 @@
 		><Sparkles size={16} aria-hidden="true" />{t('appearance.action')}<SurfaceChevron /></button
 	>{/if}
 {#if id.startsWith('rig-') && cleanable}<button
-		class="row"
+		class="row bu-action"
+		data-variant="quiet"
 		role="menuitem"
 		data-trail="characterMenu.removeExtraParts"
 		onclick={() => go(() => void removeAllExtraParts())}
@@ -120,7 +123,8 @@
 		})}
 />
 <button
-	class="row"
+	class="row bu-action"
+	data-variant="quiet"
 	role="menuitem"
 	data-trail="characterMenu.download"
 	onclick={() => go(() => void downloadCharacterZip(id))}

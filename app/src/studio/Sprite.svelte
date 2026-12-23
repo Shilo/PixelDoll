@@ -48,7 +48,13 @@
 	const shown = $derived(spriteScale(k, width, height, ui.dpr, limit));
 </script>
 
-<span class="sprite-box" class:fit-box={fitToBox} role="img" aria-label={label}
+<!-- An empty label marks a picture that only repeats the text beside it: screen readers skip it. -->
+<span
+	class="sprite-box"
+	class:fit-box={fitToBox}
+	role={label ? 'img' : undefined}
+	aria-label={label || undefined}
+	aria-hidden={label ? undefined : 'true'}
 	><canvas
 		bind:this={canvas}
 		class="sprite"

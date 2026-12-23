@@ -24,7 +24,7 @@
 </script>
 
 <button
-	class={['row danger', className]}
+	class={['row bu-action danger', className]}
 	data-variant="quiet"
 	role="menuitem"
 	data-trail={trail}

@@ -9,11 +9,13 @@ import {
 	characterFolder,
 	isSharedDir,
 	combineRecords,
+	findSheetsDir,
 	hasRuntime,
 	runtimeDir,
 	runtimeKey,
 	scopeOf,
 	isSharedPath,
+	sheetsKey,
 	under,
 	type Scope
 } from '../lib/project-folder/layout.ts';
@@ -149,9 +151,15 @@ export const folderPath = (link: Pick<FolderLink, 'handle' | 'subfolder'>) =>
 export const runtimePath = (link: Pick<FolderLink, 'handle' | 'engine'>) =>
 	hasRuntime(link.engine) ? `${link.handle.name}/${runtimeDir(link.engine)}/` : null;
 
-/** The parts of the picked folder a link publishes into, each with its own trusted record: the character's subfolder,
- *  and the engine's shared runtime. */
+/** Where the game reads this character's sheets, or null when they are in the character's own subfolder. */
+export const sheetsPath = (link: Pick<FolderLink, 'handle' | 'sheets'>) =>
+	link.sheets ? `${link.handle.name}/${link.sheets}/` : null;
+
+/** The parts of the picked folder a link publishes into, each with its own trusted record: the game's own folder for
+ *  sheets (first, so it wins over a character folder named like its parent), the character's subfolder, and the engine's
+ *  shared runtime. */
 const scopesOf = (link: FolderLink): Scope[] => [
+	...(link.sheets ? [{ dir: link.sheets, key: sheetsKey(recordKey(link)) }] : []),
 	{ dir: link.subfolder, key: recordKey(link) },
 	...(hasRuntime(link.engine)
 		? [{ dir: runtimeDir(link.engine), key: runtimeKey(link.destinationId, link.engine) }]
@@ -382,7 +390,14 @@ const canReadPreview = (id: string) =>
 	!hasUnsavedCharacterEdits();
 
 const layoutOf = (link: FolderLink) =>
-	[link.characterId, link.linkedAt, link.destinationId, link.subfolder, link.engine] as const;
+	[
+		link.characterId,
+		link.linkedAt,
+		link.destinationId,
+		link.subfolder,
+		link.sheets ?? null,
+		link.engine
+	] as const;
 
 const samePlanLink = async (a: FolderLink, b: FolderLink) =>
 	layoutOf(a).every((value, i) => value === layoutOf(b)[i]) &&
@@ -464,7 +479,8 @@ async function buildFiles(
 		mount: input.mount,
 		exportedAt,
 		filesOnly: true,
-		layout: 'folder'
+		layout: 'folder',
+		sheetsDir: link.sheets
 	});
 	if (result.kind !== 'requested') return null;
 	const bundle = result.bundle;
@@ -483,7 +499,11 @@ async function buildFiles(
 	}));
 	const folder = (entries: readonly { name: string; data: Uint8Array }[]) => [
 		...runtime,
-		...entries.map(({ name, data }) => ({ name: under(link.subfolder, name), data }))
+		...entries.map(({ name, data }) => ({
+			// An RPG Maker export's sheets are the PNG files at its top; its other files are for people and agents.
+			name: under(link.sheets && /^[^/]+\.png$/.test(name) ? link.sheets : link.subfolder, name),
+			data
+		}))
 	];
 	const files = folder(result.entries);
 	const retime = result.retime;
@@ -1426,12 +1446,15 @@ export async function linkProjectFolder(engine: Engine, chosen?: NativeFolder) {
 						break;
 					}
 			const known = !!destinationId;
+			const linkedEngine = same ? previous.engine : engine;
+			const sheets = await findSheetsDir(await folderTarget(handle), linkedEngine);
 			const fresh: FolderLink = {
 				characterId,
 				handle,
 				destinationId: destinationId ?? crypto.randomUUID(),
 				subfolder: same ? previous.subfolder : characterFolder(characterZipId(project.manifest)),
-				engine: same ? previous.engine : engine,
+				...(sheets && { sheets }),
+				engine: linkedEngine,
 				auto: previous?.auto ?? true,
 				// Unique even when two tabs link in the same millisecond: it identifies this link and its approvals.
 				linkedAt: `${new Date().toISOString()} ${crypto.randomUUID()}`
@@ -1610,6 +1633,7 @@ export async function unlinkProjectFolder(linkedAt?: string) {
 		removed = await exclusive(link, async () => {
 			const deleted = await deleteLink(link.characterId, link.linkedAt);
 			await deleteRecord(recordKey(link));
+			if (link.sheets) await deleteRecord(sheetsKey(recordKey(link)));
 			return deleted;
 		});
 	} catch (error) {

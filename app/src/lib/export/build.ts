@@ -107,6 +107,7 @@ async function requestedExport(
 		exportedAt?: string;
 		filesOnly?: boolean;
 		layout?: 'zip' | 'folder';
+		sheetsDir?: string;
 	},
 	itemIds: Map<string, string>,
 	fittingSource?: Project
@@ -376,6 +377,7 @@ async function requestedExport(
 			exportedAt: o.exportedAt,
 			filesOnly: o.filesOnly,
 			layout: o.layout,
+			sheetsDir: o.sheetsDir,
 			damagedClips
 		},
 		[...warnings],

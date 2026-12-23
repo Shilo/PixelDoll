@@ -362,6 +362,8 @@
 				<div class="seg" role="group" aria-label={t('common.direction')}>
 					{#each allDirs as d, i (d.id)}
 						<button
+							class="bu-action"
+							data-variant="direction"
 							aria-pressed={!ui.all && ui.dir === d.id}
 							aria-label={t('stage.faceId', { id: displayDirectionInSentence(d.id) })}
 							disabled={!made.includes(d.id)}

@@ -682,7 +682,11 @@
 .equipment-modes button[data-activity] .bu-tab-label {
 	column-gap: 4px;
 }
-.equipment-modes button[data-activity] .bu-tab-label::after {
+:is(
+	.equipment-modes button[data-activity] .bu-tab-label,
+	.overview-tab[data-activity],
+	.slot-tab[data-activity] .slot-drag-icon
+)::after {
 	content: '';
 	flex: none;
 	width: 6px;
@@ -690,7 +694,11 @@
 	border-radius: 50%;
 	background: var(--bu-accent);
 }
-.equipment-modes button[data-activity='stopped'] .bu-tab-label::after {
+:is(
+	.equipment-modes button[data-activity='stopped'] .bu-tab-label,
+	.overview-tab[data-activity='stopped'],
+	.slot-tab[data-activity='stopped'] .slot-drag-icon
+)::after {
 	background: var(--bu-danger);
 }
 .customize-panel {
@@ -789,6 +797,21 @@
 	min-height: 54px;
 	padding: 8px 2px 7px;
 }
+/* A slot's work dot sits on its icon's corner, apart from the worn dot below the label. */
+.slot-tab[data-activity] .slot-drag-icon::after {
+	position: absolute;
+	top: -2px;
+	right: -6px;
+}
+/* Try on's sits beside its label's top corner, in the tab's own padding, so the header keeps one row on a small phone. */
+.overview-tab[data-activity] {
+	position: relative;
+	&::after {
+		position: absolute;
+		top: calc(50% - 12px);
+		right: 0;
+	}
+}
 .slot-tab .bu-rail-label {
 	max-width: 60px;
 }
@@ -840,14 +863,13 @@
 		display: none;
 	}
 }
-/* Equipped: one fixed 44 by 64 px tile per shown slot on every screen, an ordinary Wardrobe item tile (same art fitting,
-   inset and caption) with a 32 px art box and room for a two-line slot name. 44 px is the touch minimum, and with 5 px
-   gaps four fit the 320 px sheet list, five a 375 px one and seven the desktop panel (measured). The grid changes only
-   when a slot is shown, hidden or moved. */
+/* Equipped: one tile per shown slot on every screen, an ordinary Wardrobe item tile (same art fitting and inset) with a
+   32 px art box and room for a two-line slot name. At 49 px, with the name reaching the tile's edges, a word like
+   Outerwear stays whole. The 320 px sheet list still gets four tiles, above the 44 px touch minimum, and may break one.
+   The tiles share the space left over. The grid changes only when a slot is shown, hidden or moved. */
 .equipped-slots {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, 44px);
-	justify-content: space-between;
+	grid-template-columns: repeat(auto-fill, minmax(min(49px, calc((100% - 15px) / 4)), 1fr));
 	gap: 6px 5px;
 	margin: 0;
 	padding: 0;
@@ -856,9 +878,12 @@
 .item-tile.equipped-slot {
 	--wardrobe-art-size: 32px;
 	grid-template-rows: var(--wardrobe-art-size) minmax(var(--tile-caption-line), 1fr);
-	width: 44px;
 	/* 64 px at the default text size; one caption line taller as text grows, like an ordinary tile. */
 	height: calc(52px + var(--tile-caption-line));
+}
+.equipped-slot .tile-caption {
+	width: calc(100% + 2 * var(--tile-padding));
+	hyphens: auto;
 }
 /* The slot picker is as wide as the list's tile grid (Wardrobe.svelte sets it), so its tiles match the list's. */
 .studio-app .equipped-picker.menu {
@@ -944,10 +969,10 @@
 	cursor: pointer;
 }
 /* One hover and press for every color control (tiles, swatches and the well): the ramp itself brightens, then darkens. */
-:is(.color-tile:hover .color-tile-ramp, .swatch:hover) {
+:is(.color-tile:hover .color-tile-ramp, .swatch:hover, .dot-swatch:not(.none):hover) {
 	filter: brightness(1.12);
 }
-:is(.color-tile:active .color-tile-ramp, .swatch:active) {
+:is(.color-tile:active .color-tile-ramp, .swatch:active, .dot-swatch:not(.none):active) {
 	filter: brightness(0.86);
 }
 /* As wide as five swatches (Original, then the presets and the well wrap in rows of five), so no row leaves a gap. The

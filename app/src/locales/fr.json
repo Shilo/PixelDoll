@@ -655,10 +655,10 @@
 			"head": "Tourner avec la tête",
 			"body": "Tourner avec le corps"
 		},
-		"followNote": "Il affiche son image Standing, déplacée avec le corps. Générez l’animation pour des images exactes.",
+		"followNote": "Il affiche son image de la pose Debout, déplacée avec le corps. Générez l’animation pour des images exactes.",
 		"followHideNote": "Il est masqué dans les animations sans ses images.",
 		"followReset": "Utiliser le réglage de la catégorie",
-		"followUnavailable": "Il reste masqué s’il n’a pas d’image Standing ou si sa place sur le corps n’est pas claire dans une animation.",
+		"followUnavailable": "Il reste masqué s’il n’a pas d’image de la pose Debout ou si sa place sur le corps n’est pas claire dans une animation.",
 		"copyFrom": "Copier depuis {name}",
 		"copyFrames": {
 			"one": "Ajoute {n} image manquante à {name} depuis {from}. Aucune génération nécessaire.",
@@ -1982,6 +1982,36 @@
 		"bodyQuality": "{move} {direction} : {reason}",
 		"bridgedJoints": "les articulations de l’image de mouvement {frame} sur {total} ont été déduites des images voisines",
 		"shortFrames": "PixelLab a envoyé {count} images au lieu de {expected}, la première ou la dernière peut donc différer",
+		"body": {
+			"arms": "les bras sont à environ {px} px de la pose demandée",
+			"feet": "les pieds sont jusqu’à {px} px plus haut ou plus bas que dans Debout",
+			"colors": "certaines couleurs n’existent pas sur le corps debout ; cherchez un ombrage modifié, ou une arme, un accessoire ou un effet ajouté au dessin",
+			"edge": {
+				"one": "{count} pixel touche le bord de l’image ; cherchez une partie coupée",
+				"other": "{count} pixels touchent le bord de l’image ; cherchez une partie coupée"
+			},
+			"lostColors": {
+				"one": "il manque des couleurs du corps debout dans l’image {frames} ; cherchez une partie perdue, comme les cheveux",
+				"other": "il manque des couleurs du corps debout dans les images {frames} ; cherchez une partie perdue, comme les cheveux"
+			},
+			"looseMarks": {
+				"one": "{count} pixel est détaché du corps ; cherchez des marques indésirables, comme des points, des lettres ou une bulle de dialogue",
+				"other": "{count} pixels sont détachés du corps ; cherchez des marques indésirables, comme des points, des lettres ou une bulle de dialogue"
+			},
+			"sideways": {
+				"one": "le corps se met de profil ou tombe dans l’image {frames} ; vérifiez qu’il regarde toujours dans cette direction",
+				"other": "le corps se met de profil ou tombe dans les images {frames} ; vérifiez qu’il regarde toujours dans cette direction"
+			},
+			"turnsAway": {
+				"one": "le corps se retourne dans l’image {frames} ; vérifiez qu’il regarde toujours dans cette direction",
+				"other": "le corps se retourne dans les images {frames} ; vérifiez qu’il regarde toujours dans cette direction"
+			},
+			"lifted": "le mouvement a été relevé pour tenir dans le cadre de {size} px : les pieds montent jusqu’à {px} px dans {frames} images sur {total}",
+			"emptyFrame": "une des images est vide",
+			"missingJoints": "PixelLab n’a pas trouvé d’articulations valides sur une des images",
+			"frameCount": "le nombre d’images ne correspond pas aux poses demandées",
+			"headroom": "il ne reste que {count} px libres au-dessus de la tête ; une coiffure haute ou un chapeau peut nécessiter un cadre plus grand"
+		},
 		"health": {
 			"clean": "Validé",
 			"accepted": "Accepté",
@@ -4387,10 +4417,10 @@
 		"otherWays": "Autres options",
 		"addNamed": "Ajouter {name}",
 		"wornEstimate": {
-			"one": "Facultatif ensuite : dessiner ton {n} objet porté pour ce mouvement, environ {gens} gén.",
-			"other": "Facultatif ensuite : dessiner tes {n} objets portés pour ce mouvement, environ {gens} gén."
+			"one": "Facultatif ensuite : dessiner votre {n} objet porté pour cette animation, environ {gens} gén.",
+			"other": "Facultatif ensuite : dessiner vos {n} objets portés pour cette animation, environ {gens} gén."
 		},
-		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour ce mouvement.",
+		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour cette animation.",
 		"noDesign": "Aucun modèle en pose debout n’est enregistré pour cet objet : il ne peut donc pas être ajusté aux mouvements.",
 		"borrowed": "Dessiné pour le corps de {from}. Faites une copie pour ce personnage pour l’ajouter aux mouvements.",
 		"reviewsInTurn": "Les objets redessinés dans toutes les directions à la fois passent en dernier, un par un : chacun attend votre vérification avant que le suivant commence.",
@@ -4618,8 +4648,10 @@
 		"section": "Projet de jeu",
 		"reload": "Recharger",
 		"shared": "Runtime partagé : {path}",
+		"sheets": "Planches du personnage : {path}",
+		"rpgFolder": "Choisissez le dossier principal du jeu, pour que les planches aillent là où {format} les lit.",
 		"manualStep": {
-			"rpg": "{format} charge les personnages depuis son propre dossier (img/characters, ou Graphics/Characters pour XP, VX Ace et VX). Après une mise à jour, copiez-y les planches comme l’indique le README.txt du personnage.",
+			"rpg": "{format} charge les personnages depuis son propre dossier (img/characters, ou Graphics/Characters pour XP, VX Ace et VX). Utilisez « Changer de dossier » et choisissez le dossier principal du jeu : PixelDoll y garde alors les planches à jour. Sinon, copiez-les après chaque mise à jour comme l’indique le README.txt du personnage.",
 			"gdevelop": "Si vous avez fusionné ce personnage dans un autre projet GDevelop, reportez-y les mises à jour comme l’indique le gdevelop/README.txt du personnage.",
 			"phaserAe": "Après avoir ajouté des mouvements ou des objets, ajoutez les nouveaux chemins de phaser-ae/assets.json à game/manifest.json, comme l’indique le phaser-ae/README.txt du personnage."
 		}

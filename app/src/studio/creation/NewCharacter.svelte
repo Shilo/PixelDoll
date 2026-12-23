@@ -112,7 +112,7 @@
 		type CharacterModel,
 		type Trait
 	} from '../characterConfig.ts';
-	import { baseClothesIn, bodyQualityNote as plain, nameFrom } from '../model.ts';
+	import { baseClothesIn, setupWarningNote as plain, nameFrom } from '../model.ts';
 	import { creatingCharacter, customize, experience } from '../experience/state.svelte.ts';
 	import {
 		createPresentation,
@@ -1594,7 +1594,9 @@
 				<details class="quality-notes small" open={failedNotes.length > 0}>
 					<summary>{t('create.sheet.qualityNotes', { count: qualityNotes.length })}</summary>
 					<ul class="reasons">
-						{#each qualityNotes as w (w)}<li><TriangleAlert size={12} />{plain(w, t)}</li>{/each}
+						{#each qualityNotes as w (w)}<li>
+								<TriangleAlert size={12} />{plain(w, t, displayDirection, displayMove)}
+							</li>{/each}
 					</ul>
 				</details>
 			{/if}
