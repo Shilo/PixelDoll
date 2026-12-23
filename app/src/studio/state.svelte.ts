@@ -262,7 +262,7 @@ import { demoItemsShown, sharedItemsHidden } from './wardrobeVisibility.svelte.t
 import { lazy, LoadError } from '../lib/lazy.ts';
 import { knownErrorName, onceShown, type Problem } from '../lib/report/report.ts';
 import { track } from '../lib/report/trail.ts';
-import { captureProblem } from './problemCapture.svelte.ts';
+import { captureProblem, readsStudio } from './problemCapture.svelte.ts';
 import type { FramesFile, PreparedFrames } from '../lib/frames/save.ts';
 import { restoreFrameEdit } from '../lib/frames/restore-frame-edit.ts';
 import { mountSeatOffset, validMountSeatOffset } from '../lib/rig/riderSeat.ts';
@@ -9837,3 +9837,5 @@ export async function dismissSetup() {
 		setupRunning = false;
 	}
 }
+
+readsStudio({ doc, frames, moving, store, ui });
