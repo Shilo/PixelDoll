@@ -44,8 +44,9 @@ const draft = (slot: string, phase = 'running', rigId = 'mine') => ({
 	draft: { rigId, calls: [] },
 	input: { slot }
 });
-const batch = (status: string, phase = 'preview') => ({
+const batch = (status: string, phase = 'preview', originalPose = false) => ({
 	receiptId: 'receipt',
+	originalPose,
 	status,
 	candidates: status === 'ready' ? [{ id: 'look', phase }] : []
 });
@@ -71,6 +72,9 @@ test('Try on looks mark Try on and Wardrobe while they are drawn or finished, an
 		[[batch('ready', 'finishing')], 'busy'],
 		// Finished looks wait for the user, so they are not work.
 		[[batch('ready')], undefined],
+		// A look that could not be finished reads Failed. One kept in its original pose only waits, too.
+		[[batch('ready', 'stopped')], 'stopped'],
+		[[batch('ready', 'stopped', true)], undefined],
 		[[batch('generating'), batch('stopped')], 'stopped']
 	] as const) {
 		h.batches = [...batches];

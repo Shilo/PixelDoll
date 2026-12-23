@@ -410,6 +410,20 @@ test('the sheets step through the chosen walk, default to the first, and name ev
 	expect(vx('idle').row).toEqual([11, 200, 13]);
 });
 
+test('an export for a game folder names it in the README and keeps every sheet at the top', async () => {
+	const { errors, entries } = await exportFiles(await project({ size: 32 }), {
+		engines: ['rpg-maker'],
+		baked: true,
+		sheetsDir: 'img/characters'
+	});
+	expect(errors).toEqual([]);
+	const readme = entries.find(({ name }) => name === 'README.txt')!;
+	expect(new TextDecoder().decode(readme.data)).toContain(
+		'PNG files in img/characters of the game'
+	);
+	expect(entries.some(({ name }) => /^\$[^/]+\.png$/.test(name))).toBe(true);
+});
+
 test('a walk exported under another ID still drives the steps', async () => {
 	const p = await project({ size: 32 });
 	const walk = p.manifest.rig.animations.find((move) => move.id === 'walk')!;

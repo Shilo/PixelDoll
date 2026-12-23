@@ -643,10 +643,17 @@ it('leaves the sheets with the character where the picked folder is not that eng
 	expect(studio.folder.text('Graphics/Characters/$a.png')).toBe('sheet of a');
 });
 
-it('links with the sheets beside the character when the game’s folder for them cannot be read', async () => {
-	studio.bundle = false;
-	studio.folder.failRead = (path) => (path === 'img' ? new Error('img is a link') : undefined);
-	const linked = await link('a', folderHandle('Game'), 'rpg-maker');
-	expect(linked?.sheets).toBeUndefined();
-	expect(studio.folder.text('a/$a.png')).toBe('sheet of a');
-});
+it.each(['img', 'img/characters/'])(
+	'links with the sheets beside the character when the game’s folder for them cannot be read at %s',
+	async (closed) => {
+		studio.bundle = false;
+		for (const dir of ['img', 'img/characters']) studio.folder.dirs.add(dir);
+		studio.folder.failRead = (path) =>
+			path === closed || (closed.endsWith('/') && path.startsWith(closed))
+				? new Error(`${path} is behind a link`)
+				: undefined;
+		const linked = await link('a', folderHandle('Game'), 'rpg-maker');
+		expect(linked?.sheets).toBeUndefined();
+		expect(studio.folder.text('a/$a.png')).toBe('sheet of a');
+	}
+);

@@ -102,11 +102,18 @@ export function draftActivity(slot?: string): WorkDot {
 	}
 	return busy ? 'busy' : undefined;
 }
-/** The dot on Try on: looks being drawn or finished, red when a request for them brought nothing back. Finished looks wait
- *  there for as long as the user likes, so they are not work. */
+/** The dot on Try on: looks being drawn or finished, red while one reads Failed there. Finished looks wait there for as
+ *  long as the user likes, so they are not work. */
 export function tryOnActivity(): WorkDot {
 	const batches = itemVariationBatches();
-	if (batches.some(({ status }) => status === 'stopped')) return 'stopped';
+	if (
+		batches.some(
+			({ status, originalPose, candidates }) =>
+				status === 'stopped' ||
+				(!originalPose && candidates.some(({ phase }) => phase === 'stopped'))
+		)
+	)
+		return 'stopped';
 	return batches.some(
 		({ status, candidates }) =>
 			status === 'generating' || candidates.some(({ phase }) => phase === 'finishing')

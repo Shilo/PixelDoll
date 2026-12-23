@@ -51,7 +51,7 @@ const SHEET_DIRS: Partial<Record<Engine, readonly string[]>> = {
 };
 
 /** The game's own folder for character sheets inside the picked one, or undefined when it has none. One that cannot be
- *  read (a link, a locked file of that name) counts as none: the sheets then stay with the character, as Settings says,
+ *  read (a link out of the picked one, a locked file of that name) counts as none: the sheets then stay with the character, as Settings says,
  *  and a picked folder that cannot be read at all still fails when the link looks at the character's own subfolder. */
 export async function findSheetsDir(target: FolderTarget, engine: Engine) {
 	const isFolder = async (path: string) => {
@@ -62,8 +62,18 @@ export async function findSheetsDir(target: FolderTarget, engine: Engine) {
 			return error instanceof NotAFileError;
 		}
 	};
+	// Desktop reports a link as a folder, but opens none that leads outside the picked one.
+	const opens = async (path: string) => {
+		try {
+			await target.read(under(path, 'pixeldoll.png'));
+			return true;
+		} catch {
+			return false;
+		}
+	};
 	for (const dir of SHEET_DIRS[engine] ?? [])
-		if ((await isFolder(dir.split('/')[0])) && (await isFolder(dir))) return dir;
+		if ((await isFolder(dir.split('/')[0])) && (await isFolder(dir)) && (await opens(dir)))
+			return dir;
 	return undefined;
 }
 
