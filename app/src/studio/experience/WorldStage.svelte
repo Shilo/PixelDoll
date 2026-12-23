@@ -1122,6 +1122,8 @@
 	}
 	function down(e: PointerEvent) {
 		const live = experience.mode !== 'preview';
+		// Another device's press leaves the turn in progress alone.
+		if (turn?.begun) return;
 		if (ui.sheet || (e.button !== 0 && !(live && e.pointerType === 'mouse' && e.button === 2)))
 			return;
 		host.focus({ preventScroll: true });
@@ -1471,7 +1473,9 @@
 			releaseKeyActions();
 		} else if (e.button !== 0 && e.button !== 2 && keys.size) endWalk();
 	}
-	function pressEnded() {
+	function pressEnded(e: PointerEvent) {
+		// A press that left the stage before it turned anything ends out here.
+		if (turn?.pointerId === e.pointerId && !turn.begun) turn = null;
 		if (clicking) {
 			const pressed = clicking;
 			clicking = null;
@@ -2887,6 +2891,7 @@
 	onpointercancel={up}
 	onpointerleave={clearHover}
 	onlostpointercapture={up}
+	ondragstart={(e) => e.preventDefault()}
 	class:live={experience.mode !== 'preview'}
 >
 	<div class="world-input" aria-hidden="true"></div>
