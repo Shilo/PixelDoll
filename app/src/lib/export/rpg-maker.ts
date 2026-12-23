@@ -56,8 +56,9 @@ export function rpgMakerFiles(
 	walkId?: string | { publicWalkId: string | null; sourceKeys: ReadonlyMap<string, string> },
 	appearanceCells = new Map<string, Set<string>>(),
 	followedCells?: Map<string, Set<CellKey>>,
-	/** The game's own folder PixelDoll keeps the sheets in; without one the guide says where to copy them. */
-	sheetsDir?: string
+	/** A project folder that keeps the files up to date, with the game's own folder PixelDoll keeps the sheets in; without
+	 *  one the guide says where to copy them. */
+	{ folder = false, sheetsDir }: { folder?: boolean; sheetsDir?: string } = {}
 ): {
 	files: OutFile[];
 	guide: string;
@@ -216,8 +217,10 @@ export function rpgMakerFiles(
 		const { out, below } = place(f, rows.flat()),
 			data = makeImg(rows[0].length * out.w, rows.length * out.h);
 		rows.forEach((r, y) => r.forEach((c, x) => over(data, out.cut(c), x * out.w, y * out.h)));
-		// a saved outfit worn as the current look draws the same sheet: one file is enough
+		// A saved outfit worn as the current look draws the same sheet: one file is enough. A project folder keeps every
+		// outfit's own file, or a game using it would keep the art of an earlier publish.
 		if (
+			!folder &&
 			drawn.some(
 				(d) => d.w === data.w && d.h === data.h && d.data.every((v, k) => v === data.data[k])
 			)
@@ -257,6 +260,7 @@ export function rpgMakerFiles(
 	const offsetNote = offsetSheets.length
 		? `\nPokémon Essentials draws these sheets 16 px lower because their filenames contain "offset":\n${offsetSheets.map(({ name }) => name).join('\n')}\nIf this shift is unwanted, ${sheetsDir ? 'copy the PNG under a name without "offset"' : 'remove "offset" from the copied PNG\'s filename'} and select the new name in your game.\n`
 		: '';
+	const perOutfit = `One sheet per outfit${folder ? '' : ' (outfits that look the same share one)'}`;
 	const placed =
 		sheetsDir &&
 		`PixelDoll keeps this character's PNG files in ${sheetsDir} of the game. Pick one as an actor or event image.\n`;
@@ -266,7 +270,7 @@ export function rpgMakerFiles(
 					placed ||
 					`Copy the PNG files at the top of this export into img/characters (RPG Maker MZ, MV) or Graphics/Characters
 (VX Ace, VX), then pick one as an actor or event image. `
-				}One sheet per outfit (outfits that look the same share one); the
+				}${perOutfit}; the
 "$" prefix tells the engine the image holds one character.
 Rows: down, left, right, up. The middle column is the standing frame, the outer ones are walk steps.
 MZ and MV use 48 px tiles, VX Ace and VX 32 px tiles; their built-in characters are about one tile tall.
@@ -275,7 +279,7 @@ MZ and MV use 48 px tiles, VX Ace and VX 32 px tiles; their built-in characters 
 					placed ||
 					`Copy the PNG files at the top of this export into Graphics/Characters (RPG Maker XP or Pokemon Essentials), then pick one
 as an actor or event image. `
-				}One sheet per outfit (outfits that look the same share one).
+				}${perOutfit}.
 Rows: down, left, right, up. The first column is the standing frame, then step, passing, other step.
 XP uses 32 px tiles; its built-in characters are 32 x 48.
 `) +
