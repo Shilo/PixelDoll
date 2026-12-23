@@ -2354,7 +2354,7 @@ test.describe('touch scene zoom', () => {
 				type,
 				touchPoints: points.map((point) => ({ ...point, radiusX: 1, radiusY: 1 }))
 			});
-		const pinch = async (center: { x: number; y: number }, from: number, to: number) => {
+		const pinch = async (center: { x: number; y: number }, from: number, to: number, held = 0) => {
 			const a = { x: center.x - from, y: center.y, id: 1 };
 			const b = { x: center.x + from, y: center.y, id: 2 };
 			const movedA = { ...a, x: center.x - to };
@@ -2363,6 +2363,7 @@ test.describe('touch scene zoom', () => {
 			await touch('touchStart', [a, b]);
 			await touch('touchMove', [movedA, movedB]);
 			await touch('touchMove', [movedA, movedB]);
+			await page.waitForTimeout(held);
 			await touch('touchEnd', []);
 		};
 		const actorBox = (await chosen.boundingBox())!;
@@ -2371,7 +2372,9 @@ test.describe('touch scene zoom', () => {
 			y: Math.round(actorBox.y + actorBox.height / 2)
 		};
 		try {
-			await pinch(center, 14, 52);
+			// Held past the press-and-hold time, the fingers still only zoom: the character's actions stay closed.
+			await pinch(center, 14, 52, 700);
+			await expect(page.locator('[popover]:popover-open')).toHaveCount(0);
 			await settle(page);
 			const zoomed = await readScene(host);
 			expect(zoomed.zoom, 'a touch pinch zooms the selection camera').toBeGreaterThan(zoomed.fit);
