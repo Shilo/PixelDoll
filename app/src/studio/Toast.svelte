@@ -4,6 +4,7 @@
 	import { Cloud } from '@lucide/svelte';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
+	import { studioInUse } from './audio.svelte.ts';
 	import { ui, activateToast, dismissToast, pauseToasts, resumeToasts } from './state.svelte.ts';
 	import { experience, experienceLayout } from './experience/state.svelte.ts';
 	import { restoreTrigger } from './experience/focus.ts';
@@ -25,6 +26,7 @@
 	}: { cloudReminder?: boolean; backingUp?: boolean } = $props();
 	let host = $state<HTMLDivElement>();
 	let hidden = $state(document.hidden);
+	let away = $state(!studioInUse());
 	const showUpdate = $derived(updateNotice.visible && !updateNotice.aboutOpen);
 	const toasts = $derived(
 		ui.toasts.filter(
@@ -51,7 +53,7 @@
 	$effect(() => {
 		const phase = updateNotice.phase;
 		if (!updateNotice.visible || $pwa.reloading) return;
-		if (updateNotice.aboutOpen || hovered || focused || hidden) {
+		if (updateNotice.aboutOpen || hovered || focused || away) {
 			updateNotice.pause(phase);
 			return;
 		}
@@ -68,9 +70,9 @@
 		else snoozeCloudSyncReminder();
 	}
 	$effect(() => {
-		// A hidden tab stops the countdown: an Undo noticed on return is still there.
-		if (hidden) pauseToasts('hidden');
-		else resumeToasts('hidden');
+		// Another tab or window stops the countdown: an Undo noticed on return is still there.
+		if (away) pauseToasts('away');
+		else resumeToasts('away');
 	});
 	$effect(() => {
 		// A notice can leave before pointerleave/focusout. The others and new ones must not inherit that pause.
@@ -157,14 +159,24 @@
 	onDestroy(() => {
 		resumeToasts('pointer');
 		resumeToasts('focus');
-		resumeToasts('hidden');
+		resumeToasts('away');
 	});
 </script>
 
 {#snippet cloudIndicator()}<Cloud size={20} />{/snippet}
 
-<svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
-<svelte:window bind:innerWidth={viewportWidth} bind:innerHeight={viewportHeight} />
+<svelte:document
+	onvisibilitychange={() => {
+		hidden = document.hidden;
+		away = !studioInUse();
+	}}
+/>
+<svelte:window
+	bind:innerWidth={viewportWidth}
+	bind:innerHeight={viewportHeight}
+	onfocus={() => (away = !studioInUse())}
+	onblur={() => (away = !studioInUse())}
+/>
 {#if showUpdate || toasts.length || showCloudReminder}
 	<div
 		class="toast bu-toast-region"

@@ -1000,6 +1000,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "ワークスペースのコピー・PixelDoll",
+		"workFinished": "完了",
 		"youReOfflineEditAndExportLocally": "オフラインです。ローカルで編集とエクスポートができます。",
 		"titleInspectCharacter": "フレームを表示",
 		"titleWorkspaceCopy": "ワークスペースのコピー",

@@ -1027,6 +1027,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Çalışma alanı kopyası · PixelDoll",
+		"workFinished": "Tamamlandı",
 		"youReOfflineEditAndExportLocally": "Çevrimdışısınız. Yerel olarak düzenleyebilir ve dışa aktarabilirsiniz.",
 		"titleInspectCharacter": "Kareleri görüntüle",
 		"titleWorkspaceCopy": "Çalışma alanı kopyası",

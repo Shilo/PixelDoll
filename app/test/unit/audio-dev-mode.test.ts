@@ -113,8 +113,24 @@ test('Developer mode stops existing playback and allows it again after disabling
 		await vi.dynamicImportSettled();
 		audio.playAudioCue('press');
 		expect(createContext).toHaveBeenCalledTimes(2);
-		expect(player.play).toHaveBeenCalledExactlyOnceWith('press');
+		expect(player.play).toHaveBeenCalledExactlyOnceWith('press', false);
 		expect(storage.get(audioKey)).toBe(savedAudio);
+	} finally {
+		stop();
+	}
+});
+
+test('only the end of long work is heard while the user is in another window', async () => {
+	vi.stubEnv('DEV', false);
+	const audio = await import('../../src/studio/audio.svelte.ts');
+	const stop = audio.watchAudio();
+	try {
+		gesture();
+		await vi.dynamicImportSettled();
+		document.hasFocus = () => false;
+		audio.playAudioCue('recolor');
+		audio.playAudioCue('success', true);
+		expect(player.play.mock.calls).toEqual([['success', true]]);
 	} finally {
 		stop();
 	}

@@ -291,6 +291,7 @@ import { freshSeed, type CharacterDraft } from './characterConfig.ts';
 import { moveLooks } from './appearanceDescription.ts';
 import { forgetLiveChoices } from './experience/liveViews.ts';
 import { clearDebugLog, recordDebug } from '../lib/debug/log.ts';
+import { workEnded } from './workResults.svelte.ts';
 
 // Replacing this module must not leave old paid-flow closures driving beside newly resumed state.
 // A full dev reload destroys those closures; the disconnected queue refuses further submissions.
@@ -726,7 +727,8 @@ interface ToastClock {
 }
 const toastClocks = new Map<number, ToastClock>();
 let toastCount = 0;
-const toastPauses = new Set<'pointer' | 'focus' | 'hidden'>();
+type ToastPause = 'pointer' | 'focus' | 'away';
+const toastPauses = new Set<ToastPause>();
 export interface Toast {
 	id: number;
 	/** 'problem': an error, or a warning with Report. 'choice': something to act on, or kept until dismissed.
@@ -833,12 +835,12 @@ function runClocks() {
 		clock.timer = setTimeout(() => dismissToast(id), clock.left);
 	}
 }
-/** The pointer or focus on any notice, or a hidden tab, stops every countdown. */
-export function pauseToasts(reason: 'pointer' | 'focus' | 'hidden') {
+/** The pointer or focus on any notice, or a user in another tab or window, stops every countdown. */
+export function pauseToasts(reason: ToastPause) {
 	for (const clock of toastClocks.values()) stopClock(clock);
 	toastPauses.add(reason);
 }
-export function resumeToasts(reason: 'pointer' | 'focus' | 'hidden') {
+export function resumeToasts(reason: ToastPause) {
 	toastPauses.delete(reason);
 	runClocks();
 }
@@ -7177,10 +7179,9 @@ async function runGenOnce(
 	takeOffGone();
 	await persist();
 	if (signal.aborted) return;
-	if (announce && !signal.aborted && gens.includes(g)) {
-		if (g.phase === 'review') playAudioCue('item');
-		else if (!isGenerationCancellation(g.error)) playAudioCue('failure');
-	}
+	const listed = gens.includes(g);
+	if (listed && g.phase === 'failed' && !isGenerationCancellation(g.error))
+		workEnded('attention', announce);
 	if (g.phase === 'failed' && !notSentByChoice(g.error))
 		toast(message('state.nameCouldNotFinishNoPaidRetry', { name: g.input.name }), {
 			tone: 'danger',
@@ -7193,7 +7194,10 @@ async function runGenOnce(
 	// Review is optional (round 10, changes D7): a clean draft saves itself; warned or failed ones wait with their badge.
 	const res = store.results[g.draft.spec.id];
 	const clean = res && (await itemRun()).isClean(res);
-	if (signal.aborted || (clean && (g.draft.explicitReview || (await autoSave(g))))) return;
+	if (signal.aborted) return;
+	const saved = clean && !g.draft.explicitReview && (await autoSave(g));
+	if (listed) workEnded(saved ? 'finished' : 'review', announce);
+	if (saved || (clean && g.draft.explicitReview)) return;
 	toast(message('state.nameHasIssuesToReviewNoPaid', { name: g.input.name }), {
 		tone: 'warning',
 		report: false,
@@ -8393,7 +8397,7 @@ export async function startCreate(
 		// Only the attempt New character still shows waits there as Ready; others are in the Characters list already.
 		if (createPresentation.id === run.id) run.projectId = id;
 		else removeCreate(run);
-		if (present) playAudioCue('success');
+		workEnded('finished', !!present);
 	} catch (e) {
 		if (current()) {
 			callbacksDone = true;
@@ -8405,8 +8409,8 @@ export async function startCreate(
 			);
 			if (current()) {
 				run.error = error;
-				if (present && !(e instanceof LoadError) && !isGenerationCancellation(e))
-					playAudioCue('failure');
+				if (!(e instanceof LoadError) && !isGenerationCancellation(e))
+					workEnded('attention', !!present);
 			}
 			if (current() && !notSentByChoice(e) && createPresentation.id !== run.id)
 				toast(message('state.createFailedOpen', { name: spec.name }), {
@@ -9143,7 +9147,7 @@ export async function startMove(
 					report: false,
 					action: () => openFlow('move', projectId)
 				});
-			if (announce) playAudioCue('item');
+			workEnded('review', announce);
 			return;
 		}
 		moving.warnings = result.warnings;
@@ -9213,7 +9217,7 @@ export async function startMove(
 					action: () => openItemReview(projectId, reviewItem, spec.id)
 				}
 			);
-		if (announce && current()) playAudioCue(spec.itemsOnly ? 'item' : 'success');
+		if (current()) workEnded(result.moveReview || reviewItem ? 'review' : 'finished', announce);
 	} catch (e) {
 		if (current()) {
 			failed = true;
@@ -9226,8 +9230,8 @@ export async function startMove(
 			);
 			if (current()) {
 				moving.error = error;
-				if (announce && !(e instanceof LoadError) && !isGenerationCancellation(e))
-					playAudioCue('failure');
+				if (!(e instanceof LoadError) && !isGenerationCancellation(e))
+					workEnded('attention', announce);
 			}
 			if (current() && spec.itemPoseApproval && savedPartialMove(e)) {
 				notifyLibraryChanged(projectId);
@@ -9724,7 +9728,7 @@ export async function startSetup(spec: SetupSpec, announce = true, retryOf?: Set
 		if (viewing(spec.projectId)) await openProject(spec.projectId);
 		else await syncStoredProject(spec.projectId);
 		toast(message('state.characterReadyForSkeletonPosedItemsAnd'));
-		if (announce && current()) playAudioCue('success');
+		if (current()) workEnded('finished', announce);
 	} catch (e) {
 		if (current()) {
 			if (settingUp.done) {
@@ -9743,8 +9747,8 @@ export async function startSetup(spec: SetupSpec, announce = true, retryOf?: Set
 			);
 			if (current()) {
 				settingUp.error = error;
-				if (announce && !(e instanceof LoadError) && !isGenerationCancellation(e))
-					playAudioCue('failure');
+				if (!(e instanceof LoadError) && !isGenerationCancellation(e))
+					workEnded('attention', announce);
 			}
 			if (current() && !notSentByChoice(e) && ui.sheet !== 'setup')
 				toast(message('state.setupFailedOpen'), {

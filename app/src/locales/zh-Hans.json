@@ -1000,6 +1000,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "工作区副本 · PixelDoll",
+		"workFinished": "已完成",
 		"youReOfflineEditAndExportLocally": "你处于离线状态。可在本地编辑和导出。",
 		"titleInspectCharacter": "查看帧",
 		"titleWorkspaceCopy": "工作区副本",

@@ -51,7 +51,10 @@ const mockQueueKey = vi.hoisted(() => ({ current: 'synthetic-queue-key' }));
 const ownershipYield = vi.hoisted(() => Symbol('test queue ownership yielded'));
 // The drawing module names its menu icons; Node cannot load Lucide's .svelte files.
 vi.mock('../../src/studio/icons.ts', () => ({ ImagePlus: {}, Import: {} }));
-vi.mock('../../src/studio/audio.svelte.ts', () => ({ playAudioCue: mocks.playAudioCue }));
+vi.mock('../../src/studio/audio.svelte.ts', () => ({
+	playAudioCue: mocks.playAudioCue,
+	studioInUse: () => true
+}));
 vi.mock('../../src/studio/create.ts', () => ({
 	createCharacter: mocks.create,
 	nameActivityScope: () => {},
