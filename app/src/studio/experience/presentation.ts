@@ -172,6 +172,23 @@ export interface PresentationOptions {
 	allowPartialAnimations?: boolean;
 }
 
+function coverageCheck(
+	project: Project,
+	read = (layer: Layer, clip: string, direction: DirectionName, index: number) =>
+		layerCell(project, layer, clip, direction, index)
+): PresentationAvailability['complete'] {
+	const known = new WeakMap<Item, Map<string, boolean>>();
+	return (item, clip, direction, cells) => {
+		let cache = known.get(item);
+		if (!cache) known.set(item, (cache = new Map()));
+		const key = `${clip}/${direction}/${cells.join(',')}`;
+		let valid = cache.get(key);
+		if (valid === undefined)
+			cache.set(key, (valid = itemComplete(project.manifest, item, clip, direction, cells, read)));
+		return valid;
+	};
+}
+
 /** Rebuild when the project, its images, or coverage changes. No requests or storage writes occur here. Pass the authored
  *  project: Play mode shows it with joint follow filling item gaps (followView) and held items' stowed looks as
  *  `<item>@stowed` variants (stowView), as every export does. */
@@ -244,25 +261,7 @@ export function buildPresentation(
 			at = entry.mirrorOf;
 		}
 	}
-	const coverageCache = new WeakMap<Item, Map<string, boolean>>();
-	const complete = (
-		item: Item,
-		clip: string,
-		direction: DirectionName,
-		cells: readonly number[]
-	): boolean => {
-		let cache = coverageCache.get(item);
-		if (!cache) {
-			cache = new Map();
-			coverageCache.set(item, cache);
-		}
-		const key = `${clip}/${direction}/${cells.join(',')}`;
-		if (cache.has(key)) return cache.get(key)!;
-		// The rule the export bakes into export.omissions, so exported games hide the same gear.
-		const valid = itemComplete(m, item, clip, direction, cells, cell);
-		cache.set(key, valid);
-		return valid;
-	};
+	const complete = coverageCheck(project, cell);
 	const body = m.items.find((item) => item.id === m.rig.baseItem);
 	const animations = new Map<string, Map<DirectionName, BodySequence>>(),
 		stills = new Map<DirectionName, { clip: string; cell: number }>();
@@ -351,32 +350,7 @@ export function buildPresentation(
 		const fitted = select(key);
 		const followed = stowView(followView(fitted.project));
 		let check = fittedChecks.get(followed);
-		if (!check) {
-			// Validated once per item and cells, like `complete`, never again on every frame drawn.
-			const known = new WeakMap<Item, Map<string, boolean>>();
-			fittedChecks.set(
-				followed,
-				(check = (item, clip, direction, cells) => {
-					let cache = known.get(item);
-					if (!cache) known.set(item, (cache = new Map()));
-					const key = `${clip}/${direction}/${cells.join(',')}`;
-					let valid = cache.get(key);
-					if (valid === undefined)
-						cache.set(
-							key,
-							(valid = itemComplete(
-								followed.manifest,
-								item,
-								clip,
-								direction,
-								cells,
-								(layer, c, d, i) => layerCell(followed, layer, c, d, i)
-							))
-						);
-					return valid;
-				})
-			);
-		}
+		if (!check) fittedChecks.set(followed, (check = coverageCheck(followed)));
 		return { ...fitted, project: followed, complete: check };
 	};
 
@@ -655,6 +629,17 @@ export function roleCandidates(
 	return clips.map((clip) => ({ clip, directions: [...(a.animations.get(clip)?.keys() ?? [])] }));
 }
 
+/** A jump uses the ground facing, with the same exact-facing fallback order on foot and mounted. */
+export function jumpSequence(
+	a: PresentationAvailability,
+	clips: readonly string[],
+	direction: DirectionName | null
+) {
+	if (!direction) return undefined;
+	const jump = roleFacing(roleCandidates(a, clips), 'exact', { x: 0, y: 0 }, direction);
+	return jump ? a.animations.get(jump.clip)?.get(jump.direction) : undefined;
+}
+
 /** The shown worn items besides the body. */
 function wornItems(a: PresentationAvailability, items: Preset['items']) {
 	const m = a.project.manifest;
@@ -820,7 +805,7 @@ export function gaitCell(walk: Presentation, clock: PlaybackClock, backward: boo
 /** Resolve the drawn outfit without composing an image. Preview also needs this when a
  * carried item is fitted for some cells of a move but not others. */
 export function presentationOutfit(
-	a: PresentationAvailability,
+	a: Pick<PresentationAvailability, 'project' | 'complete' | 'fittingAt'>,
 	items: Preset['items'],
 	clip: string,
 	direction: DirectionName,
@@ -874,6 +859,33 @@ export function presentationOutfit(
 	}
 
 	return { project, complete, selection, worn, filtered, stowHidden };
+}
+
+/** Inspect the authored clip in its actual facing, with the same whole-playlist gear rule as Play mode. */
+export function previewComposition(authored: Project, items: Preset['items']) {
+	const project = followView(authored);
+	const available = { project, complete: coverageCheck(project) };
+	const outfits = new Map<string, Preset['items']>();
+	const outfit = (clip: string, direction: DirectionName) => {
+		const key = `${clip}/${direction}`;
+		const cached = outfits.get(key);
+		if (cached) return cached;
+		const animation = project.manifest.rig.animations.find(({ id }) => id === clip);
+		const cells = animation?.frames.map(({ cell }) => cell);
+		if (!cells?.length) return items;
+		const { filtered } = presentationOutfit(
+			available,
+			items,
+			clip,
+			direction,
+			cells[0],
+			cells,
+			false
+		);
+		outfits.set(key, filtered);
+		return filtered;
+	};
+	return { project, outfit };
 }
 
 export function renderPresentation(

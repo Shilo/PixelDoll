@@ -31,6 +31,107 @@ beforeAll(async () => {
 const TICK = 1000 / 60;
 const still = { x: 0, y: 0 };
 
+test.each([
+	[false, 'south', { x: 0, y: -1 }],
+	[false, 'north', { x: 0, y: 1 }],
+	[false, 'east', { x: 1, y: 0 }],
+	[false, 'west', { x: -1, y: 0 }],
+	[true, 'east', { x: 1, y: 0 }],
+	[true, 'west', { x: -1, y: 0 }]
+] as const)(
+	'a fresh mount takes the stopped rider facing in side view %s (%s)',
+	(side, facing, velocity) => {
+		const play = new PlayStep();
+		const rider = { ...scene, side, facing: 'south' as const };
+		play.advance(rider, { velocity }, TICK);
+		play.advance(rider, { velocity: still }, TICK);
+		const mounted = play.advance({ ...rider, mounted: true }, { velocity: still }, TICK);
+		const mount = {
+			id: 'horse',
+			name: 'Horse',
+			project,
+			items: scene.items,
+			roles: { fly: 'walk' }
+		};
+		for (const flying of [false, true]) {
+			const view = characterMountView(mount, mounted.loco.intendedDirection!, {
+				...play.mountMotion(mounted),
+				flying
+			});
+			expect(view.ok && view.view.direction).toBe(facing);
+			if (view.ok) expect(!!view.view.lift).toBe(flying);
+		}
+	}
+);
+
+test('a replacement mount starts from the rider facing even while the old mount has history', () => {
+	const play = new PlayStep();
+	const mount = { id: 'horse', name: 'Horse', project, items: scene.items };
+	const walkWest = play.advance({ ...scene, mounted: true }, { velocity: { x: -1, y: 0 } }, TICK);
+	const west = characterMountView(mount, 'west', { ...play.mountMotion(walkWest), flying: false });
+	if (!west.ok) throw new Error(west.reason);
+	play.mountFrame(west.view, walkWest, TICK);
+	const stopped = play.advance({ ...scene, mounted: true }, { velocity: still }, TICK);
+	const replaced = characterMountView({ ...mount, id: 'new' }, 'east', {
+		...play.mountMotion(stopped),
+		flying: false
+	});
+	expect(replaced.ok && replaced.view.direction).toBe('east');
+});
+
+test('a fresh mount keeps the rider facing when travel is between two facings', () => {
+	const play = new PlayStep();
+	play.advance(scene, { velocity: { x: 0, y: 1 } }, TICK);
+	const input = { velocity: { x: -1, y: 1 } };
+	play.advance(scene, input, TICK);
+	const mounted = play.advance({ ...scene, mounted: true }, input, TICK);
+	expect(mounted.loco.intendedDirection).toBe('north');
+	const mount = { id: 'horse', name: 'Horse', project, items: scene.items };
+	const view = characterMountView(mount, 'north', {
+		...play.mountMotion(mounted),
+		flying: false
+	});
+	expect(view.ok && view.view.direction).toBe('north');
+});
+
+test('a side-facing mount uses real travel and remembers its own facing through a diagonal tie', () => {
+	const horse = structuredClone(project);
+	horse.manifest.rig.directions = [{ id: 'east' }, { id: 'west' }];
+	const mount = { id: 'horse', name: 'Horse', project: horse, items: scene.items };
+	const west = characterMountView(mount, 'west', {
+		moving: true,
+		flying: false,
+		travel: { velocity: { x: -1, y: 0 } }
+	});
+	if (!west.ok) throw new Error(west.reason);
+	const motion = {
+		moving: true,
+		flying: false,
+		travel: { velocity: { x: -1, y: -1 } }
+	};
+	const diagonal = characterMountView(mount, 'south', motion);
+	expect(diagonal.ok && diagonal.view.direction).toBe('west');
+	const perpendicular = characterMountView(mount, 'south', {
+		...motion,
+		travel: { velocity: { x: 0, y: -1 }, previous: west.view.gait }
+	});
+	expect(perpendicular.ok && perpendicular.view.direction).toBe('west');
+});
+
+test('a mount advances its underlying gait while Jump art plays', () => {
+	const play = new PlayStep();
+	const mount = { id: 'horse', name: 'Horse', project, items: scene.items };
+	const step = play.advance({ ...scene, mounted: true }, { velocity: { x: 1, y: 0 } }, 0);
+	const motion = { ...play.mountMotion(step), flying: false };
+	const view = characterMountView(mount, 'east', motion);
+	const jump = characterMountView(mount, 'east', { ...motion, jumping: true });
+	if (!view.ok || !jump.ok) throw new Error('Expected mount artwork');
+	expect(jump.view.jumping).toBe(true);
+	expect(play.mountFrame(view.view, step, 0)).toBe(0);
+	expect(play.mountFrame(jump.view, { ...step, jumpPhase: 0.5 }, 120 / step.travelRate)).toBe(1);
+	expect(play.mountFrame(view.view, step, 0)).toBe(1);
+});
+
 test('a flying mount flaps at its own pace hovering and cruising, and faster sprinting', () => {
 	for (const side of [false, true]) {
 		const play = new PlayStep();
@@ -126,6 +227,37 @@ test('on a mount the rider keeps its riding pose through a jump; on foot it play
 	}
 });
 
+test('a mount keeps its gait phase through turns and samples Jump on a separate clock', () => {
+	const mount = {
+		id: 'mount',
+		name: 'Mount',
+		project,
+		items: { body: project.manifest.rig.baseItem }
+	};
+	const result = characterMountView(mount, 'south', { moving: true, flying: false });
+	if (!result.ok) throw new Error(result.reason);
+	const gait = {
+		...result.view,
+		travelPace: false,
+		frames: [50, 100, 50].map((ms) => ({ ...result.view.frames[0], ms }))
+	};
+	const turn = {
+		...gait,
+		direction: 'east' as const,
+		frames: gait.frames.map((frame) => ({ ...frame, ms: frame.ms * 2 }))
+	};
+	const jump = { ...turn, clip: 'jump', jumping: true };
+	const play = new PlayStep();
+	const frame = play.advance({ ...scene, mounted: true }, { velocity: { x: 1, y: 0 } }, TICK);
+	expect(play.mountFrame(gait, frame, 70)).toBe(0);
+	expect(play.mountFrame(gait, frame, 70)).toBe(1);
+	expect(play.mountFrame(turn, frame, 0)).toBe(1);
+	expect(play.mountFrame(turn, { ...frame, jumpPhase: 0.9 }, 200)).toBe(1);
+	expect(play.mountFrame(jump, { ...frame, jumpPhase: 0.9 }, 200)).toBe(2);
+	expect(play.mountFrame(turn, frame, 40)).toBe(1);
+	expect(play.mountFrame({ ...turn, clip: 'run' }, frame, 40)).toBe(0);
+});
+
 test('the bundled Griffin flaps through its Fly clip at one pace hovering, at a weak or full stick and stopping, and faster sprinting', async () => {
 	const griffin = await loadFixture((path) =>
 		readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
@@ -144,7 +276,7 @@ test('the bundled Griffin flaps through its Fly clip at one pace hovering, at a 
 	// One clip, every frame, still or moving: hovering is flying in place.
 	const [hover, travel] = [view(false), view(true)];
 	expect(hover.clip).toBe('fly');
-	expect(travel.clip).toBe('fly');
+	expect(travel).toBe(hover);
 	expect(hover.lift).toBeGreaterThan(0);
 	expect(hover.frames.map((frame) => frame.ms)).toEqual(travel.frames.map((frame) => frame.ms));
 	expect(hover.frames.length).toBeGreaterThan(1);

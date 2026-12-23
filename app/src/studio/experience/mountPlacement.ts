@@ -4,7 +4,7 @@ import { mountSeatOffset, reviewedSeatPoint } from '../../lib/rig/riderSeat.ts';
 import type { MountSeatOffset } from '../../lib/rig/rig.ts';
 import type { DirectionName, Project } from '../../lib/store/manifest.ts';
 import { paintedFrame, type previewBounds } from './bounds.ts';
-import { characterMountView, mountCanFly, type MountMotion } from './characterMount.ts';
+import { characterMountView, type MountMotion } from './characterMount.ts';
 import { riderContact, type MountView, type MountViewResult } from './mounts.ts';
 import { mountMotion, resolveMount, type MountResolution } from './mountSource.ts';
 import type { Presentation } from './presentation.ts';
@@ -73,10 +73,7 @@ export function mountPlacement(
 	if (source.kind === 'loading' || source.kind === 'none') return null;
 	const result: MountViewResult =
 		source.kind === 'character'
-			? characterMountView(source.mount, mountFacing, {
-					...motion,
-					flying: motion.flying && mountCanFly(source.mount.project, source.mount.roles)
-				})
+			? characterMountView(source.mount, mountFacing, motion)
 			: {
 					ok: false,
 					reason: source.kind === 'missing' ? MOUNT_MISSING_REASON : MOUNT_UNREADABLE_REASON,

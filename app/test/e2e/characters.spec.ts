@@ -33,6 +33,65 @@ import { modelPicker } from './model-picker.ts';
 const ID = 'f6a0bdc5-354e-4682-8df3-55fc3d118737';
 const moreOptions = 'button[popovertarget="experience-options"]';
 
+test('State enhancement ignores a late answer after switching pose ideas away and back', async ({
+	page,
+	context
+}, info) => {
+	await context.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixellabApiKey', 'test-only-not-a-real-key');
+	});
+	let release!: () => void;
+	const held = new Promise<void>((resolve) => (release = resolve));
+	let calls = 0;
+	await context.route('https://*.pixellab.ai/**', async (route) => {
+		const path = new URL(route.request().url()).pathname;
+		if (path.endsWith('/balance')) {
+			await route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+				}
+			});
+		} else if (path.endsWith('/enhance-animation-v3-prompt')) {
+			calls++;
+			await held;
+			await route.fulfill({ json: { enhanced_prompt: 'Keep the left arm raised.' } });
+		} else await route.abort();
+	});
+	await openStudio(
+		page,
+		info.config.projects.find(({ name }) => name === 'browser-selftests')!.use.baseURL!
+	);
+	await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		await (await import(path)).copyDemo();
+	});
+	await equipmentMode(page, 'States');
+	await page.getByRole('button', { name: 'New state…', exact: true }).click();
+	const state = creationPanel(page, 'New state');
+	const ideas = state.getByRole('group', { name: 'Pose ideas' });
+	const crossed = ideas.getByRole('button', { name: 'Arms crossed', exact: true });
+	const text = state.getByRole('textbox', { name: 'Describe the pose', exact: true });
+	try {
+		await crossed.click();
+		const original = await text.inputValue();
+		await state.getByRole('button', { name: 'Enhance', exact: true }).click();
+		await expect.poll(() => calls).toBe(1);
+		await ideas.getByRole('button', { name: 'Hands on hips', exact: true }).click();
+		await expect(text).not.toHaveValue(original);
+		await crossed.click();
+		await expect(text).toHaveValue(original);
+		release();
+		await expect(page.getByText('Settings changed. Your text was kept.')).toBeVisible();
+		await expect(text).toHaveValue(original);
+		await expect(state.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+		expect(calls).toBe(1);
+	} finally {
+		release();
+	}
+});
+
 test('Edit appearance makes reviewed character and equipment copies from saved pixels', async ({
 	page,
 	context
@@ -43,6 +102,8 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 	const { rig, items } = project.manifest;
 	const body = items.find(({ id }) => id === rig.baseItem)!;
 	const hat = items.find(({ id }) => id === 'hat_wizard')!;
+	hat.untucks = ['hair'];
+	hat.follow = 'turn';
 	for (const { layers } of [body, hat])
 		for (const layer of layers) {
 			layer.cells![DEFAULT_MOVE] = Object.fromEntries(
@@ -277,10 +338,22 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 	await edit.getByRole('button', { name: 'Save as new item', exact: true }).click();
 	await expect(edit).toBeHidden();
 	const saved = (await read()).find(({ id }) => id === source.id)!;
-	expect(saved.manifest.items.find(({ id }) => id === hat.id)?.layers).toEqual(
-		source.manifest.items.find(({ id }) => id === hat.id)?.layers
-	);
-	expect(saved.manifest.items.some(({ name }) => name === `${hat.name} (edited)`)).toBe(true);
+	expect(saved.manifest.items.find(({ id }) => id === hat.id)).toMatchObject({
+		layers: source.manifest.items.find(({ id }) => id === hat.id)!.layers,
+		untucks: ['hair'],
+		follow: 'turn'
+	});
+	expect(saved.manifest.items.find(({ name }) => name === `${hat.name} (edited)`)).toMatchObject({
+		untucks: ['hair'],
+		follow: 'turn'
+	});
+	const editedHat = page.getByRole('dialog', { name: `${hat.name} (edited)`, exact: true });
+	await expect(editedHat).toBeVisible();
+	await openItemSection(editedHat, 'Outfit');
+	await expect(
+		editedHat.getByRole('switch', { name: 'Show all of Hair under it', exact: true })
+	).toBeChecked();
+	await expect(editedHat).not.toContainText('This item may partly cover Hair.');
 	expect(posted).toHaveLength(2);
 	expect(posted[1].description).toContain('Make the brim broader');
 	expect(posted[1].method).toBe('edit_with_reference');
@@ -954,6 +1027,86 @@ test.describe('character actions on a touch screen', () => {
 		expect(
 			await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)
 		).toBe(false);
+	});
+});
+
+test.describe('Characters export', () => {
+	test.use({ serviceWorkers: 'block' });
+
+	test('the Characters header exports the selected character without opening customization', async ({
+		page
+	}) => {
+		await skipTips(page);
+		await page.addInitScript(() => localStorage.setItem('pixeldoll.visited', '1'));
+		await page.setViewportSize({ width: 1440, height: 850 });
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const exportModule = /\/assets\/ExportSheet-[^/]+\.js(?:\?.*)?$/;
+		// Startup warms the sheet module, so hold its request before navigating to the app.
+		await page.route(exportModule, async (route) => {
+			await held;
+			await route.continue();
+		});
+		const requested = page.waitForRequest(exportModule);
+		await page.goto('/');
+		const selection = page.locator('.experience.selection');
+		const header = selection.locator('.experience-header');
+		const exportButton = header.getByRole('button', { name: 'Export', exact: true });
+		await selection.getByRole('button', { name: 'Select Griffin (demo)', exact: true }).click();
+		const griffin = selection.getByRole('heading', { name: 'Griffin', exact: true });
+		await expect(griffin).toBeVisible();
+		const next = await selection
+			.getByRole('button', { name: 'Next character', exact: true })
+			.boundingBox();
+		await exportButton.click();
+		try {
+			await requested;
+			await expect(selection.locator('.selection-world')).toHaveAttribute('inert', '');
+			await page.mouse.click(next!.x + next!.width / 2, next!.y + next!.height / 2);
+		} finally {
+			release();
+		}
+		const sheet = page.getByRole('dialog', { name: 'Export', exact: true });
+		await sheet.getByRole('radio', { name: /PNG \+ JSON/ }).click();
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			sheet.getByRole('button', { name: /^Download ZIP/ }).click()
+		]);
+		const files = await unzip(await readFile(await download.path()));
+		const path = [...files.keys()].find((name) => name.endsWith('manifest.json'));
+		expect(path).toBeDefined();
+		const manifest = JSON.parse(new TextDecoder().decode(files.get(path!)));
+		expect(manifest.name).toBe('Griffin');
+		await expect(sheet).toHaveCount(0);
+		await expect(selection).toBeVisible();
+		await expect(exportButton).toBeFocused();
+		await page.setViewportSize({ width: 320, height: 568 });
+		await expect(exportButton).toBeInViewport({ ratio: 1 });
+		await expect(selection).toHaveAttribute('data-overflow', /audio/);
+		await expect
+			.poll(() => header.evaluate((node) => node.scrollWidth - node.clientWidth))
+			.toBeLessThanOrEqual(1);
+		await exportButton.click();
+		await expect(sheet).toBeVisible();
+		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(exportButton).toBeFocused();
+		const search = selection.getByRole('searchbox', { name: 'Search characters', exact: true });
+		await search.fill('No character has this name');
+		await expect(exportButton).toBeDisabled();
+		await search.clear();
+		await expect(exportButton).toBeEnabled();
+		await exportButton.click();
+		await expect(sheet).toBeVisible();
+		await page.setViewportSize({ width: 240, height: 568 });
+		await expect(selection).toHaveAttribute('data-overflow', /export/);
+		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+		const more = header.getByRole('button', { name: 'More options', exact: true });
+		await expect(more).toBeFocused();
+		await more.click();
+		await page.locator('#experience-options .mobile-export').click();
+		await expect(sheet).toBeVisible();
+		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+		await expect(more).toBeFocused();
 	});
 });
 

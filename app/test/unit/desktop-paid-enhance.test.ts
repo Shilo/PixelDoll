@@ -11,10 +11,12 @@ import {
 	revokePaidSession
 } from '../../src/studio/automation/paid/index.ts';
 import { NotConnectedError } from '../../src/studio/automation/contract.ts';
+import { presentResult } from '../../src/studio/automation/presentResult.ts';
+import { shortenEnhancement } from '../../src/studio/promptEnhance.ts';
 
 const fixture = vi.hoisted(() => ({
 	records: new Map<string, unknown>(),
-	failEnhanceSave: false,
+	enhanceSaveFailures: 0,
 	beforePlan: undefined as (() => Promise<void>) | undefined,
 	app: { key: 'fake-credential', keyRejected: false, balance: null },
 	api: vi.fn()
@@ -43,8 +45,8 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 vi.mock('../../src/lib/store/db.ts', () => ({
 	get: async (_store: string, key: string) => structuredClone(fixture.records.get(key)),
 	update: async (_store: string, key: string, update: (value: unknown) => unknown) => {
-		if (key === 'studio-enhance-receipts' && fixture.failEnhanceSave) {
-			fixture.failEnhanceSave = false;
+		if (key === 'studio-enhance-receipts' && fixture.enhanceSaveFailures > 0) {
+			fixture.enhanceSaveFailures--;
 			throw new Error('Temporary receipt write failure');
 		}
 		const result = update(structuredClone(fixture.records.get(key)));
@@ -57,7 +59,9 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: 'rig-fixture' },
 	creates: [],
 	gens: [],
-	moving: {}
+	moving: { queued: [] },
+	openingProjectId: () => undefined,
+	moveWorkBlock: () => undefined
 }));
 vi.mock('../../src/studio/automation/paid/plans.ts', () => {
 	const stub = () => ({ blocked: {} });
@@ -83,7 +87,8 @@ vi.mock('../../src/studio/automation/paid/enhancePlan.ts', async (original) => (
 			text: args.text,
 			outputLimit: 600,
 			label: 'Enhance item prompt',
-			accept: (enhanced: string) => enhanced
+			accept: (enhanced: string) => enhanced,
+			shorten: (returned: string) => shortenEnhancement(returned, 600, 600)
 		};
 	}
 }));
@@ -115,7 +120,7 @@ const remaining = async () =>
 
 beforeEach(() => {
 	fixture.records.clear();
-	fixture.failEnhanceSave = false;
+	fixture.enhanceSaveFailures = 0;
 	fixture.beforePlan = undefined;
 	fixture.app.key = 'fake-credential';
 	fixture.api
@@ -229,37 +234,40 @@ test('a reviewed quote cannot start a second enhancement while the first is runn
 	await expect(enhance(await quoted())).resolves.toMatchObject({ data: { outcome: 'enhanced' } });
 });
 
-test('an inline Enhance retries the final receipt write and preserves the charged answer', async () => {
-	const enhancedText = 'A dented iron helmet with rivets';
-	fixture.api.mockImplementationOnce(async () => {
-		fixture.failEnhanceSave = true;
-		return { enhanced_prompt: enhancedText };
-	});
-	const input = { ...base, requestId: crypto.randomUUID() };
-	const { data } = await enhance(input);
-	const { activityId } = data as { activityId: string };
-	expect(data).toMatchObject({ outcome: 'waiting_approval' });
-	expect(answerApproval(visible!.id, true)).toBe(true);
-	await vi.waitFor(async () => {
-		expect(await enhance(input)).toMatchObject({
-			data: { activityId, started: true, outcome: 'enhanced', enhancedText, repeated: true }
+test.each([1, 2])(
+	'an approved inline Enhance preserves the charged answer after %i failed receipt writes',
+	async (failures) => {
+		const enhancedText = 'A dented iron helmet with rivets';
+		fixture.api.mockImplementationOnce(async () => {
+			fixture.enhanceSaveFailures = failures;
+			return { enhanced_prompt: enhancedText };
 		});
-	});
-	expect(fixture.failEnhanceSave).toBe(false);
-	expect(await remaining()).toBe(0);
-	const refusal = await enhance({ ...base, requestId: crypto.randomUUID() });
-	expect(refusal.data).toMatchObject({
-		started: false,
-		status: 'already_finished',
-		existingActivityId: activityId
-	});
-	expect(refusal.data).not.toHaveProperty('quote');
-	expect(refusal.data).not.toHaveProperty('requestId');
-	expect((await paidActivity('client-b', [activityId], [activityId])).agentWork).toEqual([
-		{ activityId, outcome: 'enhanced', ownedByThisConnection: false }
-	]);
-	expect(fixture.api).toHaveBeenCalledOnce();
-});
+		const input = { ...base, requestId: crypto.randomUUID() };
+		const { data } = await enhance(input);
+		const { activityId } = data as { activityId: string };
+		expect(data).toMatchObject({ outcome: 'waiting_approval' });
+		expect(answerApproval(visible!.id, true)).toBe(true);
+		await vi.waitFor(async () => {
+			expect(await enhance(input)).toMatchObject({
+				data: { activityId, started: true, outcome: 'enhanced', enhancedText, repeated: true }
+			});
+		});
+		expect(fixture.enhanceSaveFailures).toBe(0);
+		expect(await remaining()).toBe(0);
+		const refusal = await enhance({ ...base, requestId: crypto.randomUUID() });
+		expect(refusal.data).toMatchObject({
+			started: false,
+			status: 'already_finished',
+			existingActivityId: activityId
+		});
+		expect(refusal.data).not.toHaveProperty('quote');
+		expect(refusal.data).not.toHaveProperty('requestId');
+		expect((await paidActivity('client-b', [activityId], [activityId])).agentWork).toEqual([
+			{ activityId, outcome: 'enhanced', ownedByThisConnection: false }
+		]);
+		expect(fixture.api).toHaveBeenCalledOnce();
+	}
+);
 
 test('a start returns the enhanced text in the same call, spends the quote and records Studio’s Activity label', async () => {
 	await approve();
@@ -327,6 +335,164 @@ test('overlapping starts with the same requestId submit only once', async () => 
 	expect(fixture.api).toHaveBeenCalledTimes(1);
 	expect(await remaining()).toBe(0.9);
 });
+
+test.each([
+	{ output: '   ', reason: 'create.form.enhanceEmpty' },
+	{ output: 'x'.repeat(2100), reason: 'create.form.tooLong' }
+])('an unusable answer settles its charge and is not resent', async ({ output, reason }) => {
+	await approve();
+	const start = await quoted();
+	fixture.api.mockResolvedValueOnce({ enhanced_prompt: output });
+	const first = await enhance(start);
+	expect(first.data).toMatchObject({ outcome: 'rejected', reason });
+	expect(first.data).not.toHaveProperty('enhancedText');
+	expect(await remaining()).toBe(0.9);
+	const replay = await enhance(start);
+	expect(replay.data).toMatchObject({ outcome: 'rejected', repeated: true });
+	expect(fixture.api).toHaveBeenCalledTimes(1);
+	if (output.trim()) {
+		expect(first.data).toMatchObject({ returnedText: output, shortenedText: output.slice(0, 600) });
+		expect(replay.data).toMatchObject({
+			returnedText: output,
+			shortenedText: output.slice(0, 600)
+		});
+		const { activityId } = first.data as { activityId: string };
+		expect((await paidActivity('client-b', [activityId], [activityId])).agentWork).toEqual([
+			{ activityId, outcome: 'rejected', ownedByThisConnection: false }
+		]);
+		const { agentWork } = await paidActivity('client-a', [activityId], [activityId]);
+		const activity = { data: { activities: agentWork } };
+		expect(presentResult('get_activity', {}, undefined, activity).data).toMatchObject({
+			activities: expect.arrayContaining([
+				expect.objectContaining({ activityId, nextAction: expect.stringContaining('detail full') })
+			])
+		});
+		expect(
+			presentResult('get_activity', { detail: 'full' }, undefined, activity).data
+		).toMatchObject({
+			activities: expect.arrayContaining([
+				expect.objectContaining({ activityId, returnedText: output })
+			])
+		});
+		const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 24 * 60 * 60_000 + 1);
+		try {
+			const expired = await enhance(start);
+			expect(expired.data).toMatchObject({ outcome: 'expired', repeated: true });
+			expect(expired.data).not.toHaveProperty('returnedText');
+			expect(expired.data).not.toHaveProperty('shortenedText');
+			expect(expired.data).toHaveProperty('nextAction', expect.stringContaining('charged'));
+			expect(fixture.api).toHaveBeenCalledTimes(1);
+		} finally {
+			later.mockRestore();
+		}
+	} else {
+		expect(first.data).not.toHaveProperty('returnedText');
+		expect(replay.data).not.toHaveProperty('returnedText');
+	}
+});
+
+test('a reply larger than the transport budget still returns a usable paid receipt', async () => {
+	const { mcpResult } = await import('../../src/desktop/mcp-result.ts');
+	await approve();
+	const start = await quoted();
+	fixture.api.mockResolvedValueOnce({ enhanced_prompt: 'helmet '.repeat(20_000).trim() });
+	const result = await enhance(start);
+	expect(result.data).toMatchObject({
+		outcome: 'rejected',
+		returnedTextOmitted: true,
+		shortenedText: expect.stringMatching(/^helmet(?: helmet)+$/)
+	});
+	expect(result.data).not.toHaveProperty('returnedText');
+	expect(
+		(await mcpResult(result, { name: 'enhance_prompt', arguments: start })).isError
+	).toBeUndefined();
+	expect(fixture.api).toHaveBeenCalledOnce();
+});
+
+test.each([
+	{ length: 70_000, omitted: false },
+	{ length: 102_100, omitted: true }
+])(
+	'the MCP envelope decides whether a $length-character paid reply fits',
+	async ({ length, omitted }) => {
+		const { mcpResult } = await import('../../src/desktop/mcp-result.ts');
+		await approve();
+		const start = await quoted();
+		const returnedText = 'x'.repeat(length);
+		fixture.api.mockResolvedValueOnce({ enhanced_prompt: returnedText });
+		const result = await enhance(start);
+		const response = await mcpResult(result, { name: 'enhance_prompt', arguments: start });
+		expect(response.isError).toBeUndefined();
+		const content = response.content[0];
+		assert(content.type === 'text');
+		const view = JSON.parse(content.text);
+		expect(view).toMatchObject({ outcome: 'rejected', shortenedText: 'x'.repeat(600) });
+		if (omitted) {
+			expect(view).toHaveProperty('returnedTextOmitted', true);
+			expect(view).not.toHaveProperty('returnedText');
+		} else {
+			expect(view.returnedText.length).toBe(length);
+			expect(view.returnedText).toBe(returnedText);
+		}
+		const { getActivity } = await import('../../src/studio/automation/activity.ts');
+		const args = { ids: [view.activityId], detail: 'full', waitSeconds: 0 };
+		const activity = await mcpResult(await getActivity(args, signal(), 'client-a'), {
+			name: 'get_activity',
+			arguments: args
+		});
+		expect(activity.isError).toBeUndefined();
+		const entry = activity.content[0];
+		assert(entry.type === 'text');
+		const { agentWork, matched } = JSON.parse(entry.text);
+		const paidReply = {
+			activityId: view.activityId,
+			shortenedText: view.shortenedText
+		};
+		expect(agentWork).toEqual([
+			expect.objectContaining({
+				...paidReply,
+				...(omitted ? { returnedTextOmitted: true } : { returnedText })
+			})
+		]);
+		expect(matched).toEqual([expect.objectContaining({ ...paidReply, returnedTextOmitted: true })]);
+		expect(fixture.api).toHaveBeenCalledOnce();
+	}
+);
+
+test.each([1, 2])(
+	'a pre-approved Enhance recovers its paid reply after %i failed settled writes',
+	async (failures) => {
+		await approve();
+		const start = await quoted();
+		const returnedText = 'x'.repeat(601);
+		fixture.api.mockImplementationOnce(async () => {
+			fixture.enhanceSaveFailures = failures;
+			return { enhanced_prompt: returnedText };
+		});
+		await expect(enhance(start)).resolves.toMatchObject({
+			data: { outcome: 'rejected', returnedText }
+		});
+		const replay = await enhance(start);
+		expect(replay).toMatchObject({
+			data: { outcome: 'rejected', returnedText, repeated: true }
+		});
+		if (failures === 2) {
+			expect(replay.data).toHaveProperty('receiptSaved', false);
+			const { activityId } = replay.data as { activityId: string };
+			expect((await paidActivity('client-a', [activityId], [])).agentWork).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ activityId, returnedText, receiptSaved: false })
+				])
+			);
+			fixture.records.delete('studio-enhance-receipts');
+			expect((await paidActivity('client-a', [activityId], [])).agentWork).not.toEqual(
+				expect.arrayContaining([expect.objectContaining({ activityId })])
+			);
+		}
+		expect(await remaining()).toBe(0.9);
+		expect(fixture.api).toHaveBeenCalledOnce();
+	}
+);
 
 test('an unanswered call keeps its charge and is never resent; a refused one is refunded', async () => {
 	const { ApiError } = await import('../../src/lib/pixellab/client.ts');

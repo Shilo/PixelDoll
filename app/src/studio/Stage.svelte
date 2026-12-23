@@ -7,8 +7,14 @@
 		displayDirectionInSentence,
 		displayDirectionShort
 	} from './displayDirection.ts';
-	import { bakedFrame, composeCell } from '../lib/compose/compose.ts';
-	import { followView } from '../lib/compose/follow.ts';
+	import {
+		bakedFrame,
+		composeCell,
+		equipped,
+		hiddenSlots,
+		shownItems
+	} from '../lib/compose/compose.ts';
+	import { previewComposition } from './experience/presentation.ts';
 	import type { UnifiedEditorIntent } from '../lib/frames/unified-projection.ts';
 	import type { DirectionName } from '../lib/store/manifest.ts';
 	import Sprite from './Sprite.svelte';
@@ -160,13 +166,7 @@
 	);
 	const step = $derived(Math.max(1, Math.round(ui.dpr)));
 
-	const wearing = $derived(
-		m
-			? m.items
-					.filter((it) => it.id !== m.rig.baseItem && doc.items[it.slot] === it.id)
-					.map((it) => it.name)
-			: []
-	);
+	const drawn = $derived(view.project && previewComposition(view.project, view.items));
 	const label = (direction: DirectionName) => {
 		const name =
 			store.projects.find((project) => project.id === doc.id)?.name.replace(/ \(demo\)$/, '') ??
@@ -175,6 +175,15 @@
 		const move = displayMove(ui.anim, moveRefs);
 		const facing = displayDirectionInSentence(direction);
 		const locale = getLocale();
+		const manifest = drawn?.project.manifest;
+		const on = manifest && drawn ? equipped(manifest, drawn.outfit(ui.anim, direction)) : [];
+		const hidden = manifest && hiddenSlots(manifest, on);
+		const wearing =
+			manifest && hidden
+				? shownItems(manifest, on)
+						.filter((item) => item.id !== manifest.rig.baseItem && !hidden.has(item.slot))
+						.map((item) => item.name)
+				: [];
 		return wearing.length
 			? t('stage.characterWearing', {
 					name,
@@ -187,10 +196,10 @@
 				})
 			: t('stage.characterFacing', { name, move, facing });
 	};
-	// Shown as Play mode and exports draw it: joint follow fills item gaps. Editing intents keep the authored project.
-	const drawn = $derived(view.project && followView(view.project));
 	const cellImg = (d: DirectionName) =>
-		drawn && view.anim ? composeCell(drawn, view.items, ui.anim, d, view.cell, frame) : null;
+		drawn && view.anim
+			? composeCell(drawn.project, drawn.outfit(ui.anim, d), ui.anim, d, view.cell, frame)
+			: null;
 	let actions: PreviewActions;
 	const inspectedIntent = $derived.by(() => {
 		const project = store.project;
@@ -233,14 +242,14 @@
 
 	const enlargedImage = $derived.by(() => {
 		const open = enlarged;
-		const project = drawn;
-		if (!open || !project) return null;
+		if (!open || !drawn) return null;
+		const { project, outfit } = drawn;
 		const cell = project.manifest.rig.animations.find(({ id }) => id === open.clip)?.frames[
 			open.occurrence
 		]?.cell;
 		return cell === undefined
 			? null
-			: composeCell(project, view.items, open.clip, open.facing, cell, frame);
+			: composeCell(project, outfit(open.clip, open.facing), open.clip, open.facing, cell, frame);
 	});
 </script>
 

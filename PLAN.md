@@ -329,6 +329,9 @@ service worker. The implementation uses the platform APIs without another depend
   while the browser completes navigation. A scoped, credential-free session marker prevents automatic reload chains;
   unavailable marker storage falls back to manual updating. Already open or resumed windows and all late/unsafe
   updates require an explicit click.
+  About has a browser-local preference to turn off automatic reloads during startup. Checks and staging continue
+  in the background, and the browser can load a newer version after all PixelDoll tabs close. Turning automatic
+  updates back on, including through Reset all settings, takes effect on the next launch.
   The app cannot preserve forms, prepared ZIPs, undo history, preview state or a session-only connection through reload.
   A timed versioned notice and More options action
   remain available even when an ordinary toast is replaced. Saved outfits are flushed and checked; an open panel,

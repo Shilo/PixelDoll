@@ -160,21 +160,53 @@ export async function submitEnhancement(
 		{ activityScope: scope, ...display }
 	);
 	const raw = typeof result?.enhanced_prompt === 'string' ? result.enhanced_prompt.trim() : '';
-	if (!raw) throw new EnhanceTooLong();
+	if (!raw) throw new EnhanceEmpty();
 	const enhanced = kind === 'pose' ? trimStaticBoilerplate(raw) : raw;
-	if (Array.from(enhanced).length > maxOutput) throw new EnhanceTooLong();
+	if (Array.from(enhanced).length > maxOutput) throw new EnhanceTooLong(enhanced);
 	return enhanced;
 }
 
 export class EnhanceTooLong extends Error {
-	constructor() {
+	constructor(readonly text: string) {
 		super('The enhanced text is too long.');
 	}
+}
+
+export class EnhanceEmpty extends Error {
+	constructor() {
+		super('PixelLab returned no enhanced text.');
+	}
+}
+
+/** Shorten to a complete sentence or word when possible, without breaking a grapheme at the limit. */
+export function shortenEnhancement(text: string, maxPoints: number, maxUnits = Infinity): string {
+	text = text.trim();
+	if (text.length <= maxUnits && Array.from(text).length <= maxPoints) return text;
+	let end = 0;
+	let points = 0;
+	for (const { segment } of new Intl.Segmenter().segment(text)) {
+		points += Array.from(segment).length;
+		if (end + segment.length > maxUnits || points > maxPoints) break;
+		end += segment.length;
+	}
+	for (const granularity of ['sentence', 'word'] as const) {
+		let boundary = 0;
+		for (const { index, segment, isWordLike } of new Intl.Segmenter(undefined, {
+			granularity
+		}).segment(text)) {
+			const segmentEnd = index + segment.trimEnd().length;
+			if (segmentEnd > end) break;
+			if (granularity === 'sentence' || isWordLike) boundary = segmentEnd;
+		}
+		if (boundary) return text.slice(0, boundary).trimEnd();
+	}
+	return text.slice(0, end).trimEnd();
 }
 
 /** What to tell the user when Enhance fails; their text is always kept. */
 export function enhanceErrorMessage(error: unknown): Message | string {
 	if (error instanceof EnhanceTooLong) return message('create.form.tooLong');
+	if (error instanceof EnhanceEmpty) return message('create.form.enhanceEmpty');
 	if (error instanceof ApiError)
 		return error.status === 401
 			? message('create.form.enhanceError.reconnect')

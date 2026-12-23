@@ -1097,7 +1097,7 @@ fn relaunch(app: &AppHandle, binary: PathBuf) {
 #[cfg(target_os = "linux")]
 const PKEXEC: &str = "/usr/bin/pkexec";
 #[cfg(target_os = "linux")]
-/// Installed by the package with its own polkit action (linux/install-update, linux/app.pixeldoll.desktop.policy).
+/// Installed by the package with its own polkit action (linux/install-update, linux/dev.shilogic.pixeldoll.policy).
 const INSTALL_UPDATE: &str = "/usr/libexec/pixeldoll/install-update";
 
 #[cfg(target_os = "linux")]

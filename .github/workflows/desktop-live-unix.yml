@@ -111,107 +111,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  previous-macos:
-    name: Build the Mac app to update from
-    # Every run, a release's included, so the update step is never skipped.
-    if: github.repository == 'Shilo/PixelDoll'
-    runs-on: macos-15-intel
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24.22.1"
-          cache: npm
-          cache-dependency-path: |
-            app/package-lock.json
-            desktop/package-lock.json
-      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            desktop/src-tauri -> ../target/shell-updater
-            desktop/mcp -> ../target/mcp
-      - run: npm ci --prefix app
-      - run: npm ci --prefix desktop
-      # Nothing is published for macOS yet, so the same commit is built as 0.9.0 to update from, as desktop-live.yml did
-      # for Windows before its first release. Replace with the published package once one exists.
-      - name: Build this commit as 0.9.0 to update from
-        env:
-          PIXELDOLL_DESKTOP_VERSION: 0.9.0
-          CARGO_TARGET_DIR: ${{ github.workspace }}/desktop/target/shell-updater
-        run: |
-          npm --prefix desktop run build -- --target universal-apple-darwin --bundles app,dmg \
-            --config '{"bundle":{"active":true,"macOS":{"signingIdentity":"-"}}}'
-          mkdir -p "$RUNNER_TEMP/previous"
-          find desktop/target/shell-updater -name 'PixelDoll_0.9.0_universal.dmg' -path '*/bundle/dmg/*' -exec cp {} "$RUNNER_TEMP/previous/" \;
-          test -f "$RUNNER_TEMP/previous/PixelDoll_0.9.0_universal.dmg"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-live-macos-previous
-          path: ${{ runner.temp }}/previous
-          if-no-files-found: error
-          retention-days: 7
-
-  previous-linux:
-    name: Build the Debian package to update from
-    # Every run, a release's included, so the update step is never skipped.
-    if: github.repository == 'Shilo/PixelDoll'
-    # The oldest supported Ubuntu sets the glibc and WebKitGTK floor of the package.
-    runs-on: ubuntu-22.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24.22.1"
-          cache: npm
-          cache-dependency-path: |
-            app/package-lock.json
-            desktop/package-lock.json
-      - name: Install Tauri build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            desktop/src-tauri -> ../target/shell-updater
-            desktop/mcp -> ../target/mcp
-      - run: npm ci --prefix app
-      - run: npm ci --prefix desktop
-      # Nothing is published for Linux yet: the same commit as 0.9.0, as for macOS.
-      - name: Build this commit as 0.9.0 to update from
-        env:
-          PIXELDOLL_DESKTOP_VERSION: 0.9.0
-          CARGO_TARGET_DIR: ${{ github.workspace }}/desktop/target/shell-updater
-        run: |
-          npm --prefix desktop run build -- --target x86_64-unknown-linux-gnu --bundles deb --config '{"bundle":{"active":true}}'
-          mkdir -p "$RUNNER_TEMP/previous"
-          find desktop/target/shell-updater -name 'PixelDoll_0.9.0_amd64.deb' -path '*/bundle/deb/*' -exec cp {} "$RUNNER_TEMP/previous/" \;
-          test -f "$RUNNER_TEMP/previous/PixelDoll_0.9.0_amd64.deb"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-live-linux-previous
-          path: ${{ runner.temp }}/previous
-          if-no-files-found: error
-          retention-days: 7
-
   macos:
     name: macOS (${{ matrix.runner }}) against the live site
-    needs: [package-macos, previous-macos]
+    needs: package-macos
     if: >-
-      !cancelled() && github.repository == 'Shilo/PixelDoll' && needs.previous-macos.result == 'success' &&
-      (inputs.macos-artifact != '' || needs.package-macos.result == 'success')
+      !cancelled() && github.repository == 'Shilo/PixelDoll' && (inputs.macos-artifact != '' || needs.package-macos.result == 'success')
     strategy:
       fail-fast: false
       matrix:
@@ -235,10 +139,6 @@ jobs:
         with:
           name: ${{ inputs.macos-artifact || 'desktop-live-macos' }}
           path: ${{ runner.temp }}/desktop-live-package
-      - uses: actions/download-artifact@v8
-        with:
-          name: desktop-live-macos-previous
-          path: ${{ runner.temp }}/desktop-live-previous
       - name: Find the package
         id: package
         run: |
@@ -246,16 +146,17 @@ jobs:
           images=("$RUNNER_TEMP"/desktop-live-package/PixelDoll_*_universal.dmg)
           test "${#images[@]}" -eq 1
           echo "path=${images[0]}" >> "$GITHUB_OUTPUT"
-          previous=("$RUNNER_TEMP"/desktop-live-previous/PixelDoll_*_universal.dmg)
-          test "${#previous[@]}" -eq 1
-          echo "previous=${previous[0]}" >> "$GITHUB_OUTPUT"
+      # Empty when no lower version is published, as when a run checks the published version itself.
+      - name: Download the published package to update
+        id: previous
+        run: node desktop/test/live-previous.mjs "${{ steps.package.outputs.path }}" "$RUNNER_TEMP/desktop-live-previous"
       - name: Install, drive MCP against the live site, go offline, uninstall
         working-directory: desktop
         timeout-minutes: 40
         run: node --test test/live-install-unix.test.mjs
         env:
           PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}
-          PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.package.outputs.previous }}
+          PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.previous.outputs.path }}
           PIXELDOLL_DESKTOP_LIVE_LOGS: ${{ runner.temp }}/desktop-live
       - uses: actions/upload-artifact@v7
         if: always()
@@ -267,10 +168,9 @@ jobs:
 
   linux:
     name: Linux (${{ matrix.runner }}) against the live site
-    needs: [package-linux, previous-linux]
+    needs: package-linux
     if: >-
-      !cancelled() && github.repository == 'Shilo/PixelDoll' && needs.previous-linux.result == 'success' &&
-      (inputs.linux-artifact != '' || needs.package-linux.result == 'success')
+      !cancelled() && github.repository == 'Shilo/PixelDoll' && (inputs.linux-artifact != '' || needs.package-linux.result == 'success')
     strategy:
       fail-fast: false
       matrix:
@@ -299,10 +199,6 @@ jobs:
         with:
           name: ${{ inputs.linux-artifact || 'desktop-live-linux' }}
           path: ${{ runner.temp }}/desktop-live-package
-      - uses: actions/download-artifact@v8
-        with:
-          name: desktop-live-linux-previous
-          path: ${{ runner.temp }}/desktop-live-previous
       - name: Find the package
         id: package
         run: |
@@ -310,16 +206,17 @@ jobs:
           packages=("$RUNNER_TEMP"/desktop-live-package/PixelDoll_*_amd64.deb)
           test "${#packages[@]}" -eq 1
           echo "path=${packages[0]}" >> "$GITHUB_OUTPUT"
-          previous=("$RUNNER_TEMP"/desktop-live-previous/PixelDoll_*_amd64.deb)
-          test "${#previous[@]}" -eq 1
-          echo "previous=${previous[0]}" >> "$GITHUB_OUTPUT"
+      # Empty when no lower version is published, as when a run checks the published version itself.
+      - name: Download the published package to update
+        id: previous
+        run: node desktop/test/live-previous.mjs "${{ steps.package.outputs.path }}" "$RUNNER_TEMP/desktop-live-previous"
       - name: Install, drive MCP against the live site, go offline, uninstall
         working-directory: desktop
         timeout-minutes: 40
         run: xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- node --test test/live-install-unix.test.mjs
         env:
           PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}
-          PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.package.outputs.previous }}
+          PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.previous.outputs.path }}
           PIXELDOLL_DESKTOP_LIVE_LOGS: ${{ runner.temp }}/desktop-live
       - uses: actions/upload-artifact@v7
         if: always()

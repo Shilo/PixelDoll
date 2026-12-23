@@ -46,7 +46,14 @@ import { canRelocateItem, relocateItem, relocateWornItem } from '../lib/items/re
 import { keepThumbnails } from './experience/thumbnails.svelte.ts';
 import { gearFeedback } from './experience/gearFeedback.ts';
 import { clearDestination } from './startupDestination.ts';
-import { clearCreatorDraft, deleteCreatorDraft } from './creatorDraft.ts';
+import {
+	cancelCreatorDraftPublication,
+	clearCreatorDraft,
+	deleteCreatorDraft,
+	readCreateSetup,
+	saveCreateSetup,
+	type SavedCreateSetup
+} from './creatorDraft.ts';
 import {
 	closeCreation,
 	creatingCharacter,
@@ -139,7 +146,13 @@ import type {
 import { CURRENT_FORMAT } from '../lib/store/manifest.ts';
 import type { ItemPaletteRepairPlan, Draft, ItemResult, RepairReview } from '../lib/items/run.ts';
 import { insertSlotInLadder, slotLadder } from '../lib/items/slots.ts';
-import { handItem, standingArt, type HandItemInput } from '../lib/handmade/item.ts';
+import {
+	handItem,
+	handItemSlotVersion,
+	lookSlotChanged,
+	standingArt,
+	type HandItemInput
+} from '../lib/handmade/item.ts';
 import { carryTryOnLooks } from '../lib/items/look-version.ts';
 import { leftLooksBehind, retainShopDirectionSource } from '../lib/store/shop-batches.ts';
 import { app, getKeyRevision, refreshBalance } from '../lib/app.svelte.ts';
@@ -1429,7 +1442,13 @@ let releaseCharacterView: (() => void) | undefined;
  *  selection and undo stay, and the stage does not show loading. */
 export async function openProject(
 	id: string,
-	keep?: { wear?: string; quiet?: boolean; restore?: true; canOpen?: () => boolean }
+	keep?: {
+		wear?: string;
+		quiet?: boolean;
+		restore?: true;
+		canOpen?: () => boolean;
+		keepCurrentOnError?: boolean;
+	}
 ) {
 	if (keep?.restore && !DEMOS.some((demo) => demo.id === id) && !id.startsWith('rig-')) return;
 	const request = ++openRequest,
@@ -1626,15 +1645,15 @@ export async function openProject(
 		if (request !== openRequest) return;
 		if (keep?.canOpen && !keep.canOpen()) return;
 		if (keep?.restore && e instanceof ProjectNotFoundError) return;
-		doc.error = errorMessage(e);
+		if (!keep?.keepCurrentOnError || !store.project) doc.error = errorMessage(e);
 		// The demo's own open clears doc.error: say why the requested character is not shown.
-		if (id !== DEMO) {
+		if (id !== DEMO || keep?.keepCurrentOnError) {
 			console.error('open', e);
 			toast(message('state.couldNotOpenThatCharacterError', { error: errorMessage(e) }), {
 				error: e,
 				tone: 'danger'
 			});
-			if (!keep?.restore) return openProject(DEMO);
+			if (!keep?.restore && !keep?.keepCurrentOnError) return openProject(DEMO);
 		}
 	} finally {
 		release?.();
@@ -1947,7 +1966,9 @@ function liveParts(r: StoredProject): Part[] {
 			field(manifestOf, key)
 		),
 		...r.manifest.items.flatMap((it) =>
-			(['name', 'exportId', 'hides', 'materials'] as const).map((key) => field(itemOf(it.id), key))
+			(['name', 'exportId', 'hides', 'untucks', 'follow', 'materials'] as const).map((key) =>
+				field(itemOf(it.id), key)
+			)
 		),
 		...r.manifest.rig.animations.flatMap((a) =>
 			(['name', 'exportId'] as const).map((key) => field(moveOf(a.id), key))
@@ -2200,7 +2221,7 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 		materials = mergeMaterialEdits(mineMaterials, live.materials, savedMaterials),
 		liveRules = itemRules(live.items),
 		pendingRules = ruleEdits(mineRules, liveRules);
-	applyItemRules(live.items, saved.rules);
+	applyItemRules(live.items, next, saved.rules);
 	// A follower may still show an item's old category. Track the rules as applied to this view
 	// so filtering out its own category never becomes an edit on the next save.
 	const savedRules = Object.fromEntries(
@@ -2210,7 +2231,7 @@ async function saveSlotsAndDress(id: string, m: Manifest, cur: Outfit) {
 	// Take back the saved slot and color values this view left unchanged (a pull, restore or another tab may have replaced
 	// them): the view then shows what is saved, and its next autosave never writes the stale values back.
 	adoptOutfit(saved.current, cur);
-	applyItemRules(live.items, pendingRules);
+	applyItemRules(live.items, next, pendingRules);
 	if (
 		stableStringify(liveRules) !== stableStringify(itemRules(live.items)) ||
 		stableStringify(next) !== stableStringify(live.slots) ||
@@ -2319,6 +2340,10 @@ function takeUnsaved(
 				(rule) =>
 					obj(rule) &&
 					(!Object.hasOwn(rule, 'hides') || rule.hides === null || Array.isArray(rule.hides)) &&
+					(!Object.hasOwn(rule, 'untucks') ||
+						rule.untucks === null ||
+						(Array.isArray(rule.untucks) &&
+							rule.untucks.every((slot) => typeof slot === 'string'))) &&
 					(!Object.hasOwn(rule, 'follow') ||
 						rule.follow === null ||
 						['off', 'move', 'turn'].includes(rule.follow as string))
@@ -3022,6 +3047,7 @@ export async function deleteLocalWorkAndReload(): Promise<void> {
 	await flushSave();
 	blocked();
 	await deleteLocalWork();
+	cancelCreatorDraftPublication();
 	await clearDebugLog().catch((error: unknown) => console.warn('clear debug log', error));
 	await deleteSyncData();
 	// Stop resumes and unload snapshots: the deleted work must not come back from this tab's memory.
@@ -5779,6 +5805,11 @@ export async function addHandItem(
 			checkIntake?.();
 			if (!rec) throw new LocalizedError('This character was removed.', 'drawing.error.removed');
 			if (
+				input.referenceSlotVersion &&
+				handItemSlotVersion(rec.manifest, input.slot) !== input.referenceSlotVersion
+			)
+				throw lookSlotChanged();
+			if (
 				stableStringify(rec.manifest.rig) !== stableStringify(saved.manifest.rig) ||
 				standingArt(rec.manifest) !== standing
 			)
@@ -8120,6 +8151,7 @@ function withActivityScope<T extends { seed: number; activityScope?: string }>(
 	};
 }
 /** `views`: the standing views, shown while the rest of creation finishes (not persisted: a resume re-reads the cached draw). */
+type CreateFormSnapshot = { setup: CharacterDraft; saved: string | null };
 interface CreateAttempt {
 	id: string;
 	spec: CreateSpec;
@@ -8128,12 +8160,16 @@ interface CreateAttempt {
 	progress: Progress | null;
 	error: string | LocalizedError;
 	views: { id: DirectionName; img: Img }[];
-	/** The New character form this came from, for Edit setup, and its saved draft (creatorDraft.ts). Until a reload. */
-	draft?: { setup: CharacterDraft; saved: string | null };
+	/** The form as submitted. The saved draft token belongs only to the tab that submitted it. */
+	draft?: CreateFormSnapshot;
 }
 export const creates = $state<CreateAttempt[]>([]);
 const createDraftKey = (id: string) => `${db.CREATE_DRAFT_PREFIX}${id}`;
-type CreateDraft = FlowDraft<CreateSpec> & { id: string; projectId?: string };
+type CreateDraft = FlowDraft<CreateSpec> & {
+	id: string;
+	projectId?: string;
+	formSetup?: SavedCreateSetup;
+};
 /** What a create saves of its spec. Builds without four-legged bodies find a create by `spec.projectId` and would offer to
  *  continue one as a paid humanoid, so a four-legged create keeps its character ID beside the spec, where only builds that
  *  know the body look. */
@@ -8167,7 +8203,8 @@ function removeCreate(run: CreateAttempt) {
 	if (index >= 0) creates.splice(index, 1);
 	if (createPresentation.id === run.id) createPresentation.id = '';
 }
-function addCreate(id: string, spec: CreateSpec) {
+function addCreate(id: string, spec: CreateSpec, formSetup?: SavedCreateSetup) {
+	const setup = readCreateSetup(formSetup, spec.reference);
 	creates.push({
 		id,
 		spec,
@@ -8175,7 +8212,8 @@ function addCreate(id: string, spec: CreateSpec) {
 		projectId: '',
 		progress: null,
 		error: '',
-		views: []
+		views: [],
+		...(setup && { draft: { setup, saved: null } })
 	});
 	return creates[creates.length - 1];
 }
@@ -8199,7 +8237,7 @@ export function endCreatePresentation() {
 const canDriveCreate = () => !hmrReloading && queue.role !== 'follower';
 export async function startCreate(
 	input: CreateSpec,
-	present = false,
+	present: boolean | CreateFormSnapshot = false,
 	attemptId?: string,
 	publishedOnly = false,
 	reuseOnly = false
@@ -8220,6 +8258,7 @@ export async function startCreate(
 	const id = attemptId ?? spec.projectId;
 	const run = creates.find((attempt) => attempt.id === id) ?? addCreate(id, spec);
 	if (run.running || run.projectId) return;
+	if (typeof present === 'object') run.draft = present;
 	if (present) presentCreate(run.id);
 	run.running = true;
 	const key = createDraftKey(run.id);
@@ -8227,15 +8266,19 @@ export async function startCreate(
 	const current = () => canDriveCreate() && active;
 	let callbacksDone = false;
 	Object.assign(run, { spec, error: '', progress: null, views: [] });
+	const stored = {
+		...createDraftSpec(spec),
+		...(run.draft && { formSetup: saveCreateSetup($state.snapshot(run.draft.setup)) })
+	};
 	try {
 		await db.put('projects', key, {
 			id: key,
-			...createDraftSpec(spec),
+			...stored,
 			status: 'running',
 			requestText: requestTextOf(spec)
 		});
 		// The form's draft now lives in the saved attempt.
-		if (run.draft) clearCreatorDraft(run.draft.saved);
+		if (run.draft?.saved) clearCreatorDraft(run.draft.saved);
 		const flow = await createFlow();
 		if (!current()) return;
 		const id = await flow.createCharacter(
@@ -8276,7 +8319,7 @@ export async function startCreate(
 			run.error = e instanceof LocalizedError ? e : errorText(e);
 			const error = await persistFlowFailure(
 				key,
-				{ ...createDraftSpec(spec), progress: $state.snapshot(run.progress) },
+				{ ...stored, progress: $state.snapshot(run.progress) },
 				e
 			);
 			if (current()) {
@@ -8327,13 +8370,14 @@ export async function resumeCreate() {
 				if (!canDriveCreate()) return;
 				if (!published && cleared)
 					// Saved as stopped first, so an update or another reload finds it waiting too.
-					addCreate(id, record.spec).error = await persistFlowFailure(
+					addCreate(id, record.spec, record.formSetup).error = await persistFlowFailure(
 						record.id,
-						createDraftSpec(record.spec),
+						{ ...createDraftSpec(record.spec), formSetup: record.formSetup },
 						restoredFlowError(record, STOPPED)
 					);
 				else if (!published && deferKeylessFlow('create')) createResumed = false;
-				else
+				else {
+					addCreate(id, record.spec, record.formSetup);
 					void startCreate(
 						record.spec,
 						false,
@@ -8341,8 +8385,9 @@ export async function resumeCreate() {
 						!!published,
 						record.spec.sideFacingAngle === 22.5
 					);
+				}
 			} else {
-				const run = addCreate(id, record.spec);
+				const run = addCreate(id, record.spec, record.formSetup);
 				run.progress = record.progress ?? null;
 				run.error = restoredFlowError(record, STOPPED);
 			}
@@ -8361,7 +8406,7 @@ export async function discardCreate(id: string) {
 	try {
 		await db.del('projects', createDraftKey(id));
 		// Still saved when the attempt itself never was.
-		if (run.draft) clearCreatorDraft(run.draft.saved);
+		if (run.draft?.saved) clearCreatorDraft(run.draft.saved);
 		removeCreate(run);
 		return true;
 	} catch (error) {

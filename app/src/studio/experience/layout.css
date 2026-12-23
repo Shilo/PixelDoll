@@ -305,12 +305,12 @@
 .experience[data-overflow~='fullscreen'] .mobile-fullscreen {
 	display: flex !important;
 }
-/* The divider above moved actions shows only when one is in the menu. The studio always moves Undo first; New character
-   moves only Full screen and Audio, whose rows may be missing (no Fullscreen API, audio off). */
+/* Show the divider only when an action moved into the menu. Full screen and Audio can be unavailable. */
 :is(
 		.experience[data-overflow~='undo'] .options-menu:has(.mobile-undo),
 		.experience[data-overflow~='fullscreen'] .options-menu:has(.mobile-fullscreen),
 		.experience[data-overflow~='audio'] .options-menu:has(.mobile-audio),
+		.experience[data-overflow~='export'] .options-menu:has(.mobile-export),
 		.compact-playback .options-menu:has(.mobile-mount)
 	)
 	.mobile-sep {

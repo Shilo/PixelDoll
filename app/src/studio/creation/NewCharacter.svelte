@@ -40,8 +40,10 @@
 	import { formDrafts } from '../formDrafts.ts';
 	import { drawNewCharacter } from '../drawing.svelte.ts';
 	import {
+		cancelCreatorDraftPublication,
 		clearCreatorDraft,
 		readCreatorDraft,
+		readCreatorReference,
 		replaceCreatorDraft,
 		saveCreatorDraft,
 		savedCreatorDraft,
@@ -147,18 +149,43 @@
 	// A parked draft, else the one saved on this device (creatorDraft.ts), comes back only into the form; an attempt shown on
 	// opening keeps it waiting, untouched, until the form shows.
 	let behindAttempt = untrack(() => !!createPresentation.id);
+	let referenceRestore = 0;
+	let restoringReference = $state(false);
+	let savingReference = $state(false);
+	let referenceSaveFailed = $state(false);
+	let referenceSave: Promise<boolean> | undefined;
+	let savingSetup = false;
+
+	function cancelReferenceRestore() {
+		referenceRestore++;
+		restoringReference = false;
+	}
+
 	/** The draft kept for this session, else the one saved on this device. */
 	function restoreDraft() {
 		const kept = formDrafts.character;
-		if (!kept) return readCreatorDraft();
-		showCreatorDraft(kept);
-		return kept;
+		if (kept) showCreatorDraft(kept);
+		const draft = kept ?? readCreatorDraft();
+		const restored = draft?.referenceMissing && readCreatorReference(draft.referenceId);
+		if (restored) {
+			const request = ++referenceRestore;
+			restoringReference = true;
+			void restored.then((reference) => {
+				if (closed || createPresentation.id || request !== referenceRestore) return;
+				restoringReference = false;
+				if (reference && d.referenceMissing && !d.reference) {
+					d.reference = reference;
+					d.referenceMissing = undefined;
+				}
+			});
+		}
+		return draft;
 	}
 	const parked = behindAttempt ? undefined : restoreDraft();
 	if (!behindAttempt) formDrafts.character = undefined;
 	let d = $state<CharacterDraft>(parked ?? structuredClone(defaults));
 	const creating = $derived(creates.find((run) => run.id === createPresentation.id));
-	// Text, choices or an image worth keeping. Only a drawing of its own is lost by a reload (creatorDraft.ts).
+	// Text, choices or an image worth keeping.
 	const changed = $derived(draftChanged(d, defaults));
 
 	let closed = false;
@@ -174,7 +201,10 @@
 	// itself is saved, so the form never invites buying the same character twice.
 	$effect(() => {
 		form = !creating && !discardingAttempt;
-		if (!form) return;
+		if (!form) {
+			cancelReferenceRestore();
+			return;
+		}
 		submitted = false;
 		if (setup) d = setup;
 		else if (behindAttempt) d = restoreDraft() ?? d;
@@ -182,11 +212,20 @@
 		setup = undefined;
 		behindAttempt = false;
 		formDrafts.character = undefined;
-		if (changed) saveCreatorDraft($state.snapshot(d));
-		else clearCreatorDraft();
+		if (changed) {
+			const pending = (referenceSave = saveCreatorDraft($state.snapshot(d)));
+			savingReference = !!pending;
+			if (pending)
+				void pending.then((saved) => {
+					if (referenceSave !== pending) return;
+					savingReference = false;
+					referenceSaveFailed = !saved;
+				});
+		} else clearCreatorDraft();
 	});
 	onDestroy(() => {
 		closed = true;
+		cancelCreatorDraftPublication();
 		// Kept for this session, as every creation screen's input is, unless an attempt took it. The copy saved on this device
 		// is for a reload or a closed window while the screen is open, so after leaving, a reload opens the saved starting
 		// choices again. Behind an attempt, an unsent draft waits untouched.
@@ -205,7 +244,7 @@
 	/** Edit setup's question about the draft it names. */
 	let replacing = $state<{ draft: string; newer: boolean }>();
 	async function editSetup() {
-		if (!creating) return;
+		if (!creating || savingSetup) return;
 		const run = creating,
 			waiting = waitingDraft();
 		if (waiting && waiting !== replacing?.draft) {
@@ -215,8 +254,19 @@
 		replacing = undefined;
 		const made = run.draft;
 		const next = $state.snapshot(made?.setup) ?? draftFromSpec($state.snapshot(run.spec));
+		if (next.reference) delete next.referenceId;
 		// The setup is saved before its attempt goes, so a failure or a closed window leaves at least one of them.
-		const restore = replaceCreatorDraft(next);
+		savingSetup = true;
+		const restore = await replaceCreatorDraft(next).finally(() => (savingSetup = false));
+		if (closed || creating?.id !== run.id) {
+			if (typeof restore === 'function') restore();
+			return;
+		}
+		if (restore === 'changed') {
+			const newer = waitingDraft();
+			if (newer) replacing = { draft: newer, newer: true };
+			return;
+		}
 		setup = next;
 		if (!restore) {
 			// No room to save it: the form still opens, and the stopped attempt stays in Activity.
@@ -311,6 +361,7 @@
 	let panel = $state<CreationPanel>();
 	let enhancing = $state(false);
 	let referenceLoading = $state(false);
+	const referenceBusy = $derived(referenceLoading || restoringReference || savingReference);
 	let note = $state<Message | string>('');
 	// Advanced starts open when a restored draft already changed something there, so no choice is hidden.
 	let advancedOpen = $state(
@@ -376,7 +427,7 @@
 		return { kind: 'character', input };
 	});
 	const detailsSpec = $derived<EnhanceSpec>({ ...promptSpec, description: d.prompt });
-	const enhanceBlocked = $derived(referenceLoading || !!bodyError || d.prompt.length > 2000);
+	const enhanceBlocked = $derived(referenceBusy || !!bodyError || d.prompt.length > 2000);
 	const enhanceScope = `enhance:${crypto.randomUUID()}`;
 	function edited() {
 		note = '';
@@ -455,7 +506,7 @@
 	// What blocks Create, its section, and the control pressing Create moves focus to.
 	type Blocker = { text: string; section: string; field: () => HTMLElement | null };
 	// A draft that lost its image would buy a different character, so the person adds it again or gives it up.
-	const imageMissing = $derived(!!d.referenceMissing && !d.reference);
+	const imageMissing = $derived(!restoringReference && !!d.referenceMissing && !d.reference);
 	const referenceButton = () =>
 		document.querySelector<HTMLElement>(`#${CSS.escape(formId)}-reference button`);
 	const blocker = $derived.by((): Blocker | undefined => {
@@ -525,7 +576,7 @@
 	}
 
 	function press() {
-		if (creating || imageMissing || errors.length || enhancing || referenceLoading || tierBlocked)
+		if (creating || imageMissing || errors.length || enhancing || referenceBusy || tierBlocked)
 			return;
 		const approved = formSpec;
 		const draft = { setup: $state.snapshot(d), saved: savedCreatorDraft() };
@@ -538,7 +589,7 @@
 		withKey(
 			() => {
 				if (closed || submitted || creating) return;
-				if (formSpec !== approved || referenceLoading || enhancing) {
+				if (formSpec !== approved || referenceBusy || enhancing) {
 					toast(message('stateGeneration.changed'), { tone: 'warning', report: false });
 					return;
 				}
@@ -546,10 +597,7 @@
 					if (closed || submitted || creating) return;
 					submitted = true;
 					formDrafts.character = undefined;
-					void startCreate(spec, true);
-					// The attempt keeps the form it was made from, for Edit setup.
-					const run = creates.find((attempt) => attempt.id === createPresentation.id);
-					if (run) run.draft = draft;
+					void startCreate(spec, draft);
 				});
 			},
 			createMinimumTier(spec),
@@ -883,7 +931,7 @@
 		oninspect={() => void showChoice('directions')}
 		importShortcut={() => ({
 			label: t('import.importCharacter'),
-			disabled: enhancing || referenceLoading,
+			disabled: enhancing || referenceBusy,
 			// Drawn from what this form shows, never another tab's saved draft.
 			draw: () => drawNewCharacter($state.snapshot(d))
 		})}
@@ -920,7 +968,7 @@
 					readPrompt(d, saved);
 				}}
 				spec={detailsSpec}
-				accept={(enhanced) => enhancedDetails(d, enhanced)}
+				accept={(enhanced, shorten) => enhancedDetails(d, enhanced, shorten)}
 				activity={{ scope: `${enhanceScope}:details`, label: 'Enhance character prompt' }}
 				maxOutput={2000}
 				enhanceDisabled={enhanceBlocked}
@@ -964,12 +1012,17 @@
 					bind:value={
 						() => d.reference,
 						(reference) => {
+							cancelReferenceRestore();
+							referenceSaveFailed = false;
+							d.referenceId = undefined;
 							d.reference = reference;
 							// Found again: taking it out later is a choice, not a loss.
 							if (reference) d.referenceMissing = undefined;
 						}
 					}
-					bind:loading={referenceLoading}
+					bind:loading={
+						() => referenceLoading || restoringReference, (loading) => (referenceLoading = loading)
+					}
 					sideBySide="compact"
 					label={modelId === 'standard' ? t('create.form.reference.characterSprite') : undefined}
 					hint={t(characterReference[modelId].hint)}
@@ -977,6 +1030,11 @@
 					issue={displayError(characterReferenceIssue(d.reference, d.model, frame, d.body) ?? '')}
 					disabled={enhancing}
 				/>
+				{#if referenceSaveFailed && d.reference}
+					<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+						{t('create.form.reference.saveUnavailable')}
+					</p>
+				{/if}
 				{#if imageMissing}<p class="bu-notice" data-size="compact" data-tone="warning">
 						<TriangleAlert size={16} /><span>{t('create.form.reference.chooseAgain')}</span>
 						<button
@@ -986,7 +1044,9 @@
 							disabled={enhancing || referenceLoading}
 							data-trail="create.continueWithoutReference"
 							onclick={(event) => {
+								cancelReferenceRestore();
 								d.referenceMissing = undefined;
+								d.referenceId = undefined;
 								// Not Create, which a held Enter would press. A tap (detail is 0 for keys) leaves the form where it is.
 								referenceButton()?.focus({ preventScroll: event.detail > 0 });
 							}}>{t('create.form.reference.continueWithout')}</button
@@ -1467,7 +1527,7 @@
 		estimate={bodyError || !d.selected.length ? undefined : `~${gensRange}`}
 		estimateLabel={t('create.sheet.estimated', { gens: gensRange })}
 		{scope}
-		busy={enhancing || referenceLoading}
+		busy={enhancing || referenceBusy}
 		{compact}
 		onpress={press}
 		onblocked={() => void showBlocker()}

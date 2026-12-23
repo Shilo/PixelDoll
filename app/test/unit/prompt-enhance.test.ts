@@ -12,8 +12,10 @@ import {
 	enhanceErrorMessage,
 	enhancePrompt,
 	enhanceRequest,
+	EnhanceEmpty,
 	EnhanceTooLong,
 	pixenSize,
+	shortenEnhancement,
 	trimStaticBoilerplate,
 	type EnhanceSpec
 } from '../../src/studio/promptEnhance.ts';
@@ -160,16 +162,39 @@ describe('enhancePrompt', () => {
 			)
 		).resolves.toBe('Fist raised high.');
 	});
-	test.each([{}, { enhanced_prompt: '' }, { enhanced_prompt: 'a'.repeat(2001) }])(
-		'rejects malformed or overlong output %j without retrying',
+	test.each([{}, { enhanced_prompt: '' }, { enhanced_prompt: '  \n ' }])(
+		'reports empty output %j without retrying',
 		async (response) => {
 			api.mockResolvedValue(response);
 			await expect(
 				enhancePrompt('fixture-key', character, 'elf', 2000, new AbortController().signal, activity)
-			).rejects.toBeInstanceOf(EnhanceTooLong);
+			).rejects.toBeInstanceOf(EnhanceEmpty);
 			expect(api).toHaveBeenCalledTimes(1);
 		}
 	);
+	it('carries the returned text when the answer exceeds the field limit', async () => {
+		const text = 'a'.repeat(2001);
+		api.mockResolvedValue({ enhanced_prompt: text });
+		await expect(
+			enhancePrompt('fixture-key', character, 'elf', 2000, new AbortController().signal, activity)
+		).rejects.toMatchObject({ text });
+		expect(api).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('shortenEnhancement', () => {
+	it('prefers complete sentences, then words, then a safe hard cut', () => {
+		expect(shortenEnhancement('Red cloak. Warm leather boots.', 18)).toBe('Red cloak.');
+		expect(shortenEnhancement('First sentence. Second sentence.', 15)).toBe('First sentence.');
+		expect(shortenEnhancement('Red cloak with gold trim', 13)).toBe('Red cloak');
+		expect(shortenEnhancement('赤い帽子。青い服。', 8)).toBe('赤い帽子。');
+		expect(shortenEnhancement('unbroken', 3)).toBe('unb');
+	});
+	it('fits both limits without splitting a grapheme', () => {
+		expect(shortenEnhancement('🦊🔔🔥', 3, 4)).toBe('🦊🔔');
+		expect(shortenEnhancement('🦊', 1, 1)).toBe('');
+		expect(shortenEnhancement('a🦊', 2, 3)).toBe('a🦊');
+	});
 });
 
 describe('enhanceErrorMessage', () => {
@@ -178,7 +203,8 @@ describe('enhanceErrorMessage', () => {
 		[new ApiError(402), 'create.form.enhanceError.credits'],
 		[new ApiError(0), 'create.form.enhanceError.noAnswer'],
 		[new ApiError(500), 'create.form.enhanceError.failedApi'],
-		[new EnhanceTooLong(), 'create.form.tooLong']
+		[new EnhanceTooLong('overlong result'), 'create.form.tooLong'],
+		[new EnhanceEmpty(), 'create.form.enhanceEmpty']
 	])('%s', (error, key) => {
 		expect(enhanceErrorMessage(error)).toMatchObject({ key });
 	});

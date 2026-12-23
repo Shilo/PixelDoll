@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 // @ts-ignore spike JS client
-import { client } from '../lib/api.mjs';
+import { spikeAgentClient } from '../lib/agent.mjs';
 const APP = new URL('../../../app/src/lib/', import.meta.url).href; // this checkout's app (a worktree tests its own code)
 export const items = await import(APP + 'items/items.ts');
 export const chroma = await import(APP + 'image/chroma.ts');
@@ -19,8 +19,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const strip = (v: any): any => typeof v === 'string' && v.length > 300 ? `<${v.length} chars>` : Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)])) : v;
 const logFile = path.join(OUT, 'calls.jsonl');
 const log = { call: (c: any) => fs.appendFileSync(logFile, JSON.stringify({ t: new Date().toISOString(), ...strip(c) }) + '\n'), event: (e: any) => fs.appendFileSync(logFile, JSON.stringify({ t: new Date().toISOString(), event: strip(e) }) + '\n') };
-const key = process.env.PIXELLAB_API_KEY_AGENT_DEV;
-export const api = key ? client({ key, log }) : null;
+export const api = spikeAgentClient(log);
 
 export const b64 = async (im: Img) => Buffer.from(await encodePngBytes(im)).toString('base64');
 export const save = async (file: string, im: Img) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, await encodePngBytes(im)); return im; };

@@ -65,9 +65,13 @@
 	} from './icons.ts';
 
 	/** `creator`: the New character screen, which has no character actions to move here. */
-	let { context = 'screen' }: { context?: 'screen' | 'creator' } = $props();
+	let {
+		context = 'screen',
+		selectionExportDisabled = true
+	}: { context?: 'screen' | 'creator'; selectionExportDisabled?: boolean } = $props();
 	const studio = $derived(experience.screen === 'studio' && context === 'screen');
-	const hasToolbarOverflow = $derived(studio || experience.screen === 'creation');
+	const characters = $derived(experience.screen === 'characters' && context === 'screen');
+	const hasToolbarOverflow = $derived(studio || characters || experience.screen === 'creation');
 	/** The browser's own web app: never inside PixelDoll Desktop or a backup opened as a copy. */
 	const webAppInstall = import.meta.env.PROD && !workspaceCopy && !isDesktop();
 	/** PixelDoll Desktop is offered on a computer's browser, installed web app included; phones have none. */
@@ -76,8 +80,11 @@
 	/** A browser with WebMCP runs AI apps itself, so only other computer browsers are sent to PixelDoll Desktop. */
 	const recommendDesktop = onComputer && !browserModelContext();
 	const m = $derived(store.project?.manifest);
+	const exportDisabled = $derived(characters ? selectionExportDisabled : !m);
 	const undoText = $derived(historyText('undo'));
 	const redoText = $derived(historyText('redo'));
+	const activity = $derived(activityStatus.elsewhere);
+	const activityDescriptionId = $props.id();
 	const closeOptions = () => document.getElementById('experience-options')?.hidePopover();
 </script>
 
@@ -194,13 +201,14 @@
 				><Share2 size={18} /><span class="row-name">{openerLabel(t('common.share'))}</span
 				><SurfaceChevron /></button
 			>{/if}
-		{#if studio}<button
+		{#if studio || characters}<button
 				class="row bu-action mobile-export"
 				data-trail="more.export"
 				data-variant="quiet"
 				aria-haspopup="dialog"
-				disabled={!m}
+				disabled={exportDisabled}
 				onclick={() => {
+					if (exportDisabled) return;
 					closeOptions();
 					ui.sheet = 'export';
 				}}
@@ -259,6 +267,7 @@
 			class="row bu-action"
 			data-variant="quiet"
 			data-trail="more.activity"
+			aria-describedby={activity ? activityDescriptionId : undefined}
 			onclick={() => {
 				closeOptions();
 				ui.sheet = 'activity';
@@ -268,6 +277,13 @@
 				{@const title = ownerTabTitle()}
 				<span class="faint small"
 					>{title ? t('toolbar.tabTitle', { title }) : t('toolbar.otherTab')}</span
+				>
+			{/if}{#if activity}
+				<span class="attention-dot" data-activity={activity} aria-hidden="true"></span>
+				<span id={activityDescriptionId} hidden
+					>{t(
+						activity === 'stopped' ? 'toolbar.activityAttention' : 'toolbar.activityRunning'
+					)}</span
 				>
 			{/if}{#if activityStatus.stopped}<span class="badge danger"
 					>{formatNumber(activityStatus.stopped)}</span
@@ -456,6 +472,9 @@
 		height: 8px;
 		border-radius: 50%;
 		background: var(--bu-accent);
+	}
+	.attention-dot[data-activity='stopped'] {
+		background: var(--bu-danger);
 	}
 	@container (max-width: 300px) {
 		.wardrobe-status {

@@ -6,8 +6,8 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 $root = Join-Path $env:RUNNER_TEMP 'pixeldoll-pages-compatibility'
 $install = Join-Path $root 'install'
 $state = Join-Path $env:LOCALAPPDATA 'PixelDoll MCP'
-$studioProfile = Join-Path $env:LOCALAPPDATA 'app.pixeldoll.desktop'
-foreach ($path in @($root, $state, $studioProfile)) {
+$studioProfiles = 'dev.shilogic.pixeldoll', 'app.pixeldoll.desktop' | ForEach-Object { Join-Path $env:LOCALAPPDATA $_ }
+foreach ($path in @($root, $state) + $studioProfiles) {
   if (Test-Path -LiteralPath $path) { throw "Expected a fresh fixture path at $path." }
 }
 if (Get-Process -Name pixeldoll,pixeldoll-mcp -ErrorAction SilentlyContinue) {

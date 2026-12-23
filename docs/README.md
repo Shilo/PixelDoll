@@ -23,6 +23,8 @@ The [export style guide](architecture/export-style-guide.md) defines the charact
 
 To diagnose and fix what a user reported (a Library backup with or without debugging details, a problem report, pasted errors), hand it to an agent with the [debug-user-report skill](../.agents/skills/debug-user-report/SKILL.md); see [how to use it](handoff/debug-user-report-skill.md#using-the-skill).
 
+To finish a branch, invoke the [ship skill](../.agents/skills/ship/SKILL.md): `ship` commits, tests and merges to local `main`, then cleans up; `ship push` also publishes `main` and follows the deploy.
+
 For a new agent-led research and implementation cycle, invoke the [repeatable paper-doll improvement workflow](handoff/paperdoll-improvement-cycle.md). It covers repository review, online discovery, local source and tool experiments, independent challenge, live PixelLab testing, and verified improvements.
 
 **Evidence media lives at commit [1f95029](https://github.com/Shilo/PixelDoll/tree/b35253a395f9a414f3c131ce43183ce25ff570fe).** Spike outputs (`spikes/api/out/`), test

@@ -687,6 +687,7 @@ describe('automatic startup updates revalidate asynchronous work', () => {
 			now: () => Date.now(),
 			getEntriesByType: () => [{ type: 'navigate' }]
 		});
+		vi.stubGlobal('localStorage', { getItem: () => null });
 		const marker = new Map<string, string>();
 		vi.stubGlobal('sessionStorage', {
 			getItem: (key: string) => marker.get(key) ?? null,
@@ -705,17 +706,32 @@ describe('automatic startup updates revalidate asynchronous work', () => {
 	it('uses the verified fast path and records loop protection only immediately before reload', async () => {
 		const app = await readyStartup();
 		try {
+			const prepare = vi.fn(async () => {});
+			app.client.retryUpdateReload();
+			expect(app.reload).not.toHaveBeenCalled();
 			app.reload.mockImplementationOnce(() => {
 				expect(get(app.client.pwa)).toMatchObject({ ready: true, reloading: true });
 				expect(app.beforeReload).toHaveBeenCalledOnce();
 				expect([...app.marker.values()]).toEqual(['1']);
 			});
 			expect(app.reloadStates).not.toContain(true);
-			await app.client.applyUpdate(async () => {}, app.automatic);
+			await app.client.applyUpdate(prepare, app.automatic);
 			expect(app.messages).toContain('ACTIVATE');
 			expect(app.beforeReload).toHaveBeenCalledOnce();
 			expect([...app.marker.values()]).toEqual(['1']);
 			expect(app.reload).toHaveBeenCalledOnce();
+			const completed = { prepares: prepare.mock.calls.length, messages: [...app.messages] };
+			app.reload.mockImplementationOnce(() => {
+				throw new Error('Retry blocked');
+			});
+			expect(() => app.client.retryUpdateReload()).toThrow('Retry blocked');
+			expect(get(app.client.pwa).reloading).toBe(true);
+			app.client.retryUpdateReload();
+			expect(app.reload).toHaveBeenCalledTimes(3);
+			expect(app.messages).toEqual(completed.messages);
+			expect(prepare).toHaveBeenCalledTimes(completed.prepares);
+			expect(app.beforeReload).toHaveBeenCalledOnce();
+			expect([...app.marker.values()]).toEqual(['1']);
 		} finally {
 			app.stop();
 		}
@@ -724,11 +740,20 @@ describe('automatic startup updates revalidate asynchronous work', () => {
 	it('uses a fresh hosted Desktop navigation with a stale document controller', async () => {
 		const app = await readyStartup(undefined, { desktop: true, keepOldController: true });
 		try {
+			const tauri = (
+				window as unknown as { __TAURI__: { core: { invoke: () => Promise<unknown> } } }
+			).__TAURI__;
+			const invoke = vi.spyOn(tauri.core, 'invoke');
 			await app.client.applyUpdate(async () => {}, app.automatic);
 			expect(app.serviceWorker.controller).not.toBe(app.registration.active);
 			expect(app.beforeReload).toHaveBeenCalledOnce();
 			expect(app.replace).toHaveBeenCalledExactlyOnceWith(scope);
 			expect(app.reload).not.toHaveBeenCalled();
+			const calls = [...invoke.mock.calls];
+			app.client.retryUpdateReload();
+			expect(app.replace.mock.calls).toEqual([[scope], [scope]]);
+			expect(app.reload).not.toHaveBeenCalled();
+			expect(invoke.mock.calls).toEqual(calls);
 		} finally {
 			app.stop();
 		}

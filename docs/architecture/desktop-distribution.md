@@ -59,7 +59,7 @@ The [updater qualification workflow](../../.github/workflows/desktop-updater-qua
 
 [Desktop release](../../.github/workflows/desktop-release.yml) runs half an hour after the weekly notes release, on the same days, and on demand (**Run workflow**, a dry run by default). It ships Windows x64, macOS and Linux x64 together when the desktop version on `main` is higher than the one every platform in `releases/desktop.json` offers, so a week without installer changes does nothing.
 
-1. **Decide.** Compares the version with the feed on `main`, the feed the site serves and the published `desktop-v<version>` release. A feed that landed but never deployed only needs a deploy, and a published release only needs the feed. Both resume without approval. Anything else builds. A draft means nothing shipped, so it is never resumed: the release step deletes every desktop draft and builds, qualifies and approves its version again.
+1. **Decide.** Compares the version with the feed on `main`, the feed the site serves and the published `desktop-v<version>` release. A feed that landed but never deployed only needs a deploy, and a published release only needs the feed. Both resume after the owner's approval, so a withdrawn release never comes back by itself. Anything else builds. A draft means nothing shipped, so it is never resumed: the release step deletes every desktop draft and builds, qualifies and approves its version again.
 2. **Package.** Builds each platform's package on its own runner with `desktop/updater.pub` compiled in. No secret is involved, and it writes `SHA256SUMS` and the package description.
 3. **Qualify.** Clean runners install those exact bytes, checked by SHA-256, and drive them against the live site: Windows in `desktop-live.yml`, macOS and Ubuntu 22.04 and 24.04 in `desktop-live-unix.yml`. In parallel, `desktop-updater-qualification.yml` and `desktop-updater-unix.yml` build two isolated versions of the same commit, sign them with a disposable key and drive the real update from one to the other. Every check must pass.
 4. **Release.** Waits for the owner's approval on `desktop-release`, then signs each qualified package after checking its digest, drafts one `desktop-v<version>` at the packaged commit with every download, update payload, `.sig` and one `SHA256SUMS`, re-downloads them to check every digest, publishes without making it the latest release, and checks that the tag points at the packaged commit. Last, it writes `releases/desktop.json` into the newest `main`, commits it when it changed (under each platform, `version`, `tag`, `url` for the update payload, `download` for the file a person installs, and `signature`) and dispatches a Pages deploy. The feed changes no `app/` path, so the site keeps its version with a new build id, as for release notes.
@@ -67,6 +67,18 @@ The [updater qualification workflow](../../.github/workflows/desktop-updater-qua
 After either release workflow, [Attach desktop to weekly release](../../.github/workflows/attach-desktop.yml) copies the installers the feed offers, with their checksums, to the latest weekly `v<version>` release, so the release page most people open has them. It replaces copies of an older desktop version there; earlier weekly releases keep theirs. The `desktop-v<version>` release stays the original that the site and the updater use.
 
 A release ships every platform or none. A published installer is never replaced: a fix gets a new version. A dry run packages and qualifies without approval and publishes nothing.
+
+### Withdraw a bad version
+
+This stops more copies from updating. A copy that already updated keeps the bad version until a higher one ships.
+
+1. Stop new runs: `gh workflow disable desktop-release.yml --repo Shilo/PixelDoll`, and cancel a run that is active.
+2. Turn its release back into a draft: `gh release edit desktop-v<version> --draft=true --repo Shilo/PixelDoll`.
+3. Revert the commit on `main` that changed `releases/desktop.json` and push.
+4. Deploy it: `gh workflow run pages.yml --ref main -f deploy=true --repo Shilo/PixelDoll`. The site may serve the old feed for 10 more minutes.
+5. Check that <https://pixeldoll.app/releases/desktop.json> offers the earlier version.
+6. Put the earlier installers back on the weekly release: `gh workflow run attach-desktop.yml --repo Shilo/PixelDoll`.
+7. Release the fix as a higher version. First enable the workflow again with `gh workflow enable desktop-release.yml --repo Shilo/PixelDoll`.
 
 ## Qualification
 

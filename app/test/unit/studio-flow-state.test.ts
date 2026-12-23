@@ -2649,18 +2649,20 @@ describe('undo history', () => {
 		expect(s.savedRevision('rig-a')).not.toBe(revision);
 		expect(s.doc.undo.map((step) => step.label)).toEqual([message('itemPane.matchItemColors')]);
 		// Changes since to other items and to this item's name stay.
-		itemIn(saved.get('rig-a'), 'hat_wizard').name = 'Pointy hat';
+		const hat = () => itemIn(saved.get('rig-a'), 'hat_wizard');
+		const liveRules = { name: 'Pointy hat', untucks: ['hair'], follow: 'move' };
+		Object.assign(hat(), liveRules);
 		itemIn(saved.get('rig-a'), 'cape_red').prompt = 'newer cape';
 		await s.undo();
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').dressed).toBeUndefined();
-		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Pointy hat');
+		expect(hat()).toMatchObject(liveRules);
 		expect(itemIn(saved.get('rig-a'), 'cape_red').prompt).toBe('newer cape');
 		expect([...mocks.updateCharacter.mock.calls.at(-1)![1].keys()]).toEqual([matched]);
 		await s.redo();
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').dressed).toEqual({
 			south: `sha256:${matched}`
 		});
-		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Pointy hat');
+		expect(hat()).toMatchObject(liveRules);
 		// The same item's artwork changed since (another tab): Undo refuses rather than revert that change, and the step goes.
 		itemIn(saved.get('rig-a'), 'hat_wizard').prompt = 'redrawn elsewhere';
 		await s.undo();
@@ -2691,10 +2693,17 @@ describe('undo history', () => {
 				draft.items.find((item) => item.id === 'hat_wizard')!,
 				{
 					hides: ['hair'],
-					follow: 'turn'
+					follow: 'turn',
+					untucks: ['hair']
 				}
 			);
-			draft.items.find((item) => item.id === 'cape_red')!.hides = ['feet'];
+			Object.assign(
+				draft.items.find((item) => item.id === 'cape_red')!,
+				{
+					hides: ['feet'],
+					untucks: ['body']
+				}
+			);
 			const key = 'pixeldoll.unsaved.rig-a';
 			pending.set(
 				key,
@@ -2713,6 +2722,7 @@ describe('undo history', () => {
 			moved.slot = 'torso_inner';
 			moved.hides = ['back'];
 			moved.follow = 'off';
+			moved.untucks = ['back'];
 
 			await s.openProject('rig-a', { quiet: true });
 
@@ -2723,10 +2733,14 @@ describe('undo history', () => {
 			});
 			expect(itemIn(saved.get('rig-a'), 'hat_wizard')).toMatchObject({
 				hides: ['back'],
-				follow: 'off'
+				follow: 'off',
+				untucks: ['back']
 			});
 			expect(itemIn(saved.get('rig-a'), 'cape_red').hides ?? null).toEqual(
 				scoped ? ['feet'] : null
+			);
+			expect(itemIn(saved.get('rig-a'), 'cape_red').untucks ?? null).toEqual(
+				scoped ? ['body'] : null
 			);
 			expect(pending.has(key)).toBe(false);
 		}
@@ -3311,6 +3325,26 @@ test('a character that cannot open says why before the demo replaces it', async 
 	await s.openProject('rig-broken');
 	expect(s.ui.toast).toEqual(
 		message('state.couldNotOpenThatCharacterError', { error: 'broken record' })
+	);
+});
+
+test('a mount that cannot open leaves the current character usable', async () => {
+	mocks.source.mockRejectedValue(new Error('broken mount'));
+	const s = await import('../../src/studio/state.svelte.ts');
+	const project = await equipmentFixture();
+	s.doc.id = 'rig-rider';
+	s.store.project = project;
+	vi.spyOn(console, 'error').mockImplementation(() => {});
+
+	await s.openProject('fixture:griffin', { keepCurrentOnError: true });
+
+	expect(mocks.source).toHaveBeenCalledTimes(1);
+	expect(s.doc.id).toBe('rig-rider');
+	expect(s.doc.error).toBe('');
+	expect(s.doc.loading).toBe(false);
+	expect(s.store.project).toBe(project);
+	expect(s.ui.toast).toEqual(
+		message('state.couldNotOpenThatCharacterError', { error: 'broken mount' })
 	);
 });
 

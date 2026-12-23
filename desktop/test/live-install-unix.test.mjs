@@ -31,16 +31,21 @@ const expectedSha256 = process.env.PIXELDOLL_DESKTOP_LIVE_SHA256;
 const fromRelease = process.env.PIXELDOLL_DESKTOP_LIVE_ARTIFACT;
 const hosted = process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted';
 const home = homedir();
-const identifier = 'app.pixeldoll.desktop';
+const identifier = 'dev.shilogic.pixeldoll';
+/** The app ID of version 1.0.0, whose folders an update moves (src-tauri/src/data_dirs.rs). */
+const formerIdentifier = 'app.pixeldoll.desktop';
+const policy = (id) => `/usr/share/polkit-1/actions/${id}.policy`;
 const bundle = '/Applications/PixelDoll.app';
 const gui = mac ? join(bundle, 'Contents/MacOS/pixeldoll') : '/usr/bin/pixeldoll';
 const companion = mac ? join(bundle, 'Contents/MacOS/pixeldoll-mcp') : '/usr/bin/pixeldoll-mcp';
 const stateDirectory = mac ? join(home, 'Library/Application Support/PixelDoll MCP') : join(home, '.local/share/PixelDoll MCP');
-const library = mac ? join(home, 'Library/Application Support', identifier) : join(home, '.local/share', identifier);
-/** Everything Delete app data removes. */
-const appData = mac
-	? [library, join(home, 'Library/WebKit', identifier), join(home, 'Library/HTTPStorages', identifier), join(home, 'Library/Caches', identifier)]
-	: [library, join(home, '.config', identifier), join(home, '.cache', identifier)];
+const libraryOf = (id) => mac ? join(home, 'Library/Application Support', id) : join(home, '.local/share', id);
+const library = libraryOf(identifier);
+/** Every folder named after an app ID: everything Delete app data removes. */
+const appDataOf = (id) => mac
+	? [libraryOf(id), join(home, 'Library/WebKit', id), join(home, 'Library/HTTPStorages', id), join(home, 'Library/Caches', id)]
+	: [libraryOf(id), join(home, '.config', id), join(home, '.cache', id)];
+const appData = appDataOf(identifier);
 const desktopEntry = '/usr/share/applications/PixelDoll.desktop';
 /** The name the uninstall dialog's REMOVE_COMMAND (src-tauri/src/uninstall.rs) tells people to remove. */
 const packageName = 'pixel-doll';
@@ -48,10 +53,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 const exists = (path) => access(path).then(() => true, () => false);
 /** Where WebKit keeps the profile's Cache Storage: the shell's data directory on Linux, the app's WebKit folder on macOS. */
-const webkitData = mac ? join(home, 'Library/WebKit', identifier) : join(library, 'webview');
+const webkitDataOf = (id) => mac ? join(home, 'Library/WebKit', id) : join(libraryOf(id), 'webview');
 /** The URLs WebKit has a cache record for. Records hold their request URL as Latin-1 or UTF-16 text. */
-async function cachedUrls(urls) {
-	const entries = await readdir(webkitData, { recursive: true, withFileTypes: true }).catch(() => []);
+async function cachedUrls(urls, id) {
+	const entries = await readdir(webkitDataOf(id), { recursive: true, withFileTypes: true }).catch(() => []);
 	const found = new Set();
 	for (const entry of entries) {
 		const path = join(entry.parentPath, entry.name);
@@ -171,6 +176,7 @@ test('the production package installs, serves MCP from the live site, survives o
 	assert(newVersion, `Unexpected package name ${basename(installer)}.`);
 	const first = previous || installer;
 	let version = versionOf(first);
+	const installedIdentifier = () => version === '1.0.0' ? formerIdentifier : identifier;
 	assert(version && (!previous || lower(version, newVersion)), `${first} cannot update to ${newVersion}.`);
 	await mkdir(logs, { recursive: true });
 	const report = { installer: basename(installer), version: newVersion, updatesFrom: previous ? version : null, steps: {} };
@@ -187,7 +193,7 @@ test('the production package installs, serves MCP from the live site, survives o
 	const connect = (t, name, options) => connectTo(t, companion, name, options);
 
 	// Nothing is changed before the machine is known to be clean.
-	for (const path of [bundle, gui, companion, stateDirectory, ...appData].filter((path) => mac || !path.startsWith('/Applications')))
+	for (const path of [bundle, gui, companion, stateDirectory, ...appData, ...appDataOf(formerIdentifier)].filter((path) => mac || !path.startsWith('/Applications')))
 		assert.equal(await exists(path), false, `${path} exists: this is not a clean machine.`);
 	assert.deepEqual(await appProcesses(), []);
 
@@ -249,7 +255,7 @@ test('the production package installs, serves MCP from the live site, survives o
 			// The updater's root helper and its polkit action, which only root may change.
 			const { stdout: helper } = await exec('stat', ['--format=%U %G %a', '/usr/libexec/pixeldoll/install-update']);
 			assert.equal(helper.trim(), 'root root 755');
-			assert(await exists('/usr/share/polkit-1/actions/app.pixeldoll.desktop.policy'), 'The update helper has no polkit action.');
+			assert(await exists(policy(installedIdentifier())), 'The update helper has no polkit action.');
 			const entry = await readFile(desktopEntry, 'utf8');
 			assert.match(entry, /^MimeType=.*x-scheme-handler\/pixeldoll/m, 'pixeldoll:// links do not open PixelDoll.');
 			assert.match(entry, /^Exec=pixeldoll --uninstall$/m, 'The launcher has no Uninstall action.');
@@ -313,7 +319,7 @@ test('the production package installs, serves MCP from the live site, survives o
 		try {
 			// Each check reads the cache records, so pace it to leave the disk to the worker's downloads.
 			await until('the Desktop files to be cached for offline use', async () =>
-				(found = await cachedUrls(urls)).length === urls.length || void await delay(1_000), 180_000);
+				(found = await cachedUrls(urls, installedIdentifier())).length === urls.length || void await delay(1_000), 180_000);
 		} catch (error) {
 			note('first launch', { desktopFiles: urls.length, cached: found.length, missing: urls.filter((url) => !found.includes(url)).slice(0, 10) });
 			throw error;
@@ -354,6 +360,8 @@ test('the production package installs, serves MCP from the live site, survives o
 		const { characterId } = data(await before.call('copy_demo_character'), 'copy_demo_character');
 		await before.close();
 		await stopApp();
+		const formerFolders = installedIdentifier() === formerIdentifier ? [libraryOf(formerIdentifier), webkitDataOf(formerIdentifier)] : [];
+		for (const path of formerFolders) assert(await exists(path), `${path} is missing before the update.`);
 		await install(installer);
 		const from = version;
 		version = newVersion;
@@ -364,7 +372,11 @@ test('the production package installs, serves MCP from the live site, survives o
 		assert.deepEqual(names(await client.tools()), names(fullTools));
 		const { characters } = data(await client.call('list_characters'), 'list_characters');
 		assert(characters.some(({ id }) => id === characterId), 'The update lost the copy made before it.');
-		note('update', { from, to: version });
+		for (const path of [library, webkitDataOf(identifier)]) assert(await exists(path), `${path} is missing after the update.`);
+		for (const path of formerFolders) assert.equal(await exists(path), false, `${path} was not moved.`);
+		if (linux) assert.deepEqual([await exists(policy(identifier)), await exists(policy(formerIdentifier))], [true, false],
+			'The package has another polkit action.');
+		note('update', { from, to: version, moved: formerFolders });
 		await client.close();
 	});
 

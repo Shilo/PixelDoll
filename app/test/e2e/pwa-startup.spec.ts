@@ -304,6 +304,7 @@ FetchEvent.prototype.respondWith = function (response) {
 
 		held = server.hold('release.json');
 		fresh = await context.newPage();
+		const navigationControl = await context.newCDPSession(fresh);
 		await fresh.bringToFront();
 		await pauseDownloadClock(fresh);
 		// A new tab opens where the existing tab is, New character. This launch checks Characters.
@@ -366,8 +367,26 @@ FetchEvent.prototype.respondWith = function (response) {
 			.toBe(true);
 		await fresh.mouse.click(customize.x + customize.width / 2, customize.y + customize.height / 2);
 		await fresh.keyboard.press('2');
-		navigation.release();
+		await navigationControl.send('Page.stopLoading');
+		const updateDialog = fresh.getByRole('dialog');
+		const recovery = updateDialog.getByRole('button', { name: 'Reload', exact: true });
+		await expect(recovery).toHaveCount(0);
+		await fresh.keyboard.press('Tab');
+		await fresh.clock.fastForward(20_000);
+		await expect(recovery).toBeFocused();
+		await fresh.keyboard.press('Escape');
+		await expect(recovery).toBeVisible();
+		await expect(updateDialog.getByRole('button', { name: 'Close', exact: true })).toBeDisabled();
+		const startupMarker = `pixeldoll.startupUpdate:${server.url}`;
+		expect(
+			await fresh.evaluate((key) => sessionStorage.getItem(key), startupMarker)
+		).not.toBeNull();
+		await fresh.keyboard.press('Enter');
 		await loadedBuild(fresh, b, STAGING_TIMEOUT);
+		navigation.release();
+		await expect
+			.poll(() => fresh!.evaluate((key) => sessionStorage.getItem(key), startupMarker))
+			.toBeNull();
 		expect(
 			await fresh.evaluate(() => ({
 				dialog: sessionStorage.getItem('pwa-startup-reload-dialog'),
@@ -441,6 +460,67 @@ test('the first fresh launch discovers and applies a fast new deployment that no
 		).toHaveCount(0);
 	} finally {
 		held?.release();
+		await fresh?.close();
+		await server.close();
+	}
+});
+
+test('the startup update preference keeps a fast deployment ready for manual updating', async ({
+	page,
+	context
+}) => {
+	const a = await testRelease('startup-manual-a', '11.7.1'),
+		b = await testRelease('startup-manual-b', '11.7.2'),
+		server = await pwaServer(a);
+	const about = (tab: Page) => tab.getByRole('button', { name: 'About', exact: true });
+	const preference = (tab: Page) =>
+		tab.getByRole('switch', { name: 'Apply web app updates on startup', exact: true });
+	let fresh: Page | undefined;
+	try {
+		await cachedApp(page, server.url, a);
+		await about(page).click();
+		await expect(preference(page)).toBeChecked();
+		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+		await settings.getByRole('searchbox', { name: 'Search settings' }).fill('updates on startup');
+		await settings.getByRole('button', { name: /^Apply web app updates on startup/ }).click();
+		await expect(preference(page)).toBeFocused();
+		await preference(page).press('Space');
+		await expect(preference(page)).not.toBeChecked();
+
+		server.deploy(b);
+		fresh = await context.newPage();
+		await fresh.bringToFront();
+		await pauseDownloadClock(fresh);
+		await fresh.goto(server.url);
+		await expectControlledNavigation(fresh);
+		await expect(fresh.locator('.customize-action')).toBeEnabled();
+		await expect(fresh.locator('.bu-toast').filter({ hasText: 'Update to v11.7.2' })).toBeVisible({
+			timeout: STAGING_TIMEOUT
+		});
+		await loadedBuild(fresh, a);
+		await expect.poll(() => workerBuild(fresh!, 'waiting')).toBe(b.release.build);
+		await expect(
+			fresh.getByRole('dialog', { name: 'Updating PixelDoll', exact: true })
+		).toHaveCount(0);
+		await fresh.clock.resume();
+
+		await about(fresh).click();
+		await expect(preference(fresh)).not.toBeChecked();
+		await fresh
+			.getByRole('dialog', { name: 'Settings', exact: true })
+			.getByRole('button', { name: 'Update to v11.7.2', exact: true })
+			.click();
+		await loadedBuild(fresh, b, STAGING_TIMEOUT);
+		await about(fresh).click();
+		await expect(preference(fresh)).not.toBeChecked();
+		const updatedSettings = fresh.getByRole('dialog', { name: 'Settings', exact: true });
+		await updatedSettings.getByRole('button', { name: 'Reset all settings…', exact: true }).click();
+		await fresh
+			.getByRole('alertdialog', { name: 'Reset all settings?', exact: true })
+			.getByRole('button', { name: 'Reset settings', exact: true })
+			.click();
+		await expect(preference(fresh)).toBeChecked();
+	} finally {
 		await fresh?.close();
 		await server.close();
 	}

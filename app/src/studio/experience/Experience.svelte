@@ -261,7 +261,14 @@
 		query: () => query
 	});
 	$effect(() => {
-		if (search && list.length && !doc.loading && !list.some((p) => p.id === doc.id))
+		if (
+			experience.screen === 'characters' &&
+			ui.sheet !== 'export' &&
+			search &&
+			list.length &&
+			!doc.loading &&
+			!list.some((p) => p.id === doc.id)
+		)
 			void openProject(list[0].id);
 	});
 	const index = $derived(list.findIndex((p) => p.id === doc.id));
@@ -611,6 +618,8 @@
 		]
 	);
 	async function pick(id: string, activate = true, side?: number) {
+		// Keep the selected export target while the sheet's lazy module loads.
+		if (ui.sheet === 'export') return;
 		resetWheel();
 		// Before any character has opened, a pick replaces the one startup is opening.
 		if (doc.loading && (m || id === openingProjectId())) return;
@@ -627,6 +636,7 @@
 		}
 	}
 	function next(delta: number) {
+		if (ui.sheet === 'export') return;
 		resetWheel();
 		if (list.length < 2 || doc.loading) return;
 		castDirection = Math.sign(delta);
@@ -1136,6 +1146,7 @@
 	<div class="scene-reading" style:--panel-progress={panelProgress} aria-hidden="true"></div>
 	<Toolbar
 		{preparing}
+		selectionAvailable={index >= 0}
 		{panelOpen}
 		panelSide={dockEdge}
 		onpanel={togglePanel}
@@ -1166,6 +1177,7 @@
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 		<div
 			class="selection-world bu-focus"
+			inert={ui.sheet === 'export'}
 			{@attach (node) =>
 				sceneZoom(node, {
 					get zoom() {
@@ -1262,7 +1274,11 @@
 				<ZoomControls zoom={selectionZoom} onchange={changeZoom} />
 			</div>
 		{/if}
-		<StageSidebar kind="characters" label={t('experience.yourCharacters')} inert={preparing}>
+		<StageSidebar
+			kind="characters"
+			label={t('experience.yourCharacters')}
+			inert={preparing || ui.sheet === 'export'}
+		>
 			{#snippet header()}{#if searchVisibility.visible}<div class="cast-search">
 						<ListSearch
 							flush

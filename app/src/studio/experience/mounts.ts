@@ -6,6 +6,7 @@ import { sampleTimeline } from '../../lib/runtime/timeline.js';
 import type { Img } from '../../lib/image/png.ts';
 import type { Frame } from '../../lib/compose/compose.ts';
 import type { DirectionName, Item, Rig } from '../../lib/store/manifest.ts';
+import type { Presentation } from './presentation.ts';
 
 type Point = { x: number; y: number };
 
@@ -31,6 +32,12 @@ export interface MountView {
 	/** The one cell of `clip` it holds, when it has no moving artwork for this facing. */
 	cell?: number;
 	lift?: number;
+	moving?: boolean;
+	jumping?: boolean;
+	travelPace?: boolean;
+	/** The current locomotion, even when a Jump is drawn over it. */
+	gait?: Presentation;
+	mountId?: string;
 	/** Held items of a linked character that Stow hides here: they have no stowed look for this facing. */
 	stowHidden?: Item[];
 }
@@ -38,11 +45,13 @@ export type MountViewResult =
 	{ ok: true; view: MountView } | { ok: false; reason: string; missingView: boolean };
 
 /** The mount's own frame at `elapsedMs` on its own looping timeline, independent of the rider's move. */
-export function sampleMountFrame(view: MountView, elapsedMs: number): number {
-	return sampleTimeline(
-		view.frames.map((f, cell) => ({ cell, ms: f.ms })),
-		elapsedMs
-	);
+export function sampleMountFrame(view: MountView, elapsedMs: number, jumpPhase?: number): number {
+	const timeline = view.frames.map((f, cell) => ({ cell, ms: f.ms }));
+	if (jumpPhase !== undefined) {
+		const duration = view.frames.reduce((sum, frame) => sum + frame.ms, 0);
+		elapsedMs = Math.min(jumpPhase * duration, duration - 1e-3);
+	}
+	return sampleTimeline(timeline, elapsedMs);
 }
 
 /** How far the mount's own clock runs in a step of `dt` ms whose ground clip runs `ground` ms (PlayFrame.mountDelta).

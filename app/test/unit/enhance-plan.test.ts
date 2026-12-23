@@ -3,10 +3,12 @@ import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import * as projects from '../../src/lib/store/project.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
-import { enhancePlan } from '../../src/studio/automation/paid/enhancePlan.ts';
+import { enhancePlan, enhanceRecovery } from '../../src/studio/automation/paid/enhancePlan.ts';
 import { b64 } from '../../src/studio/create.ts';
 import { api } from '../../src/lib/pixellab/client.ts';
 import { enhancePrompt } from '../../src/studio/promptEnhance.ts';
+import { newCharacterDraft, writeDetails, writeTrait } from '../../src/studio/characterConfig.ts';
+import { enhancedDetails } from '../../src/studio/enhanceCharacter.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: { key: '', keyRejected: false } }));
@@ -108,7 +110,34 @@ test('a character sends its whole appearance with the settings Studio sends, and
 	expect(plan.accept('Build: Slender\nA freckled ranger with a green hood')).toBe(
 		'A freckled ranger with a green hood'
 	);
-	expect(plan.accept('Build: Slender')).toEqual({ rejected: 'create.form.noDetails' });
+	expect(plan.accept('Build: Slender')).toEqual({
+		rejected: 'create.form.noDetails',
+		tooLong: false
+	});
+	// Fits the provider reply limit, but the selected build adds prose to the submitted prompt.
+	const returnedText = 'x'.repeat(plan.outputLimit);
+	expect(plan.accept(returnedText)).toEqual({ rejected: 'create.form.tooLong', tooLong: true });
+	const recovery = enhanceRecovery(plan, returnedText);
+	expect(recovery.returnedText).toBe(returnedText);
+	expect(recovery.shortenedText).toBeTruthy();
+	expect(plan.accept(recovery.shortenedText!)).toBe(recovery.shortenedText);
+});
+
+test('shortening Details cannot turn cut prose into a retained trait line', () => {
+	const draft = newCharacterDraft();
+	writeTrait(draft, 'kind', 'Orc');
+	writeTrait(draft, 'build', 'Broad');
+	writeDetails(draft, 'x');
+	const limit = 2001 - draft.prompt.length;
+	const traitLine = '\nKind: Elf';
+	const prose = 'a'.repeat(limit - traitLine.length);
+	const returned = prose + traitLine + ' warrior with a red cloak';
+	const shortened = enhancedDetails(draft, returned, true);
+	expect(shortened).toBe(prose);
+	if (typeof shortened !== 'string') throw new Error('Expected usable Details');
+	writeDetails(draft, shortened);
+	expect(draft.prompt).toContain('Kind: Orc\nBuild: Broad');
+	expect(draft.prompt.length).toBeLessThanOrEqual(2000);
 });
 
 test('an item is described alone on its own transparent canvas for the character', async () => {

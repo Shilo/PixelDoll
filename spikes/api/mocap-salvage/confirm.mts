@@ -7,6 +7,7 @@
 // action text, view and render seed (motion seed + 101). Run: node --experimental-transform-types --env-file=<.env>
 // mocap-salvage/pilot.mts [--dry]. Paid calls go through c25/lib.mts paid()/paidJson(): ledger, caps, never resent.
 import "./env.mts";
+import { spikeAgentConfig } from "../lib/agent.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { paid, paidJson, save, spent, OUT } from "../c25/lib.mts";
@@ -90,7 +91,7 @@ const M_TIMES = Array.from({ length: 8 }, (_, i) =>
 );
 const DIR = path.join(OUT, FOLLOW ? `${ACTION}-follow` : ACTION);
 const MOTION_DIR = DIR;
-const key = process.env.PIXELLAB_API_KEY_AGENT_DEV!;
+const { key, base } = spikeAgentConfig();
 
 const b64 = async (im: { w: number; h: number; data: Uint8ClampedArray }) =>
   Buffer.from(await encodePngBytes(im)).toString("base64");
@@ -104,8 +105,9 @@ const action = bodyAction({
 async function benchmark(): Promise<MotionFixture> {
   const file = path.join(OUT, "benchmark84.json");
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, "utf8"));
+  if (!key) throw new Error("missing API key");
   const ch = await (
-    await fetch(`https://api.pixellab.ai/v2/characters/${CHARACTER}`, {
+    await fetch(`${base}/characters/${CHARACTER}`, {
       headers: { Authorization: "Bearer " + key },
     })
   ).json();

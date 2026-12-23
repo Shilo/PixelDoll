@@ -8,6 +8,7 @@
 		startPwa,
 		setPwaActions,
 		applyUpdate,
+		retryUpdateReload,
 		prepareUpdateInNewTab,
 		installApp
 	} from '../lib/pwa.ts';
@@ -35,6 +36,8 @@
 	let reloadOnly = $state(false);
 	let busy = $state(false),
 		error = $state<Message | string>('');
+	let reloadStalled = $state(false);
+	let installWarning = $state<HTMLParagraphElement>();
 	let updateUrl = $state(''),
 		updateLink = $state<HTMLAnchorElement>();
 	let from: HTMLElement | null = null;
@@ -56,8 +59,9 @@
 		await tick();
 		if (mode !== next) return;
 		dialog.showModal();
-		// Like every sheet, start on the title rather than the X.
-		dialog.querySelector<HTMLElement>('.sheet-title')?.focus({ preventScroll: true });
+		// Start on the title unless a failed install opened this recovery view.
+		if (next === 'install' && installWarning) installWarning.focus();
+		else dialog.querySelector<HTMLElement>('.sheet-title')?.focus({ preventScroll: true });
 		if (next === 'update') {
 			reloadOnly = $pwa.reloadOnly;
 			const allowAbout = () =>
@@ -89,6 +93,28 @@
 		restoreTrigger(from);
 	}
 	$effect(() => (mode ? claimSheetExit({ alert: true, close }) : undefined));
+	$effect(() => {
+		if (!$pwa.reloading) {
+			reloadStalled = false;
+			return;
+		}
+		// A slow or cancelled browser navigation can leave the old page alive indefinitely.
+		const timer = setTimeout(() => (reloadStalled = true), 15_000);
+		return () => clearTimeout(timer);
+	});
+	function focusReload(button: HTMLButtonElement) {
+		// Tab can leave focus on the body while every modal control is disabled.
+		button.focus({ preventScroll: true });
+	}
+	function retryReload() {
+		error = '';
+		try {
+			retryUpdateReload();
+		} catch (cause) {
+			// Keep the old page locked: the previous navigation can still finish.
+			error = errorMessage(cause);
+		}
+	}
 	async function updateInNewTab() {
 		if (busy || !$pwa.ready) return;
 		busy = true;
@@ -116,7 +142,13 @@
 		}
 	}
 	async function install() {
-		if ((await installApp()) && mode === 'install') close();
+		const installed = await installApp();
+		if (mode !== 'install') return;
+		if (installed) close();
+		else if ($pwa.installError) {
+			await tick();
+			if (mode === 'install') installWarning?.focus();
+		}
 	}
 	function validateAutomatic() {
 		assertStartupUpdate();
@@ -213,7 +245,6 @@
 		/>
 		<div class="sheet-body" id="pwa-dialog-description">
 			{#if mode === 'install'}
-				{#if $pwa.installError}<p role="alert">{displayNestedMessage($pwa.installError)}</p>{/if}
 				{#if $pwa.installable || $pwa.installing}
 					<p>{t('pwaRuntime.yourBrowserIsReadyToInstallPixelDoll')}</p>
 					<button
@@ -222,7 +253,11 @@
 						disabled={$pwa.installing}
 						onclick={install}>{t('pwaRuntime.installWebApp')}</button
 					>
-				{:else if !$pwa.installed}
+				{/if}
+				{#if $pwa.installError}<p role="alert" tabindex="-1" bind:this={installWarning}>
+						{displayNestedMessage($pwa.installError)}
+					</p>{/if}
+				{#if !$pwa.installable && !$pwa.installing && !$pwa.installed}
 					<p>
 						{t('pwaRuntime.aBrowserInstallPromptIsnTAvailable')}
 					</p>
@@ -256,7 +291,7 @@
 					onclick={close}
 					>{t('pwaRuntime.openUpdatedApp')}<ExternalLink size={16} aria-hidden="true" /></a
 				>
-			{:else if error}
+			{:else if error && !reloadStalled}
 				<p role="alert">{displayNestedMessage(error)}</p>
 				{#if !reloadOnly}
 					{#if !isHostedDesktop()}
@@ -270,11 +305,25 @@
 						onclick={updateInNewTab}>{t('pwaRuntime.updateNow')}</button
 					>
 				{/if}
-			{:else}<p role="status">
-					{$pwa.reloading
-						? t('pwaNotice.readyToUpdateReloading')
-						: t('pwaRuntime.preparingTheUpdateKeepThisTabOpen')}
-				</p>{/if}
+			{:else}
+				<p role="status">
+					{reloadStalled
+						? t('pwaNotice.reloadToUpdate')
+						: $pwa.reloading
+							? t('pwaNotice.readyToUpdateReloading')
+							: t('pwaRuntime.preparingTheUpdateKeepThisTabOpen')}
+				</p>
+				{#if reloadStalled}
+					{#if error}<p role="alert">{displayNestedMessage(error)}</p>{/if}
+					<button
+						{@attach focusReload}
+						type="button"
+						class="bu-action"
+						data-variant="primary"
+						onclick={retryReload}>{t('common.reload')}</button
+					>
+				{/if}
+			{/if}
 		</div>
 	{/if}
 </dialog>
