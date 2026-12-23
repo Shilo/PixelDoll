@@ -49,7 +49,8 @@ test('the shirt and shorts of a move from any model take their own new colors', 
 			Object.entries(frames).map(async ([name, image]) => [name, await cellHash(image)])
 		)
 	);
-	const hip = [[0, 6]];
+	const hip = [[0, 6]],
+		lowHip = [[0, 9]]; // A tracked hip can lie inside the shorts.
 	const project: Project = {
 		manifest: {
 			rig: {
@@ -59,7 +60,7 @@ test('the shirt and shorts of a move from any model take their own new colors', 
 				anchors: {
 					hip: {
 						[DEFAULT_MOVE]: { south: hip, east: hip },
-						walk: { south: hip, north: hip }
+						walk: { south: hip, north: lowHip }
 					}
 				},
 				animations: [
