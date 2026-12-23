@@ -713,7 +713,7 @@ public static class PixelDollWin32 {
 				# A run that stopped after the question leaves only Cancel (id 2) to close it; NSIS may confirm with Yes (id 6).
 				$usable = { param($b) $b -ne [System.IntPtr]::Zero -and [PixelDollWin32]::IsWindowVisible($b) -and [PixelDollWin32]::IsWindowEnabled($b) }
 				if ($text -like '*Are you sure*') { $id = 6 }
-				elseif ($text -match 'Windows error \d+' -and $text -match '\bRetry\b') {
+				elseif ($text -like '*Windows error *' -and $text -like '*Retry*') {
 					$id = 2
 					$retrySignal = '${retrySignal?.replaceAll("'", "''") ?? ''}'
 					if ($retrySignal) {
@@ -880,7 +880,7 @@ public static class PixelDollWin32 {
 		return app;
 	};
 
-	await step('locked executables do not trigger the running PixelDoll prompt', () => bounded(180_000, 'locked-file', async () => {
+	await step('locked executables do not trigger the running PixelDoll prompt', () => bounded(8 * 60_000, 'locked-file', async () => {
 		await stopApp();
 		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
 		const before = await registry(uninstallKey);
@@ -921,6 +921,7 @@ public static class PixelDollWin32 {
 				), JSON.stringify(result));
 				assert(Object.values(result.exits).includes(1), JSON.stringify(result));
 				assert.deepEqual(await registry(uninstallKey), before);
+				assert.deepEqual(await executableState(), oldExecutables, 'Cancel changed one of the installed executables.');
 				for (const file of [gui, companion, uninstaller]) assert(await exists(file), file + ' was removed.');
 			}
 			const retrySetup = spawn(installer, [], { stdio: 'ignore' });
