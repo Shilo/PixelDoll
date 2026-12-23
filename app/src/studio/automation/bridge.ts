@@ -61,8 +61,9 @@ export function installAutomation(exposeConsole = true): () => void {
 				undefined,
 				transport
 			);
-			// set_view answers with what the user sees, so evidence from an earlier call gives way to it.
-			if (name === 'set_view') panel?.hide();
+			// A view set_view changed is there to be seen, so evidence from an earlier call gives way to it. With only
+			// characterId it reads the view and leaves everything as it is.
+			if (name === 'set_view' && Object.keys(args as object).length > 1) panel?.hide();
 			const images = result.images ?? [];
 			if (!images.length) return { ok: true, data: result.data, images: [] };
 			const { imageDelivery, withImageDelivery } = await import('./imageDelivery.ts');

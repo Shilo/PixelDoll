@@ -41,8 +41,11 @@ const s = vi.hoisted(() => ({
 		mountLegs: 'far',
 		stowed: false,
 		sceneZoom: null as number | null,
-		zoomFits: { studio: 2, preview: 2, topdown: 0, side: 0 }
+		zoomFits: { studio: 2, preview: 2, topdown: 0, side: 0 },
+		play: null as object | null
 	},
+	/** The full-height panel of a very small window, over the stage. */
+	panelOnly: false,
 	setTheme: vi.fn(() => true),
 	showFrame: vi.fn(),
 	customize: vi.fn(),
@@ -120,7 +123,14 @@ vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: s.experience,
 	customize: s.customize,
 	setMode: s.setMode,
-	sharedZoom: (_screen: string, fit: number) => ({ min: 1, max: 4 * fit })
+	sharedZoom: (_screen: string, fit: number) => ({ min: 1, max: 4 * fit }),
+	// Preview fits at 2 here and a Play view at 2.5 (zoom.ts stageFit).
+	experienceLayout: () => ({
+		short: true,
+		panelOnly: s.panelOnly,
+		stage: { l: 0, r: 844, t: 0, b: 378.25 },
+		feet: { x: 422, y: 205 }
+	})
 }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({
 	audioPreferences: () => ({
@@ -243,7 +253,12 @@ const refusal = async (promise: Promise<unknown>) =>
 beforeEach(() => {
 	vi.stubGlobal('__APP_VERSION__', '1.2.3');
 	vi.stubGlobal('localStorage', {});
-	vi.stubGlobal('document', { querySelector: () => s.modal });
+	vi.stubGlobal('document', {
+		querySelector: (selector: string) => (selector.startsWith('dialog') ? s.modal : null)
+	});
+	vi.stubGlobal('innerWidth', 844);
+	vi.stubGlobal('innerHeight', 390);
+	vi.stubGlobal('devicePixelRatio', 1);
 });
 afterEach(() => {
 	vi.clearAllMocks();
@@ -256,7 +271,9 @@ afterEach(() => {
 	Object.assign(s.ui, { sheet: null });
 	s.modal = null;
 	s.comparingLook = false;
+	s.panelOnly = false;
 	Object.assign(s.experience, {
+		play: null,
 		screen: 'studio',
 		mode: 'preview',
 		stowed: false,
@@ -603,6 +620,46 @@ test('set_view refuses every direction before anything changes when View frames 
 	expect(s.experience).toMatchObject({ sceneZoom: 4, stowed: false });
 });
 
+test('set_view zooms by the fit of the view it shows, drawn yet or not', async () => {
+	s.store.project = walker;
+	const view = (args: Record<string, unknown> = {}) =>
+		call('set_view', { characterId: 'rig-a', ...args });
+	// Side has not drawn, and Top-down last drew in a larger window: neither old fit says what 2 is there now.
+	s.experience.zoomFits.topdown = 6;
+	for (const mode of ['side', 'topdown']) {
+		expect((await view({ mode, zoom: 2 })).data).toMatchObject({ mode, zoom: 2 });
+		expect(s.experience.sceneZoom).toBeCloseTo(5);
+	}
+	s.experience.zoomFits.topdown = 0;
+	expect((await view({ mode: 'preview' })).data).toMatchObject({ zoom: 2.5 });
+});
+
+test('set_view turns Play and reports the way it faces', async () => {
+	s.store.project = walker;
+	const view = async (args: Record<string, unknown> = {}) =>
+		(await call('set_view', { characterId: 'rig-a', ...args })).data;
+	// The character walked east, so Preview's facing is not what Play shows.
+	const face = vi.fn((_directions: string[], _scene: object, turn?: string) => turn ?? 'east');
+	s.experience.play = { face };
+	s.experience.mode = 'topdown';
+	expect(await view()).toMatchObject({ mode: 'topdown', direction: 'east' });
+	expect(await view({ zoom: 2 })).toMatchObject({ direction: 'east' });
+	expect(await view({ direction: 'south' })).toMatchObject({ direction: 'south' });
+	expect(face).toHaveBeenLastCalledWith(
+		['south', 'east'],
+		{ side: false, facing: 'south' },
+		'south'
+	);
+	// A held key keeps its own facing, whatever the call asks for.
+	face.mockReturnValue('east');
+	expect(await view({ direction: 'south' })).toMatchObject({ direction: 'east' });
+	// Preview and View frames show Preview's facing.
+	expect(await view({ mode: 'preview' })).toMatchObject({ direction: 'south' });
+	s.experience.mode = 'topdown';
+	s.ui.sheet = 'inspect';
+	expect(await view()).toMatchObject({ direction: 'south' });
+});
+
 test('set_view says when a window or another screen hides the view it changed', async () => {
 	s.store.project = walker;
 	const view = (args: Record<string, unknown> = {}) =>
@@ -619,6 +676,19 @@ test('set_view says when a window or another screen hides the view it changed', 
 	s.modal = {};
 	expect((await view()).data).toHaveProperty('covered');
 	s.modal = null;
+	// In a very small window the open panel takes the whole stage, but View frames opens over it.
+	s.panelOnly = true;
+	expect((await view()).data).toHaveProperty('covered');
+	expect((await view({ allDirections: true })).data).not.toHaveProperty('covered');
+	s.ui.sheet = null;
+	s.panelOnly = false;
+	// The browser adapter leaves its evidence open for a read, and closes it for a change (bridge.ts).
+	vi.stubGlobal('document', {
+		querySelector: (selector: string) => (selector === '.agent-evidence:modal' ? {} : null)
+	});
+	expect((await view()).data).toMatchObject({ covered: expect.stringContaining('earlier call') });
+	expect((await view({ direction: 'east' })).data).not.toHaveProperty('covered');
+	vi.stubGlobal('document', { querySelector: () => null });
 	// Reading the view does not take the user out of Characters or a creation screen.
 	s.experience.screen = 'characters';
 	expect((await view()).data).toHaveProperty('covered');

@@ -78,10 +78,12 @@ import { setFlying, setMountLegs, setShowMount } from '../experience/riderPose.t
 import {
 	customize,
 	experience,
+	experienceLayout,
 	setMode,
 	sharedZoom,
 	type WorldMode
 } from '../experience/state.svelte.ts';
+import { stageFit } from '../experience/zoom.ts';
 import { ready } from './activity.ts';
 import {
 	AgentError,
@@ -337,12 +339,23 @@ async function desktopAccess(): Promise<Json> {
 const withoutKey = (text: string) => (app.key ? text.split(app.key).join('[key]') : text);
 
 /** Whether a window over the stage and View frames hides them, an enlarged frame included. One still loading has no
- *  dialog yet. The browser adapter closes its own evidence as set_view answers (bridge.ts), so that never counts. */
+ *  dialog yet. The browser adapter's own evidence is not the user's, and a change closes it (bridge.ts). */
 const viewCovered = () =>
 	(!!ui.sheet && ui.sheet !== 'inspect') ||
 	ui.settingsOverlay ||
 	ui.releaseOverlay ||
 	!!document.querySelector('dialog:modal:not(.inspection-sheet, .agent-evidence)');
+
+/** The scale that fits the view on the stage. Its layout says so before it draws, in a hidden window too; another
+ *  screen keeps the last one drawn. */
+const viewFit = () =>
+	experience.screen === 'studio'
+		? stageFit(
+				experienceLayout(innerWidth, innerHeight),
+				experience.mode !== 'preview',
+				devicePixelRatio
+			)
+		: experience.zoomFits[experience.mode] || experience.zoomFits.studio;
 
 export const settingsTools: Record<string, ToolHandler> = {
 	async get_account_status(args, signal, session) {
@@ -642,14 +655,19 @@ export const settingsTools: Record<string, ToolHandler> = {
 		}
 		checkAbort(signal);
 		// A call that only reads the view leaves the user on the screen they are on.
-		if (experience.screen !== 'studio' && Object.keys(args).length > 1) customize();
+		const read = Object.keys(args).length === 1;
+		if (experience.screen !== 'studio' && !read) customize();
 		// The user may have opened View frames, so it closes only for what it cannot show.
 		if (ui.sheet === 'inspect' && (needsStage || args.allDirections === false)) {
 			ui.sheet = null;
 			// Closing resumes playback an enlarged frame paused, so it settles before this call sets its own.
 			flushSync();
 		}
-		if (experience.mode !== mode) setMode(mode);
+		if (experience.mode !== mode) {
+			setMode(mode);
+			// Play starts over in a new view, so that settles before this call turns it.
+			flushSync();
+		}
 		// Naming a direction turns View frames to it, as its own direction buttons do. Other choices keep what it shows.
 		const all =
 			everyDirection ||
@@ -667,30 +685,42 @@ export const settingsTools: Record<string, ToolHandler> = {
 		// Studio's Stow toggle (R): held items show put away on selection, in Preview and in Play. It is a saved
 		// preference, kept across characters and reloads.
 		const stowSaved = args.stowed === undefined || setStowed(args.stowed as boolean);
+		const fit = viewFit();
 		if (args.zoom !== undefined) {
 			// A multiple of the view's fit, kept within the bounds the zoom controls step through.
-			const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
-			if (args.zoom !== null && !fit)
-				throw new AgentError(
-					'The view has not been drawn yet. Try again in a moment.',
-					'not_ready'
-				);
 			const zoom = sharedZoom('studio', fit);
 			experience.sceneZoom =
 				args.zoom === null
 					? null
 					: Math.min(zoom.max, Math.max(zoom.min, (args.zoom as number) * fit));
 		}
-		const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
 		const { sceneZoom } = experience;
 		const inFrames = ui.sheet === 'inspect';
+		// Play turns as it travels and keeps that facing; Preview and View frames show their own.
+		const facing =
+			mode === 'preview' || inFrames
+				? undefined
+				: experience.play?.face(
+						directions.map((d) => d.id),
+						{ side: mode === 'side', facing: ui.dir },
+						args.direction as DirectionName | undefined
+					);
+		const covered =
+			viewCovered() ||
+			experience.screen !== 'studio' ||
+			// The panel of a very small window takes the whole stage. View frames opens over it.
+			(!inFrames && experienceLayout(innerWidth, innerHeight).panelOnly)
+				? 'Another PixelDoll window, panel or screen covers this view until the user closes or leaves it.'
+				: read &&
+					document.querySelector('.agent-evidence:modal') &&
+					'Frames from an earlier call cover this view until set_view changes it.';
 		const shown = animations.find((a) => a.id === ui.anim)?.frames;
 		return {
 			data: {
 				characterId: id,
 				// View frames hides the stage: a Play view behind it, Stow and its zoom are not what the user sees.
 				...((mode === 'preview' || !inFrames) && { mode }),
-				direction: ui.dir,
+				direction: facing ?? ui.dir,
 				...(!stowSaved && {
 					stowNotSaved:
 						'Stow changed, but this browser could not save it: it lasts until Studio reloads.'
@@ -704,15 +734,12 @@ export const settingsTools: Record<string, ToolHandler> = {
 				}),
 				...(!inFrames && {
 					stowed: experience.stowed,
-					// Null fits the view. A stage not drawn yet has no fit to compare a chosen zoom with.
+					// Null fits the view. Before the first stage is drawn there is no fit to compare a chosen zoom with.
 					...((sceneZoom === null || fit) && {
 						zoom: sceneZoom === null ? null : Math.round((sceneZoom / fit) * 100) / 100
 					})
 				}),
-				...((viewCovered() || experience.screen !== 'studio') && {
-					covered:
-						'Another PixelDoll window or screen covers this view until the user closes or leaves it.'
-				})
+				...(covered && { covered })
 			}
 		};
 	},

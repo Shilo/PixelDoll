@@ -155,6 +155,9 @@ test('evidence from an earlier render gives way to the view set_view reports', a
 		expect(await browser.pixeldoll!.call('set_view', view)).toMatchObject({ ok: false });
 		expect(panel.hide).not.toHaveBeenCalled();
 		setView.mockResolvedValue({ data: { allDirections: true } });
+		// Nor does a call that only reads the view.
+		await browser.pixeldoll!.call('set_view', { characterId: 'one' });
+		expect(panel.hide).not.toHaveBeenCalled();
 		expect(await browser.pixeldoll!.call('set_view', view)).toMatchObject({ ok: true });
 		expect(panel.hide).toHaveBeenCalledOnce();
 	} finally {
