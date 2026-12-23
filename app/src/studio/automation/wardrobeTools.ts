@@ -302,7 +302,8 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 					if (args.like !== undefined) category(m, args.like);
 					key = addSlot({
 						...(args.name !== undefined && { label: String(args.name) }),
-						...(args.like !== undefined && { like: String(args.like) })
+						...(args.like !== undefined && { like: String(args.like) }),
+						...(args.icon !== undefined && { icon: args.icon as SlotIcon })
 					});
 					break;
 				}

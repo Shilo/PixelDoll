@@ -138,7 +138,7 @@
 		pausePreview,
 		placedOutfitFrames,
 		resetLayer,
-		removeItem,
+		trashItem,
 		isDemo,
 		openNewItem,
 		openItemGeneration,
@@ -2347,12 +2347,9 @@
 			action={t('common.moveToTrash')}
 			oncancel={() => (confirmRemove = false)}
 			onconfirm={() => {
-				const id = target.id,
-					land = itemSuccessor(id);
+				const land = itemSuccessor(target.id);
 				confirmRemove = false;
-				void removeItem(id).then(land, (error) =>
-					toast(errorMessage(error), { tone: 'danger', error })
-				);
+				void trashItem(target.id, land);
 			}}><p>{t('common.deleteRecoverable')}</p></ConfirmDialog
 		>
 	{/if}

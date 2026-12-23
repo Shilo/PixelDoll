@@ -1055,7 +1055,8 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		// a failed move holds the queue while its sheet is closed, so it says so
 		if (kind === 'move')
 			expect(first.ui).toMatchObject({
-				toast: message('state.moveFailedOpen', { moveName: 'Cast' }),
+				// The move's localized name; no locale is loaded here, so its key stands in.
+				toast: message('state.moveFailedOpen', { moveName: 'moveNames.cast' }),
 				toastTone: 'danger'
 			});
 		mocks[kind].mockClear();
@@ -2850,10 +2851,27 @@ describe('undo history', () => {
 			expect(s.savedRevision('rig-horse')).toBeUndefined();
 			const before = s.linkedRevision('rig-horse');
 			expect(before).not.toBe(unread);
+			saved.set('rig-horse', { ...structuredClone(saved.get('rig-a')), id: 'rig-horse' });
+			mocks.all.mockImplementation(async () => [...saved.values()]);
 			channel.onmessage(
 				new MessageEvent('message', { data: { contentSaved: true, projectId: 'rig-horse' } })
 			);
 			expect(s.linkedRevision('rig-horse')).not.toBe(before);
+			// Its row follows the save too, moves included, without announcing it back to the tab that made it.
+			await vi.waitFor(() => expect(s.savedRevision('rig-horse')).toBeDefined());
+			channel.postMessage.mockClear();
+			const horse = saved.get('rig-horse');
+			horse.savedAt = new Date(1).toISOString();
+			horse.manifest.name = 'Pony';
+			horse.manifest.rig.animations[0].name = 'Resting';
+			channel.onmessage(
+				new MessageEvent('message', { data: { contentSaved: true, projectId: 'rig-horse' } })
+			);
+			await vi.waitFor(() =>
+				expect(s.store.projects.find(({ id }) => id === 'rig-horse')?.name).toBe('Pony')
+			);
+			expect(s.savedMoveName('rig-horse', horse.manifest.rig.animations[0].id)).toBe('Resting');
+			expect(channel.postMessage).not.toHaveBeenCalled();
 			// A save that reloads the open character announces it too, with no outfit left to save and announce itself.
 			await s.flushSave();
 			const shown = s.linkedRevision('rig-a');
@@ -3014,6 +3032,26 @@ describe('undo history', () => {
 		await s.redo();
 		await s.flushSave();
 		expect(savedItem()).toMatchObject({ slot: 'torso_inner', hides: ['back'] });
+	});
+
+	test('deleting an item waits for an edit made while the first save ran, even once its own autosave started', async () => {
+		const { s, saved } = await opened('rig-a');
+		const write = mocks.updateCharacter.getMockImplementation()!;
+		const slow = pending<void>();
+		mocks.updateCharacter.mockImplementationOnce(async (...args: Parameters<typeof write>) => {
+			await slow.promise;
+			return write(...args);
+		});
+		s.wear('hat_wizard');
+		const removed = s.removeItem('hat_wizard');
+		await vi.waitFor(() => expect(mocks.updateCharacter).toHaveBeenCalled());
+		s.wear('cape_red');
+		// What the autosave timer does once the edit settled.
+		void s.flushSave();
+		slow.resolve();
+		await removed;
+		expect(itemIn(saved.get('rig-a'), 'hat_wizard')).toBeUndefined();
+		expect(saved.get('rig-a').dress.current.items).toMatchObject({ back: 'cape_red' });
 	});
 
 	test('moving an item to another category is a step that Undo moves back and Redo moves again', async () => {

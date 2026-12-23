@@ -2578,6 +2578,9 @@ test.describe('Wardrobe favorites', () => {
 		await expect(hatColor).toBeVisible();
 		await expect(vestColor).toHaveCount(0);
 		const hatHeader = colorsList.getByRole('button', { name: 'Wizard hat', exact: true });
+		await expect(
+			colorsList.getByRole('heading', { name: 'Wizard hat', exact: true })
+		).toHaveAccessibleDescription('Favorite');
 		await hatHeader.click();
 		const removeFavorite = page.getByRole('menuitem', { name: 'Remove from favorites' });
 		await expect(removeFavorite).toBeVisible();
@@ -3028,6 +3031,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await page.getByRole('button', { name: /^Not shown \d+$/ }).click();
 	await expect(page.getByRole('button', { name: 'Show Underwear', exact: true })).toBeVisible();
 	await add.click();
+	await addSheet.getByRole('radio', { name: 'Star', exact: true }).click();
 	await addSheet.getByRole('button', { name: 'Create slot', exact: true }).click();
 	const beforeAdd = await scroll();
 	await add.click();
@@ -3036,6 +3040,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await header('accessory').click();
 	await menu.getByRole('menuitem', { name: 'Edit slot…', exact: true }).click();
 	const editor = page.getByRole('dialog', { name: 'Accessory', exact: true });
+	await expect(editor.getByRole('radio', { name: 'Star', exact: true })).toBeChecked();
 	await editor.getByRole('textbox', { name: 'Name', exact: true }).fill('Brooch');
 	// Every way out of an edited sheet asks before losing the edit; Keep editing returns to it unchanged.
 	await editor.getByRole('button', { name: 'Close', exact: true }).click();
@@ -4318,6 +4323,18 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await randomCape.click();
 	await expect(randomCape).toBeFocused();
 	await page.keyboard.press('Escape');
+	// The header randomizes in one click, as one named step.
+	await colorSection('Red cape').hover();
+	const capeLook = await capeRamp();
+	await colorSection('Red cape')
+		.getByRole('button', { name: 'Random Red cape colors', exact: true })
+		.click();
+	await expect.poll(capeRamp).not.toBe(capeLook);
+	await expect(
+		page.getByRole('button', { name: 'Undo Random Red cape colors', exact: true })
+	).toBeVisible();
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect.poll(capeRamp).toBe(capeLook);
 	step('section menus reset and randomize their colors, the Character menu all of them');
 
 	await equipmentMode(page, 'Outfits');
@@ -18819,8 +18836,66 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await page.keyboard.press('Control+z');
 	await expect(tile()).toHaveCount(1);
 
+	// When storage refuses, the item stays and the notice names it, over another notice that still offers Undo.
+	const fromMenu = async (name: string) => {
+		await page
+			.locator('.equipment-scroll .item-tile')
+			.getByText(name, { exact: true })
+			.click({ button: 'right' });
+		await itemMenu(page).getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
+		await page
+			.getByRole('alertdialog', { name: `Move ${name} to Trash?`, exact: true })
+			.getByRole('button', { name: 'Move to Trash', exact: true })
+			.click();
+	};
+	await fromMenu('Leather vest');
+	await expect(notice).toContainText('Moved Leather vest to Trash');
+	await page.evaluate(() => {
+		const { put } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.put = function (value, key) {
+			const items: { name: string }[] | undefined = value?.manifest?.items;
+			if (this.name === 'projects' && items && !items.some(({ name }) => name === 'Red cape')) {
+				IDBObjectStore.prototype.put = put;
+				throw new DOMException('The database connection is closing.', 'InvalidStateError');
+			}
+			return put.call(this, value, key);
+		};
+	});
+	await fromMenu('Red cape');
+	await expect(notice).toContainText("Red cape wasn't moved to Trash. Try again.");
+	await expect(page.getByRole('button', { name: /^Red cape/, pressed: true })).toBeVisible();
+	await notice.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+	await fromMenu('Red cape');
+	await expect(notice).toContainText('Moved Red cape to Trash');
+	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(tile()).toHaveCount(1);
+
+	// Reading the character back would lose edits storage refused, so the item waits for them; a retry saves both.
+	await page.evaluate(() => {
+		const { put } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.put = function (value, key) {
+			if (this.name === 'projects')
+				throw new DOMException('The database connection is closing.', 'InvalidStateError');
+			return put.call(this, value, key);
+		};
+		Object.assign(window, { restorePut: () => (IDBObjectStore.prototype.put = put) });
+	});
+	const helmet = page.getByRole('button', { name: /^Steel helmet/ });
+	await helmet.first().click();
+	await expect(helmet).toHaveAttribute('aria-pressed', 'false');
+	await fromMenu('Red cape');
+	await expect(notice).toContainText('Your latest changes could not be saved.');
+	await expect(tile()).toHaveCount(1);
+	await page.evaluate(() => (window as unknown as { restorePut: () => void }).restorePut());
+	await notice.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+	await fromMenu('Red cape');
+	await expect(notice).toContainText('Moved Red cape to Trash');
+	await expect(helmet).toHaveAttribute('aria-pressed', 'false');
+	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(tile()).toHaveCount(1);
+
 	// After a reload the notice and the history are gone; the Library still has it.
-	await deleteItem();
+	await fromMenu('Red cape');
 	await expect(tile()).toHaveCount(0);
 	await reloadStudio(page);
 	await page.getByRole('button', { name: 'Export', exact: true }).click();

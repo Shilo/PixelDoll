@@ -7,7 +7,6 @@
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { doc, store, ui, view } from './state.svelte.ts';
 	import { displayDirection } from './displayDirection.ts';
-	import { directionLabel } from '../lib/rig/directions.ts';
 	import { errorTranslation } from '../lib/message.ts';
 	import { displayMove } from './displayMove.ts';
 	import { popoverFocus } from './experience/focus.ts';
@@ -27,7 +26,7 @@
 		sharePreviewFrames
 	} from './shareMedia.ts';
 	import { Clapperboard, Compass, Copy, Download, Scaling, Share2, ChevronDown } from './icons.ts';
-	import { getLocale, t } from 'whisper-i18n/svelte';
+	import { t } from 'whisper-i18n/svelte';
 
 	let popover: HTMLElement;
 	let open = $state(false);
@@ -100,13 +99,10 @@
 	const omittedText = $derived.by(() => {
 		const missing = planned.media?.omitted ?? [];
 		if (!missing.length) return '';
-		const english = getLocale() === 'en';
 		const names = missing
 			.slice(0, 3)
-			.map(({ move, direction }) =>
-				english
-					? `${move.replaceAll('-', ' ')} ${directionLabel(direction)}`
-					: `${displayMove(move, moveRefs)} ${displayDirection(direction)}`
+			.map(
+				({ move, direction }) => `${displayMove(move, moveRefs)} ${displayDirection(direction)}`
 			);
 		const more = missing.length - 3;
 		return t(more > 0 ? 'share.omittedMore' : 'share.omitted', {

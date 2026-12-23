@@ -96,6 +96,7 @@ test('every slot has its own drawing: built-ins their profile, custom slots a sa
 
 	const key = addCustom(m, { label: 'Wings', like: 'back' }, none);
 	expect(iconOf(m, key)).toBe('tag'); // a new custom slot never borrows Back's cape
+	expect(iconOf(m, addCustom(m, { label: 'Halo', like: 'back', icon: 'star' }, none))).toBe('star');
 	setIcon(m, key, 'star');
 	expect(iconOf(m, key)).toBe('star');
 	// A manifest saved before icons existed still draws its behavior's icon.

@@ -105,6 +105,7 @@ test('State generation and continuation recheck local ownership before preparing
 				missing: [1],
 				keptViews: 1,
 				remainingViews: 1,
+				lostViews: [],
 				cost
 			})
 		).rejects.toMatchObject(changed);
@@ -200,6 +201,7 @@ test('after the first State batch fails, fresh approval buys only the unsent vie
 			missing: [1],
 			keptViews: 0,
 			remainingViews: 1,
+			lostViews: ['south'],
 			cost: { kind: 'fixed', minGenerations: 1, maxGenerations: 1 }
 		});
 		const lostControl = new Error('Another connection owns this State now.');
@@ -219,6 +221,29 @@ test('after the first State batch fails, fresh approval buys only the unsent vie
 		expect(jobs[1].activityScope).toBe('state:attempt:1');
 		expect(review.views.map(({ direction }) => direction)).toEqual(['east']);
 		expect(review.missing).toEqual(['south']);
+
+		// A paid view that came back but cannot be read is lost; the view never sent can still be bought.
+		rec.stateGenerations!.attempt.continuation!.unqueued = [1];
+		jobs.splice(0, jobs.length, { ...failed, state: 'done' });
+		draw.mockClear();
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const read = vi.spyOn(create, 'imagesOf').mockImplementation(async (record) => {
+			if (record.id === 'south') throw new Error('The stored artwork cannot be decoded.');
+			return [{ label: '0', img: source.views[1].image }];
+		});
+		const recovery = await quoteStateContinuation(rec.id, 'attempt');
+		expect(recovery).toMatchObject({
+			missing: [1],
+			keptViews: 0,
+			remainingViews: 1,
+			lostViews: ['south']
+		});
+		const recovered = await continueState(recovery);
+		expect(draw).toHaveBeenCalledTimes(1);
+		expect(jobs.map(({ id }) => id)).toEqual(['south', 'east']);
+		expect(recovered.views.map(({ direction }) => direction)).toEqual(['east']);
+		expect(recovered.missing).toEqual(['south']);
+		read.mockRestore();
 	} finally {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();

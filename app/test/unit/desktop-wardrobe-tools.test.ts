@@ -290,9 +290,10 @@ test('edit_slot runs Studio’s category actions and turns its quiet refusals in
 		m.slots.push({ id: 'trinket', label: 'Trinket', z: 50, class: 'worn', anchor: 'neck' });
 		return 'trinket';
 	});
-	await expect(slot({ action: 'add', name: 'Trinket' })).resolves.toMatchObject({
+	await expect(slot({ action: 'add', name: 'Trinket', icon: 'gem' })).resolves.toMatchObject({
 		data: { slot: 'trinket', custom: true, changed: true }
 	});
+	expect(fns.addSlot).toHaveBeenLastCalledWith({ label: 'Trinket', icon: 'gem' });
 	fns.saveSlotSettings.mockResolvedValueOnce('');
 	await slot({ action: 'edit', slot: 'trinket', hint: 'small charms' });
 	expect(fns.saveSlotSettings).toHaveBeenCalledWith('trinket', {

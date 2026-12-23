@@ -40,6 +40,10 @@ export function contextMenu(
 			)
 				canceled();
 		};
+		// Heard on the window: a pinch handler above this element stops the second finger, and the release, on the way down.
+		const another = (event: PointerEvent) => {
+			if (origin && event.pointerId !== origin.id) canceled();
+		};
 		const click = (event: MouseEvent) => {
 			if (!suppress || event.detail === 0) return;
 			suppress = false;
@@ -68,6 +72,7 @@ export function contextMenu(
 		node.addEventListener('touchend', touchEnd, { passive: false });
 		node.addEventListener('contextmenu', context);
 		node.addEventListener('keydown', key);
+		window.addEventListener('pointerdown', another, true);
 		window.addEventListener('pointermove', move, true);
 		window.addEventListener('pointerup', cancel, true);
 		window.addEventListener('pointercancel', canceled, true);
@@ -79,6 +84,7 @@ export function contextMenu(
 			node.removeEventListener('touchend', touchEnd);
 			node.removeEventListener('contextmenu', context);
 			node.removeEventListener('keydown', key);
+			window.removeEventListener('pointerdown', another, true);
 			window.removeEventListener('pointermove', move, true);
 			window.removeEventListener('pointerup', cancel, true);
 			window.removeEventListener('pointercancel', canceled, true);

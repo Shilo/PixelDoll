@@ -442,6 +442,15 @@ test('a stale tab’s save keeps its own outfit changes and never brings back on
 	const names = (list: { name: string }[]) => list.map((preset) => preset.name);
 	expect(names((records.get(live.id) as StoredProject).manifest.presets)).toEqual(['Bee', 'c']);
 	expect(names(saved.presets)).toEqual(['Bee', 'c']);
+	// This tab still shows the names it last saved: its next save keeps the one another tab gave B since.
+	const renamed = records.get(live.id) as StoredProject;
+	renamed.manifest.presets[0].name = 'Bumblebee';
+	stale.presets = structuredClone(saved.presets);
+	await saveDress(live.id, stale, { items: {}, variants: {} }, { base, presets: saved.presets });
+	expect(names((records.get(live.id) as StoredProject).manifest.presets)).toEqual([
+		'Bumblebee',
+		'c'
+	]);
 });
 
 test('a stale slot edit cannot restore overrides for a removed facing', async () => {

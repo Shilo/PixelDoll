@@ -52,7 +52,7 @@ export interface ClientPreferences {
 	answerInAiApp: boolean;
 	/** The owner lets this AI app confirm requests in chat, where PixelDoll cannot tell the user's reply from the AI's. */
 	confirmInChat: boolean;
-	/** Questions this AI app cannot show are also posted as system notifications with Approve and Deny. */
+	/** Questions this AI app cannot show are also posted as system notifications. */
 	notify: boolean;
 	chat: {
 		requestLimit: number;
@@ -72,7 +72,7 @@ export interface RequestFacts {
 	capabilities?: Record<string, unknown>;
 }
 
-/** A system notification: a question with Approve and Deny when it has an `id`, otherwise a notice. */
+/** A system notification: a question when it has an `id`, otherwise a notice. */
 export interface Notice {
 	id?: string;
 	title: string;

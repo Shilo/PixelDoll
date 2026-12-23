@@ -174,6 +174,7 @@ import {
 	characterFacts,
 	cropAll,
 	displayMoveJob,
+	type MoveRef,
 	itemReferenceFrame,
 	missingMoves,
 	shownItemFacings,
@@ -639,7 +640,9 @@ export function initUi() {
 				return;
 			}
 			if (data?.contentSaved === true) {
-				if (typeof data.projectId === 'string') noteContentSave(data.projectId);
+				if (typeof data.projectId !== 'string') return;
+				noteContentSave(data.projectId);
+				void syncListedLook(data.projectId);
 				return;
 			}
 			if (
@@ -996,6 +999,8 @@ export interface ProjectRef {
 	look: string;
 	/** Shape at a glance for saved characters; the demo's comes from its open manifest. */
 	facts?: ReturnType<typeof characterFacts>;
+	/** The saved moves' names, for jobs of a character that is not open. */
+	moves?: MoveRef[];
 }
 class Store {
 	project = $state.raw<Project | null>(null);
@@ -1313,7 +1318,8 @@ function savedProjectRef(p: StoredProject): ProjectRef {
 				? p.savedAt
 				: `${p.savedAt} ${stableStringify(dressOf(p.manifest, (p as { dress?: { current?: Outfit } }).dress?.current))}`,
 		// A developer rig frozen on the M2 pages need not carry a full rig; it has no card facts.
-		facts: p.manifest.rig?.cell ? characterFacts(p.manifest) : undefined
+		facts: p.manifest.rig?.cell ? characterFacts(p.manifest) : undefined,
+		moves: p.manifest.rig?.animations?.map(({ id, name, exportId }) => ({ id, name, exportId }))
 	};
 }
 /** Saves that leave a listed look as it was: an autosave or artwork edit skips the list, a rename is no look change. */
@@ -1324,6 +1330,14 @@ function announceContentSave(id: string) {
 	noteContentSave(id);
 	identityChannel?.postMessage({ contentSaved: true, projectId: id });
 }
+/** A move's name in any saved character, open or not. */
+export const savedMoveName = (projectId: string, id: string) =>
+	displayMove(
+		id,
+		doc.id === projectId
+			? store.project?.manifest.rig.animations
+			: store.projects.find((project) => project.id === projectId)?.moves
+	);
 /** Changes (reactively) with everything another character's view or export reads of a saved one: artwork, outfit, colors,
  *  names and export IDs, saved here or in another tab. Undefined when it is not in the library. */
 export function savedRevision(id: string) {
@@ -1338,31 +1352,37 @@ export const linkedRevision = (id: string) =>
 	savedRevision(id) ?? `unlisted ${contentSaves[id] ?? 0} ${listReads}`;
 /** Keep one listed character in step with its saved record after a save reloaded it: its name, facts, saved time and
  *  thumbnail look, without reading the whole list again. */
-function syncProjectRef(p: StoredProject) {
+function syncProjectRef(p: StoredProject, announce = true) {
 	const listed = store.projects.find((entry) => entry.id === p.id);
 	// Missing from a list that could not be read, it has no look to compare, so its riders read it again.
-	if (!listed) return announceContentSave(p.id);
+	if (!listed) return announce ? announceContentSave(p.id) : void refreshProjects();
 	const ref = savedProjectRef(p);
-	// Another tab's riders of this character would otherwise keep its old artwork.
-	if (ref.look !== listed.look)
+	// Another tab's list and riders of this character would otherwise keep its old artwork.
+	if (announce && ref.look !== listed.look)
 		identityChannel?.postMessage({ contentSaved: true, projectId: p.id });
 	store.projects = store.projects.map((entry) => (entry.id === p.id ? ref : entry));
 }
 /** A save finished for a character this tab may not be showing: read its record and keep its listed summary in step, since
  *  only opening it reloads the record. The summary is not work the save depends on, so a read failure is logged, never
  *  reported as a failed save. */
-export async function syncStoredProject(id: string) {
+export async function syncStoredProject(id: string, announce = true) {
 	// The pending open may have read its record before the background save committed.
 	if (opening === id) openingIdentityRevision++;
 	const record = await db.get<StoredProject>('projects', id).catch((error: unknown) => {
 		console.error('saved character summary', error);
 		return undefined;
 	});
-	if (record?.manifest) syncProjectRef(record);
+	if (record?.manifest) syncProjectRef(record, announce);
 }
 
 /** False when the saved characters could not be read (already reported). */
 export async function refreshProjects(): Promise<boolean> {
+	// An outfit save changes the dress state (outfit, palettes, hides, layer order), not savedAt, which orders the list; the
+	// demo's dress state is its own record. Read first: nothing may wait between reading the list and showing it, or a row
+	// saved meanwhile would go back to its older state.
+	const demoDresses = await Promise.all(
+		DEMOS.map(({ id }) => db.get('projects', `dress-${id}`).catch(() => undefined))
+	);
 	const listed = await listProjects().catch((e: unknown) => {
 			console.error('projects', e);
 			toast(message('state.couldNotReadYourSavedCharactersReason', { reason: errorMessage(e) }), {
@@ -1372,11 +1392,6 @@ export async function refreshProjects(): Promise<boolean> {
 			return null;
 		}),
 		own = (listed ?? []).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-	// An outfit save changes the dress state (outfit, palettes, hides, layer order), not savedAt, which orders the list; the
-	// demo's dress state is its own record.
-	const demoDresses = await Promise.all(
-		DEMOS.map(({ id }) => db.get('projects', `dress-${id}`).catch(() => undefined))
-	);
 	store.projects = [
 		...DEMOS.map(({ id, name }, i) => ({
 			id,
@@ -2135,6 +2150,26 @@ export async function flushSave() {
 	pendingSave = null;
 	if (pending) saving = saving.then(pending);
 	await saving;
+}
+
+/** Saves pending edits before a change that reads the character back, and stops while they could not be saved: rereading
+ *  it would lose them. */
+async function flushEdits() {
+	// A failed autosave leaves nothing scheduled: this is the retry its message asks for.
+	if (edits !== savedEdits && !pendingSave) save();
+	const wanted = edits;
+	let awaited: Promise<void>;
+	do {
+		const flushed = flushSave();
+		awaited = saving;
+		await flushed;
+		// Edits made during a save count as saved with the next one, which its timer may have started already.
+	} while (savedEdits < wanted && (pendingSave || saving !== awaited));
+	if (savedEdits < wanted)
+		throw new LocalizedError(
+			'Your latest changes could not be saved. Resolve the storage error, then try again.',
+			'history.saveFailed'
+		);
 }
 
 export async function prepareWorkspaceExport() {
@@ -4341,9 +4376,10 @@ function showMountLink(id: string, request: number, link: MountLink | undefined)
 		ui.frame = 0;
 	}
 }
-/** The listed look of a character whose saved record another tab changed: its record, or a demo's dress state. */
+/** The listed summary of a character another tab saved: its record, or a demo's dress state. The tab that saved it told the
+ *  others already, so this never announces it again. */
 async function syncListedLook(id: string) {
-	if (!id.startsWith('fixture:')) return syncStoredProject(id);
+	if (!id.startsWith('fixture:')) return syncStoredProject(id, false);
 	const saved = await db.get<DressState>('projects', `dress-${id}`).catch(() => undefined);
 	if (saved)
 		store.projects = store.projects.map((ref) =>
@@ -4997,7 +5033,16 @@ async function trashStoredItem(
 	} catch (error) {
 		if (shifted && error === shifted) return undefined;
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
-		throw error;
+		if (error instanceof LocalizedError) throw error;
+		// Nothing was written, so the item is still there: say which one, not what the browser's storage reported.
+		throw Object.assign(
+			new LocalizedError(
+				`${name} wasn't moved to Trash. Try again.`,
+				'recentlyDeleted.errors.notMoved',
+				{ name }
+			),
+			{ cause: error }
+		);
 	}
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(projectId);
@@ -5016,7 +5061,7 @@ export async function removeItem(itemId: string, expectedSlot?: string) {
 	if (!it || isDemo()) return;
 	const projectId = doc.id,
 		request = openRequest;
-	await flushSave();
+	await flushEdits();
 	// The deleted item cannot be inspected any more: close its pane first, so the notice that offers Undo is on screen.
 	const kept = await trashStoredItem(
 		projectId,
@@ -5038,6 +5083,11 @@ export async function removeItem(itemId: string, expectedSlot?: string) {
 		if (kept) pushRecovery(message('history.deleteItem', { name: it.name }), kept.id);
 	}
 }
+
+/** `removeItem` for the item's menu and pane: `landed` moves focus once the item is gone, and a failure stays on screen
+ *  until it is dismissed. */
+export const trashItem = (itemId: string, landed: () => unknown) =>
+	removeItem(itemId).then(landed, (error) => toast(errorMessage(error), { tone: 'danger', error }));
 
 export async function trashWardrobeSelection(
 	ids: readonly string[],
@@ -5061,13 +5111,7 @@ export async function trashWardrobeSelection(
 		(!checkWrite && items.some((item) => !item || outfitOnlyItem(item)))
 	)
 		throw changed();
-	const startingEdits = edits;
-	await flushSave();
-	if (savedEdits < startingEdits)
-		throw new LocalizedError(
-			'Your latest changes could not be saved. Resolve the storage error, then try again.',
-			'history.saveFailed'
-		);
+	await flushEdits();
 	const stillCurrent = () => doc.id === projectId && request === openRequest;
 	if (!stillCurrent()) throw changed();
 	const shop = looks.size ? await import('./itemVariations.svelte.ts') : undefined;
@@ -7398,14 +7442,19 @@ export async function acceptGen(
 				old !== item.id &&
 				ctx.rec.manifest.items.find((it) => it.id === old && it.slot === item.slot);
 		if (replaced && (await repointItem(g.draft.rigId, replaced.id, item.id))) {
-			// The open character updates its live outfit too; a closed one changes only in its stored record.
-			if (
-				doc.id === g.draft.rigId &&
-				itemById(replaced.id) &&
-				(!guardNavigation || viewing(g.draft.rigId))
-			)
-				await removeItem(replaced.id, item.slot);
-			else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name, undefined, item.slot);
+			// The new item is saved by now: an old one that cannot go to Trash says why, and never reads as a failed save.
+			try {
+				// The open character updates its live outfit too; a closed one changes only in its stored record.
+				if (
+					doc.id === g.draft.rigId &&
+					itemById(replaced.id) &&
+					(!guardNavigation || viewing(g.draft.rigId))
+				)
+					await removeItem(replaced.id, item.slot);
+				else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name, undefined, item.slot);
+			} catch (error) {
+				toast(errorMessage(error), { tone: 'danger', error });
+			}
 		}
 		if (doc.id !== g.draft.rigId) {
 			drop(g);
@@ -8943,7 +8992,7 @@ export async function startMove(
 			revision === moveRevision &&
 			moveRunning &&
 			(!spec.reuseItemFrames || queue.role !== 'follower');
-	const moveName = spec.id[0].toUpperCase() + spec.id.slice(1).replace(/-/g, ' ');
+	const moveName = savedMoveName(projectId, spec.id);
 	let failed = false;
 	Object.assign(moving, {
 		spec,
@@ -8990,14 +9039,7 @@ export async function startMove(
 			},
 			reviewedItems = spec.itemReview;
 		const shown = viewing(projectId) ? store.project?.manifest : undefined;
-		flow.nameActivityScope(
-			spec.activityScope,
-			displayMoveJob(
-				shown ? displayMove(spec.id, shown.rig.animations) : moveName,
-				spec,
-				shown?.items
-			)
-		);
+		flow.nameActivityScope(spec.activityScope, displayMoveJob(moveName, spec, shown?.items));
 		const result = reviewedItems
 			? await flow.addMove(projectId, spec, progress, async () => {
 					// The pipeline mutates its raw spec. Clear the reactive copy too, including any cached property read by the sheet.

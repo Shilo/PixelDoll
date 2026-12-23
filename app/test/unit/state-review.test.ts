@@ -253,6 +253,11 @@ test('a managed facing that could not be downloaded is told apart from one that 
 	// East may still download on Try again; north came back blank.
 	expect(review?.unfetched).toEqual(['east']);
 	expect(review?.canceled).toEqual([]);
+	// With nothing downloaded the paid art is not called unusable.
+	vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Offline fixture')));
+	await expect(pendingState('rig-state', 'attempt')).rejects.toMatchObject({
+		translation: { key: 'stateGeneration.undownloaded' }
+	});
 	vi.unstubAllGlobals();
 });
 
