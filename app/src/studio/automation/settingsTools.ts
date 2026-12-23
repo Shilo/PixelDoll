@@ -2,12 +2,14 @@
 // are a fixed allowlist of the Studio settings an agent may change: never the PixelLab key, AI app access, spending,
 // folders, Cloud Sync or Developer mode, so an agent cannot widen its own authority. They live outside Studio history:
 // set them back or reset them with set_preferences reset.
+import { flushSync } from 'svelte';
 import { get as readStore } from 'svelte/store';
 import { getLocales } from 'whisper-i18n/svelte';
 import { languagePreference, selectLanguage } from '../../lib/i18n.ts';
 import { repository } from '../../lib/repository.ts';
 import { ISSUE_TEMPLATE } from '../../lib/report/report.ts';
 import { app, refreshBalance } from '../../lib/app.svelte.ts';
+import { lazy } from '../../lib/lazy.ts';
 import { accountTier, approxUsd, paysWithCredits } from '../../lib/pixellab/plans.ts';
 import { queue } from '../../lib/pixellab/queue.ts';
 import { pwa } from '../../lib/pwa.ts';
@@ -54,6 +56,7 @@ import {
 	updateSuggestions
 } from '../promptSuggestions.svelte.ts';
 import { panelSettings, setPanelSettings } from '../experience/panelSettings.svelte.ts';
+import { activeItemVariationComparison } from '../itemVariations.svelte.ts';
 import { showTipsAgain, tipsEnabled } from '../tips/tips.svelte.ts';
 import { applyRiderPose, setStowed } from '../mountPreview.ts';
 import { openSettings, openSettingsAccount } from '../settingsNavigation.svelte.ts';
@@ -75,10 +78,12 @@ import { setFlying, setMountLegs, setShowMount } from '../experience/riderPose.t
 import {
 	customize,
 	experience,
+	experienceLayout,
 	setMode,
 	sharedZoom,
 	type WorldMode
 } from '../experience/state.svelte.ts';
+import { stageFit } from '../experience/zoom.ts';
 import { ready } from './activity.ts';
 import {
 	AgentError,
@@ -333,6 +338,25 @@ async function desktopAccess(): Promise<Json> {
 /** Whatever a PixelLab error says, the key never leaves in it. */
 const withoutKey = (text: string) => (app.key ? text.split(app.key).join('[key]') : text);
 
+/** Whether a window over the stage and View frames hides them, an enlarged frame included. One still loading has no
+ *  dialog yet. The browser adapter's own evidence is not the user's, and a change closes it (bridge.ts). */
+const viewCovered = () =>
+	(!!ui.sheet && ui.sheet !== 'inspect') ||
+	ui.settingsOverlay ||
+	ui.releaseOverlay ||
+	!!document.querySelector('dialog:modal:not(.inspection-sheet, .agent-evidence)');
+
+/** The scale that fits the view on the stage. Its layout says so before it draws, in a hidden window too; another
+ *  screen keeps the last one drawn. */
+const viewFit = () =>
+	experience.screen === 'studio'
+		? stageFit(
+				experienceLayout(innerWidth, innerHeight),
+				experience.mode !== 'preview',
+				devicePixelRatio
+			)
+		: experience.zoomFits[experience.mode] || experience.zoomFits.studio;
+
 export const settingsTools: Record<string, ToolHandler> = {
 	async get_account_status(args, signal, session) {
 		await ready(signal);
@@ -581,6 +605,8 @@ export const settingsTools: Record<string, ToolHandler> = {
 	},
 	async set_view(args, signal) {
 		await ready(signal);
+		// Loaded before anything is checked or changed: a window that cannot load is refused, never reported as shown.
+		if (args.allDirections === true) await lazy(() => import('../StageNote.svelte'));
 		const id = String(args.characterId);
 		if (id !== doc.id || !store.project) throw notOpenCharacter(id);
 		const previewOnly = ['clipId', 'frame', 'playing', 'allDirections'].some(
@@ -609,56 +635,111 @@ export const settingsTools: Record<string, ToolHandler> = {
 			);
 		if (args.frame !== undefined && !clip!.frames.some((f) => f.cell === args.frame))
 			throw new AgentError(`Frame ${args.frame} is not in ${clip!.id} (0 to ${clip!.cells - 1}).`);
+		// Studio shows every direction in View frames, its window over Preview. That window has its own zoom and draws held
+		// items in the hand, so a Play view, the stage's zoom and Stow show only without it.
+		const everyDirection = args.allDirections === true;
+		const needsStage =
+			(args.mode !== undefined && args.mode !== 'preview') ||
+			args.zoom !== undefined ||
+			args.stowed === true;
+		if (everyDirection) {
+			if (needsStage)
+				throw new AgentError(
+					'allDirections opens View frames, which has its own zoom and shows held items in the hand. Leave out zoom and stowed, or allDirections.'
+				);
+			if (viewCovered() || activeItemVariationComparison())
+				throw new AgentError(
+					'Another window or a Try On look is open in PixelDoll, so View frames cannot open. Ask the user to close it first.',
+					'needs_user'
+				);
+		}
 		checkAbort(signal);
-		if (experience.screen !== 'studio') customize();
-		if (experience.mode !== mode) setMode(mode);
+		// A call that only reads the view leaves the user on the screen they are on.
+		const read = Object.keys(args).length === 1;
+		if (experience.screen !== 'studio' && !read) customize();
+		// The user may have opened View frames, so it closes only for what it cannot show.
+		if (ui.sheet === 'inspect' && (needsStage || args.allDirections === false)) {
+			ui.sheet = null;
+			// Closing resumes playback an enlarged frame paused, so it settles before this call sets its own.
+			flushSync();
+		}
+		if (experience.mode !== mode) {
+			setMode(mode);
+			// Play starts over in a new view, so that settles before this call turns it.
+			flushSync();
+		}
+		// Naming a direction turns View frames to it, as its own direction buttons do. Other choices keep what it shows.
+		const all =
+			everyDirection ||
+			(args.allDirections === undefined && args.direction === undefined && ui.all);
 		if (mode !== 'preview') ui.dir = direction;
 		else if (args.frame !== undefined) showFrame(clip!.id, direction, args.frame as number);
 		else {
 			if (clip!.id !== ui.anim) ui.frame = 0;
 			ui.anim = clip!.id;
 			ui.dir = direction;
-			ui.all = false;
 			if (args.playing !== undefined) ui.playing = args.playing as boolean;
 		}
-		if (args.allDirections !== undefined) ui.all = args.allDirections as boolean;
+		ui.all = all;
+		if (everyDirection) ui.sheet = 'inspect';
 		// Studio's Stow toggle (R): held items show put away on selection, in Preview and in Play. It is a saved
 		// preference, kept across characters and reloads.
 		const stowSaved = args.stowed === undefined || setStowed(args.stowed as boolean);
+		const fit = viewFit();
 		if (args.zoom !== undefined) {
 			// A multiple of the view's fit, kept within the bounds the zoom controls step through.
-			const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
-			if (args.zoom !== null && !fit)
-				throw new AgentError(
-					'The view has not been drawn yet. Try again in a moment.',
-					'not_ready'
-				);
 			const zoom = sharedZoom('studio', fit);
 			experience.sceneZoom =
 				args.zoom === null
 					? null
 					: Math.min(zoom.max, Math.max(zoom.min, (args.zoom as number) * fit));
 		}
-		const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
+		const { sceneZoom } = experience;
+		const inFrames = ui.sheet === 'inspect';
+		// Play turns as it travels and keeps that facing; Preview and View frames show their own.
+		const facing =
+			mode === 'preview' || inFrames
+				? undefined
+				: experience.play?.face(
+						directions.map((d) => d.id),
+						{ side: mode === 'side', facing: ui.dir },
+						args.direction as DirectionName | undefined
+					);
+		const covered =
+			viewCovered() ||
+			experience.screen !== 'studio' ||
+			// The panel of a very small window takes the whole stage. View frames opens over it.
+			(!inFrames && experienceLayout(innerWidth, innerHeight).panelOnly)
+				? 'Another PixelDoll window, panel or screen covers this view until the user closes or leaves it.'
+				: read &&
+					document.querySelector('.agent-evidence:modal') &&
+					'Frames from an earlier call cover this view until set_view changes it.';
+		const shown = animations.find((a) => a.id === ui.anim)?.frames;
 		return {
 			data: {
 				characterId: id,
-				mode,
-				direction: ui.dir,
-				stowed: experience.stowed,
+				// View frames hides the stage: a Play view behind it, Stow and its zoom are not what the user sees.
+				...((mode === 'preview' || !inFrames) && { mode }),
+				direction: facing ?? ui.dir,
 				...(!stowSaved && {
 					stowNotSaved:
 						'Stow changed, but this browser could not save it: it lasts until Studio reloads.'
 				}),
-				...(mode === 'preview' && {
+				...((mode === 'preview' || inFrames) && {
 					clipId: ui.anim,
 					playing: ui.playing,
-					allDirections: ui.all
+					...(!ui.playing && shown?.length && { frame: shown[ui.frame % shown.length].cell }),
+					// Sent back, false closes View frames, so it is left out while that window shows one direction.
+					...((all || !inFrames) && { allDirections: inFrames })
 				}),
-				zoom:
-					experience.sceneZoom === null || !fit
-						? null
-						: Math.round((experience.sceneZoom / fit) * 100) / 100
+				...(!inFrames && {
+					stowed: experience.stowed,
+					// Null fits the view. Before the first stage is drawn there is no fit to compare a chosen zoom with.
+					...((sceneZoom === null || fit) && {
+						zoom: sceneZoom === null ? null : Math.round((sceneZoom / fit) * 100) / 100
+					})
+				}),
+				...(covered && { covered })
 			}
 		};
 	},

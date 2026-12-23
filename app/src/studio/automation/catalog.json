@@ -93,7 +93,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Character summary. Pass section for a paged list, detail full for saved facts, or images true to render it. Before choosing a Move, use section actionPresets, which can check the linked PixelLab body.",
+		"description": "Character summary, with the mount it rides while mounts show. Pass section for a paged list, detail full for saved facts, or images true to render it. Before choosing a Move, use section actionPresets, which can check the linked PixelLab body.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -793,8 +793,8 @@
 	},
 	{
 		"name": "set_item_follow",
-		"title": "Set how an item follows its joint",
-		"description": "Set how an accepted, fitted Wardrobe item on the open saved character fills missing frames. Read follow in inspect_character section items or inspect_item. No follow means the item has no editable follow rule. Category uses the category default. Off hides the item in views with missing frames, move follows the joint's position, and turn also follows its angle. Choosing the category default clears the override. Recorded in Studio Undo.",
+		"title": "Set how an item follows the body",
+		"description": "Set how an accepted, fitted Wardrobe item on the open saved character fills missing frames. Read follow in inspect_character section items or inspect_item. No follow means the item has no editable follow rule. Category uses the category default. Off hides the item in views with missing frames, move follows its place on the body, and turn also follows the joint's angle. Choosing the category default clears the override. Recorded in Studio Undo.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId", "mode"],
@@ -889,7 +889,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none), the clip that mount flies with (mountFly) and which of them attacks (attackWith). Role fly is the clip this character flies with, on foot and as a mount. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none), the clip that mount flies with (mountFly) and which of them attacks (attackWith). Role fly is the clip this character flies with, on foot and as a mount. When ridden it also moves with its own idle, walk, run, jump and attack choices; the rider's mount.json holds only idle, walk and flight. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -5850,8 +5850,8 @@
 			"properties": {
 				"values": {
 					"type": "object",
-					"additionalProperties": true,
-					"description": "Key -> new value."
+					"description": "Key -> new value.",
+					"additionalProperties": true
 				},
 				"reset": {
 					"type": "array",
@@ -6133,7 +6133,7 @@
 	{
 		"name": "set_view",
 		"title": "Show a view",
-		"description": "Show the open character in Studio: Preview with a Move or State, direction, frame (paused), playing or every direction, or a Play view (top-down or side-scroller) and the zoom. For showing the user. render_frames and render_play_sequence are for looking yourself. Call set_view again with the prior view.",
+		"description": "Show the open character in Studio: Preview with a Move or State, direction, frame (paused), playing or every direction, or a Play view (top-down or side-scroller) and the zoom. For showing the user. render_frames and render_play_sequence are for looking yourself. With only characterId, returns the current view unchanged; pass its values back to restore it.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -6176,11 +6176,11 @@
 				"mode": {
 					"type": "string",
 					"enum": ["preview", "topdown", "side"],
-					"description": "Omit to keep the current view (Preview when clipId, frame, playing or allDirections is set). In a Play view direction is the starting facing."
+					"description": "Omit to keep the current view (Preview when clipId, frame, playing or allDirections is set). In a Play view direction turns the character while it stands, in Side-scroller only left or right."
 				},
 				"allDirections": {
 					"type": "boolean",
-					"description": "Preview: every direction side by side."
+					"description": "true opens View frames, a window over Preview with every direction side by side. It closes only for allDirections false, a Play view, zoom or stowed true."
 				},
 				"stowed": {
 					"type": "boolean",

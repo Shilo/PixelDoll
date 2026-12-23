@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import catalog from '../../src/studio/automation/catalog.json';
 import type { LiveRoleChoices } from '../../src/studio/experience/liveRoles.ts';
 import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
-import { AgentError, validate, type JsonSchema } from '../../src/studio/automation/contract.ts';
+import { AgentError } from '../../src/studio/automation/contract.ts';
+import { assertToolSupported } from '../../src/studio/automation/toolCatalog.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
 import { characterCost, newCharacter, seedInputs } from '../../src/studio/costEstimate.ts';
 import { characterDraftWithDefaults, creationDefaults } from '../../src/studio/creationSettings.ts';
@@ -19,7 +20,19 @@ const s = vi.hoisted(() => ({
 		balanceAt: 0
 	},
 	refreshBalance: vi.fn(),
-	ui: { theme: 'dark', anim: 'walk', dir: 'south', frame: 0, playing: true, all: true },
+	ui: {
+		theme: 'dark',
+		anim: 'walk',
+		dir: 'south',
+		frame: 0,
+		playing: true,
+		all: true,
+		sheet: null as string | null
+	},
+	comparingLook: false,
+	lazy: vi.fn((load: () => Promise<unknown>) => load()),
+	/** The modal window over View frames or the stage, such as Settings or an enlarged frame. */
+	modal: null as object | null,
 	doc: { id: 'rig-a' },
 	store: { project: null as unknown },
 	saveMountLink: vi.fn(async () => {}),
@@ -31,8 +44,11 @@ const s = vi.hoisted(() => ({
 		mountAttacks: {} as Record<string, true>,
 		stowed: false,
 		sceneZoom: null as number | null,
-		zoomFits: { studio: 2, preview: 2, topdown: 0, side: 0 }
+		zoomFits: { studio: 2, preview: 2, topdown: 0, side: 0 },
+		play: null as object | null
 	},
+	/** The full-height panel of a very small window, over the stage. */
+	panelOnly: false,
 	setTheme: vi.fn(() => true),
 	showFrame: vi.fn(),
 	customize: vi.fn(),
@@ -86,6 +102,8 @@ vi.mock('../../src/lib/pwa.ts', async () => {
 	return { pwa: writable({ available: null }) };
 });
 vi.mock('../../src/lib/renderer.ts', () => ({ isDesktop: () => false }));
+vi.mock('../../src/lib/lazy.ts', () => ({ lazy: s.lazy }));
+vi.mock('../../src/studio/StageNote.svelte', () => ({ default: {} }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	queue: { role: 'leader', snapshot: () => ({ jobs: s.jobs }) }
 }));
@@ -113,7 +131,14 @@ vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: s.experience,
 	customize: s.customize,
 	setMode: s.setMode,
-	sharedZoom: (_screen: string, fit: number) => ({ min: 1, max: 4 * fit })
+	sharedZoom: (_screen: string, fit: number) => ({ min: 1, max: 4 * fit }),
+	// Preview fits at 2 here and a Play view at 2.5 (zoom.ts stageFit).
+	experienceLayout: () => ({
+		short: true,
+		panelOnly: s.panelOnly,
+		stage: { l: 0, r: 844, t: 0, b: 378.25 },
+		feet: { x: 422, y: 205 }
+	})
 }));
 vi.mock('../../src/studio/audio.svelte.ts', () => ({
 	audioPreferences: () => ({
@@ -153,6 +178,9 @@ vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({
 	resetAllSuggestions: () => true,
 	resetSuggestionLists: s.resetSuggestionLists,
 	updateSuggestions: s.updateSuggestions
+}));
+vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
+	activeItemVariationComparison: () => (s.comparingLook ? {} : undefined)
 }));
 vi.mock('../../src/studio/mountPreview.ts', () => ({
 	applyRiderPose: vi.fn(),
@@ -218,11 +246,14 @@ vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 }));
 
 const { settingsTools } = await import('../../src/studio/automation/settingsTools.ts');
-const { setPlayRole, playClip, renderMounted } =
+const { linkedMount, setPlayRole, playClip, renderMounted } =
 	await import('../../src/studio/automation/playTools.ts');
 const signal = () => new AbortController().signal;
-const call = (name: string, args: Record<string, unknown> = {}) =>
-	settingsTools[name](args, signal(), 'session-a');
+/** As callTool runs it: the tool's own schema checks the arguments first. */
+const call = async (name: string, args: Record<string, unknown> = {}) => {
+	assertToolSupported('desktop', name, args);
+	return settingsTools[name](args, signal(), 'session-a');
+};
 const refusal = async (promise: Promise<unknown>) =>
 	promise.then(
 		() => {
@@ -234,6 +265,12 @@ const refusal = async (promise: Promise<unknown>) =>
 beforeEach(() => {
 	vi.stubGlobal('__APP_VERSION__', '1.2.3');
 	vi.stubGlobal('localStorage', {});
+	vi.stubGlobal('document', {
+		querySelector: (selector: string) => (selector.startsWith('dialog') ? s.modal : null)
+	});
+	vi.stubGlobal('innerWidth', 844);
+	vi.stubGlobal('innerHeight', 390);
+	vi.stubGlobal('devicePixelRatio', 1);
 });
 afterEach(() => {
 	vi.clearAllMocks();
@@ -242,6 +279,18 @@ afterEach(() => {
 	s.app.balanceError = '';
 	s.playRoles = {};
 	s.jobs = [];
+	Object.assign(s.ui, { anim: 'walk', dir: 'south', frame: 0, playing: true, all: true });
+	Object.assign(s.ui, { sheet: null });
+	s.modal = null;
+	s.comparingLook = false;
+	s.panelOnly = false;
+	Object.assign(s.experience, {
+		play: null,
+		screen: 'studio',
+		mode: 'preview',
+		stowed: false,
+		sceneZoom: null
+	});
 });
 
 test('account status never contains the PixelLab key, even when an error names it', async () => {
@@ -373,9 +422,6 @@ test('set_preferences refuses keys outside the allowlist and changes nothing', a
 });
 
 test('set_preferences applies allowed keys through the Studio setters and checks values', async () => {
-	// Every call passes this check first: the keys are checked by the tool itself, so the schema lets any through.
-	const schema = catalog.find((tool) => tool.name === 'set_preferences')!.inputSchema;
-	expect(() => validate(schema as JsonSchema, { values: { 'mount.flying': true } })).not.toThrow();
 	const { data } = await call('set_preferences', {
 		values: { 'general.theme': 'light', 'moves.model': 'v3', 'audio.music': 20 }
 	});
@@ -469,25 +515,27 @@ test('open_studio opens only setup screens and takes no credentials', async () =
 	expect(Object.keys(schema.properties)).toEqual(['screen']);
 });
 
-test('set_view shows a frame of the open character in Preview', async () => {
-	s.store.project = {
-		manifest: {
-			rig: {
-				directions: [{ id: 'south' }, { id: 'east' }],
-				animations: [{ id: 'walk', cells: 4, frames: [0, 1, 2, 3].map((cell) => ({ cell })) }]
-			}
+/** The open character of the set_view tests, each of which opens it. */
+const walker = {
+	manifest: {
+		rig: {
+			directions: [{ id: 'south' }, { id: 'east' }],
+			animations: [{ id: 'walk', cells: 4, frames: [0, 1, 2, 3].map((cell) => ({ cell })) }]
 		}
-	};
+	}
+};
+
+test('set_view shows a frame of the open character in Preview', async () => {
+	s.store.project = walker;
 	await expect(call('set_view', { characterId: 'rig-b' })).rejects.toThrow('not the open');
 	await expect(call('set_view', { characterId: 'rig-a', direction: 'north' })).rejects.toThrow(
 		'No direction'
 	);
 	await call('set_view', { characterId: 'rig-a', clipId: 'walk', direction: 'east', frame: 2 });
 	expect(s.showFrame).toHaveBeenCalledWith('walk', 'east', 2);
-	// Every direction side by side, zoomed to twice the fit within Studio's bounds.
-	const { data } = await call('set_view', { characterId: 'rig-a', allDirections: true, zoom: 2 });
-	expect(data).toMatchObject({ mode: 'preview', allDirections: true, zoom: 2 });
-	expect(s.ui.all).toBe(true);
+	// Zoomed to twice the fit within Studio's bounds.
+	const { data } = await call('set_view', { characterId: 'rig-a', zoom: 2 });
+	expect(data).toMatchObject({ mode: 'preview', allDirections: false, zoom: 2 });
 	expect(s.experience.sceneZoom).toBe(4);
 	// A Play view takes the starting facing; Preview's choices are refused there.
 	await expect(
@@ -519,6 +567,187 @@ test('set_view shows a frame of the open character in Preview', async () => {
 		stowNotSaved: expect.stringContaining('could not save')
 	});
 	s.stowSaved = true;
+});
+
+test('set_view opens View frames for every direction and closes it only for what it cannot show', async () => {
+	s.store.project = walker;
+	const view = (args: Record<string, unknown> = {}) =>
+		call('set_view', { characterId: 'rig-a', ...args });
+	// From Play, every direction returns to Preview with the window over it.
+	s.experience.mode = 'side';
+	const all = await view({ allDirections: true, clipId: 'walk' });
+	expect(s.setMode).toHaveBeenLastCalledWith('preview');
+	expect(s.ui).toMatchObject({ sheet: 'inspect', all: true });
+	expect(all.data).toMatchObject({ mode: 'preview', clipId: 'walk', allDirections: true });
+	// It has its own zoom and shows items in the hand, so the stage's are not what the user sees.
+	expect(all.data).not.toHaveProperty('zoom');
+	expect(all.data).not.toHaveProperty('stowed');
+
+	// The user may have opened it: what it can show changes there, still in every direction.
+	for (const kept of [{}, { playing: true }, { clipId: 'walk' }, { frame: 2 }, { stowed: false }]) {
+		const { data } = await view(kept);
+		expect(s.ui).toMatchObject({ sheet: 'inspect', all: true });
+		expect(data).toMatchObject({ allDirections: true });
+	}
+	// One direction turns the window to it. Its answer has no allDirections, which would close the window sent back.
+	const east = await view({ direction: 'east' });
+	expect(s.ui).toMatchObject({ sheet: 'inspect', all: false });
+	expect(east.data).toMatchObject({ direction: 'east' });
+	expect(east.data).not.toHaveProperty('allDirections');
+	for (const [closes, shown] of [
+		[{ allDirections: false }, { allDirections: false }],
+		[{ stowed: true }, { stowed: true, allDirections: false }],
+		[{ zoom: null }, { zoom: null, allDirections: false }],
+		[{ mode: 'topdown' }, { mode: 'topdown' }]
+	]) {
+		s.ui.sheet = 'inspect';
+		const { data } = await view(closes);
+		expect(s.ui.sheet).toBeNull();
+		expect(data).toMatchObject(shown);
+	}
+});
+
+test('set_view refuses every direction before anything changes when View frames cannot show it', async () => {
+	s.store.project = walker;
+	const every = (args = {}) =>
+		call('set_view', { characterId: 'rig-a', allDirections: true, ...args });
+	s.ui.all = false;
+	s.experience.sceneZoom = 4;
+	for (const hidden of [{ zoom: 2 }, { zoom: null }, { stowed: true }])
+		await expect(every(hidden)).rejects.toThrow('Leave out zoom and stowed');
+	// Only the user can close it: waiting on Activity, the way out of busy work, would never help.
+	s.ui.sheet = 'export';
+	expect(await refusal(every())).toMatchObject({ code: 'needs_user' });
+	expect(s.ui.sheet).toBe('export');
+	s.ui.sheet = null;
+	s.modal = {};
+	expect(await refusal(every())).toMatchObject({ code: 'needs_user' });
+	s.modal = null;
+	s.comparingLook = true;
+	expect(await refusal(every())).toMatchObject({ code: 'needs_user' });
+	s.comparingLook = false;
+	s.lazy.mockRejectedValueOnce(new Error('Part of PixelDoll could not load.'));
+	await expect(every()).rejects.toThrow('could not load');
+	expect(s.ui).toMatchObject({ sheet: null, all: false });
+	expect(s.experience).toMatchObject({ sceneZoom: 4, stowed: false });
+});
+
+test('set_view zooms by the fit of the view it shows, drawn yet or not', async () => {
+	s.store.project = walker;
+	const view = (args: Record<string, unknown> = {}) =>
+		call('set_view', { characterId: 'rig-a', ...args });
+	// Side has not drawn, and Top-down last drew in a larger window: neither old fit says what 2 is there now.
+	s.experience.zoomFits.topdown = 6;
+	for (const mode of ['side', 'topdown']) {
+		expect((await view({ mode, zoom: 2 })).data).toMatchObject({ mode, zoom: 2 });
+		expect(s.experience.sceneZoom).toBeCloseTo(5);
+	}
+	s.experience.zoomFits.topdown = 0;
+	expect((await view({ mode: 'preview' })).data).toMatchObject({ zoom: 2.5 });
+});
+
+test('set_view turns Play and reports the way it faces', async () => {
+	s.store.project = walker;
+	const view = async (args: Record<string, unknown> = {}) =>
+		(await call('set_view', { characterId: 'rig-a', ...args })).data;
+	// The character walked east, so Preview's facing is not what Play shows.
+	const face = vi.fn((_directions: string[], _scene: object, turn?: string) => turn ?? 'east');
+	s.experience.play = { face };
+	s.experience.mode = 'topdown';
+	expect(await view()).toMatchObject({ mode: 'topdown', direction: 'east' });
+	expect(await view({ zoom: 2 })).toMatchObject({ direction: 'east' });
+	expect(await view({ direction: 'south' })).toMatchObject({ direction: 'south' });
+	expect(face).toHaveBeenLastCalledWith(
+		['south', 'east'],
+		{ side: false, facing: 'south' },
+		'south'
+	);
+	// A held key keeps its own facing, whatever the call asks for.
+	face.mockReturnValue('east');
+	expect(await view({ direction: 'south' })).toMatchObject({ direction: 'east' });
+	// Preview and View frames show Preview's facing.
+	expect(await view({ mode: 'preview' })).toMatchObject({ direction: 'south' });
+	s.experience.mode = 'topdown';
+	s.ui.sheet = 'inspect';
+	expect(await view()).toMatchObject({ direction: 'south' });
+});
+
+test('set_view says when a window or another screen hides the view it changed', async () => {
+	s.store.project = walker;
+	const view = (args: Record<string, unknown> = {}) =>
+		call('set_view', { characterId: 'rig-a', ...args });
+	expect((await view({ direction: 'east' })).data).not.toHaveProperty('covered');
+	// The window is the user's, so it stays open and the view changes behind it.
+	s.ui.sheet = 'export';
+	expect((await view({ direction: 'south' })).data).toMatchObject({
+		direction: 'south',
+		covered: expect.stringContaining('until the user closes')
+	});
+	expect(s.ui.sheet).toBe('export');
+	s.ui.sheet = null;
+	s.modal = {};
+	expect((await view()).data).toHaveProperty('covered');
+	s.modal = null;
+	// In a very small window the open panel takes the whole stage, but View frames opens over it.
+	s.panelOnly = true;
+	expect((await view()).data).toHaveProperty('covered');
+	expect((await view({ allDirections: true })).data).not.toHaveProperty('covered');
+	s.ui.sheet = null;
+	s.panelOnly = false;
+	// The browser adapter leaves its evidence open for a read, and closes it for a change (bridge.ts).
+	vi.stubGlobal('document', {
+		querySelector: (selector: string) => (selector === '.agent-evidence:modal' ? {} : null)
+	});
+	expect((await view()).data).toMatchObject({ covered: expect.stringContaining('earlier call') });
+	expect((await view({ direction: 'east' })).data).not.toHaveProperty('covered');
+	vi.stubGlobal('document', { querySelector: () => null });
+	// Reading the view does not take the user out of Characters or a creation screen.
+	s.experience.screen = 'characters';
+	expect((await view()).data).toHaveProperty('covered');
+	expect(s.customize).not.toHaveBeenCalled();
+	await view({ playing: true });
+	expect(s.customize).toHaveBeenCalledOnce();
+});
+
+test('set_view with only characterId reads a view that its values bring back', async () => {
+	s.store.project = walker;
+	const view = async (args: Record<string, unknown> = {}) =>
+		(await call('set_view', { characterId: 'rig-a', ...args })).data as Record<string, unknown>;
+	// Paused on a frame, at a chosen zoom.
+	Object.assign(s.ui, { anim: 'walk', dir: 'south', frame: 2, playing: false, all: false });
+	s.experience.sceneZoom = 3;
+	const paused = await view();
+	expect(paused).toEqual({
+		characterId: 'rig-a',
+		mode: 'preview',
+		direction: 'south',
+		clipId: 'walk',
+		playing: false,
+		frame: 2,
+		allDirections: false,
+		stowed: false,
+		zoom: 1.5
+	});
+	await view({ direction: 'east', playing: true, stowed: true, zoom: null });
+	await view(paused);
+	expect(s.showFrame).toHaveBeenLastCalledWith('walk', 'south', 2);
+	expect(s.experience).toMatchObject({ stowed: false, sceneZoom: 3 });
+	// Fitted, playing, in Play: zoom null and the mode come back too.
+	s.experience.sceneZoom = null;
+	s.experience.mode = 'topdown';
+	const play = await view();
+	await view({ clipId: 'walk', zoom: 2 });
+	expect(await view(play)).toEqual(play);
+	expect(s.experience).toMatchObject({ mode: 'topdown', sceneZoom: null });
+	// So does the stage after View frames, and View frames itself, which a shortcut also opens over Play.
+	await view({ allDirections: true });
+	expect(await view(play)).toEqual(play);
+	s.ui.sheet = 'inspect';
+	s.ui.all = true;
+	const frames = await view();
+	await view({ mode: 'side' });
+	expect(await view(frames)).toMatchObject(frames);
+	expect(s.ui).toMatchObject({ sheet: 'inspect', all: true });
 });
 
 test('get_problem_report lists the problems Studio showed a Report button for', async () => {
@@ -618,6 +847,29 @@ test('set_play_role sets the Riding pose, layering and mount, and reads them wit
 	).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a', playRole: 'attack' } });
 });
 
+test('a linked mount that is gone or unreadable says so instead of looking rideable', async () => {
+	const linking = (character: string) =>
+		({ manifest: { rig: { animations: [], mount: { character } } } }) as never;
+	s.loadedMount.mockResolvedValueOnce({ kind: 'missing' });
+	expect(await linkedMount(linking('rig-gone'))).toEqual({
+		mount: 'rig-gone',
+		mountFly: null,
+		mountAttack: null,
+		mountProblem: expect.stringContaining('list_trash')
+	});
+	s.loadedMount.mockResolvedValueOnce({ kind: 'unreadable' });
+	expect(await linkedMount(linking('rig-horse'))).toMatchObject({
+		mount: 'rig-horse',
+		mountProblem: expect.stringContaining('could not be read')
+	});
+	s.loadedMount.mockResolvedValueOnce({ kind: 'none' });
+	expect(await linkedMount(linking('none'))).toEqual({
+		mount: 'none',
+		mountFly: null,
+		mountAttack: null
+	});
+});
+
 test('set_play_role changes nothing when refused, and reports any choice the browser did not save', async () => {
 	const all = { role: 'walk', clipId: 'walk', ridingPose: 'sit', waist: -2, mount: 'rig-horse' };
 	const writes = [s.chooseLiveRole, s.setRidingPose, s.chooseLiveLayering, s.setShowMount];
@@ -700,9 +952,9 @@ test('set_play_role chooses the Fly clip a character uses as a mount, its own or
 		expect(step).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a' } });
 		expect(step.args).not.toHaveProperty('mounted');
 	}
-	// A plain read does not wait for the mount, so it reports no mountFly.
+	// A call that sets something else does not wait for the mount, so it reports no mountFly.
 	s.loadedMount.mockClear();
-	expect(await setPlayRole('rig-a', project, {})).not.toHaveProperty('mountFly');
+	expect(await setPlayRole('rig-a', project, { waist: 1 })).not.toHaveProperty('mountFly');
 	expect(s.loadedMount).not.toHaveBeenCalled();
 	// mountFly is checked against the mount's own clips and saved under the mount's id.
 	await expect(setPlayRole('rig-a', project, { mountFly: 'flap' })).rejects.toThrow(

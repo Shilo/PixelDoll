@@ -25,6 +25,7 @@ import {
 	cachedPixels,
 	FollowImages,
 	keptOnBody,
+	pairShift,
 	placePairs,
 	type FollowCheck,
 	type FollowJoint
@@ -106,16 +107,16 @@ export const STOW_ROLES: readonly LayerRole[] = Object.values(STOW_TARGETS).flat
 /** The stowed variant's item id. */
 export const stowedId = (item: string) => `${item}@stowed`;
 
-/** A moved cell's flags: follow's checks, or 'approximate' where the move had no joint there and the body outline placed
- *  it (placePairs). */
+/** A moved cell's flags: follow's checks, or 'approximate' where the move had no joint there and the body's pixels or
+ *  outline placed it (placePairs). */
 export type StowFollowCheck = FollowCheck | 'approximate';
 export interface StowedItem {
 	/** Cells moved with the joint, in clip, facing and cell order (mirrored facings read their source's). */
 	readonly cells: readonly CellKey[];
 	/** Checks that failed per moved cell ('clipped', 'body', 'approximate'); worked out on first read. They only flag. */
 	readonly checks: Readonly<Partial<Record<CellKey, readonly StowFollowCheck[]>>>;
-	/** Clips and facings the stowed look cannot show in: no joint there (the body outline stands in only in a move without
-	 *  any joint in that facing, never in a State), no stowed Standing art in that facing, or not drawn there for an owner
+	/** Clips and facings the stowed look cannot show in: no joint there (the body under it, then the body outline, stands in
+	 *  only in a move without any joint in that facing, never in a State), no stowed Standing art in that facing, or not drawn there for an owner
 	 *  that does not follow this body (unfitted, or drawn for an earlier one). Per facing: the other facings of that clip
 	 *  still show it, as stowReach counts it. */
 	readonly hidden: readonly { clip: string; direction: DirectionName }[];
@@ -162,9 +163,10 @@ export interface StowGap {
 }
 /**
  * Where a stowed look drawn in `drawn` (facing -> its Standing clip, as stowSource plans it) shows: `hidden` clips and
- * facings leave it out, `approximate` moves place it by the body outline. Only facings where the body is drawn count, and
+ * facings leave it out, `approximate` moves place it without a joint. Only facings where the body is drawn count, and
  * a facing it is drawn in always shows there. Same rules as stowView (placePairs), so a facing without stowed art, a
- * State without joints, or a move with joints in only some of its frames counts as hidden, in that facing only.
+ * State without joints, or a move with joints in only some of its frames counts as hidden, in that facing only. A look not
+ * drawn yet has no pixels to match, so on a body that is not upright a move without joints counts as hidden until then.
  */
 export function stowReach(
 	project: Project,
@@ -197,7 +199,8 @@ export function stowReach(
 					dir,
 					[standing, 0],
 					cells.map((i) => [clip.id, i]),
-					true
+					true,
+					owner.stow && [owner.stow.layer]
 				);
 			if (!placed) hidden.push({ clip: clip.id, direction: dir });
 			else if (placed.approximate) approximate.add(clip.id);
@@ -334,7 +337,7 @@ export function stowView(project: Project): Project {
 				const standing =
 					follows && stowStanding(m, owner, clip.id, dir, (id) => read(source, id, dir, 0).valid);
 				// All or nothing per clip and facing (no blinking): the target's joint in every frame, else, in a move with
-				// no joint in this facing (not a State), the body outline in every frame, flagged approximate (placePairs).
+				// no joint in this facing (not a State), the body under it, then the outline, flagged approximate (placePairs).
 				const placed =
 					standing &&
 					placePairs(
@@ -343,7 +346,8 @@ export function stowView(project: Project): Project {
 						dir,
 						[standing, 0],
 						missing.map((i) => [clip.id, i]),
-						true
+						true,
+						[source]
 					);
 				if (!standing || !placed) {
 					hidden.push({ clip: clip.id, direction: dir });
@@ -357,9 +361,7 @@ export function stowView(project: Project): Project {
 				const row = stored ? stored.slice() : new Array<Sha256 | null>(clip.cells);
 				byDir.set(dir, row);
 				for (const { i, pair } of plans) {
-					const { source: from, target: to } = pair!;
-					const dx = Math.round(to.at.x - from.at.x),
-						dy = Math.round(to.at.y - from.at.y);
+					const { dx, dy } = pairShift(pair!);
 					const key: CellKey = `${clip.id}/${dir}/${i}`;
 					// Move only: the pivot of a zero turn changes nothing.
 					const make = src && (() => cachedPixels(src, [0, 0], dx, dy, 0));

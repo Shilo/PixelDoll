@@ -3,6 +3,7 @@
 // frame rate, so the frames are the ones Studio shows for the same inputs.
 import { t } from 'whisper-i18n/svelte';
 import { makeImg, type Img } from '../../lib/image/png.ts';
+import { over, unionFrame } from '../../lib/compose/compose.ts';
 import { downloadFilename } from '../../lib/export/download-filename.ts';
 import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts';
 import { previewBounds } from '../experience/bounds.ts';
@@ -33,7 +34,7 @@ import { experience } from '../experience/state.svelte.ts';
 import { encodeShareMedia, SHARE_SCALES } from '../shareMedia.ts';
 import { activeStoredProject, ui } from '../state.svelte.ts';
 import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
-import { checkWork, onSharedGround, planEvidence, type SheetCell } from './evidence.ts';
+import { checkWork, groundFrame, planEvidence, type SheetCell } from './evidence.ts';
 import { mountProblem } from './playTools.ts';
 
 /** The stage's frame time: the script steps Play as a 60 Hz display does. */
@@ -256,10 +257,19 @@ export function runScript(
 
 /** The shots on one canvas, standing on one ground point, each lifted by its jump or flight. */
 function stage(shots: PlayShot[]) {
-	if (!shots.some((shot) => shot.image))
-		throw new AgentError('Play draws nothing for this character.', 'not_ready');
-	const { frame, images } = onSharedGround(shots);
-	return images.map((image) => image ?? makeImg(frame.w, frame.h));
+	const drawn = shots.filter((shot): shot is PlayShot & { image: Img } => !!shot.image);
+	if (!drawn.length) throw new AgentError('Play draws nothing for this character.', 'not_ready');
+	const standing = (drawing: Img, { ground, lift }: PlayShot) =>
+		groundFrame(drawing, { x: ground.x, y: ground.y + lift });
+	const { x, y, w, h } = unionFrame(drawn.map((shot) => standing(shot.image, shot)));
+	return shots.map((shot) => {
+		const image = makeImg(w, Math.max(y, h));
+		if (shot.image) {
+			const at = standing(shot.image, shot);
+			over(image, shot.image, x - at.x, y - at.y);
+		}
+		return image;
+	});
 }
 
 const unique = <T>(values: T[]) => [...new Set(values)];
@@ -291,12 +301,12 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		clientName
 	);
 	const scope: Record<string, Json> = {
-		characterId: String(args.characterId),
 		mode: side ? 'side' : 'topdown',
 		...to?.scope
 	};
 	const recovered = await to?.recover();
-	if (recovered) return artifacts!.savedResult(scope, recovered);
+	if (recovered)
+		return artifacts!.savedResult({ ...artifacts!.namedCharacter(args), ...scope }, recovered);
 	const { look } = await import('./freeTools.ts');
 	const c = await look(args.characterId, signal);
 	const project = c.project,
@@ -380,6 +390,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 	});
 	const problem = mount && mountProblem(mount);
 	const facts = {
+		characterId: c.id,
 		...scope,
 		mounted: scene.mounted,
 		...(problem && { mountProblem: problem }),

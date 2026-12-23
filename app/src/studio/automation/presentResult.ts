@@ -154,7 +154,7 @@ function shortQuote(data: Row, input: Record<string, unknown>): Row {
 }
 
 /** Empty or null fields whose presence says something: nothing changed, an unknown state, a slot that became empty, a
- *  role reset, or a list tool's own list, which empty is the answer. */
+ *  role reset, a view that fits, or a list tool's own list, which empty is the answer. */
 const MEANINGFUL_EMPTY = new Set([
 	'changed',
 	'hasPendingJobs',
@@ -162,6 +162,7 @@ const MEANINGFUL_EMPTY = new Set([
 	'to',
 	'openCharacter',
 	'clipId',
+	'zoom',
 	'characters',
 	'entries',
 	'deleted',

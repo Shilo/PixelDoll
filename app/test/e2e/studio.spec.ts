@@ -7097,6 +7097,8 @@ test('a draft can be worn while it loads: landed views show, pending ones say lo
 	page,
 	context
 }, info) => {
+	// Wide enough for the East and North companions beside the selected facing, which never shrinks to make room.
+	await page.setViewportSize({ width: 1920, height: 1080 });
 	const requests: string[] = [];
 	await context.route('https://api.pixellab.ai/**', (r) => {
 		requests.push(r.request().method());
@@ -14025,11 +14027,14 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 
 	await page.setViewportSize({ width: 320, height: 568 });
 	await expect(experience).toHaveClass(/sheet-layout/);
-	await expect(stage).toHaveAttribute('data-lineup', 'south');
+	await expect(page.locator('.world-actors')).toHaveJSProperty('width', 320);
 	const phoneFraming = await framing();
+	const phoneLineup = (await stage.getAttribute('data-lineup'))!;
 	await shop.click();
+	await expect(stage).toHaveAttribute('data-lineup', phoneLineup);
 	await expect.poll(framing).toEqual(phoneFraming);
 	await equipped.click();
+	await expect(stage).toHaveAttribute('data-lineup', phoneLineup);
 	await expect.poll(framing).toEqual(phoneFraming);
 	await page.setViewportSize(viewport);
 	await shop.click();

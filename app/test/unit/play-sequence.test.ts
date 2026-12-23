@@ -4,10 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { opaqueBox } from '../../src/lib/rig/normalize.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { DEFAULT_MOUNT, mountId } from '../../src/lib/rig/mount-link.ts';
-import type { Project } from '../../src/lib/store/manifest.ts';
-import { pairHoldsItem } from '../../src/studio/experience/castMount.ts';
+import type { DirectionName, Project } from '../../src/lib/store/manifest.ts';
+import { crop } from '../../src/studio/model.ts';
+import { mountedRider, pairHoldsItem } from '../../src/studio/experience/castMount.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
 import {
 	resolveMount,
@@ -22,9 +24,11 @@ import {
 import { exportMountPair } from '../../src/studio/mountExportPair.ts';
 import { loadedMount, mountCharacter, mountChoices } from '../../src/studio/mountLink.svelte.ts';
 import { ProjectNotFoundError } from '../../src/lib/store/project.ts';
+import { characterMountView } from '../../src/studio/experience/characterMount.ts';
 import { playCarrier, PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
 import { experience } from '../../src/studio/experience/state.svelte.ts';
-import { travelSpeed } from '../../src/studio/experience/movement.ts';
+import { travelSpeed, type Vector } from '../../src/studio/experience/movement.ts';
+import { framePosition } from '../../src/studio/experience/bounds.ts';
 import {
 	buildPresentation,
 	holdsItem,
@@ -37,6 +41,7 @@ import {
 	runScript,
 	type PlayScriptStep
 } from '../../src/studio/automation/playSequence.ts';
+import { renderMounted } from '../../src/studio/automation/playTools.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
 
 const s = vi.hoisted(() => {
@@ -294,6 +299,56 @@ test('a scripted character on foot flies in the steps that say so, landing and t
 	} finally {
 		setMountMotion((moving) => ({ moving, flying: false }));
 	}
+});
+
+test('a standing character turns where Play is told to, and travel keeps its own facing', () => {
+	const east = { x: 1, y: 0 },
+		still = { x: 0, y: 0 };
+	const directions = scene.availability.directions;
+	for (const mounted of [false, true]) {
+		const play = new PlayStep();
+		// The rider's facing, once its mount is seen to face the same way.
+		const step = (velocity: Vector) => {
+			const frame = play.advance({ ...scene, mounted }, { velocity }, TICK),
+				facing = frame.loco.intendedDirection!;
+			if (!mounted) return facing;
+			const mount = {
+				id: 'horse',
+				name: 'Horse',
+				project,
+				items: { body: project.manifest.rig.baseItem }
+			};
+			const result = characterMountView(mount, facing, {
+				...play.mountMotion(frame),
+				flying: false
+			});
+			if (!result.ok) throw new Error(result.reason);
+			play.mountFrame(result.view, frame, TICK);
+			expect(result.view.direction).toBe(facing);
+			return facing;
+		};
+		step(east);
+		// Walking: the facing is the travel's.
+		expect(play.face(directions, scene, 'south')).toBe('east');
+		expect(step(east)).toBe('east');
+		expect(step(still)).toBe('east');
+		// Standing: it turns, though the view already started in that facing, and stays turned.
+		expect(play.face(directions, scene)).toBe('east');
+		expect(play.face(directions, scene, 'south')).toBe('south');
+		expect([step(still), step(still)]).toEqual(['south', 'south']);
+		// The keys take over again at once.
+		play.face(directions, scene, 'north');
+		expect(step(east)).toBe('east');
+	}
+	// Side-scroller starts to the right and turns only left or right.
+	const side = { ...scene, side: true },
+		play = new PlayStep();
+	expect(play.face(directions, side)).toBe('east');
+	expect(play.face(directions, side, 'west')).toBe('west');
+	expect(play.advance(side, { velocity: still }, TICK).loco.direction).toBe('west');
+	expect(play.face(directions, side, 'south')).toBe('west');
+	play.reset();
+	expect(play.face(directions, side)).toBe('east');
 });
 
 test('a scripted run draws the frames the stage draws for the same inputs', () => {
@@ -790,32 +845,93 @@ test('a mounted script whose mount is gone or unreadable plays on foot and says 
 	}
 });
 
-test('frames whose grounds lie between two pixels still share one whole-pixel sheet', async () => {
-	const demo = async (name: string) =>
+test('frames of several directions stand on one ground and keep the art, on foot and mounted', async () => {
+	const load = (name: string) =>
 		loadFixture((path) =>
 			readFile(new URL(`../../public/fixtures/${name}/${path}`, import.meta.url))
 		);
-	s.project = await demo('s2');
-	onTestFinished(() => void (s.project = project));
-	// The Adventurer stands on a half pixel facing north or south, and on a whole one facing east.
-	const { images } = await renderPlaySequence(
-		{
-			characterId: 'rig-1',
-			mode: 'topdown',
-			steps: [
-				{ action: 'walk', direction: 'east', durationMs: 200 },
-				{ action: 'walk', direction: 'north', durationMs: 200 }
-			]
-		},
-		new AbortController().signal
+	const [demo, griffin] = await Promise.all([load('s2'), load('griffin')]);
+	const items = demo.manifest.presets[0].items;
+	s.project = demo;
+	s.openSource.mockResolvedValue({
+		project: griffin,
+		current: { items: { body: griffin.manifest.rig.baseItem } }
+	});
+	setMountResolver(
+		(of) => mountCharacter(mountId(of.manifest.rig.mount)),
+		() => 0
 	);
-	const drawn = images!.flatMap(({ page }) =>
-		page.rows.flatMap(({ cells }) => cells.flatMap(({ image }) => (image as Img | null) ?? []))
-	);
-	expect(drawn.length).toBeGreaterThan(2);
-	for (const { w, h, data } of drawn) {
-		expect([w, h]).toEqual([Math.trunc(w), Math.trunc(h)]);
-		expect(data.length).toBe(w * h * 4);
+	onTestFinished(() => {
+		s.project = project;
+		setMountResolver(
+			() => ({ kind: 'loading' }),
+			() => 0
+		);
+	});
+	const mount = await loadedMount(demo);
+	/** Each cell shows its drawing unchanged, on the pixels the stage gives it at 1x around one ground point. */
+	const check = (
+		cells: Img[],
+		drawings: { image: Img | null; ground: Vector; lift?: number }[]
+	) => {
+		expect(cells).toHaveLength(drawings.length);
+		const points = cells.map((cell, i) => {
+			const { image, ground, lift = 0 } = drawings[i];
+			expect([cell.w, cell.h].every(Number.isInteger)).toBe(true);
+			expect(crop(cell)).toEqual(crop(image!));
+			const [put, art] = [opaqueBox(cell)!, opaqueBox(image!)!],
+				at = framePosition({ x: ground.x, y: ground.y + lift }, { x: 0, y: 0 }, 1);
+			return `${put.x0 - art.x0 - at.x}, ${put.y0 - art.y0 - at.y}`;
+		});
+		expect(new Set(points).size).toBe(1);
+	};
+	type Rendered = { images?: { page: { rows: { cells: { image: unknown }[] }[] } }[] };
+	const cellsOf = ({ images }: Rendered) =>
+		images!.flatMap(({ page }) =>
+			page.rows.flatMap(({ cells }) => cells.flatMap(({ image }) => (image ? [image as Img] : [])))
+		);
+
+	// The demo stands between two pixels facing south, east and west, and on a whole one facing north.
+	const facings: DirectionName[] = ['south', 'east', 'north', 'west'];
+	const riders = facings.map((facing) => {
+		const rider = mountedRider('rig-1', demo, items, { facing, mount });
+		if (!rider || typeof rider === 'string') throw new Error('The demo rides the Griffin.');
+		return rider;
+	});
+	expect(riders.map(({ ground }) => ground.x % 1)).toEqual([0.5, 0.5, 0, 0.5]);
+	check(cellsOf(await renderMounted('rig-1', demo, items, facings, 2)), riders);
+
+	const roles = liveClips(demo.manifest.rig.animations);
+	const steps: PlayScriptStep[] = [
+		{ action: 'walk', direction: 'east', durationMs: 200 },
+		{ action: 'walk', direction: 'north', durationMs: 200 },
+		{ action: 'jump', durationMs: 200 },
+		{ action: 'walk', direction: 'west', flying: true, durationMs: 200 }
+	];
+	for (const mounted of [false, true]) {
+		const shots = runScript(
+			demo,
+			{
+				...scene,
+				availability: withDerivedClips(buildPresentation(demo), roles),
+				roles,
+				items,
+				...playCarrier(demo, undefined, mounted ? mount : null),
+				// As the tool runs a character that is not open: no facing on screen to start from.
+				facing: undefined
+			},
+			steps,
+			100,
+			undefined,
+			false,
+			mounted ? mount : undefined
+		);
+		// In the air at the end, on foot (lifted) as on the Griffin (whose own drawing stands above its ground).
+		const last = shots.at(-1)!;
+		expect(last.mountClip).toBe(mounted ? 'fly' : undefined);
+		if (!mounted) expect(last.lift).toBeGreaterThan(0);
+		const args = { characterId: 'rig-1', mode: 'topdown', mounted, steps, fps: 10 };
+		check(cellsOf(await renderPlaySequence(args, new AbortController().signal)), shots);
 	}
 });
 
@@ -827,12 +943,19 @@ test('render_play_sequence returns labeled frames with each step reported', asyn
 	await expect(
 		renderPlaySequence({ mode: 'topdown', steps: script, output: 'gif', scale: 5 }, signal)
 	).rejects.toThrow('GIF scale');
+	// Without a characterId it plays the open character, and says which one that was.
 	const { data, images } = await renderPlaySequence(
-		{ characterId: 'rig-1', mode: 'topdown', steps: script, fps: 10 },
+		{ mode: 'topdown', steps: script, fps: 10 },
 		signal
 	);
 	const facts = data as Record<string, unknown> & { steps: Record<string, unknown>[] };
-	expect(facts).toMatchObject({ mode: 'topdown', fps: 10, frames: 20, durationMs: 2000 });
+	expect(facts).toMatchObject({
+		characterId: 'rig-1',
+		mode: 'topdown',
+		fps: 10,
+		frames: 20,
+		durationMs: 2000
+	});
 	expect(facts.steps[0]).toMatchObject({ action: 'walk', frames: 5, firstFrame: 0 });
 	expect(facts.steps[1]).toMatchObject({ shown: expect.arrayContaining(['walk~attack north']) });
 	expect(images?.length).toBeGreaterThan(0);

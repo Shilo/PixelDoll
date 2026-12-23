@@ -581,7 +581,10 @@ function itemFollow(manifest: Project['manifest'], item: Item | undefined) {
 	if (!joint) return null;
 	return {
 		mode: followMode(manifest, item),
-		categoryDefault: followDefault(manifest.slots.find(({ id }) => id === item.slot)),
+		categoryDefault: followDefault(
+			manifest.slots.find(({ id }) => id === item.slot),
+			manifest.rig
+		),
 		joint,
 		override: item.follow ?? null
 	};
@@ -748,11 +751,11 @@ const STILL_GENERATING = (id: string) =>
 const COVERAGE_LIMIT = 20;
 /** Followed facings are covered, as the export's notes say: the user sees the item there. */
 const FOLLOWED_NOTE =
-	'followedCoverage is covered: the item follows its joint there with its Standing art (approximate frames), in Studio and every export. It is not missing; pose_equipment only replaces those with drawn frames if the user wants them.';
+	'followedCoverage is covered: the item follows the body there with its Standing art (approximate frames), in Studio and every export. It is not missing; pose_equipment only replaces those with drawn frames if the user wants them.';
 
 /** Follow is free but draws nothing, so an agent reads what it can fill before relying on it as a fix. */
 const FOLLOW_REQUIREMENT =
-	'Follow draws no new art. It fills a move facing only where the item has no frames and the body has frames and measured joints for every frame of that facing; anywhere else the item stays hidden or keeps its drawn frames. It cannot fill a facing the body was never drawn in. Check with render_frames.';
+	'Follow draws no new art. It fills a move facing only where the item has no frames and the body has frames and measured joints for every frame of that facing, or, for worn items in a move without any joints, where the body under the item looks the same in every frame; anywhere else the item stays hidden or keeps its drawn frames. It cannot fill a facing the body was never drawn in. Check with render_frames.';
 
 /** The worn saved items' moves and directions without frames, which the export notes name and pose_equipment can fill.
  *  Unworn wardrobe items are left out: the user is dressing the worn look. Newest items come first (the wardrobe keeps
@@ -894,8 +897,13 @@ export const freeTools: Record<string, ToolHandler> = {
 			m = p.manifest;
 		const jobs = queue.snapshot().jobs;
 		// The prepared display project may have split body layers. Rig readiness needs the raw saved record.
-		const [{ addMove, moveReviews, record }, { currentLiveRoleChoices, exportPlayRoles }] =
-			await Promise.all([moveFacts(c.id, p), import('../experience/liveViews.ts')]);
+		const [{ addMove, moveReviews, record }, { currentLiveRoleChoices, exportPlayRoles }, mount] =
+			await Promise.all([
+				moveFacts(c.id, p),
+				import('../experience/liveViews.ts'),
+				args.section === undefined &&
+					import('./playTools.ts').then(({ linkedMount }) => linkedMount(c.source))
+			]);
 		checkAbort(signal);
 		const hasMeasuredRig = rigReady(record, false);
 		const hasRegistration = Boolean(record?.character?.id);
@@ -1060,6 +1068,7 @@ export const freeTools: Record<string, ToolHandler> = {
 							}),
 							swatches: Object.keys(SWATCHES)
 						}),
+						...mount,
 						addMove: moveAvailability,
 						rigSetup,
 						...sections.result()

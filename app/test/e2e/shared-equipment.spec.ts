@@ -1208,6 +1208,8 @@ test('a copy missing frames its source item has copies them for free into the sa
 		const before = copy.coverage.length;
 		copy.coverage = copy.coverage.filter((k: string) => !k.startsWith('walk/'));
 		for (const layer of copy.layers) delete layer.cells.walk;
+		// It stays hidden in Walk only while its standing drawing does not follow the body there.
+		copy.follow = 'off';
 		store.put(rec, rec.id);
 		await new Promise<void>((resolve, reject) => {
 			store.transaction.oncomplete = () => resolve();

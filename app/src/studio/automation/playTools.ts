@@ -1,7 +1,9 @@
 // Play for AI apps: what each Play action and the mount show (render_frames playRole and mounted), and the choices
 // set_play_role makes. Kept apart from settingsTools.ts so render_frames loads only what Play needs.
+import { makeImg } from '../../lib/image/png.ts';
+import { over, unionFrame } from '../../lib/compose/compose.ts';
 import { addDerivedClips, deriveClip, parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
-import { DEFAULT_MOUNT, mountId, NO_MOUNT } from '../../lib/rig/mount-link.ts';
+import { DEFAULT_MOUNT, mountId, NO_MOUNT, type MountLink } from '../../lib/rig/mount-link.ts';
 import type { DirectionName } from '../../lib/rig/rig.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
 import { applyRiderPose } from '../mountPreview.ts';
@@ -38,7 +40,7 @@ import { experience } from '../experience/state.svelte.ts';
 import { MOUNT_MISSING_REASON, MOUNT_UNREADABLE_REASON } from '../experience/mountPlacement.ts';
 import { NO_MOUNT_REASON, type MountResolution } from '../experience/mountSource.ts';
 import { AgentError, type Json } from './contract.ts';
-import { checkWork, onSharedGround, planEvidence, type SheetCell } from './evidence.ts';
+import { checkWork, groundFrame, planEvidence, type SheetCell } from './evidence.ts';
 
 /** The clip a Play action plays in each facing (its chain, as exports write it), and the one the call shows: the first
  *  facing's. A made attack or jump becomes an ordinary clip of a copy, as exports make it. */
@@ -106,9 +108,15 @@ export async function renderMounted(
 		);
 	const mountPut = [...new Set(drawn.flatMap(({ mountStowHidden }) => mountStowHidden))];
 	// Every facing shares its standing ground, so the riders line up.
-	const { frame, images } = onSharedGround(views);
+	const frame = unionFrame(drawn.map(({ image, ground }) => groundFrame(image, ground)));
 	checkWork(drawn.length, frame);
-	const cells = images.map((image): SheetCell => ({ image, covered: !!image }));
+	const cells = riders.map(({ rider }): SheetCell => {
+		if (!rider || typeof rider === 'string') return { image: null, covered: false };
+		const image = makeImg(frame.w, frame.h),
+			at = groundFrame(rider.image, rider.ground);
+		over(image, rider.image, frame.x - at.x, frame.y - at.y);
+		return { image, covered: true };
+	});
 	const pages = planEvidence(
 		[
 			{
@@ -157,6 +165,35 @@ const flight = (p: Project, choices: LiveRoleChoices | undefined) => ({
 	onFoot: footFlight(p.manifest.rig.animations, choices) ?? null,
 	canFly: mountCanFly(p, choices)
 });
+/** Why the linked mount does not show, or undefined when it does or the character rides nothing. */
+export const mountProblem = ({ kind }: MountResolution) =>
+	kind === 'missing'
+		? `${MOUNT_MISSING_REASON}. Restore it if list_trash has it, or choose another with set_play_role mount.`
+		: kind === 'unreadable'
+			? MOUNT_UNREADABLE_REASON
+			: undefined;
+/** The mount a character links, as set_play_role and inspect_character report it. `source` is that link loaded: without
+ *  it only the link is known. */
+const mountFacts = (link: MountLink | undefined, source?: MountResolution) => {
+	const mount = source?.kind === 'character' ? source.mount : undefined,
+		choices = mount && currentLiveRoleChoices(mount.id),
+		problem = source && mountProblem(source);
+	return {
+		mount: mountId(link),
+		...(source && {
+			mountFly: mount ? flight(mount.project, choices) : null,
+			mountAttack:
+				(mount && mountAttackClip(mount.project.manifest.rig.animations, choices)) ?? null
+		}),
+		...(problem && { mountProblem: problem })
+	};
+};
+/** mountFacts of a saved character, its mount read now. */
+export const linkedMount = async (project: Project) =>
+	mountFacts(
+		project.manifest.rig.mount,
+		await (await import('../mountLink.svelte.ts')).loadedMount(project)
+	);
 /** A Fly clipId: a saved Move or State, NO_FLIGHT, or empty for Automatic. */
 function checkFlight(p: Project, clipId: string, field: string) {
 	if (
@@ -169,14 +206,6 @@ function checkFlight(p: Project, clipId: string, field: string) {
 			'not_found'
 		);
 }
-
-/** Why the linked mount does not show, or undefined when it does or the character rides nothing. */
-export const mountProblem = ({ kind }: MountResolution) =>
-	kind === 'missing'
-		? `${MOUNT_MISSING_REASON}. Restore it if list_trash has it, or choose another with set_play_role mount.`
-		: kind === 'unreadable'
-			? MOUNT_UNREADABLE_REASON
-			: undefined;
 
 /** set_play_role: an action's clip, the Riding pose, attack layering, the mount, its Fly clip and who attacks, each
  *  optional; with none, the current choices. */
@@ -207,9 +236,14 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 	const target = args.mount === undefined ? undefined : String(args.mount) || DEFAULT_MOUNT;
 	const mountFly = args.mountFly === undefined ? undefined : String(args.mountFly);
 	const mountAttacks = args.attackWith === undefined ? undefined : args.attackWith === 'mount';
-	// Only a mount change, its Fly clip or its attack reads the mount, so other calls never wait for it to load.
+	// Only a mount change, its Fly clip, its attack (asked for or saved) or reading every choice loads the mount, so a call
+	// that sets something else never waits for it.
+	const reads = Object.keys(args).every((key) => key === 'characterId');
 	const mounts =
-		target !== undefined || mountFly !== undefined || (mountAttacks ?? experience.mountAttacks[id])
+		target !== undefined ||
+		mountFly !== undefined ||
+		(mountAttacks ?? experience.mountAttacks[id]) ||
+		reads
 			? await Promise.all([import('../mountLink.svelte.ts'), import('../state.svelte.ts')])
 			: undefined;
 	if (
@@ -284,13 +318,7 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 	const choices = currentLiveRoleChoices(id);
 	const role = args.role as ChoiceRole | undefined;
 	const layering = currentLiveLayering(id);
-	const mountAttack =
-		(ridden?.kind === 'character' &&
-			mountAttackClip(
-				ridden.mount.project.manifest.rig.animations,
-				currentLiveRoleChoices(ridden.mount.id)
-			)) ||
-		null;
+	const facts = mountFacts(linked, ridden);
 	const attackWith = experience.mountAttacks[id] ? 'mount' : 'rider';
 	return {
 		characterId: id,
@@ -314,26 +342,18 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 		walkWhileAttacking: layering.on,
 		waist: layering.waist,
 		fly: flight(project, choices),
-		mount: mountId(linked),
+		...facts,
 		attackWith,
 		// The choice is kept for a mount that can use it.
 		...(ridden &&
 			attackWith === 'mount' &&
-			!mountAttack && {
+			!facts.mountAttack && {
 				attackWithNote: `The rider attacks for now. ${
 					ridden.kind === 'none'
 						? 'This character rides no mount.'
-						: (mountProblem(ridden) ?? 'The mount has no Attack of its own.')
+						: (facts.mountProblem ?? 'The mount has no Attack of its own.')
 				}`
 			}),
-		// Only when the call read the mount: null when it is the built-in Griffin's fallback or cannot be read.
-		...(ridden && {
-			mountFly:
-				ridden.kind === 'character'
-					? flight(ridden.mount.project, currentLiveRoleChoices(ridden.mount.id))
-					: null,
-			mountAttack
-		}),
 		saved,
 		warning: saved ? null : 'The choice applies in this tab. The browser could not save it.'
 	} satisfies Json;

@@ -59,10 +59,11 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   not restore adds no rider copy, and is unlinked when its ID holds another character here. A character ZIP
   that travels carries no link to a saved character, which would name nobody, or the wrong one, in another library; a
   link to a bundled demo stays.
-- **Stow.** One Stow choice covers the pair: the mount's held items are put away with the rider's, and while mounted the
-  control shows when either holds something. The notice names held items of either that have no stowed look to show; AI
-  apps read the mount's as `mountStowHidden`, by its own item IDs. The seat is measured with them in hand, so Stow never
-  moves the rider, and `mount.json` holds for both.
+- **Stow.** One Stow choice covers the pair: the mount's held items are put away with the rider's, except any item set
+  to **Keep in hand**, which stays in the hand on either. While mounted the control shows when either holds something.
+  The notice names held items of either that have no stowed look to show; AI apps read the mount's as `mountStowHidden`,
+  by its own item IDs. The seat is measured with them in hand, so Stow never moves the rider, and `mount.json` holds for
+  both.
 - **Missing art.** An item the mount wears is not drawn while the mount plays a clip the item has no frames for. The notice
   names it and the move, since the mount's outfit is not on the rider's screen; scripted Play lists it per step as
   `mountHiddenItems`, by the mount's own item IDs.

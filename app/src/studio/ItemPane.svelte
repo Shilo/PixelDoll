@@ -497,7 +497,7 @@
 	// Read through `m`: a slot's settings are edited in place, so the slot object alone would not change.
 	const slotOf = () => (m && it ? m.slots.find((s) => s.id === it.slot) : undefined);
 	const joint = $derived(m && it ? itemFollowJoint(m, it) : undefined);
-	const followByDefault = $derived(m ? followDefault(slotOf()) : 'off');
+	const followByDefault = $derived(m ? followDefault(slotOf(), m.rig) : 'off');
 	const following = $derived(m && it ? followMode(m, it) : 'off');
 	/** Read through `m`: a commit edits the item in place, so `it` alone would not change. */
 	const followChosen = $derived(m && it ? it.follow !== undefined : false);

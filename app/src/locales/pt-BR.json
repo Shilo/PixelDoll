@@ -635,8 +635,8 @@
 		"refitIntro": "Adaptado de graça a partir do item de {from}. Confira estes quadros:",
 		"remakeToFit": "Crie uma versão ajustada para {name}.",
 		"moveGaps": "O item não aparece em alguns quadros de {move} voltados para {directions}.",
-		"moveFollowed": "Em {move}, o item mostra quadros aproximados que seguem a articulação.",
-		"clipFollowed": "Aproximado: segue a articulação",
+		"moveFollowed": "Em {move}, o item mostra quadros aproximados que seguem o corpo.",
+		"clipFollowed": "Aproximado: segue o corpo",
 		"followHeading": "Quando uma animação não tem quadros deste item",
 		"followHide": "Ocultar",
 		"followJoint": {
@@ -655,10 +655,10 @@
 			"head": "Girar com a cabeça",
 			"body": "Girar com o corpo"
 		},
-		"followNote": "Mostra o quadro de Standing, movido com a articulação. Gere a animação para ter quadros exatos.",
+		"followNote": "Mostra o quadro de Standing, movido com o corpo. Gere a animação para ter quadros exatos.",
 		"followHideNote": "Fica oculto nas animações em que não tem quadros.",
 		"followReset": "Usar o padrão da categoria",
-		"followUnavailable": "Animações sem articulações ou sem um quadro de Standing para seguir continuam a ocultá-lo.",
+		"followUnavailable": "Ele continua oculto se não tiver um quadro de Standing ou se o lugar dele no corpo não estiver claro em uma animação.",
 		"copyFrom": "Copiar de {name}",
 		"copyFrames": {
 			"one": "Adiciona {n} quadro ausente a {name} a partir de {from}. Não precisa gerar.",
@@ -816,7 +816,7 @@
 			"checksNote": "Vistas sinalizadas continuam aparecendo. Redesenhe para tentar de novo.",
 			"hiddenIn": "Embainhado, fica oculto em {moves}.",
 			"hiddenFacing": "Embainhado, fica oculto virado para {directions} em {moves}.",
-			"approximate": "Aproximado em {moves}: o contorno do corpo define a posição, pois o rig não tem articulações ali.",
+			"approximate": "Aproximado em {moves}: o desenho do corpo define a posição, pois não há articulações ali.",
 			"missing": "Não desenhado",
 			"preview": "{name} embainhado, virado para {direction}",
 			"edit": "Editar visual embainhado, virado para {direction}",
@@ -1635,7 +1635,7 @@
 				"one": "{item}: {count} quadro nas costas precisa de revisão",
 				"other": "{item}: {count} quadros nas costas precisam de revisão"
 			},
-			"followed": "{item} segue a articulação em {moves} (quadros aproximados)",
+			"followed": "{item} segue o corpo em {moves} (quadros aproximados)",
 			"followedCheck": {
 				"one": "{item}: {count} quadro seguido precisa de revisão",
 				"other": "{item}: {count} quadros seguidos precisam de revisão"
@@ -5345,7 +5345,7 @@
 		"protected": "{layer} é um guia e não é salvo. Desenhe em {art}.",
 		"itemAdded": "{name} adicionado e vestido.",
 		"placeHint": "Mova a imagem para o lugar e depois salve.",
-		"noJoints": "Se você só deslocar a pose Em pé em cada quadro, o equipamento poderá acompanhar as articulações. Redesenhar a pose pode ocultar o equipamento.",
+		"noJoints": "Se você só deslocar a pose Em pé em cada quadro, o equipamento poderá continuar visível. Redesenhar a pose pode ocultar o equipamento.",
 		"blankFacings": "Ainda sem desenho para: {facings}.",
 		"standingOnly": "Aparece só Em pé, não nas animações.",
 		"error": {

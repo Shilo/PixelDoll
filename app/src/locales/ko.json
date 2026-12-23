@@ -621,8 +621,8 @@
 		"refitIntro": "{from} 캐릭터의 아이템으로 무료로 맞췄어요. 이 프레임들을 확인하세요:",
 		"remakeToFit": "{name} 캐릭터에 맞는 버전을 만드세요.",
 		"moveGaps": "{directions} 방향의 {move} 프레임 일부에서는 아이템이 보이지 않아요.",
-		"moveFollowed": "이 동작({move})에서는 관절을 따라가는 대략적인 프레임으로 아이템을 보여 줘요.",
-		"clipFollowed": "대략적: 관절을 따라감",
+		"moveFollowed": "이 동작({move})에서는 몸을 따라가는 대략적인 프레임으로 아이템을 보여 줘요.",
+		"clipFollowed": "대략적: 몸을 따라감",
 		"followHeading": "동작에 이 아이템의 프레임이 없을 때",
 		"followHide": "숨기기",
 		"followJoint": {
@@ -641,10 +641,10 @@
 			"head": "머리와 함께 회전",
 			"body": "몸과 함께 회전"
 		},
-		"followNote": "Standing 프레임을 관절에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
+		"followNote": "Standing 프레임을 몸에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
 		"followHideNote": "프레임이 없는 동작에서는 숨겨져요.",
 		"followReset": "카테고리 기본값 사용",
-		"followUnavailable": "관절이 없거나 따라갈 Standing 프레임이 없는 동작에서는 계속 숨겨져요.",
+		"followUnavailable": "Standing 프레임이 없거나 몸에서의 위치가 분명하지 않은 동작에서는 계속 숨겨져요.",
 		"copyFrom": "복사 원본: {name}",
 		"copyFrames": {
 			"other": "{from} 캐릭터에서 {name} 캐릭터에 누락된 프레임 {n}개를 추가해요. 생성할 필요가 없어요."
@@ -791,7 +791,7 @@
 			"checksNote": "표시된 방향도 그대로 보입니다. 다시 그려서 재시도하세요.",
 			"hiddenIn": "납도하면 {moves}에서 숨겨져요.",
 			"hiddenFacing": "납도하면 {moves}의 {directions} 방향에서 숨겨져요.",
-			"approximate": "{moves}에서는 대략적인 위치예요. 리그에 관절이 없어서 몸의 윤곽으로 배치해요.",
+			"approximate": "{moves}에서는 대략적인 위치예요. 관절이 없어서 몸 그림에 맞춰 배치해요.",
 			"missing": "그려지지 않음",
 			"preview": "{name} 납도, {direction} 방향",
 			"edit": "납도 모습 편집, {direction} 방향",
@@ -1585,7 +1585,7 @@
 			"stowFollowedCheck": {
 				"other": "아이템 {item}: 등에 넣은 프레임 {count}개를 확인해야 해요"
 			},
-			"followed": "아이템 {item}: 동작 {moves}에서 관절을 따라감(대략적인 프레임)",
+			"followed": "아이템 {item}: 동작 {moves}에서 몸을 따라감(대략적인 프레임)",
 			"followedCheck": {
 				"other": "아이템 {item}: 관절을 따라간 프레임 {count}개를 확인해야 해요"
 			}
@@ -5204,7 +5204,7 @@
 		"protected": "이 레이어는 가이드라서 저장되지 않아요: {layer}. 여기에 그리세요: {art}",
 		"itemAdded": "추가하고 착용했어요: {name}",
 		"placeHint": "이미지를 제자리로 옮긴 다음 저장하세요.",
-		"noJoints": "모든 프레임에서 서 있기 자세의 위치만 옮기면 장비가 관절을 따라갈 수 있어요. 자세를 다시 그리면 장비가 보이지 않을 수 있어요.",
+		"noJoints": "모든 프레임에서 서 있기 자세의 위치만 옮기면 장비가 계속 보일 수 있어요. 자세를 다시 그리면 장비가 보이지 않을 수 있어요.",
 		"blankFacings": "아직 그림이 없는 방향: {facings}.",
 		"standingOnly": "서 있기에서만 보이고 동작에서는 보이지 않아요.",
 		"error": {

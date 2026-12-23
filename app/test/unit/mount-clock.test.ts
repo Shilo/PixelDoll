@@ -19,7 +19,7 @@ import {
 	type PlayScene
 } from '../../src/studio/experience/playStep.ts';
 import { buildPresentation, withDerivedClips } from '../../src/studio/experience/presentation.ts';
-import type { Project } from '../../src/lib/store/manifest.ts';
+import type { DirectionName, Project } from '../../src/lib/store/manifest.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
 
 let project: Project, scene: PlayScene;
@@ -582,6 +582,46 @@ test.each([
 		expect(after.frame.presentation.direction).toBe('east');
 	}
 );
+
+test.each([
+	['on foot, in the air', true, () => cast(project)],
+	['on a mount in the air', true, () => cast(project, riding(moves('soar', 'kick')), true)],
+	['on a standing mount', false, () => cast(project, riding(moves('kick')), true)]
+] as const)('turned from outside %s, Play faces what it reports', (_, flying, build) => {
+	const play = new PlayStep(),
+		of = build(),
+		{ directions } = of.availability;
+	/** The facing drawn: the character's, and its mount's when it rides. */
+	const step = () => {
+		const frame = play.advance(of, { velocity: still, flying }, TICK),
+			rider = frame.presentation.direction!;
+		if (!of.mount) return [rider];
+		const facing = mountFacing(frame.loco, 'south');
+		const view = characterMountView(of.mount, facing, play.mountMotion(frame));
+		if (!view.ok) throw new Error(view.reason);
+		play.mountFrame(view.view, frame, TICK);
+		return [rider, view.view.direction];
+	};
+	const facing = (direction: DirectionName) => (of.mount ? [direction, direction] : [direction]);
+	for (let i = 0; i < 40; i++) step();
+	const height = play.altitude;
+	expect(height > 0).toBe(flying);
+	expect(play.face(directions, of, 'east')).toBe('east');
+	expect(step()).toEqual(facing('east'));
+	expect(step()).toEqual(facing('east'));
+	// Turning never ends the flight.
+	expect(play.altitude).toBe(height);
+	if (!of.mountAttacks) return;
+	// A mount's swing keeps its facing, as travel does, and the result says so.
+	play.actions.request(still);
+	step();
+	expect(play.actions.attack).not.toBeNull();
+	expect(play.face(directions, of, 'west')).toBe('east');
+	while (play.actions.attack) expect(step()).toEqual(facing('east'));
+	expect(step()).toEqual(facing(play.face(directions, of)!));
+	expect(play.face(directions, of, 'west')).toBe('west');
+	expect(step()).toEqual(facing('west'));
+});
 
 test('a mount’s swing ends once its frames are gone, so none is reported that is not drawn', () => {
 	const play = new PlayStep(),
