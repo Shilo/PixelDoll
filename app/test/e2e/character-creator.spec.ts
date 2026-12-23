@@ -311,9 +311,9 @@ test.describe('creation safety', () => {
 		await expect(notes).toHaveAttribute('open', '');
 		await expect(notes.locator('li')).toHaveCount(2);
 		await expect(notes.locator('li').first()).toContainText(
-			'Walk west: estimated arm-joint difference 2.7 px'
+			'Walk West: the arms are about 2.7 px away from the requested pose'
 		);
-		await expect(notes.locator('li').last()).toContainText('Walk east: silhouette bottom differs');
+		await expect(notes.locator('li').last()).toContainText('Walk East: the feet are up to 2 px');
 	});
 
 	test('an attempt opened over an unsent draft never discards it', async ({ page, context }) => {
