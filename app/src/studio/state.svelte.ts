@@ -2140,9 +2140,13 @@ export async function flushSave() {
 /** Saves pending edits before a change that reads the character back, and stops while they could not be saved: rereading
  *  it would lose them. */
 async function flushEdits() {
-	const pending = edits;
+	// A failed autosave leaves nothing scheduled: this is the retry its message asks for.
+	if (edits !== savedEdits && !pendingSave) save();
+	const wanted = edits;
 	await flushSave();
-	if (savedEdits < pending)
+	// An edit made during that save counts as saved with the next one.
+	if (savedEdits < wanted && pendingSave) await flushSave();
+	if (savedEdits < wanted)
 		throw new LocalizedError(
 			'Your latest changes could not be saved. Resolve the storage error, then try again.',
 			'history.saveFailed'
@@ -7418,7 +7422,7 @@ export async function acceptGen(
 				old !== item.id &&
 				ctx.rec.manifest.items.find((it) => it.id === old && it.slot === item.slot);
 		if (replaced && (await repointItem(g.draft.rigId, replaced.id, item.id))) {
-			// The new item is saved by now: an old one that cannot go to Trash is named, and never reads as a failed save.
+			// The new item is saved by now: an old one that cannot go to Trash says why, and never reads as a failed save.
 			try {
 				// The open character updates its live outfit too; a closed one changes only in its stored record.
 				if (

@@ -18853,8 +18853,32 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(tile()).toHaveCount(1);
 
+	// Reading the character back would lose edits storage refused, so the item waits for them; a retry saves both.
+	await page.evaluate(() => {
+		const { put } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.put = function (value, key) {
+			if (this.name === 'projects')
+				throw new DOMException('The database connection is closing.', 'InvalidStateError');
+			return put.call(this, value, key);
+		};
+		Object.assign(window, { restorePut: () => (IDBObjectStore.prototype.put = put) });
+	});
+	const helmet = page.getByRole('button', { name: /^Steel helmet/ });
+	await helmet.first().click();
+	await expect(helmet).toHaveAttribute('aria-pressed', 'false');
+	await fromMenu('Red cape');
+	await expect(notice).toContainText('Your latest changes could not be saved.');
+	await expect(tile()).toHaveCount(1);
+	await page.evaluate(() => (window as unknown as { restorePut: () => void }).restorePut());
+	await notice.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+	await fromMenu('Red cape');
+	await expect(notice).toContainText('Moved Red cape to Trash');
+	await expect(helmet).toHaveAttribute('aria-pressed', 'false');
+	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(tile()).toHaveCount(1);
+
 	// After a reload the notice and the history are gone; the Library still has it.
-	await deleteItem();
+	await fromMenu('Red cape');
 	await expect(tile()).toHaveCount(0);
 	await reloadStudio(page);
 	await page.getByRole('button', { name: 'Export', exact: true }).click();
