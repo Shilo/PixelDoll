@@ -1982,6 +1982,36 @@
 		"bodyQuality": "{move} na direção {direction}: {reason}",
 		"bridgedJoints": "as articulações do quadro de movimento {frame} de {total} foram inferidas dos quadros vizinhos",
 		"shortFrames": "o PixelLab enviou {count} quadros em vez de {expected}, então o primeiro ou o último quadro pode ser diferente",
+		"body": {
+			"arms": "os braços estão a cerca de {px} px da pose pedida",
+			"feet": "os pés estão até {px} px mais altos ou mais baixos do que em Em pé",
+			"colors": "algumas cores não existem no corpo em pé; procure um sombreado diferente ou uma arma, acessório ou efeito desenhado junto",
+			"edge": {
+				"one": "{count} pixel toca a borda do quadro; procure uma parte cortada",
+				"other": "{count} pixels tocam a borda do quadro; procure uma parte cortada"
+			},
+			"lostColors": {
+				"one": "faltam cores do corpo em pé no quadro {frames}; procure uma parte perdida, como o cabelo",
+				"other": "faltam cores do corpo em pé nos quadros {frames}; procure uma parte perdida, como o cabelo"
+			},
+			"looseMarks": {
+				"one": "{count} pixel está separado do corpo; procure marcas indesejadas, como pontos, letras ou um balão de fala",
+				"other": "{count} pixels estão separados do corpo; procure marcas indesejadas, como pontos, letras ou um balão de fala"
+			},
+			"sideways": {
+				"one": "o corpo fica de lado ou cai no quadro {frames}; confira se ele ainda olha para esta direção",
+				"other": "o corpo fica de lado ou cai nos quadros {frames}; confira se ele ainda olha para esta direção"
+			},
+			"turnsAway": {
+				"one": "o corpo se vira de costas no quadro {frames}; confira se ele ainda olha para esta direção",
+				"other": "o corpo se vira de costas nos quadros {frames}; confira se ele ainda olha para esta direção"
+			},
+			"lifted": "o movimento foi elevado para caber no quadro de {size} px: os pés sobem até {px} px em {frames} de {total} quadros",
+			"emptyFrame": "um dos quadros está vazio",
+			"missingJoints": "o PixelLab não encontrou articulações válidas em um dos quadros",
+			"frameCount": "o número de quadros não corresponde às poses pedidas",
+			"headroom": "só {count} px livres acima da cabeça; penteados altos ou chapéus podem precisar de um quadro maior"
+		},
 		"health": {
 			"clean": "Sem problemas",
 			"accepted": "Aceito",

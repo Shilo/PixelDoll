@@ -1919,6 +1919,31 @@
 		"bodyQuality": "{move} {direction}: {reason}",
 		"bridgedJoints": "모션 프레임 {frame}/{total}의 관절은 앞뒤 프레임에서 추정했습니다",
 		"shortFrames": "PixelLab이 {expected}개가 아닌 {count}개 프레임을 보내서 첫 프레임이나 마지막 프레임이 다를 수 있습니다",
+		"body": {
+			"arms": "팔이 요청한 포즈에서 약 {px} px 벗어났어요",
+			"feet": "발 위치가 ‘서 있기’보다 최대 {px} px 높거나 낮아요",
+			"colors": "서 있는 몸에 없는 색이 있어요. 음영이 달라졌거나 무기, 소품, 효과가 함께 그려졌는지 확인하세요",
+			"edge": {
+				"other": "픽셀 {count}개가 프레임 가장자리에 닿아 있어요. 잘린 부분이 있는지 확인하세요"
+			},
+			"lostColors": {
+				"other": "서 있는 몸의 색이 빠진 프레임이 있어요({frames}). 머리카락처럼 사라진 부분이 있는지 확인하세요"
+			},
+			"looseMarks": {
+				"other": "픽셀 {count}개가 몸에서 떨어져 있어요. 점, 글자, 말풍선처럼 원하지 않는 그림이 있는지 확인하세요"
+			},
+			"sideways": {
+				"other": "몸이 옆으로 돌거나 쓰러지는 프레임이 있어요({frames}). 여전히 이 방향을 보는지 확인하세요"
+			},
+			"turnsAway": {
+				"other": "몸이 돌아서는 프레임이 있어요({frames}). 여전히 이 방향을 보는지 확인하세요"
+			},
+			"lifted": "모션을 {size} px 프레임에 맞게 올렸어요. 프레임 {total}개 중 {frames}개에서 발이 최대 {px} px 올라가요",
+			"emptyFrame": "빈 프레임이 있어요",
+			"missingJoints": "PixelLab이 유효한 관절을 찾지 못한 프레임이 있어요",
+			"frameCount": "프레임 수가 요청한 포즈 수와 맞지 않아요",
+			"headroom": "머리 위 여유가 {count} px뿐이에요. 높은 헤어스타일이나 모자에는 더 큰 프레임이 필요할 수 있어요"
+		},
 		"health": {
 			"clean": "정상",
 			"accepted": "수락됨",

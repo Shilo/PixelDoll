@@ -1919,6 +1919,31 @@
 		"bodyQuality": "{move} {direction}：{reason}",
 		"bridgedJoints": "动作帧 {frame}/{total} 的关节根据相邻帧推断得出",
 		"shortFrames": "PixelLab 发送了 {count} 帧而不是 {expected} 帧，因此第一帧或最后一帧可能不同",
+		"body": {
+			"arms": "手臂与要求的姿势相差约 {px} px",
+			"feet": "脚的位置比“站立”最多高或低 {px} px",
+			"colors": "有些颜色是站立身体上没有的；请检查明暗是否改变，或是否画进了武器、道具或特效",
+			"edge": {
+				"other": "有 {count} 个像素触及帧边缘；请检查是否有部分被裁掉"
+			},
+			"lostColors": {
+				"other": "第 {frames} 帧缺少站立身体的颜色；请检查是否有部分丢失，例如头发"
+			},
+			"looseMarks": {
+				"other": "有 {count} 个像素与身体分离；请检查是否有多余的痕迹，例如斑点、文字或对话气泡"
+			},
+			"sideways": {
+				"other": "身体在第 {frames} 帧转向侧面或倒下；请检查是否仍面向此方向"
+			},
+			"turnsAway": {
+				"other": "身体在第 {frames} 帧转过身去；请检查是否仍面向此方向"
+			},
+			"lifted": "动作已上移以放进 {size} px 的帧：{total} 帧中有 {frames} 帧的脚最多抬高 {px} px",
+			"emptyFrame": "有一帧是空的",
+			"missingJoints": "PixelLab 在其中一帧上找不到有效的关节",
+			"frameCount": "帧数与要求的姿势数量不符",
+			"headroom": "头顶空间只有 {count} px；高发型或帽子可能需要更大的帧"
+		},
 		"health": {
 			"clean": "良好",
 			"accepted": "已接受",

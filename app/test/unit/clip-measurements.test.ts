@@ -8,6 +8,7 @@ import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
 import { LABELS, hasAll } from '../../src/lib/rig/poses.ts';
 import { clipQa } from '../../src/lib/rig/clips.ts';
+import { bodyQualityNote, plainReasonMessage } from '../../src/studio/model.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
@@ -216,4 +217,79 @@ test('complete artwork with review notes is saved without buying another candida
 			expect.stringContaining('frame border')
 		])
 	);
+});
+
+test('every note of the body checks has plain words, matched on the text clipQa writes', () => {
+	const shoulders = (left: number, right: number) =>
+		points().map((p) => ({
+			...p,
+			x: p.label === 'LEFT SHOULDER' ? left : p.label === 'RIGHT SHOULDER' ? right : p.x
+		}));
+	const tall = body();
+	for (let x = 25; x < 39; x++)
+		for (let y = 60; y < 63; y++)
+			tall.data.set(tall.data.subarray((59 * 64 + x) * 4, (59 * 64 + x) * 4 + 4), (y * 64 + x) * 4);
+	const bubble = body();
+	bubble.data.set([180, 140, 120, 255], (4 * 64 + 50) * 4);
+	const check = (
+		frames: ReturnType<typeof body>[],
+		measured: (Keypoint[] | undefined)[],
+		requested = measured.map((k) => k ?? points())
+	) =>
+		clipQa({
+			anim: 'walk',
+			rest: body(),
+			frames,
+			requested,
+			measured,
+			stray: 0,
+			disconnectedPixels: frames.includes(bubble) ? 1 : 0,
+			facing: { dir: 'south', rest: shoulders(0.6, 0.4) }
+		});
+	const wide = shoulders(0.6, 0.4);
+	const findings = [
+		check([body(true)], [points().map((p) => ({ ...p, x: p.x + 0.2 }))], [points()]),
+		check([tall, bubble, body()], [shoulders(0.51, 0.49), shoulders(0.4, 0.6), wide]),
+		check([makeImg(64, 64)], [undefined], [points(), points()])
+	].flatMap((qa) => [...qa.fails, ...qa.warnings]);
+	const keys = findings.map((finding) => {
+		const plain = plainReasonMessage(finding);
+		return typeof plain === 'string' ? plain : plain.key.replace('studioModel.body.', '');
+	});
+	expect(new Set(keys)).toEqual(
+		new Set([
+			'arms',
+			'feet',
+			'colors',
+			'edge',
+			'lostColors',
+			'looseMarks',
+			'sideways',
+			'turnsAway',
+			'emptyFrame',
+			'missingJoints',
+			'frameCount'
+		])
+	);
+});
+
+test('a body check note names the move and the view as the reader sees them', () => {
+	const said: unknown[] = [];
+	const translate = ((key: string, vars: Record<string, unknown> = {}) => {
+		said.push([key, vars]);
+		return key;
+	}) as Parameters<typeof bodyQualityNote>[1];
+	bodyQualityNote(
+		'war-cry/south: colors of the standing body are missing in frames 2, 3; check for a lost part such as hair',
+		translate,
+		() => 'Süden',
+		() => 'Kriegsschrei'
+	);
+	expect(said).toEqual([
+		['studioModel.body.lostColors', { frames: '2, 3', count: 2 }],
+		[
+			'studioModel.bodyQuality',
+			{ move: 'Kriegsschrei', direction: 'Süden', reason: 'studioModel.body.lostColors' }
+		]
+	]);
 });

@@ -135,6 +135,7 @@
 		displayDirectionInSentence,
 		displayDirectionShort
 	} from '../displayDirection.ts';
+	import { displayDirection } from '../displayDirection.ts';
 	import { displayMove } from '../displayMove.ts';
 	import { displayError, displayMessage } from '../../lib/i18n.ts';
 	import { PreflightWarning, errorText, message, type Message } from '../../lib/message.ts';
@@ -1594,7 +1595,9 @@
 				<details class="quality-notes small" open={failedNotes.length > 0}>
 					<summary>{t('create.sheet.qualityNotes', { count: qualityNotes.length })}</summary>
 					<ul class="reasons">
-						{#each qualityNotes as w (w)}<li><TriangleAlert size={12} />{plain(w, t)}</li>{/each}
+						{#each qualityNotes as w (w)}<li>
+								<TriangleAlert size={12} />{plain(w, t, displayDirection, displayMove)}
+							</li>{/each}
 					</ul>
 				</details>
 			{/if}

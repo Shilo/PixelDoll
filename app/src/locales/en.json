@@ -1977,6 +1977,36 @@
 		"bodyQuality": "{move} {direction}: {reason}",
 		"bridgedJoints": "joints of motion frame {frame} of {total} were inferred from the frames next to it",
 		"shortFrames": "PixelLab sent {count} frames instead of {expected}, so the first or last frame may differ",
+		"body": {
+			"arms": "the arms are about {px} px away from the requested pose",
+			"feet": "the feet are up to {px} px higher or lower than in Standing",
+			"colors": "some colors are not on the standing body; look for changed shading, or a weapon, prop or effect drawn in",
+			"edge": {
+				"one": "{count} pixel touches the frame edge; look for a part that is cut off",
+				"other": "{count} pixels touch the frame edge; look for a part that is cut off"
+			},
+			"lostColors": {
+				"one": "frame {frames} lacks colors of the standing body; look for a lost part, such as hair",
+				"other": "frames {frames} lack colors of the standing body; look for a lost part, such as hair"
+			},
+			"looseMarks": {
+				"one": "{count} pixel is apart from the body; look for unwanted marks, such as specks, letters or a speech bubble",
+				"other": "{count} pixels are apart from the body; look for unwanted marks, such as specks, letters or a speech bubble"
+			},
+			"sideways": {
+				"one": "the body turns sideways or falls in frame {frames}; check that it still faces this direction",
+				"other": "the body turns sideways or falls in frames {frames}; check that it still faces this direction"
+			},
+			"turnsAway": {
+				"one": "the body turns away in frame {frames}; check that it still faces this direction",
+				"other": "the body turns away in frames {frames}; check that it still faces this direction"
+			},
+			"lifted": "the motion was lifted to fit the {size} px frame: feet rise up to {px} px in {frames} of {total} frames",
+			"emptyFrame": "one of the frames is empty",
+			"missingJoints": "PixelLab could not find valid joints on one of the frames",
+			"frameCount": "the number of frames does not match the requested poses",
+			"headroom": "only {count} px free above the head; tall hair or hats may need a larger frame"
+		},
 		"health": {
 			"clean": "Clean",
 			"accepted": "Accepted",

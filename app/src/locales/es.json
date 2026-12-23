@@ -1977,6 +1977,36 @@
 		"bodyQuality": "{move} {direction}: {reason}",
 		"bridgedJoints": "las articulaciones del fotograma de movimiento {frame} de {total} se dedujeron de los fotogramas vecinos",
 		"shortFrames": "PixelLab envió {count} fotogramas en lugar de {expected}, así que el primero o el último pueden ser distintos",
+		"body": {
+			"arms": "los brazos están a unos {px} px de la pose pedida",
+			"feet": "los pies están hasta {px} px más arriba o más abajo que en De pie",
+			"colors": "algunos colores no están en el cuerpo de pie; busca un sombreado distinto o un arma, accesorio o efecto dibujado",
+			"edge": {
+				"one": "{count} píxel toca el borde del fotograma; busca una parte recortada",
+				"other": "{count} píxeles tocan el borde del fotograma; busca una parte recortada"
+			},
+			"lostColors": {
+				"one": "al fotograma {frames} le faltan colores del cuerpo de pie; busca una parte perdida, como el pelo",
+				"other": "a los fotogramas {frames} les faltan colores del cuerpo de pie; busca una parte perdida, como el pelo"
+			},
+			"looseMarks": {
+				"one": "{count} píxel está separado del cuerpo; busca marcas no deseadas, como motas, letras o un globo de diálogo",
+				"other": "{count} píxeles están separados del cuerpo; busca marcas no deseadas, como motas, letras o un globo de diálogo"
+			},
+			"sideways": {
+				"one": "el cuerpo se pone de lado o cae en el fotograma {frames}; comprueba que siga mirando en esta dirección",
+				"other": "el cuerpo se pone de lado o cae en los fotogramas {frames}; comprueba que siga mirando en esta dirección"
+			},
+			"turnsAway": {
+				"one": "el cuerpo se da la vuelta en el fotograma {frames}; comprueba que siga mirando en esta dirección",
+				"other": "el cuerpo se da la vuelta en los fotogramas {frames}; comprueba que siga mirando en esta dirección"
+			},
+			"lifted": "el movimiento se elevó para que quepa en el marco de {size} px: los pies suben hasta {px} px en {frames} de {total} fotogramas",
+			"emptyFrame": "uno de los fotogramas está vacío",
+			"missingJoints": "PixelLab no encontró articulaciones válidas en uno de los fotogramas",
+			"frameCount": "el número de fotogramas no coincide con las poses pedidas",
+			"headroom": "solo quedan {count} px libres sobre la cabeza; los peinados altos o los sombreros pueden necesitar un marco más grande"
+		},
 		"health": {
 			"clean": "Sin problemas",
 			"accepted": "Aceptado",

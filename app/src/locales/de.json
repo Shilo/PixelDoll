@@ -1977,6 +1977,36 @@
 		"bodyQuality": "{move} {direction}: {reason}",
 		"bridgedJoints": "die Gelenke von Bewegungsbild {frame} von {total} wurden aus den Nachbarbildern abgeleitet",
 		"shortFrames": "PixelLab hat {count} statt {expected} Bilder gesendet, daher kann das erste oder letzte Bild abweichen",
+		"body": {
+			"arms": "die Arme sind etwa {px} px von der gewünschten Pose entfernt",
+			"feet": "die Füße sind bis zu {px} px höher oder tiefer als in der Standpose",
+			"colors": "einige Farben gibt es am stehenden Körper nicht; achte auf veränderte Schattierung oder eine hineingezeichnete Waffe, Requisite oder einen Effekt",
+			"edge": {
+				"one": "{count} Pixel berührt den Frame-Rand; achte auf abgeschnittene Teile",
+				"other": "{count} Pixel berühren den Frame-Rand; achte auf abgeschnittene Teile"
+			},
+			"lostColors": {
+				"one": "in Frame {frames} fehlen Farben des stehenden Körpers; achte auf ein verlorenes Teil, etwa die Haare",
+				"other": "in den Frames {frames} fehlen Farben des stehenden Körpers; achte auf ein verlorenes Teil, etwa die Haare"
+			},
+			"looseMarks": {
+				"one": "{count} Pixel liegt getrennt vom Körper; achte auf unerwünschte Zeichen wie Flecken, Buchstaben oder eine Sprechblase",
+				"other": "{count} Pixel liegen getrennt vom Körper; achte auf unerwünschte Zeichen wie Flecken, Buchstaben oder eine Sprechblase"
+			},
+			"sideways": {
+				"one": "der Körper dreht sich in Frame {frames} zur Seite oder fällt; prüfe, ob er noch in diese Richtung blickt",
+				"other": "der Körper dreht sich in den Frames {frames} zur Seite oder fällt; prüfe, ob er noch in diese Richtung blickt"
+			},
+			"turnsAway": {
+				"one": "der Körper dreht sich in Frame {frames} weg; prüfe, ob er noch in diese Richtung blickt",
+				"other": "der Körper dreht sich in den Frames {frames} weg; prüfe, ob er noch in diese Richtung blickt"
+			},
+			"lifted": "die Bewegung wurde angehoben, damit sie in den Frame mit {size} px passt: Die Füße heben sich in {frames} von {total} Frames um bis zu {px} px",
+			"emptyFrame": "einer der Frames ist leer",
+			"missingJoints": "PixelLab konnte in einem der Frames keine gültigen Gelenke finden",
+			"frameCount": "die Anzahl der Frames passt nicht zu den gewünschten Posen",
+			"headroom": "nur {count} px frei über dem Kopf; hohe Frisuren oder Hüte brauchen möglicherweise einen größeren Frame"
+		},
 		"health": {
 			"clean": "In Ordnung",
 			"accepted": "Akzeptiert",

@@ -471,7 +471,7 @@
 					>
 					<ul>
 						{#each candidate.warnings as warning, index (index)}<li>
-								{bodyQualityNote(warning, t)}
+								{bodyQualityNote(warning, t, displayDirection, () => name)}
 							</li>{/each}
 					</ul>
 				</details>
