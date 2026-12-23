@@ -891,27 +891,26 @@ test('a notice in an open window leaves its other controls in place and ignores 
 		await expect(pending).toHaveCount(0);
 		expect(await controlAt(page, atBackup)).toBe('Download backup');
 		// What a press in the notice's first moment reaches, read inside the page as it arrives.
-		const first = page.evaluate(
-			({ x, y }) =>
-				new Promise<string | undefined>((resolve) => {
-					const arrival = new MutationObserver(() => {
-						const offered = [...document.querySelectorAll('dialog[open] button')].some((button) =>
-							button.textContent!.includes('View pending work')
-						);
-						if (!offered) return;
-						arrival.disconnect();
-						requestAnimationFrame(() =>
-							resolve(
-								document.elementFromPoint(x, y)?.closest('button')?.textContent?.trim() ?? 'nothing'
-							)
-						);
-					});
-					arrival.observe(document.body, { childList: true, subtree: true });
-				}),
-			atPending
-		);
+		const arrival = await page.evaluateHandle(({ x, y }) => {
+			const reached = new Promise<string>((resolve) => {
+				const watch = new MutationObserver(() => {
+					const offered = [...document.querySelectorAll('dialog[open] button')].some((button) =>
+						button.textContent!.includes('View pending work')
+					);
+					if (!offered) return;
+					watch.disconnect();
+					requestAnimationFrame(() =>
+						resolve(
+							document.elementFromPoint(x, y)?.closest('button')?.textContent?.trim() ?? 'nothing'
+						)
+					);
+				});
+				watch.observe(document.body, { childList: true, subtree: true });
+			});
+			return { reached };
+		}, atPending);
 		await work.start(`${label} again`);
-		expect(await first).not.toContain('View pending work');
+		expect(await arrival.evaluate(({ reached }) => reached)).not.toContain('View pending work');
 		await expect.poll(() => controlAt(page, atPending)).toContain('View pending work');
 		await work.stop(`${label} again`);
 		await expect(pending).toHaveCount(0);
