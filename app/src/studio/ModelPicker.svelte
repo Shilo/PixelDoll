@@ -107,44 +107,44 @@
 	};
 </script>
 
-<div class="model-field" class:has-tip={showTip}>
-	<button
-		{id}
-		type="button"
-		class="bu-action model-trigger"
-		data-variant="field"
-		aria-label={triggerText
-			? `${name}: ${triggerText}, ${shownModel}`
-			: `${name}: ${shownValue}, ${shownModel}`}
-		aria-describedby={showTip ? `${menuId}-tip` : undefined}
-		aria-haspopup="menu"
-		aria-expanded={expanded}
-		popovertarget={`${menuId}-menu`}
-		{disabled}
-		{value}
-		onkeydown={(event) => {
-			if (!expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-				event.preventDefault();
-				menu.showPopover({ source: event.currentTarget });
-			}
-		}}
-	>
-		<span class="trigger-use" class:compact={!!triggerText}>{triggerText ?? shownValue}</span><span
+<button
+	{id}
+	type="button"
+	class="bu-action model-trigger"
+	data-variant="field"
+	aria-label={triggerText
+		? `${name}: ${triggerText}, ${shownModel}`
+		: `${name}: ${shownValue}, ${shownModel}`}
+	aria-describedby={showTip ? `${menuId}-tip` : undefined}
+	aria-haspopup="menu"
+	aria-expanded={expanded}
+	popovertarget={`${menuId}-menu`}
+	{disabled}
+	{value}
+	onkeydown={(event) => {
+		if (!expanded && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+			event.preventDefault();
+			menu.showPopover({ source: event.currentTarget });
+		}
+	}}
+>
+	<span class="trigger-line"
+		><span class="trigger-use" class:compact={!!triggerText}>{triggerText ?? shownValue}</span><span
 			class="trigger-model"
 			>{#each shownModel.split(/(?<=\+) | (?=\()/) as part, i (i)}{#if i}{' '}{/if}<span
 					>{part}</span
 				>{/each}</span
 		>
-		<ChevronDown size={16} aria-hidden="true" />
-	</button>
+		<ChevronDown size={16} aria-hidden="true" /></span
+	>
 	{#if showTip && current}
-		<!-- The chosen option's pro and con, joined to the field so it reads as part of it, not as page text. -->
-		<div class="model-tip" id={`${menuId}-tip`}>
+		<!-- The chosen option's pro and con. Text only: anything to click here would open the list instead. -->
+		<span class="model-tip" id={`${menuId}-tip`}>
 			<span class="pro">{detailOf(current)}</span>
 			<span class="con">{conOf(current)}</span>
-		</div>
+		</span>
 	{/if}
-</div>
+</button>
 <div
 	id={`${menuId}-menu`}
 	class="menu model-menu bu-popover-anchor"
@@ -223,21 +223,23 @@
 </div>
 
 <style>
-	.model-field {
-		min-width: 0;
-	}
 	.model-trigger {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: center;
+		gap: 7px;
+		width: 100%;
+		min-width: 0;
+		height: auto;
+		min-height: 44px;
+		padding: 8px 12px;
+		white-space: normal;
+		text-align: start;
+	}
+	.trigger-line {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		width: 100%;
-		min-height: 44px;
-		padding: 8px 12px;
-		text-align: start;
-	}
-	.has-tip .model-trigger {
-		border-end-start-radius: 0;
-		border-end-end-radius: 0;
 	}
 	.trigger-use {
 		min-width: 0;
@@ -264,13 +266,10 @@
 	.model-tip {
 		display: grid;
 		gap: 2px;
-		padding: 7px 12px 8px;
-		border: 1px solid var(--bu-border);
-		border-top: 0;
-		border-end-start-radius: var(--bu-radius-control);
-		border-end-end-radius: var(--bu-radius-control);
-		background: var(--bu-canvas);
+		padding-top: 7px;
+		border-top: 1px solid var(--bu-border);
 		font-size: var(--fs-sm);
+		font-weight: 400;
 	}
 	/* A plus and a minus, not a bullet: the pair marks which line is the upside and which the downside. */
 	.pro,

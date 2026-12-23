@@ -2541,6 +2541,9 @@ test('switching the model keeps Advanced open and base clothing shows both choic
 	await page.keyboard.press('Escape');
 	await expect(model.menu).toBeHidden();
 	await expect(model).toBeFocused();
+	// The tradeoffs under the choice are part of the field: a click there opens the same list.
+	await model.getByText('Uses heavy shading and colors can shift.', { exact: true }).click();
+	await expect(model.menu).toBeVisible();
 	const drop = sheet.getByRole('button', { name: 'Add image', exact: true });
 	await model.selectOption('standard');
 	await expect(drop).toBeVisible();
