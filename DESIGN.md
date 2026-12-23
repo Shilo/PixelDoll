@@ -310,8 +310,8 @@ A floating bar under the character in Preview: play/pause, the shared move picke
 
 - **Dialogs:** surface, 1px rim, 16px corners, dialog shadow, sticky header and footer separated by 1px lines; full-width bottom sheets on phones.
 - **Inline notices:** Bronze's compact notice (`.bu-notice[data-size=compact]`): an opaque 8% tone tint, 8px corners, the 3px tone stripe, 16px tone icon on the first line and 14px text, padded 8px by 12px. Plain information uses the neutral tone (muted stripe). One style for every notice inside sheets, panels and menus.
-- **Stage notes and the offline note:** the same compact notice at the stage's bottom left, stacked above the playback bar.
-- **Disclosures:** a `.disclosure` `<details>` with a 14px chevron before its label and its body in one `<div>`, 20px in. View and edit windows use `WindowSection` for their full-width sections instead.
+- **Stage toasts (such as "Hidden while put away") and the offline note:** the same compact notice at the stage's bottom left, stacked above the playback bar.
+- **Disclosures:** a `.disclosure` `<details>` with a 14px chevron before its label. A body of more than one element goes in one `<div>`, which sits 20px in. View and edit windows use `WindowSection` for their full-width sections instead.
 - **Toasts:** surface with an 8% tone tint, 12px corners, a 3px tone stripe and tone-colored icon, 14px text with a 1.5 line height (Bronze sets toast type itself) and a dismiss button. At most three show, one of each kind: a problem, something to act on (Undo, Review) and a message in passing. A new one takes the place of its own kind and ends a passing one, so the others never move or vanish. Toasts are top-anchored 8px under the header (under the floating view tabs on phones), centered over the stage column beside a tall rail and over the whole width in short landscape (on Customize starting under the panel tabs, so it never covers them) or over a phone sheet (wider, so shorter), at most 420px wide, with a scrollable height that never reaches down over the phone sheet or within 12px of Preview's playback bar (Bronze `.bu-toast-region`). Inside a sheet they sit under its title and close button.
 
 ### Character stage
@@ -320,7 +320,7 @@ The character is drawn on a canvas at an integer pixel scale where possible, wit
 
 ### Icons
 
-Lucide line icons for functional icons, at the size each component sets: 20px in icon-only header actions and view tabs, 16px beside a label (Share, Export), 18px in menu rows and playback. Equipment categories use Lucide icons, with custom drawings for Legs and Feet on the same 24px grid. Bronze's shared recipes use 20px icons with a 1.6 stroke where they apply. Other icons keep Lucide's stroke of 2; an icon of 24px or more that stands in for art uses 1.5.
+Lucide line icons for functional icons, at the size each component sets: 20px in icon-only header actions and view tabs, 16px beside a label (Share, Export), 18px in menu rows and playback. Equipment categories use Lucide icons, with custom drawings for Legs and Feet on the same 24px grid. Bronze's shared recipes use 20px icons with a 1.6 stroke where they apply. Other icons keep Lucide's stroke of 2; an icon of 24px or more that stands in for art uses 1.5, and a check mark on a tile or frame uses 2.5 to 3.
 
 ## Do's and Don'ts
 

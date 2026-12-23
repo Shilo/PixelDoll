@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
-	import { Copy } from '../../studio/icons.ts';
+	import { ChevronRight, Copy } from '../../studio/icons.ts';
 	import PromptLine from '../../studio/PromptLine.svelte';
 	import SettingsItemToggle from '../../studio/SettingsItemToggle.svelte';
 	import SurfaceChevron from '../../studio/SurfaceChevron.svelte';
@@ -231,7 +231,7 @@
 			<p class="bu-muted" role="status">{t('desktop.accessUnknown')}</p>
 		{/if}
 		<details class="disclosure bu-details">
-			<summary>{t('desktop.whatAccessAllows')}<SurfaceChevron /></summary>
+			<summary><ChevronRight size={14} />{t('desktop.whatAccessAllows')}</summary>
 			<p class="bu-muted">{t('desktop.aiAccessDetails')}</p>
 		</details>
 	</div>
@@ -254,7 +254,7 @@
 		{/if}
 		{#if other.length}
 			<details class="disclosure bu-details">
-				<summary>{t('desktop.otherAiApps')}<SurfaceChevron /></summary>
+				<summary><ChevronRight size={14} />{t('desktop.otherAiApps')}</summary>
 				<ul class="app-list" role="list">
 					{#each other as app (app.name)}
 						{@render appRow({ ...app, rows: [] })}
@@ -398,15 +398,6 @@
 	.disclosure {
 		margin-block-start: 0.5rem;
 	}
-	summary {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		list-style: none;
-		cursor: pointer;
-		padding-block: 0.55rem;
-	}
-	.disclosure[open] > summary :global(svg[data-surface-chevron]),
 	button[aria-expanded='true'] :global(svg[data-surface-chevron]) {
 		transform: rotate(90deg);
 	}
