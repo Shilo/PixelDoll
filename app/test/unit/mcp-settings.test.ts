@@ -772,11 +772,8 @@ test('set_play_role lets the mount attack only when it has an Attack of its own'
 });
 
 test('set_play_role checks attackWith against the Attack chosen in the same call, and says when the rider attacks instead', async () => {
-	const animations = ['default', 'walk'].map((id) => ({ id }));
-	const itself = {
-		...project,
-		manifest: { ...project.manifest, rig: { ...project.manifest.rig, animations } }
-	} as unknown as Project;
+	const animations = [{ id: 'default' }, { id: 'walk' }];
+	const itself = { manifest: { name: 'Self', rig: { animations } } } as never;
 	const source = (roles?: LiveRoleChoices): MountResolution => ({
 		kind: 'character',
 		mount: { id: 'rig-self', name: 'Self', project: itself, items: {}, roles }
