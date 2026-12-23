@@ -100,6 +100,9 @@ describe('Live views roles', () => {
 			expect(automaticClip([clip(id)], 'attack'), id).toBe(attacks ? id : undefined);
 			if (attacks) expect(automaticClip([clip(id)], 'run'), id).toBeUndefined();
 		}
+		// People name their own: receiving a blow is no attack, and taking a swing is one.
+		expect(automaticClip([clip('taking-a-punch'), clip('thrown-back')], 'attack')).toBeUndefined();
+		expect(automaticClip([clip('taking-a-swing')], 'attack')).toBe('taking-a-swing');
 	});
 
 	test('Idle, Walk and Run end at Standing; Attack and Jump end at the last gait made into one, then hold the pose', () => {
