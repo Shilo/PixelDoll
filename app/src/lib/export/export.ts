@@ -575,7 +575,7 @@ export async function exportFiles(
 				},
 				composites,
 				followedCells,
-				o.sheetsDir
+				{ folder, sheetsDir: o.sheetsDir }
 			);
 			rpgGuide = r.guide;
 			files.push(...r.files);

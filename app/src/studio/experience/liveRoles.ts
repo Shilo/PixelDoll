@@ -30,8 +30,8 @@ export const NO_FLIGHT = '-';
 export type LiveRoleChoices = Partial<Record<ChoiceRole, string>>;
 
 /** Words in a clip's ID or name that name an action; a trailing * also matches any word starting with it ("walk*" takes
- * "walking" and "walkcycle"). Stab matches whole so "stable" never attacks. Run names only a sustained gait, never a
- * dash. */
+ * "walking" and "walkcycle"), and two words match only side by side: "rear" alone is a view. Stab matches whole so
+ * "stable" never attacks. Run names only a sustained gait, never a dash. */
 const ROLE_WORDS: Record<Exclude<LiveRole, 'attackUp' | 'attackDown'>, readonly string[]> = {
 	idle: ['idl*', 'breath*'],
 	walk: ['walk*', 'stroll*'],
@@ -48,14 +48,35 @@ const ROLE_WORDS: Record<Exclude<LiveRole, 'attackUp' | 'attackDown'>, readonly 
 		'kick*',
 		'shoot*',
 		'cast*',
-		'thrust*'
+		'thrust*',
+		'jab*',
+		'uppercut*',
+		'headbutt*',
+		'throw',
+		'throws',
+		'throwing',
+		'fireball*',
+		'leg sweep',
+		// What an animal does instead (moveActions.ts ANIMAL_ACTIONS).
+		'bite*',
+		'biting',
+		'swip*',
+		'pounc*',
+		'rear up',
+		'rearing'
 	],
 	jump: ['jump*', 'leap*', 'hop*']
 };
-const names = (words: readonly string[]) => (word: string) =>
-	words.some((w) => (w.endsWith('*') ? word.startsWith(w.slice(0, -1)) : word === w));
+const names = (roleWords: readonly string[]) => (words: readonly string[]) =>
+	roleWords.some((w) =>
+		w.includes(' ')
+			? ` ${words.join(' ')} `.includes(` ${w} `)
+			: words.some((word) => (w.endsWith('*') ? word.startsWith(w.slice(0, -1)) : word === w))
+	);
 /** Words that name an attack or jump, so no clip with one stands in for a gait or a mount's flight. */
 export const namesAction = names([...ROLE_WORDS.attack, ...ROLE_WORDS.jump]);
+/** The punch or kick a character receives is no attack of its own. */
+const takesHit = names(['taking punch', 'taking a punch', 'taking a kick']);
 
 /**
  * The clip Automatic plays for a role. Moves are searched first, then States (a State is one held pose, so any Move
@@ -77,7 +98,7 @@ export function automaticClip(
 			clips.find((clip) => clip.id === role) ??
 			clips.find((clip) => {
 				const words = [...moveWords(clip.id), ...moveWords(clip.name ?? '')];
-				return words.some(namesRole) && !(gait && words.some(namesAction));
+				return namesRole(words) && !(gait ? namesAction(words) : takesHit(words));
 			})
 		)?.id;
 	};

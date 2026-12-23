@@ -101,3 +101,13 @@ test.each([
 	workTabs.wardrobe = false;
 	expect(activityStatus.elsewhere).toBe('busy');
 });
+
+test('More marks a failed look only while Wardrobe is off screen', () => {
+	h.batches = [batch('ready', 'stopped')];
+	expect(activityStatus.elsewhere).toBeUndefined();
+	workTabs.wardrobe = false;
+	expect(activityStatus.elsewhere).toBe('stopped');
+	// A finished look that waits for the user is not work.
+	h.batches = [batch('ready')];
+	expect(activityStatus.elsewhere).toBeUndefined();
+});
