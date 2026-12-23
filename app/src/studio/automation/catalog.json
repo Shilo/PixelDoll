@@ -6123,7 +6123,7 @@
 	{
 		"name": "set_view",
 		"title": "Show a view",
-		"description": "Show the open character in Studio: Preview with a Move or State, direction, frame (paused), playing or every direction, or a Play view (top-down or side-scroller) and the zoom. For showing the user. render_frames and render_play_sequence are for looking yourself. With only characterId, returns the current view unchanged. To restore it, pass its values back, any in behindViewFrames in a call of their own first.",
+		"description": "Show the open character in Studio: Preview with a Move or State, direction, frame (paused), playing or every direction, or a Play view (top-down or side-scroller) and the zoom. For showing the user. render_frames and render_play_sequence are for looking yourself. With only characterId, returns the current view unchanged; pass its values back to restore it.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -6170,7 +6170,7 @@
 				},
 				"allDirections": {
 					"type": "boolean",
-					"description": "true opens View frames, a window over Preview with every direction side by side. It closes only for allDirections false, a Play view, zoom or stowed true. While open, the result has behindViewFrames: the stage's own mode, stowed and zoom."
+					"description": "true opens View frames, a window over Preview with every direction side by side. It closes only for allDirections false, a Play view, zoom or stowed true."
 				},
 				"stowed": {
 					"type": "boolean",

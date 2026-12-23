@@ -683,19 +683,13 @@ export const settingsTools: Record<string, ToolHandler> = {
 		}
 		const fit = experience.zoomFits[mode] || experience.zoomFits.studio;
 		const { sceneZoom } = experience;
-		const stage = {
-			stowed: experience.stowed,
-			// Null fits the view. A stage not drawn yet has no fit to compare a chosen zoom with.
-			...((sceneZoom === null || fit) && {
-				zoom: sceneZoom === null ? null : Math.round((sceneZoom / fit) * 100) / 100
-			})
-		};
 		const inFrames = ui.sheet === 'inspect';
 		const shown = animations.find((a) => a.id === ui.anim)?.frames;
 		return {
 			data: {
 				characterId: id,
-				mode,
+				// View frames hides the stage: a Play view behind it, Stow and its zoom are not what the user sees.
+				...((mode === 'preview' || !inFrames) && { mode }),
 				direction: ui.dir,
 				...(!stowSaved && {
 					stowNotSaved:
@@ -708,8 +702,13 @@ export const settingsTools: Record<string, ToolHandler> = {
 					// Sent back, false closes View frames, so it is left out while that window shows one direction.
 					...((all || !inFrames) && { allDirections: inFrames })
 				}),
-				// Its zoom is a multiple of this mode's fit, so they come back together.
-				...(inFrames ? { behindViewFrames: { mode, ...stage } } : stage),
+				...(!inFrames && {
+					stowed: experience.stowed,
+					// Null fits the view. A stage not drawn yet has no fit to compare a chosen zoom with.
+					...((sceneZoom === null || fit) && {
+						zoom: sceneZoom === null ? null : Math.round((sceneZoom / fit) * 100) / 100
+					})
+				}),
 				...((viewCovered() || experience.screen !== 'studio') && {
 					covered:
 						'Another PixelDoll window or screen covers this view until the user closes or leaves it.'

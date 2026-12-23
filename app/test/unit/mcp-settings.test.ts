@@ -550,8 +550,7 @@ test('set_view opens View frames for every direction and closes it only for what
 	expect(s.setMode).toHaveBeenLastCalledWith('preview');
 	expect(s.ui).toMatchObject({ sheet: 'inspect', all: true });
 	expect(all.data).toMatchObject({ mode: 'preview', clipId: 'walk', allDirections: true });
-	// It has its own zoom and shows items in the hand: the stage's are named as behind it, never as shown.
-	expect(all.data).toMatchObject({ behindViewFrames: { stowed: false, zoom: null } });
+	// It has its own zoom and shows items in the hand, so the stage's are not what the user sees.
 	expect(all.data).not.toHaveProperty('zoom');
 	expect(all.data).not.toHaveProperty('stowed');
 
@@ -564,7 +563,7 @@ test('set_view opens View frames for every direction and closes it only for what
 	// One direction turns the window to it. Its answer has no allDirections, which would close the window sent back.
 	const east = await view({ direction: 'east' });
 	expect(s.ui).toMatchObject({ sheet: 'inspect', all: false });
-	expect(east.data).toMatchObject({ direction: 'east', behindViewFrames: {} });
+	expect(east.data).toMatchObject({ direction: 'east' });
 	expect(east.data).not.toHaveProperty('allDirections');
 	for (const [closes, shown] of [
 		[{ allDirections: false }, { allDirections: false }],
@@ -576,7 +575,6 @@ test('set_view opens View frames for every direction and closes it only for what
 		const { data } = await view(closes);
 		expect(s.ui.sheet).toBeNull();
 		expect(data).toMatchObject(shown);
-		expect(data).not.toHaveProperty('behindViewFrames');
 	}
 });
 
@@ -659,15 +657,15 @@ test('set_view with only characterId reads a view that its values bring back', a
 	await view({ clipId: 'walk', zoom: 2 });
 	expect(await view(play)).toEqual(play);
 	expect(s.experience).toMatchObject({ mode: 'topdown', sceneZoom: null });
-	// Behind View frames, the stage comes back from Play as it was, though each view has its own fit for zoom.
-	s.experience.zoomFits.topdown = 4;
-	await view({ mode: 'preview', zoom: 1.5 });
-	const { behindViewFrames, ...frames } = await view({ allDirections: true });
-	await view({ mode: 'topdown', zoom: null });
-	await view(behindViewFrames as Record<string, unknown>);
-	expect(await view(frames)).toEqual({ ...frames, behindViewFrames });
-	expect(s.experience.sceneZoom).toBe(3);
-	s.experience.zoomFits.topdown = 0;
+	// So does the stage after View frames, and View frames itself, which a shortcut also opens over Play.
+	await view({ allDirections: true });
+	expect(await view(play)).toEqual(play);
+	s.ui.sheet = 'inspect';
+	s.ui.all = true;
+	const frames = await view();
+	await view({ mode: 'side' });
+	expect(await view(frames)).toMatchObject(frames);
+	expect(s.ui).toMatchObject({ sheet: 'inspect', all: true });
 });
 
 test('get_problem_report lists the problems Studio showed a Report button for', async () => {
