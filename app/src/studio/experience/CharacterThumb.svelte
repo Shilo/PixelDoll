@@ -31,8 +31,8 @@
 	// Before any character is open, the Studio is opening the last one: its thumbnail waits for that live project instead of
 	// decoding the same character again alongside it.
 	const starting = $derived(!doc.id && doc.loading);
-	// The cast's mount and Stow settings for this character; a read draws the cast variant too while either is on.
-	const castAs = $derived(castKey(id));
+	// The cast's mount and Stow settings; a read draws the cast variant too while either is on.
+	const castAs = $derived(castKey());
 	// The selected character follows live edits, and its last look is what it keeps once another one is selected.
 	const live = $derived.by(() => {
 		if (!selected) return null;
@@ -42,7 +42,7 @@
 		return {
 			...characterStill(project, doc.items, doc.rev, bodyFitting),
 			cast: castAs
-				? { key: castAs, ...castVariant(id, project, doc.items, doc.rev, bodyFitting) }
+				? { key: castAs, ...castVariant(project, doc.items, doc.rev, bodyFitting) }
 				: undefined
 		};
 	});
@@ -73,12 +73,12 @@
 				const project = recolor(r.project, outfit?.variants ?? {}),
 					items = outfit?.items ?? {},
 					// The settings now, not at the request: a change meanwhile must not label older art.
-					drawn = castKey(key);
+					drawn = castKey();
 				stills.set(key, {
 					...characterStill(project, items, 0, r.record?.bodyFitting),
 					look: at,
 					cast: drawn
-						? { key: drawn, ...castVariant(key, project, items, 0, r.record?.bodyFitting) }
+						? { key: drawn, ...castVariant(project, items, 0, r.record?.bodyFitting) }
 						: undefined
 				});
 			})

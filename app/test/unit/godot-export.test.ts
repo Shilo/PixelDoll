@@ -186,7 +186,7 @@ const nativeCapeId = 'woven_cape'.padEnd(40, 'c');
 async function mountedExports() {
 	// Use Studio's automatic clip choices without opening a tab.
 	vi.doMock('../../src/studio/experience/state.svelte.ts', () => ({
-		experience: { liveRoles: {}, ridingPoses: {} }
+		experience: {}
 	}));
 	const { mountPair } = await import('../../src/studio/experience/mountExport.ts');
 	const rider = bodyOnly(await equipmentFixture());

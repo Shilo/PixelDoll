@@ -163,8 +163,8 @@ test('the selection cast rides the mount on its feet, at the standing size, only
 	try {
 		experience.mountShown = true;
 		experience.mountLegs = 'none';
-		const mounted = mountedStill('cast-test', project, items)!;
-		expect(mountedStill('cast-test', project, items)).toBe(mounted);
+		const mounted = mountedStill(project, items)!;
+		expect(mountedStill(project, items)).toBe(mounted);
 		// The same standing body keeps every character's cast size; the mount's feet stand on the ground row.
 		expect(mounted.body).toEqual(plain.body);
 		const bottom = (image: NonNullable<typeof plain.image>) => {
@@ -187,8 +187,8 @@ test('the selection cast rides the mount on its feet, at the standing size, only
 		stills.set('cast-test', {
 			...plain,
 			look: '',
-			// Legs, Flying, Riding pose, the Live views Idle the rider falls back to and linked mount loads, then Stow.
-			cast: { key: JSON.stringify([['none', false, '', '', 0], false]), still: mounted }
+			// Legs, Flying and linked mount loads, then Stow. The character's own choices change its listed look instead.
+			cast: { key: JSON.stringify([['none', false, 0], false]), still: mounted }
 		});
 		expect(castStill('cast-test')).toBe(mounted);
 		experience.flying = true;
@@ -196,7 +196,7 @@ test('the selection cast rides the mount on its feet, at the standing size, only
 		experience.flying = false;
 		experience.mountLegs = 'both';
 		expect(castStill('cast-test')).toBe(stills.get('cast-test'));
-		expect(mountedStill('cast-test', project, items)).not.toBe(mounted);
+		expect(mountedStill(project, items)).not.toBe(mounted);
 		experience.mountShown = false;
 		expect(castStill('cast-test')).toBe(stills.get('cast-test'));
 	} finally {
@@ -223,10 +223,10 @@ test('the selection cast puts held items away while Stow is on, mounted or not; 
 	standing[0] = mark;
 	const plain = characterStill(project, items);
 	try {
-		expect(castVariant('cast-stow', project, items)).toEqual({ still: null });
+		expect(castVariant(project, items)).toEqual({ still: null });
 		experience.stowed = true;
 		// The demo's sword has no stowed look, so it hides: the stowed still differs from the plain one.
-		const stowed = castVariant('cast-stow', project, items);
+		const stowed = castVariant(project, items);
 		expect(stowed).toMatchObject({ stowed: true });
 		expect(stowed.mounted).toBeUndefined();
 		expect(stowed.still!.image).not.toEqual(plain.image);
@@ -238,7 +238,7 @@ test('the selection cast puts held items away while Stow is on, mounted or not; 
 		const unarmed = Object.fromEntries(
 			Object.entries(items).filter(([slot]) => !held.has(slot))
 		) as typeof items;
-		expect(castVariant('cast-stow', project, unarmed)).toEqual({ still: null });
+		expect(castVariant(project, unarmed)).toEqual({ still: null });
 		stills.set('cast-stow', {
 			...plain,
 			look: '',
@@ -247,12 +247,12 @@ test('the selection cast puts held items away while Stow is on, mounted or not; 
 		expect(castStill('cast-stow')).toBe(stowed.still);
 		expect(castLook('cast-stow')?.stowed).toBe(true);
 		experience.mountShown = true;
-		const ridden = castVariant('cast-stow', project, items);
+		const ridden = castVariant(project, items);
 		expect(ridden).toMatchObject({ mounted: true, stowed: true });
 		// Stowed on the mount, the sword is put away exactly as if it were not worn.
-		expect(ridden.still!.image).toEqual(mountedStill('cast-unarmed', project, unarmed)!.image);
+		expect(ridden.still!.image).toEqual(mountedStill(project, unarmed)!.image);
 		experience.stowed = false;
-		expect(mountedStill('cast-stow', project, items)!.image).not.toEqual(ridden.still!.image);
+		expect(mountedStill(project, items)!.image).not.toEqual(ridden.still!.image);
 		expect(castStill('cast-stow')).toBe(stills.get('cast-stow'));
 	} finally {
 		stills.delete('cast-stow');

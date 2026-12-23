@@ -101,7 +101,7 @@ test('applies per-ZIP overrides while preserving quick defaults and saved outfit
 		project,
 		expect.objectContaining({ ...expectedOptions, scope: { outfitId: outfit.id } })
 	);
-	expect(mountPair).toHaveBeenLastCalledWith(id, project, outfit.items, { kind: 'missing' });
+	expect(mountPair).toHaveBeenLastCalledWith(project, outfit.items, { kind: 'missing' });
 	expect(preferences).toEqual(initialPreferences);
 });
 

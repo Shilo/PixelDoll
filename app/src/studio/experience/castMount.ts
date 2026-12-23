@@ -33,7 +33,7 @@ import {
 
 /** The settings a character's cast still is drawn with beyond the plain still: the mount's while it shows (with linked
  *  mounts' loads), and Stow; '' while neither is on. */
-export function castKey(id: string) {
+export function castKey() {
 	const mount = experience.mountShown && [experience.mountLegs, experience.flying, mountLoads()];
 	return mount || experience.stowed ? JSON.stringify([mount, experience.stowed]) : '';
 }
@@ -154,13 +154,12 @@ export function rideImage(
  * carry this character (Preview hides it then too).
  */
 export function mountedStill(
-	id: string,
 	project: Project,
 	items: Preset['items'],
 	revision = 0,
 	bodyFitting?: BodyFitting
 ): CharacterStill | null {
-	const cacheKey = stableStringify([revision, items, castKey(id)]);
+	const cacheKey = stableStringify([revision, items, castKey()]);
 	const cached = mountedRenders.get(project);
 	if (cached?.key === cacheKey && cached.bodyFitting === bodyFitting) return cached.still;
 	const rider = mountedRider(project, items, { bodyFitting, stowed: experience.stowed });
@@ -188,7 +187,6 @@ export function mountedStill(
 /** The cast's variant for castKey's settings: mounted while the mount shows and can carry the character, stowed while
  *  Stow is on and it holds an item (on the mount too); null where it looks plain. */
 export function castVariant(
-	id: string,
 	project: Project,
 	items: Preset['items'],
 	revision = 0,
@@ -199,7 +197,7 @@ export function castVariant(
 	const mounted =
 		experience.mountShown &&
 		ridesMount(project.manifest.rig.mount) &&
-		mountedStill(id, project, items, revision, bodyFitting);
+		mountedStill(project, items, revision, bodyFitting);
 	if (mounted)
 		return {
 			still: mounted,
@@ -213,7 +211,7 @@ export function castVariant(
 
 /** The cast's variant drawn with the settings now, if any. */
 export function castLook(id: string, entry: CastVariant | undefined = stills.get(id)) {
-	const key = castKey(id);
+	const key = castKey();
 	return key && entry?.cast?.key === key && entry.cast.still ? entry.cast : undefined;
 }
 
