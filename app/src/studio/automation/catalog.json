@@ -426,7 +426,7 @@
 							},
 							"flying": {
 								"type": "boolean",
-								"description": "Fly during this step, on foot or mounted; a jump hops above the flight. Default: no on foot, the mount.flying preference when mounted."
+								"description": "Ask to fly during this step, on foot or mounted; a jump hops above the flight. Default: no on foot, the mount.flying preference when mounted. The result repeats this request, not the height."
 							},
 							"durationMs": {
 								"type": "integer",

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import catalog from '../../src/studio/automation/catalog.json';
+import type { LiveRoleChoices } from '../../src/studio/experience/liveRoles.ts';
 import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
 import { AgentError, validate, type JsonSchema } from '../../src/studio/automation/contract.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
@@ -768,6 +769,52 @@ test('set_play_role lets the mount attack only when it has an Attack of its own'
 		attackWith: 'rider'
 	});
 	expect(s.loadedMount).not.toHaveBeenCalled();
+});
+
+test('set_play_role checks attackWith against the Attack chosen in the same call, and says when the rider attacks instead', async () => {
+	const animations = ['default', 'walk'].map((id) => ({ id }));
+	const itself = {
+		...project,
+		manifest: { ...project.manifest, rig: { ...project.manifest.rig, animations } }
+	} as unknown as Project;
+	const source = (roles?: LiveRoleChoices): MountResolution => ({
+		kind: 'character',
+		mount: { id: 'rig-self', name: 'Self', project: itself, items: {}, roles }
+	});
+	// Riding itself, the Attack it is given is its mount's too.
+	s.loadedMount.mockResolvedValueOnce(source());
+	await setPlayRole('rig-self', itself, {
+		role: 'attack',
+		clipId: 'walk',
+		attackWith: 'mount'
+	});
+	expect(s.setMountAttacks).toHaveBeenLastCalledWith('rig-self', true);
+	// So is clearing the only one it has.
+	s.setMountAttacks.mockClear();
+	s.loadedMount.mockResolvedValueOnce(source({ attack: 'walk' }));
+	await expect(
+		setPlayRole('rig-self', itself, { role: 'attack', clipId: '', attackWith: 'mount' })
+	).rejects.toThrow('no Attack of its own');
+	expect(s.setMountAttacks).not.toHaveBeenCalled();
+
+	// The saved choice stays Mount while this mount has no Attack to use: a read names who attacks and why.
+	s.experience.mountAttacks['rig-self'] = true;
+	for (const [resolved, why] of [
+		[source(), 'no Attack of its own'],
+		[{ kind: 'none' }, 'rides no mount'],
+		[{ kind: 'missing' }, 'no longer available'],
+		[{ kind: 'unreadable' }, 'could not be read']
+	] as [MountResolution, string][]) {
+		s.loadedMount.mockResolvedValueOnce(resolved);
+		expect(await setPlayRole('rig-self', itself, {})).toMatchObject({
+			attackWith: 'mount',
+			attackWithNote: expect.stringContaining(why)
+		});
+	}
+	animations.push({ id: 'kick' });
+	s.loadedMount.mockResolvedValueOnce(source());
+	expect(await setPlayRole('rig-self', itself, {})).not.toHaveProperty('attackWithNote');
+	delete s.experience.mountAttacks['rig-self'];
 });
 
 test('playClip shows the clip each facing plays and names one made from another clip', () => {

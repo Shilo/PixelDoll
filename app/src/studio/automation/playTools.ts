@@ -35,7 +35,8 @@ import {
 	setShowMount
 } from '../experience/riderPose.ts';
 import { experience } from '../experience/state.svelte.ts';
-import { NO_MOUNT_REASON } from '../experience/mountSource.ts';
+import { MOUNT_MISSING_REASON, MOUNT_UNREADABLE_REASON } from '../experience/mountPlacement.ts';
+import { NO_MOUNT_REASON, type MountResolution } from '../experience/mountSource.ts';
 import { AgentError, type Json } from './contract.ts';
 import { checkWork, onSharedGround, planEvidence, type SheetCell } from './evidence.ts';
 
@@ -169,6 +170,14 @@ function checkFlight(p: Project, clipId: string, field: string) {
 		);
 }
 
+/** Why the linked mount does not show, or undefined when it does or the character rides nothing. */
+export const mountProblem = ({ kind }: MountResolution) =>
+	kind === 'missing'
+		? `${MOUNT_MISSING_REASON}. Restore it if list_trash has it, or choose another with set_play_role mount.`
+		: kind === 'unreadable' || kind === 'loading'
+			? MOUNT_UNREADABLE_REASON
+			: undefined;
+
 /** set_play_role: an action's clip, the Riding pose, attack layering, the mount, its Fly clip and who attacks, each
  *  optional; with none, the current choices. */
 export async function setPlayRole(id: string, project: Project, args: Record<string, unknown>) {
@@ -200,7 +209,7 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 	const mountAttacks = args.attackWith === undefined ? undefined : args.attackWith === 'mount';
 	// Only a mount change, its Fly clip or its attack reads the mount, so other calls never wait for it to load.
 	const mounts =
-		target !== undefined || mountFly !== undefined || mountAttacks
+		target !== undefined || mountFly !== undefined || (mountAttacks ?? experience.mountAttacks[id])
 			? await Promise.all([import('../mountLink.svelte.ts'), import('../state.svelte.ts')])
 			: undefined;
 	if (
@@ -239,10 +248,12 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 			throw new AgentError(
 				'This character rides itself, so role fly and mountFly set the same Fly clip. Give only one.'
 			);
-		if (
-			mountAttacks &&
-			!mountAttackClip(ridden.mount.project.manifest.rig.animations, ridden.mount.roles)
-		)
+		// Riding itself, the role this call sets is its mount's too.
+		const roles =
+			ridden.mount.id === id && args.role !== undefined
+				? { ...ridden.mount.roles, [String(args.role)]: clipId || undefined }
+				: ridden.mount.roles;
+		if (mountAttacks && !mountAttackClip(ridden.mount.project.manifest.rig.animations, roles))
 			throw new AgentError(
 				'The mount has no Attack of its own, so its rider attacks. Choose its Attack with role attack on that character, or another mount.',
 				'not_ready'
@@ -273,6 +284,14 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 	const choices = currentLiveRoleChoices(id);
 	const role = args.role as ChoiceRole | undefined;
 	const layering = currentLiveLayering(id);
+	const mountAttack =
+		(ridden?.kind === 'character' &&
+			mountAttackClip(
+				ridden.mount.project.manifest.rig.animations,
+				currentLiveRoleChoices(ridden.mount.id)
+			)) ||
+		null;
+	const attackWith = experience.mountAttacks[id] ? 'mount' : 'rider';
 	return {
 		characterId: id,
 		...(role && {
@@ -296,20 +315,24 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 		waist: layering.waist,
 		fly: flight(project, choices),
 		mount: mountId(linked),
-		attackWith: experience.mountAttacks[id] ? 'mount' : 'rider',
+		attackWith,
+		// The choice is kept for a mount that can use it.
+		...(ridden &&
+			attackWith === 'mount' &&
+			!mountAttack && {
+				attackWithNote: `The rider attacks for now. ${
+					ridden.kind === 'none'
+						? 'This character rides no mount.'
+						: (mountProblem(ridden) ?? 'The mount has no Attack of its own.')
+				}`
+			}),
 		// Only when the call read the mount: null when it is the built-in Griffin's fallback or cannot be read.
 		...(ridden && {
 			mountFly:
 				ridden.kind === 'character'
 					? flight(ridden.mount.project, currentLiveRoleChoices(ridden.mount.id))
 					: null,
-			mountAttack:
-				(ridden.kind === 'character' &&
-					mountAttackClip(
-						ridden.mount.project.manifest.rig.animations,
-						currentLiveRoleChoices(ridden.mount.id)
-					)) ||
-				null
+			mountAttack
 		}),
 		saved,
 		warning: saved ? null : 'The choice applies in this tab. The browser could not save it.'

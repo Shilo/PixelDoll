@@ -34,6 +34,7 @@ import { encodeShareMedia, SHARE_SCALES } from '../shareMedia.ts';
 import { activeStoredProject, ui } from '../state.svelte.ts';
 import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
 import { checkWork, onSharedGround, planEvidence, type SheetCell } from './evidence.ts';
+import { mountProblem } from './playTools.ts';
 
 /** The stage's frame time: the script steps Play as a 60 Hz display does. */
 const TICK_MS = 1000 / 60;
@@ -73,7 +74,6 @@ export interface PlayShot {
 	mountAttacks: boolean;
 	/** Why a mounted script shows no mount here. */
 	mountIssue?: string;
-	attack?: string;
 }
 
 const vector = (direction: DirectionName, side: boolean): Vector => {
@@ -121,7 +121,9 @@ export function runScript(
 	play = new PlayStep(),
 	stowed = false,
 	/** The mount already loaded for this script. */
-	mount?: MountResolution
+	mount?: MountResolution,
+	/** Told of every attack that could not play, on the tick it was asked for: a drawn frame can miss it. */
+	refused?: (step: number, reason: string) => void
 ): PlayShot[] {
 	const a = scene.availability,
 		bounds = previewBounds(project),
@@ -160,6 +162,15 @@ export function runScript(
 				{ velocity, sprinting: step.action === 'run', flying: flown[index] },
 				dt
 			);
+			if (frame.attack && 'failure' in frame.attack) {
+				const { failure } = frame.attack;
+				refused?.(
+					index,
+					failure.kind === 'no-attack'
+						? 'no Attack art'
+						: `${scene.mountAttacks ? 'the mount has ' : ''}no ${failure.move} facing ${failure.direction}`
+				);
+			}
 			const p = frame.presentation,
 				lower = frame.lower;
 			const nextKey = JSON.stringify([
@@ -230,14 +241,7 @@ export function runScript(
 				mountStowHidden: (place?.view?.stowHidden ?? []).map((item) => item.id),
 				mountAttacks,
 				...(place?.view?.clip && { mountClip: place.view.clip }),
-				...(place && !place.view && { mountIssue: place.failure.reason }),
-				...(frame.attack &&
-					!('sequence' in frame.attack) && {
-						attack:
-							frame.attack.failure.kind === 'no-attack'
-								? 'no Attack art'
-								: `${scene.mountAttacks ? 'the mount has ' : ''}no ${frame.attack.failure.move} facing ${frame.attack.failure.direction}`
-					})
+				...(place && !place.view && { mountIssue: place.failure.reason })
 			});
 		}
 		if (attack) actions.release('script');
@@ -316,10 +320,10 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		layering: currentLiveLayering(c.id),
 		facing: c.open ? ui.dir : undefined
 	};
-	const refused = scene.lift ? -1 : steps.findIndex((step) => step.flying);
-	if (refused >= 0)
+	const grounded = scene.lift ? -1 : steps.findIndex((step) => step.flying);
+	if (grounded >= 0)
 		throw new AgentError(
-			`Step ${refused + 1} cannot fly: ${
+			`Step ${grounded + 1} cannot fly: ${
 				scene.mounted
 					? 'the mount has no flight animation. Choose one with set_play_role mountFly'
 					: 'Fly is off for this character. Turn it on with set_play_role role fly'
@@ -328,7 +332,17 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		);
 	const flown = flights(scene, steps);
 	checkAbort(signal);
-	const shots = runScript(project, scene, steps, frameMs, undefined, stowed, mount);
+	const refusals = steps.map((): string[] => []);
+	const shots = runScript(
+		project,
+		scene,
+		steps,
+		frameMs,
+		undefined,
+		stowed,
+		mount,
+		(step, reason) => refusals[step].push(reason)
+	);
 	const images = stage(shots);
 	const summary = steps.map((step, i) => {
 		const own = shots.filter((shot) => shot.step === i);
@@ -351,12 +365,20 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 			...(stowed && { stowHidden: unique(own.flatMap((shot) => shot.stowHidden)) }),
 			...(stowed &&
 				mounted && { mountStowHidden: unique(own.flatMap((shot) => shot.mountStowHidden)) }),
-			problems: unique(own.flatMap((shot) => [shot.attack, shot.mountIssue].filter((s) => !!s)))
+			// Accepted, as Play accepts the same input, but it steers a rider's arm and not the mount's body.
+			...(scene.mountAttacks &&
+				step.action.startsWith('attack') &&
+				(step.action !== 'attack' || step.direction) && {
+					note: 'The mount swings the way it faces, so this aim had no effect. A walk step turns it first.'
+				}),
+			problems: unique([...refusals[i], ...own.flatMap((shot) => shot.mountIssue ?? [])])
 		} as Json;
 	});
+	const problem = mount && mountProblem(mount);
 	const facts = {
 		...scope,
-		mounted,
+		mounted: scene.mounted,
+		...(problem && { mountProblem: problem }),
 		...(stowed && { stowed: true }),
 		fps,
 		frames: shots.length,
@@ -395,7 +417,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 	const pages = planEvidence(
 		[
 			{
-				label: `${project.manifest.name}: ${side ? 'side-scroller' : 'top-down'}${mounted ? ', mounted' : ''}${stowed ? ', stowed' : ''}`,
+				label: `${project.manifest.name}: ${side ? 'side-scroller' : 'top-down'}${scene.mounted ? ', mounted' : ''}${stowed ? ', stowed' : ''}`,
 				kind: 'frames',
 				axes: { rows: 'step', columns: 'frame' },
 				columns: Array.from({ length: perRow }, (_, i) => String(i)),
