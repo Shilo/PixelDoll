@@ -417,8 +417,9 @@ a copy for backup; clearing browser data removes local projects.
 ## Recolor
 
 Open the **Colors** tab. Pick a swatch for each color of the item (or of **Character colors**), or **Pick any color**.
-A bare body has **Skin**. Older characters that were drawn in a gray shirt and shorts also have **Shirt** and **Shorts**
-(PixelDoll splits a single shared gray into the two the next time you open them; nothing is regenerated).
+A bare body has **Skin**. A character drawn in a gray or white shirt and shorts also has **Shirt** and **Shorts** (PixelDoll
+splits a single shared gray when you first open it; nothing is regenerated), and **Details** for the grays that are not
+clothes, such as the eyes and gray hair. Characters first opened before **Details** was added keep only the two.
 **Original** restores one color and **Reset** restores them all. Recoloring swaps exact colors,
 so pixel art stays crisp, and it is free.
 

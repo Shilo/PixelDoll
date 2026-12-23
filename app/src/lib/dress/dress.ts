@@ -25,7 +25,7 @@ import {
 	toHex,
 	variantRamp
 } from './palette.ts';
-import { isGarment, isShorts } from './regions.ts';
+import { isGarment, regionOf } from './regions.ts';
 import { hiddenSlots } from '../compose/compose.ts';
 
 export const SWATCHES: Record<string, Hex> = {
@@ -178,22 +178,26 @@ export function deriveMaterials(
 		const counts = colorCounts(itemImgs(p, it));
 		let ramps: Hex[][], names: string[];
 		if (it.regions === 'shirt-shorts') {
-			// B15: garment grays by region bit (lib/dress/regions.ts), the rest as usual (Skin)
-			const by = (pick: (c: number) => boolean) =>
+			// B15: garment grays by region bit (lib/dress/regions.ts), the rest as usual (Skin), then the grays that are not
+			// cloth: eyes, gray hair, shading.
+			const by = (region: ReturnType<typeof regionOf>) =>
 				[...counts.keys()]
-					.filter((c) => pick(c) && !claimed.has(c))
+					.filter((c) => isGarment(c) && regionOf(c, it) === region && !claimed.has(c))
 					.sort((x, y) => lab(x)[0] - lab(y)[0])
 					.map(toHex);
 			const rest = new Map([...counts].filter(([c]) => !isGarment(c)));
-			const garments = (
+			const others = k[it.id] ? deriveRamps(rest, k[it.id], claimed) : autoRamps(rest, claimed),
+				labels = materialNames(it, others, m);
+			const parts = (
 				[
-					['Shirt', by((c) => isGarment(c) && !isShorts(c))],
-					['Shorts', by((c) => isGarment(c) && isShorts(c))]
+					['Shirt', by('shirt')],
+					['Shorts', by('shorts')],
+					...others.map((ramp, i) => [labels[i], ramp]),
+					['Details', by('bare')]
 				] as [string, Hex[]][]
-			).filter(([, r]) => r.length);
-			const others = k[it.id] ? deriveRamps(rest, k[it.id], claimed) : autoRamps(rest, claimed);
-			ramps = [...garments.map(([, r]) => r), ...others];
-			names = [...garments.map(([n]) => n), ...materialNames(it, others, m)];
+			).filter(([, ramp]) => ramp.length);
+			ramps = parts.map(([, ramp]) => ramp);
+			names = parts.map(([name]) => name);
 		} else {
 			ramps = k[it.id] ? deriveRamps(counts, k[it.id], claimed) : autoRamps(counts, claimed);
 			names = materialNames(it, ramps, m);
@@ -260,7 +264,8 @@ export function randomOutfit(
 	return { items, variants: withColors ? randomVariants(m, m.materials, rnd, 0.6) : {} };
 }
 
-/** Random colors for these materials: each unlinked one gets a swatch with chance `p` (otherwise keeps its source).
+/** Random colors for these materials: each unlinked one gets a swatch with chance `p` (otherwise keeps its source). A body's
+ * grays that are not cloth stay out of it: they are its eyes and shading.
  * With `current`, a recolored material never lands on the swatch it already wears, so a press always reads as a change. */
 export function randomVariants(
 	m: Manifest,
@@ -269,8 +274,11 @@ export function randomVariants(
 	p = 1,
 	current: Preset['variants'] = {}
 ): Preset['variants'] {
-	const variants: Preset['variants'] = {};
+	const variants: Preset['variants'] = {},
+		base = m.items.find((i) => i.id === m.rig.baseItem);
 	for (const mat of mats) {
+		const shade = fromHex(mat.ramp[0]);
+		if (mat.owner === base?.id && isGarment(shade) && regionOf(shade, base) === 'bare') continue;
 		const skin = mat.owner === m.rig.baseItem && ['red', 'orange'].includes(hueName(mat.ramp)); // ponytail: hue guess for "skin"
 		const options = (skin ? SKIN_TONES : Object.keys(SWATCHES)).filter(
 			(x) => x !== current[mat.id]

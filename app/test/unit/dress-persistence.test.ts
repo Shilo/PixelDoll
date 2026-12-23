@@ -302,9 +302,12 @@ test('region preparation cannot overwrite a newer frozen base, and metadata-only
 	).rejects.toThrow('changed while preparing');
 	expect((records.get(live.id) as StoredProject).manifest.rig.baseHash).toBe('sha256:newer');
 	incoming.rig.baseHash = 'sha256:newer';
-	incoming.items[0].regions = 'shirt-shorts';
+	Object.assign(incoming.items[0], { regions: 'shirt-shorts', bareGrays: true });
 	await saveSplit(live.id, incoming, { oldHash: 'sha256:newer', images: new Map() });
-	expect((records.get(live.id) as StoredProject).manifest.items[0].regions).toBe('shirt-shorts');
+	expect((records.get(live.id) as StoredProject).manifest.items[0]).toMatchObject({
+		regions: 'shirt-shorts',
+		bareGrays: true
+	});
 });
 
 test('legitimate color-region preparation advances only the exact current body publication receipt', async () => {

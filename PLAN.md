@@ -27,7 +27,7 @@ visual, touch and new-generation quality limits. No paid generations were used f
   frame cap) → posed per clip with `animate-with-skeleton-v3` → chroma extraction + cleanup → quality gates → layers.
   Held items use a 96 px oversize layer sharing the body pivot. Fallback per clip: Pro `inpaint-v3` packed masked grid.
 - **Studio:** look A, dark default + light switch, Lucide, responsive desktop/tablet/phone/landscape. Wardrobe, stage,
-  inspector, exact palette recolor (incl. Shirt/Shorts/Skin), outfits, undo/redo, create character, new item, add a move,
+  inspector, exact palette recolor (incl. Shirt/Shorts/Skin/Details), outfits, undo/redo, create character, new item, add a move,
   export, activity, offline pause, cross-tab queue lock, worker-driven polling. Blocked edit dialogs identify the queue-owning tab
   when its title is available and offer an explicit handoff. The edit stays open and requires its own confirmation after recovery.
   Local-work deletion still requires all other storage users to close. Dev-only pages `#/m1…#/m5` are excluded
@@ -108,7 +108,8 @@ body/gear safety contracts and reviewer agreement are linked from the plan; exis
 - D9 (2026-10-21, user): UI look A only (no pixel fonts/icons), dark by default with a persisted light switch, Lucide
   icons, system font. Theming + "Paper" theme deferred.
 - D10 (2026-10-21): Shirt/shorts regions are kept color-disjoint by a 1/255 blue-channel parity nudge (invisible); upgrade
-  path = per-layer region mask in the manifest.
+  path = per-layer region mask in the manifest. Extended 2026-12-23: the red channel's parity marks the grays that are not cloth
+  (eyes, hair, bare legs), which form the Details color.
 - D11 (2026-10-21, user): `PIXELLAB_API_KEY_AGENT_DEV` (repo-root `.env`) is for AI-agent dev automation only
   (`npm run dev:agent`). Humans and every build have no env/key path; CI fails if agent code reaches `dist`.
   Contract: `docs/handoff/agent-dev-token-handling.md`.

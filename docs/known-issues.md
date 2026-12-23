@@ -335,8 +335,12 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   - Workaround: inspect every direction before exporting; Try again redraws the item.
   - Revisit with more independent failing prompts before testing another check. See the
     [2026-11-10 review](research/2026-11-10-external-layer-research-review/README.md).
-- **Garment regions use a 1/255 blue nudge** to keep shirt/shorts colors disjoint (D10). Invisible, but it alters
-  PixelLab pixels; upgrade path = per-layer region mask in the manifest.
+- **Garment regions use a 1/255 red and blue nudge** to keep shirt, shorts and detail colors disjoint (D10). Invisible, but
+  it alters PixelLab pixels; upgrade path = per-layer region mask in the manifest.
+  - A character split before Details existed keeps its two materials: the shirt and shorts colors still reach its gray eyes,
+    hair and feet. Workaround: create or import the character again.
+  - Without tracked joints the waist is a guess from the standing picture, so a deep crouch can put the line too high. In a
+    figure below 75 % of the standing height the place of the head is unknown too, so gray hair there takes the shirt color.
 - **The authored east axe is an experimental import.** Its full clip can now be opened and inspected in Studio, but only one body/view is supported and rear-foot contact is unknown in two merged poses. The source PNGs and Studio's garment-tagged images have distinct pixel identities. See the [Studio integration evidence](research/2026-11-02-studio-axe-integration.md); it is not a universal preset.
 - **Stowed looks (Stow) are an MVP.** See [the implementation log](research/2026-12-07-weapon-holstering/implementation-log.md).
   - A mirrored west facing mirrors east, so the hilt shows over the other shoulder there.

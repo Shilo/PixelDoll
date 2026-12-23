@@ -197,7 +197,7 @@ function annotate(hash: string, points: [number, number][]) {
 		points.map(([x, y], i) => ({ label: labels[i], x: x / 64, y: y / 64 }))
 	);
 }
-annotate('sha256:77d6e96c43504f87dc8439fb854c271905f52a77d2b0fd41198429c916517b66', [
+annotate('sha256:4c756a24c4d7e3a2ace539ae4de28e7d189da997665ff67b61935382b6b83303', [
 	[32, 25],
 	[32, 31],
 	[26, 33],
@@ -213,7 +213,7 @@ annotate('sha256:77d6e96c43504f87dc8439fb854c271905f52a77d2b0fd41198429c916517b6
 	[29, 62],
 	[36, 62]
 ]);
-annotate('sha256:5bc03f8b61dc04ac4eb27fffcd99ad7bfe87ec9ecea625e316ddbb297b494350', [
+annotate('sha256:8c4c1bc9d59c81c513b91607d4447e60f3658a476121a799e36ce906f3a9cf7f', [
 	[32, 24],
 	[32, 30],
 	[38, 32],
@@ -245,9 +245,9 @@ const east: [number, number][] = [
 	[31, 63],
 	[32, 61]
 ];
-annotate('sha256:d3766995e18bc8513f3aa965ea641383daba209b30aa4b6e03bca7f92e99e46e', east);
+annotate('sha256:57eb103f4a4f58c6447d661c851160d4961ae6548babd4a38f33169fa1a3789e', east);
 annotate(
-	'sha256:072c95cb0f04b37995bb1bfdac804bb3674df74c981ad297bfdf60cd34e6ea3e',
+	'sha256:0d5de0ddaa7ff87c1f63006c95b3c479ea5ef0ba56f319f7129fac6016cae71a',
 	east.map(([x, y]) => [64 - x, y])
 );
 

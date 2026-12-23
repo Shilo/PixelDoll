@@ -93,6 +93,7 @@ export function reviewedArtwork(
 	return {
 		body: {
 			regions: body?.regions,
+			bareGrays: body?.bareGrays,
 			cuts: plan.writes.map(({ key }) => {
 				const [, facing] = key.split('/') as [string, DirectionName];
 				return body?.baseCut?.[clip]?.[facing]?.[cell] ?? null;
