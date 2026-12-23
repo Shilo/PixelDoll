@@ -1,7 +1,8 @@
 // A free breath for a character without an Idle, made from its one Standing frame (derivedClips.ts plays it). Whole rows
 // of pixels move down by 1 px, so no color changes, nothing blurs, nothing passes the frame's top and the feet stay.
 // Every layer moves the same rows: Play mode moves the joined frame, exports move each layer, and both look the same.
-// One rare exception: a game tucks hair by the moved hat, so a brim pixel alone on a fold row changes that column of hair.
+// Two rare limits: a game tucks hair by the moved hat, so a brim pixel alone on a fold row changes that column of hair,
+// and a line one pixel high exactly on the `waist` row, such as a thin belt, is covered while the chest is down.
 import { keypointsAt } from '../equipment/refit.ts';
 import { makeImg, type Img } from '../image/png.ts';
 import { kpAt } from '../items/items.ts';

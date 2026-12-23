@@ -154,9 +154,10 @@ export interface LiveClips {
 	attackDown: string[];
 }
 
-/** Idle falls back to Standing, Walk to Idle, Run to Walk. A breath is for standing still, so Walk skips it. Attack and Jump fall back to Run's clips (Run, then Walk and
- *  Idle), each made into an attack or jump from its own frames; past those the body holds whatever pose it shows, which
- *  reads better than snapping to Standing. Attack up and down fall back to Attack. */
+/** Idle falls back to Standing, Walk to Idle, Run to Walk. A breath is for standing still, so Walk skips it. Attack and
+ *  Jump fall back to Run's clips (Run, then Walk and Idle), each made into an attack or jump from its own frames; past
+ *  those the body holds whatever pose it shows, which reads better than snapping to Standing. Attack up and down fall
+ *  back to Attack. */
 export function liveClips(
 	animations: readonly RigAnimation[],
 	choices?: LiveRoleChoices
