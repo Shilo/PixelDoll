@@ -467,7 +467,7 @@
 		return mountPlacement(project, direction, p, grounding, undefined, {
 			...mountMotion(motion?.moving ?? p.moving),
 			...motion,
-			stowed: stowShown
+			stowed: motion?.stowed ?? stowShown
 		});
 	}
 	// How far any of the character's gear can reach: Preview's lineup sizes and spaces its facings by it.
@@ -519,7 +519,9 @@
 					if (!frame) continue;
 					for (const facing of availability.directions)
 						for (const motion of motions) {
-							const mounted = mountedPresentation(facing, rider, motion);
+							// Stow uses the same frame and saddle contact. Fit the held view so
+							// toggling Stow prepares only the newly visible mount art.
+							const mounted = mountedPresentation(facing, rider, { ...motion, stowed: false });
 							if (mounted?.view)
 								frames.push(
 									mountedFrame(
@@ -2348,8 +2350,12 @@
 					? `${legs.pose.direction} ${legs.backward ? 'backward' : 'forward'} ${legs.cell}`
 					: '';
 				const mountDirection = mountFacing(loco, stageDirection);
-				host.dataset.mountFacing = mountVisible ? mountDirection : '';
-				const mounted = mountedPresentation(mountDirection, p, step?.mountMotion);
+				const mounted = mountedPresentation(
+					mountDirection,
+					p,
+					step ? play.mountMotion(step) : undefined
+				);
+				host.dataset.mountFacing = mountVisible ? (mounted?.view?.direction ?? mountDirection) : '';
 				mountIssue =
 					mounted && !mounted.view ? displayMountIssue(mounted.failure, mounted.direction) : '';
 				// One Stow choice covers the pair, so one notice names what it hides on either.

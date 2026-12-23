@@ -31,6 +31,44 @@ beforeAll(async () => {
 const TICK = 1000 / 60;
 const still = { x: 0, y: 0 };
 
+test('a side-facing mount uses real travel and remembers its own facing through a diagonal tie', () => {
+	const horse = structuredClone(project);
+	horse.manifest.rig.directions = [{ id: 'east' }, { id: 'west' }];
+	const mount = { id: 'horse', name: 'Horse', project: horse, items: scene.items };
+	const west = characterMountView(mount, 'west', {
+		moving: true,
+		flying: false,
+		travel: { velocity: { x: -1, y: 0 } }
+	});
+	if (!west.ok) throw new Error(west.reason);
+	const motion = {
+		moving: true,
+		flying: false,
+		travel: { velocity: { x: -1, y: -1 } }
+	};
+	const diagonal = characterMountView(mount, 'south', motion);
+	expect(diagonal.ok && diagonal.view.direction).toBe('west');
+	const perpendicular = characterMountView(mount, 'south', {
+		...motion,
+		travel: { velocity: { x: 0, y: -1 }, previous: west.view.gait }
+	});
+	expect(perpendicular.ok && perpendicular.view.direction).toBe('west');
+});
+
+test('a mount advances its underlying gait while Jump art plays', () => {
+	const play = new PlayStep();
+	const mount = { id: 'horse', name: 'Horse', project, items: scene.items };
+	const step = play.advance({ ...scene, mounted: true }, { velocity: { x: 1, y: 0 } }, 0);
+	const motion = { ...play.mountMotion(step), flying: false };
+	const view = characterMountView(mount, 'east', motion);
+	const jump = characterMountView(mount, 'east', { ...motion, jumping: true });
+	if (!view.ok || !jump.ok) throw new Error('Expected mount artwork');
+	expect(jump.view.jumping).toBe(true);
+	expect(play.mountFrame(view.view, step, 0)).toBe(0);
+	expect(play.mountFrame(jump.view, { ...step, jumpPhase: 0.5 }, 120 / step.travelRate)).toBe(1);
+	expect(play.mountFrame(view.view, step, 0)).toBe(1);
+});
+
 test('a flying mount flaps at its own pace hovering and cruising, and faster sprinting', () => {
 	for (const side of [false, true]) {
 		const play = new PlayStep();

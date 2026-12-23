@@ -106,9 +106,11 @@ export interface PlayFrame {
 	flightRate: number;
 	jumpPhase: number | null;
 	mountMotion: Pick<MountMotion, 'moving' | 'sprinting' | 'jumping'>;
+	/** Travel before a click destination trims the last step. */
+	mountTravel: Omit<NonNullable<MountMotion['travel']>, 'previous'>;
 }
 
-/** The facing the mount takes: the travel facing when it has one, else the rider's. */
+/** The rider's travel facing, used for its grounding and seat adjustments. */
 export const mountFacing = (loco: Presentation | null, fallback: DirectionName) =>
 	loco?.intendedDirection ?? loco?.direction ?? fallback;
 
@@ -123,6 +125,8 @@ export class PlayStep {
 	#layered: LiveActions['attack'] = null;
 	#lower: AttackLegs | undefined;
 	#mountClock: { view: MountView; duration: number; elapsed: number } | undefined;
+	#mountGait: PlaybackClock | undefined;
+	#mountPrevious: Presentation | undefined;
 
 	/** The legs under the playing attack, if any. */
 	get legs(): Readonly<AttackLegs> | undefined {
@@ -139,6 +143,8 @@ export class PlayStep {
 		this.#layered = null;
 		this.#lower = undefined;
 		this.#mountClock = undefined;
+		this.#mountGait = undefined;
+		this.#mountPrevious = undefined;
 	}
 
 	/** Advances by `dt` ms of play. */
@@ -147,7 +153,7 @@ export class PlayStep {
 		const { goal, paused, sprinting = false } = input;
 		let velocity = paused ? { x: 0, y: 0 } : input.velocity;
 		const actions = this.actions;
-		// Locomotion never remembers the action facing. Mount travel is resolved from this pose.
+		// Locomotion keeps a separate facing from the action so the seat follows travel.
 		const loco = resolveLive(a, {
 			velocity,
 			// Sprinting plays Run, or Walk faster (livePlaybackDelta scales Walk with the speed).
@@ -213,6 +219,7 @@ export class PlayStep {
 			MOTION.sprintMultiplier,
 			Math.max(1, Number.isFinite(strength) ? (speed / cruise) * Math.min(1, strength) : 1)
 		);
+		const mountVelocity = velocity;
 		let arrived = false;
 		if (goal && !paused) {
 			const reach = (speed * dt) / 1000;
@@ -317,16 +324,40 @@ export class PlayStep {
 					: Math.max(0, dt),
 			flightRate,
 			jumpPhase: flying ? flightPhase(actions.jump) : null,
-			mountMotion: { moving: loco.moving, sprinting: loco.moving && sprinting, jumping: flying }
+			mountMotion: { moving: loco.moving, sprinting: loco.moving && sprinting, jumping: flying },
+			mountTravel: { velocity: mountVelocity, facing: scene.facing, side }
 		};
 	}
 
-	/** Both Play hosts use the mount's own timeline. A jump samples the arc without consuming gait time. */
+	mountMotion(frame: PlayFrame): Pick<MountMotion, 'moving' | 'sprinting' | 'jumping' | 'travel'> {
+		return {
+			...frame.mountMotion,
+			travel: { ...frame.mountTravel, previous: this.#mountPrevious }
+		};
+	}
+
+	/** Both Play hosts use the mount's own timelines. Jump samples the arc while its gait keeps time. */
 	mountFrame(view: MountView | undefined, frame: PlayFrame, dt: number): number | undefined {
 		if (!view) {
 			this.#mountClock = undefined;
+			this.#mountGait = undefined;
+			this.#mountPrevious = undefined;
 			return undefined;
 		}
+		this.#mountPrevious = view.gait;
+		if (view.gait && !view.lift) {
+			this.#mountClock = undefined;
+			const ground = view.travelPace ? travelDelta(frame.velocity, dt, frame.travelRate) : dt;
+			this.#mountGait = advancePlayback(
+				view.gait,
+				this.#mountGait,
+				frame.jumpPhase === null || view.jumping ? ground : 0
+			);
+			return view.jumping && frame.jumpPhase !== null
+				? sampleMountFrame(view, 0, frame.jumpPhase)
+				: sampleMountFrame(view, this.#mountGait.elapsedMs);
+		}
+		this.#mountGait = undefined;
 		if (view.jumping && frame.jumpPhase !== null) return sampleMountFrame(view, 0, frame.jumpPhase);
 		const previous = this.#mountClock;
 		const duration = view.frames.reduce((sum, entry) => sum + entry.ms, 0);

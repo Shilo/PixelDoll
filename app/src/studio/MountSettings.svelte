@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { getLocale, t } from 'whisper-i18n/svelte';
 	import { intl } from 'whisper-i18n';
@@ -86,6 +87,15 @@
 	const switchReady = $derived(
 		!!switchMount && target?.id === switchMount.id && doc.id === switchMount.rider
 	);
+	function cancelMountSwitch() {
+		switchMount = undefined;
+		if (target) return;
+		void tick().then(() =>
+			document
+				.querySelector<HTMLButtonElement>('dialog[open] [data-setting="mount-character"]')
+				?.focus()
+		);
+	}
 	async function openMount() {
 		const request = switchMount;
 		if (!request || opening || !switchReady) return;
@@ -256,7 +266,7 @@
 		blocked={!switchReady}
 		problem={!opening && !switchReady ? t('toolbar.mountMissing') : ''}
 		onconfirm={() => void openMount()}
-		oncancel={() => (switchMount = undefined)}
+		oncancel={cancelMountSwitch}
 	>
 		{#snippet actionButton(label, disabled, activate)}
 			<button

@@ -5,6 +5,7 @@ import { sampleTimeline } from '../../lib/runtime/timeline.js';
 import type { Img } from '../../lib/image/png.ts';
 import type { Frame } from '../../lib/compose/compose.ts';
 import type { DirectionName, Item, Rig } from '../../lib/store/manifest.ts';
+import type { Presentation } from './presentation.ts';
 
 type Point = { x: number; y: number };
 
@@ -33,6 +34,8 @@ export interface MountView {
 	moving?: boolean;
 	jumping?: boolean;
 	travelPace?: boolean;
+	/** The current locomotion, even when a Jump is drawn over it. */
+	gait?: Presentation;
 	/** Held items of a linked character that Stow hides here: they have no stowed look for this facing. */
 	stowHidden?: Item[];
 }
