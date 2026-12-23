@@ -19,6 +19,7 @@ import { decodePng, makeImg, type Img } from '../../src/lib/image/png.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash, DEFAULT_MOVE, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
+import { recolor } from '../../src/lib/dress/dress.ts';
 import { SLOTS } from '../../src/lib/items/slots.ts';
 import {
 	CURRENT_FORMAT,
@@ -27,7 +28,8 @@ import {
 	type Layer,
 	type Manifest,
 	type Project,
-	type Sha256
+	type Sha256,
+	type Slot
 } from '../../src/lib/store/manifest.ts';
 
 type Px = [number, number];
@@ -176,18 +178,22 @@ const cellOf = (p: Project, clip: string, dir: 'south' | 'east' | 'west', i: num
 
 test('defaults: held turns, head, hair and back move, worn hides, a custom slot follows what it copies', () => {
 	const slot = (id: string) => SLOTS.find((s) => s.id === id)!;
-	expect(followDefault(slot('main_hand'))).toBe('turn');
-	expect(followDefault(slot('off_hand'))).toBe('turn');
-	expect(followDefault(slot('head'))).toBe('move');
-	expect(followDefault(slot('back'))).toBe('move');
-	expect(followDefault(slot('hair'))).toBe('move');
-	expect(followDefault(slot('torso_outer'))).toBe('off');
-	expect(followDefault({ ...slot('head'), id: 'crown', profile: 'head' })).toBe('move');
+	const byDefault = (of: Slot) => followDefault(of, {});
+	expect(byDefault(slot('main_hand'))).toBe('turn');
+	expect(byDefault(slot('off_hand'))).toBe('turn');
+	expect(byDefault(slot('head'))).toBe('move');
+	expect(byDefault(slot('back'))).toBe('move');
+	expect(byDefault(slot('hair'))).toBe('move');
+	expect(byDefault(slot('torso_outer'))).toBe('off');
+	expect(byDefault({ ...slot('head'), id: 'crown', profile: 'head' })).toBe('move');
 	expect(
-		followDefault({ id: 'pouch', z: 55, class: 'worn', anchor: 'neck', profile: 'accessory' })
+		byDefault({ id: 'pouch', z: 55, class: 'worn', anchor: 'neck', profile: 'accessory' })
 	).toBe('off');
-	expect(followDefault({ ...slot('main_hand'), id: 'lantern', profile: 'off_hand' })).toBe('turn');
-	expect(followDefault(slot('body'))).toBe('off');
+	expect(byDefault({ ...slot('main_hand'), id: 'lantern', profile: 'off_hand' })).toBe('turn');
+	expect(byDefault(slot('body'))).toBe('off');
+	// A four-legged body: whatever it wears follows; nothing is held.
+	expect(followDefault(slot('torso_outer'), { template: 'horse' })).toBe('move');
+	expect(followDefault(slot('body'), { template: 'horse' })).toBe('off');
 });
 
 test('the body never follows and an explicit choice beats the slot default', () => {
@@ -919,7 +925,7 @@ test('exports bake the followed frames into ordinary cells, note them, and drop 
 	];
 	const result = await exportFiles(p, { engines: ['phaser'], baked: false });
 	expect(result.errors).toEqual([]);
-	expect(result.warnings).toContain('Sword: Follows its joint in walk (approximate frames).');
+	expect(result.warnings).toContain('Sword: Follows the body in walk (approximate frames).');
 	const manifest = JSON.parse(
 		new TextDecoder().decode(
 			result.entries.find(({ name }) => name.endsWith('manifest.json'))!.data
@@ -968,7 +974,7 @@ test('XP reports a followed passing pose that Standard does not bake', async () 
 		{ id: 'default', name: 'Default', items: { body: 'base', main_hand: 'sword' }, variants: {} }
 	];
 	expect(followInfo(followView(p)).get(sword.id)?.cells).toEqual(['walk/east/1']);
-	const warning = 'Sword: Follows its joint in stride (approximate frames).';
+	const warning = 'Sword: Follows the body in stride (approximate frames).';
 	for (const [engine, sheet, expected] of [
 		['rpg-maker-xp', 'Hero.png', true],
 		['rpg-maker', '$Hero.png', false]
@@ -1013,7 +1019,7 @@ test('an item whose followed half is empty still exports its drawn half and its 
 		for (const column of [0, 1])
 			for (const row of [0, 1])
 				expect(px(sheet, x + 64 * column, y + 64 * row)).toEqual(px(p.images.get(h('s'))!, x, y));
-	expect(result.warnings).toContain('Sword: Follows its joint in walk (approximate frames).');
+	expect(result.warnings).toContain('Sword: Follows the body in walk (approximate frames).');
 });
 
 test('nothing follows where the body itself has no frames, even with joints there', () => {
@@ -1032,7 +1038,7 @@ test('follow notes name a renamed move by the ID the package ships', async () =>
 	p.manifest.rig.animations.find((a) => a.id === 'walk')!.exportId = 'stride';
 	const result = await exportFiles(p, { engines: ['phaser'], baked: false });
 	expect(result.errors).toEqual([]);
-	expect(result.warnings).toContain('Sword: Follows its joint in stride (approximate frames).');
+	expect(result.warnings).toContain('Sword: Follows the body in stride (approximate frames).');
 });
 
 test('the back slot, built in or copied, follows the back joint unless a category picks another', () => {
@@ -1131,6 +1137,113 @@ test('without any joints, a cape follows the body outline, approximately; a held
 	const held = followView(strip(character()));
 	expect(cellOf(held, 'walk', 'south', 1).valid).toBe(false);
 	expect(followInfo(held).get('sword')).toBeUndefined();
+});
+
+/** character() with a striped shirt on its body, so the pixels show where each part went. In the walk's second frame the body
+ *  moves by `body` and its shirt by `shirt` (else with the body), painted `color`. */
+function striped(o: {
+	slot: string;
+	follow?: Item['follow'];
+	body: Px;
+	shirt?: Px;
+	color?: number[];
+	joints?: boolean;
+}) {
+	const p = character({ slot: o.slot, follow: o.follow });
+	const paint = ([bx, by]: Px, [sx, sy]: Px, color: number[]) => {
+		const im = makeImg(64, 64);
+		fill(im, 26 + bx, 12 + by, 12, 48, [180, 120, 90, 255]);
+		for (let y = 22; y < 40; y += 3) fill(im, 26 + sx, y + sy, 12, 2, color);
+		return im;
+	};
+	const green = [20, 90, 40, 255];
+	p.images.set(h('b'), paint([0, 0], [0, 0], green));
+	p.images.set(h('c'), paint(o.body, o.shirt ?? o.body, o.color ?? green));
+	const row = [h('b'), h('c')];
+	p.manifest.items[0].layers[0].cells!.walk = { south: row, east: row };
+	if (!o.joints) {
+		delete p.manifest.rig.rest;
+		delete p.manifest.rig.animations[1].sources;
+	}
+	return p;
+}
+/** Where the item went in the walk's second frame, or undefined where it hides. */
+const moved = (p: Project): Px | undefined => {
+	const image = cellOf(followView(p), 'walk', 'south', 1).image;
+	const at = image && opaque(image)[0].split(',').map(Number);
+	return at && [at[0] - 26, at[1] - 36];
+};
+
+test('the body under a worn item corrects its joint; a held item and a State keep the joint', () => {
+	// The joint says 3 right and 2 down, the drawn body went 3 and 1.
+	const drawn = { body: [3, 1] as Px, joints: true };
+	expect(moved(striped({ slot: 'head', ...drawn }))).toEqual([3, 1]);
+	// The hand's own joint, which its raised forearm moved 3 right only.
+	expect(moved(striped({ slot: 'main_hand', follow: 'move', ...drawn }))).toEqual([3, 0]);
+	const state = striped({ slot: 'head', ...drawn });
+	state.manifest.rig.animations[1].kind = 'state';
+	expect(moved(state)).toEqual([3, 2]);
+});
+
+test('on a four-legged body without joints, worn items follow the body under them or hide', () => {
+	const horse = (o: Omit<Parameters<typeof striped>[0], 'slot'>) => {
+		const p = striped({ slot: 'torso_inner', ...o });
+		p.manifest.rig.template = 'horse';
+		return p;
+	};
+	// The shirt (a saddle's place) moves apart from the rest of the body.
+	expect(moved(horse({ body: [1, 0], shirt: [1, 3] }))).toEqual([1, 3]);
+	// Turn needs a joint's angle; without one the item still moves instead of hiding.
+	expect(moved(horse({ follow: 'turn', body: [1, 0], shirt: [1, 3] }))).toEqual([1, 3]);
+	// That part of the body no longer shows, as when a leg swings away under its wrap: the whole facing hides.
+	const gone = horse({ body: [1, 0], color: [250, 250, 250, 255] });
+	expect(moved(gone)).toBeUndefined();
+	expect(cellOf(followView(gone), 'walk', 'south', 0).valid).toBe(false);
+	// The outline finds an upright body's shoulders; on an animal it would lift a saddle onto its head or wings.
+	const pack = () => striped({ slot: 'back', body: [1, 0], color: [250, 250, 250, 255] });
+	expect(moved(pack())).toEqual([1, 0]);
+	const saddle = pack();
+	saddle.manifest.rig.template = 'horse';
+	expect(moved(saddle)).toBeUndefined();
+	// A humanoid's clothes stay hidden unless the user lets them follow.
+	expect(moved(striped({ slot: 'torso_inner', body: [1, 0] }))).toBeUndefined();
+	expect(moved(striped({ slot: 'torso_inner', follow: 'move', body: [1, 0] }))).toEqual([1, 0]);
+});
+
+test('without joints an item glides on the body instead of jumping to a place that looks alike', () => {
+	const p = striped({ slot: 'torso_inner', body: [0, 0] });
+	p.manifest.rig.template = 'horse';
+	const spot = (im: Img, x: number, color: number[]) => (fill(im, x, 36, 2, 2, color), im);
+	const trunk = () => {
+		const im = makeImg(64, 64);
+		fill(im, 8, 8, 36, 54, [40, 30, 20, 255]);
+		return im;
+	};
+	p.images.set(h('s'), spot(makeImg(64, 64), 26, [200, 200, 210, 255]));
+	p.images.set(h('b'), spot(trunk(), 26, [200, 180, 160, 255]));
+	// For one frame the spot under the item is a little darker, and one 4 px beside it has its exact color.
+	p.images.set(h('c'), spot(spot(trunk(), 26, [170, 150, 130, 255]), 30, [200, 180, 160, 255]));
+	expect(moved(p)).toEqual([0, 0]);
+});
+
+test('a dye never moves a followed item', () => {
+	const p = striped({ slot: 'head', body: [0, 0], shirt: [0, 4] });
+	const { manifest } = p;
+	manifest.materials = [
+		{
+			id: 'shirt',
+			label: 'Shirt',
+			owner: 'base',
+			ramp: ['#145a28'],
+			variants: { bare: ['#b4785a'] }
+		}
+	];
+	manifest.items[0].materials = ['shirt'];
+	// Dyed like the skin, the shirt no longer shows where it went.
+	const dyed = recolor(p, { shirt: 'bare' });
+	expect(dyed.images.get(h('c'))).not.toBe(p.images.get(h('c')));
+	expect(moved(p)).toEqual([0, 4]);
+	expect(moved(dyed)).toEqual([0, 4]);
 });
 
 test('a cape hides in a State without joints, on a rig with joints elsewhere or none, instead of following the outline', () => {

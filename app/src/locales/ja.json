@@ -621,8 +621,8 @@
 		"refitIntro": "{from}のアイテムから無料で調整しました。次のフレームを確認してください：",
 		"remakeToFit": "{name}に合わせたバージョンを作成します。",
 		"moveGaps": "{directions}向きの{move}の一部のフレームで、アイテムは表示されません。",
-		"moveFollowed": "{move}では、関節に追従するおおよそのフレームでアイテムを表示します。",
-		"clipFollowed": "おおよそ：関節に追従",
+		"moveFollowed": "{move}では、体に追従するおおよそのフレームでアイテムを表示します。",
+		"clipFollowed": "おおよそ：体に追従",
 		"followHeading": "モーションにこのアイテムのフレームがないとき",
 		"followHide": "隠す",
 		"followJoint": {
@@ -641,10 +641,10 @@
 			"head": "頭に合わせて回転",
 			"body": "体に合わせて回転"
 		},
-		"followNote": "Standingのフレームを関節に合わせて動かして表示します。正確なフレームにはモーションを生成してください。",
+		"followNote": "Standingのフレームを体に合わせて動かして表示します。正確なフレームにはモーションを生成してください。",
 		"followHideNote": "フレームがないモーションでは表示されません。",
 		"followReset": "カテゴリの既定に戻す",
-		"followUnavailable": "関節がないモーションや、追従するStandingフレームがないモーションでは引き続き表示されません。",
+		"followUnavailable": "Standingフレームがない場合や、体の上での位置がはっきりしないモーションでは引き続き表示されません。",
 		"copyFrom": "{name}からコピー",
 		"copyFrames": {
 			"other": "{from}から{name}に不足フレームを{n}枚追加します。生成は不要です。"
@@ -791,7 +791,7 @@
 			"checksNote": "フラグ付きの向きも表示されます。描き直すと再試行できます。",
 			"hiddenIn": "納めると、{moves}では表示されません。",
 			"hiddenFacing": "納めると、{moves}の{directions}向きでは表示されません。",
-			"approximate": "{moves} では目安の位置です。リグに関節がないため、体の輪郭で配置します。",
+			"approximate": "{moves} では目安の位置です。関節がないため、体の絵に合わせて配置します。",
 			"missing": "未描画",
 			"preview": "{name} 納めた姿、{direction}向き",
 			"edit": "納めた姿を編集、{direction}向き",
@@ -1580,7 +1580,7 @@
 			"stowFollowedCheck": {
 				"other": "{item}：背中のフレームのうち{count}枚は確認が必要です"
 			},
-			"followed": "{item}は{moves}で関節に追従します（おおよそのフレーム）",
+			"followed": "{item}は{moves}で体に追従します（おおよそのフレーム）",
 			"followedCheck": {
 				"other": "{item}：追従したフレームのうち{count}枚は確認が必要です"
 			}
@@ -5201,7 +5201,7 @@
 		"protected": "{layer}はガイドなので保存されません。{art}に描いてください。",
 		"itemAdded": "{name}を追加して装備しました。",
 		"placeHint": "画像を正しい位置に動かしてから保存してください。",
-		"noJoints": "すべてのフレームで立ちポーズの位置だけをずらすと、装備が関節に追従できます。ポーズを描き直すと装備が表示されない場合があります。",
+		"noJoints": "すべてのフレームで立ちポーズの位置だけをずらすと、装備を表示したままにできます。ポーズを描き直すと装備が表示されない場合があります。",
 		"blankFacings": "まだ絵がない向き：{facings}。",
 		"standingOnly": "立ちポーズでのみ表示され、モーションでは表示されません。",
 		"error": {

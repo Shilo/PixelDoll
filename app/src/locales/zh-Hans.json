@@ -621,8 +621,8 @@
 		"refitIntro": "已从{from}的装备免费适配。请检查这些帧：",
 		"remakeToFit": "为{name}创建适配版本。",
 		"moveGaps": "朝向{directions}的部分{move}帧中不会显示该装备。",
-		"moveFollowed": "在{move}中，装备显示跟随其关节的近似帧。",
-		"clipFollowed": "近似：跟随其关节",
+		"moveFollowed": "在{move}中，装备显示跟随身体的近似帧。",
+		"clipFollowed": "近似：跟随身体",
 		"followHeading": "动作中没有此装备的帧时",
 		"followHide": "隐藏",
 		"followJoint": {
@@ -641,10 +641,10 @@
 			"head": "随头部旋转",
 			"body": "随身体旋转"
 		},
-		"followNote": "显示其 Standing 帧，并随关节移动。生成该动作可获得准确的帧。",
+		"followNote": "显示其 Standing 帧，并随身体移动。生成该动作可获得准确的帧。",
 		"followHideNote": "在没有其帧的动作中隐藏。",
 		"followReset": "使用类别默认值",
-		"followUnavailable": "没有关节或没有可跟随的 Standing 帧的动作中仍会隐藏。",
+		"followUnavailable": "没有 Standing 帧，或在某个动作中无法确定其在身体上的位置时，仍会隐藏。",
 		"copyFrom": "从{name}复制",
 		"copyFrames": {
 			"other": "从{from}为{name}补充 {n} 个缺失帧，无需生成。"
@@ -791,7 +791,7 @@
 			"checksNote": "标记的朝向仍会显示。重新绘制可再试一次。",
 			"hiddenIn": "背负时，它在{moves}中隐藏。",
 			"hiddenFacing": "背负时，它在{moves}中朝向{directions}时隐藏。",
-			"approximate": "{moves}中为近似位置：骨架在此没有关节，因此按身体轮廓放置。",
+			"approximate": "{moves}中为近似位置：那里没有关节，因此按身体图像放置。",
 			"missing": "未绘制",
 			"preview": "{name}背负，朝向{direction}",
 			"edit": "编辑背负外观，朝向{direction}",
@@ -1580,7 +1580,7 @@
 			"stowFollowedCheck": {
 				"other": "{item}：{count} 个背部帧需要检查"
 			},
-			"followed": "{item}在{moves}中跟随其关节（近似帧）",
+			"followed": "{item}在{moves}中跟随身体（近似帧）",
 			"followedCheck": {
 				"other": "{item}：{count} 个跟随帧需要检查"
 			}
@@ -5201,7 +5201,7 @@
 		"protected": "{layer}是参考，不会保存。请在{art}上绘制。",
 		"itemAdded": "已添加并穿上{name}。",
 		"placeHint": "将图片移到合适的位置，然后保存。",
-		"noJoints": "如果每帧都只平移站立姿势，装备就能跟随已有的关节移动。重画姿势可能会让装备消失。",
+		"noJoints": "如果每帧都只平移站立姿势，装备就能继续显示。重画姿势可能会让装备消失。",
 		"blankFacings": "以下朝向还没有图像：{facings}。",
 		"standingOnly": "仅在站立时显示，在动作中不显示。",
 		"error": {

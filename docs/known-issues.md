@@ -281,8 +281,10 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   ([joint follow](architecture/joint-follow.md)): its Standing frame is moved, and for hands turned, with the joint. Cloth
   sway, grip changes, depth swaps (a blade drawn over the body in a backswing) and foreshortening are not drawn, and an
   attack swing can miss the real weapon path by 10 to 30 px. Only a generated move draws it exactly. Paired slots (boots,
-  gloves) follow one side, so feet and other risky slots are off by default. A State or move without joints keeps the
-  item hidden there, except that a back item and a stowed look follow the body outline in such a move. A mirrored facing with its own item art keeps the body pixels its source facing hides, even in
+  gloves) follow one side, so on an upright body feet and other risky slots are off by default. A State without joints keeps the item hidden
+  there. In a move without joints a worn item follows the body's own pixels under it, and hides where they no longer look
+  the same, as leg wraps do on a walking horse; a humanoid's back item and stowed look then follow the body outline. A loose
+  piece, such as a stirrup beside a wing, can float in frames where that part of the body moves away. A mirrored facing with its own item art keeps the body pixels its source facing hides, even in
   followed frames, since body cuts exist only for drawn facings.
 - **Check held items while walking and attacking.** For a single connected weapon that follows the hand and lies
   entirely behind a single body layer, PixelDoll brings the pixels crossed by walking legs forward in the layered attack.
@@ -349,8 +351,9 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   - On very small bodies (32 px frames) the resized item can look rough; Redraw or Edit image.
   - A look moves with the back but does not tilt with the torso.
   - A move with no joints in a facing (every move of the demo's copy) places the look, and a cape that follows the back, by
-    the body outline: approximate, and flagged in item details and export notes. Walks stay within 1 to 2 px of the joint
-    placement; a frame with an arm above the head can be 5 px off. States without joints, and moves with joints in only
+    the body's pixels under it, or by the body outline where those no longer look the same: approximate, and flagged in item
+    details and export notes. By the outline, walks stay within 1 to 2 px of the joint placement; a frame with an arm above
+    the head can be 5 px off. States without joints, and moves with joints in only
     some frames, hide it.
   - Unity import of `@stowed` paths and the native Unity stow check have not been run in a Unity Editor (none is
     installed on the workstation). The native Godot stow checks pass on Godot 4.7.2.
@@ -484,7 +487,7 @@ limits of what PixelLab provides:
   `hands_2`), and bracers saved then stay in the Hands key, which keeps the label Arms. That extra "Hands" category,
   and the custom "Arms" category of a paper doll imported that morning, cannot share their items to another character
   until the category is renamed. Re-import the character to sort them.
-- **Drawing by hand starts plain.** The drawing surface does not scale pictures: one larger than the character frame is refused, and a smaller one starts centered (items) or standing on the floor (moves, States) for you to line up. A drawn character goes to the import review; closing that review discards the drawing. A move drawn in only some facings has no frames in the others, like an imported move missing a direction. A drawn item has Standing frames only; in moves it follows its slot's joint, and an item without one to follow (clothing, boots, most items on a character without joints) shows in Standing only. It cannot be fitted to moves later; a paid new version can. A drawn or imported move or State has no measured joints, and drawing never buys them, so most worn items stay hidden in it; the drawing surface says so.
+- **Drawing by hand starts plain.** The drawing surface does not scale pictures: one larger than the character frame is refused, and a smaller one starts centered (items) or standing on the floor (moves, States) for you to line up. A drawn character goes to the import review; closing that review discards the drawing. A move drawn in only some facings has no frames in the others, like an imported move missing a direction. A drawn item has Standing frames only; in moves it follows the body like any item, and one that does not follow (clothing and boots on an upright body) shows in Standing only. It cannot be fitted to moves later; a paid new version can. A drawn or imported move or State has no measured joints, and drawing never buys them. In such a move worn items follow the body only where it still looks like Standing, and in such a State most stay hidden; the drawing surface says so.
 
 ## Shared items between characters
 

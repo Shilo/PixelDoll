@@ -548,10 +548,10 @@ the body's first material `base_1`. Materials use `<item>_<n>`.
 13. Stowed looks: a held item may ship a variant `"<item>@stowed"` (`variantOf: <item>`, `stowed: true`, no `under`, the
     owner's slot and materials, one `main` layer with the target's role: `stow_back` for the back, `stow_back_outer` for a wide look such as a shield). Its cells exist for every
     clip and facing where the look can show: one drawn Standing cell per facing moved with the derived back joint (neck plus
-    0.35 of the way to the hip midpoint, `docs/architecture/joint-follow.md`), or drawn cells where they exist. Where a clip
-    has no joints the variant has no cells and `export.omissions` lists it, except on a rig with no joint at all in that
-    facing, where a Move (never a State) is placed by the body outline and counted as approximate in the export notes
-    (joint-follow.md rule 3). While the doll is stowed (`setStowed(true)`), a
+    0.35 of the way to the hip midpoint, `docs/architecture/joint-follow.md`), or drawn cells where they exist. Where nothing
+    places it the variant has no cells and `export.omissions` lists it. In a Move (never a State) without any joint in that
+    facing, the body's own pixels place it, else on an upright body its outline, counted as approximate in the export notes
+    (joint-follow.md, Body match and rule 3). While the doll is stowed (`setStowed(true)`), a
     runtime draws, for each equipped item in a held slot, its stowed variant instead of the item, or nothing when it has none;
     hides, two-handed rules and tucks keep reading equipment. A stowed variant has no covers, so the tuck rule (invariant 11)
     never selects it. Its depth comes from slot `zOverrides` on its role, which exports derive per facing for each held slot
