@@ -7105,7 +7105,7 @@ test.describe('live views actions', () => {
 		await page.mouse.down({ button: 'right' });
 		await expect(host.locator('.world-input')).toHaveCSS(
 			'cursor',
-			/tool-cursor-aim-[\w-]+\.png.*\bcrosshair$/
+			/^url\("data:image\/svg\+xml.*\b16 16, crosshair$/
 		);
 		await expect(attack, 'a held right press shows Attack pressed').toHaveAttribute(
 			'data-active',
