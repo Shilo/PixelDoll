@@ -66,8 +66,10 @@ export const activityStatus = {
 			workTabs.states && Object.hasOwn(store.stateAttempts, token);
 		const shownStops =
 			(tabbedMove && stoppedMove() ? 1 : 0) + ownDrafts.filter((g) => g.phase === 'failed').length;
+		const looks = workTabs.wardrobe ? undefined : tryOnActivity();
 		if (
 			stoppedWork() - shownStops > 0 ||
+			looks === 'stopped' ||
 			Object.entries(stateRuns).some(([token, run]) => !!run.error && !tabbedState(token))
 		)
 			return 'stopped';
@@ -80,6 +82,7 @@ export const activityStatus = {
 			(!!moveScope && job.activityScope === moveScope) ||
 			(!!job.activityScope?.startsWith('state:') && tabbedState(job.activityScope.split(':')[1]));
 		const busy =
+			looks === 'busy' ||
 			jobs.current.jobs.some((job) => live(job) && !shownRequest(job)) ||
 			gens.some((g) => g.phase !== 'failed' && !ownDrafts.includes(g)) ||
 			creates.some((run) => run.running && !run.error) ||
