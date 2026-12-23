@@ -29,6 +29,7 @@ const fixture = vi.hoisted(() => ({
 	referenceFromZip: vi.fn(),
 	authorize: vi.fn(),
 	defaultModel: 'pro',
+	template: undefined as string | undefined,
 	characterId: 'rig-fixture'
 }));
 const { characterId } = fixture;
@@ -117,7 +118,10 @@ vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 				)?.stateGenerations,
 				manifest: {
 					name: 'Ranger',
-					rig: { animations: [{ id: 'default', frames: [{ cell: 0, ms: 100 }] }] }
+					rig: {
+						template: fixture.template,
+						animations: [{ id: 'default', frames: [{ cell: 0, ms: 100 }] }]
+					}
 				}
 			},
 			project: {}
@@ -174,6 +178,7 @@ beforeEach(() => {
 	fixture.jobs = [];
 	fixture.app.balance = null;
 	fixture.defaultModel = 'pro';
+	fixture.template = undefined;
 	fixture.prepare
 		.mockReset()
 		.mockImplementation(async (...call: unknown[]) => prepared(call[4] as string));
@@ -310,6 +315,17 @@ test('a dry run prices every State model with the picker copy and explains the d
 		]);
 	expect(fixture.generate).not.toHaveBeenCalled();
 	expect(fixture.records.size).toBe(0);
+});
+
+test('a four-legged State buys no joint checks, asked for or not', async () => {
+	fixture.template = 'horse';
+	const { data } = await create({ dryRun: true, fitJoints: true });
+	expect(data).toMatchObject({
+		generations: 20,
+		jointsFit: false,
+		modelGuidance: { joints: expect.stringMatching(/four-legged body is not measured/) }
+	});
+	expect(data).not.toHaveProperty('jointsAfterReview');
 });
 
 /** Studio's saved attempt after a Pixen State's first request finished and the run stopped before the second. */

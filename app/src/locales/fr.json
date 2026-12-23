@@ -2078,9 +2078,13 @@
 			"neck": "Cou",
 			"shoulders": "Épaules",
 			"arm_acc": "Bras",
-			"accessory": "Accessoire"
+			"accessory": "Accessoire",
+			"saddle": "Selle",
+			"armor": "Armure",
+			"tail": "Queue"
 		},
 		"icons": {
+			"paw": "Patte",
 			"tag": "Étiquette",
 			"star": "Étoile",
 			"gem": "Gemme"
@@ -2103,7 +2107,24 @@
 			"shoulders": ["spalières en acier", "mantelet en fourrure"],
 			"accessory": ["broche en laiton", "nœud de ruban", "bourse à porte-bonheur"],
 			"arms": ["gants en cuir", "gantelets en fer", "bandages en tissu"],
-			"arm_acc": ["brassards en cuir", "canons d’avant-bras en acier", "bandes de tissu aux bras"]
+			"arm_acc": ["brassards en cuir", "canons d’avant-bras en acier", "bandes de tissu aux bras"],
+			"animal": {
+				"saddle": ["selle en cuir marron", "selle de guerre en acier", "selle royale rouge"],
+				"armor": [
+					"armure de plaques en acier",
+					"armure en cotte de mailles",
+					"armure de tissu matelassé"
+				],
+				"head": ["bride en cuir", "armure de tête en acier", "cornes recourbées"],
+				"neck": ["collier à pointes", "collier à grelots", "guirlande de fleurs"],
+				"back": ["couverture à rayures", "sacoches de selle en cuir", "ailes à plumes"],
+				"legs": [
+					"bandes de tissu aux pattes",
+					"armure de pattes en acier",
+					"jambières en fourrure"
+				],
+				"tail": ["nœud de ruban", "armure de queue à pointes", "queue enflammée"]
+			}
 		},
 		"enterName": "Saisissez un nom.",
 		"nameExists": "{name} existe déjà.",
@@ -3503,6 +3524,12 @@
 		"standingFromBelly": "Se lever depuis le ventre",
 		"yawning": "Bâiller",
 		"bark": "Aboyer",
+		"bite": "Mordre",
+		"clawSwipe": "Coup de patte",
+		"pounce": "Bondir sur la proie",
+		"rearUp": "Se cabrer",
+		"hindKick": "Ruer",
+		"howl": "Hurler",
 		"fastWalk": "Marche rapide",
 		"sneaking": "Se faufiler",
 		"attack": "Attaque",
@@ -3650,6 +3677,8 @@
 			"sit": "S’asseoir",
 			"kneel": "S’agenouiller",
 			"wave": "Saluer",
+			"sleep": "Dormir",
+			"fightStance": "Posture de combat",
 			"riding": "À cheval"
 		},
 		"changeHint": "Enregistre un nouvel état sans modifier l’original. PixelLab le facture.",
@@ -4353,8 +4382,8 @@
 		"otherWays": "Autres options",
 		"addNamed": "Ajouter {name}",
 		"wornEstimate": {
-			"one": "Ajouter ensuite ton {n} objet porté : environ {gens} gén.",
-			"other": "Ajouter ensuite tes {n} objets portés : environ {gens} gén."
+			"one": "Facultatif ensuite : dessiner ton {n} objet porté pour ce mouvement, environ {gens} gén.",
+			"other": "Facultatif ensuite : dessiner tes {n} objets portés pour ce mouvement, environ {gens} gén."
 		},
 		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour ce mouvement.",
 		"noDesign": "Aucun modèle en pose debout n’est enregistré pour cet objet : il ne peut donc pas être ajusté aux mouvements.",

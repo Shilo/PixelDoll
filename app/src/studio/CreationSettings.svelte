@@ -20,7 +20,7 @@
 	import { characterPrices, PICKERS, type OptionPrice, type Picker } from './modelPickers.ts';
 	import PromptSuggestionsEditor from './PromptSuggestionsEditor.svelte';
 	import type { SuggestionListKey } from './promptSuggestionDefaults.ts';
-	import { slotProfileLabelKeys } from './slots.ts';
+	import { animalLabelKeys, slotProfileLabelKeys } from './slots.ts';
 	import {
 		creationSettingsRevision,
 		currentCreationSettings,
@@ -50,14 +50,16 @@
 	const itemProfiles = (
 		Object.keys(slotProfileLabelKeys) as (keyof typeof slotProfileLabelKeys)[]
 	).filter((profile) => profile !== 'body');
-	let itemProfile = $state<(typeof itemProfiles)[number]>('head');
-	const suggestionLists = {
-		characters: 'character.look',
-		moves: 'move',
-		states: 'state.pose'
-	} as const satisfies Record<Exclude<CreationSection, 'items'>, SuggestionListKey>;
+	const animalCategories = Object.keys(animalLabelKeys) as (keyof typeof animalLabelKeys)[];
+	let itemList = $state<SuggestionListKey>('item.head');
+	let poseList = $state<SuggestionListKey>('state.pose');
 	const listKey = $derived(
-		section === 'items' ? (`item.${itemProfile}` as const) : suggestionLists[section]
+		{
+			characters: 'character.look',
+			moves: 'move',
+			states: poseList,
+			items: itemList
+		}[section] as SuggestionListKey
 	);
 
 	function change<Section extends CreationSection>(
@@ -301,15 +303,29 @@
 	</p>{/if}
 
 {#snippet profileSelect(fieldId: string)}
-	<select id={fieldId} class="bu-select select" bind:value={itemProfile}>
+	<select id={fieldId} class="bu-select select" bind:value={itemList}>
 		{#each itemProfiles as profile (profile)}
-			<option value={profile}>{t(slotProfileLabelKeys[profile])}</option>
+			<option value="item.{profile}">{t(slotProfileLabelKeys[profile])}</option>
 		{/each}
+		<optgroup label={t('create.form.bodyType.fourLegged')}>
+			{#each animalCategories as category (category)}
+				<option value="animal.{category}">{t(animalLabelKeys[category])}</option>
+			{/each}
+		</optgroup>
+	</select>
+{/snippet}
+
+{#snippet bodySelect(fieldId: string)}
+	<select id={fieldId} class="bu-select select" bind:value={poseList}>
+		<option value="state.pose">{t('create.form.bodyType.humanoid')}</option>
+		<option value="state.animalPose">{t('create.form.bodyType.fourLegged')}</option>
 	</select>
 {/snippet}
 
 {#if section === 'items'}
 	{@render field('suggestion-profile', 'wardrobe.slot', profileSelect)}
+{:else if section === 'states'}
+	{@render field('suggestion-body', 'create.form.bodyType.label', bodySelect)}
 {/if}
 {#key listKey}
 	<PromptSuggestionsEditor {listKey} />

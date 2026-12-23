@@ -4,7 +4,7 @@
 // read as a regular PixelLab character (rotations/ and animations/ rebuilt from the base layers) plus one PixelDoll item
 // per variant, so every layer passes through the same placement as the base frame it was drawn on. Import from PixelLab
 // instead layers the API export onto PixelLab's character ZIP, which keeps every state, move and keypoint.
-import { createSlot, SLOTS } from '../items/slots.ts';
+import { createSlot, isAnimalCategory, SLOTS, type AnimalCategory } from '../items/slots.ts';
 import { LocalizedError, message, type Message } from '../message.ts';
 import { composeCell } from '../compose/compose.ts';
 import type { Img } from '../image/png.ts';
@@ -877,7 +877,7 @@ export async function wornVariants(
 // PixelLab's humanoid editor slots, by their names in paperdoll.json (checked against a download using all ten):
 // Headwear head, Hair hair, Chest top, Pants bottoms, Shoes shoes, Shoulders shoulders, Back back, Arms arms, Hands hands,
 // Waist waist. Any other name imports as its own category named after it.
-const SLOT_MAP: Record<string, SlotProfile> = {
+const SLOT_MAP: Record<string, SlotProfile | AnimalCategory> = {
 	bottoms: 'legs',
 	shoes: 'feet',
 	knees: 'legs',
@@ -892,10 +892,15 @@ const SLOT_MAP: Record<string, SlotProfile> = {
 	head: 'head',
 	held: 'main_hand',
 	legwear: 'legs',
-	barding: 'torso_outer',
-	saddle: 'back',
+	barding: 'armor',
+	saddle: 'saddle',
 	tack: 'head' // a bridle and reins
 };
+
+/** The body template of a download that does not name it: only an animal wears a saddle, barding or tack, and lion is
+ *  PixelLab's general quadruped (BODY_TEMPLATES). */
+export const unnamedTemplate = (variants: readonly PaperDollVariant[] = []) =>
+	variants.some(({ slot }) => ['saddle', 'barding', 'tack'].includes(slot)) ? 'lion' : 'mannequin';
 
 /** A cell a source frame landed on: `length` frames in that clip and direction. */
 export interface SourceCell {
@@ -914,7 +919,9 @@ export function paperDollItems(
 	placed: Map<string, Sha256 | null>,
 	baseHash: Sha256,
 	/** The variants the download shows worn (wornVariants); undefined falls back to the most-drawn variant per slot. */
-	worn?: ReadonlySet<PaperDollVariant>
+	worn?: ReadonlySet<PaperDollVariant>,
+	/** The categories the character starts with instead of the built-ins of the same key (animalSlots). */
+	starting: readonly Slot[] = []
 ): { slots: Slot[]; items: Item[]; outfit: Record<string, string> } {
 	const slots: Slot[] = [],
 		items: Item[] = [],
@@ -926,15 +933,20 @@ export function paperDollItems(
 	for (const variant of variants) {
 		let id = slotIds.get(variant.slot);
 		if (!id) {
-			const profile = Object.hasOwn(SLOT_MAP, variant.slot) ? SLOT_MAP[variant.slot] : 'accessory';
-			const builtin = SLOTS.find((slot) => slot.id === profile);
+			const profile =
+				starting.length && isAnimalCategory(variant.slot)
+					? variant.slot
+					: Object.hasOwn(SLOT_MAP, variant.slot)
+						? SLOT_MAP[variant.slot]
+						: 'accessory';
+			const builtin = [...starting, ...SLOTS].find((slot) => slot.id === profile);
 			const label = variant.slot.charAt(0).toUpperCase() + variant.slot.slice(1);
 			let slot: Slot;
 			if (builtin && !taken.has(profile)) slot = structuredClone(builtin);
 			else {
 				let custom = `pixellab-${variant.slot.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'slot'}`;
 				while (taken.has(custom)) custom += '-2';
-				slot = createSlot(custom, profile, label);
+				slot = createSlot(custom, builtin ?? 'accessory', label);
 				// A second PixelLab slot on the same behavior (a quadruped's tack beside a head item) does not inherit its
 				// tucking: two populated clipping slots over one slot cannot be exported.
 				delete slot.clips;

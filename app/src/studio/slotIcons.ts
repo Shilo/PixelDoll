@@ -1,5 +1,5 @@
 // Wardrobe slot icons in Lucide's own style, so categories read like the rest of the app's icons: Lucide core wherever it
-// has the item, Lucide Lab next, and drawings only for gear neither has (belt, necklace, pauldrons), made to Lucide's
+// has the item, Lucide Lab next, and drawings only for gear neither has (belt, necklace, pauldrons, saddle, tail), made to Lucide's
 // design guide (24 grid, 2 px round stroke, simple geometric parts). Hair and Back use core Scissors and Backpack: drawn
 // hair and capes read as an arch or a skirt at 16 px. Each drawing keeps one outline that names the slot, so pairs that
 // sit near each other (belt and underwear, necklace and ring) stay apart at the smallest size.
@@ -46,6 +46,8 @@ export type LucideSlotIcon =
 	| 'backpack'
 	| 'sword'
 	| 'shield'
+	| 'shield-half'
+	| 'paw-print'
 	| 'tag'
 	| 'star'
 	| 'gem';
@@ -110,6 +112,16 @@ export const SLOT_ICONS: Record<SlotIcon, SlotIconArt> = {
 		...path('M13.2 8.1 16 4.4 14.4 2H9.6L8 4.4l2.8 3.7'),
 		['circle', { cx: 12, cy: 15, r: 7 }]
 	],
+	// The seat from the side, cantle to pommel, with its flap and a stirrup below.
+	saddle: path(
+		'M2.5 5c2 0 3 4 7.5 4s5-2 7-5c2.5 1 4.5 4 4.5 7 0 2.5-1 4-2.5 5h-6.5c-1.5-1-2-2-2-3.5-4 0-7-2-8-7.5z',
+		'M15.5 16v2',
+		'M13 22a2.5 2.5 0 0 1 5 0z'
+	),
+	armor: 'shield-half',
+	paw: 'paw-print',
+	// A lion's tail, raised, with its tuft.
+	tail: path('M4 21c7 0 7-5 7-9s2-6 5-6', 'M16 9c-2-2-1-5 4-7 2 4 0 8-4 7z'),
 	tag: 'tag',
 	star: 'star',
 	gem: 'gem'

@@ -2078,9 +2078,13 @@
 			"neck": "Neck",
 			"shoulders": "Shoulders",
 			"arm_acc": "Arms",
-			"accessory": "Accessory"
+			"accessory": "Accessory",
+			"saddle": "Saddle",
+			"armor": "Armor",
+			"tail": "Tail"
 		},
 		"icons": {
+			"paw": "Paw",
 			"tag": "Tag",
 			"star": "Star",
 			"gem": "Gem"
@@ -2103,7 +2107,16 @@
 			"shoulders": ["steel pauldrons", "fur mantle"],
 			"accessory": ["brass brooch", "ribbon bow", "charm pouch"],
 			"arms": ["leather gloves", "iron gauntlets", "cloth wraps"],
-			"arm_acc": ["leather bracers", "steel vambraces", "cloth arm wraps"]
+			"arm_acc": ["leather bracers", "steel vambraces", "cloth arm wraps"],
+			"animal": {
+				"saddle": ["brown leather saddle", "steel war saddle", "red royal saddle"],
+				"armor": ["steel plate armor", "chainmail armor", "quilted cloth armor"],
+				"head": ["leather bridle", "steel head armor", "curved horns"],
+				"neck": ["spiked collar", "bell collar", "flower garland"],
+				"back": ["striped blanket", "leather saddlebags", "feathered wings"],
+				"legs": ["cloth leg wraps", "steel leg armor", "fur leg warmers"],
+				"tail": ["ribbon bow", "spiked tail armor", "flaming tail"]
+			}
 		},
 		"enterName": "Enter a name.",
 		"nameExists": "{name} already exists.",
@@ -3503,6 +3516,12 @@
 		"standingFromBelly": "Standing from belly",
 		"yawning": "Yawning",
 		"bark": "Bark",
+		"bite": "Bite",
+		"clawSwipe": "Claw swipe",
+		"pounce": "Pounce",
+		"rearUp": "Rear up",
+		"hindKick": "Hind kick",
+		"howl": "Howl",
 		"fastWalk": "Fast walk",
 		"sneaking": "Sneaking",
 		"attack": "Attack",
@@ -3650,6 +3669,8 @@
 			"sit": "Sit",
 			"kneel": "Kneel",
 			"wave": "Wave",
+			"sleep": "Sleep",
+			"fightStance": "Fighting stance",
 			"riding": "Riding"
 		},
 		"changeHint": "Saves a new state and leaves the original alone. PixelLab charges for this.",
@@ -4353,8 +4374,8 @@
 		"otherWays": "Other ways",
 		"addNamed": "Add {name}",
 		"wornEstimate": {
-			"one": "Adding your {n} worn item afterward: about {gens} gens.",
-			"other": "Adding your {n} worn items afterward: about {gens} gens."
+			"one": "Optional afterward: drawing your {n} worn item for this move costs about {gens} gens.",
+			"other": "Optional afterward: drawing your {n} worn items for this move costs about {gens} gens."
 		},
 		"noStandingDesign": "There’s no saved standing design for this move.",
 		"noDesign": "This item has no saved standing design, so it can’t be fitted to moves.",

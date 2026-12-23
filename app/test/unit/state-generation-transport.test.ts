@@ -22,6 +22,7 @@ import {
 	continueState,
 	prepareState,
 	quoteStateContinuation,
+	quoteStateModels,
 	startState,
 	type PreparedState
 } from '../../src/studio/stateGeneration.ts';
@@ -247,6 +248,43 @@ test('after the first State batch fails, fresh approval buys only the unsent vie
 	} finally {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
+	}
+});
+
+test('a new State prices joint checks on a humanoid body only', async () => {
+	const { source } = setup({ model: 'pixen', cellSize: square(64), facingIds: ['south', 'east'] });
+	const project = await equipmentFixture();
+	const { rig, items } = project.manifest;
+	rig.cell = { w: 64, h: 64 };
+	rig.directions = [{ id: 'south' }, { id: 'east' }];
+	for (const { direction, image, hash } of source.views) {
+		project.images.set(hash, image);
+		items[0].layers[0].cells!.rest[direction] = [hash];
+	}
+	const rec: projects.StoredProject = {
+		id: 'rig-test',
+		savedAt: '',
+		origin: 'studio',
+		manifest: project.manifest
+	};
+	const load = vi.spyOn(projects, 'loadProject').mockResolvedValue({ project, rec });
+	try {
+		const frame = { clip: 'rest', frame: 0 };
+		const quote = async () => {
+			const prepared = await prepareState('rig-test', frame, 'sitting', 'Sit down', 'pixen');
+			const listed = await quoteStateModels('rig-test', frame, 'Sit down', undefined, ['pixen']);
+			// The Model list and the button name one price.
+			expect(listed.pixen).toEqual(prepared.cost);
+			return prepared;
+		};
+		const human = await quote();
+		expect(human.measureJoints).toBe(0.2);
+		rig.template = 'horse';
+		const horse = await quote();
+		expect(horse.measureJoints).toBeUndefined();
+		expect(human.cost.maxGenerations - horse.cost.maxGenerations).toBeCloseTo(0.2);
+	} finally {
+		load.mockRestore();
 	}
 });
 

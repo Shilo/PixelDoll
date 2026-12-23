@@ -2957,6 +2957,45 @@ test('paper-doll outfit scoring ignores fully hidden items, prefers hair made fo
 	expect(odd.project.manifest.slots.some((slot) => slot.id === 'pixellab-constructor')).toBe(true);
 });
 
+test('an animal’s gear lands in the categories a four-legged character starts with, in PixelLab’s draw order', async () => {
+	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
+	const dressed = async (gear: string[]) => {
+		const layout = {
+			size: { width: 48, height: 48 },
+			directions: ['east'],
+			slots: gear.map((name) => ({
+				name,
+				variants: [{ description: name, folder: `${name}/1` }]
+			})),
+			poses: [{ name: 'Base', description: null, folder: 'base' }],
+			animations: []
+		};
+		const { project } = await readCharacterZip(
+			await zip([
+				{ name: 'layers/paperdoll.json', data: enc.encode(JSON.stringify(layout)) },
+				await png('layers/poses/base/east.png', sprite(100, 18)),
+				...(await Promise.all(
+					gear.map((name, i) => png(`layers/layers/${name}/1/base/east.png`, sprite(150 + i, 18)))
+				))
+			]),
+			undefined,
+			'all'
+		);
+		return project.manifest;
+	};
+	// The download names no body template; its gear does, also a bridle alone.
+	expect((await dressed(['tack'])).rig.template).toBe('lion');
+	const { rig, slots, items } = await dressed(['saddle', 'barding', 'tack', 'tail']);
+	expect(rig.template).toBe('lion');
+	expect(items.slice(1).map((item) => item.slot)).toEqual(['saddle', 'armor', 'head', 'tail']);
+	const depth = (id: string) => slots.find((slot) => slot.id === id)!.z;
+	expect(depth('armor')).toBeGreaterThan(depth('saddle'));
+	for (const item of items.slice(1)) expect(item.layers[0].z).toBe(depth(item.slot));
+	expect(slots.map((slot) => slot.id)).toEqual(expect.arrayContaining(['neck', 'back', 'legs']));
+	expect(new Set(slots.map((slot) => slot.id)).size).toBe(slots.length);
+	expect(slots.map((slot) => slot.z)).toEqual(slots.map((slot) => slot.z).sort((a, b) => a - b));
+});
+
 test('without its headwear worn, full hair beats hair made for under it whatever the listing order', async () => {
 	const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
 	const box = (x0: number, x1: number, y0: number, y1: number, rgba: number[]) => {

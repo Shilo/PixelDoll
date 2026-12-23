@@ -14,11 +14,13 @@ import {
 	cellKey,
 	DEFAULT_MOVE,
 	DIRECTIONS,
+	humanoidBody,
 	pinnedArtwork,
 	playlist,
 	type DirectionName,
 	type Sha256
 } from '../rig/rig.ts';
+import { animalSlots } from '../items/slots.ts';
 import { hasPixels, normalize, pivotOf } from '../rig/normalize.ts';
 import { stateClipId, stateClipName } from '../rig/poses.ts';
 import { roomFrame, standingRoom } from '../rig/reframe.ts';
@@ -45,6 +47,7 @@ import {
 	mergeOutfitExports,
 	outfitRoot,
 	paperDollItems,
+	unnamedTemplate,
 	paperDollRoot,
 	readOutfitExport,
 	readPaperDoll,
@@ -1471,7 +1474,8 @@ async function pixelLab(
 				: camera === 'oblique'
 					? 'high top-down'
 					: camera,
-			template = meta.template_id ?? meta.character?.template_id ?? 'mannequin';
+			template =
+				meta.template_id ?? meta.character?.template_id ?? unnamedTemplate(paperDoll?.variants);
 		const rig: Manifest['rig'] = {
 			cell: { w: frame, h: frame },
 			pivot: pivotOf(rest),
@@ -1551,14 +1555,28 @@ async function pixelLab(
 		const worn =
 			paperDoll &&
 			(await wornVariants(paperDoll, variants, (path) => image(required(files, path))));
-		const equipment = paperDollItems(variants, sourceCells, placedLayers, rig.baseHash, worn);
+		const starting = humanoidBody(rig) ? [] : animalSlots(rig);
+		const equipment = paperDollItems(
+			variants,
+			sourceCells,
+			placedLayers,
+			rig.baseHash,
+			worn,
+			starting
+		);
 		const manifest: Manifest = {
 			format: CURRENT_FORMAT,
 			app: 'PixelDoll 0.1.0',
 			name,
 			rig,
 			materials: [],
-			slots: [{ id: 'body', z: 10, class: 'base', required: true }, ...equipment.slots],
+			slots: [
+				{ id: 'body', z: 10, class: 'base', required: true },
+				...[
+					...equipment.slots,
+					...starting.filter(({ id }) => !equipment.slots.some((slot) => slot.id === id))
+				].sort((a, b) => a.z - b.z)
+			],
 			items: [
 				{
 					id: 'base',

@@ -2078,9 +2078,13 @@
 			"neck": "Boyun",
 			"shoulders": "Omuzlar",
 			"arm_acc": "Kollar",
-			"accessory": "Aksesuar"
+			"accessory": "Aksesuar",
+			"saddle": "Eyer",
+			"armor": "Zırh",
+			"tail": "Kuyruk"
 		},
 		"icons": {
+			"paw": "Pati",
 			"tag": "Etiket",
 			"star": "Yıldız",
 			"gem": "Mücevher"
@@ -2103,7 +2107,16 @@
 			"shoulders": ["çelik omuz zırhı", "kürk omuz pelerini"],
 			"accessory": ["pirinç broş", "kurdele fiyonk", "muska kesesi"],
 			"arms": ["deri eldiven", "demir zırh eldiveni", "bez sargılar"],
-			"arm_acc": ["deri bileklik", "çelik kolluk", "kumaş kol sargısı"]
+			"arm_acc": ["deri bileklik", "çelik kolluk", "kumaş kol sargısı"],
+			"animal": {
+				"saddle": ["kahverengi deri eyer", "çelik savaş eyeri", "kırmızı kraliyet eyeri"],
+				"armor": ["çelik plaka zırh", "zincir zırh", "kapitone kumaş zırh"],
+				"head": ["deri başlık", "çelik baş zırhı", "kıvrık boynuzlar"],
+				"neck": ["dikenli tasma", "çanlı tasma", "çiçek çelengi"],
+				"back": ["çizgili battaniye", "deri heybe", "tüylü kanatlar"],
+				"legs": ["kumaş bacak sargıları", "çelik bacak zırhı", "kürk tozluklar"],
+				"tail": ["kurdele fiyonk", "dikenli kuyruk zırhı", "alevli kuyruk"]
+			}
 		},
 		"enterName": "Bir ad girin.",
 		"nameExists": "{name} zaten var.",
@@ -3503,6 +3516,12 @@
 		"standingFromBelly": "Yüzüstünden kalkma",
 		"yawning": "Esneme",
 		"bark": "Havlama",
+		"bite": "Isırma",
+		"clawSwipe": "Pençe atma",
+		"pounce": "Üzerine atılma",
+		"rearUp": "Şahlanma",
+		"hindKick": "Çifte atma",
+		"howl": "Uluma",
 		"fastWalk": "Hızlı yürüme",
 		"sneaking": "Gizlice ilerleme",
 		"attack": "Saldırı",
@@ -3650,6 +3669,8 @@
 			"sit": "Otur",
 			"kneel": "Diz çök",
 			"wave": "El salla",
+			"sleep": "Uyuma",
+			"fightStance": "Dövüş duruşu",
 			"riding": "Binme"
 		},
 		"changeHint": "Yeni bir durum kaydeder, özgün poz değişmez. PixelLab bunun için ücret alır.",
@@ -4353,8 +4374,8 @@
 		"otherWays": "Diğer yöntemler",
 		"addNamed": "{name} ekle",
 		"wornEstimate": {
-			"one": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim.",
-			"other": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim."
+			"one": "Sonrasında isteğe bağlı: Takılı {n} eşyanı bu hareket için çizme, yaklaşık {gens} üretim.",
+			"other": "Sonrasında isteğe bağlı: Takılı {n} eşyanı bu hareket için çizme, yaklaşık {gens} üretim."
 		},
 		"noStandingDesign": "Bu hareket için kayıtlı bir duruş tasarımı yok.",
 		"noDesign": "Bu eşyanın kayıtlı bir duruş tasarımı yok, bu yüzden hareketlere uydurulamaz.",
