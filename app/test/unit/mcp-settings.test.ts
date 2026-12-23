@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import catalog from '../../src/studio/automation/catalog.json';
 import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
-import { AgentError } from '../../src/studio/automation/contract.ts';
+import { AgentError, validate, type JsonSchema } from '../../src/studio/automation/contract.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
 import { characterCost, newCharacter, seedInputs } from '../../src/studio/costEstimate.ts';
 import { characterDraftWithDefaults, creationDefaults } from '../../src/studio/creationSettings.ts';
@@ -365,6 +365,9 @@ test('set_preferences refuses keys outside the allowlist and changes nothing', a
 });
 
 test('set_preferences applies allowed keys through the Studio setters and checks values', async () => {
+	// Every call passes this check first: the keys are checked by the tool itself, so the schema lets any through.
+	const schema = catalog.find((tool) => tool.name === 'set_preferences')!.inputSchema;
+	expect(() => validate(schema as JsonSchema, { values: { 'mount.flying': true } })).not.toThrow();
 	const { data } = await call('set_preferences', {
 		values: { 'general.theme': 'light', 'moves.model': 'v3', 'audio.music': 20 }
 	});

@@ -5841,6 +5841,7 @@
 			"properties": {
 				"values": {
 					"type": "object",
+					"additionalProperties": true,
 					"description": "Key -> new value."
 				},
 				"reset": {
