@@ -2,7 +2,6 @@ import { app } from '../../../lib/app.svelte.ts';
 import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { pngSize } from '../../../lib/image/png.ts';
-import { encodePngBytes } from '../../../lib/image/pngraw.ts';
 import { referenceKey } from '../../../lib/image/chroma.ts';
 import { SWATCHES } from '../../../lib/dress/dress.ts';
 import {
@@ -15,6 +14,7 @@ import { itemMoveFrame } from '../../../lib/items/move-frame.ts';
 import {
 	readReference,
 	REFERENCE_MAX_MB,
+	referenceFile,
 	type ReferenceSize
 } from '../../../lib/image/reference.ts';
 import { opaqueBox } from '../../../lib/rig/normalize.ts';
@@ -531,8 +531,7 @@ async function itemReferenceFile(project: Project, id: unknown) {
 	if (!item) throw new AgentError('referenceItem must be a saved item id.', 'not_found');
 	const frame = itemReferenceFrame(project, item);
 	if (!frame) throw new AgentError('That item has no artwork to use as a reference.');
-	const png = await encodePngBytes(frame);
-	return new File([png as Uint8Array<ArrayBuffer>], 'reference.png', { type: 'image/png' });
+	return referenceFile(frame, 'reference');
 }
 
 export async function itemPlan(

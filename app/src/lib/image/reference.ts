@@ -1,4 +1,5 @@
 import { base64ToBytes, bytesToBase64, decodePng, type Img } from './png.ts';
+import { encodePngBytes } from './pngraw.ts';
 import { referenceKeyCollisions, type Key } from './chroma.ts';
 import { normalize, opaqueBox } from '../rig/normalize.ts';
 import { LocalizedError } from '../message.ts';
@@ -20,6 +21,12 @@ export interface PickedReference extends ImageReference {
 	resizedFrom?: ReferenceSize;
 	keyCollisions?: Record<Key, number>;
 }
+
+/** Artwork of the character as a picked file, so it goes through the same checks as one from the device. */
+export const referenceFile = async (image: Img, name: string) =>
+	new File([(await encodePngBytes(image)) as Uint8Array<ArrayBuffer>], `${name}.png`, {
+		type: 'image/png'
+	});
 
 export async function itemReferenceFrame(
 	reference: ImageReference | undefined,

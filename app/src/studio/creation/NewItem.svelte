@@ -17,6 +17,7 @@
 	import { afterRiskAnswer } from '../storageRisk.svelte.ts';
 	import PromptField from '../PromptField.svelte';
 	import PromptSuggestions from '../PromptSuggestions.svelte';
+	import ItemReferencePicker from '../ItemReferencePicker.svelte';
 	import ReferenceField from '../ReferenceField.svelte';
 	import TierNotice from '../TierNotice.svelte';
 	import ItemSlotChoices from './ItemSlotChoices.svelte';
@@ -66,8 +67,7 @@
 		openNewCharacter,
 		toast
 	} from '../state.svelte.ts';
-	import { encodePng } from '../../lib/image/png.ts';
-	import { readReference } from '../../lib/image/reference.ts';
+	import { readReference, referenceFile } from '../../lib/image/reference.ts';
 	import { SWATCHES } from '../../lib/dress/dress.ts';
 	import { reviewItemStanding, type RigCtx } from '../../lib/items/run.ts';
 	import { padOf, type Method } from '../../lib/items/items.ts';
@@ -130,13 +130,9 @@
 		referenceLoading = true;
 		void (async () => {
 			try {
-				const png = await encodePng(referenceFrom);
 				const filename = supersedes?.name || untrack(() => name) || 'reference';
-				const file = new File([png], `${filename}.png`, {
-					type: 'image/png'
-				});
 				reference = await readReference(
-					file,
+					await referenceFile(referenceFrom, filename),
 					untrack(() => referenceMax),
 					true
 				);
@@ -621,7 +617,13 @@
 			inspectColors
 			hint={t('newItem.referenceHint')}
 			disabled={busy}
-		/>
+		>
+			{#snippet source(onfiles, disabled)}<ItemReferencePicker
+					max={referenceMax}
+					{onfiles}
+					{disabled}
+				/>{/snippet}
+		</ReferenceField>
 		{#if offHandHint}<p class="bu-notice" data-size="compact" data-tone="neutral">
 				<Info size={16} /><span>{t('newItem.offHandHint')}</span><button
 					class="bu-action btn sm"

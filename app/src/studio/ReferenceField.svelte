@@ -30,6 +30,7 @@
 		thumbnail,
 		beforePick,
 		picker,
+		source,
 		removeLabel,
 		onremove
 	}: {
@@ -47,6 +48,8 @@
 		thumbnail?: Snippet;
 		beforePick?: (accept: () => void) => void;
 		picker?: Snippet<[() => void, () => void]>;
+		/** Another place to take the picture from, beside the label: it hands over files like Paste does. */
+		source?: Snippet<[(files: File[]) => void, boolean]>;
 		removeLabel?: string;
 		onremove?: () => void;
 	} = $props();
@@ -150,11 +153,20 @@
 		}
 	]}
 >
-	<span class="label reference-label"
-		>{label ?? t('referenceField.label')}{#if !exactFrame}{' '}<span class="faint"
-				>{t('common.optional')}</span
-			>{/if}</span
-	>
+	<div class="reference-head">
+		<span class="label reference-label"
+			>{label ?? t('referenceField.label')}{#if !exactFrame}{' '}<span class="faint"
+					>{t('common.optional')}</span
+				>{/if}</span
+		>
+		{@render source?.(
+			(files) =>
+				pick(() => {
+					if (active) void choose(files);
+				}),
+			disabled || loading
+		)}
+	</div>
 	<div class="reference-row">
 		<div class="drop-box">
 			<button
@@ -325,6 +337,13 @@
 	.reference {
 		display: grid;
 		gap: 0.35rem;
+		min-width: 0;
+	}
+	.reference-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
 		min-width: 0;
 	}
 	.reference-label {
