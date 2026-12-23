@@ -4134,7 +4134,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 	await expect(popover.getByRole('switch')).not.toBeChecked();
 	await expect(popover.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
 	const omitted = popover.getByRole('status').filter({ hasText: 'unavailable views omitted' });
-	await expect(omitted).toContainText('cross punch');
+	await expect(omitted).toContainText('Cross punch');
 	const noticeBox = (await omitted.boundingBox())!,
 		buttonsBox = (await popover.locator('.share-actions').boundingBox())!;
 	expect(noticeBox.y).toBeGreaterThanOrEqual(buttonsBox.y + buttonsBox.height);
@@ -4157,7 +4157,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 	await popover.getByRole('combobox', { name: 'Direction' }).selectOption('east');
 	await selectShareClip(popover, 'Cross punch');
 	await expect(popover.locator('.share-preview canvas')).toBeVisible();
-	await expect(popover.getByRole('status')).toContainText('cross punch East');
+	await expect(popover.getByRole('status')).toContainText('Cross punch East');
 	const [fallbackPng] = await Promise.all([
 		page.waitForEvent('download'),
 		popover.getByRole('button', { name: 'Download PNG' }).click()

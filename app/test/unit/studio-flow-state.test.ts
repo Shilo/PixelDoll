@@ -1055,7 +1055,8 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		// a failed move holds the queue while its sheet is closed, so it says so
 		if (kind === 'move')
 			expect(first.ui).toMatchObject({
-				toast: message('state.moveFailedOpen', { moveName: 'Cast' }),
+				// The move's localized name; no locale is loaded here, so its key stands in.
+				toast: message('state.moveFailedOpen', { moveName: 'moveNames.cast' }),
 				toastTone: 'danger'
 			});
 		mocks[kind].mockClear();

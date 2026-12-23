@@ -174,6 +174,7 @@ import {
 	characterFacts,
 	cropAll,
 	displayMoveJob,
+	type MoveRef,
 	itemReferenceFrame,
 	missingMoves,
 	shownItemFacings,
@@ -996,6 +997,8 @@ export interface ProjectRef {
 	look: string;
 	/** Shape at a glance for saved characters; the demo's comes from its open manifest. */
 	facts?: ReturnType<typeof characterFacts>;
+	/** The saved moves' names, for jobs of a character that is not open. */
+	moves?: MoveRef[];
 }
 class Store {
 	project = $state.raw<Project | null>(null);
@@ -1313,7 +1316,8 @@ function savedProjectRef(p: StoredProject): ProjectRef {
 				? p.savedAt
 				: `${p.savedAt} ${stableStringify(dressOf(p.manifest, (p as { dress?: { current?: Outfit } }).dress?.current))}`,
 		// A developer rig frozen on the M2 pages need not carry a full rig; it has no card facts.
-		facts: p.manifest.rig?.cell ? characterFacts(p.manifest) : undefined
+		facts: p.manifest.rig?.cell ? characterFacts(p.manifest) : undefined,
+		moves: p.manifest.rig?.animations?.map(({ id, name, exportId }) => ({ id, name, exportId }))
 	};
 }
 /** Saves that leave a listed look as it was: an autosave or artwork edit skips the list, a rename is no look change. */
@@ -1324,6 +1328,14 @@ function announceContentSave(id: string) {
 	noteContentSave(id);
 	identityChannel?.postMessage({ contentSaved: true, projectId: id });
 }
+/** A move's name in any saved character, open or not. */
+export const savedMoveName = (projectId: string, id: string) =>
+	displayMove(
+		id,
+		doc.id === projectId
+			? store.project?.manifest.rig.animations
+			: store.projects.find((project) => project.id === projectId)?.moves
+	);
 /** Changes (reactively) with everything another character's view or export reads of a saved one: artwork, outfit, colors,
  *  names and export IDs, saved here or in another tab. Undefined when it is not in the library. */
 export function savedRevision(id: string) {
@@ -8976,7 +8988,7 @@ export async function startMove(
 			revision === moveRevision &&
 			moveRunning &&
 			(!spec.reuseItemFrames || queue.role !== 'follower');
-	const moveName = spec.id[0].toUpperCase() + spec.id.slice(1).replace(/-/g, ' ');
+	const moveName = savedMoveName(projectId, spec.id);
 	let failed = false;
 	Object.assign(moving, {
 		spec,
@@ -9023,14 +9035,7 @@ export async function startMove(
 			},
 			reviewedItems = spec.itemReview;
 		const shown = viewing(projectId) ? store.project?.manifest : undefined;
-		flow.nameActivityScope(
-			spec.activityScope,
-			displayMoveJob(
-				shown ? displayMove(spec.id, shown.rig.animations) : moveName,
-				spec,
-				shown?.items
-			)
-		);
+		flow.nameActivityScope(spec.activityScope, displayMoveJob(moveName, spec, shown?.items));
 		const result = reviewedItems
 			? await flow.addMove(projectId, spec, progress, async () => {
 					// The pipeline mutates its raw spec. Clear the reactive copy too, including any cached property read by the sheet.

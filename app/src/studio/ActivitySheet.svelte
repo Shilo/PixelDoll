@@ -32,7 +32,6 @@
 	import ProblemNotice from './ProblemNotice.svelte';
 	import { jobProblem } from './report.svelte.ts';
 	import { paidRetryLeads, recordProblemKind } from './problemSummary.ts';
-	import { displayMove } from './displayMove.ts';
 	import { displayMoveJob, HEALTH_LABEL, healthOf } from './model.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import type { MoveSpec } from './create.ts';
@@ -46,6 +45,7 @@
 	import {
 		ui,
 		doc,
+		savedMoveName,
 		store,
 		creates,
 		reviewFailedCreate,
@@ -273,14 +273,11 @@
 		if (setup && (!projectId || doc.id !== projectId)) unopenedSetup = setup;
 		else if (!projectId || doc.id === projectId) ui.sheet = sheet;
 	}
-	// Only the open character's moves are loaded; another character's move shows its default label.
-	const moveName = (projectId: string, id: string) =>
-		displayMove(id, projectId === doc.id ? store.project?.manifest.rig.animations : undefined);
 	// A move, a frame repair or redraw, or the items drawn on a move ("Walk · Hat, Cape"; another character's items are not
 	// loaded, so just its move). A held item's redraw on a move keeps the name the fitting step gave it.
 	const jobName = (projectId: string, spec: MoveSpec) => {
 		const job = displayMoveJob(
-			moveName(projectId, spec.id),
+			savedMoveName(projectId, spec.id),
 			spec,
 			projectId === doc.id ? store.project?.manifest.items : undefined,
 			displayDirection
@@ -391,7 +388,9 @@
 				<ul>
 					{#each savedReviews as review (review.attempt)}
 						{@const subject =
-							review.kind === 'state' ? displayMove(review.attempt.id) : review.itemName}
+							review.kind === 'state'
+								? savedMoveName(review.projectId, review.attempt.id)
+								: review.itemName}
 						{@const label =
 							review.kind === 'state' ? t('creationSettings.state') : t('appearance.title')}
 						{@render workRow(
