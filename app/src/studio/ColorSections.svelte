@@ -282,7 +282,9 @@
 			{@attach stickyFade({ inside: 10, outside: 10 })}
 		>
 			{#each matched as s (s.it.id)}
-				<!-- Hovering anywhere in the section shows its ⋮ on desktop (hoverActions.css); touch always shows it. -->
+				{@const random = randomMessage(s)}
+				{@const favorite = !s.base && favorites.has(s.it.id)}
+				<!-- Hovering anywhere in the section shows its actions on desktop (hoverActions.css); touch always shows them. -->
 				<section
 					class="slot-section hover-actions-section"
 					data-owner={s.it.id}
@@ -299,7 +301,12 @@
 							id="colors-{s.it.id}"
 							tabindex="-1"
 							aria-label={s.name}
-							aria-describedby={s.unworn ? `colors-status-${s.it.id}` : undefined}
+							aria-describedby={[
+								favorite && `colors-favorite-${s.it.id}`,
+								s.unworn && `colors-status-${s.it.id}`
+							]
+								.filter(Boolean)
+								.join(' ') || undefined}
 						>
 							<!-- The whole title opens the menu, like a Wardrobe slot header. -->
 							<button
@@ -317,11 +324,30 @@
 								}}
 								><GroupIcon group={s.it.slot} surface="header" /><span class="section-menu-name"
 									>{s.name}</span
-								>{#if s.unworn}<span class="muted small not-worn" id="colors-status-{s.it.id}"
-										>{t('colorSections.notWorn')}</span
+								>{#if favorite}<!-- Only a sign: the menu adds and removes it, so a slip beside the ⋮ changes nothing. --><span
+										class="color-favorite muted"
+										id="colors-favorite-{s.it.id}"
+										title={t('wardrobe.favorite')}
+										><Star size={14} aria-hidden="true" /><span class="sr"
+											>{t('wardrobe.favorite')}</span
+										></span
+									>{/if}{#if s.unworn}<span
+										class="muted small not-worn"
+										id="colors-status-{s.it.id}">{t('colorSections.notWorn')}</span
 									>{/if}</button
 							>
 						</h3>
+						<button
+							class="bu-action section-action color-random hover-actions-button"
+							data-variant="quiet"
+							data-trail="colors.random"
+							aria-label={t(random.key, random.vars)}
+							title={t(random.key, random.vars)}
+							aria-disabled={!s.free || undefined}
+							onclick={() => {
+								if (s.free) randomizeColors([s.it.id], random);
+							}}><Shuffle size={18} /></button
+						>
 						<button
 							class="bu-action section-action section-more hover-actions-button"
 							data-variant="quiet"
@@ -585,10 +611,26 @@
 		margin: 0 -5px -5px;
 		padding: 0 5px 5px;
 	}
-	/* The section head stays visible while scrolling, so the status stays with the name, which truncates first. */
+	/* The section head stays visible while scrolling, so the star and status stay with the name, which truncates first. */
+	.color-section-menu {
+		justify-content: flex-start;
+	}
+	.color-section-menu .section-menu-name {
+		flex: 0 1 auto;
+	}
+	.color-favorite {
+		display: grid;
+		flex: none;
+	}
 	.not-worn {
 		flex: none;
 		white-space: nowrap;
+	}
+	/* On a 320 px phone the name keeps the room; the menu still has Random. */
+	@container wardrobe-list (max-width: 250px) {
+		.color-section-head:has(.not-worn) .color-random {
+			display: none;
+		}
 	}
 	.unworn-art {
 		display: grid;

@@ -2578,6 +2578,9 @@ test.describe('Wardrobe favorites', () => {
 		await expect(hatColor).toBeVisible();
 		await expect(vestColor).toHaveCount(0);
 		const hatHeader = colorsList.getByRole('button', { name: 'Wizard hat', exact: true });
+		await expect(
+			colorsList.getByRole('heading', { name: 'Wizard hat', exact: true })
+		).toHaveAccessibleDescription('Favorite');
 		await hatHeader.click();
 		const removeFavorite = page.getByRole('menuitem', { name: 'Remove from favorites' });
 		await expect(removeFavorite).toBeVisible();
@@ -4318,6 +4321,18 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await randomCape.click();
 	await expect(randomCape).toBeFocused();
 	await page.keyboard.press('Escape');
+	// The header randomizes in one click, as one named step.
+	await colorSection('Red cape').hover();
+	const capeLook = await capeRamp();
+	await colorSection('Red cape')
+		.getByRole('button', { name: 'Random Red cape colors', exact: true })
+		.click();
+	await expect.poll(capeRamp).not.toBe(capeLook);
+	await expect(
+		page.getByRole('button', { name: 'Undo Random Red cape colors', exact: true })
+	).toBeVisible();
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect.poll(capeRamp).toBe(capeLook);
 	step('section menus reset and randomize their colors, the Character menu all of them');
 
 	await equipmentMode(page, 'Outfits');
