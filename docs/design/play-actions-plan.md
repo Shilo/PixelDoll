@@ -6,17 +6,17 @@ Mounts stay linked PixelDoll characters. The rider owns the link and seat. The m
 
 ## Controls
 
-| Control | On foot | Mounted |
-| --- | --- | --- |
-| **Jump:** Space, W or Up in Side-scroller, the touch button or the rail gesture | Hops, from the ground or from the flight | The mount hops the same way, and its rider keeps the riding pose |
-| **Fly:** V or its touch button. Its name never changes; it stays pressed while flying | Always offered, unless Fly animation is **Don’t fly** | Offered when the mount has flight art or a chosen clip, Standing included |
-| **Attack:** Q, E, right-click or the touch stick | The character | The rider toward the aim, or with **Attack with: Mount** the mount toward the way it faces |
-| **Mount:** F | Mounts in the air too | Steps off in the air too |
+| Control                                                                               | On foot                                               | Mounted                                                                                    |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Jump:** Space, W or Up in Side-scroller, the touch button or the rail gesture       | Hops, from the ground or from the flight              | The mount hops the same way, and its rider keeps the riding pose                           |
+| **Fly:** V or its touch button. Its name never changes; it stays pressed while flying | Always offered, unless Fly animation is **Don’t fly** | Offered when the mount has flight art or a chosen clip, Standing included                  |
+| **Attack:** Q, E, right-click or the touch stick                                      | The character                                         | The rider toward the aim, or with **Attack with: Mount** the mount toward the way it faces |
+| **Mount:** F                                                                          | Mounts in the air too                                 | Steps off in the air too                                                                   |
 
-- **Flight** belongs to the current Play view. It ends on a view or character change and never touches the saved **Fly in Preview** choice. Mounting or stepping off glides to the new carrier’s height, or down when that one cannot fly.
+- **Flight** belongs to the current Play view. It ends on a view or character change and never touches the saved **Fly in Preview** choice. Mounting or stepping off glides to the new carrier’s height, or down when that one cannot fly, which a stage notice says. V on such a mount shows the same notice.
 - **Fly animation** is one choice per character, in its Play mode settings, with a shortcut to the mount’s in Mount settings. Automatic uses flight art, then Idle, then Standing. A deleted choice, or a facing without art, falls back the same way.
-- **Attack with** is one choice per rider in Mount settings, Rider by default. Mount is offered only when the mount has a chosen or named Attack. Toward a facing that Attack lacks, the mount swings with its Run or Walk, as a character on foot does.
-- A mount that is loading, deleted or unreadable carries nobody, so every action stays the character’s own. Losing, changing or leaving a mount lets go of every held key, button and stick, and ends the mount’s swing.
+- **Attack with** is one choice per rider in Mount settings, Rider by default. Mount is offered only when the mount has a chosen or named Attack. Toward a facing that Attack lacks, the mount swings with its Run or Walk, as a character on foot does. A swing keeps the clip and facing it started with, and the pair turns once it ends. The button then reads **Mount attack**.
+- A mount that is loading, deleted or unreadable carries nobody, so every action stays the character’s own. Losing, changing or leaving a mount lets go of held attacks and jumps and ends the mount’s swing. Travel goes on: a held direction keeps the character walking.
 
 ## Layout
 
