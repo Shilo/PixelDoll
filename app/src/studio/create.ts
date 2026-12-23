@@ -5032,7 +5032,7 @@ async function bodyClip(
 				words: viewWords(m, spec.id, d)
 			}
 		});
-		return { d, keypoints: out.measured as Keypoint[][], out };
+		return { d, keypoints: out.measured.map((k) => k ?? []), out };
 	}
 	let keypoints: Keypoint[][],
 		source: JobRec | undefined,
