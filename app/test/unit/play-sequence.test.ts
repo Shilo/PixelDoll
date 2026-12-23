@@ -26,7 +26,8 @@ import { loadedMount, mountCharacter, mountChoices } from '../../src/studio/moun
 import { ProjectNotFoundError } from '../../src/lib/store/project.ts';
 import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
 import { experience } from '../../src/studio/experience/state.svelte.ts';
-import { travelSpeed } from '../../src/studio/experience/movement.ts';
+import { travelSpeed, type Vector } from '../../src/studio/experience/movement.ts';
+import { framePosition } from '../../src/studio/experience/bounds.ts';
 import {
 	buildPresentation,
 	holdsItem,
@@ -604,16 +605,17 @@ test('frames of several directions stand on one ground and keep the art, on foot
 		);
 	});
 	const mount = await loadedMount(demo);
-	/** Each cell shows its drawing unchanged, with every ground within half a pixel of one column. */
-	const check = (cells: Img[], drawings: { image: Img | null; ground: { x: number } }[]) => {
+	/** Each cell shows its drawing unchanged, in the columns the stage gives them at 1x around one ground point. */
+	const check = (cells: Img[], drawings: { image: Img | null; ground: Vector }[]) => {
 		expect(cells).toHaveLength(drawings.length);
-		const grounds = cells.map((cell, i) => {
+		const points = cells.map((cell, i) => {
 			const { image, ground } = drawings[i];
 			expect([cell.w, cell.h].every(Number.isInteger)).toBe(true);
 			expect(crop(cell)).toEqual(crop(image!));
-			return opaqueBox(cell)!.x0 - opaqueBox(image!)!.x0 + ground.x;
+			const column = opaqueBox(cell)!.x0 - opaqueBox(image!)!.x0;
+			return column - framePosition(ground, { x: 0, y: 0 }, 1).x;
 		});
-		expect(Math.max(...grounds) - Math.min(...grounds)).toBeLessThanOrEqual(0.5);
+		expect(new Set(points).size).toBe(1);
 	};
 	type Rendered = { images?: { page: { rows: { cells: { image: unknown }[] }[] } }[] };
 	const cellsOf = ({ images }: Rendered) =>
