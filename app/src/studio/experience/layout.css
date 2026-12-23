@@ -658,7 +658,11 @@
 .equipment-modes button[data-activity] .bu-tab-label {
 	column-gap: 4px;
 }
-.equipment-modes button[data-activity] .bu-tab-label::after {
+:is(
+	.equipment-modes button[data-activity] .bu-tab-label,
+	.overview-tab[data-activity],
+	.slot-tab[data-activity] .slot-drag-icon
+)::after {
 	content: '';
 	flex: none;
 	width: 6px;
@@ -666,7 +670,11 @@
 	border-radius: 50%;
 	background: var(--bu-accent);
 }
-.equipment-modes button[data-activity='stopped'] .bu-tab-label::after {
+:is(
+	.equipment-modes button[data-activity='stopped'] .bu-tab-label,
+	.overview-tab[data-activity='stopped'],
+	.slot-tab[data-activity='stopped'] .slot-drag-icon
+)::after {
 	background: var(--bu-danger);
 }
 .customize-panel {
@@ -764,6 +772,21 @@
 	width: 100%;
 	min-height: 54px;
 	padding: 8px 2px 7px;
+}
+/* A slot's work dot sits on its icon's corner, apart from the worn dot below the label. */
+.slot-tab[data-activity] .slot-drag-icon::after {
+	position: absolute;
+	top: -2px;
+	right: -6px;
+}
+/* Try on's sits beside its label's top corner, in the tab's own padding, so the header keeps one row on a small phone. */
+.overview-tab[data-activity] {
+	position: relative;
+	&::after {
+		position: absolute;
+		top: calc(50% - 12px);
+		right: 0;
+	}
 }
 .slot-tab .bu-rail-label {
 	max-width: 60px;

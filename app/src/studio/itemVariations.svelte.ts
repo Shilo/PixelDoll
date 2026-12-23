@@ -394,6 +394,9 @@ export function itemVariationFlashReason(slot: string, hasReference: boolean) {
 export function itemVariationBatches() {
 	return cache.get(doc.id) ?? [];
 }
+/** The activity scope of a look's finish requests, once it was finished. */
+export const itemVariationScope = (candidateId: string) =>
+	reviews.get(reviewKey(doc.id, candidateId))?.draft.activityScope;
 export function itemVariationSaving(candidateId: string) {
 	return savingVariations.has(reviewKey(doc.id, candidateId));
 }

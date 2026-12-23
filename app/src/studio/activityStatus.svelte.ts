@@ -11,6 +11,7 @@ import {
 	stoppedWork,
 	store
 } from './state.svelte.ts';
+import { itemVariationBatches, itemVariationScope } from './itemVariations.svelte.ts';
 import { stateProgress, stateRuns } from './stateJobs.svelte.ts';
 
 const jobs = fromStore(queue);
@@ -32,6 +33,17 @@ function jobTab(clip: string): 'moves' | 'states' {
 /** A move or item job of the open character whose tab is on screen to show it. */
 const tabbedJob = (projectId: string, clip: string) =>
 	projectId === doc.id && workTabs[jobTab(clip)];
+/** A request for the open character's Try on looks: a preview's own, or one that finishes a look. */
+function tryOnRequest({ id, activityScope }: JobRec) {
+	return itemVariationBatches().some(
+		(batch) =>
+			batch.receiptId === id ||
+			batch.candidates.some((look) => {
+				const scope = itemVariationScope(look.id);
+				return !!scope && (activityScope === scope || !!activityScope?.startsWith(scope + ':'));
+			})
+	);
+}
 const live = (job: JobRec) =>
 	job.state === 'queued' || job.state === 'submitting' || job.state === 'running';
 
@@ -59,11 +71,12 @@ export const activityStatus = {
 			Object.entries(stateRuns).some(([token, run]) => !!run.error && !tabbedState(token))
 		)
 			return 'stopped';
-		// A request belongs to a tab when it is one of that tab's drafts' calls, its move job's or its States'.
+		// A request belongs to a tab when it is one of that tab's drafts' calls, its previews', its move job's or its States'.
 		const draftCalls = new Set(ownDrafts.flatMap((g) => g.draft.calls.map((call) => call.recId)));
 		const moveScope = tabbedMove ? moving.spec?.activityScope : undefined;
 		const shownRequest = (job: JobRec) =>
 			draftCalls.has(job.id) ||
+			(workTabs.wardrobe && tryOnRequest(job)) ||
 			(!!moveScope && job.activityScope === moveScope) ||
 			(!!job.activityScope?.startsWith('state:') && tabbedState(job.activityScope.split(':')[1]));
 		const busy =
@@ -79,19 +92,39 @@ export const activityStatus = {
 	}
 };
 
-/** The dot on a customization tab for the open character's work there: red when some of it failed, else gold while it
- *  runs, waits its turn or waits for a review. Wardrobe has its item drafts; Moves and States have their move, item
- *  and State jobs. Colors and Outfits run no generations. */
-export function tabActivity(tab: WorkTab): WorkDot {
+/** The dot of the open character's item drafts: all of them, or those of one slot on its rail button. */
+export function draftActivity(slot?: string): WorkDot {
 	let busy = false;
-	if (tab === 'wardrobe') {
-		for (const g of gens) {
-			if (g.draft.rigId !== doc.id) continue;
-			if (g.phase === 'failed') return 'stopped';
-			busy = true;
-		}
-		return busy ? 'busy' : undefined;
+	for (const g of gens) {
+		if (g.draft.rigId !== doc.id || (slot && g.input.slot !== slot)) continue;
+		if (g.phase === 'failed') return 'stopped';
+		busy = true;
 	}
+	return busy ? 'busy' : undefined;
+}
+/** The dot on Try on: looks being drawn or finished, red when a request for them brought nothing back. Finished looks wait
+ *  there for as long as the user likes, so they are not work. */
+export function tryOnActivity(): WorkDot {
+	const batches = itemVariationBatches();
+	if (batches.some(({ status }) => status === 'stopped')) return 'stopped';
+	return batches.some(
+		({ status, candidates }) =>
+			status === 'generating' || candidates.some(({ phase }) => phase === 'finishing')
+	)
+		? 'busy'
+		: undefined;
+}
+
+/** The dot on a customization tab for the open character's work there: red when some of it failed, else gold while it
+ *  runs, waits its turn or waits for a review. Wardrobe has its item drafts and Try on previews; Moves and States have
+ *  their move, item and State jobs. Colors and Outfits run no generations. */
+export function tabActivity(tab: WorkTab): WorkDot {
+	if (tab === 'wardrobe') {
+		const drafts = draftActivity(),
+			previews = tryOnActivity();
+		return drafts === 'stopped' ? drafts : (previews ?? drafts);
+	}
+	let busy = false;
 	if (!store.project) return;
 	if (
 		moving.spec &&
