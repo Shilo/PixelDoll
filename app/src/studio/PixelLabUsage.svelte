@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { ChevronRight, Gauge } from './icons.ts';
+	import { keepHeight } from './keepHeight.ts';
 	import { formatNumber, formatPercent, t } from 'whisper-i18n/svelte';
 
 	let {
@@ -43,86 +44,97 @@
 			? formatNumber(creditBalance, { style: 'currency', currency: 'USD' })
 			: null
 	);
+	// The first balance often lands while the window is in use: its rows are already there, and an account with fewer
+	// keeps their room, so nothing below moves.
+	const checking = $derived(!app.balance && !app.balanceError);
+	const plan = $derived(checking ? '…' : balance?.subscription?.plan);
+	const showUsage = $derived(usage || (checking && app.key && !app.keyRejected));
 </script>
 
 {#if detailed}
-	<div class="usage detailed-usage">
-		{#if !hideHeading || actions || balance?.subscription?.plan}
+	<div class="usage detailed-usage" {@attach keepHeight}>
+		{#if !hideHeading || actions || plan}
 			<div class="usage-heading">
 				{#if !hideHeading}
 					<h4 class="settings-label">{t('usage.title')}</h4>
-				{:else if balance?.subscription?.plan}
-					<span class="bu-muted">{balance.subscription.plan}</span>
+				{:else if plan}
+					<span class="bu-muted">{plan}</span>
 				{/if}
 				{#if actions}<span class="usage-actions">{@render actions()}</span>{/if}
 			</div>
 		{/if}
-		{#if !hideHeading && balance?.subscription?.plan}
-			<span class="bu-muted">{balance.subscription.plan}</span>
+		{#if !hideHeading && plan}
+			<span class="bu-muted">{plan}</span>
 		{/if}
-		{#if usage}
+		{#if usage || checking}
 			<div class="usage-stat">
 				<span>{t('usage.generations')}</span>
-				<span class="bu-number">{formatNumber(usage.used)} / {formatNumber(usage.total)}</span>
+				<span class="bu-number"
+					>{usage ? `${formatNumber(usage.used)} / ${formatNumber(usage.total)}` : '…'}</span
+				>
 			</div>
 			<progress
 				class="bu-progress"
-				value={usage.used}
-				max={usage.total}
+				value={usage?.used ?? 0}
+				max={usage?.total ?? 1}
 				aria-label={t('usage.generations')}
+				aria-hidden={checking}
 			></progress>
 			<div class="usage-stat bu-muted bu-small">
-				<span>{t('usage.used', { percent: usedPercent })}</span>
-				<span>{t('usage.remaining', { n: formatNumber(usage.remaining) })}</span>
+				{#if usage}
+					<span>{t('usage.used', { percent: usedPercent })}</span>
+					<span>{t('usage.remaining', { n: formatNumber(usage.remaining) })}</span>
+				{:else}<span>{t('usage.checking')}</span>{/if}
 			</div>
 		{:else}
-			<span class="bu-muted bu-small"
-				>{t(app.balance || app.balanceError ? 'usage.unavailable' : 'usage.checking')}</span
-			>
+			<span class="bu-muted bu-small">{t('usage.unavailable')}</span>
 		{/if}
-		{#if credits !== null}
+		{#if credits !== null || checking}
 			<div class="usage-stat">
-				<span>{t('usage.creditBalance')}</span><span class="bu-number">{credits}</span>
+				<span>{t('usage.creditBalance')}</span><span class="bu-number">{credits ?? '…'}</span>
 			</div>
 		{/if}
 	</div>
 {:else}
-	<span class={['usage', { compact }]}>
+	<span class={['usage', { compact }]} {@attach keepHeight}>
 		<span class="summary">
 			<span class="label"><Gauge size={18} /><span>{label ?? t('usage.title')}</span></span>
-			{#if usage}
+			{#if showUsage}
 				<span class="count bu-small bu-number">
-					{formatNumber(usage.used)}<span class="bu-muted">{` / ${formatNumber(usage.total)}`}</span
-					>
+					{#if usage}{formatNumber(usage.used)}<span class="bu-muted"
+							>{` / ${formatNumber(usage.total)}`}</span
+						>{:else}…{/if}
 				</span>
 			{/if}
 			<span class="actions">
 				{#if compact}<ChevronRight size={16} aria-hidden="true" />{:else}{@render actions?.()}{/if}
 			</span>
-			{#if !usage && (app.key || !compact)}
-				<span class="detail bu-small bu-muted">
-					{!app.key
-						? t('usage.notConnected')
-						: app.balance || app.balanceError || app.keyRejected
-							? t('usage.unavailable')
-							: t('usage.checking')}
-				</span>
-			{/if}
-			{#if usage || credits !== null}
+			{#if showUsage}
 				<span class="meter">
-					{#if usage}
-						<progress class="bu-progress" value={usage.used} max={usage.total} aria-hidden="true"
-						></progress>
-						<span class="bu-small bu-muted bu-number">
-							{t('usage.used', { percent: usedPercent })}
-						</span>
-					{/if}
+					<progress
+						class="bu-progress"
+						value={usage?.used ?? 0}
+						max={usage?.total ?? 1}
+						aria-hidden="true"
+					></progress>
+					<span class="bu-small bu-muted bu-number">
+						{usage ? t('usage.used', { percent: usedPercent }) : t('usage.checking')}
+					</span>
 					{#if credits !== null}
-						{#if usage}<span class="bu-small bu-muted" aria-hidden="true">·</span>{/if}
+						<span class="bu-small bu-muted" aria-hidden="true">·</span>
 						<span class="credits bu-small bu-muted bu-number"
 							>{t('usage.credits', { credits })}</span
 						>
 					{/if}
+				</span>
+			{:else if app.key || !compact}
+				<!-- One line, like the meter: an account with only credits shows just those. -->
+				<span class="detail bu-small bu-muted bu-number">
+					{credits !== null
+						? t('usage.credits', { credits })
+						: app.key
+							? t('usage.unavailable')
+							: t('usage.notConnected')}
 				</span>
 			{/if}
 		</span>
@@ -131,6 +143,7 @@
 
 <style>
 	.detailed-usage {
+		flex: none;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;

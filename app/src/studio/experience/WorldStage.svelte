@@ -44,6 +44,7 @@
 	import { actionBox, actionScale, scaledActions } from './actionArc.ts';
 	import { floorRing, lineupLift, RING_STROKE } from './floorRing.ts';
 	import { gearTargets } from './gearTargets.ts';
+	import { DragTurn } from './dragTurn.ts';
 	import { gearFeedback } from './gearFeedback.ts';
 	import { drawSlotBracket, slotLabelPosition } from './slotMark.ts';
 	import { slotBracket } from '../creation/slotBracket.ts';
@@ -628,6 +629,7 @@
 		jumpKeys.clear();
 		shifts.clear();
 		clearHover();
+		endTurn();
 		release();
 		letGo();
 		play.reset();
@@ -736,23 +738,73 @@
 			// Held movement keys carry on under the sheet (elsewhereKey); presses and stick input end.
 			release();
 			letGo();
+			endTurn();
 		}
 	});
+	/** The facings the keys and a drag choose from: none where the stage shows one fixed pose. */
+	const turnDirections = () =>
+		experience.mode !== 'preview' || (fitting && 'project' in fitting) || !availability || ui.sheet
+			? []
+			: experience.frozen
+				? sourceDirections
+				: availability.directions;
 	function previewFacing() {
-		if (
-			experience.mode !== 'preview' ||
-			(fitting && 'project' in fitting) ||
-			!availability ||
-			ui.sheet ||
-			document.activeElement !== host
-		)
-			return;
-		const direction = nearestDirection(
-			experience.frozen ? sourceDirections : availability.directions,
-			keyboardVector(keys),
-			shownDirection
-		);
+		if (document.activeElement !== host) return;
+		const direction = nearestDirection(turnDirections(), keyboardVector(keys), shownDirection);
 		if (direction) face(direction);
+	}
+	/** A press in Preview that turns the character (dragTurn.ts) once it moves too far to be a click or tap. */
+	let turn: {
+		pointerId: number;
+		x: number;
+		y: number;
+		from: DirectionName;
+		drag: DragTurn<DirectionName>;
+		begun: boolean;
+	} | null = null;
+	/** `from`: the facing Escape puts back, before a mouse press on a companion took it. */
+	function armTurn(e: PointerEvent, from = shownDirection) {
+		if (turn?.begun || !e.isPrimary || turnDirections().length < 2) return;
+		const press = { x: e.clientX, y: e.clientY };
+		const hero = picks.find((p) => p.direction === shownDirection);
+		const beside = hero && !picks.some((p) => hits(e, p));
+		const center = beside ? { x: (hero.l + hero.r) / 2, y: (hero.t + hero.b) / 2 } : null;
+		turn = {
+			pointerId: e.pointerId,
+			...press,
+			from,
+			drag: new DragTurn(shownDirection, press, center),
+			begun: false
+		};
+	}
+	/** Whether this pointer is turning the character, so nothing else reads its movement. */
+	function turnWith(e: PointerEvent) {
+		if (turn?.pointerId !== e.pointerId) return false;
+		// The button was let go outside the page.
+		if (e.pointerType === 'mouse' && !(e.buttons & 1)) {
+			endTurn();
+			return false;
+		}
+		if (!turn.begun) {
+			if (Math.hypot(e.clientX - turn.x, e.clientY - turn.y) <= TAP_REACH) return false;
+			turn.begun = true;
+			clearHover();
+			host.classList.add('turning');
+			// A finger is captured by the browser already; capturing it again would hand it over mid-drag.
+			if (e.pointerType !== 'touch') host.setPointerCapture(e.pointerId);
+		}
+		const direction = turn.drag.move({ x: e.clientX, y: e.clientY }, turnDirections());
+		if (direction !== shownDirection) face(direction);
+		return true;
+	}
+	function endTurn(restore = false) {
+		if (!turn) return;
+		const { pointerId, from, begun } = turn;
+		turn = null;
+		if (!begun) return;
+		host?.classList.remove('turning');
+		if (host?.hasPointerCapture(pointerId)) host.releasePointerCapture(pointerId);
+		if (restore) face(from);
 	}
 	function keyup(e: KeyboardEvent) {
 		const k = pressedKey(e);
@@ -843,6 +895,11 @@
 		)
 			return;
 		const k = e.key.toLowerCase();
+		if (k === 'escape' && turn?.begun) {
+			e.preventDefault();
+			endTurn(true);
+			return;
+		}
 		if (k === 'escape' && document.fullscreenElement) return;
 		if (
 			experience.screen === 'creation' &&
@@ -948,6 +1005,8 @@
 		/** The Wardrobe tile of the item drawn under the press, which a release in place selects. */
 		item?: { item: Item; key: string } | null;
 	} | null = null;
+	/** How far a press may move, in px, and still be a click or tap. */
+	const TAP_REACH = 8;
 	type PointerLocation = { clientX: number; clientY: number };
 	const hits = (e: PointerLocation, box: HitBox) =>
 		e.clientX >= box.l && e.clientX <= box.r && e.clientY >= box.t && e.clientY <= box.b;
@@ -1058,6 +1117,7 @@
 		if (e.defaultPrevented || e.button !== 2 || ui.sheet || doc.loading) return;
 		if (experience.mode !== 'preview' || !picks.some((p) => hits(e, p))) return;
 		e.preventDefault();
+		endTurn();
 		oncharacteractions(host, new DOMRect(e.clientX, e.clientY, 1, 1));
 	}
 	function down(e: PointerEvent) {
@@ -1080,8 +1140,10 @@
 						item: direction ? null : pressedTile(e)
 					}
 				: null;
+			armTurn(e);
 			return;
 		}
+		const from = shownDirection;
 		if (direction) face(direction);
 		// A click that does not turn the character may select the item drawn under it, once released in place.
 		else if (!live && e.isPrimary)
@@ -1092,7 +1154,7 @@
 				direction: undefined,
 				item: pressedTile(e)
 			};
-		if (!live) return;
+		if (!live) return armTurn(e, from);
 		if (e.pointerType === 'mouse') {
 			host.setPointerCapture(e.pointerId);
 			mouseOwned = true;
@@ -1245,9 +1307,10 @@
 		updateItemHover(previous);
 	}
 	function drag(e: PointerEvent) {
+		if (turnWith(e)) return;
 		if (
 			pendingTap?.pointerId === e.pointerId &&
-			Math.hypot(e.clientX - pendingTap.x, e.clientY - pendingTap.y) > 8
+			Math.hypot(e.clientX - pendingTap.x, e.clientY - pendingTap.y) > TAP_REACH
 		) {
 			pendingTap = null;
 			pressedItem = null;
@@ -1271,13 +1334,16 @@
 	}
 	function up(e: PointerEvent) {
 		pressedItem = null;
+		// Taking the capture over from the part of the stage under a finger is no release.
+		if (turn?.pointerId === e.pointerId && (e.type !== 'lostpointercapture' || e.target === host))
+			endTurn(e.type === 'pointercancel');
 		if (pendingTap?.pointerId === e.pointerId) {
 			const tap = pendingTap;
 			pendingTap = null;
 			if (
 				e.type === 'pointerup' &&
 				e.button === 0 &&
-				Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 8
+				Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= TAP_REACH
 			) {
 				if (!tap.direction) {
 					if (tap.item && !picked(e)) void selectAt(tap.item.item, tap.item.key);
@@ -1300,6 +1366,7 @@
 		interruptions++;
 		pendingTap = null;
 		pressedItem = null;
+		endTurn();
 		gearFeedback.clear();
 		shifts.clear();
 		endWalk();
@@ -1404,7 +1471,9 @@
 			releaseKeyActions();
 		} else if (e.button !== 0 && e.button !== 2 && keys.size) endWalk();
 	}
-	function pressEnded() {
+	function pressEnded(e: PointerEvent) {
+		// A press that left the stage before it turned anything ends out here.
+		if (turn?.pointerId === e.pointerId && !turn.begun) turn = null;
 		if (clicking) {
 			const pressed = clicking;
 			clicking = null;
@@ -2780,6 +2849,7 @@
 				steer(IDLE);
 				pendingTap = null;
 				pressedItem = null;
+				endTurn();
 				secondaryTouches.clear();
 			},
 			onchange: (scale) => {
@@ -2917,6 +2987,9 @@
 	.world-notes.top-hint {
 		top: 8px;
 		bottom: auto;
+	}
+	:global(.world-stage.turning) .world-input {
+		cursor: var(--bu-cursor-grabbing);
 	}
 	/* A held right button aims at the cursor. */
 	:global(.world-stage.live.aiming) .world-input {

@@ -22,6 +22,7 @@
 	className="release-news-sheet"
 	overlay
 	topLayer
+	loading={releaseNews.entries === undefined}
 	onclose={releaseNews.close}
 >
 	<div class="release-news">

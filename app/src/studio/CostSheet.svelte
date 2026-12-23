@@ -647,6 +647,7 @@
 		: ui.returnTo === 'details'
 			? store.projects.find((p) => p.id === ui.details)?.name
 			: undefined}
+	loading={!error && !character && scope !== 'all'}
 	onclose={() => (ui.sheet = null)}
 >
 	<div class="cost-sheet">

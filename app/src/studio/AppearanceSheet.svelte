@@ -419,6 +419,7 @@
 	{dirty}
 	backDiscards
 	exitNote={running ? `${form}-running` : undefined}
+	loading={!failure && (!loaded || (!attempt && !quote && !quoteFailure))}
 	onclose={() => (ui.sheet = null)}
 	back={draft.back ? () => (ui.sheet = draft.back!) : undefined}
 	backTo={draft.back ? t(draft.back === 'setup' ? 'setup.title' : 'studio.titleItem') : undefined}

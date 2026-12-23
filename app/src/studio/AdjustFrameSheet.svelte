@@ -230,6 +230,7 @@
 		? store.projects.find((p) => p.id === ui.details)?.name
 		: undefined}
 	onclose={() => (ui.sheet = null)}
+	loading={!loaded && !error}
 >
 	{#if loaded && m && facts}
 		<p class="muted">{t('adjustFrame.intro')}</p>
@@ -356,27 +357,32 @@
 					</p>{/if}
 				{#if changed}<p class="muted small">{t('adjustFrame.consequences')}</p>{/if}
 				{#if keepsLooks}<p class="muted small">{t('directionsSheet.keepsLooks')}</p>{/if}
-				{#if blocked}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
-						{displayTabError(blocked)}
-					</p>{/if}
-				{#if queueTabBlock(blocked)}<TabHandoff />{:else if blockedByWork(blocked)}<button
-						class="bu-btn"
-						data-trail="adjustFrame.viewPendingWork"
-						onclick={() =>
-							void openPendingWork({
-								projectId: id,
-								flows: !!blocked && blocked.translation.key !== 'adjustFrame.errors.resolveDrafts'
-							})}>{openerLabel(t('deleteSheet.viewPendingWork'))}<SurfaceChevron /></button
-					>{/if}
-				{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-						{displayTabMessage(error)}<ReportButton {error} />
-					</p>{/if}
 			</div>
 		</div>
-	{:else if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-			{displayTabMessage(error)}<ReportButton {error} />
-		</p>
-	{:else}<p class="muted" role="status">{t('adjustFrame.loading')}</p>{/if}
+	{:else if !error}<p class="muted" role="status">{t('adjustFrame.loading')}</p>{/if}
+	{#snippet notice()}
+		{#if loaded && blocked}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="warning"
+				role="status"
+			>
+				{displayTabError(blocked)}
+			</p>
+			{#if queueTabBlock(blocked)}<TabHandoff />{:else if blockedByWork(blocked)}<button
+					class="bu-btn"
+					data-trail="adjustFrame.viewPendingWork"
+					onclick={() =>
+						void openPendingWork({
+							projectId: id,
+							flows: !!blocked && blocked.translation.key !== 'adjustFrame.errors.resolveDrafts'
+						})}>{openerLabel(t('deleteSheet.viewPendingWork'))}<SurfaceChevron /></button
+				>{/if}
+		{/if}
+		{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+				{displayTabMessage(error)}<ReportButton {error} />
+			</p>{/if}
+	{/snippet}
 	{#snippet footer()}
 		{#if loaded}<button
 				class="bu-action btn plain"

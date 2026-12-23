@@ -1,5 +1,7 @@
 import {
 	checkPickerHover,
+	controlAt,
+	pointOf,
 	openStudio,
 	reloadStudio,
 	enterStudio,
@@ -966,6 +968,20 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 	expect(new URL(href!).searchParams.get('details')).toBe(
 		(await report.locator('pre').textContent())!.split('Technical details\n')[1]
 	);
+	// Where the browser refuses the clipboard, the way to copy by hand is in view and the buttons stay under the pointer.
+	await page.evaluate(() => {
+		navigator.clipboard.writeText = () =>
+			Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError'));
+	});
+	const copyReport = report.getByRole('button', { name: 'Copy report', exact: true });
+	const [atCopy, atOpen] = [
+		await pointOf(copyReport),
+		await pointOf(report.getByRole('link', { name: 'Open on GitHub' }))
+	];
+	await page.mouse.click(atCopy.x, atCopy.y);
+	await expect(report.getByRole('alert')).toBeInViewport({ ratio: 1 });
+	expect(await controlAt(page, atCopy)).toBe('Copy report');
+	expect(await controlAt(page, atOpen)).toContain('Open on GitHub');
 	await report.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(report).toHaveCount(0);
 	// Pressing the message itself still dismisses the notice.
@@ -1126,6 +1142,89 @@ test('returning visits keep library backup in More options and preserve archives
 	const archive = [...files.keys()].find((name) => name.startsWith('archives/'));
 	expect(archive).toMatch(/^archives\/[a-f0-9]{64}\.zip$/);
 	await expect(page.getByText('Backup is ready to download.', { exact: true })).toHaveCount(0);
+});
+
+test('an AI app’s spending approval keeps Cancel and its checkbox under the pointer when the balance arrives late', async ({
+	page,
+	context
+}, info) => {
+	const dev = info.config.projects.find((project) => project.name === 'browser-selftests')!.use
+		.baseURL!;
+	let sendBalance!: () => void;
+	let balance = Promise.resolve();
+	await context.route('https://api.pixellab.ai/v2/balance', async (route) => {
+		await balance;
+		await route.fulfill({
+			json: {
+				credits: { type: 'usd', usd: 4.2 },
+				subscription: {
+					status: 'active',
+					plan: 'Tier 3: Pixel Architect',
+					generations: 900,
+					total: 1000
+				}
+			}
+		});
+	});
+	await openStudio(page, dev);
+	const approval = page.getByRole('alertdialog');
+	const purpose = 'A winter coat and matching boots in all four directions';
+	for (const viewport of [
+		{ width: 1280, height: 800 },
+		{ width: 320, height: 568 }
+	]) {
+		await page.setViewportSize(viewport);
+		balance = new Promise((resolve) => (sendBalance = resolve));
+		// The request an AI app makes, answered in this window; the Desktop app offers automatic approval with it.
+		const answer = page.evaluateHandle(async (purpose) => {
+			const paths = [
+				'/src/studio/automation/paid/approval.ts',
+				'/src/desktop/approvals.ts',
+				'/src/lib/app.svelte.ts'
+			];
+			const [{ askApproval }, { installApprovals }, { app }] = (await Promise.all(
+				paths.map((path) => import(path))
+			)) as [
+				typeof import('../../src/studio/automation/paid/approval.ts'),
+				typeof import('../../src/desktop/approvals.ts'),
+				typeof import('../../src/lib/app.svelte.ts')
+			];
+			installApprovals();
+			app.key = 'test-only-approval-key';
+			app.balance = null;
+			return {
+				answered: askApproval(
+					{
+						id: crypto.randomUUID(),
+						purpose,
+						generations: 40,
+						clientLabel: 'Claude Desktop',
+						autoApproval: { limit: 100, enabled: false, blocked: false, approvedToday: 0 }
+					},
+					new AbortController().signal
+				)
+			};
+		}, purpose);
+		const cancel = approval.getByRole('button', { name: 'Cancel', exact: true });
+		const optIn = approval.getByRole('checkbox');
+		await expect(approval.getByText('Checking', { exact: false })).toHaveCount(1);
+		// What will be paid for can be read before anything is approved.
+		await expect(approval.getByText(purpose)).toBeInViewport({ ratio: 1 });
+		const atCancel = await pointOf(cancel);
+		await optIn.scrollIntoViewIfNeeded();
+		const atOptIn = await pointOf(optIn);
+		sendBalance();
+		await expect(approval.getByText('100 / 1,000')).toHaveCount(1);
+		await page.mouse.click(atOptIn.x, atOptIn.y);
+		// Turning it on moves neither the checkbox nor Cancel, so a second press takes it back.
+		await expect(optIn).toBeChecked();
+		await page.mouse.click(atOptIn.x, atOptIn.y);
+		await expect(optIn).not.toBeChecked();
+		expect(await controlAt(page, atCancel)).toBe('Cancel');
+		await page.mouse.click(atCancel.x, atCancel.y);
+		expect(await (await answer).evaluate(({ answered }) => answered)).toBe('denied');
+		await expect(approval).toHaveCount(0);
+	}
 });
 
 test('Library deletes local work only after confirmation and offers a backup first', async ({

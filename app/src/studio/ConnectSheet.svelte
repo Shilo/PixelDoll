@@ -280,7 +280,13 @@
 
 <Sheet
 	{title}
-	footer={showForm && !purchaseInterrupted ? connectFooter : undefined}
+	footer={purchaseInterrupted
+		? undefined
+		: showForm
+			? connectFooter
+			: fundingRevision !== undefined && purchase
+				? fundingFooter
+				: undefined}
 	back={settingsNavigation.accountOpen ? closeSettingsAccount : undefined}
 	backTo={t('export.sheet.settings')}
 	onclose={() => (ui.sheet = null)}
@@ -305,6 +311,17 @@
 						}
 					]}
 		/>
+	{/snippet}
+
+	{#snippet notice()}
+		{#if app.balanceError && !showForm && !purchaseInterrupted}
+			<p class="bu-notice" data-size="compact" data-tone="danger" role="status">
+				{t('usage.loadFailed')}<ReportButton
+					message={message('usage.loadFailed')}
+					facts={balanceFacts()}
+				/>
+			</p>
+		{/if}
 	{/snippet}
 
 	{#if agentConnect.request}
@@ -343,14 +360,6 @@
 				</span>
 			{/snippet}
 		</PixelLabUsage>
-		{#if app.balanceError}
-			<p class="bu-notice" data-size="compact" data-tone="danger" role="status">
-				{t('usage.loadFailed')}<ReportButton
-					message={message('usage.loadFailed')}
-					facts={balanceFacts()}
-				/>
-			</p>
-		{/if}
 		<p class="small bu-muted">
 			{t(app.remembered ? 'connectSheet.connectedRemembered' : 'connectSheet.connectedForTab')}
 		</p>
@@ -377,24 +386,6 @@
 			<p class="bu-notice" data-size="compact" data-tone="warning" id={purchaseCost}>
 				{t('tierNotice.usdFunding')}
 			</p>
-			<div class="field-row">
-				<button class="bu-action btn" data-variant="quiet" onclick={() => (ui.sheet = null)}
-					>{t('common.cancel')}</button
-				>
-				<button
-					class="bu-action btn"
-					data-variant="primary"
-					bind:this={confirmFundingButton}
-					aria-describedby={purchaseDescription}
-					data-trail="connect.confirmFunding"
-					onkeydown={ignoreKeyRepeat}
-					disabled={!!app.balanceError ||
-						tierDecision(app.balance, { required: minimumTier }).kind === 'required'}
-					onclick={confirmFunding}
-					>{t('connectSheet.confirmGeneration')}
-					<span class="cost">~{purchaseEstimate}</span></button
-				>
-			</div>
 		{:else if accountTier(app.balance) === 0}
 			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				{t('connectSheet.freePlanNotice')}
@@ -569,6 +560,25 @@
 	{/if}
 	<span id={externalHint} hidden>{t('noticeLink.opensInANewTab')}</span>
 </Sheet>
+
+{#snippet fundingFooter()}
+	<button class="bu-action btn" data-variant="quiet" onclick={() => (ui.sheet = null)}
+		>{t('common.cancel')}</button
+	>
+	<button
+		class="bu-action btn"
+		data-variant="primary"
+		bind:this={confirmFundingButton}
+		aria-describedby={purchaseDescription}
+		data-trail="connect.confirmFunding"
+		onkeydown={ignoreKeyRepeat}
+		disabled={!!app.balanceError ||
+			tierDecision(app.balance, { required: minimumTier }).kind === 'required'}
+		onclick={confirmFunding}
+		>{t('connectSheet.confirmGeneration')}
+		<span class="cost">~{purchaseEstimate}</span></button
+	>
+{/snippet}
 
 {#snippet connectFooter()}
 	{#if purchase && !replacing}

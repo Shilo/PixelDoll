@@ -865,6 +865,7 @@ label.row:hover:not(:has(> input:disabled)) {
 
 /* activity */
 .act-list {
+	flex: none;
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
@@ -1115,6 +1116,53 @@ dialog.sheet.side::backdrop {
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
+}
+/* A sheet with live notices: they lie over the bottom of the body, which ends above them. The body asks only for its own
+   height and the room of a notice that was there when the sheet opened, so a later one never resizes the sheet, unless
+   the body would keep less than 5rem. */
+.sheet-main {
+	flex: 1;
+	min-height: 0;
+	position: relative;
+	display: grid;
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+	overflow: hidden;
+}
+.sheet-main::after {
+	content: '';
+	grid-area: 1 / 1;
+	height: calc(var(--notice-height) + 5rem);
+	pointer-events: none;
+}
+.sheet-main > .sheet-body {
+	grid-area: 1 / 1;
+	height: calc(100% - var(--notice-height));
+	margin-bottom: var(--notice-room, var(--notice-height));
+}
+.sheet-notice {
+	position: absolute;
+	inset: auto 0 0;
+	max-height: calc(100% - 5rem);
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 0 20px 16px;
+	overflow: auto;
+	scrollbar-gutter: stable;
+}
+.sheet-notice:not(:has(*)) {
+	display: none;
+}
+/* The body's last controls may have been under the pointer a moment ago: a press already on its way must not reach what
+   the notice offers. On each control itself, because one may set its own pointer events (Report does). A delay, not a
+   duration, so reduced motion keeps it. */
+.sheet-notice :is(a, button, input, select, summary, textarea) {
+	animation: notice-wait 0s 0.8s backwards;
+}
+@keyframes notice-wait {
+	from {
+		pointer-events: none;
+	}
 }
 /* Note first, then up to two more actions, primary last. Actions that no longer fit on one row wrap onto their own
    rows in the same order, so the primary stays last at every width and in every language. */

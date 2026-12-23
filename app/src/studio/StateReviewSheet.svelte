@@ -265,6 +265,7 @@
 	title={attempt ? moveLabel(attempt.id) : t('moves.addState')}
 	className="state-review-sheet"
 	locked={!!busy}
+	loading={status !== 'generating' && !review && !failure && !canContinue}
 	onclose={() => (ui.sheet = null)}
 	footer={review ? footer : !busy && (failure || canContinue) ? recoveryFooter : undefined}
 >
@@ -464,8 +465,10 @@
 		</div>
 	{/if}
 	<p class="faint small" role="status">{busy ? t(busy) : ''}</p>
-	{#if runError && !review}<ProblemNotice error={runError} />{/if}
-	{#if failure && failure !== runError}<ProblemNotice error={failure} />{/if}
+	{#snippet notice()}
+		{#if runError && !review}<ProblemNotice error={runError} />{/if}
+		{#if failure && failure !== runError}<ProblemNotice error={failure} />{/if}
+	{/snippet}
 </Sheet>
 
 {#snippet remainingQuote(quote: StateContinuationQuote)}

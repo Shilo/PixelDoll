@@ -96,12 +96,6 @@
 			>
 		{/snippet}
 	</PixelLabUsage>
-	{#if app.balanceError}<p class="bu-notice" data-size="compact" data-tone="danger" role="status">
-			{t('usage.loadFailed')}<ReportButton
-				message={message('usage.loadFailed')}
-				facts={balanceFacts()}
-			/>
-		</p>{/if}
 	<hr class="bu-separator" />
 {/if}
 <div data-setting="connection" tabindex="-1">
@@ -190,8 +184,25 @@
 		{/if}
 	</div>
 </div>
+{#if connected && app.balanceError}
+	<p class="bu-notice late-notice" data-size="compact" data-tone="danger" role="status">
+		{t('usage.loadFailed')}<ReportButton
+			message={message('usage.loadFailed')}
+			facts={balanceFacts()}
+		/>
+	</p>
+{/if}
 
 <style>
+	/* In view at the page's end, like a sheet's notices, so a refresh that fails moves nothing above it. */
+	.late-notice {
+		flex: none;
+		position: sticky;
+		inset-block-end: 0;
+	}
+	.late-notice > :global(button) {
+		animation: notice-wait 0s 0.8s backwards;
+	}
 	.connection-status {
 		margin-block: 0 4px;
 	}

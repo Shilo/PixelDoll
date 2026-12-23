@@ -20,6 +20,7 @@
 	import { updateNotice } from './updateNotice.svelte.ts';
 	import { settingsNavigation } from './settingsNavigation.svelte.ts';
 	import { claimSheetExit } from './sheetExit.ts';
+	import { holdEdge } from './holdEdge.ts';
 	import { openingTrigger, restoreTrigger } from './experience/focus.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { isHostedDesktop } from '../lib/renderer.ts';
@@ -40,6 +41,7 @@
 	let updateUrl = $state(''),
 		updateLink = $state<HTMLAnchorElement>();
 	let from: HTMLElement | null = null;
+	let release = () => {};
 	let prepareDesktopRecovery = prepareForUpdate;
 	const ios =
 		/iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -60,6 +62,7 @@
 		dialog.showModal();
 		// Like every sheet, start on the title rather than the X.
 		dialog.querySelector<HTMLElement>('.sheet-title')?.focus({ preventScroll: true });
+		release = holdEdge(dialog, 'top');
 		if (next === 'update') {
 			reloadOnly = $pwa.reloadOnly;
 			const allowAbout = () =>
@@ -86,6 +89,7 @@
 	function close() {
 		if (busy) return;
 		dialog.close();
+		release();
 		mode = null;
 		if (isHostedDesktop()) prepareDesktopRecovery = prepareForUpdate;
 		restoreTrigger(from);
@@ -100,9 +104,9 @@
 		const timer = setTimeout(() => (reloadStalled = true), 15_000);
 		return () => clearTimeout(timer);
 	});
-	function focusReload(button: HTMLButtonElement) {
-		// Tab can leave focus on the body while every modal control is disabled.
-		button.focus({ preventScroll: true });
+	/** What replaces a control that had focus takes it, so it never falls to the page behind. */
+	function takeFocus(element: HTMLElement) {
+		element.focus({ preventScroll: true });
 	}
 	function retryReload() {
 		error = '';
@@ -237,7 +241,9 @@
 		/>
 		<div class="sheet-body" id="pwa-dialog-description">
 			{#if mode === 'install'}
-				{#if $pwa.installError}<p role="alert">{displayNestedMessage($pwa.installError)}</p>{/if}
+				{#if $pwa.installError}<p role="alert" tabindex="-1" {@attach takeFocus}>
+						{displayNestedMessage($pwa.installError)}
+					</p>{/if}
 				{#if $pwa.installable || $pwa.installing}
 					<p>{t('pwaRuntime.yourBrowserIsReadyToInstallPixelDoll')}</p>
 					<button
@@ -305,7 +311,7 @@
 				{#if reloadStalled}
 					{#if error}<p role="alert">{displayNestedMessage(error)}</p>{/if}
 					<button
-						{@attach focusReload}
+						{@attach takeFocus}
 						type="button"
 						class="bu-action"
 						data-variant="primary"
