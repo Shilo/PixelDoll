@@ -38,26 +38,24 @@ export const templateLoops = (action?: string) =>
 		? MOVE_TEMPLATES[action].loop
 		: action === 'idle' || gaitTemplate(action);
 
+/** Moves whose name alone is too little: "running" mostly came back as a jog and "idle" as a still figure or one with stray
+ *  objects (docs/research/2026-12-22-pixminimax-default.md). */
+const MOTION_CUES = new Map([
+	['run', 'running fast, long strides, bent arms pumping opposite the legs'],
+	['idle', 'standing relaxed and breathing, chest and shoulders gently rising and falling']
+]);
+
 export function moveTemplatePrompt(action: string, loop = templateLoops(action)): string {
 	// A template that is not a gait needs its own prompt: `actionOf` would name its Walk-like id "walking".
 	const own = MOVE_TEMPLATES[action]?.prompt;
 	if (own) return own;
-	const prompt = characterActionTemplate('pixminimax', action)?.action ?? actionOf(action);
+	const prompt =
+		MOTION_CUES.get(action) ??
+		characterActionTemplate('pixminimax', action)?.action ??
+		actionOf(action);
 	return gaitTemplate(action) && loop
 		? `${prompt}, continuous even strides, no stopping or settling into a standing pose`
 		: prompt;
-}
-
-/** Whether a prompt still names the template's move ("slash" in "slash downward"), the word being typed included. */
-export function describesMove(text: string, action: string): boolean {
-	const words = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-	const names = words(`${action} ${moveTemplatePrompt(action).split(',')[0]}`).filter(
-		(word) => word.length > 2 && word !== 'the' && word !== 'from'
-	);
-	const typed = words(text);
-	return names.some(
-		(name) => typed.some((word) => word.startsWith(name)) || name.startsWith(typed.at(-1) ?? '')
-	);
 }
 
 export function automaticMoveEnd(loop: boolean | undefined): boolean {

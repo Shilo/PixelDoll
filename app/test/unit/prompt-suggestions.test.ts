@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest';
 import { SLOTS } from '../../src/lib/items/slots.ts';
 import { profileOf } from '../../src/studio/slots.ts';
-import { describesMove } from '../../src/studio/moveAnimationOptions.ts';
 import { promptSuggestionDefaults } from '../../src/studio/promptSuggestionDefaults.ts';
 import {
 	addSuggestion,
@@ -118,15 +117,4 @@ test('moving a suggestion places it at the shown position and ignores positions 
 	expect(ids(moveSuggestion(moved, defaults, 'gamma', 1))).toEqual(['alpha', 'gamma', 'beta']);
 	expect(moveSuggestion(moved, defaults, 'gamma', 3)).toBe(moved);
 	expect(moveSuggestion(moved, defaults, 'missing', 0)).toBe(moved);
-});
-
-test.each([
-	['slash downward', 'slash', true],
-	['running fast', 'run', true],
-	['getting up slowly', 'getting-up', true],
-	['ca', 'cast', true], // Still being typed.
-	['waving hello with one hand', 'slash', false],
-	['rolling forward', 'cast', false]
-])('"%s" still describes %s: %s', (text, action, expected) => {
-	expect(describesMove(text, action)).toBe(expected);
 });

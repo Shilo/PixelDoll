@@ -4734,7 +4734,7 @@
 			"pixminimax": {
 				"label": "Acciones complejas",
 				"detail": "Anima ataques expresivos, efectos y acciones de varios pasos.",
-				"con": "Las caminatas y otros ciclos simples apenas se mueven."
+				"con": "Puede añadir zapatos, armas o efectos que no pediste."
 			},
 			"skeletonV3": {
 				"label": "Movimiento guiado por poses",

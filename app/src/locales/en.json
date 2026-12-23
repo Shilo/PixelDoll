@@ -4734,7 +4734,7 @@
 			"pixminimax": {
 				"label": "Complex actions",
 				"detail": "Animates expressive attacks, effects and multi-step actions.",
-				"con": "Walks and other simple loops can barely move."
+				"con": "Can add shoes, weapons or effects you did not ask for."
 			},
 			"skeletonV3": {
 				"label": "Pose-guided motion",

@@ -3432,8 +3432,10 @@ export function skeletonMoveReview(
 		const action =
 			bodyRejected || draftWarning
 				? spec.action
-				: motion === spec.id && (!!MOVE_TEMPLATES[motion] || isAuthoredAction(motion))
-					? motion
+				: (motion === spec.id && !!MOVE_TEMPLATES[motion]) ||
+					  (isAuthoredAction(spec.id) &&
+							(motion === spec.id || motion === moveTemplatePrompt(spec.id)))
+					? spec.id
 					: undefined;
 		const preferred = candidate?.animation.cells ?? saved?.cells ?? moveFrames(manifest, spec);
 		const frameCount = defaultMoveFrameCount('skeleton-v3', manifest.rig.cell.w, preferred);
@@ -4815,10 +4817,7 @@ export function nativeMoveRequest(
 
 function moveMotionText(spec: MoveRequestSpec): string {
 	if (spec.text?.trim()) return spec.text.trim();
-	const motion = actionOf(spec.action ?? spec.id);
-	return gaitTemplate(spec.action) && spec.animation?.loop
-		? `${motion.slice(0, 830)}, continuous even strides, no stopping or settling into a standing pose`
-		: motion.slice(0, 900);
+	return moveTemplatePrompt(spec.action ?? spec.id, !!spec.animation?.loop).slice(0, 900);
 }
 
 async function moveReferenceImage(
