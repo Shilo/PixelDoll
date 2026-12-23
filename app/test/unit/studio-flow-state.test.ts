@@ -2851,10 +2851,27 @@ describe('undo history', () => {
 			expect(s.savedRevision('rig-horse')).toBeUndefined();
 			const before = s.linkedRevision('rig-horse');
 			expect(before).not.toBe(unread);
+			saved.set('rig-horse', { ...structuredClone(saved.get('rig-a')), id: 'rig-horse' });
+			mocks.all.mockImplementation(async () => [...saved.values()]);
 			channel.onmessage(
 				new MessageEvent('message', { data: { contentSaved: true, projectId: 'rig-horse' } })
 			);
 			expect(s.linkedRevision('rig-horse')).not.toBe(before);
+			// Its row follows the save too, moves included, without announcing it back to the tab that made it.
+			await vi.waitFor(() => expect(s.savedRevision('rig-horse')).toBeDefined());
+			channel.postMessage.mockClear();
+			const horse = saved.get('rig-horse');
+			horse.savedAt = new Date(1).toISOString();
+			horse.manifest.name = 'Pony';
+			horse.manifest.rig.animations[0].name = 'Resting';
+			channel.onmessage(
+				new MessageEvent('message', { data: { contentSaved: true, projectId: 'rig-horse' } })
+			);
+			await vi.waitFor(() =>
+				expect(s.store.projects.find(({ id }) => id === 'rig-horse')?.name).toBe('Pony')
+			);
+			expect(s.savedMoveName('rig-horse', horse.manifest.rig.animations[0].id)).toBe('Resting');
+			expect(channel.postMessage).not.toHaveBeenCalled();
 			// A save that reloads the open character announces it too, with no outfit left to save and announce itself.
 			await s.flushSave();
 			const shown = s.linkedRevision('rig-a');

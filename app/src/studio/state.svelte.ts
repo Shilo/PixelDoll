@@ -640,7 +640,9 @@ export function initUi() {
 				return;
 			}
 			if (data?.contentSaved === true) {
-				if (typeof data.projectId === 'string') noteContentSave(data.projectId);
+				if (typeof data.projectId !== 'string') return;
+				noteContentSave(data.projectId);
+				void syncListedLook(data.projectId);
 				return;
 			}
 			if (
@@ -1350,31 +1352,37 @@ export const linkedRevision = (id: string) =>
 	savedRevision(id) ?? `unlisted ${contentSaves[id] ?? 0} ${listReads}`;
 /** Keep one listed character in step with its saved record after a save reloaded it: its name, facts, saved time and
  *  thumbnail look, without reading the whole list again. */
-function syncProjectRef(p: StoredProject) {
+function syncProjectRef(p: StoredProject, announce = true) {
 	const listed = store.projects.find((entry) => entry.id === p.id);
 	// Missing from a list that could not be read, it has no look to compare, so its riders read it again.
-	if (!listed) return announceContentSave(p.id);
+	if (!listed) return announce ? announceContentSave(p.id) : void refreshProjects();
 	const ref = savedProjectRef(p);
-	// Another tab's riders of this character would otherwise keep its old artwork.
-	if (ref.look !== listed.look)
+	// Another tab's list and riders of this character would otherwise keep its old artwork.
+	if (announce && ref.look !== listed.look)
 		identityChannel?.postMessage({ contentSaved: true, projectId: p.id });
 	store.projects = store.projects.map((entry) => (entry.id === p.id ? ref : entry));
 }
 /** A save finished for a character this tab may not be showing: read its record and keep its listed summary in step, since
  *  only opening it reloads the record. The summary is not work the save depends on, so a read failure is logged, never
  *  reported as a failed save. */
-export async function syncStoredProject(id: string) {
+export async function syncStoredProject(id: string, announce = true) {
 	// The pending open may have read its record before the background save committed.
 	if (opening === id) openingIdentityRevision++;
 	const record = await db.get<StoredProject>('projects', id).catch((error: unknown) => {
 		console.error('saved character summary', error);
 		return undefined;
 	});
-	if (record?.manifest) syncProjectRef(record);
+	if (record?.manifest) syncProjectRef(record, announce);
 }
 
 /** False when the saved characters could not be read (already reported). */
 export async function refreshProjects(): Promise<boolean> {
+	// An outfit save changes the dress state (outfit, palettes, hides, layer order), not savedAt, which orders the list; the
+	// demo's dress state is its own record. Read first: nothing may wait between reading the list and showing it, or a row
+	// saved meanwhile would go back to its older state.
+	const demoDresses = await Promise.all(
+		DEMOS.map(({ id }) => db.get('projects', `dress-${id}`).catch(() => undefined))
+	);
 	const listed = await listProjects().catch((e: unknown) => {
 			console.error('projects', e);
 			toast(message('state.couldNotReadYourSavedCharactersReason', { reason: errorMessage(e) }), {
@@ -1384,11 +1392,6 @@ export async function refreshProjects(): Promise<boolean> {
 			return null;
 		}),
 		own = (listed ?? []).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-	// An outfit save changes the dress state (outfit, palettes, hides, layer order), not savedAt, which orders the list; the
-	// demo's dress state is its own record.
-	const demoDresses = await Promise.all(
-		DEMOS.map(({ id }) => db.get('projects', `dress-${id}`).catch(() => undefined))
-	);
 	store.projects = [
 		...DEMOS.map(({ id, name }, i) => ({
 			id,
@@ -4373,9 +4376,10 @@ function showMountLink(id: string, request: number, link: MountLink | undefined)
 		ui.frame = 0;
 	}
 }
-/** The listed look of a character whose saved record another tab changed: its record, or a demo's dress state. */
+/** The listed summary of a character another tab saved: its record, or a demo's dress state. The tab that saved it told the
+ *  others already, so this never announces it again. */
 async function syncListedLook(id: string) {
-	if (!id.startsWith('fixture:')) return syncStoredProject(id);
+	if (!id.startsWith('fixture:')) return syncStoredProject(id, false);
 	const saved = await db.get<DressState>('projects', `dress-${id}`).catch(() => undefined);
 	if (saved)
 		store.projects = store.projects.map((ref) =>
