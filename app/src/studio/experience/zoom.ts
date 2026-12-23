@@ -1,16 +1,24 @@
-import type { Box, Placement, WorldArt } from './geometry.ts';
+import { snapActorScale } from './bounds.ts';
+import type { Box, Layout, Placement, WorldArt } from './geometry.ts';
 
 export interface ScenePoint {
 	x: number;
 	y: number;
 }
 
-/*
- * Zoom is absolute: a scale is CSS pixels per art pixel, shown as a percentage, so 100% is the character's true size and
- * 400% draws every art pixel 4 CSS pixels wide. Each screen fits its selected character as before (its "fit", kept
- * exactly); the camera multiplies that fit by scale / fit. Until the person zooms, nothing is stored and every screen
- * shows its own fit; once they do, the stored scale is shared, so a level reads and draws the same size on each screen.
- */
+/** Logical height of a standing actor at 100%. Preserve the original Adventurer's
+ * pixel scale. Other resolutions use the same world height for the whole rig. */
+export const WORLD_BODY_HEIGHT = 45;
+
+/** Leave room for a rider, mount and flight. Preview reserves extra height for
+ * rings and companions. A narrow stage also limits the width of the actor. */
+export function stageFit(g: Layout, live: boolean, dpr: number) {
+	const height = live ? (g.stage.b - g.stage.t - 32) * 0.75 : g.feet.y - g.stage.t - 16;
+	const width = g.stage.r - g.stage.l - 32;
+	const fit = Math.max(0, Math.min(height / (live ? 2 : 2.65), width / 3)) / WORLD_BODY_HEIGHT;
+	// Below 2x a whole-pixel step can throw away nearly half the available height.
+	return fit < 2 ? fit : snapActorScale(fit, dpr);
+}
 
 /** A pinch released this close to a fit or a whole multiple lands on it exactly. */
 export const ZOOM_SNAP = 0.04;
@@ -32,7 +40,7 @@ export function zoomLadder(max: number): number[] {
 }
 
 export interface SceneZoom {
-	/** The scale shown, in CSS pixels per art pixel. */
+	/** The scale shown, in CSS pixels per world unit. */
 	scale: number;
 	/** This screen's fit. */
 	fit: number;
@@ -196,6 +204,8 @@ export function sceneCamera(options: {
 	center?: ScenePoint;
 	framing?: Box;
 	centerX?: number;
+	/** Vertical pan of the live stage, applied after zooming about its fixed ground point. */
+	panY?: number;
 	bodyHeight?: number;
 }): SceneCamera {
 	const { backdrop, plate, viewport } = options;
@@ -207,7 +217,7 @@ export function sceneCamera(options: {
 	};
 	const value = Number.isFinite(options.value) && options.value > 0 ? options.value : 1;
 	const anchor = value > 1 ? (options.center ?? options.anchor) : options.anchor;
-	const offset = { x: 0, y: 0 };
+	const offset = { x: 0, y: options.panY ?? 0 };
 	const { center, framing } = options;
 	if (value > 1 && center && framing) {
 		const height = options.bodyHeight ?? 2 * (options.anchor.y - center.y);

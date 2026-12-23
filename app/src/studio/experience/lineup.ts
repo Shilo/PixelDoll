@@ -121,9 +121,11 @@ export function planLineup(options: {
 	/** Stage width in px. */
 	width: number;
 	dpr?: number;
+	/** A change in visible facings can remove companions, never resize the selected actor. */
+	fixedScale?: number;
 }): Lineup {
 	const { available, selected, body, reach, room, dpr = 1 } = options;
-	const single = actorScale(body, room, dpr),
+	const single = options.fixedScale ?? actorScale(body, room, dpr),
 		density = Math.max(1, dpr),
 		width = Math.max(0, options.width - 2 * MARGIN);
 	const alone = { facings: [selected], scale: single, offsets: [0] };
@@ -136,10 +138,20 @@ export function planLineup(options: {
 	if (room.side / Math.max(1, body.x, body.w - body.x) < tall) return alone;
 	const candidates = pickFacings(available, selected, MAX_FACINGS);
 	for (let n = candidates.length; n >= 2; n--) {
+		const centered = options.fixedScale !== undefined;
 		const gap = body.w * GAP,
 			fit =
-				width / Math.max(1, (n - 1) * (reach.w + gap) + 2 * Math.max(reach.x, reach.w - reach.x)),
-			scale = Math.min(single, snapActorScale(fit, density));
+				width /
+				Math.max(
+					1,
+					(centered ? 2 * Math.floor(n / 2) : n - 1) * (reach.w + gap) +
+						2 * Math.max(reach.x, reach.w - reach.x)
+				),
+			scale = Math.min(
+				single,
+				options.fixedScale === undefined ? snapActorScale(fit, density) : fit
+			);
+		if (options.fixedScale !== undefined && scale < single) continue;
 		if (scale < Math.max(MIN_SCALE, MIN_SHARE * single)) continue;
 		const facings = pickFacings(available, selected, n);
 		return {
@@ -147,7 +159,9 @@ export function planLineup(options: {
 			scale,
 			offsets: facings.map(
 				(_, index) =>
-					Math.round((index - (n - 1) / 2) * (reach.w + gap) * scale * density) / density
+					Math.round(
+						(index - (centered ? focalSlot(n) : (n - 1) / 2)) * (reach.w + gap) * scale * density
+					) / density
 			)
 		};
 	}

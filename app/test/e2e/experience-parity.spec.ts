@@ -1338,8 +1338,10 @@ test('one Mount toggle follows facing and movement across Preview, Top-down and 
 	await expect(toggle).toHaveCount(0);
 	await expect(hero).not.toHaveAttribute('data-mounted');
 	await selection(page).focus();
+	const standingFit = await selection(page).getAttribute('data-scene-fit');
 	await page.keyboard.press('f');
 	await expect(hero).toHaveAttribute('data-mounted', 'true');
+	await expect(selection(page)).toHaveAttribute('data-scene-fit', standingFit!);
 	await page.keyboard.press('f');
 	await expect(hero).not.toHaveAttribute('data-mounted');
 	await page.keyboard.press('Enter');
@@ -1442,6 +1444,10 @@ test('one Mount toggle follows facing and movement across Preview, Top-down and 
 	await expect(legMode('Far leg')).toBeChecked();
 	await expect(world(page)).toHaveAttribute('data-mount-legs', 'far');
 	await expect(world(page)).toHaveAttribute('data-mount-leg-source', 'measured');
+	// The centered rider keeps its size. At 1920 the mounts cannot flank it without
+	// clipping, so give the same mounted row room on both sides.
+	await expect(world(page)).toHaveAttribute('data-lineup', 'east');
+	await page.setViewportSize({ width: 2560, height: 900 });
 	await expect
 		.poll(
 			async () =>
@@ -1456,6 +1462,7 @@ test('one Mount toggle follows facing and movement across Preview, Top-down and 
 		)
 		.toBe(true);
 	// Arrow keys move between leg modes inside Settings without turning the character.
+	await page.setViewportSize({ width: 1920, height: 900 });
 	await legMode('Far leg').focus();
 	await page.keyboard.press('ArrowRight');
 	await expect(legMode('Both legs')).toBeChecked();
@@ -2122,9 +2129,11 @@ test('every character rides the Griffin by default, and Fly toggles flight like 
 		if (mode === 'Side-scroller')
 			await expect(page.locator('.world-notes')).toContainText('W to fly');
 		// Space, then a click: each press flips flight, and the button stays pressed while flying.
+		const landedFit = await world(page).getAttribute('data-scene-fit');
 		await world(page).focus();
 		await page.keyboard.press('Space');
 		await expect(fly).toHaveAttribute('aria-pressed', 'true');
+		await expect(world(page)).toHaveAttribute('data-scene-fit', landedFit!);
 		await fly.click();
 		await expect(fly).toHaveAttribute('aria-pressed', 'false');
 		await fly.click();
@@ -6221,6 +6230,15 @@ test.describe('Preview facing lineup', () => {
 		});
 		await customize(page);
 		await pause(page);
+		await page.setViewportSize({ width: 320, height: 568 });
+		await expect(page.locator('.world-actors')).toHaveJSProperty('width', 320);
+		const camera = () =>
+			world(page).evaluate(({ dataset }) => [
+				dataset.sceneFit,
+				dataset.sceneAnchor,
+				dataset.sceneOffset
+			]);
+		const beforeWrap = await camera();
 		await page.evaluate(async (directions) => {
 			const path = '/src/studio/state.svelte.ts';
 			const s = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
@@ -6235,6 +6253,8 @@ test.describe('Preview facing lineup', () => {
 			s.store.project = { ...s.store.project!, manifest: { ...m } };
 			s.doc.rev++;
 		}, DIRECTIONS);
+		await expect(page.locator('.playback-bar .facing-buttons button')).toHaveCount(8);
+		await expect.poll(camera).toEqual(beforeWrap);
 		const heights = new Set<number>();
 		for (const theme of ['dark', 'light'] as const) {
 			await page.evaluate(async (theme) => {
@@ -6244,6 +6264,8 @@ test.describe('Preview facing lineup', () => {
 			for (const [width, height] of [
 				[500, 700],
 				[444, 700],
+				[477, 830],
+				[551, 830],
 				[1000, 700],
 				[500, 400],
 				[320, 400],
@@ -6799,12 +6821,9 @@ test.describe('Preview facing lineup', () => {
 						const controls = await page
 							.getByRole('toolbar', { name: 'Preview controls' })
 							.boundingBox();
-						if (shown.length % 2)
-							expect(
-								Math.abs(target - controls!.x - controls!.width / 2),
-								label
-							).toBeLessThanOrEqual(1);
-						else expect(target, label).toBeLessThan(controls!.x + controls!.width / 2);
+						expect(Math.abs(target - controls!.x - controls!.width / 2), label).toBeLessThanOrEqual(
+							1
+						);
 						if (targets.has(shown.length)) expect(target, label).toBe(targets.get(shown.length));
 						else targets.set(shown.length, target);
 					}

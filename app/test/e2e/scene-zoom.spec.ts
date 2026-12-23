@@ -6,6 +6,7 @@ import {
 	newItem,
 	openPlaybackPicker,
 	openStudio,
+	selectPlaybackClip,
 	playbackPicker,
 	skipTips
 } from './immersive-helpers.ts';
@@ -49,7 +50,9 @@ async function usableScene(page: Page, preview = false) {
 		const playback = document.querySelector('.experience-playback')?.getBoundingClientRect();
 		return {
 			x: (stage.left + stage.right) / 2,
-			top: studio ? stage.top + (stage.width <= 430 ? 66 : 16) : header.bottom + 16,
+			top: studio
+				? stage.top + (document.querySelector('.experience.compact-playback') ? 66 : 16)
+				: header.bottom + 16,
 			bottom: studio ? playback!.top - 2 : stage.bottom
 		};
 	}, preview);
@@ -901,9 +904,7 @@ test('Preview zoom keeps actors and backdrop on one camera and fits them at max'
 	await shot(page, info, 'preview-1440x900-max');
 });
 
-test('asymmetric padded artwork enlarges around its body and shrinks around its real ground on both screens', async ({
-	page
-}, info) => {
+async function recordGround(page: Page) {
 	await page.addInitScript(() => {
 		const names = new WeakMap<WebGLUniformLocation, string>();
 		const values: Record<string, number | number[]> = {};
@@ -938,6 +939,11 @@ test('asymmetric padded artwork enlarges around its body and shrinks around its 
 			return vector.call(this, location, x, y);
 		};
 	});
+}
+test('asymmetric padded artwork enlarges around its body and shrinks around its real ground on both screens', async ({
+	page
+}, info) => {
+	await recordGround(page);
 	await page.setViewportSize({ width: 1280, height: 660 });
 	await page.goto('/');
 	await expect(page.locator('.customize-action')).toBeEnabled();
@@ -1033,11 +1039,17 @@ test('asymmetric padded artwork enlarges around its body and shrinks around its 
 		await shot(page, info, `selection-grounded-${target === id ? 'padded' : 'fixture'}`);
 	}
 	const baseScene = await readScene(host);
+	const groundOnPlate = async (y: number) => {
+		const { image } = await backdrop(page);
+		return (y - image.y) / image.height;
+	};
+	const groundBefore = await groundOnPlate(base.ground);
 	const rect = await chosenRect(page);
 	expect(base.ground).toBeCloseTo(rect.top + (rect.height * 55) / 112, 0);
 	expect(base.ground).toBeLessThan(rect.top + rect.height - 30);
 	await zoomToMax(page, host);
 	const enlarged = await castBody(page);
+	expect(await groundOnPlate(enlarged.ground)).toBeCloseTo(groundBefore, 3);
 	const expectedCenter = framedCenter(
 		base,
 		await usableScene(page),
@@ -1055,8 +1067,13 @@ test('asymmetric padded artwork enlarges around its body and shrinks around its 
 	await resetZoom(page, preview);
 	const original = await actorBounds(page);
 	const initial = await readScene(preview);
+	const previewGround = await groundOnPlate(original.bottom);
 	await zoomStep(page, preview, 'in');
 	const expanded = await actorBounds(page);
+	expect(
+		Math.abs((await groundOnPlate(expanded.bottom)) - previewGround) *
+			(await backdrop(page)).image.height
+	).toBeLessThanOrEqual(1.5);
 	const pivot = (await preview.getAttribute('data-scene-anchor'))!.split(',').map(Number);
 	const center = {
 		x: (original.left + original.right) / 2,
@@ -1095,7 +1112,7 @@ test('asymmetric padded artwork enlarges around its body and shrinks around its 
 		await page.setViewportSize({ width, height });
 		await resetZoom(page, preview);
 		const area = await usableScene(page, true);
-		await setScale(page, (area.bottom - area.top) / 32);
+		await setScale(page, (area.bottom - area.top) / 45);
 		await settle(page);
 		const filled = await actorBounds(page);
 		expect(
@@ -1191,7 +1208,7 @@ test('asymmetric padded artwork enlarges around its body and shrinks around its 
 			`${mode} finite background has reached its coverage clamp`
 		).toBeGreaterThan(sample.zoom / sample.fit);
 		expect(
-			Math.abs(small.left + 6.5 * sample.zoom - projected.x),
+			Math.abs(small.left + 6.5 * (45 / 32) * sample.zoom - projected.x),
 			`${mode} actual shader and sprite ground x agree below clamp`
 		).toBeLessThanOrEqual(1);
 		expect(
@@ -1909,8 +1926,9 @@ test('Preview keeps the selected facing at one scale while every lineup size fro
 test('chosen Preview zoom centers the selected facing across even-lineup resize thresholds', async ({
 	page
 }, info) => {
-	await page.setViewportSize({ width: 1305, height: 951 });
-	await page.goto('/');
+	await page.setViewportSize({ width: 1920, height: 951 });
+	await seedFacingCharacters(page, [2]);
+	await page.locator('.character-row').filter({ hasText: 'Zoom facings 2' }).click();
 	await expect(page.locator('.customize-action')).toBeEnabled();
 	await page.locator('.customize-action').click();
 	const host = world(page);
@@ -1936,6 +1954,8 @@ test('chosen Preview zoom centers the selected facing across even-lineup resize 
 		await expect.poll(async () => (await readScene(host)).zoom).toBe(9);
 	}
 	await shot(page, info, 'even-lineup-centered');
+	await page.setViewportSize({ width: 1920, height: 951 });
+	await settle(page);
 	const fit = (await readScene(host)).fit;
 	await setScale(page, fit);
 	await expect(
@@ -2477,4 +2497,115 @@ test.describe('touch scene zoom', () => {
 			await cdp.detach();
 		}
 	});
+});
+test('world stays fixed across character and mount changes', async ({ page }, info) => {
+	test.setTimeout(120000);
+	await recordGround(page);
+	await skipTips(page);
+	await page.goto('/');
+	const rows = page.locator('.character-row');
+	await expect(rows).toHaveCount(DEMO_COUNT);
+	await expect(page.locator('.customize-action')).toBeEnabled();
+	const choose = async (name: string) => {
+		const row = rows.filter({ hasText: name });
+		if ((await row.getAttribute('aria-pressed')) !== 'true') await row.click();
+		await expect(row).toHaveAttribute('aria-pressed', 'true');
+		await castSettled(page);
+	};
+	const sizes = [...SIZES, [768, 1024], [1024, 768], [900, 1440], [1920, 1080]];
+	for (const [width, height] of sizes) {
+		await page.setViewportSize({ width, height });
+		for (const scale of [6, 7]) {
+			await choose('Adventurer');
+			await setScale(page, scale);
+			await castSettled(page);
+			const before = await backdrop(page);
+			const camera = () =>
+				page.locator('.cast-camera').evaluate((node) => getComputedStyle(node).transform);
+			const transform = await camera();
+			const hero = await castBody(page);
+			await shot(page, info, `switch-${width}-${scale}-hero`);
+			await choose('Griffin');
+			await shot(page, info, `switch-${width}-${scale}-griffin`);
+			expect((await backdrop(page)).image).toEqual(before.image);
+			expect(await camera()).toBe(transform);
+			const next = await castBody(page);
+			expect(next.ground).toBeCloseTo(hero.ground, 0);
+			expect(next.center).toBeCloseTo(hero.center, 0);
+			await resetZoom(page, selection(page));
+			await setScale(page, scale);
+			await castSettled(page);
+			expect((await backdrop(page)).image).toEqual(before.image);
+		}
+	}
+	await choose('Adventurer');
+	await page.locator('.customize-action').click();
+	const host = world(page);
+	await waitForScene(host);
+	for (const [width, height] of sizes) {
+		await page.setViewportSize({ width, height });
+		for (const scale of [0, 6, 7]) {
+			if (scale) await setScale(page, scale);
+			else await resetZoom(page, host);
+			await castSettled(page);
+			const before = await backdrop(page);
+			const original = await readScene(host);
+			await host.focus();
+			await page.keyboard.press('f');
+			await expect(host).toHaveAttribute('data-mount', /character/);
+			await castSettled(page);
+			await shot(page, info, `ride-${width}-${scale}`);
+			expect((await backdrop(page)).image).toEqual(before.image);
+			expect((await readScene(host)).zoom).toBe(original.zoom);
+			await page.keyboard.press('f');
+			await expect(host).not.toHaveAttribute('data-mount', /character/);
+			await castSettled(page);
+			expect((await backdrop(page)).image).toEqual(before.image);
+			if (width === 1440) {
+				const prior = await playbackPicker(page).getAttribute('value');
+				await selectPlaybackClip(page, 'walk');
+				await castSettled(page);
+				expect((await readScene(host)).zoom).toBe(original.zoom);
+				expect((await backdrop(page)).image).toEqual(before.image);
+				await selectPlaybackClip(page, prior!);
+			}
+		}
+	}
+	const floor = () =>
+		page.evaluate(() => {
+			const { anchor, focal, horizon, depth } = Reflect.get(window, '__groundUniforms');
+			return { anchor, focal, horizon, depth };
+		});
+	for (const mode of ['Top-down', 'Side-scroller']) {
+		await page
+			.getByRole('group', { name: 'Character view', exact: true })
+			.getByRole('button', { name: mode, exact: true })
+			.click();
+		await expect(host).toHaveAttribute('data-feet-y', /\d/);
+		await expect.poll(async () => (await floor()).focal).toBeGreaterThan(0);
+		for (const [width, height] of [
+			[900, 1440],
+			[568, 320]
+		]) {
+			await page.setViewportSize({ width, height });
+			let depth: number | undefined;
+			for (const scale of [0, 6, 7]) {
+				if (scale) await setScale(page, scale);
+				else await resetZoom(page, host);
+				await castSettled(page);
+				const prior = await floor();
+				depth ??= prior.depth;
+				expect(prior.depth).toBe(depth);
+				const zoom = (await readScene(host)).zoom;
+				await host.focus();
+				await page.keyboard.press('f');
+				await expect(host).toHaveAttribute('data-mount', /character/);
+				await castSettled(page);
+				expect(await floor()).toEqual(prior);
+				expect((await readScene(host)).zoom).toBe(zoom);
+				await page.keyboard.press('f');
+				await expect(host).not.toHaveAttribute('data-mount', /character/);
+			}
+		}
+	}
 });

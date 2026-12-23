@@ -33,17 +33,13 @@
 	import { MOTION, WORLDS, worldArt } from './config.ts';
 	import { REFLECTION, drawReflection, reflectionCanvas, reflectionStyle } from './reflection.ts';
 	import {
-		EYE,
 		heroRoom,
 		type Layout,
 		liveFeetY,
-		liveFrame,
 		liveNoteRoom,
 		liveNotesBeside,
-		liveRoom,
 		liveTouchRight,
 		placeStillWorld,
-		placeWorld,
 		ringRadius,
 		type Box
 	} from './geometry.ts';
@@ -65,12 +61,20 @@
 		unionFrame,
 		type Frame
 	} from '../../lib/compose/compose.ts';
-	import { paintedFrame, reachFrame, actorScale, previewBounds, framePosition } from './bounds.ts';
+	import {
+		characterBodySize,
+		paintedFrame,
+		reachFrame,
+		previewBounds,
+		framePosition
+	} from './bounds.ts';
 	import { inspectionLineup, planLineup, slideLineup } from './lineup.ts';
 	import {
 		cameraFramePosition,
 		sceneArtFits,
 		sceneCamera,
+		WORLD_BODY_HEIGHT,
+		stageFit,
 		zoomBox,
 		zoomCeiling,
 		zoomPoint,
@@ -99,7 +103,7 @@
 	import { setStowed, showMount } from '../mountPreview.ts';
 	import type { AttackFailure } from './attack.ts';
 	import { mountFacing, PlayStep } from './playStep.ts';
-	import { JUMP, jumpReflection } from './jump.ts';
+	import { jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
 	import { displayMove } from '../displayMove.ts';
 	import {
@@ -114,8 +118,6 @@
 		resolvePreview,
 		withDerivedClips,
 		renderPresentation,
-		RIDE_MOVE,
-		RIDING_STATE,
 		type PresentationAvailability,
 		type Presentation
 	} from './presentation.ts';
@@ -347,6 +349,13 @@
 				})
 			: null;
 	});
+	const referenceHeight = $derived.by(() => {
+		void doc.rev;
+		return view.project
+			? (characterBodySize(view.project)?.h ?? WORLD_BODY_HEIGHT)
+			: WORLD_BODY_HEIGHT;
+	});
+	const unitsPerPixel = $derived(WORLD_BODY_HEIGHT / referenceHeight);
 	const bodyBounds = $derived.by(() => {
 		void doc.rev;
 		return view.project ? previewBounds(view.project) : null;
@@ -419,28 +428,6 @@
 	// A State is drawn seated: cutting legs by standing or estimated joints would cut the wrong pixels.
 	const legMode = (clip: string | null) =>
 		legsKept(view.project?.manifest, clip) ? 'none' : experience.mountLegs;
-	const previewMount = $derived.by(() => {
-		if (experience.mode !== 'preview' || !availability) return null;
-		return mountedPresentation(
-			shownDirection,
-			resolvePreview(availability, { clip: shownClip, direction: shownDirection })
-		);
-	});
-	const mountBounds = $derived.by(() => {
-		if (!previewMount?.view || !bodyFrame || !availability) return null;
-		return unionFrame(
-			(lineupDirections.length ? lineupDirections : [shownDirection]).flatMap((direction) => {
-				const mounted = mountedPresentation(
-					direction,
-					resolvePreview(availability, { clip: shownClip, direction })
-				);
-				return mounted?.view
-					? [mountedFrame(bodyFrame, mounted.ground, mounted.view, mounted.contact)]
-					: [];
-			})
-		);
-	});
-	const fitFrame = $derived(mountBounds ?? bodyFrame);
 	let mountIssue = $state('');
 	function displayMountIssue(failure: Extract<MountViewResult, { ok: false }>, direction: string) {
 		if (failure.missingView) {
@@ -466,62 +453,17 @@
 			stowed: stowShown
 		});
 	}
+	const canFly = $derived.by(() => {
+		if (!rides || !view.project) return false;
+		const source = resolveMount(view.project);
+		return source.kind === 'character' && mountCanFly(source.mount.project, source.mount.roles);
+	});
 	// How far any of the character's gear can reach: Preview's lineup sizes and spaces its facings by it.
 	const reach = $derived.by(() => {
 		void doc.rev;
 		const p = view.project;
 		if (mountedReach.size) return unionFrame([...mountedReach.values()]);
 		return grounding?.reach ?? (p ? reachFrame(p) : null);
-	});
-	// How far the live actor can reach in any facing it may turn to: every wardrobe item standing, and riding when the
-	// mount shows (its rider raised by the mount), so neither facing, outfit nor mounting reframes the scene mid-play.
-	const liveEnvelope = $derived.by(() => {
-		void doc.rev;
-		const p = view.project;
-		if (experience.mode === 'preview' || !p) return null;
-		const frames = [grounding?.reach ?? reachFrame(p)];
-		// A tried-on look reaches like a kept one would.
-		if (tryOnLook)
-			frames.push(paintedFrame(tryOnLook.project, { [tryOnLook.slot]: tryOnLook.candidate.id }));
-		// Each mounted pose sits the rider on its own contact: the shown clip and the Attack and Jump it may play.
-		if (!mountVisible || !availability) return unionFrame(frames);
-		const clips = [
-			...new Set([
-				riderPose,
-				RIDE_MOVE,
-				RIDING_STATE,
-				...roles.idle,
-				...roles.walk,
-				...roles.attack,
-				...roles.attackUp,
-				...roles.attackDown,
-				...roles.jump
-			])
-		].filter((clip): clip is string => !!clip && availability?.animations.has(clip) === true);
-		if (mountVisible && availability) {
-			for (const direction of availability.directions) {
-				for (const clip of clips) {
-					if (!availability.animations.get(clip)?.has(direction)) continue;
-					const rider = resolvePreview(availability, { clip, direction });
-					const frame = rider.direction && facingReach.get(rider.direction);
-					if (!frame) continue;
-					for (const facing of availability.directions) {
-						const mounted = mountedPresentation(facing, rider);
-						if (mounted?.view)
-							frames.push(
-								mountedFrame(
-									frame,
-									mounted.ground,
-									mounted.view,
-									mounted.contact,
-									mounted.riderGround
-								)
-							);
-					}
-				}
-			}
-		}
-		return unionFrame(frames);
 	});
 	// Each facing's own reach bounds its click target.
 	const facingReach = $derived.by(() => {
@@ -569,7 +511,14 @@
 			if (mounted?.view && frame)
 				bounds.set(
 					direction,
-					mountedFrame(frame, mounted.ground, mounted.view, mounted.contact, mounted.riderGround)
+					mountedFrame(
+						frame,
+						mounted.ground,
+						mounted.view,
+						mounted.contact,
+						mounted.riderGround,
+						true
+					)
 				);
 		}
 		return bounds;
@@ -589,20 +538,21 @@
 	});
 	function previewLineup(place: Layout, body: Frame, dpr: number, room = heroRoom(place)) {
 		return planLineup({
-			available: lineupDirections,
 			selected: shownDirection,
 			body,
-			reach: reach ?? body,
 			room,
 			width: place.stage.r - place.stage.l,
-			dpr
+			dpr,
+			available: lineupDirections,
+			reach: reach ?? body,
+			fixedScale: stageFit(place, false, dpr) * unitsPerPixel
 		});
 	}
 	const panelRows = $derived(
-		panelFit && fitFrame && experience.mode === 'preview'
+		panelFit && bodyFrame && experience.mode === 'preview'
 			? {
-					open: previewLineup(panelFit.open, fitFrame, ui.dpr),
-					closed: previewLineup(panelFit.closed, fitFrame, ui.dpr)
+					open: previewLineup(panelFit.open, bodyFrame, ui.dpr),
+					closed: previewLineup(panelFit.closed, bodyFrame, ui.dpr)
 				}
 			: null
 	);
@@ -610,8 +560,7 @@
 	let hasMoved = false;
 	// Preview's latest fit, so input reads the shared zoom as it is now rather than as the last frame drew it.
 	let previewFit = 0;
-	/** The live actor's height above its feet in CSS px, kept while the next character loads. */
-	let liveHeight = 0;
+
 	const reportedDiagnostics = new Set<string>();
 	let attackNote = $state('');
 	// The failure last sent to the app's toast in this character and view.
@@ -784,14 +733,7 @@
 		experience.mode !== 'preview' &&
 		(k === ' ' || (experience.mode === 'side' && (k === 'w' || k === 'arrowup')));
 	/** Whether the shown mount is a character that can fly: its flight state, else null. */
-	const flier = $derived.by(() => {
-		const project = view.project;
-		if (!mountVisible || !project) return null;
-		const source = resolveMount(project);
-		return source.kind === 'character' && mountCanFly(source.mount.project, source.mount.roles)
-			? experience.flying
-			: null;
-	});
+	const flier = $derived(mountVisible && canFly ? experience.flying : null);
 	const flightPresses = new Set<string>();
 	function releaseJump(source: 'key' | 'button' | 'stick') {
 		flightPresses.delete(source);
@@ -1827,149 +1769,90 @@
 					: null;
 			// Preview fills a wide stage with a lineup of facings; the live views keep one moving actor.
 			const fittedRow =
-				!live && fitFrame ? (sliding?.lineup ?? previewLineup(place, fitFrame, dpr, room)) : null;
+				!live && bodyFrame ? (sliding?.lineup ?? previewLineup(place, bodyFrame, dpr, room)) : null;
 			// Try on draws one actor in the same slot and scale as the selected Preview facing.
 			const framingRow =
 				fitting && !fittingPose
 					? undefined
-					: inspecting && fittedRow && fitFrame
+					: inspecting && fittedRow && bodyFrame
 						? inspectionLineup({
 								available: lineupDirections,
 								selected: shownDirection,
-								body: fitFrame,
-								reach: reach ?? fitFrame,
+								body: bodyFrame,
+								reach: reach ?? bodyFrame,
 								scale: fittedRow.scale
 							})
 						: fittedRow;
 			const row = fitting ? undefined : framingRow;
-			// The live views stand the body at the stage's middle with its whole reach in view: every wardrobe item (worn
-			// or not, so dressing never reframes the scene), the mount and the jump's apex (geometry.ts liveFrame).
-			const standing = bodyBounds?.facings.get(shownDirection)?.standingHeight ?? fitFrame?.h ?? 0;
-			const envelope = live && fitFrame ? (liveEnvelope ?? fitFrame) : null;
-			const liveReach = envelope
-				? {
-						above: Math.max(envelope.y, fitFrame!.y) + standing * JUMP.height,
-						body: standing,
-						below: Math.max(0, envelope.h - envelope.y)
-					}
-				: null;
-			const fit =
-				framingRow?.scale ??
-				(fitFrame
-					? liveReach
-						? // Never larger than Preview's own fit of the body, unless Preview has no room at all (a squat window).
-							Math.min(
-								actorScale(fitFrame, room, dpr) || Infinity,
-								actorScale(
-									liveFrame(touchRight === null ? fitFrame : envelope!, liveReach),
-									liveRoom(place, touchRight),
-									dpr
-								)
-							)
-						: actorScale(fitFrame, room, dpr)
-					: 0);
-			const shared = sharedZoom('studio', fit);
-			// Shift only as far as the widest outfit needs. Keep that same ground point through turns and zooms.
-			if (envelope && touchRight !== null)
-				anchor.x = Math.min(anchor.x, Math.floor(touchRight - (envelope.w - envelope.x) * fit));
-			// The gear's height above the feet, without the jump allowance (art px).
-			const gearAbove = envelope ? Math.max(envelope.y, fitFrame!.y) : 0;
-			if (liveReach)
-				anchor.y = liveFeetY(place, {
-					above: liveReach.above * shared.scale,
-					body: liveReach.body * shared.scale,
-					below: liveReach.below * shared.scale
-				});
-			const magnification = !fit ? 1 : shared.scale / fit;
-			// Preview's world holds still whatever it shows. The live views put the horizon on the actor's eye line, for the
-			// world image, sky and side floor alike.
-			if (fitFrame) liveHeight = Math.round(fitFrame.y * fit);
+			const cameraFit = stageFit(place, live, dpr);
+			const fit = cameraFit * unitsPerPixel;
+			const shared = sharedZoom('studio', cameraFit);
+			const worldFactor = cameraFit ? shared.scale / cameraFit : 1;
+			let panY = 0;
+			const gearAbove = live ? Math.max(reach?.y ?? 0, bodyFrame?.y ?? 0) : 0;
+			if (live) {
+				if (touchRight !== null)
+					anchor.x = Math.min(anchor.x, Math.floor((place.stage.l + place.edge + touchRight) / 2));
+				const span = Math.max(0, place.stage.b - place.stage.t - 32);
+				// Keep projection depth independent of zoom. Pan the rendered scene to keep the feet visible.
+				const feetAt = (factor: number) =>
+					liveFeetY(place, { above: 0, body: span * 0.5 * factor, below: 0 });
+				anchor.y = feetAt(1);
+				panY = feetAt(worldFactor) - anchor.y;
+			}
+			const magnification = worldFactor;
 			const art = worldArt(ui.theme);
-			const backdrop =
-				live && liveHeight
-					? placeWorld(place, art, anchor, anchor.y - EYE * liveHeight)
-					: placeStillWorld(place, art);
-			// A lineup's floor ring reaches below the feet; raise the characters so the ring keeps a comfortable gap above
-			// the playback bar.
-			const ringWeight =
-				sliding && panelRows?.open.facings.length === 1 && panelRows.closed.facings.length > 1
-					? 1 - (panelProgress ?? 1)
-					: fittedRow && fittedRow.facings.length > 1
-						? 1
-						: 0;
-			if (fitFrame && ringWeight > 0) {
-				const ringFit = sliding && !inspecting ? sliding.fit : fit;
+			const backdrop = placeStillWorld(place, art);
+			// Reserve the same ground line whether or not a companion or ring is visible.
+			if (!live)
 				anchor.y -= Math.ceil(
 					lineupLift(
 						place,
-						fitFrame.w,
-						ringFit,
+						WORLD_BODY_HEIGHT * 0.65,
+						cameraFit,
 						{ eye: backdrop.eye, scale: backdrop.scale, focal: art.focal },
 						dpr
-					) * ringWeight
+					)
 				);
-			}
 			const clearance = {
 				l: place.stage.l + 8,
 				r: place.stage.r - 8,
 				t: place.stage.t + (place.compactPlayback ? 66 : 16),
 				b: place.playbackTop - 2
 			};
-			// Use the selected facing, not a lineup's center: even-count lineups place it away from the middle.
-			const focus = {
-				x: anchor.x + (framingRow?.offsets[framingRow.facings.indexOf(shownDirection)] ?? 0),
-				y: anchor.y
-			};
-			// The selected facing's fit in CSS px per art px; the shared zoom is absolute (zoom.ts).
-			if (fit > 0) previewFit = fit;
-			if (fit > 0 && !onframe) {
-				if (experience.zoomFits.studio !== fit) experience.zoomFits.studio = fit;
-				if (experience.zoomFits[experience.mode] !== fit)
-					experience.zoomFits[experience.mode] = fit;
-				const ceiling = zoomCeiling(experience.zoomCeiling, fit);
+			// Each input uses the same world units, independent of sprite resolution.
+			if (cameraFit > 0) previewFit = cameraFit;
+			if (cameraFit > 0 && !onframe) {
+				if (experience.zoomFits.studio !== cameraFit) experience.zoomFits.studio = cameraFit;
+				if (experience.zoomFits[experience.mode] !== cameraFit)
+					experience.zoomFits[experience.mode] = cameraFit;
+				const ceiling = zoomCeiling(experience.zoomCeiling, cameraFit);
 				if (ceiling !== experience.zoomCeiling) experience.zoomCeiling = ceiling;
 			}
-			const reference = grounding?.facings.get(shownDirection);
-			const bodyReference = bodyBounds?.facings.get(shownDirection);
-			const framePivot = {
-				x: (drawingFrame?.x ?? 0) + (reference?.x ?? 0),
-				y: (drawingFrame?.y ?? 0) + (reference?.y ?? 0)
-			};
-			const drawn = framePosition(framePivot, focus, fit, dpr);
-			const groundedFocus = inspecting
-				? focus
-				: {
-						x: drawn.x + framePivot.x * fit,
-						y: drawn.y + framePivot.y * fit
-					};
 			const zoom = sceneCamera({
 				value: magnification,
-				anchor: groundedFocus,
-				// The live views frame the actor themselves (liveFeetY at the drawn scale), so they zoom around its feet.
+				panY,
+				anchor,
 				framing: live ? undefined : clearance,
 				centerX: inspecting ? (clearance.l + clearance.r) / 2 : undefined,
 				backdrop,
 				plate: art,
 				viewport: { l: 0, t: 0, r: width, b: place.h },
-				center: live
-					? groundedFocus
-					: {
-							x: groundedFocus.x + (mountBounds ? (mountBounds.w / 2 - mountBounds.x) * fit : 0),
-							y:
-								groundedFocus.y -
-								(mountBounds
-									? (mountBounds.y - mountBounds.h / 2) * fit
-									: ((bodyReference?.standingHeight ?? fitFrame?.h ?? 0) * fit) / 2)
-						}
+				center: live ? anchor : { x: anchor.x, y: anchor.y - (WORLD_BODY_HEIGHT * cameraFit) / 2 }
 			});
 			const drawPosition = (
 				frame: { x: number; y: number },
 				point: { x: number; y: number },
 				scale: number
-			) =>
-				inspecting
+			) => {
+				// At fractional source-pixel scales, rounding the padded frame origin
+				// before rasterization displaces the painted body's center.
+				if (!Number.isInteger(scale * zoom.value * dpr))
+					return { x: point.x - frame.x * scale, y: point.y - frame.y * scale };
+				return inspecting
 					? cameraFramePosition(frame, point, scale, zoom, dpr)
 					: framePosition(frame, point, scale, dpr);
+			};
 			const horizontal = { ...clearance, t: -Infinity, b: Infinity };
 			const visibleFacings = (row?.facings ?? [stageDirection]).filter((direction) => {
 				if (direction === stageDirection || !inspecting) return true;
@@ -1978,7 +1861,7 @@
 					shownReach.get(direction) ??
 					facingReach.get(direction) ??
 					reach ??
-					fitFrame;
+					bodyFrame;
 				if (!box) return false;
 				const reference = grounding?.facings.get(direction);
 				const pivot = {
@@ -1999,7 +1882,7 @@
 				};
 				const ring = drawPosition({ x: 0, y: 0 }, point, 1);
 				const radius =
-					ringRadius(fitFrame?.w ?? box.w, fit, magnification) +
+					ringRadius(bodyFrame?.w ?? box.w, fit, magnification) +
 					(RING_STROKE / 2 + 1 / dpr) / magnification;
 				return (
 					sceneArtFits(bounds, zoom, horizontal) &&
@@ -2085,7 +1968,7 @@
 								paused,
 								// Zoomed in, each world unit spans more of the screen, so the camera leads closer to the actor
 								// and a steady walk drifts no further on screen than at the fit.
-								cameraLead: 1 - (1 - MOTION.cameraLead) / Math.max(1, magnification),
+								cameraLead: 1 - (1 - MOTION.cameraLead) / Math.max(1, worldFactor),
 								pose: still
 							},
 							dt
@@ -2401,13 +2284,12 @@
 							: options.zoom
 								? zoomPoint(anchor, options.zoom.anchor, options.zoom.value, options.zoom.offset)
 								: anchor;
-					const fit = fitFrame ?? frame,
-						scale = live ? shared.scale : (framingRow?.scale ?? actorScale(fit, room, dpr));
+					const fit = bodyFrame ?? frame,
+						scale = live ? shared.scale * unitsPerPixel : cameraFit * unitsPerPixel;
 					const snap = (n: number) => Math.round(n * dpr) / dpr;
 					const facings = visibleFacings,
 						at = (d: DirectionName) =>
-							point.x +
-							(fittingPose ? focus.x - anchor.x : (row?.offsets[row.facings.indexOf(d)] ?? 0));
+							point.x + (fittingPose ? 0 : (row?.offsets[row.facings.indexOf(d)] ?? 0));
 					const origin = (d: DirectionName) => grounding?.facings.get(d),
 						selectedOrigin = origin(
 							(mounted?.view && mountDirection) || p.direction || shownDirection

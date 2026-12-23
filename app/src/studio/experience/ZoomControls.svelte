@@ -24,7 +24,7 @@
 			hint: t('zoomControls.titleWheelOrPinchToZoomFocus'),
 			reset: t('zoomControls.resetSceneZoom'),
 			resetHint: t('zoomControls.titleResetToTheFit0Or'),
-			percent: t('zoomControls.percentOfTheCharacterSTrueSize', { percent })
+			percent: `${t('zoomControls.sceneZoom')} ${percent}%`
 		}
 	);
 </script>

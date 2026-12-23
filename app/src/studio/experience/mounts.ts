@@ -1,6 +1,7 @@
 // Experimental Studio mount host (docs/research/2026-11-16-mounts/live-trial-plan.md). The Studio acts as the
 // host scene: it draws the mount character's art (characterMount.ts) behind and in front of the unchanged,
 // canonically composed rider and translates the rider as a whole. Nothing here is exported, saved, or part of the paper-doll runtime.
+import { paintedPixels } from './bounds.ts';
 import { sampleTimeline } from '../../lib/runtime/timeline.js';
 import type { Img } from '../../lib/image/png.ts';
 import type { Frame } from '../../lib/compose/compose.ts';
@@ -157,7 +158,8 @@ export function mountedFrame(
 	ground: Point,
 	view: MountView,
 	contact: Point,
-	riderGround = ground
+	riderGround = ground,
+	paintedOnly = false
 ): Frame {
 	let l = Infinity,
 		t = Infinity,
@@ -167,10 +169,20 @@ export function mountedFrame(
 		const { mount, rider } = placeRider(ground, contact, f);
 		const bodyL = riderGround.x - body.x + rider.x,
 			bodyT = riderGround.y - body.y + rider.y;
-		l = Math.min(l, mount.x, bodyL);
-		t = Math.min(t, mount.y, bodyT);
-		right = Math.max(right, mount.x + f.back.w, bodyL + body.w);
-		b = Math.max(b, mount.y + f.back.h, bodyT + body.h);
+		l = Math.min(l, bodyL);
+		t = Math.min(t, bodyT);
+		right = Math.max(right, bodyL + body.w);
+		b = Math.max(b, bodyT + body.h);
+		// The seat editor needs the full frame. Stage framing ignores transparent padding.
+		for (const layer of paintedOnly ? [f.under, f.back, f.front] : [f.back]) {
+			if (!layer) continue;
+			const box = paintedOnly && paintedPixels(layer);
+			if (box === null) continue;
+			l = Math.min(l, mount.x + (box ? box.left : 0));
+			t = Math.min(t, mount.y + (box ? box.top : 0));
+			right = Math.max(right, mount.x + (box ? box.right : layer.w));
+			b = Math.max(b, mount.y + (box ? box.bottom : layer.h));
+		}
 	}
 	return { w: right - l, h: b - t, x: ground.x - l, y: ground.y - t };
 }

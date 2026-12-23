@@ -84,6 +84,15 @@ const HORIZON = 0.64;
 /** The playback bar in three rows, as eight directions wrap it on narrow phones. */
 const WRAPPED_PLAYBACK = 146;
 
+/** Reserve the full facing row before loading the rig. Compact controls have 18px of
+ * horizontal padding and borders. Eight 44px buttons and seven 2px gaps need 366px. */
+export function previewPlaybackHeight(g: Layout): number {
+	const width = g.stage.r - g.stage.l;
+	if (g.cycleFacing || width >= EIGHT_FACING_STAGE) return PLAYBACK_HEIGHT;
+	if (width < 384 && !g.cycleManyFacings) return WRAPPED_PLAYBACK;
+	return PLAYBACK_HEIGHT + PLAYBACK_BUTTON;
+}
+
 export function ringRadius(bodyWidth: number, scale: number, magnification = 1): number {
 	return Math.max(12, bodyWidth * scale * magnification * 0.35) / magnification;
 }
@@ -108,6 +117,8 @@ const COMPACT_STAGE = 430,
 /** One more 44 px playback button and its gap (Stow, while a held item is equipped): the bar goes compact that much sooner
  *  instead of wrapping to a second row. */
 export const PLAYBACK_BUTTON = 46;
+// Eight directions plus Inspect, Mount and Stow need 545px including gaps and padding.
+export const PREVIEW_EXTRA = 550 - COMPACT_STAGE;
 /** The shortest bottom sheet that still shows a category header and a row of tiles. */
 const MIN_SHEET = 200;
 /** Studio and creation aim for the same panel height in portrait, within each stage's space budget. */

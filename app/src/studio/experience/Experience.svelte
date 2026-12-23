@@ -44,10 +44,10 @@
 	import { lookClipThumbnail } from '../moveThumbnails.ts';
 	import ZoomControls from './ZoomControls.svelte';
 	import { modifiedWheel, sceneZoom } from './sceneZoom.ts';
-	import { sceneArtFits, sceneCamera, zoomCeiling } from './zoom.ts';
+	import { WORLD_BODY_HEIGHT, sceneArtFits, sceneCamera, zoomCeiling } from './zoom.ts';
 	import { castStill, pairHoldsItem } from './castMount.ts';
 	import { watchSizes } from '../watchSizes.ts';
-	import { stills, groundedThumb, thumbScale } from './thumbnails.svelte.ts';
+	import { stills, groundedThumb } from './thumbnails.svelte.ts';
 	import { castPose } from './carousel.ts';
 	import { floorRing, RING_GAP } from './floorRing.ts';
 	import {
@@ -85,7 +85,7 @@
 	import { panelSwipe } from './panelSwipe.ts';
 	import StageLoading from './StageLoading.svelte';
 	import { WORLDS, worldArt } from './config.ts';
-	import { heroScale, placeStillWorld, slideStage, PLAYBACK_BUTTON } from './geometry.ts';
+	import { heroScale, placeStillWorld, slideStage, PLAYBACK_HEIGHT } from './geometry.ts';
 	import {
 		ArrowLeft,
 		Backpack,
@@ -353,22 +353,22 @@
 		['moves', 'experience.tabMoves'],
 		['states', 'experience.tabStates']
 	] as const);
-	// Stow joins the playback bar while a held item is equipped, so the bar goes compact sooner rather than wrap.
-	const playbackExtra = $derived(stowable ? PLAYBACK_BUTTON : 0);
 	const emptySlot = $derived(creating ? experience.slotMark?.slot : activeEmptyItemSlot());
 	const itemCreation = $derived(
 		experience.creation?.flow === 'item' || experience.creation?.flow === 'looks'
 	);
-	const g = $derived(
-		experienceLayout(viewportWidth, viewportHeight, undefined, undefined, playbackExtra)
-	);
+	const g = $derived(experienceLayout(viewportWidth, viewportHeight));
 	let panelProgress = $state<number | null>(null);
 	let panelFit = $state.raw<{ open: typeof g; closed: typeof g }>();
-	const closedLayout = $derived(
-		experienceLayout(viewportWidth, viewportHeight, false, undefined, playbackExtra)
-	);
+	const closedLayout = $derived(experienceLayout(viewportWidth, viewportHeight, false));
 	const stageLayout = $derived(
 		panelProgress === null || g.panelOnly ? g : slideStage(g, closedLayout, panelProgress)
+	);
+	// Keep shorter toolbars against the sheet without moving the camera into the reserved rows.
+	const barHeight = $derived(
+		experience.screen === 'studio' && experience.mode === 'preview'
+			? Math.max(PLAYBACK_HEIGHT, experience.playbackHeight)
+			: g.playbackHeight
 	);
 	const inputLayout = $derived(panelOpen || g.panelOnly ? g : closedLayout);
 	$effect.pre(() => {
@@ -381,10 +381,12 @@
 	// The cast is drawn from 64 px frames whose bodies stand about 50 px tall and 48 px wide.
 	const castScale = $derived(heroScale(g, 50, 48));
 	const castSize = $derived(64 * castScale);
+	// Fit the library's standing silhouettes once. Mounted artwork can hide neighbors,
+	// but changing the cast variant must not change the rider's scale.
 	const castSpan = $derived(
 		Math.max(
 			...list.map(({ id }) => {
-				const art = groundedThumb(castSize, castStill(id), ui.dpr);
+				const art = groundedThumb(castSize, stills.get(id), ui.dpr);
 				return (2 * Math.max(-art.l, art.r)) / castSize;
 			}),
 			0.01
@@ -418,32 +420,17 @@
 	const selectedStill = $derived(
 		castStill(neighbors.find(({ offset }) => !offset)?.p.id ?? doc.id)
 	);
-	const selectionFocus = $derived.by(() => {
-		const size = castSize;
-		const pose = castPose(0, g.stage.r - g.stage.l, size, castSpan);
-		const art = groundedThumb(size, selectedStill, ui.dpr);
-		const place = (point: { x: number; y: number }) => ({
-			x: (g.stage.l + g.stage.r) / 2 + pose.x + point.x * pose.scale,
-			y: g.feet.y + pose.y + point.y * pose.scale
-		});
-		return { ground: place({ x: 0, y: 0 }), center: place({ x: 0, y: art.center }) };
-	});
-	// The selected character's fit in CSS px per art px, exactly as its thumbnail draws it: the shared zoom is absolute,
-	// and the camera multiplies this fit by the shown scale / fit.
-	const selectionFit = $derived.by(() => {
-		const size = castSize;
-		return (
-			thumbScale(size, selectedStill, ui.dpr) *
-			groundedThumb(size, selectedStill, ui.dpr).scale *
-			castPose(0, g.stage.r - g.stage.l, size, castSpan).scale
-		);
-	});
+	// groundedThumb normalizes every actor to this same fitted standing height.
+	const castHeight = $derived(
+		50 * castScale * castPose(0, g.stage.r - g.stage.l, castSize, castSpan).scale
+	);
+	const selectionFit = $derived(castHeight / WORLD_BODY_HEIGHT);
 	const selectionZoom = $derived(sharedZoom('characters', selectionFit));
 	const selectionCaptionGap = $derived.by(() => {
 		const ring = floorRing(
 			selectedStill?.body.w ?? 64,
 			selectedStill?.body.h ?? 50,
-			selectionFit,
+			castHeight / (selectedStill?.body.h ?? 50),
 			1,
 			g.feet.y - baseWorld.eye,
 			baseWorld.scale * worldArt(ui.theme).focal,
@@ -475,8 +462,8 @@
 	const selectionCamera = $derived(
 		sceneCamera({
 			value: selectionZoom.scale / selectionFit,
-			anchor: selectionFocus.ground,
-			center: selectionFocus.center,
+			anchor: { x: (g.stage.l + g.stage.r) / 2, y: g.feet.y },
+			center: { x: (g.stage.l + g.stage.r) / 2, y: g.feet.y - castHeight / 2 },
 			framing: { ...selectionClearance, b: Math.min(selectionClearance.b, g.feet.y) },
 			backdrop: baseWorld,
 			plate: worldArt(ui.theme),
@@ -484,7 +471,7 @@
 		})
 	);
 	const culledOffsets = $derived(
-		selectionCamera.value > 1
+		selectionCamera.value > 1 || experience.mountShown
 			? selectionArt
 					.filter(
 						({ offset, box }) => offset && !sceneArtFits(box, selectionCamera, selectionClearance)
@@ -537,8 +524,9 @@
 			['--stage-bottom', stageLayout.h - stageLayout.stage.b],
 			['--feet-x', stageLayout.feet.x],
 			['--feet-y', stageLayout.feet.y],
-			['--playback-top', stageLayout.playbackTop],
-			['--playback-height', g.playbackHeight],
+			['--playback-top', stageLayout.playbackTop + g.playbackHeight - barHeight],
+			['--playback-height', barHeight],
+			['--playback-slot', g.playbackHeight],
 			['--list-top', selectionListTop],
 			['--world-w', world.scale * worldArt(ui.theme).width],
 			['--world-h', world.scale * worldArt(ui.theme).height],
@@ -1457,9 +1445,11 @@
 				/>
 			</div>
 		{:else if experience.mode === 'preview' && m && !creating}
-			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
+			<div class="experience-playback preview-slot">
 				<div
+					bind:offsetHeight={experience.playbackHeight}
 					class="playback-bar bu-floating"
+					class:single-row={g.playbackHeight === PLAYBACK_HEIGHT && !realFitting}
 					class:comparison-bar={!!realFitting}
 					bind:this={playbackBar}
 					role="toolbar"
@@ -1511,6 +1501,9 @@
 								onclick={() => (ui.playing = !ui.playing)}
 								>{#if ui.playing}<Pause size={18} />{:else}<Play size={18} />{/if}</button
 							>
+						{:else}
+							<!-- Keep the move and direction rows in place when a gait adds Play. -->
+							<span class="playback-play-space" aria-hidden="true"></span>
 						{/if}
 						<PlaybackPicker
 							{clips}

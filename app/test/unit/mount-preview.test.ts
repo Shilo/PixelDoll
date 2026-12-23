@@ -395,6 +395,17 @@ describe('rider placement', () => {
 		}
 	});
 
+	test('stage fit excludes transparent mount padding and includes front and rear artwork', () => {
+		const view = gait('south');
+		const [frame] = view.frames;
+		frame.back.data.fill(0);
+		frame.back.data[(13 * 24 + 5) * 4 + 3] = 255;
+		frame.front.data[(13 * 24 + 19) * 4 + 3] = 255;
+		const fitted = mountedFrame({ w: 2, h: 2, x: 1, y: 2 }, ground, view, ground, ground, true);
+		expect(ground.x - fitted.x).toBe(placeRider(ground, ground, frame).mount.x + 5);
+		expect(fitted.w).toBe(15);
+	});
+
 	test('fits the mount and every bobbing rider position without moving the ground', () => {
 		for (const direction of DIRECTIONS) {
 			const v = gait(direction);
