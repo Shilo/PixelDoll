@@ -641,10 +641,10 @@
 			"head": "머리와 함께 회전",
 			"body": "몸과 함께 회전"
 		},
-		"followNote": "Standing 프레임을 몸에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
+		"followNote": "서 있기 자세의 프레임을 몸에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
 		"followHideNote": "프레임이 없는 동작에서는 숨겨져요.",
 		"followReset": "카테고리 기본값 사용",
-		"followUnavailable": "Standing 프레임이 없거나 몸에서의 위치가 분명하지 않은 동작에서는 계속 숨겨져요.",
+		"followUnavailable": "서 있기 자세의 프레임이 없거나 몸에서의 위치가 분명하지 않은 동작에서는 계속 숨겨져요.",
 		"copyFrom": "복사 원본: {name}",
 		"copyFrames": {
 			"other": "{from} 캐릭터에서 {name} 캐릭터에 누락된 프레임 {n}개를 추가해요. 생성할 필요가 없어요."

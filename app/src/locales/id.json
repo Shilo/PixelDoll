@@ -641,10 +641,10 @@
 			"head": "Putar dengan kepala",
 			"body": "Putar dengan tubuh"
 		},
-		"followNote": "Menampilkan frame Standing-nya, digeser bersama tubuh. Buat animasinya untuk frame yang tepat.",
+		"followNote": "Menampilkan frame pose Berdiri-nya, digeser bersama tubuh. Buat animasinya untuk frame yang tepat.",
 		"followHideNote": "Disembunyikan di animasi yang tidak punya frame-nya.",
 		"followReset": "Gunakan bawaan kategori",
-		"followUnavailable": "Item tetap tersembunyi jika tidak punya frame Standing atau jika posisinya di tubuh tidak jelas dalam suatu animasi.",
+		"followUnavailable": "Item tetap tersembunyi jika tidak punya frame pose Berdiri atau jika posisinya di tubuh tidak jelas dalam suatu animasi.",
 		"copyFrom": "Salin dari {name}",
 		"copyFrames": {
 			"other": "Menambahkan {n} frame yang hilang ke {name} dari {from}. Tidak perlu pembuatan."
@@ -765,7 +765,7 @@
 		"stow": {
 			"section": "Tampilan disimpan",
 			"hint": "Tampilannya tersarung di punggung saat karakter menyimpan itemnya (Simpan, R).",
-			"keepInHand": "Tetap di tangan",
+			"keepInHand": "Pertahankan di tangan",
 			"keepInHandHelp": "Item ini tetap di tangan saat karakter menyimpan itemnya (Simpan, R).",
 			"staysInHand": "Tetap di tangan",
 			"lookWaits": "Tampilan tersarungnya sudah disimpan. Matikan ini untuk memakainya.",
@@ -4258,9 +4258,9 @@
 		"otherWays": "Cara lain",
 		"addNamed": "Tambahkan {name}",
 		"wornEstimate": {
-			"other": "Opsional setelahnya: menggambar {n} item yang sedang dikenakan untuk gerakan ini, sekitar {gens} gen."
+			"other": "Opsional setelahnya: menggambar {n} item yang sedang dikenakan untuk animasi ini, sekitar {gens} gen."
 		},
-		"noStandingDesign": "Tidak ada desain berdiri yang tersimpan untuk gerakan ini.",
+		"noStandingDesign": "Tidak ada desain berdiri yang tersimpan untuk animasi ini.",
 		"noDesign": "Item ini tidak memiliki desain berdiri yang tersimpan, jadi tidak dapat disesuaikan ke gerakan.",
 		"borrowed": "Digambar untuk tubuh {from}. Buat salinan untuk karakter ini agar bisa ditambahkan ke gerakan.",
 		"reviewsInTurn": "Item yang digambar ulang di semua arah sekaligus berjalan terakhir, satu per satu: masing-masing menunggu tinjauan Anda sebelum yang berikutnya dimulai.",

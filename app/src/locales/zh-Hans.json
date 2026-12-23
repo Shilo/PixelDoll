@@ -641,10 +641,10 @@
 			"head": "随头部旋转",
 			"body": "随身体旋转"
 		},
-		"followNote": "显示其 Standing 帧，并随身体移动。生成该动作可获得准确的帧。",
+		"followNote": "显示其站立帧，并随身体移动。生成该动作可获得准确的帧。",
 		"followHideNote": "在没有其帧的动作中隐藏。",
 		"followReset": "使用类别默认值",
-		"followUnavailable": "没有 Standing 帧，或在某个动作中无法确定其在身体上的位置时，仍会隐藏。",
+		"followUnavailable": "没有站立帧，或在某个动作中无法确定其在身体上的位置时，仍会隐藏。",
 		"copyFrom": "从{name}复制",
 		"copyFrames": {
 			"other": "从{from}为{name}补充 {n} 个缺失帧，无需生成。"
@@ -2869,7 +2869,7 @@
 			"baseClothing": "基础衣着",
 			"baseClothingHelp": "素白内衣是基础身体的一部分，可能透过敞开的衣服显露。编辑确切提示词可覆盖此指导。请检查生成后的覆盖情况。",
 			"nothingWorn": "不穿任何衣物",
-			"noBaseClothing": "此提示词没有指定基础衣着，画在身体上的衣服可能会在物品周围露出。请在“基础衣着”中选择一项。",
+			"noBaseClothing": "此提示词没有指定基础衣着，画在身体上的衣服可能会在装备周围露出。请在“基础衣着”中选择一项。",
 			"underwear": "内衣",
 			"exactPrompt": "确切提示词",
 			"bodySize": "身体尺寸",
@@ -3428,7 +3428,7 @@
 		"bite": "撕咬",
 		"clawSwipe": "爪击",
 		"pounce": "扑击",
-		"rearUp": "扬起前蹄",
+		"rearUp": "抬起前腿",
 		"hindKick": "后踢",
 		"howl": "嚎叫",
 		"fastWalk": "快走",
@@ -4258,7 +4258,7 @@
 		"otherWays": "其他方式",
 		"addNamed": "添加{name}",
 		"wornEstimate": {
-			"other": "可选：随后为此动作绘制已穿戴的{n}件物品，约{gens}次生成。"
+			"other": "可选：随后为此动作绘制已穿戴的{n}件装备，约{gens}次生成。"
 		},
 		"noStandingDesign": "没有可用于此动作的已保存站姿设计。",
 		"noDesign": "这件物品没有已保存的站姿设计，因此无法适配到动作。",

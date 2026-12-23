@@ -655,10 +655,10 @@
 			"head": "Tourner avec la tête",
 			"body": "Tourner avec le corps"
 		},
-		"followNote": "Il affiche son image Standing, déplacée avec le corps. Générez l’animation pour des images exactes.",
+		"followNote": "Il affiche son image de la pose Debout, déplacée avec le corps. Générez l’animation pour des images exactes.",
 		"followHideNote": "Il est masqué dans les animations sans ses images.",
 		"followReset": "Utiliser le réglage de la catégorie",
-		"followUnavailable": "Il reste masqué s’il n’a pas d’image Standing ou si sa place sur le corps n’est pas claire dans une animation.",
+		"followUnavailable": "Il reste masqué s’il n’a pas d’image de la pose Debout ou si sa place sur le corps n’est pas claire dans une animation.",
 		"copyFrom": "Copier depuis {name}",
 		"copyFrames": {
 			"one": "Ajoute {n} image manquante à {name} depuis {from}. Aucune génération nécessaire.",
@@ -4382,10 +4382,10 @@
 		"otherWays": "Autres options",
 		"addNamed": "Ajouter {name}",
 		"wornEstimate": {
-			"one": "Facultatif ensuite : dessiner ton {n} objet porté pour ce mouvement, environ {gens} gén.",
-			"other": "Facultatif ensuite : dessiner tes {n} objets portés pour ce mouvement, environ {gens} gén."
+			"one": "Facultatif ensuite : dessiner votre {n} objet porté pour cette animation, environ {gens} gén.",
+			"other": "Facultatif ensuite : dessiner vos {n} objets portés pour cette animation, environ {gens} gén."
 		},
-		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour ce mouvement.",
+		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour cette animation.",
 		"noDesign": "Aucun modèle en pose debout n’est enregistré pour cet objet : il ne peut donc pas être ajusté aux mouvements.",
 		"borrowed": "Dessiné pour le corps de {from}. Faites une copie pour ce personnage pour l’ajouter aux mouvements.",
 		"reviewsInTurn": "Les objets redessinés dans toutes les directions à la fois passent en dernier, un par un : chacun attend votre vérification avant que le suivant commence.",

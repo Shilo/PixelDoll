@@ -655,10 +655,10 @@
 			"head": "Girar con la cabeza",
 			"body": "Girar con el cuerpo"
 		},
-		"followNote": "Muestra su fotograma de Standing, movido con el cuerpo. Genera la animación para tener fotogramas exactos.",
+		"followNote": "Muestra su fotograma de la pose De pie, movido con el cuerpo. Genera la animación para tener fotogramas exactos.",
 		"followHideNote": "Se oculta en las animaciones en las que no tiene fotogramas.",
 		"followReset": "Usar el valor de la categoría",
-		"followUnavailable": "Sigue oculto si no tiene un fotograma de Standing o si su lugar en el cuerpo no está claro en una animación.",
+		"followUnavailable": "Sigue oculto si no tiene un fotograma de la pose De pie o si su lugar en el cuerpo no está claro en una animación.",
 		"copyFrom": "Copiar de {name}",
 		"copyFrames": {
 			"one": "Añade {n} fotograma faltante a {name} desde {from}. No hace falta generar.",
@@ -4382,10 +4382,10 @@
 		"otherWays": "Otras opciones",
 		"addNamed": "Añadir {name}",
 		"wornEstimate": {
-			"one": "Opcional después: dibujar tu {n} objeto equipado para este movimiento, unas {gens} generaciones.",
-			"other": "Opcional después: dibujar tus {n} objetos equipados para este movimiento, unas {gens} generaciones."
+			"one": "Opcional después: dibujar tu {n} objeto equipado para esta animación, unas {gens} generaciones.",
+			"other": "Opcional después: dibujar tus {n} objetos equipados para esta animación, unas {gens} generaciones."
 		},
-		"noStandingDesign": "No hay un diseño en reposo guardado para este movimiento.",
+		"noStandingDesign": "No hay un diseño en reposo guardado para esta animación.",
 		"noDesign": "Este objeto no tiene un diseño en reposo guardado, así que no se puede ajustar a los movimientos.",
 		"borrowed": "Dibujado para el cuerpo de {from}. Haz una copia para este personaje para añadirlo a movimientos.",
 		"reviewsInTurn": "Los objetos redibujados en todas las direcciones a la vez van al final, de uno en uno: cada uno espera tu revisión antes de que empiece el siguiente.",

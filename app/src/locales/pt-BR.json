@@ -655,10 +655,10 @@
 			"head": "Girar com a cabeça",
 			"body": "Girar com o corpo"
 		},
-		"followNote": "Mostra o quadro de Standing, movido com o corpo. Gere a animação para ter quadros exatos.",
+		"followNote": "Mostra o quadro da pose Em pé, movido com o corpo. Gere a animação para ter quadros exatos.",
 		"followHideNote": "Fica oculto nas animações em que não tem quadros.",
 		"followReset": "Usar o padrão da categoria",
-		"followUnavailable": "Ele continua oculto se não tiver um quadro de Standing ou se o lugar dele no corpo não estiver claro em uma animação.",
+		"followUnavailable": "Ele continua oculto se não tiver um quadro da pose Em pé ou se o lugar dele no corpo não estiver claro em uma animação.",
 		"copyFrom": "Copiar de {name}",
 		"copyFrames": {
 			"one": "Adiciona {n} quadro ausente a {name} a partir de {from}. Não precisa gerar.",
@@ -2120,7 +2120,7 @@
 					"armadura de cota de malha",
 					"armadura de tecido acolchoado"
 				],
-				"head": ["cabresto de couro", "armadura de aço para a cabeça", "chifres curvos"],
+				"head": ["cabeçada de couro", "armadura de aço para a cabeça", "chifres curvos"],
 				"neck": ["coleira com espinhos", "coleira com guizos", "guirlanda de flores"],
 				"back": ["manta listrada", "alforjes de couro", "asas com penas"],
 				"legs": [
@@ -4390,10 +4390,10 @@
 		"otherWays": "Outras opções",
 		"addNamed": "Adicionar {name}",
 		"wornEstimate": {
-			"one": "Opcional depois: desenhar seu {n} item equipado para este movimento, cerca de {gens} gerações.",
-			"other": "Opcional depois: desenhar seus {n} itens equipados para este movimento, cerca de {gens} gerações."
+			"one": "Opcional depois: desenhar seu {n} item equipado para esta animação, cerca de {gens} gerações.",
+			"other": "Opcional depois: desenhar seus {n} itens equipados para esta animação, cerca de {gens} gerações."
 		},
-		"noStandingDesign": "Não há um desenho em pé salvo para este movimento.",
+		"noStandingDesign": "Não há um desenho em pé salvo para esta animação.",
 		"noDesign": "Este item não tem um desenho em pé salvo, então não pode ser ajustado aos movimentos.",
 		"borrowed": "Desenhado para o corpo de {from}. Faça uma cópia para este personagem para adicioná-lo aos movimentos.",
 		"reviewsInTurn": "Itens redesenhados em todas as direções de uma vez rodam por último, um de cada vez: cada um aguarda sua revisão antes que o próximo comece.",
