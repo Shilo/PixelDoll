@@ -38,7 +38,8 @@
 		profileOf,
 		shownCategories,
 		slotDef,
-		slotLabelMessage
+		slotLabelMessage,
+		suggestionListOf
 	} from '../slots.ts';
 	import type { Manifest } from '../../lib/store/manifest.ts';
 	import { handSide } from '../../lib/compose/compose.ts';
@@ -173,10 +174,7 @@
 	setupItemStage(() => slot);
 	const slotName = (key: string) => displayMessage(slotLabelMessage(m, key));
 
-	const profile = $derived(profileOf(m, group));
-	const suggestions = $derived(
-		promptSuggestions(`item.${profile === 'body' ? 'accessory' : profile}`)
-	);
+	const suggestions = $derived(promptSuggestions(suggestionListOf(m, group)));
 	const fullPrompt = $derived(`${prompt.trim()}${color ? `, ${color} colored` : ''}`);
 	const suggestedName = $derived(itemNameFrom(prompt) || t('newItem.title'));
 	const replacing = $derived(supersedes && slot === supersedeSlot ? supersedes : undefined);
@@ -327,7 +325,7 @@
 	});
 	const offHandHint = $derived(group === 'main_hand' && namesOffHandItem(prompt));
 	const clothesNote = $derived(
-		m && profile === 'underwear'
+		m && profileOf(m, group) === 'underwear'
 			? baseClothesNote((rec as { character?: { looks?: string } } | null)?.character?.looks)
 			: ''
 	);

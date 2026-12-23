@@ -2078,9 +2078,13 @@
 			"neck": "Cuello",
 			"shoulders": "Hombros",
 			"arm_acc": "Brazos",
-			"accessory": "Accesorio"
+			"accessory": "Accesorio",
+			"saddle": "Silla de montar",
+			"armor": "Armadura",
+			"tail": "Cola"
 		},
 		"icons": {
+			"paw": "Huella",
 			"tag": "Etiqueta",
 			"star": "Estrella",
 			"gem": "Gema"
@@ -2103,7 +2107,24 @@
 			"shoulders": ["hombreras de acero", "manto de piel"],
 			"accessory": ["broche de latón", "lazo de cinta", "bolsita de amuletos"],
 			"arms": ["guantes de cuero", "guanteletes de hierro", "vendas de tela"],
-			"arm_acc": ["brazales de cuero", "avambrazos de acero", "vendas de tela en los brazos"]
+			"arm_acc": ["brazales de cuero", "avambrazos de acero", "vendas de tela en los brazos"],
+			"animal": {
+				"saddle": ["silla de cuero marrón", "silla de guerra de acero", "silla real roja"],
+				"armor": [
+					"armadura de placas de acero",
+					"armadura de cota de malla",
+					"armadura de tela acolchada"
+				],
+				"head": ["brida de cuero", "armadura de acero para la cabeza", "cuernos curvos"],
+				"neck": ["collar de pinchos", "collar de cascabeles", "guirnalda de flores"],
+				"back": ["manta a rayas", "alforjas de cuero", "alas con plumas"],
+				"legs": [
+					"vendas de tela para las patas",
+					"armadura de acero para las patas",
+					"calentadores de piel"
+				],
+				"tail": ["lazo de cinta", "armadura de cola con púas", "cola en llamas"]
+			}
 		},
 		"enterName": "Escribe un nombre.",
 		"nameExists": "{name} ya existe.",

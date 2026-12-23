@@ -20,7 +20,7 @@
 	import { characterPrices, PICKERS, type OptionPrice, type Picker } from './modelPickers.ts';
 	import PromptSuggestionsEditor from './PromptSuggestionsEditor.svelte';
 	import type { SuggestionListKey } from './promptSuggestionDefaults.ts';
-	import { slotProfileLabelKeys } from './slots.ts';
+	import { animalLabelKeys, slotProfileLabelKeys } from './slots.ts';
 	import {
 		creationSettingsRevision,
 		currentCreationSettings,
@@ -50,15 +50,14 @@
 	const itemProfiles = (
 		Object.keys(slotProfileLabelKeys) as (keyof typeof slotProfileLabelKeys)[]
 	).filter((profile) => profile !== 'body');
-	let itemProfile = $state<(typeof itemProfiles)[number]>('head');
+	const animalCategories = Object.keys(animalLabelKeys) as (keyof typeof animalLabelKeys)[];
+	let itemList = $state<SuggestionListKey>('item.head');
 	const suggestionLists = {
 		characters: 'character.look',
 		moves: 'move',
 		states: 'state.pose'
 	} as const satisfies Record<Exclude<CreationSection, 'items'>, SuggestionListKey>;
-	const listKey = $derived(
-		section === 'items' ? (`item.${itemProfile}` as const) : suggestionLists[section]
-	);
+	const listKey = $derived(section === 'items' ? itemList : suggestionLists[section]);
 
 	function change<Section extends CreationSection>(
 		scope: Section,
@@ -301,10 +300,15 @@
 	</p>{/if}
 
 {#snippet profileSelect(fieldId: string)}
-	<select id={fieldId} class="bu-select select" bind:value={itemProfile}>
+	<select id={fieldId} class="bu-select select" bind:value={itemList}>
 		{#each itemProfiles as profile (profile)}
-			<option value={profile}>{t(slotProfileLabelKeys[profile])}</option>
+			<option value="item.{profile}">{t(slotProfileLabelKeys[profile])}</option>
 		{/each}
+		<optgroup label={t('create.form.bodyType.fourLegged')}>
+			{#each animalCategories as category (category)}
+				<option value="animal.{category}">{t(animalLabelKeys[category])}</option>
+			{/each}
+		</optgroup>
 	</select>
 {/snippet}
 

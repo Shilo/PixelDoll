@@ -7,6 +7,7 @@ import * as db from '../../src/lib/store/db.ts';
 import catalog from '../../src/studio/automation/catalog.json';
 import { studioOnlyFor } from '../../src/studio/automation/studioOnly.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
+import { promptSuggestionDefaults } from '../../src/studio/promptSuggestionDefaults.ts';
 import { BEHAVIORS, ICON_CHOICES, layerRuleChoices } from '../../src/studio/slots.ts';
 
 const studio = vi.hoisted(() => {
@@ -179,7 +180,7 @@ const signal = new AbortController().signal;
 const characterId = 'rig-dress';
 const itemOf = (id: string) => view.project!.manifest.items.find((it) => it.id === id) as Item;
 
-test('the edit_slot enums match the choices Studio offers', () => {
+test('the edit_slot and suggestion list enums match the choices Studio offers', () => {
 	const props = catalog.find(({ name }) => name === 'edit_slot')!.inputSchema.properties as Record<
 		string,
 		{ enum?: string[] }
@@ -187,6 +188,9 @@ test('the edit_slot enums match the choices Studio offers', () => {
 	expect(props.worksLike.enum).toEqual(BEHAVIORS.map(({ profile }) => profile));
 	expect(props.icon.enum).toEqual([...ICON_CHOICES]);
 	expect(props.followJoint.enum).toEqual([...FOLLOW_JOINTS]);
+	const { list } = catalog.find(({ name }) => name === 'edit_or_delete_prompt_suggestions')!
+		.inputSchema.properties as Record<string, { enum?: string[] }>;
+	expect([...list.enum!].sort()).toEqual(Object.keys(promptSuggestionDefaults).sort());
 	expect(studioOnlyFor().join(' ')).not.toContain('Wardrobe organization');
 });
 

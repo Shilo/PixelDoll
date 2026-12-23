@@ -16,7 +16,8 @@ const sectionLists: Record<CreationSection, SuggestionListKey[]> = {
 	moves: ['move'],
 	states: ['state.pose'],
 	items: Object.keys(promptSuggestionDefaults).filter(
-		(key): key is Extract<SuggestionListKey, `item.${string}`> => key.startsWith('item.')
+		(key): key is Extract<SuggestionListKey, `${'item' | 'animal'}.${string}`> =>
+			/^(item|animal)\./.test(key)
 	)
 };
 

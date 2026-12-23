@@ -1,9 +1,14 @@
 import type { WhisperKey } from 'whisper-i18n/svelte';
+import type { AnimalCategory } from '../lib/items/slots.ts';
 import type { SlotProfile } from '../lib/store/manifest.ts';
 import { moveTemplatePrompt } from './moveAnimationOptions.ts';
 
 export type SuggestionListKey =
-	'character.look' | 'state.pose' | 'move' | `item.${Exclude<SlotProfile, 'body'>}`;
+	| 'character.look'
+	| 'state.pose'
+	| 'move'
+	| `item.${Exclude<SlotProfile, 'body'>}`
+	| `animal.${AnimalCategory}`;
 
 export interface SuggestionDefault {
 	id: string;
@@ -267,5 +272,124 @@ export const promptSuggestionDefaults: Record<SuggestionListKey, readonly Sugges
 		},
 		{ id: 'accessory.ribbonBow', titleKey: 'studioSlots.ideas.accessory.1', prompt: 'ribbon bow' },
 		{ id: 'accessory.charmPouch', titleKey: 'studioSlots.ideas.accessory.2', prompt: 'charm pouch' }
+	],
+	'animal.saddle': [
+		{
+			id: 'animal.saddle.brownLeatherSaddle',
+			titleKey: 'studioSlots.ideas.animal.saddle.0',
+			prompt: 'brown leather saddle'
+		},
+		{
+			id: 'animal.saddle.steelWarSaddle',
+			titleKey: 'studioSlots.ideas.animal.saddle.1',
+			prompt: 'steel war saddle'
+		},
+		{
+			id: 'animal.saddle.redRoyalSaddle',
+			titleKey: 'studioSlots.ideas.animal.saddle.2',
+			prompt: 'red royal saddle'
+		}
+	],
+	'animal.armor': [
+		{
+			id: 'animal.armor.steelPlateArmor',
+			titleKey: 'studioSlots.ideas.animal.armor.0',
+			prompt: 'steel plate armor'
+		},
+		{
+			id: 'animal.armor.chainmailArmor',
+			titleKey: 'studioSlots.ideas.animal.armor.1',
+			prompt: 'chainmail armor'
+		},
+		{
+			id: 'animal.armor.quiltedClothArmor',
+			titleKey: 'studioSlots.ideas.animal.armor.2',
+			prompt: 'quilted cloth armor'
+		}
+	],
+	'animal.head': [
+		{
+			id: 'animal.head.leatherBridle',
+			titleKey: 'studioSlots.ideas.animal.head.0',
+			prompt: 'leather bridle'
+		},
+		{
+			id: 'animal.head.steelHeadArmor',
+			titleKey: 'studioSlots.ideas.animal.head.1',
+			prompt: 'steel head armor'
+		},
+		{
+			id: 'animal.head.curvedHorns',
+			titleKey: 'studioSlots.ideas.animal.head.2',
+			prompt: 'curved horns'
+		}
+	],
+	'animal.neck': [
+		{
+			id: 'animal.neck.spikedCollar',
+			titleKey: 'studioSlots.ideas.animal.neck.0',
+			prompt: 'spiked collar'
+		},
+		{
+			id: 'animal.neck.bellCollar',
+			titleKey: 'studioSlots.ideas.animal.neck.1',
+			prompt: 'bell collar'
+		},
+		{
+			id: 'animal.neck.flowerGarland',
+			titleKey: 'studioSlots.ideas.animal.neck.2',
+			prompt: 'flower garland'
+		}
+	],
+	'animal.back': [
+		{
+			id: 'animal.back.stripedBlanket',
+			titleKey: 'studioSlots.ideas.animal.back.0',
+			prompt: 'striped blanket'
+		},
+		{
+			id: 'animal.back.leatherSaddlebags',
+			titleKey: 'studioSlots.ideas.animal.back.1',
+			prompt: 'leather saddlebags'
+		},
+		{
+			id: 'animal.back.featheredWings',
+			titleKey: 'studioSlots.ideas.animal.back.2',
+			prompt: 'feathered wings'
+		}
+	],
+	'animal.legs': [
+		{
+			id: 'animal.legs.clothLegWraps',
+			titleKey: 'studioSlots.ideas.animal.legs.0',
+			prompt: 'cloth leg wraps'
+		},
+		{
+			id: 'animal.legs.steelLegArmor',
+			titleKey: 'studioSlots.ideas.animal.legs.1',
+			prompt: 'steel leg armor'
+		},
+		{
+			id: 'animal.legs.furLegWarmers',
+			titleKey: 'studioSlots.ideas.animal.legs.2',
+			prompt: 'fur leg warmers'
+		}
+	],
+	'animal.tail': [
+		{
+			id: 'animal.tail.ribbonBow',
+			titleKey: 'studioSlots.ideas.animal.tail.0',
+			prompt: 'ribbon bow'
+		},
+		{
+			id: 'animal.tail.spikedTailArmor',
+			titleKey: 'studioSlots.ideas.animal.tail.1',
+			prompt: 'spiked tail armor'
+		},
+		{
+			id: 'animal.tail.flamingTail',
+			titleKey: 'studioSlots.ideas.animal.tail.2',
+			prompt: 'flaming tail'
+		}
 	]
 };

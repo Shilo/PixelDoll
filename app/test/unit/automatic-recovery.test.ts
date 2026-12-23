@@ -1141,6 +1141,12 @@ test('Try on keeps front-facing capes behind the mannequin without giving rear v
 		expect(await planCape(model)).toContain('The gear hangs behind the torso and arms');
 	}
 	const rig = ctx.rec.manifest.rig;
+	// On an animal the same category holds a blanket or saddlebags.
+	rig.template = 'lion';
+	const blanket = await planCape('pro');
+	expect(blanket).toContain('Lay the design over the existing back.');
+	expect(blanket).not.toContain('torso');
+	rig.template = 'mannequin';
 	rig.directions = [{ id: 'north' }];
 	const body = ctx.rec.manifest.items[0].layers[0];
 	body.cells!.default!.north = body.cells!.default!.south;
@@ -1727,7 +1733,7 @@ test('Try on makes several looks on one Pro Flash sheet or one Pro edit, never o
 					2 * cols - 1,
 					cols,
 					1,
-					lookFit(config, 'south-west')
+					lookFit(config, 'south-west', manifest.rig)
 				);
 				const label = `${slot} ${color} ${cols} columns`;
 				expect(text, label).toContain(`${prompt}, ${hint}`);

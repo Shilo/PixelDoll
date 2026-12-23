@@ -21,7 +21,14 @@ import {
 } from '../pixellab/routes.ts';
 import { fromApi, hasAll } from '../rig/poses.ts';
 import type { Skeleton } from '../rig/skeleton.ts';
-import { cellKey, matchesStanding, PORTRAIT_FACINGS, rigArtworkVersion } from '../rig/rig.ts';
+import {
+	cellKey,
+	humanoidBody,
+	matchesStanding,
+	PORTRAIT_FACINGS,
+	rigArtworkVersion,
+	type Rig
+} from '../rig/rig.ts';
 import { artFacing } from '../rig/sideFacing.ts';
 import type { CellKey, DirectionName, Slot, SlotProfile } from '../store/manifest.ts';
 import type { StoredProject } from '../store/project.ts';
@@ -59,7 +66,15 @@ import {
 	slotVersion
 } from './look-version.ts';
 import type { RigCtx } from './run.ts';
-import { behaviorOf, handOf, requireSlot, SLOTS, specSlot } from './slots.ts';
+import {
+	behaviorOf,
+	handOf,
+	animalCategoryOf,
+	requireSlot,
+	SLOTS,
+	specSlot,
+	type AnimalCategory
+} from './slots.ts';
 
 export interface ItemVariantInput {
 	name: string;
@@ -633,15 +648,31 @@ const fitRegion: Partial<Record<SlotProfile, string>> = {
 	shoulders: 'Fit the design to the existing shoulders.'
 };
 
-export function itemVariationFit(slot: Slot) {
-	return `Fit the gear to the mannequin at its original pixel scale. Keep the coverage and silhouette requested for the gear. ${fitRegion[behaviorOf(slot)] ?? 'Keep the design attached to the intended part of the body.'}`;
+/** A four-legged character's own categories (animalSlots): their behavior's wording describes a person. */
+const animalFitRegion: Record<AnimalCategory, string> = {
+	saddle: 'Set the design on top of the existing back, behind the neck.',
+	armor: 'Fit the design to the existing chest, sides and rump.',
+	head: 'Fit the design to the existing head and align any openings to the eyes and ears.',
+	neck: 'Fit the design around the existing neck.',
+	back: 'Lay the design over the existing back.',
+	legs: 'Fit the design to each existing leg.',
+	tail: 'Fit the design to the existing tail.'
+};
+
+export function itemVariationFit(slot: Slot, rig: Pick<Rig, 'template'>) {
+	const profile = behaviorOf(slot),
+		animal = !humanoidBody(rig) && animalCategoryOf(slot.id, profile),
+		region = animal ? animalFitRegion[animal] : fitRegion[profile];
+	return `Fit the gear to the mannequin at its original pixel scale. Keep the coverage and silhouette requested for the gear. ${region ?? 'Keep the design attached to the intended part of the body.'}`;
 }
 
 /** A look's fit wording in the facing its mannequin is drawn: back gear seen from the front hangs behind the body. */
-export const lookFit = (slot: Slot, facing: string) =>
-	behaviorOf(slot) === 'back' && ['south', 'south-east', 'south-west'].includes(facing)
-		? `${itemVariationFit(slot)} ${FRONT_BACK_GEAR_FIT}`
-		: itemVariationFit(slot);
+export const lookFit = (slot: Slot, facing: string, rig: Pick<Rig, 'template'>) =>
+	humanoidBody(rig) &&
+	behaviorOf(slot) === 'back' &&
+	['south', 'south-east', 'south-west'].includes(facing)
+		? `${itemVariationFit(slot, rig)} ${FRONT_BACK_GEAR_FIT}`
+		: itemVariationFit(slot, rig);
 
 const FRONT_BACK_GEAR_FIT =
 	'Keep the mannequin facing exactly as shown. The gear hangs behind the torso and arms, with only the edges and fastenings visible where they would actually show from this angle. Keep the original front of the character visible unless the requested design wraps around it.';
@@ -820,7 +851,7 @@ export async function planItemVariants(
 	const { rig } = ctx.rec.manifest;
 	const [, direction] = cell.split('/') as [string, DirectionName];
 	const facing = artFacing(rig, direction);
-	const fit = lookFit(slot, facing);
+	const fit = lookFit(slot, facing, rig);
 	let request: Req;
 	if (route.endpoint === '/inpaint-v3') {
 		const mask = marked

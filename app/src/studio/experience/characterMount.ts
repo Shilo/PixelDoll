@@ -108,10 +108,13 @@ export const automaticFlight = (animations: readonly RigAnimation[], roles?: Liv
 export const mountCanFly = (project: Project | undefined, roles?: LiveRoleChoices) =>
 	!!project && !!mountClips(project.manifest.rig.animations, roles).air;
 
-/** Slots whose items carry the rider: a Saddle-like category or item. */
-const SEAT_WORDS = ['saddle*', 'seat*', 'howdah*', 'pillion*'];
+/** What carries the rider: the item in the Saddle category an animal starts with (animalSlots), else the first in a category
+ *  or with a name or prompt that says so. Saddlebags hang beside the rider. */
+const SEAT_WORDS = ['saddle', 'saddles', 'seat*', 'howdah*', 'pillion*'];
 export function saddleItem(project: Project, items: Preset['items']) {
 	const m = project.manifest;
+	const saddle = m.items.find((entry) => entry.id === items.saddle);
+	if (saddle) return saddle;
 	for (const [slot, id] of Object.entries(items)) {
 		if (!id || id === m.rig.baseItem) continue;
 		const item = m.items.find((entry) => entry.id === id);

@@ -2083,9 +2083,13 @@
 			"neck": "Pescoço",
 			"shoulders": "Ombros",
 			"arm_acc": "Braços",
-			"accessory": "Acessório"
+			"accessory": "Acessório",
+			"saddle": "Sela",
+			"armor": "Armadura",
+			"tail": "Cauda"
 		},
 		"icons": {
+			"paw": "Pata",
 			"tag": "Etiqueta",
 			"star": "Estrela",
 			"gem": "Gema"
@@ -2108,7 +2112,24 @@
 			"shoulders": ["ombreiras de aço", "manto de pele"],
 			"accessory": ["broche de latão", "laço de fita", "bolsinha de talismãs"],
 			"arms": ["luvas de couro", "manoplas de ferro", "tiras de tecido"],
-			"arm_acc": ["braçadeiras de couro", "braçais de aço", "faixas de tecido nos braços"]
+			"arm_acc": ["braçadeiras de couro", "braçais de aço", "faixas de tecido nos braços"],
+			"animal": {
+				"saddle": ["sela de couro marrom", "sela de guerra de aço", "sela real vermelha"],
+				"armor": [
+					"armadura de placas de aço",
+					"armadura de cota de malha",
+					"armadura de tecido acolchoado"
+				],
+				"head": ["cabresto de couro", "armadura de aço para a cabeça", "chifres curvos"],
+				"neck": ["coleira com espinhos", "coleira com guizos", "guirlanda de flores"],
+				"back": ["manta listrada", "alforjes de couro", "asas com penas"],
+				"legs": [
+					"faixas de tecido para as patas",
+					"armadura de aço para as patas",
+					"polainas de pele"
+				],
+				"tail": ["laço de fita", "armadura de cauda com espinhos", "cauda em chamas"]
+			}
 		},
 		"enterName": "Digite um nome.",
 		"nameExists": "{name} já existe.",
