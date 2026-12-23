@@ -207,3 +207,15 @@ test('the export omits tucked hair on a derived attack facing with a missing pos
 	expect(omissions?.find(({ direction }) => direction === 'east')?.items).toContain(tucked!.id);
 	expect(omissions?.find(({ direction }) => direction === 'south')).toBeUndefined();
 });
+
+test('a walk whose frames have no joints takes its poses from the feet instead of failing', async () => {
+	// A four-legged body: PixelLab finds no joints on it, and a saved character can hold null for each frame.
+	const project = await walking(eight);
+	for (const source of Object.values(
+		project.manifest.rig.animations.find((a) => a.id === 'walk')!.sources!
+	)) {
+		source!.keypoints = JSON.parse(JSON.stringify(eight.map(() => undefined)));
+		source!.measured = eight.map(() => []);
+	}
+	expect(deriveClip(project, 'walk~attack')!.cells.east).toHaveLength(3);
+});

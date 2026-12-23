@@ -27,6 +27,7 @@ import {
 } from './palette.ts';
 import { isGarment, regionOf } from './regions.ts';
 import { hiddenSlots } from '../compose/compose.ts';
+import { ownValue } from '../runtime/paperdoll.js';
 
 export const SWATCHES: Record<string, Hex> = {
 	crimson: '#b02832',
@@ -50,20 +51,20 @@ export const itemImgs = (p: Project, it: Item): Img[] =>
 		.flatMap((l) => Object.values(l.cells ?? {}).flatMap((d) => Object.values(d ?? {}).flat()))
 		.flatMap((h) => (h && p.images.get(h)) || []);
 
-// Material words (B7): from the item's description nouns, else its slot; the hue word is the last resort.
+// Material words (B7): from the item's description nouns, else its slot.
 const WORDS: [RegExp, string][] = [
 	[
-		/\b(iron|steel|metal|chain\w*|plate|silver|golden|gold|bronze|copper|brass|armou?r|helmet|sword|blade|axe|crown|sabatons|greaves|knight)\b/,
+		/\b(iron|steel|metal|chain\w*|plate|silver|golden|gold|bronze|copper|brass|armou?r|helmet|sword|blade|axe|crown|sabatons|greaves|knight|\w*glasses|goggles|monocle)\b/,
 		'Metal'
 	],
-	[/\b(leather|boots?|belt|vest|satchel)\b/, 'Leather'],
-	[/\b(hair|braid\w*|ponytail|beard|moustache|mustache|bun)\b/, 'Hair'],
+	[/\b(leather|boots?|belt|vest|satchel|quiver)\b/, 'Leather'],
+	[/\b(hair(?:style|cut|do)?|braid\w*|ponytail|beard|moustache|mustache|bun)\b/, 'Hair'],
 	[/\b(wood\w*|staff|bow|club|shield)\b/, 'Wood'],
 	[/\b(fur|pelt)\b/, 'Fur'],
 	[/\b(gem|jewel\w*|crystal|ruby|emerald|sapphire)\b/, 'Gem'],
 	[/\b(feathers?|plume)\b/, 'Feather'],
 	[
-		/\b(cloth|cotton|silk|wool|linen|tunic|robe|cape|cloak|hood|shirt|trousers|pants|scarf|hat|mask|sash|dress|skirt|bandana)\b/,
+		/\b(cloth|cotton|silk|wool|linen|tunic|robes?|cape|cloak|hood|shirt|trousers|pants|scarf|hat|sash|dress|skirt|bandana|ribbon|underwear)\b/,
 		'Cloth'
 	]
 ];
@@ -107,35 +108,83 @@ const COLOR_HUE: Record<string, string[]> = {
 	silver: ['gray']
 };
 const title = (w: string) => w[0].toUpperCase() + w.slice(1);
-const wordOf = (noun: string) => WORDS.find(([re]) => re.test(noun))?.[1];
+/** The material words of a text, in the order it names them. */
+const wordsIn = (text: string) =>
+	WORDS.map(([re, w]) => [text.search(re), w] as const)
+		.filter(([i]) => i >= 0)
+		.sort((a, b) => a[0] - b[0])
+		.map(([, w]) => w);
+/** Lightness (OKLab) a color word stands for where its hue alone fits too much: every gray, or both a brown and a gold. */
+const COLOR_TONE: Record<string, [number, number]> = {
+	black: [0, 0.5],
+	white: [0.6, 1],
+	brown: [0, 0.65],
+	gold: [0.55, 1],
+	golden: [0.55, 1]
+};
+const toneFits = (color: string, ramp: Hex[]) => {
+	const [low, high] = ownValue(COLOR_TONE, color) ?? [0, 1],
+		mean = ramp.reduce((s, h) => s + lab(fromHex(h))[0], 0) / ramp.length;
+	return mean >= low && mean <= high;
+};
+/** Words that end the phrase a color describes ("red [flowing cape] over ..."); "red colored" describes nothing. */
+const PHRASE_END =
+	/^(?:and|or|with|without|a|an|the|one|of|on|in|at|to|for|from|over|under|around|across|along|up|down|by|through|into|behind|beneath|backwards|covering|woven|set|pair|that|which|tinted|toned|colou?r(?:ed)?)$/;
+/** What a description gives each color: "red flowing cape" -> red + "flowing cape". A color before another gets nothing, and
+ * neither does one inside a compound: a "red-handled dagger" is not red. */
+const colorPhrases = (text: string) =>
+	text
+		.replace(/(\w+)-\w+ed\b/g, (all, color) => (ownValue(COLOR_HUE, color) ? ',' : all))
+		.split(/[^\p{L}\p{N}_\s'’-]+/u)
+		.flatMap((clause) => {
+			const all = clause.split(/[\s-]+/).filter(Boolean);
+			return all.flatMap((color, i) => {
+				const hues = ownValue(COLOR_HUE, color),
+					rest = all.slice(i + 1),
+					end = rest.findIndex((w) => PHRASE_END.test(w) || ownValue(COLOR_HUE, w)),
+					words = end < 0 ? rest : rest.slice(0, end),
+					// The thing itself: not the "tied loosely" of a kimono.
+					noun = words.findLast((w) => !/^(?:tied|\w{3,}(?:ed|ly))$/.test(w));
+				return hues && noun ? [{ color, hues, text: words.join(' '), noun }] : [];
+			});
+		});
 
-/** Sensible material names for an item's ramps: "Skin"/"Clothes" on the base, else description nouns ("red plume" -> Feather),
- * then the slot's usual material, then the hue word. Repeats get a number ("Cloth 2"). */
+/** Sensible material names for an item's ramps: "Skin"/"Clothes" on the base, else the noun the description gives that color
+ * ("red plume" -> Feather, "red sash" beside other cloth -> Sash), then its other material words, then, when it names none, the
+ * slot's usual material. Repeats get a number ("Leather 2"). */
 export function materialNames(
 	it: Pick<Item, 'slot' | 'prompt' | 'name'>,
 	ramps: Hex[][],
 	slots: SlotSource = []
 ): string[] {
 	const text = `${it.prompt} ${it.name}`.toLowerCase(),
+		words = wordsIn(text),
 		hues = ramps.map(hueName),
 		used = new Set<string>();
-	const words = WORDS.map(([re, w]) => [text.search(re), w] as const)
-		.filter(([i]) => i >= 0)
-		.sort((a, b) => a[0] - b[0])
-		.map(([, w]) => w);
-	const pairs = [...text.matchAll(/\b(\w+)\s+(\w+)/g)]
-		.filter((m) => COLOR_HUE[m[1]] && !/^(?:and|or|with|tinted|toned|colou?r(?:ed)?)$/.test(m[2]))
-		.map((m) => ({ hues: COLOR_HUE[m[1]], noun: m[2] }));
+	// The name often repeats the description, which would offer every phrase twice, so it only stands in for one without any.
+	const phrases = colorPhrases(`${it.prompt}`.toLowerCase());
+	const pairs = (phrases.length ? phrases : colorPhrases(`${it.name}`.toLowerCase())).map(
+		(phrase) => {
+			const word = wordsIn(phrase.text)[0];
+			return {
+				...phrase,
+				// A silver shield or a golden bow is metal; its shape alone would say wood.
+				word: word === 'Wood' && wordsIn(phrase.color)[0] === 'Metal' ? 'Metal' : word,
+				name: ''
+			};
+		}
+	);
 	const free = (w?: string) => (w && !used.has(w) ? w : undefined);
-	// B10 (T1 P2-10): a near-black ramp is the outline, and an unexplained ramp is a "Detail" (a hue word misnames it)
+	// B10 (T1 P2-10): a near-black ramp beside the main one is the outline, and an unexplained ramp is a "Detail" (a hue word misnames it)
 	const lum = (h: Hex) => {
 		const n = fromHex(h);
 		return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 	};
 	const names = ramps.map((r, i) => {
-		const pair = pairs.find((p) => p.hues.includes(hues[i]));
+		const fits = pairs.filter((p) => p.hues.includes(hues[i]) && toneFits(p.color, r)),
+			pair = fits.find((p) => !p.name) ?? fits[0];
 		const n =
-			it.slot !== 'body' && Math.max(...r.map(lum)) < 0.22
+			i && it.slot !== 'body' && Math.max(...r.map(lum)) < 0.22
 				? 'Outline'
 				: it.slot === 'body'
 					? ((hues[i] === 'gray'
@@ -143,12 +192,12 @@ export function materialNames(
 							: ['red', 'orange', 'yellow', 'pink'].includes(hues[i])
 								? free('Skin')
 								: undefined) ?? title(hues[i]))
-					: ((pair && free(wordOf(pair.noun) ?? title(pair.noun))) ??
+					: ((pair && (pair.name ||= free(pair.word) ?? title(pair.noun))) ??
 						(hues[i] === 'gray'
 							? free(words.includes('Metal') ? 'Metal' : undefined)
 							: undefined) ??
 						free(words.find((w) => !used.has(w))) ??
-						free(SLOT_WORD[behaviorOf(requireSlot(slots, it.slot))]) ??
+						(words.length ? undefined : free(SLOT_WORD[behaviorOf(requireSlot(slots, it.slot))])) ??
 						'Detail');
 		used.add(n);
 		return n;
@@ -553,6 +602,26 @@ export function selfTest() {
 			'Cloth',
 		'connector words never name a material'
 	);
+	const brown = ['#4f2614', '#723e21', '#ae6633'] as Hex[],
+		tan = ['#b58c57', '#d2ad78', '#f6dab2'] as Hex[];
+	for (const [slot, prompt, ramps, want] of [
+		['torso_outer', 'black robe with a red sash', [gray, red], 'Cloth,Sash'],
+		['back', 'a red flowing cape', [red], 'Cloth'],
+		['hair', 'silver gray hair', [gray], 'Hair'],
+		['face_acc', 'silver mask', [gray], 'Mask'],
+		['off_hand', 'silver shield', [gray], 'Metal'],
+		['back', 'a brown leather backpack', [brown, brown], 'Leather,Leather 2'],
+		['main_hand', 'sword with a black grip', [tan, gray], 'Metal,Grip'],
+		['shoulders', 'fur mantle with a golden brooch', [brown, tan], 'Fur,Brooch'],
+		['main_hand', 'red-handled dagger', [gray, red], 'Metal,Detail'],
+		['torso_outer', 'red kimono tied loosely', [red], 'Kimono'],
+		['main_hand', 'a constructor', [gray], 'Metal'],
+		['off_hand', 'iron lantern', [gray, tan], 'Metal,Detail'],
+		['torso_inner', 'black ninja suit', [['#101012', '#1c1c20'] as Hex[]], 'Suit']
+	] as const) {
+		const names = materialNames({ slot, name: prompt, prompt }, [...ramps]).join();
+		console.assert(names === want, `"${prompt}" names ${names}, not ${want}`);
+	}
 	// B15: a region-split base -> Shirt (even-blue garment grays), Shorts (odd), Skin (the rest)
 	const rb = {
 		manifest: {
