@@ -33,13 +33,12 @@ export function keyForms(keys: readonly (string | null | undefined)[]): string[]
 const base64Note = (data: string) => `[base64, ${data.length} characters]`;
 
 export function scrubText(text: string, forms: readonly string[]): string {
-	let out = text;
+	// Signed URLs first: a query cut up by the notes below would keep the part after them.
+	let out = text.replace(SIGNED_URL, '$1?[query removed]');
 	for (const form of forms) out = out.split(form).join('[PixelLab key]');
 	if (out.startsWith('data:')) return `[data URL, ${out.length} characters]`;
 	if (out.length > 2000 && BASE64.test(out.slice(0, 4000))) return base64Note(out);
-	// Signed URLs first: a query cut up by the image notes would keep the part after them.
 	out = out
-		.replace(SIGNED_URL, '$1?[query removed]')
 		.replace(DATA_URL, (url) => `[data URL, ${url.length} characters]`)
 		.replace(INLINE_IMAGE, base64Note)
 		.replace(BASE64_FIELD, (_, field: string, data: string) => field + base64Note(data));

@@ -11,6 +11,7 @@ test('a debugging backup never carries a PixelLab key in any spelling', () => {
 		message: `request failed for ${key}`,
 		escaped: JSON.stringify({ k: `"${key}"` }),
 		url: `https://example.test/?k=${encodeURIComponent(key)}`,
+		signed: `https://example.test/?token=${key}&X-Signature=abc`,
 		nested: [{ deeper: new Error(`bad ${key}`) }],
 		authorization: 'Bearer something',
 		apiKey: 'anything'
@@ -18,6 +19,7 @@ test('a debugging backup never carries a PixelLab key in any spelling', () => {
 	const text = JSON.stringify(sanitize(value, forms));
 	for (const form of forms) expect(text).not.toContain(form);
 	expect(text).toContain('[PixelLab key]');
+	expect(text).not.toContain('X-Signature');
 	expect(sanitize(value, forms)).toMatchObject({
 		authorization: '[redacted]',
 		apiKey: '[redacted]'
