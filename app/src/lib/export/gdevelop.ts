@@ -291,7 +291,8 @@ export function gdevelopFiles(m: Manifest, sheets: Map<string, Img>): OutFile[] 
 			description:
 				'Editable PixelDoll character. See README.txt for integration and controller API.',
 			version: '1.0.0',
-			packageName: 'com.pixeldoll.character',
+			// The exported game's own ID, which its author sets before publishing: GDevelop's default for a new project.
+			packageName: 'com.example.gamename',
 			windowWidth: 640,
 			windowHeight: 480,
 			maxFPS: 60,

@@ -1025,6 +1025,8 @@
 		"mount": "탈것",
 		"mountItself": "{name} (자기 자신)",
 		"mountMissing": "사용할 수 없는 캐릭터",
+		"openMount": "{name} 열기",
+		"openMountConfirm": "캐릭터를 바꿀까요? ({name})",
 		"noMount": "탈것 없음",
 		"noMountHelp": "탈것을 표시해도 걸어서 다녀요.",
 		"mountGone": "연결된 탈것이 삭제되었어요. 다른 탈것을 선택하세요.",

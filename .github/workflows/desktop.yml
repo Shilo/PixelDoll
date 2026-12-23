@@ -122,7 +122,7 @@ jobs:
           test -x "$extracted/usr/bin/pixeldoll-mcp"
           # The Debian updater's root helper and its polkit action.
           test -x "$extracted/usr/libexec/pixeldoll/install-update"
-          test -f "$extracted/usr/share/polkit-1/actions/app.pixeldoll.desktop.policy"
+          test -f "$extracted/usr/share/polkit-1/actions/dev.shilogic.pixeldoll.policy"
           test -n "$(find "$extracted/usr/lib" -name LICENSE.txt)"
           test -n "$(find "$extracted/usr/lib" -name THIRD-PARTY-NOTICES-RUST.txt)"
       - name: Test the shell

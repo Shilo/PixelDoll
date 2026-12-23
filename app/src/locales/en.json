@@ -1052,6 +1052,8 @@
 		"mount": "Mount",
 		"mountItself": "{name} (itself)",
 		"mountMissing": "Unavailable character",
+		"openMount": "Open {name}",
+		"openMountConfirm": "Switch to {name}?",
 		"noMount": "No mount",
 		"noMountHelp": "Stays on foot even when mounts show.",
 		"mountGone": "The linked mount was deleted. Choose another mount.",

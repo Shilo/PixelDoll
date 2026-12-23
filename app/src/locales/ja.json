@@ -1025,6 +1025,8 @@
 		"mount": "乗り物",
 		"mountItself": "{name}（自分自身）",
 		"mountMissing": "利用できないキャラクター",
+		"openMount": "{name}を開く",
+		"openMountConfirm": "{name}に切り替えますか？",
 		"noMount": "乗り物なし",
 		"noMountHelp": "乗り物を表示していても徒歩のままです。",
 		"mountGone": "リンクした乗り物は削除されました。別の乗り物を選んでください。",

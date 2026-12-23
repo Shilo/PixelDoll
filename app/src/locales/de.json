@@ -1052,6 +1052,8 @@
 		"mount": "Reittier",
 		"mountItself": "{name} (sich selbst)",
 		"mountMissing": "Nicht verfügbare Figur",
+		"openMount": "{name} öffnen",
+		"openMountConfirm": "Zu {name} wechseln?",
 		"noMount": "Kein Reittier",
 		"noMountHelp": "Bleibt zu Fuß, auch wenn Reittiere angezeigt werden.",
 		"mountGone": "Das verknüpfte Reittier wurde gelöscht. Wähle ein anderes Reittier.",

@@ -4,6 +4,9 @@ mod agent_export;
 mod agent_folder;
 mod agent_import;
 mod commands;
+#[cfg(any(test, unix, not(feature = "test-isolation")))]
+#[cfg_attr(feature = "test-isolation", allow(dead_code))]
+mod data_dirs;
 mod i18n;
 mod loopback;
 mod native_update;
@@ -65,9 +68,9 @@ struct AiAccessTray(MenuItem<tauri::Wry>);
 fn main() {
     let context = tauri::generate_context!();
     let expected_identifier = if cfg!(feature = "test-isolation") {
-        "app.pixeldoll.desktop-test"
+        "dev.shilogic.pixeldoll.test"
     } else {
-        "app.pixeldoll.desktop"
+        "dev.shilogic.pixeldoll"
     };
     assert_eq!(context.config().identifier, expected_identifier);
 
@@ -341,7 +344,12 @@ fn own_profile(app: &App) -> Result<std::fs::File, Box<dyn std::error::Error>> {
     #[cfg(feature = "test-isolation")]
     let state = commands::test_root()?;
     #[cfg(not(feature = "test-isolation"))]
-    let state = app.path().app_local_data_dir()?;
+    let state = {
+        let state = app.path().app_local_data_dir()?;
+        let folders = data_dirs::all(app.handle());
+        data_dirs::adopt_former(&state, &folders, std::time::Duration::from_secs(10))?;
+        state
+    };
     #[cfg(feature = "test-isolation")]
     let _ = app;
     std::fs::create_dir_all(&state)?;

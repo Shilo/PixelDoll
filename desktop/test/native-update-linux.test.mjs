@@ -11,7 +11,7 @@ import { fixtureEnv, hostedStudio, refusesUnverifiedUpdates, until, updateFeed }
 
 // The signed Debian update on a disposable GitHub-hosted Ubuntu runner, run under Xvfb and a D-Bus session. Cases
 // (PIXELDOLL_UPDATER_HANDOFF):
-//   restart    A polkit rule answers the package's install-update action for the runner user, as a desktop's password
+//   restart    A polkit rule answers the package's update action for the runner user, as a desktop's password
 //              prompt would. The helper refuses a package whose SHA-256 differs; the update installs through pkexec and
 //              apt, PixelDoll relaunches as the new version and keeps its profile.
 //   no-pkexec  pkexec is missing: nothing is installed, nothing prompts for sudo, and Studio is offered the download.
@@ -25,7 +25,7 @@ const handoff = process.env.PIXELDOLL_UPDATER_HANDOFF;
 const shell = '/usr/bin/pixeldoll';
 const companion = '/usr/bin/pixeldoll-mcp';
 const helper = '/usr/libexec/pixeldoll/install-update';
-const policy = '/usr/share/polkit-1/actions/app.pixeldoll.desktop.policy';
+const policy = '/usr/share/polkit-1/actions/dev.shilogic.pixeldoll.policy';
 const sudo = (...args) => execFileSync('sudo', ['-n', ...args], { stdio: 'inherit' });
 
 test('signed Debian update installs through pkexec or offers the download', { timeout: 240_000 }, async (t) => {
@@ -52,7 +52,7 @@ test('signed Debian update installs through pkexec or offers the download', { ti
 		// otherwise. Without that rule polkit would ask for a password and, with no prompt to ask, also fail pkexec, so
 		// denied would prove nothing. polkit picks up the newly installed action within moments.
 		const expected = handoff === 'denied' ? 1 : 0;
-		const check = () => spawnSync('pkcheck', ['--action-id', 'app.pixeldoll.desktop.install-update', '--process', String(process.pid)], { encoding: 'utf8' });
+		const check = () => spawnSync('pkcheck', ['--action-id', 'dev.shilogic.pixeldoll', '--process', String(process.pid)], { encoding: 'utf8' });
 		const answer = await until('polkit to answer for the update action', () => { const result = check(); return result.status === expected && result; }, 15_000)
 			.catch(() => check());
 		assert.equal(answer.status, expected, `pkcheck: ${answer.stderr}`);

@@ -30,7 +30,7 @@ function activitySummary(data: Row): Row {
 		const summary = pick(
 			entry,
 			'id activityId kind name label outcome state answer characterId itemId draftId moveId move stateId batchId candidateId targetId error result tool controlAction nextAction stopAction ' +
-				'maxGenerations approxMaxUsd approvalAnswer enhancedText usedFor ownedByThisConnection reportedGenerations reportedUsd mayHaveUnknownCharge chargePending ' +
+				'maxGenerations approxMaxUsd approvalAnswer enhancedText usedFor ownedByThisConnection reportedGenerations reportedUsd mayHaveUnknownCharge chargePending receiptSaved ' +
 				'costUnknown generations usd approxUsd usdBasis carried position queuePosition heldBy stoppedState stateControl hasPendingJobs ' +
 				'chargeNote itemOutcomes skipped facingGates keptReviewId stopReason canceledBeforeSubmit ' +
 				'remainingSubmissionsStopped dismissedStoppedMove holdsCharacter slot worn partialResultSaved repairReviewPending'
@@ -44,6 +44,9 @@ function activitySummary(data: Row): Row {
 		);
 		// Null explicitly means the state of the outstanding requests is unknown.
 		if (entry.hasPendingJobs === null) summary.hasPendingJobs = null;
+		if (entry.returnedText || entry.shortenedText)
+			summary.nextAction =
+				'PixelLab charged for this reply. Read this activity ID with detail full for the saved text. Do not resend with a new requestId.';
 		if (summary.id === summary.activityId) delete summary.id;
 		if (summary.outcome === 'running' && typeof entry.percent === 'number')
 			summary.percent = entry.percent;

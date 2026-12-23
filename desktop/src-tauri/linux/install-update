@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs a PixelDoll update as root, through pkexec and the app.pixeldoll.desktop.install-update polkit action.
+# Installs a PixelDoll update as root, through pkexec and the dev.shilogic.pixeldoll polkit action.
 # Usage: install-update <sha256> < package
 # PixelDoll verified the package against its release key before asking and sends it on standard input, so root never
 # opens a path the session chose. It is written into a folder only root can write and installed only if that copy has

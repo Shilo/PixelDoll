@@ -800,9 +800,19 @@ test('full screen and view navigation stay separate while Activity is in the hea
 		});
 	});
 	// Running work marks More with a dot instead of adding a bar control.
-	await expect(
-		page.locator('.experience-header [popovertarget="experience-options"][data-activity="busy"]')
-	).toBeVisible();
+	const more = page.getByRole('button', { name: 'More options', exact: true });
+	const menu = page.locator('#experience-options');
+	const activity = menu.getByRole('button', { name: /^Activity/ });
+	const activityDot = activity.locator('.attention-dot');
+	await expect(more).toHaveAccessibleDescription('Work is running in Activity');
+	await more.click();
+	await expect(activity).toHaveAccessibleDescription('Work is running in Activity');
+	await expect(activityDot).toBeVisible();
+	const runningColor = await more.evaluate(
+		(button) => getComputedStyle(button, '::after').backgroundColor
+	);
+	await expect(activityDot).toHaveCSS('background-color', runningColor);
+	await page.keyboard.press('Escape');
 	for (const width of [320, 360, 390, 760, 920, 1024, 1101, 1279, 1280, 1440]) {
 		await page.setViewportSize({ width, height: 900 });
 		// The switch re-centers on the character one frame after a resize (ResizeObserver), so let it settle.
@@ -838,6 +848,32 @@ test('full screen and view navigation stay separate while Activity is in the hea
 			await page.keyboard.press('Escape');
 		}
 	}
+	await page.evaluate(async () => {
+		const statePath = '/src/studio/state.svelte.ts';
+		const syncPath = '/src/lib/sync/connection.ts';
+		const { gens } = await import(statePath);
+		const { studioHooks } = await import(syncPath);
+		gens.find(
+			(job: { draft: { rigId: string } }) => job.draft.rigId === 'fullscreen-layout'
+		).phase = 'failed';
+		studioHooks.attention(true);
+	});
+	await expect(more).toHaveAccessibleDescription(
+		'Work in Activity needs attention Cloud Sync needs your attention'
+	);
+	await more.click();
+	const cloudDot = menu
+		.getByRole('button', { name: /Settings.*Cloud Sync needs your attention/ })
+		.locator('.attention-dot');
+	await expect(activity).toHaveAccessibleDescription('Work in Activity needs attention');
+	await expect(activityDot).toBeVisible();
+	await expect(cloudDot).toBeVisible();
+	await expect(activityDot).not.toHaveCSS('background-color', runningColor);
+	await expect(activityDot).toHaveCSS(
+		'background-color',
+		await more.evaluate((button) => getComputedStyle(button, '::after').backgroundColor)
+	);
+	await expect(cloudDot).toHaveCSS('background-color', runningColor);
 });
 
 test('full screen hides when unsupported or prohibited', async ({ page }) => {
@@ -2348,16 +2384,33 @@ test('an early Griffin press wins over the character startup is opening', async 
 });
 
 test('the Griffin stays open after a reload and rides no mount by default', async ({ page }) => {
-	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.setViewportSize({ width: 390, height: 844 });
 	await landing(page);
-	await page.locator('.character-row').filter({ hasText: 'Griffin' }).click();
-	await page.locator('.customize-action').click();
+	await page.keyboard.press('Enter');
+	const settings = page.getByRole('dialog', { name: 'Settings' });
+	const openMountSettings = async () => {
+		await page.getByRole('button', { name: 'More options', exact: true }).click();
+		await page.locator('.mobile-mount').click();
+	};
+	await openMountSettings();
+	const shown = settings.getByRole('switch', { name: 'Show character mounted', exact: true });
+	await shown.check();
+	const openMount = settings.getByRole('button', { name: 'Open Griffin (demo)', exact: true });
+	await openMount.click();
+	const confirmation = page.getByRole('alertdialog', { name: 'Switch to Griffin (demo)?' });
+	await expect(confirmation.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(openMount).toBeFocused();
+	await expect(page.locator('.project-btn')).toContainText('Adventurer');
+	await openMount.click();
+	await confirmation.getByRole('button', { name: 'Open character', exact: true }).click();
 	await expect(page.locator('.project-btn')).toContainText('Griffin');
+	await expect(settings).toBeHidden();
 	await page.reload();
 	await expect(page.locator('.project-btn')).toContainText('Griffin');
-	await page.locator('.mount-toggle').click();
-	const settings = page.getByRole('dialog', { name: 'Settings' });
-	await settings.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
+	await openMountSettings();
+	await expect(openMount).toHaveCount(0);
+	await expect(shown).toBeChecked();
 	// Bundled with No mount, so it never rides a Griffin; it can still choose itself.
 	await settings.getByRole('button', { name: 'Mount: No mount', exact: true }).click();
 	const menu = page.getByRole('menu', { name: 'Mount', exact: true });
@@ -7717,16 +7770,23 @@ test.describe('live view framing', () => {
 			// Mounted, at the top of a jump, nothing painted leaves the top of the stage.
 			await page.keyboard.press('f');
 			await expect(host).toHaveAttribute('data-mount', /\S/);
+			await page.keyboard.down('d');
+			await expect(host).toHaveAttribute('data-mount-clip', 'walk');
+			await page.keyboard.down('q');
+			await expect(host).toHaveAttribute('data-attack-cell', /\d/);
+			await expect(host).toHaveAttribute('data-mount-clip', 'walk');
+			await page.keyboard.up('q');
+			await page.keyboard.up('d');
 			const top = (await frame()).top;
 			await host.focus();
 			const jumping = page.keyboard.press('Space');
 			// A jump lasts under half a second: sample the height and the painted top together on every frame.
 			const apex = await page.evaluate(
 				() =>
-					new Promise<{ height: number; top: number }>((resolve) => {
+					new Promise<{ height: number; top: number; mountClip: string }>((resolve) => {
 						const stage = document.querySelector<HTMLElement>('.world-stage')!,
 							canvas = document.querySelector<HTMLCanvasElement>('.world-actors')!;
-						let best = { height: 0, top: Infinity };
+						let best = { height: 0, top: Infinity, mountClip: '' };
 						const started = performance.now();
 						const frame = () => {
 							const height = Number(stage.dataset.jump);
@@ -7741,7 +7801,7 @@ test.describe('live view framing', () => {
 											top = (y * canvas.getBoundingClientRect().height) / canvas.height;
 											break;
 										}
-								best = { height, top };
+								best = { height, top, mountClip: stage.dataset.mountClip ?? '' };
 							}
 							if (performance.now() - started < 1200) requestAnimationFrame(frame);
 							else resolve(best);
@@ -7751,6 +7811,7 @@ test.describe('live view framing', () => {
 			);
 			await jumping;
 			expect(apex.height).toBeGreaterThan(0.3);
+			expect(apex.mountClip).toBe('walk~jump');
 			expect(Number.isFinite(apex.top)).toBe(true);
 			expect(apex.top).toBeGreaterThanOrEqual(top);
 			await page.keyboard.press('f');

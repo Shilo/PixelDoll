@@ -147,6 +147,53 @@ test('a mounted idle script keeps its idle art open in Preview or Play', async (
 		);
 		expect(walking[0]).toMatchObject({ mountClip: 'walk' });
 		expect(walking[0].image?.data).not.toEqual(play[0].image?.data);
+		const actions = runScript(
+			project,
+			mounted,
+			[
+				{ action: 'attack', direction: 'north', durationMs: 200 },
+				{ action: 'attack', direction: 'north', travel: 'south', durationMs: 200 },
+				{ action: 'jump', durationMs: 600 },
+				{ action: 'run', direction: 'south', durationMs: 600 }
+			],
+			100,
+			undefined,
+			false,
+			mount
+		);
+		expect(actions.filter(({ step }) => step === 0).map(({ mountClip }) => mountClip)).toEqual([
+			'rest',
+			'rest'
+		]);
+		expect(actions.filter(({ step }) => step === 1).map(({ mountClip }) => mountClip)).toEqual([
+			'walk',
+			'walk'
+		]);
+		expect(actions.filter(({ step }) => step === 2).map(({ mountClip }) => mountClip)).toContain(
+			'walk~jump'
+		);
+		expect(actions.at(-1)?.mountClip).toBe('walk');
+
+		const authored = { ...horse, manifest: structuredClone(horse.manifest) };
+		const gait = authored.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+		const art = authored.manifest.items.find(({ id }) => id === body.id)!.layers[0].cells!;
+		for (const id of ['run', 'jump']) {
+			authored.manifest.rig.animations.push({ ...gait, id });
+			art[id] = art.walk;
+		}
+		const authoredShots = runScript(
+			project,
+			mounted,
+			[
+				{ action: 'run', direction: 'south', durationMs: 200 },
+				{ action: 'jump', durationMs: 200 }
+			],
+			100,
+			undefined,
+			false,
+			{ ...mount, mount: { ...mount.mount, project: authored } }
+		);
+		expect(authoredShots.map(({ mountClip }) => mountClip)).toEqual(['run', 'run', 'jump', 'jump']);
 	} finally {
 		experience.mode = mode;
 	}
