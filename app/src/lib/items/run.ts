@@ -224,7 +224,8 @@ interface CallState extends Omit<ItemCall, 'kind'> {
 	kind?: CallKind;
 	frozen?: true;
 	reference?: { image: Sha256; cell: CellKey };
-	concept?: true;
+	/** The item reference follows the cells (lastFrameReference). */
+	referenceLast?: true;
 }
 type ItemStandingInputs = Partial<
 	Record<DirectionName, Extract<StandingInputResult, { status: 'ready' }> | null>
@@ -496,7 +497,7 @@ export function newDraft(
 		rigId: ctx.rec.id,
 		calls: planItem(ctx.rec.manifest.rig, s).map((c, index) => ({
 			...c,
-			...(index === 0 && s.reference ? { concept: true as const } : {}),
+			...(index === 0 && s.reference ? { referenceLast: true as const } : {}),
 			...(c.kind === 'grid' ? { frozen: true as const } : {}),
 			seed: seed(),
 			rerolls: 0,
@@ -546,16 +547,18 @@ const settled = (id: string, signal?: AbortSignal) =>
 		if (!done) signal?.addEventListener('abort', abort, { once: true });
 	});
 const outputsOf = (r: JobRec) => [...(r.jobs[0]?.results ?? [])].sort(frameOrder);
+const hasAnchor = (k: number, c: CallState) => !!(c.reference || anchored(k, c.kind));
 /** Outputs of call k in cell order (an anchored call's first output is the anchor's: dropped). */
-const hasAnchor = (k: number, c: CallState) => !!(c.reference || c.concept || anchored(k, c.kind));
 const cellOuts = (k: number, c: CallState, r: JobRec) =>
 	outputsOf(r).slice(hasAnchor(k, c) ? 1 : 0);
+/** Frames sent beside the cells: the anchor before them, or the item reference after them. */
+const extraFrames = (k: number, c: CallState) => Number(hasAnchor(k, c) || !!c.referenceLast);
 const expectedCellOutputs = (k: number, c: CallState) =>
 	c.flashGens
 		? 1
 		: c.kind === 'pose'
 			? Math.max(3, c.cells.length)
-			: Math.max(EDIT_MIN_FRAMES - Number(hasAnchor(k, c)), c.cells.length);
+			: Math.max(EDIT_MIN_FRAMES - extraFrames(k, c), c.cells.length);
 
 function indexedOutputs(r: JobRec, count: number) {
 	const outputs = outputsOf(r);
@@ -579,17 +582,18 @@ export function identifiedOutputs(d: Draft, k: number, r: JobRec) {
 			index >= plan.count
 		)
 			return undefined;
-		// Pro edits return one frame per look after the reference frame, and at least the endpoint's minimum.
-		const refs = Number(!!plan.referenceCell);
+		// Pro edits return one frame per look, then the reference frame, and at least the endpoint's minimum.
+		const frames = plan.count + Number(!!plan.referenceLast);
 		const output =
 			plan.layout || plan.endpoint === '/edit-image-pro-flash'
 				? indexedOutputs(r, 1)?.[0]
-				: indexedOutputs(r, Math.max(EDIT_MIN_FRAMES, plan.count + refs))?.[index + refs];
+				: indexedOutputs(r, Math.max(EDIT_MIN_FRAMES, frames))?.[index];
 		return output ? [output] : undefined;
 	}
 	const anchor = Number(hasAnchor(k, c));
 	if (c.flashGens && r.endpoint !== '/edit-image-pro-flash') return undefined;
-	return indexedOutputs(r, expectedCellOutputs(k, c) + anchor)?.slice(anchor);
+	const count = expectedCellOutputs(k, c);
+	return indexedOutputs(r, count + extraFrames(k, c))?.slice(anchor, anchor + count);
 }
 /** Dressed keyframe outputs of dress call k, per rest cell (the call must be done). */
 function chunkOuts(
@@ -1204,7 +1208,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			c.cells.length !== 1 ||
 			(slot.class !== 'rigid' && slot.class !== 'worn') ||
 			pad ||
-			hasAnchor(k, c)
+			extraFrames(k, c)
 		)
 			throw new LocalizedError(
 				'The source or quote changed. Check the cost again before generating.',
@@ -1259,11 +1263,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 					? await blobB64(c.reference.image.slice(7))
 					: await moveReferenceB64(ctx, c.reference.image, pad)
 			);
-		else if (c.concept) {
-			frames.push(
-				bytesToBase64(await encodePngBytes(await itemReferenceFrame(d.spec.reference, cell)))
-			);
-		} else if (anchored(k, c.kind)) {
+		else if (anchored(k, c.kind)) {
 			// anchor cell: the design call's dressed cell 0 (cross-call design lock, S2; B16: dress chunks too)
 			const a = itemCallReceipt(d.calls[0]);
 			if (a?.state !== 'done') throw new Error('design call not done');
@@ -1304,6 +1304,10 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 				!!markHeldLook(ctx, slot, design, mannequin(design), pad));
 		for (const [i, im] of targets.entries())
 			frames.push(bytesToBase64(await encodePngBytes(lookMarked ? lookMarks[i]! : im)));
+		if (c.referenceLast)
+			frames.push(
+				bytesToBase64(await encodePngBytes(await itemReferenceFrame(d.spec.reference, cell)))
+			);
 		// held (S5): dress the marked rest views on the padded canvas, held naturally, one held item
 		const spec = { ...d.spec, slotConfig: slot };
 		const description = itemPrompt(
@@ -1311,7 +1315,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 			route,
 			c.cells,
 			c.reference?.cell ?? (anchored(k, c.kind) ? d.calls[0].cells[0] : undefined),
-			c.concept,
+			c.referenceLast,
 			rig.sideFacingAngle,
 			slot.class === 'held'
 		);
@@ -1643,7 +1647,7 @@ export async function runItem(
 				d.log.push(callStopped(1, r0));
 				break;
 			}
-			if (d.calls[0].concept) {
+			if (d.calls[0].referenceLast) {
 				const frames = outputsOf(r0);
 				const { cell } = ctx.rec.manifest.rig;
 				const pad = padOf(specSlot(d.spec), d.spec.method, cell);
@@ -1656,7 +1660,7 @@ export async function runItem(
 						'PixelLab returned incomplete reference or standing frames. No dependent request was sent.',
 						'itemRoute.errors.incompleteReferenceFrames'
 					);
-				for (const frame of frames.slice(1)) {
+				for (const frame of frames.slice(0, -1)) {
 					const image = await img(frame.sha);
 					if (image.w !== cell.w + 2 * pad || image.h !== cell.h + 2 * pad)
 						throw new LocalizedError(

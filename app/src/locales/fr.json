@@ -2401,7 +2401,7 @@
 			"stopSubmittedNote": "L’annulation peut échouer si la tâche est déjà terminée ; des frais peuvent déjà s’appliquer.",
 			"resumeNote": "Reprendre permet à cette requête en attente d’être envoyée dès qu’elle est éligible. Les références d’images affichées ici sont stockées localement ; ce sont les données d’image d’origine qui sont envoyées.",
 			"pollNote": "Continue de vérifier cette tâche envoyée.",
-			"conceptNote": "L’illustration importée passe en premier, avant les images du personnage. Son résultat n’est pas utilisé.",
+			"referenceLastNote": "L’illustration de référence passe en dernier, après les images du personnage. Son résultat n’est pas utilisé.",
 			"redrawEquipment": "{item} {direction} · redessiner l’équipement",
 			"redrawEquipmentNote": "{width}×{height}, images {from}–{to}. Envoie une feuille sans masque avec une référence correspondante. PixelDoll limite ce qu’il conserve et demande toujours avant de remplacer vos images. Montant estimé en cas de facturation en USD : {estimatedUsd}. Le montant réel peut varier.",
 			"gridRepairNote": "{width}×{height}, images {from}–{to}. Utilise une référence protégée de la direction correspondante. Le corps reste inchangé. Les réparations complètes comportant des problèmes visuels bloquants sont gardées pour votre vérification.",
@@ -3842,6 +3842,8 @@
 	},
 	"referenceField": {
 		"label": "Référence",
+		"yourItems": "Vos objets",
+		"matchItem": "Assortir à l’un de vos objets",
 		"addImage": "Ajouter une image",
 		"chooseDifferent": "Choisir une autre image de référence",
 		"opening": "Ouverture de l’image…",

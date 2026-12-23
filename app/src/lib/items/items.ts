@@ -1586,17 +1586,31 @@ export function cellsNote(
 	return `Cells in order: ${ref}${groups.map(([g, n]) => `${n} cells ${g}`).join(', ')}. `;
 }
 
+/** The edit-animation-v2 and edit-image-pro-flash description limit (pixellab-openapi-v2.json). */
+export const MAX_DESCRIPTION = 2000;
+
+/** An item reference is an edit's last frame: sent first, PixelLab painted the whole body in its colors. It can show
+ *  another kind of item (robe colors for boots), so the note names what to draw, or the robe comes along.
+ *  Live tests: docs/research/2026-12-23-item-reference-order/README.md */
+export const lastFrameReference = (item: string) =>
+	`The last frame is a design reference. Use its design and colors for ${item} on the other frames, not its background, its pose or any other item it shows.`;
+
 export function itemPrompt(
 	item: string,
 	route: Route,
 	cells: string[],
 	anchor?: string,
-	concept = false,
+	referenceLast = false,
 	sideFacingAngle?: SideFacingAngle,
 	held = false
 ): string {
-	if (concept)
-		return `Frame 1 shows the reference item only. Use its design and colors for the item on the remaining frames, not its background or pose. The following instructions and cell order apply only to frames 2 onward. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle, held)}`;
+	if (referenceLast) {
+		const prompt = (named: string) =>
+			`${lastFrameReference(named)} The following instructions and cell order apply only to ${cells.length === 1 ? 'frame 1' : `the first ${cells.length} frames`}. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle, held)}`;
+		const full = prompt(item);
+		// The longest request does not fit twice.
+		return full.length <= MAX_DESCRIPTION ? full : prompt('the item');
+	}
 	if (route !== 'none')
 		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle, held), !!anchor);
 	return (

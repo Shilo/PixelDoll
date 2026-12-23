@@ -1225,20 +1225,20 @@ test('referenced looks price a protected source cell and publish only the select
 			layout: quote.layout,
 			gens: quote.gens,
 			minimumTier: quote.minimumTier,
-			referenceCell: true
+			[model === 'pro' ? 'referenceLast' : 'referenceCell']: true
 		});
 		expect(plan.spec.reference).toBeUndefined();
 		if (model === 'pro') {
 			const { frames, description } = request.body as EditAnimationV2;
 			expect(frames).toHaveLength(count + 1);
-			expect(description).toContain('Frame 1 shows the reference item only.');
-			expect(description).toContain(`Frame ${count + 1}: `);
-			expect(await decoded(frames[0].image.base64)).toEqual(expectedReference);
+			expect(description).toMatch(/^The last frame is a design reference\. /);
+			expect(description).toContain(`Frame ${count}: `);
+			expect(await decoded(frames[count].image.base64)).toEqual(expectedReference);
 			ledger.output = async () => [
-				expectedReference,
 				...Array.from({ length: count }, (_, index) =>
 					index === count - 1 ? translate(f.dressed, -2, 1) : f.missing
-				)
+				),
+				expectedReference
 			];
 		} else {
 			const { inpainting_image, mask_image } = request.body as InpaintV3;
@@ -1698,7 +1698,7 @@ test('Try on makes several looks on one Pro Flash sheet or one Pro edit, never o
 				expect(description, label).toContain(`${prompt}, ${hint}`);
 				expect(description, label).toContain(`${color} pixel art mannequin ${seen}`);
 				// Every design keeps its frame number, in the original or the shorter wording.
-				expect(description, label).toMatch(/(Frame 2: |Frame designs: 2: )[^;.]+[;.] (Frame )?3: /);
+				expect(description, label).toMatch(/(Frame 1: |Frame designs: 1: )[^;.]+[;.] (Frame )?2: /);
 				expect(description, label).toContain(
 					slot === 'hinted_main_hand'
 						? 'the hand marked with a small red dot'

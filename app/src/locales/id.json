@@ -2321,7 +2321,7 @@
 			"stopSubmittedNote": "Pembatalan bisa gagal jika pekerjaan sudah selesai. Biaya mungkin sudah dikenakan.",
 			"resumeNote": "Melanjutkan tindakan ini mengizinkan permintaan yang menunggu dikirim setelah memenuhi syarat. Referensi gambar yang ditampilkan di sini disimpan secara lokal. Data gambar asli tetap dikirim.",
 			"pollNote": "Melanjutkan pemeriksaan pekerjaan yang sudah dikirim ini.",
-			"conceptNote": "Gambar yang diunggah dikirim lebih dulu, sebelum frame karakter. Hasilnya tidak dipakai.",
+			"referenceLastNote": "Gambar referensi dikirim terakhir, setelah frame karakter. Hasilnya tidak dipakai.",
 			"redrawEquipment": "{item} {direction} · gambar ulang perlengkapan",
 			"redrawEquipmentNote": "{width}×{height}, frame {from}–{to}. Mengirim sheet tanpa masker dengan referensi yang cocok. PixelDoll membatasi apa yang disimpan dan selalu bertanya sebelum mengganti frame Anda. Perkiraan biaya jika ditagih dalam USD: {estimatedUsd}. Biaya sebenarnya bisa berbeda.",
 			"gridRepairNote": "{width}×{height}, frame {from}–{to}. Memakai satu referensi searah yang dilindungi. Tubuh tetap sama. Perbaikan lengkap dengan masalah visual yang menghalangi disimpan untuk Anda tinjau.",
@@ -3738,6 +3738,8 @@
 	},
 	"referenceField": {
 		"label": "Referensi",
+		"yourItems": "Item Anda",
+		"matchItem": "Serasikan dengan salah satu item Anda",
 		"addImage": "Tambah gambar",
 		"chooseDifferent": "Pilih gambar referensi lain",
 		"opening": "Membuka gambar…",

@@ -2393,7 +2393,7 @@
 			"stopSubmittedNote": "İş zaten tamamlandıysa iptal başarısız olabilir; ücret alınmış olabilir.",
 			"resumeNote": "Devam ettiğinizde bekleyen istek, koşullar sağlanınca gönderilebilir. Burada gösterilen görsel referansları yerelde saklanır; özgün görsel verileri gönderilir.",
 			"pollNote": "Gönderilmiş bu işin durumunu kontrol etmeye devam eder.",
-			"conceptNote": "Yüklenen görsel karakter karelerinden önce gönderilir. Çıktısı kullanılmaz.",
+			"referenceLastNote": "Referans görsel en son, karakter karelerinden sonra gönderilir. Çıktısı kullanılmaz.",
 			"redrawEquipment": "{item} {direction} · ekipmanı yeniden çiz",
 			"redrawEquipmentNote": "{width}×{height}, kareler {from}–{to}. Maskesiz bir sayfa ve eşleşen bir referans gönderir. PixelDoll neyi tutacağını sınırlar ve karelerinizi değiştirmeden önce her zaman sorar. USD olarak faturalandırılırsa tahmini ücret: {estimatedUsd}. Gerçek ücret farklı olabilir.",
 			"gridRepairNote": "{width}×{height}, kareler {from}–{to}. Aynı yönden korumalı bir referans kullanır. Gövde değişmez. Görsel olarak engelleyici sorunları olan tamamlanmış onarımlar incelenmeniz için tutulur.",
@@ -3834,6 +3834,8 @@
 	},
 	"referenceField": {
 		"label": "Referans görseli",
+		"yourItems": "Eşyalarınız",
+		"matchItem": "Eşyalarınızdan birine uydurun",
 		"addImage": "Görsel ekleyin",
 		"chooseDifferent": "Farklı bir referans görseli seçin",
 		"opening": "Görsel açılıyor…",

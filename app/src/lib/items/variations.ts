@@ -46,7 +46,9 @@ import {
 	inputCell,
 	itemPlanMinimumTier,
 	itemRoute,
+	lastFrameReference,
 	markHand,
+	MAX_DESCRIPTION,
 	meanSideGens,
 	cellKeypoints,
 	observedKeypoints,
@@ -92,7 +94,10 @@ export interface ItemVariantPlan {
 	requestHash: string;
 	endpoint: '/edit-animation-v2' | '/edit-image-pro-flash' | '/inpaint-v3';
 	layout: { cols: number; w: number; h: number } | null;
+	/** The grid's first cell is the item reference. */
 	referenceCell?: true;
+	/** The Pro edit's last frame is the item reference (lastFrameReference). */
+	referenceLast?: true;
 	/** Existing paid plans keep their original extracted artwork hashes. */
 	register?: true;
 	spec: Omit<ItemSpec, 'id'>;
@@ -603,8 +608,10 @@ function variantRoute(
 	count: number,
 	hasReference: boolean,
 	model: StandingItemModel
-): Pick<ItemVariantPlan, 'endpoint' | 'layout' | 'gens' | 'minimumTier' | 'referenceCell'> {
-	const reference = hasReference ? { referenceCell: true as const } : {};
+): Pick<
+	ItemVariantPlan,
+	'endpoint' | 'layout' | 'gens' | 'minimumTier' | 'referenceCell' | 'referenceLast'
+> {
 	if (model === 'pro-flash') {
 		const choice = flashLayout(size, count);
 		if (!choice) throw variantCountError();
@@ -618,7 +625,7 @@ function variantRoute(
 	}
 	if (model === 'pro')
 		return {
-			...reference,
+			...(hasReference ? { referenceLast: true as const } : {}),
 			endpoint: '/edit-animation-v2',
 			layout: null,
 			gens: editGens(size),
@@ -627,7 +634,13 @@ function variantRoute(
 	const choice = variantLayout(size, count, Number(hasReference));
 	if (!choice) throw variantCountError();
 	const { w, h, cols, gens, tier } = choice;
-	return { ...reference, endpoint: '/inpaint-v3', layout: { w, h, cols }, gens, minimumTier: tier };
+	return {
+		...(hasReference ? { referenceCell: true as const } : {}),
+		endpoint: '/inpaint-v3',
+		layout: { w, h, cols },
+		gens,
+		minimumTier: tier
+	};
 }
 
 const fitRegion: Partial<Record<SlotProfile, string>> = {
@@ -676,9 +689,6 @@ export const lookFit = (slot: Slot, facing: string, rig: Pick<Rig, 'template'>) 
 
 const FRONT_BACK_GEAR_FIT =
 	'Keep the mannequin facing exactly as shown. The gear hangs behind the torso and arms, with only the edges and fastenings visible where they would actually show from this angle. Keep the original front of the character visible unless the requested design wraps around it.';
-
-/** The edit-animation-v2 and edit-image-pro-flash description limit (pixellab-openapi-v2.json). */
-const MAX_DESCRIPTION = 2000;
 
 const REFERENCE_FIT = 'Use the reference for the design and colors. Size it for the mannequin.';
 
@@ -729,29 +739,29 @@ function editLooksPrompt(
 	item: string,
 	color: string,
 	count: number,
-	refs: number,
+	reference: boolean,
 	fit: string,
 	facing: string
 ) {
 	const designs = LOOK_DESIGNS.slice(0, count);
 	const mannequin = `the same ${color} pixel art mannequin ${facing}`;
 	const full =
-		(refs
-			? `Frame 1 shows the reference item only. ${REFERENCE_FIT} Leave frame 1 unchanged. Edit each remaining numbered frame separately. Each remaining frame`
+		(reference
+			? `${lastFrameReference(item)} Size it for the mannequin. Leave the last frame unchanged. Edit each numbered frame separately. Each numbered frame`
 			: 'Edit each numbered frame separately. Each frame') +
 		` shows ${mannequin}. Add only ${item} to each mannequin. ` +
-		`${designs.map((design, i) => `Frame ${i + 1 + refs}: ${design}.`).join(' ')} ` +
+		`${designs.map((design, i) => `Frame ${i + 1}: ${design}.`).join(' ')} ` +
 		`These are separate design options, not an animation: make every edited frame clearly different in shape, proportions, colors within the request and details. ` +
 		`Follow the requested colors and features. ${fit} Keep the mannequin color, pose, scale, outline and transparent background unchanged. Do not use ${color} for the equipment.`;
 	if (full.length <= MAX_DESCRIPTION) return full;
 	// The typed request (600 characters) and a category hint (120) are never cut: only this fixed wording shortens, keeping
 	// each design's frame number, so the longest held or cape request with a reference still fits.
 	return (
-		(refs
-			? 'Frame 1 is the reference: keep it and use its design and colors. Each remaining frame'
+		(reference
+			? 'The last frame is the reference: keep it and use only its design and colors. Each other frame'
 			: 'Each frame') +
 		` shows ${mannequin}. Add to each mannequin only ${item}. ` +
-		`Frame designs: ${designs.map((design, i) => `${i + 1 + refs}: ${design}`).join('; ')}. ` +
+		`Frame designs: ${designs.map((design, i) => `${i + 1}: ${design}`).join('; ')}. ` +
 		`These are separate design options, not an animation: make each look clearly different in shape and details. ` +
 		`${fit} Keep the mannequin, its pose and the transparent background unchanged. Do not use ${color} for the equipment.`
 	);
@@ -900,14 +910,14 @@ export async function planItemVariants(
 	} else {
 		const image = bytesToBase64(await encodePngBytes(mannequin));
 		const frames = [
-			...(reference ? [bytesToBase64(await encodePngBytes(reference))] : []),
-			...Array.from({ length: input.count }, () => image)
+			...Array.from({ length: input.count }, () => image),
+			...(reference ? [bytesToBase64(await encodePngBytes(reference))] : [])
 		];
 		const description = editLooksPrompt(
 			item,
 			color,
 			input.count,
-			refs,
+			hasReference,
 			fit,
 			cellFacing(direction, rig.sideFacingAngle)
 		);

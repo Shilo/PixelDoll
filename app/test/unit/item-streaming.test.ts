@@ -13,7 +13,14 @@ import {
 	ItemStandingChangedError
 } from '../../src/lib/rig/standing-review.ts';
 import * as db from '../../src/lib/store/db.ts';
-import { anchorChunks, itemQa, padImg, slotOf, type CellOut } from '../../src/lib/items/items.ts';
+import {
+	anchorChunks,
+	itemPrompt,
+	itemQa,
+	padImg,
+	slotOf,
+	type CellOut
+} from '../../src/lib/items/items.ts';
 import {
 	rerollCall,
 	evaluateItem,
@@ -291,7 +298,7 @@ test('a new dress batch persists only its approved Standing facings and surfaces
 	}
 });
 
-test('an item reference reserves the first frame and later batches reuse the first dressed body, not the concept output', async () => {
+test('an item reference takes the last frame and later batches reuse the first dressed body, not the concept output', async () => {
 	const { ctx, d, dressed } = await fixture();
 	const concept = makeImg(16, 16);
 	concept.data.set([18, 190, 30, 255], 4 * 16 * 6);
@@ -300,7 +307,7 @@ test('an item reference reserves the first frame and later batches reuse the fir
 	expect(referenceKey('a hat', conflicts)).toBe('magenta');
 	const base64 = bytesToBase64(await encodePngBytes(concept));
 	d.spec.reference = { width: 16, height: 16, base64 };
-	d.calls[0].concept = true;
+	d.calls[0].referenceLast = true;
 	expect(anchorChunks(['south', 'east', 'north', 'west'], 4, true)).toEqual([
 		['south', 'east', 'north'],
 		['west']
@@ -313,14 +320,23 @@ test('an item reference reserves the first frame and later batches reuse the fir
 		description: string;
 	};
 	expect(first.frames).toHaveLength(2);
-	expect(first.frames[0].image.base64).toBe(base64);
-	expect(first.description).toContain('Frame 1 shows the reference item only.');
-	await land(q.order[0].id, [concept, dressed]);
+	expect(first.frames[1].image.base64).toBe(base64);
+	expect(first.description).toMatch(
+		/^The last frame is a design reference\..* apply only to frame 1\. /
+	);
+	await land(q.order[0].id, [dressed, concept]);
 	await vi.waitFor(() => expect(q.order).toHaveLength(2));
 	const next = q.recs.get(q.order[1].id)!.params as typeof first;
 	expect(next.frames[0].image.base64).toBe(bytesToBase64(await encodePngBytes(dressed)));
 	controller.abort();
 	await expect(run).resolves.toBeNull();
+});
+
+test('the longest request with an item reference stays inside the description limit', () => {
+	const item = 'a'.repeat(950);
+	const text = itemPrompt(item, 'azure', ['default/south/0'], undefined, true, undefined, true);
+	expect(text).toContain(`only ${item}`);
+	expect(text.length).toBeLessThanOrEqual(2000);
 });
 
 test.each(['missing output', 'extra job'])(
@@ -332,7 +348,7 @@ test.each(['missing output', 'extra job'])(
 			height: 16,
 			base64: bytesToBase64(await encodePngBytes(dressed))
 		};
-		d.calls[0].concept = true;
+		d.calls[0].referenceLast = true;
 		const run = runItem(d, ctx);
 		await vi.waitFor(() => expect(q.order).toHaveLength(1));
 		await land(

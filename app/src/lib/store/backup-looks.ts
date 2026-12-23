@@ -112,7 +112,7 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 				layout.w !== frame.w * layout.cols ||
 				layout.h !== frame.h * Math.ceil((plan.count + Number(!!plan.referenceCell)) / layout.cols)
 			: plan.endpoint === '/inpaint-v3' ||
-				(flash ? plan.count !== 1 : plan.count + Number(!!plan.referenceCell) > 16)
+				(flash ? plan.count !== 1 : plan.count + Number(!!plan.referenceLast) > 16)
 	)
 		return undefined;
 	const source = savedResult(
@@ -160,7 +160,7 @@ function archiveBatch(record: StoredProject, batch: ShopBatch, jobs: ReadonlyMap
 					call.cells.some((cell) => typeof cell !== 'string') ||
 					!Number.isSafeInteger(call.seed) ||
 					call.reference ||
-					call.concept
+					call.referenceLast
 			)
 		)
 			continue;
