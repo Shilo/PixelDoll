@@ -292,11 +292,13 @@ export function layout(
 		feet: { x: feetX, y: feetY },
 		// Every screen and panel state, creation screens included, shares the world of Customize with its panel open, so
 		// opening one never moves the horizon or rescales the world. The playback bar counts at its usual height: it is
-		// measured, and shown, only after a character loads.
+		// measured, and shown, only after a character loads. Customize's reserved buttons and rows (playbackExtra) size its
+		// own sheet, not the world: Characters and the creation screens have none.
 		world:
 			screen === 'studio' &&
 			panelOpen &&
 			panelSide === 'right' &&
+			playbackExtra === 0 &&
 			playbackHeight === PLAYBACK_HEIGHT
 				? {
 						eye: horizon,

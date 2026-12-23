@@ -71,6 +71,19 @@ test('fit never falls at the first snapped step on fractional displays', () => {
 		}
 	}
 });
+/** Customize as the app lays it out (state.svelte.ts experienceLayout): Preview reserves its facing row. */
+const appStudio = (
+	w: number,
+	h: number,
+	open: boolean,
+	live = false,
+	side: 'left' | 'right' = 'right'
+) => {
+	const at = (height: number) => layout(w, h, 'studio', height, open, side, true, PREVIEW_EXTRA);
+	const base = at(0);
+	return live ? base : at(previewPlaybackHeight(base));
+};
+
 test('the toolbar bottom, camera and rig move continuously between settled layouts', () => {
 	for (const [w, h] of [
 		[360, 640],
@@ -81,14 +94,8 @@ test('the toolbar bottom, camera and rig move continuously between settled layou
 		[1158, 800]
 	]) {
 		for (const live of [false, true]) {
-			const place = (open: boolean) => {
-				const at = (height: number) =>
-					layout(w, h, 'studio', height, open, 'right', true, PREVIEW_EXTRA);
-				const base = at(0);
-				return live ? base : at(previewPlaybackHeight(base));
-			};
-			const open = place(true),
-				closed = place(false);
+			const open = appStudio(w, h, true, live),
+				closed = appStudio(w, h, false, live);
 			const bottom = (g: typeof open) => g.playbackTop + g.playbackHeight;
 			const fit = (g: typeof open) => stageFit(g, live, 2);
 			const scale = (g: typeof open) => stageFit(g, live, 2, (f) => rigScale(f, f, 57, 2));
@@ -232,6 +239,25 @@ describe('scene geometry', () => {
 					if (p.centered) expect(p.x + 0.5 * width, at).toBeCloseTo(g.feet.x, 6);
 					else expect(p.x === 0 || Math.abs(p.x + width - w) < 0.001, at).toBe(true);
 				}
+		});
+
+	// Customize sizes its portrait sheet from the rows Preview reserves, which Characters does not have.
+	for (const [w, h] of [...SIZES, [360, 640], [375, 667], [600, 960], [820, 1180], [1024, 1366]])
+		test(`${w}×${h}: the background stays put between Characters and Customize`, () => {
+			for (const side of ['right', 'left'] as const) {
+				const characters = layout(w, h, 'characters', 0, true, side);
+				for (const open of [true, false])
+					for (const live of [false, true]) {
+						const studio = appStudio(w, h, open, live, side),
+							at = `panel ${open ? 'open' : 'closed'}, ${side}, ${live ? 'live' : 'preview'}`;
+						expect(studio.world, at).toEqual(characters.world);
+						if (open && studio.feet.x === characters.feet.x)
+							expect(placeStillWorld(studio, worldArt('dark')), at).toEqual(
+								placeStillWorld(characters, worldArt('dark'))
+							);
+					}
+				expect(layout(w, h, 'creation', 0, true, side).world, side).toEqual(characters.world);
+			}
 		});
 
 	for (const [w, h] of [
