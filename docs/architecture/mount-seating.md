@@ -70,7 +70,8 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   falls back to faster Walk. Jump samples its authored or gait-derived clip against the jump arc and holds the
   ground pose if no Jump plays in that facing. A rider attack leaves the mount's clip, facing and clock alone.
   **Attack with** in Mount settings (`set_play_role attackWith`) lets the mount attack instead: its own Attack toward
-  the way it faces, with the seat measured on its standing back and Walk's speed kept. The choice belongs to the rider and
+  the way it faces, with the seat measured on its standing back and Walk's speed kept. The swing
+  keeps the clip and facing it started with (`mountAttack`), and the pair turns together once it ends. The choice belongs to the rider and
   shows only for a mount with a chosen or named Attack.
   The mounted rider keeps its riding pose outside attacks. See the [state table](../design/mounted-playback-plan.md).
   Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its

@@ -4,7 +4,7 @@ import { sampleTimeline } from '../../lib/runtime/timeline.js';
 import type { AttackSector } from './attack.ts';
 import { airborne, flightPhase, GROUNDED, launch, stepJump, type JumpState } from './jump.ts';
 import type { Vector } from './movement.ts';
-import type { BodySequence } from './presentation.ts';
+import type { BodySequence, Presentation } from './presentation.ts';
 
 /** A held attack starts the next one only after the last has finished and at least this long after it started. */
 export const ATTACK_GAP_MS = 200;
@@ -19,8 +19,8 @@ export class LiveActions {
 		sector: AttackSector;
 		elapsed: number;
 		duration: number;
-		/** The mount that swings instead of its rider, by ID. */
-		mount?: string;
+		/** The mount that swings instead of its rider, by ID, and how that rider sat when the swing started. */
+		mount?: { id: string; rider: Presentation };
 	} | null = null;
 	#pending: Vector | null = null;
 	/** Held attack inputs (key, mouse, button, stick) with their current aim, newest last. */
@@ -109,13 +109,17 @@ export class LiveActions {
 		this.#pending = null;
 		return aim;
 	}
-	start(sequence: BodySequence, sector: AttackSector = 'level', mount?: string) {
+	start(
+		sequence: BodySequence,
+		sector: AttackSector = 'level',
+		mount?: { id: string; rider: Presentation }
+	) {
 		this.attack = {
 			sequence,
 			sector,
 			elapsed: 0,
 			duration: sequence.duration,
-			...(mount !== undefined && { mount })
+			...(mount && { mount })
 		};
 		this.#sinceStart = 0;
 	}

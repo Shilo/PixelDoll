@@ -12,7 +12,12 @@ import { liveClips, type LiveRoleChoices } from '../../src/studio/experience/liv
 import { mountClockDelta, sampleMountFrame } from '../../src/studio/experience/mounts.ts';
 import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
 import { travelSpeed } from '../../src/studio/experience/movement.ts';
-import { playCarrier, PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
+import {
+	mountFacing,
+	playCarrier,
+	PlayStep,
+	type PlayScene
+} from '../../src/studio/experience/playStep.ts';
 import { buildPresentation, withDerivedClips } from '../../src/studio/experience/presentation.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
@@ -461,7 +466,7 @@ test('stepping off lets go of every held attack and jump, and ends the mount’s
 	step(mounted);
 	play.actions.hold('mouse', () => ({ x: 1, y: 0 }));
 	play.actions.holdJump('key');
-	expect(step(mounted).mountMotion.attacking).toBe(true);
+	expect(step(mounted).mountMotion.attack).toMatchObject({ clip: 'kick' });
 	step(foot);
 	expect(play.actions).toMatchObject({ attack: null, holding: false, jumping: false });
 	// So does another mount taking its place, even with the same moves.
@@ -524,6 +529,81 @@ test.each([false, true])(
 	}
 );
 
+/** Moves of its own, of which only `everywhere` have art beyond south. */
+function southern(everywhere: string[], ...ids: string[]) {
+	const made = moves('default', ...ids);
+	for (const { layers } of made.manifest.items)
+		for (const id of ['walk', ...ids])
+			if (!everywhere.includes(id)) layers[0].cells![id] = { south: layers[0].cells![id].south };
+	return made;
+}
+
+test.each([
+	// Walking east, the mount could swing with its Walk there; flying east it has nothing to swing with.
+	['on the ground', false, southern.bind(null, ['walk'], 'kick'), 'walk'],
+	['in flight', true, southern.bind(null, ['soar'], 'soar', 'kick'), 'soar']
+] as const)(
+	'a mount that turns in its swing %s finishes it as it started, with its rider, then faces the new way',
+	(_, flying, build, gait) => {
+		const beast = build();
+		const kick = beast.manifest.rig.animations.find(({ id }) => id === 'kick')!;
+		const play = new PlayStep(),
+			mounted = cast(project, riding(beast), true);
+		const step = (velocity: { x: number; y: number }) => {
+			const frame = play.advance(mounted, { velocity, flying }, TICK);
+			const facing = mountFacing(frame.loco, 'south');
+			const view = characterMountView(mounted.mount!, facing, play.mountMotion(frame));
+			if (!view.ok) throw new Error(view.reason);
+			return { frame, facing, view: view.view, cell: play.mountFrame(view.view, frame, TICK) };
+		};
+		for (let i = 0; i < 30; i++) step(still);
+		play.actions.request(still);
+		expect(step(still).frame.attack).toMatchObject({
+			sequence: { clip: 'kick', direction: 'south' }
+		});
+		const from = play.position.x;
+		const swing = Array.from(
+			{ length: Math.floor(kick.frames.reduce((sum, { ms }) => sum + ms, 0) / TICK) - 1 },
+			() => step({ x: 1, y: 0 })
+		);
+		for (const { frame, facing, view } of swing) {
+			expect(view).toMatchObject({ clip: 'kick', direction: 'south', attacking: true });
+			expect(facing).toBe('south');
+			expect(frame.presentation.direction).toBe('south');
+		}
+		expect([...new Set(swing.map(({ cell }) => cell))]).toEqual([0, 1, 2]);
+		expect(play.position.x - from).toBeCloseTo(
+			(travelSpeed('topdown', true) * TICK * swing.length) / 1000,
+			6
+		);
+		step({ x: 1, y: 0 });
+		const after = step({ x: 1, y: 0 });
+		expect(after.view).toMatchObject({ clip: gait, direction: 'east' });
+		expect(after.frame.presentation.direction).toBe('east');
+	}
+);
+
+test('a mount asked to turn and attack at once swings the new way', () => {
+	const play = new PlayStep(),
+		mounted = cast(project, riding(moves('kick')), true);
+	const step = (velocity: { x: number; y: number }) => {
+		const frame = play.advance(mounted, { velocity }, TICK);
+		const view = characterMountView(
+			mounted.mount!,
+			mountFacing(frame.loco, 'south'),
+			play.mountMotion(frame)
+		);
+		if (!view.ok) throw new Error(view.reason);
+		play.mountFrame(view.view, frame, TICK);
+		return { frame, view: view.view };
+	};
+	step(still);
+	play.actions.request(still);
+	const { frame, view } = step({ x: 1, y: 0 });
+	expect(frame.attack).toMatchObject({ sequence: { clip: 'kick', direction: 'east' } });
+	expect(view).toMatchObject({ clip: 'kick', direction: 'east' });
+});
+
 test('toward a facing its Attack lacks, a mount swings with its walk; with neither it says so, never its rider', () => {
 	const attack = (walkEast: boolean) => {
 		const beast = moves('default', 'kick');
@@ -544,11 +624,12 @@ test('toward a facing its Attack lacks, a mount swings with its walk; with neith
 	expect(attack(true)).toMatchObject({
 		action: undefined,
 		attack: { sequence: { derived: 'walk~attack', direction: 'east' } },
-		mountMotion: { attacking: true }
+		mountMotion: { attack: { derived: 'walk~attack', direction: 'east' } }
 	});
-	expect(attack(false)).toMatchObject({
+	const refused = attack(false);
+	expect(refused).toMatchObject({
 		action: undefined,
-		attack: { failure: { kind: 'no-direction', move: 'kick', direction: 'east' } },
-		mountMotion: { attacking: false }
+		attack: { failure: { kind: 'no-direction', move: 'kick', direction: 'east' } }
 	});
+	expect(refused.mountMotion).not.toHaveProperty('attack');
 });

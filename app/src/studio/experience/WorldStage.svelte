@@ -2671,7 +2671,7 @@
 					host.dataset.jump = live ? actions.jump.height.toFixed(3) : '';
 					host.dataset.altitude = live ? altitude.toFixed(1) : '';
 					host.dataset.attacker =
-						live && actions.attack ? (step?.mountMotion.attacking ? 'mount' : 'rider') : '';
+						live && actions.attack ? (step?.mountMotion.attack ? 'mount' : 'rider') : '';
 					host.dataset.sprint = sprinting ? 'true' : '';
 					host.dataset.cell = live || fittingPose ? String(cell) : '';
 					// Where the live actor stands and how high its reach goes on screen, for framing checks.

@@ -208,7 +208,7 @@ export function runScript(
 			}
 			// One standing height for the whole flight, as the stage lifts it.
 			const standing = bounds.facings.get(reference!)?.standingHeight ?? bounds.body.h;
-			const mountAttacks = frame.mountMotion.attacking === true,
+			const mountAttacks = !!frame.mountMotion.attack,
 				swing = !mountAttacks && actions.attack;
 			shots.push({
 				image,
