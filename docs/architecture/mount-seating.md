@@ -77,7 +77,9 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   The mounted rider keeps its riding pose outside attacks. See the [state table](../design/mounted-playback-plan.md).
   Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
   air clips, unless they also name an attack or jump (attack, slash, punch, strike, stab, swing, kick, shoot, cast,
-  thrust, bite, swipe, pounce, rear up, jump, leap or hop); one naming hovering or idling covers facings the flight clip lacks, or flies when there is no other. Other wording is read as it stands:
+  thrust, jab, uppercut, headbutt, throw, fireball, leg sweep, bite, swipe, pounce, rear up, jump, leap or hop); one
+  naming hovering or idling covers facings the flight clip lacks, or flies when there is no other. Other wording is
+  read as it stands:
   "Wing slam" counts as flight unless its **Fly animation** says otherwise. That choice, in the character's own Play mode
   settings and on its row in its rider's Mount settings, belongs to the character, so it flies the same on foot and under
   every rider. Automatic reads the words above. Explicit ground choices may also use flight-named clips. **Don't fly** keeps

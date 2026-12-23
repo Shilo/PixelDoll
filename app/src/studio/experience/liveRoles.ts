@@ -49,6 +49,12 @@ const ROLE_WORDS: Record<Exclude<LiveRole, 'attackUp' | 'attackDown'>, readonly 
 		'shoot*',
 		'cast*',
 		'thrust*',
+		'jab*',
+		'uppercut*',
+		'headbutt*',
+		'throw*',
+		'fireball*',
+		'leg sweep',
 		// What an animal does instead (moveActions.ts ANIMAL_ACTIONS).
 		'bite*',
 		'biting',
@@ -88,7 +94,9 @@ export function automaticClip(
 			clips.find((clip) => clip.id === role) ??
 			clips.find((clip) => {
 				const words = [...moveWords(clip.id), ...moveWords(clip.name ?? '')];
-				return namesRole(words) && !(gait && namesAction(words));
+				// "Taking a punch" is the hit received, so it never attacks.
+				const other = gait ? namesAction(words) : role === 'attack' && words.includes('taking');
+				return namesRole(words) && !other;
 			})
 		)?.id;
 	};
