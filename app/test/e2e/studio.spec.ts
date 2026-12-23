@@ -1482,10 +1482,10 @@ test('Settings saves creation choices across reload and resets them by scope', a
 		suggestions(tab).getByRole('textbox', { name: /^Prompt \(English\): \d+$/ });
 	await controlAt('Item', 'suggestion-profile');
 	const picker = settings.getByRole('combobox', { name: 'Slot', exact: true });
-	await picker.selectOption('hair');
+	await picker.selectOption('item.hair');
 	await titles().first().fill('Short curls');
 	await titles().first().press('Tab');
-	await picker.selectOption('head');
+	await picker.selectOption('item.head');
 	const rows = suggestions().locator('li');
 	const add = suggestions().getByRole('button', { name: 'Add suggestion', exact: true });
 	await add.click();
@@ -1533,7 +1533,7 @@ test('Settings saves creation choices across reload and resets them by scope', a
 	await expect(modelPicker(settings)).toHaveAttribute('value', 'automatic');
 	await expect(modelPicker(sheet(second))).toHaveAttribute('value', 'automatic');
 	await expect(titles(second).first()).toHaveValue('iron knight helmet');
-	await picker.selectOption('hair');
+	await picker.selectOption('item.hair');
 	await expect(titles().first()).toHaveValue('short spiky hair');
 	await second.close();
 	await expect(await controlAt('Character', 'character-model')).toHaveAttribute('value', 'pro');
