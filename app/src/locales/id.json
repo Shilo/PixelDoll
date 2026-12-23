@@ -2849,6 +2849,7 @@
 			"baseClothing": "Pakaian dasar",
 			"baseClothingHelp": "Pakaian dalam putih polos adalah bagian dari tubuh dasar dan mungkin terlihat melalui pakaian yang terbuka. Mengedit prompt final dapat mengesampingkan petunjuk ini. Periksa bagian tubuh yang tertutup pada hasilnya.",
 			"nothingWorn": "Tanpa pakaian",
+			"noBaseClothing": "Prompt ini tidak menetapkan pakaian dasar, jadi pakaian yang digambar pada tubuh bisa terlihat di sekitar item. Pilih salah satu di Pakaian dasar.",
 			"underwear": "Pakaian dalam",
 			"exactPrompt": "Prompt final",
 			"bodySize": "Ukuran tubuh",

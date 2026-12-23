@@ -2936,6 +2936,7 @@
 			"baseClothing": "Roupa base",
 			"baseClothingHelp": "A roupa íntima branca lisa faz parte da base e pode aparecer por baixo de peças abertas. Alterações no prompt exato podem substituir essa orientação. Confira na arte gerada o que ficou coberto.",
 			"nothingWorn": "Sem roupa",
+			"noBaseClothing": "Este prompt não define a roupa base, então roupas desenhadas no corpo podem aparecer ao redor dos itens. Escolha uma opção em Roupa base.",
 			"underwear": "Roupa íntima",
 			"exactPrompt": "Prompt exato",
 			"bodySize": "Tamanho do corpo",

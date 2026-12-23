@@ -2394,6 +2394,7 @@
     "create.form.baseClothing": "2169cbf9",
     "create.form.baseClothingHelp": "1a0819f3",
     "create.form.nothingWorn": "c4af61d9",
+    "create.form.noBaseClothing": "3e62b34f",
     "create.form.underwear": "13e133e2",
     "create.form.exactPrompt": "13b270cc",
     "create.form.bodySize": "895fec84",

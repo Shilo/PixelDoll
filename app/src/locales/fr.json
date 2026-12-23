@@ -2928,6 +2928,7 @@
 			"baseClothing": "Tenue de base",
 			"baseClothingHelp": "Les sous-vêtements blancs unis font partie du corps de base et peuvent rester visibles sous des vêtements ouverts. Les modifications du prompt exact peuvent remplacer cette indication. Vérifiez ce que le personnage porte dans le résultat.",
 			"nothingWorn": "Aucun vêtement",
+			"noBaseClothing": "Ce prompt ne définit aucune tenue de base. Des vêtements dessinés sur le corps peuvent donc dépasser autour des objets. Choisissez une option dans Tenue de base.",
 			"underwear": "Sous-vêtements",
 			"exactPrompt": "Prompt exact",
 			"bodySize": "Taille du corps",

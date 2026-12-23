@@ -2928,6 +2928,7 @@
 			"baseClothing": "Base clothing",
 			"baseClothingHelp": "Plain white underwear is part of the base and may show through open clothing. Exact prompt edits can override this guidance. Review generated coverage.",
 			"nothingWorn": "Nothing worn",
+			"noBaseClothing": "This prompt sets no base clothing, so clothes drawn on the body can show around items. Choose one under Base clothing.",
 			"underwear": "Underwear",
 			"exactPrompt": "Exact prompt",
 			"bodySize": "Body size",
