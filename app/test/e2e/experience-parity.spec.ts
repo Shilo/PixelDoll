@@ -175,6 +175,33 @@ test('closing a popover with a clipped trigger restores focus to a visible contr
 	await expect(page.locator('.experience-header button').first()).toBeFocused();
 });
 
+test('a control shows its hint on hover and on keyboard focus, and gets its title back', async ({
+	page
+}) => {
+	await landing(page);
+	const audio = page.getByRole('button', { name: 'Audio settings', exact: true }),
+		hint = page.locator('.tooltip');
+	await audio.hover();
+	await expect(hint).toHaveText('Audio settings');
+	// Without a title the browser does not show its own hint as well.
+	await expect(audio).toHaveAttribute('title', '');
+	await expect(hint, 'It has its place').toBeVisible();
+	const box = (await hint.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+	await expect(hint, 'The hint stays while it is pointed at').toHaveCount(1);
+	await page.mouse.move(box.x, box.y + 200);
+	await expect(hint).toHaveCount(0);
+	await expect(audio).toHaveAttribute('title', 'Audio settings');
+
+	await audio.focus();
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Shift+Tab');
+	await expect(audio).toBeFocused();
+	await expect(hint).toHaveText('Audio settings');
+	await page.keyboard.press('Escape');
+	await expect(hint).toHaveCount(0);
+});
+
 const world = (page: Page) => page.locator('.world-stage');
 const paintedStage = (page: Page) =>
 	page.locator('.world-actors').evaluate(async (canvas: HTMLCanvasElement) => {
