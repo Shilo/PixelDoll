@@ -98,7 +98,7 @@ export function mountClips(animations: readonly RigAnimation[], roles?: LiveRole
 		: animations.filter(
 				(clip) =>
 					clip.id === chosen ||
-					(clip.id !== DEFAULT_MOVE && flies(clip) && !clipWords(clip).some(namesAction))
+					(clip.id !== DEFAULT_MOVE && flies(clip) && !namesAction(clipWords(clip)))
 			);
 	const ground = liveClips(
 		animations.filter(
@@ -106,7 +106,7 @@ export function mountClips(animations: readonly RigAnimation[], roles?: LiveRole
 				grounded ||
 				clip.id === chosen ||
 				!flies(clip) ||
-				clipWords(clip).some(namesAction) ||
+				namesAction(clipWords(clip)) ||
 				([roles?.idle, roles?.walk, roles?.run, roles?.jump] as const).includes(clip.id)
 		),
 		roles

@@ -79,6 +79,19 @@ describe('Live views roles', () => {
 		expect(automaticClip([clip('default', 'state')], 'idle')).toBeUndefined();
 	});
 
+	test('An animal’s bite, claw swipe, pounce or rear up plays as its Attack', () => {
+		for (const id of ['bite', 'claw-swipe', 'pounce', 'rear-up'])
+			expect(automaticClip([clip('walk'), clip(id)], 'attack')).toBe(id);
+		expect(automaticClip([{ ...clip('move-4'), name: 'Rearing up' }], 'attack')).toBe('move-4');
+		// The animal's own Attack and the character's order still decide.
+		expect(automaticClip([clip('bite'), clip('attack')], 'attack')).toBe('attack');
+		expect(automaticClip([clip('hind-kick'), clip('bite')], 'attack')).toBe('hind-kick');
+		// "Rear" is also a view, so on its own it neither attacks nor stops a walk from being one.
+		expect(automaticClip([clip('walk-rear')], 'attack')).toBeUndefined();
+		expect(automaticClip([clip('walk-rear')], 'walk')).toBe('walk-rear');
+		expect(automaticClip([clip('bite'), clip('pounce'), clip('rear-up')], 'jump')).toBeUndefined();
+	});
+
 	test('Idle, Walk and Run end at Standing; Attack and Jump end at the last gait made into one, then hold the pose', () => {
 		const animations = [clip('default', 'state'), clip('idle'), clip('punch'), clip('uppercut')];
 		const attack = ['punch', 'walk~attack', 'idle~attack'];
