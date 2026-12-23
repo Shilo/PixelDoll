@@ -1603,6 +1603,8 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 			sessionStorage.getItem('test.userAgent') ??
 			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 		Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+		// Chromium also reports the real processor here, which would leak the test machine's into the faked system.
+		Object.defineProperty(navigator, 'userAgentData', { get: () => undefined });
 	});
 	await openStudio(page, dev);
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
