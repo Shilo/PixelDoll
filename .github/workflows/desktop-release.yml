@@ -136,12 +136,18 @@ jobs:
     needs: decide
     if: needs.decide.outputs.action == 'build'
     # The oldest supported Ubuntu sets the glibc and WebKitGTK floor of the package.
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 45
     outputs:
       sha256: ${{ steps.digest.outputs.sha256 }}
       payload: ${{ steps.digest.outputs.payload }}
     steps:
+      - name: Install git for the checkout
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.decide.outputs.sha }}
@@ -155,11 +161,8 @@ jobs:
           cache-dependency-path: |
             app/package-lock.json
             desktop/package-lock.json
-      - name: Install Tauri build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - name: Install Tauri build dependencies and Rust
+        run: .github/ubuntu-container.sh build
       - run: npm ci --prefix app
       - run: npm ci --prefix desktop
       - name: Package with the committed updater key

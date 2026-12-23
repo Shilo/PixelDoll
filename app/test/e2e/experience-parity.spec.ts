@@ -1378,18 +1378,26 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	const edge = await world(page).evaluate((stage) => {
 		const box = stage.getBoundingClientRect();
 		const y = box.top + box.height / 2;
-		let x = box.right - 1;
-		while (x > box.left && !stage.contains(document.elementFromPoint(x, y))) x--;
+		// The stage takes input past its box, up to the Wardrobe.
+		let x = box.right;
+		while (stage.contains(document.elementFromPoint(x + 1, y))) x++;
 		return { x, y, above: box.top + box.height / 8 };
 	});
+	// Beside the character, the angle around it turns it: from its right to above its head.
+	const dragAbove = async (x: number) => {
+		await page.mouse.move(x, edge.y);
+		await page.mouse.down();
+		await page.mouse.move(point!.x, edge.above, { steps: 6 });
+	};
 	await page.mouse.move(edge.x, edge.y);
 	await page.mouse.down();
 	await page.mouse.move(edge.x + 5, edge.y);
 	await page.mouse.up();
-	await page.mouse.down();
-	// Beside the character, the angle around it turns it: from its right to above its head.
-	await page.mouse.move(point!.x, edge.above, { steps: 6 });
+	await dragAbove(edge.x + 5);
 	await expect(world(page)).toHaveAttribute('data-facing', 'east');
+	await page.mouse.up();
+	await dragAbove(edge.x);
+	await expect(world(page)).toHaveAttribute('data-facing', 'north');
 	await page.mouse.up();
 });
 

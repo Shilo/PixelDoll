@@ -105,9 +105,15 @@ jobs:
   linux-build:
     if: github.repository == 'Shilo/PixelDoll'
     # The oldest supported Ubuntu sets the glibc and WebKitGTK floor of the package.
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 40
     steps:
+      - name: Install git for the checkout
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -120,11 +126,8 @@ jobs:
           cache-dependency-path: |
             app/package-lock.json
             desktop/package-lock.json
-      - name: Install Tauri build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - name: Install Tauri build dependencies and Rust
+        run: .github/ubuntu-container.sh build
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -150,17 +153,28 @@ jobs:
 
   linux-upgrade:
     needs: linux-build
-    runs-on: ${{ matrix.runner }}
+    # GitHub drops the runner image of the oldest supported Ubuntu first, so that one runs in its container.
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.ubuntu == '22.04' && fromJSON('{"image":"ubuntu:22.04","options":"--privileged --shm-size=1g"}') || '' }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-24.04]
+        ubuntu: ["22.04", "24.04"]
         handoff: [restart, no-pkexec, apt-locked, denied]
     steps:
+      - if: matrix.ubuntu == '22.04'
+        name: Install git for the checkout
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - if: matrix.ubuntu == '22.04'
+        name: Give the container a user, sudo and a system bus
+        run: .github/ubuntu-container.sh test
       - uses: actions/setup-node@v7
         with:
           node-version: "24.22.1"
@@ -177,7 +191,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb dbus-x11 policykit-1
-          sudo systemctl start polkit
+          # Without systemd, as in a container, the system bus starts polkit when it is first asked.
+          if [ -d /run/systemd/system ]; then sudo systemctl start polkit; fi
           # A slow mirror once took six minutes to fetch WebKit: fetch the old package's dependencies here, so the
           # test's own install of it finds them cached and its time limit measures only the update.
           sudo apt-get install -y --download-only --no-install-recommends "$PWD/desktop/target/updater/PixelDoll_0.0.91_amd64.deb"
@@ -187,7 +202,7 @@ jobs:
         env:
           ANSWER: ${{ matrix.handoff == 'denied' && 'no' || 'yes' }}
         run: |
-          if [ "$(lsb_release -rs)" != "22.04" ]; then
+          if [ "${{ matrix.ubuntu }}" != "22.04" ]; then
             result=$([ "$ANSWER" = yes ] && echo YES || echo NO)
             printf '%s\n' 'polkit.addRule(function (action, subject) {' \
               '  if (action.id == "dev.shilogic.pixeldoll" && subject.user == "runner")' \
@@ -200,7 +215,7 @@ jobs:
               'Action=dev.shilogic.pixeldoll' "ResultAny=$ANSWER" "ResultInactive=$ANSWER" "ResultActive=$ANSWER" \
               | sudo tee /etc/polkit-1/localauthority/50-local.d/49-pixeldoll-updater-test.pkla
           fi
-          sudo systemctl restart polkit
+          if [ -d /run/systemd/system ]; then sudo systemctl restart polkit; else sudo pkill polkitd || true; fi
       - name: Exercise the signed Debian update
         env:
           PIXELDOLL_UPDATER_HANDOFF: ${{ matrix.handoff }}
@@ -212,4 +227,9 @@ jobs:
           printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'subjectAltName=IP:127.0.0.1' 'extendedKeyUsage=serverAuth' > localhost.ext
           openssl x509 -req -in localhost.csr -CA updater-test-ca.pem -CAkey fixture-ca.key -CAcreateserial -days 1 -sha256 -extfile localhost.ext -out localhost.pem
           cd "$GITHUB_WORKSPACE"
-          xvfb-run -a dbus-run-session -- node --test desktop/test/native-update-linux.test.mjs
+          as_user=()
+          if [ "$(id -u)" = 0 ]; then
+            chown -R runner: "$PIXELDOLL_UPDATER_TEST_ROOT"
+            as_user=(runuser -u runner -- env HOME=/home/runner XDG_RUNTIME_DIR=/run/user/1001)
+          fi
+          "${as_user[@]}" xvfb-run -a dbus-run-session -- node --test desktop/test/native-update-linux.test.mjs
