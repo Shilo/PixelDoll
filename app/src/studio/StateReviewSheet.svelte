@@ -151,6 +151,7 @@
 				(typeof failure !== 'string' &&
 					(failure.key === 'stateGeneration.unfinished' ||
 						failure.key === 'stateGeneration.invalidResult' ||
+						failure.key === 'stateGeneration.undownloaded' ||
 						failure.key === 'stateGeneration.outdated')))
 	);
 

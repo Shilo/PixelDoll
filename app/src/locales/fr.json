@@ -3575,6 +3575,7 @@
 		"changed": "La source ou le devis a changé. Vérifiez à nouveau le coût avant de générer.",
 		"sourceUnavailable": "L’image source doit avoir un dessin enregistré pour chaque direction dessinée.",
 		"invalidResult": "PixelLab n’a pas renvoyé toutes les vues attendues à la taille prévue.",
+		"undownloaded": "Les vues terminées n’ont pas pu être téléchargées. Vérifiez la connexion et réessayez.",
 		"missingViews": "Aucune vue utilisable n’est revenue pour {directions}. L’enregistrement conserve les autres vues ; ce State n’aura pas de graphisme dans ces directions ni dans leurs vues en miroir.",
 		"unfetchedViews": "La vue pour {directions} n’a pas pu être téléchargée. Réessayez d’abord : si vous enregistrez sans elle, elle ne pourra plus être récupérée.",
 		"canceledViews": "La vue pour {directions} a été annulée avant d’être créée. Si vous enregistrez maintenant, elle ne sera pas créée.",

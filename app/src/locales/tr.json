@@ -3575,6 +3575,7 @@
 		"changed": "Kaynak veya fiyat teklifi değişti. Oluşturmadan önce maliyeti tekrar kontrol edin.",
 		"sourceUnavailable": "Kaynak karede çizilen her yön için kayıtlı çizim olmalıdır.",
 		"invalidResult": "PixelLab beklenen tüm görünümleri planlanan boyutta döndürmedi.",
+		"undownloaded": "Tamamlanan görünümler indirilemedi. Bağlantınızı kontrol edip tekrar deneyin.",
 		"missingViews": "{directions} yönünde kullanılabilir bir görünüm gelmedi. Kaydetmek diğer görünümleri korur; bu State bu yönlerde ve aynalanmış görünümlerinde çizim içermez.",
 		"unfetchedViews": "{directions} yönündeki görünüm indirilemedi. Önce tekrar dene: onsuz kaydedersen daha sonra alınamaz.",
 		"canceledViews": "{directions} yönündeki görünüm oluşturulmadan önce iptal edildi. Şimdi kaydedersen oluşturulmayacak.",

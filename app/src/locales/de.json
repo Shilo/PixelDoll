@@ -3575,6 +3575,7 @@
 		"changed": "Quelle oder Kostenschätzung haben sich geändert. Prüfe vor dem Generieren erneut die Kosten.",
 		"sourceUnavailable": "Für jede gezeichnete Blickrichtung muss der Quell-Frame gespeicherte Grafik haben.",
 		"invalidResult": "PixelLab hat nicht alle erwarteten Ansichten in der vorgesehenen Größe geliefert.",
+		"undownloaded": "Die fertigen Ansichten konnten nicht heruntergeladen werden. Prüfe die Verbindung und versuche es erneut.",
 		"missingViews": "Für {directions} kam keine verwendbare Ansicht zurück. Beim Speichern bleiben die anderen Ansichten erhalten; dieser State hat in diesen Blickrichtungen und ihren gespiegelten Ansichten keine Grafik.",
 		"unfetchedViews": "Die Ansicht für {directions} konnte nicht heruntergeladen werden. Versuche es zuerst erneut: Wenn du ohne sie speicherst, kann sie später nicht mehr abgerufen werden.",
 		"canceledViews": "Die Ansicht für {directions} wurde abgebrochen, bevor sie erstellt wurde. Wenn du jetzt speicherst, wird sie nicht erstellt.",

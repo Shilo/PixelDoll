@@ -3484,6 +3484,7 @@
 		"changed": "Sumber atau perkiraan berubah. Periksa lagi biaya sebelum menghasilkan keadaan.",
 		"sourceUnavailable": "Frame sumber memerlukan gambar tersimpan di setiap arah yang digambar.",
 		"invalidResult": "PixelLab tidak mengembalikan semua tampilan yang diharapkan dalam ukuran yang direncanakan.",
+		"undownloaded": "Tampilan yang sudah selesai tidak bisa diunduh. Periksa koneksi Anda lalu coba lagi.",
 		"missingViews": "Tidak ada tampilan yang bisa dipakai untuk arah {directions}. Menyimpan akan mempertahankan tampilan lainnya; State ini tidak akan punya gambar di arah tersebut maupun tampilan cerminnya.",
 		"unfetchedViews": "Tampilan untuk arah {directions} tidak bisa diunduh. Coba lagi dulu: setelah disimpan tanpanya, tampilan itu tidak bisa diambil lagi.",
 		"canceledViews": "Tampilan untuk arah {directions} dibatalkan sebelum dibuat. Jika disimpan sekarang, tampilan itu tidak akan dibuat.",

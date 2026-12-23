@@ -2952,6 +2952,7 @@
     "stateGeneration.changed": "84f0bb22",
     "stateGeneration.sourceUnavailable": "5a526391",
     "stateGeneration.invalidResult": "c569ebe5",
+    "stateGeneration.undownloaded": "8c64dcb4",
     "stateGeneration.missingViews": "0ecd41bb",
     "stateGeneration.unfetchedViews": "cfa323f3",
     "stateGeneration.canceledViews": "511324f9",

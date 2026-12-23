@@ -207,6 +207,12 @@ const missing = () =>
 	error('The source frame needs saved artwork in every drawn direction.', 'sourceUnavailable');
 const invalidResult = () =>
 	error('PixelLab did not return all expected views at the planned size.', 'invalidResult');
+/** The views exist at PixelLab, so unlike an invalid result they may still arrive. */
+const undownloaded = () =>
+	error(
+		'The finished views could not be downloaded. Check your connection, then try again.',
+		'undownloaded'
+	);
 // Attempts saved before States recorded their source frame can only be discarded.
 const outdated = () =>
 	error(
@@ -735,7 +741,7 @@ async function readReview(
 						records.map((record, index) => ({ record, index }))
 					)
 				};
-	if (!result.views.length) throw invalidResult();
+	if (!result.views.length) throw result.unfetched?.length ? undownloaded() : invalidResult();
 	const drawn = new Set(result.views.map(({ direction }) => direction));
 	const missing = plan.batches
 		.flatMap(({ facingIds }) => facingIds)

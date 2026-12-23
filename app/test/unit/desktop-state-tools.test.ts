@@ -119,6 +119,11 @@ test('a State whose finished views cannot be used points to what can still be do
 	await expect(read()).rejects.toMatchObject({ code: 'not_ready', message: /get_activity/ });
 	fixture.review = new LocalizedError('Nothing usable came back.', 'stateGeneration.invalidResult');
 	await expect(read()).rejects.toMatchObject({ code: 'not_ready', message: /delete_result/ });
+	fixture.review = new LocalizedError('Offline.', 'stateGeneration.undownloaded');
+	await expect(read()).rejects.toMatchObject({
+		code: 'not_ready',
+		message: /call review_new_state again/
+	});
 	fixture.continuable = true;
 	await expect(read()).rejects.toMatchObject({
 		code: 'not_ready',

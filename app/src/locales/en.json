@@ -3575,6 +3575,7 @@
 		"changed": "The source or quote changed. Check the cost again before generating.",
 		"sourceUnavailable": "The source frame needs saved artwork in every drawn direction.",
 		"invalidResult": "PixelLab did not return all expected views at the planned size.",
+		"undownloaded": "The finished views could not be downloaded. Check your connection, then try again.",
 		"missingViews": "No usable view came back facing {directions}. Saving keeps the other views; this state will have no art in those facings or their mirrored views.",
 		"unfetchedViews": "The view facing {directions} could not be downloaded. Try again first: once you save without it, it can’t be fetched later.",
 		"canceledViews": "The view facing {directions} was canceled before it was made. If you save now, it won’t be made.",

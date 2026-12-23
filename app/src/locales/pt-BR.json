@@ -3583,6 +3583,7 @@
 		"changed": "A origem ou a estimativa mudou. Consulte o custo novamente antes de gerar.",
 		"sourceUnavailable": "O quadro de origem precisa de arte salva em cada direção desenhada.",
 		"invalidResult": "O PixelLab não retornou todas as vistas esperadas no tamanho previsto.",
+		"undownloaded": "Não foi possível baixar as vistas prontas. Verifique a conexão e tente novamente.",
 		"missingViews": "Nenhuma vista utilizável voltou nas direções {directions}. Ao salvar, as outras vistas são mantidas; este State não terá arte nessas direções nem em suas vistas espelhadas.",
 		"unfetchedViews": "Não foi possível baixar a vista nas direções {directions}. Tente novamente primeiro: se você salvar sem ela, não será possível buscá-la depois.",
 		"canceledViews": "A vista nas direções {directions} foi cancelada antes de ser criada. Se você salvar agora, ela não será criada.",
