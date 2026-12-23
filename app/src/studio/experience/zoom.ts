@@ -22,7 +22,7 @@ export const FLIGHT_REACH = 2.58;
 
 /** Leave room for a rider, mount and flight. Preview reserves extra height for
  * rings and companions. A narrow stage also limits the width of the actor. */
-export function stageFit(g: Layout, live: boolean, dpr: number) {
+function settledFit(g: Layout, live: boolean, dpr: number) {
 	const height = live ? g.stage.b - g.stage.t - 32 - LIVE_CONTROLS : g.feet.y - g.stage.t - 16;
 	const width = g.stage.r - g.stage.l - 32;
 	const fit =
@@ -32,6 +32,19 @@ export function stageFit(g: Layout, live: boolean, dpr: number) {
 		) / WORLD_BODY_HEIGHT;
 	// Below 3x a whole-pixel step can throw away nearly half the available height.
 	return fit < 3 ? fit : Math.max(3, snapActorScale(fit, dpr));
+}
+
+/** Interpolate after snapping. Computing the fit or the rig correction at each
+ * intermediate width would move the actor by a whole scale step mid-drag. */
+export function stageFit(g: Layout, live: boolean, dpr: number, project?: (fit: number) => number) {
+	const at = (layout: Layout) => {
+		const fit = settledFit(layout, live, dpr);
+		return project ? project(fit) : fit;
+	};
+	if (!g.slide) return at(g);
+	const { closed, open, progress } = g.slide;
+	const start = at(closed);
+	return start + (at(open) - start) * progress;
 }
 
 /** Keep the camera continuous. A nearby pixel grid can sharpen the standing rig at fit.

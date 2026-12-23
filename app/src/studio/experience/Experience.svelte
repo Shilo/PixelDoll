@@ -522,9 +522,9 @@
 			['--stage-bottom', stageLayout.h - stageLayout.stage.b],
 			['--feet-x', stageLayout.feet.x],
 			['--feet-y', stageLayout.feet.y],
-			['--playback-top', stageLayout.playbackTop + g.playbackHeight - barHeight],
+			['--playback-top', stageLayout.playbackTop + stageLayout.playbackHeight - barHeight],
 			['--playback-height', barHeight],
-			['--playback-slot', g.playbackHeight],
+			['--playback-slot', stageLayout.playbackHeight],
 			['--list-top', selectionListTop],
 			['--world-w', world.scale * worldArt(ui.theme).width],
 			['--world-h', world.scale * worldArt(ui.theme).height],
@@ -1424,6 +1424,7 @@
 			<!-- The playback bar's slot, reporting its height, so the hero stands where Preview put it. -->
 			<div class="experience-playback" bind:offsetHeight={experience.playbackHeight}>
 				<SourceBar
+					singleRow={g.playbackHeight === PLAYBACK_HEIGHT}
 					oninspect={experience.creation?.inspect}
 					item={itemCreation}
 					onframe={experience.creation?.selectFrame}

@@ -1793,7 +1793,11 @@
 
 			const shared = sharedZoom('studio', cameraFit);
 			const worldFactor = cameraFit ? shared.scale / cameraFit : 1;
-			const actorScale = rigScale(cameraFit, shared.scale, referenceHeight, dpr);
+			const actorScale = place.slide
+				? stageFit(place, live, dpr, (endpoint) =>
+						rigScale(endpoint, experience.sceneZoom ?? endpoint, referenceHeight, dpr)
+					)
+				: rigScale(cameraFit, shared.scale, referenceHeight, dpr);
 			const fit = actorScale / worldFactor;
 
 			const gearAbove = live ? Math.max(reach?.y ?? 0, bodyFrame?.y ?? 0) : 0;
@@ -1850,7 +1854,8 @@
 				scale: number
 			) => {
 				// Snap the projected ground before subtracting a fractional frame offset.
-				if (!Number.isInteger(scale * (live ? 1 : zoom.value) * dpr)) {
+				const physical = scale * (live ? 1 : zoom.value) * dpr;
+				if (Math.abs(physical - Math.round(physical)) > 1e-9) {
 					const origin = inspecting
 						? cameraFramePosition({ x: 0, y: 0 }, point, scale, zoom, dpr)
 						: { x: Math.round(point.x * dpr) / dpr, y: Math.round(point.y * dpr) / dpr };

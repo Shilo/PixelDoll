@@ -71,10 +71,36 @@ test('fit never falls at the first snapped step on fractional displays', () => {
 		}
 	}
 });
-test('closing a sheet keeps the same framing rule through the last frame', () => {
-	const open = layout(683, 650, 'studio'),
-		closed = layout(683, 650, 'studio', 0, false);
-	expect(stageFit(slideStage(open, closed, 0.001), false, 1)).toBe(stageFit(closed, false, 1));
+test('the toolbar bottom, camera and rig move continuously between settled layouts', () => {
+	for (const [w, h] of [
+		[360, 640],
+		[375, 667],
+		[683, 650],
+		[768, 1024],
+		[1024, 768],
+		[1158, 800]
+	]) {
+		for (const live of [false, true]) {
+			const place = (open: boolean) => {
+				const at = (height: number) =>
+					layout(w, h, 'studio', height, open, 'right', true, PREVIEW_EXTRA);
+				const base = at(0);
+				return live ? base : at(previewPlaybackHeight(base));
+			};
+			const open = place(true),
+				closed = place(false);
+			const bottom = (g: typeof open) => g.playbackTop + g.playbackHeight;
+			const fit = (g: typeof open) => stageFit(g, live, 2);
+			const scale = (g: typeof open) => stageFit(g, live, 2, (f) => rigScale(f, f, 57, 2));
+			for (const p of [0, 0.001, 0.25, 0.5, 0.75, 0.999, 1]) {
+				const g = slideStage(open, closed, p);
+				expect(bottom(g)).toBeLessThanOrEqual(h);
+				for (const measure of [bottom, fit, scale]) {
+					expect(measure(g)).toBeCloseTo(measure(closed) * (1 - p) + measure(open) * p, 8);
+				}
+			}
+		}
+	}
 });
 
 const SIZES = [
@@ -383,7 +409,7 @@ describe('scene geometry', () => {
 				fit = stageFit(g, true, 1),
 				anchor = { x: g.feet.x, y: liveGround(g, fit) },
 				plate = worldArt('dark');
-			for (const value of [1, 0.8, 1 / fit]) {
+			for (const value of [1.25, 1, 0.8, 1 / fit]) {
 				const placement = livePlacement(g, plate, anchor, fit, value);
 				const zoom = sceneCamera({
 					...placement,
@@ -392,7 +418,8 @@ describe('scene geometry', () => {
 					viewport: { l: 0, t: 0, r: width, b: height },
 					value
 				});
-				expect(zoom.backdrop.scale).toBeLessThanOrEqual(placement.backdrop.scale);
+				if (value <= 1) expect(zoom.backdrop.scale).toBeLessThanOrEqual(placement.backdrop.scale);
+				if (value < 1) continue;
 				const p = projection({
 					width,
 					height,
@@ -402,7 +429,11 @@ describe('scene geometry', () => {
 					anchor,
 					camera: { x: 0, y: 0 },
 					eye: placement.backdrop.eye,
-					zoom
+					zoom: {
+						anchor: zoom.anchor,
+						offset: zoom.offset,
+						value: zoom.backdrop.scale / placement.backdrop.scale
+					}
 				});
 				expect(
 					(travelSpeed('side') * p.focal) / p.depth / (fit * value * WORLD_BODY_HEIGHT)

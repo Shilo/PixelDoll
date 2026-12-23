@@ -467,7 +467,13 @@
 	flex-wrap: nowrap;
 }
 .single-row .playback-move {
+	min-width: 44px;
+}
+.single-row .playback-still {
 	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 .playback-play-space {
 	flex: 0 0 44px;

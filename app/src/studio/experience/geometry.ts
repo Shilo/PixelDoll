@@ -22,6 +22,8 @@ export interface Box {
 	b: number;
 }
 export interface Layout {
+	/** Retain the settled layouts so snapping happens only at the ends of a panel slide. */
+	slide?: { open: Layout; closed: Layout; progress: number };
 	screen: Screen;
 	w: number;
 	h: number;
@@ -376,6 +378,7 @@ export function slideStage(open: Layout, closed: Layout, progress: number): Layo
 	const between = (from: number, to: number) => from + (to - from) * progress;
 	return {
 		...open,
+		slide: { open, closed, progress },
 		stage: {
 			l: between(closed.stage.l, open.stage.l),
 			r: between(closed.stage.r, open.stage.r),
@@ -386,6 +389,7 @@ export function slideStage(open: Layout, closed: Layout, progress: number): Layo
 		fill: between(closed.fill, open.fill),
 		sheetTop: between(closed.sheetTop, open.sheetTop),
 		playbackTop: between(closed.playbackTop, open.playbackTop),
+		playbackHeight: between(closed.playbackHeight, open.playbackHeight),
 		feet: {
 			x: between(closed.feet.x, open.feet.x),
 			y: between(closed.feet.y, open.feet.y)
