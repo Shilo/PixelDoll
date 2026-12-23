@@ -27,7 +27,6 @@ Var PixelDollRetryConfirmed
     Push $1
     !insertmacro PixelDollFindInstalled
     ${If} $0 = 1
-    ${AndIf} $1 = 32
     ${AndIf} $PixelDollRetryConfirmed = 0
       StrCpy $PixelDollRetryConfirmed 1
       Push $2
@@ -53,7 +52,14 @@ Var PixelDollRetryConfirmed
     ${EndIf}
   ${EndIf}
   SetErrorLevel 1
-  Abort "$(pixelDollFileDetails)"
+  ${If} $1 = 5
+    Abort "$(pixelDollFileDeniedStatus)"
+  ${ElseIf} $1 = 32
+  ${OrIf} $1 = 33
+    Abort "$(pixelDollFileBlockedStatus)"
+  ${Else}
+    Abort "$(pixelDollFileFailedStatus)"
+  ${EndIf}
   pixeldoll_retry_${PIXELDOLL_RETRY_ID}:
 !macroend
 
@@ -269,10 +275,10 @@ Var PixelDollLocalProcessId
       !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
     ${Else}
       StrCpy $R8 $PixelDollLocalProcessId
-      DetailPrint "$(pixelDollWaitingToClose)"
       ClearErrors
       Exec '"$INSTDIR\${MAINBINARYNAME}.exe" --quit'
       ${IfNot} ${Errors}
+        DetailPrint "$(pixelDollWaitingToClose)"
         ; Studio may need to ask the owner about unsaved work.
         System::Call 'kernel32::GetTickCount() i.R9'
         ${Do}
@@ -361,7 +367,8 @@ Var PixelDollLocalProcessId
     ${LoopUntil} $1 >= 10000
     ${If} $NativeUpdateLease == ""
       SetErrorLevel 1
-      Abort "$(pixelDollInstallLeaseUnavailable)"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(pixelDollInstallLeaseUnavailable)" /SD IDOK
+      Abort "$(pixelDollInstallLeaseStatus)"
     ${EndIf}
     ; A companion may have started Studio before setup acquired the lease.
     ${If} $2 = 1
@@ -442,7 +449,7 @@ FunctionEnd
   ${If} $NativeRestart = 1
     ; The updater launches NSIS just before exiting Studio. Wait for the executable
     ; to unlock before taking over the install lease held by the exiting process.
-    !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 1 100
+    !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 0 100
     ; A companion can win the race after Studio exits. Refuse the update if it
     ; obtained the lease, even though Studio confirmed it was safe to close.
     System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0 ?e'
@@ -455,12 +462,19 @@ FunctionEnd
     !insertmacro OfferToClosePixelDoll
     ; Only a by-hand run holds the lease here, so silent runs still refuse a running PixelDoll below.
     ${If} $NativeUpdateLease != ""
-      !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 1 30
+      !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 0 30
       !insertmacro MoveCompanionAside
     ${EndIf}
   ${EndIf}
-  !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe" 0x40000000 1 30
-  !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 1 30
+  !insertmacro VerifyBinaryAvailable "$INSTDIR\pixeldoll-mcp.exe" 0x40000000 0 30
+  ; A file lock may have prevented the first rename. Retry it while the
+  ; lease is still held so companion starts cannot race file extraction.
+  ${If} $NativeRestart <> 1
+  ${AndIf} $NativeUpdateLease != ""
+  ${AndIf} $PixelDollCompanionBackup == ""
+    !insertmacro MoveCompanionAside
+  ${EndIf}
+  !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 0 30
 !macroend
 
 ; Setup wrote the new companion: drop the old one. Setup could not (the owner chose Ignore): keep the old one working.

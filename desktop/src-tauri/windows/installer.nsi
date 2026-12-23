@@ -555,8 +555,13 @@ LangString pixelDollCloseFailed 0 "PixelDoll is still open. Quit it from the sys
 LangString pixelDollFileDetails 0 "$0 (Windows error $1)"
 LangString pixelDollFileBlocked 0 "Another program may be using a PixelDoll file. Close it if you can, or wait a moment, then choose Retry.$\n$\n$(pixelDollFileDetails)"
 LangString pixelDollFileDenied 0 "Windows denied access to a PixelDoll file. Check that your account can change the file, then choose Retry.$\n$\n$(pixelDollFileDetails)"
-LangString pixelDollProcessUnverified 0 "Setup could not check a process with a PixelDoll name. It may be running under another Windows account. Ask that user to close it, then try again.$\n$\n$(pixelDollFileDetails)"
-LangString pixelDollInstallLeaseUnavailable 0 "Setup could not get exclusive access to the PixelDoll install folder. Close other PixelDoll setup windows and try again. If the problem persists, check your access to the install folder."
+LangString pixelDollProcessUnverified 0 "Another program, or PixelDoll in another Windows account, may be using this file. Close it if you can, then choose Retry.$\n$\n$(pixelDollFileDetails)"
+LangString pixelDollFileBlockedStatus 0 "Close the program using $0 and try again."
+LangString pixelDollFileDeniedStatus 0 "Access denied to $0. Check permissions and try again."
+LangString pixelDollFileFailedStatus 0 "Could not change $0. Check the error in Details."
+LangString pixelDollInstallLeaseStatus 0 "Close connected AI apps and other setup windows, then try again."
+LangString pixelDollExtractionFailed 0 "Setup could not write $0. Free the file and run setup again."
+LangString pixelDollInstallLeaseUnavailable 0 "Setup could not get exclusive access to the PixelDoll install folder. Close connected AI apps and other PixelDoll setup windows, then try again. If the problem persists, check your access to the install folder."
 {{/each}}
 !insertmacro MUI_RESERVEFILE_LANGDLL
 {{#each language_files}}
@@ -742,6 +747,21 @@ Section WebView2
   ${EndIf}
 SectionEnd
 
+; Silent NSIS can skip a failed File instruction. Abort before extracting
+; the next payload or updating the install metadata.
+!macro VerifyPixelDollExtraction file
+  ${If} ${Errors}
+    ${If} $NativeRestart = 1
+      Goto pixeldoll_stage_abort
+    ${ElseIf} ${Silent}
+    ${OrIf} $PassiveMode = 1
+      StrCpy $0 "${file}"
+      SetErrorLevel 1
+      Abort "$(pixelDollExtractionFailed)"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 Section Install
   SetOutPath $INSTDIR
 
@@ -762,8 +782,11 @@ Section Install
   ; Extract the native pair together, in a staging folder during native restart.
   ClearErrors
   File "${MAINBINARYSRCPATH}"
+  !insertmacro VerifyPixelDollExtraction "${MAINBINARYNAME}.exe"
   {{#each binaries}}
+    ClearErrors
     File /a "/oname={{this}}" "{{no-escape @key}}"
+    !insertmacro VerifyPixelDollExtraction "{{this}}"
   {{/each}}
   ${If} $NativeRestart = 1
     IfErrors pixeldoll_stage_abort

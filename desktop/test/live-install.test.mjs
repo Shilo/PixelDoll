@@ -684,7 +684,7 @@ public static class PixelDollWin32 {
 	 * it happens. Resolves with the question asked, the presses, the texts seen, each window's process exit code, and
 	 * `stuck` (a desktop dump) when the windows are still open after 200 s.
 	 */
-	const driveDialogs = (answer, name) => powershell(`${win32(name)}
+	const driveDialogs = (answer, name, retrySignal) => powershell(`${win32(name)}
 		$log = '${join(logs, `${name}-trail.txt`).replaceAll("'", "''")}'
 		Set-Content -LiteralPath $log -Value "start $(Get-Date -Format HH:mm:ss)"
 		$processes = @{}; $asked = $null; $pressed = 0; $seen = $null; $stuck = $null; $texts = @{}
@@ -713,7 +713,14 @@ public static class PixelDollWin32 {
 				# A run that stopped after the question leaves only Cancel (id 2) to close it; NSIS may confirm with Yes (id 6).
 				$usable = { param($b) $b -ne [System.IntPtr]::Zero -and [PixelDollWin32]::IsWindowVisible($b) -and [PixelDollWin32]::IsWindowEnabled($b) }
 				if ($text -like '*Are you sure*') { $id = 6 }
-				elseif ($text -match 'Windows error \d+' -and $text -match '\bRetry\b') { $id = 2 }
+				elseif ($text -match 'Windows error \d+' -and $text -match '\bRetry\b') {
+					$id = 2
+					$retrySignal = '${retrySignal?.replaceAll("'", "''") ?? ''}'
+					if ($retrySignal) {
+						[IO.File]::WriteAllText($retrySignal, 'retry')
+						$id = 4
+					}
+				}
 				elseif (($asked -or $text -match 'Installation Aborted|Uninstallation Aborted') -and
 					-not (& $usable ([PixelDollWin32]::GetDlgItem($handle, $id)))) { $id = 2 }
 				$button = [PixelDollWin32]::GetDlgItem($handle, $id)
@@ -877,12 +884,14 @@ public static class PixelDollWin32 {
 		await stopApp();
 		await until('the companions to exit', async () => !(await appProcesses()).length, 30_000);
 		const before = await registry(uninstallKey);
+		const retrySignal = join(logs, 'release-installer-file-lock');
+		await rm(retrySignal, { force: true });
 		const reader = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', [
 			"$ErrorActionPreference = 'Stop'",
 			"$file = [IO.File]::Open($env:PIXELDOLL_TEST_LOCKED_FILE, 'Open', 'Read', 'Read')",
-			"try { [Console]::WriteLine('locked'); [void][Console]::ReadLine() } finally { $file.Dispose() }"
+			"try { [Console]::WriteLine('locked'); while (!(Test-Path -LiteralPath $env:PIXELDOLL_TEST_RETRY_SIGNAL)) { Start-Sleep -Milliseconds 50 } } finally { $file.Dispose() }"
 		].join('; ')], {
-			env: { ...process.env, PIXELDOLL_TEST_LOCKED_FILE: companion },
+			env: { ...process.env, PIXELDOLL_TEST_LOCKED_FILE: companion, PIXELDOLL_TEST_RETRY_SIGNAL: retrySignal },
 			stdio: ['pipe', 'pipe', 'pipe'],
 			windowsHide: true
 		});
@@ -893,6 +902,13 @@ public static class PixelDollWin32 {
 				readerExited.then(([code]) => 'File reader exited with ' + code)
 			]);
 			assert.equal(ready, 'locked');
+			const digests = () => Promise.all([gui, companion].map(async (file) =>
+				createHash('sha256').update(await readFile(file)).digest('hex')
+			));
+			const oldDigests = await digests();
+			const silent = spawn(installer, ['/S'], { stdio: 'ignore' });
+			assert.notEqual((await once(silent, 'exit'))[0], 0, 'Silent setup reported success with an executable locked.');
+			assert.deepEqual(await digests(), oldDigests, 'Silent setup changed one of the installed executables.');
 			for (const [label, executable] of [['setup', installer], ['uninstall', uninstaller]]) {
 				const child = spawn(executable, [], { stdio: 'ignore' });
 				await once(child, 'spawn');
@@ -906,9 +922,17 @@ public static class PixelDollWin32 {
 				assert.deepEqual(await registry(uninstallKey), before);
 				for (const file of [gui, companion, uninstaller]) assert(await exists(file), file + ' was removed.');
 			}
+			const retrySetup = spawn(installer, [], { stdio: 'ignore' });
+			await once(retrySetup, 'spawn');
+			const retried = await driveDialogs('Cancel', 'setup-retry-locked-file', retrySignal);
+			assert.equal(retried.stuck, null, JSON.stringify(retried));
+			assert.equal(retried.asked, null, 'Retry offered to close a process that was not running.');
+			assert(retried.trail.some((line) => line.includes('Windows error 32') && line.endsWith('-> id 4')), JSON.stringify(retried));
+			assert(Object.values(retried.exits).length > 0 && Object.values(retried.exits).every((code) => code === 0), JSON.stringify(retried));
 		} finally {
-			reader.stdin.end();
+			if (reader.exitCode === null && reader.signalCode === null) reader.kill();
 			await readerExited;
+			await rm(retrySignal, { force: true });
 			await endInstallers();
 		}
 	}));
