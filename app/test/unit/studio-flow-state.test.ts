@@ -51,7 +51,10 @@ const mockQueueKey = vi.hoisted(() => ({ current: 'synthetic-queue-key' }));
 const ownershipYield = vi.hoisted(() => Symbol('test queue ownership yielded'));
 // The drawing module names its menu icons; Node cannot load Lucide's .svelte files.
 vi.mock('../../src/studio/icons.ts', () => ({ ImagePlus: {}, Import: {} }));
-vi.mock('../../src/studio/audio.svelte.ts', () => ({ playAudioCue: mocks.playAudioCue }));
+vi.mock('../../src/studio/audio.svelte.ts', () => ({
+	playAudioCue: mocks.playAudioCue,
+	studioInUse: () => true
+}));
 vi.mock('../../src/studio/create.ts', () => ({
 	createCharacter: mocks.create,
 	nameActivityScope: () => {},
@@ -351,7 +354,7 @@ test('a picture still being read opens no drawing once it is no longer wanted', 
 		await opened;
 		return drawing.request?.art.name;
 	};
-	const { toast } = s.ui;
+	const toast = s.ui.toasts.at(-1)?.text;
 
 	expect(await launch(() => undefined)).toBe('Late hat');
 	closeDrawing(false);
@@ -374,7 +377,7 @@ test('a picture still being read opens no drawing once it is no longer wanted', 
 	closeDrawing(false);
 	expect(await launch(newer, bytes.slice(0, 30))).toBe('New hat');
 	closeDrawing(false);
-	expect(s.ui.toast).toBe(toast);
+	expect(s.ui.toasts.at(-1)?.text).toBe(toast);
 });
 
 test('an Equipped choice reuses a pending shared preview without leaving a late marker', async () => {
@@ -629,6 +632,9 @@ test('a committed repair survives a failed move handoff without offering to keep
 	expect(mocks.applyRepair).not.toHaveBeenCalled();
 });
 
+type State = typeof import('../../src/studio/state.svelte.ts');
+const dismissNewest = (s: State) => s.dismissToast(s.ui.toasts.at(-1)!.id);
+const activateNewest = (s: State) => s.activateToast(s.ui.toasts.at(-1)!.id);
 function pending<T>() {
 	let resolve!: (value: T) => void, reject!: (error: unknown) => void;
 	const promise = new Promise<T>((a, b) => {
@@ -755,7 +761,7 @@ test('a published creation remains ready when removing its recovery draft fails'
 	);
 	expect(s.creates[0]).toMatchObject({ projectId: 'rig-published', error: '', running: false });
 	expect(mocks.put).toHaveBeenCalledOnce();
-	expect(s.ui.toast).toEqual(
+	expect(s.ui.toasts.at(-1)?.text).toEqual(
 		message('state.couldNotSaveReason', { reason: 'Could not remove draft' })
 	);
 	// Leaving New character (its teardown) ends the presentation and drops the finished attempt.
@@ -878,7 +884,7 @@ test('an empty quick fit explains why it cannot queue without asking for a key',
 	state.doc.id = 'project';
 	state.ui.sheet = 'inspect';
 	state.queueQuickFit('project', 'walk', [], 0);
-	expect(state.ui.toast).toMatchObject({ key: 'itemGeneration.noneAvailable' });
+	expect(state.ui.toasts.at(-1)?.text).toMatchObject({ key: 'itemGeneration.noneAvailable' });
 	expect(state.ui.sheet).toBe('inspect');
 	expect(state.moving.queued).toHaveLength(0);
 });
@@ -1054,10 +1060,10 @@ for (const kind of ['create', 'move', 'setup'] as const) {
 		expect(stateOf(first).error).toBe('Known terminal failure');
 		// a failed move holds the queue while its sheet is closed, so it says so
 		if (kind === 'move')
-			expect(first.ui).toMatchObject({
+			expect(first.ui.toasts.at(-1)).toMatchObject({
 				// The move's localized name; no locale is loaded here, so its key stands in.
-				toast: message('state.moveFailedOpen', { moveName: 'moveNames.cast' }),
-				toastTone: 'danger'
+				text: message('state.moveFailedOpen', { moveName: 'moveNames.cast' }),
+				tone: 'danger'
 			});
 		mocks[kind].mockClear();
 		vi.resetModules();
@@ -1260,7 +1266,7 @@ test('a fresh attempt of a failed move waits while one of its requests is still 
 	// Nothing new is bought and the failed move stays as it was.
 	expect(mocks.move).not.toHaveBeenCalled();
 	expect(s.moving.spec).toBe(failed);
-	expect(s.ui.toast).toMatchObject({ key: 'state.moveStillAtPixelLab' });
+	expect(s.ui.toasts.at(-1)?.text).toMatchObject({ key: 'state.moveStillAtPixelLab' });
 	// Once that request has an outcome, the fresh attempt starts.
 	ledger.jobs = [{ id: 'render', state: 'done', activityScope: failed.activityScope } as JobRec];
 	mocks.move.mockResolvedValue({ warnings: [] });
@@ -2358,7 +2364,9 @@ describe('undo history', () => {
 			looks: 'body',
 			seed: 1
 		});
-		expect(s.ui.toast).toEqual(message('state.characterReadyForSkeletonPosedItemsAnd'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(
+			message('state.characterReadyForSkeletonPosedItemsAnd')
+		);
 		expect(s.doc.undo.map((step) => step.label)).toEqual([hat()]);
 		await s.undo();
 		expect(s.doc.items.head ?? null).toBeNull();
@@ -2408,7 +2416,7 @@ describe('undo history', () => {
 		// is removed so the steps behind it stay reachable.
 		saved.get('rig-a').manifest.rig.animations.push({ id: 'new', cells: 1, frames: [] });
 		await s.undo();
-		expect(s.ui.toast).toEqual(message('history.changed'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('history.changed'));
 		expect([s.doc.undo, s.doc.redo]).toEqual([[], []]);
 		expect(saved.get('rig-a').manifest.rig.cell).toEqual({ w: 96, h: 96 });
 	});
@@ -2431,14 +2439,14 @@ describe('undo history', () => {
 		// Refused for now (the character is still loading): it stays and says why.
 		s.doc.loading = true;
 		await s.undo();
-		expect(s.ui.toast).toEqual(message('state.waitForCharacter'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('state.waitForCharacter'));
 		expect(s.doc.undo.map((step) => step.label)).toEqual([hat(), message('adjustFrame.title')]);
 		s.doc.loading = false;
 		// Refused for good: removed, and the wear behind it undoes next.
 		saved.get('rig-a').manifest.rig.animations.push({ id: 'new', cells: 1, frames: [] });
-		s.ui.toast = '';
+		dismissNewest(s);
 		await s.undo();
-		expect(s.ui.toast).toEqual(message('history.changed'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('history.changed'));
 		expect(s.doc.undo.map((step) => step.label)).toEqual([hat()]);
 		await s.undo();
 		expect(s.doc.items.head ?? null).toBeNull();
@@ -2562,7 +2570,7 @@ describe('undo history', () => {
 		await s.undo();
 		// A notice's Undo of a step no longer in the history says so.
 		await s.undoStep('rig-a', step);
-		expect(s.ui.toast).toEqual(message('history.notInHistory'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('history.notInHistory'));
 		// A Redo that lands after a new action still rejoins Undo: its change is in storage.
 		let gate = held();
 		const redoing = s.redo();
@@ -2613,16 +2621,16 @@ describe('undo history', () => {
 		// A failed write keeps the step where it was and says why.
 		mocks.saveIdle.mockRejectedValueOnce(new Error('Disk full'));
 		await s.undo();
-		expect(s.ui.toast).toBe('Disk full');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Disk full');
 		expect([s.doc.undo.map((step) => step.label), s.doc.redo]).toEqual([frame, []]);
 		// A write that never finishes: the step stays on its stack, and a later Undo says what it waits for.
 		mocks.saveIdle.mockReturnValueOnce(new Promise(() => {}));
 		void s.undo();
 		await vi.waitFor(() => expect(mocks.saveIdle).toHaveBeenCalledTimes(2));
 		expect([s.doc.undo.map((step) => step.label), s.doc.redo]).toEqual([frame, []]);
-		s.ui.toast = '';
+		dismissNewest(s);
 		await s.undo();
-		expect(s.ui.toast).toEqual(message('history.busy'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('history.busy'));
 		expect(s.doc.undo.map((step) => step.label)).toEqual(frame);
 	});
 
@@ -2667,7 +2675,7 @@ describe('undo history', () => {
 		// The same item's artwork changed since (another tab): Undo refuses rather than revert that change, and the step goes.
 		itemIn(saved.get('rig-a'), 'hat_wizard').prompt = 'redrawn elsewhere';
 		await s.undo();
-		expect(s.ui.toast).toEqual(message('history.changed'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('history.changed'));
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').prompt).toBe('redrawn elsewhere');
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').dressed).toEqual({
 			south: `sha256:${matched}`
@@ -2965,7 +2973,7 @@ describe('undo history', () => {
 		itemIn(saved.get('rig-a'), 'hat_wizard').name = 'Other hat';
 		await s.undo();
 		expect(itemIn(saved.get('rig-a'), 'hat_wizard').name).toBe('Other hat');
-		expect(s.ui.toast).toEqual(message('history.changed'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('history.changed'));
 		expect(s.doc.undo).toEqual([]);
 	});
 
@@ -3072,7 +3080,7 @@ describe('undo history', () => {
 		expect(await s.moveItemToSlot(item.id, to)).toBe(true);
 		expect(selections()).toMatchObject({ [from]: null, [to]: item.id });
 		expect(preset()).toMatchObject({ [from]: null, [to]: 'vest_leather' });
-		expect(s.ui.toast).toEqual(
+		expect(s.ui.toasts.at(-1)?.text).toEqual(
 			expect.arrayContaining([
 				message('wardrobe.moveItemTookOff', { names: itemIn(rig, 'vest_leather').name })
 			])
@@ -3096,14 +3104,14 @@ describe('undo history', () => {
 		// Being made again for now (a draft): the step waits rather than going.
 		itemIn(saved.get('rig-a'), item.id).status = 'draft';
 		await s.undo();
-		expect(s.ui.toast).toEqual(message('wardrobe.itemNotReady'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('wardrobe.itemNotReady'));
 		expect(s.doc.undo).toHaveLength(1);
 		itemIn(saved.get('rig-a'), item.id).status = 'accepted';
 		// The item deleted since: the step reports it and goes, never failing silently.
 		const live = s.store.project!.manifest;
 		live.items = live.items.filter((entry) => entry.id !== item.id);
 		await s.undo();
-		expect(s.ui.toast).toEqual(message('history.changed'));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('history.changed'));
 		expect(s.doc.undo).toEqual([]);
 	});
 });
@@ -3347,7 +3355,7 @@ test('a failed read of the stored drafts is reported and a new item cannot overw
 	await s.startItem({ name: 'Hat', slot: 'head', prompt: 'a hat' });
 	expect(s.gens).toHaveLength(0);
 	expect(draftsSaved()).toHaveLength(0);
-	expect(s.ui.toast).toEqual(
+	expect(s.ui.toasts.at(-1)?.text).toEqual(
 		message('state.savedItemDraftsCouldNotBeRead', { reason: 'read failed' })
 	);
 	await expect(s.cleanUp(60_000, false)).rejects.toThrow('read failed');
@@ -3361,7 +3369,7 @@ test('a character that cannot open says why before the demo replaces it', async 
 	const s = await import('../../src/studio/state.svelte.ts');
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	await s.openProject('rig-broken');
-	expect(s.ui.toast).toEqual(
+	expect(s.ui.toasts.at(-1)?.text).toEqual(
 		message('state.couldNotOpenThatCharacterError', { error: 'broken record' })
 	);
 });
@@ -3373,7 +3381,7 @@ test('an unreadable character list is reported instead of showing only the demos
 	await s.refreshProjects(); // listing throws
 	// Only the bundled characters: the Adventurer and the Griffin it rides.
 	expect(s.store.projects.map((p) => p.id)).toEqual([s.DEMO, 'fixture:griffin']);
-	expect(s.ui.toast).toEqual(
+	expect(s.ui.toasts.at(-1)?.text).toEqual(
 		message('state.couldNotReadYourSavedCharactersReason', { reason: 'storage unavailable' })
 	);
 });
@@ -3783,11 +3791,11 @@ describe('move queue', () => {
 		s.withKey(run, 1);
 		expect(run).not.toHaveBeenCalled();
 		expect(s.ui.sheet).not.toBe('connect');
-		expect(s.ui.toast).toEqual(message('activity.planWait.tier', { tier: 1 }));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('activity.planWait.tier', { tier: 1 }));
 		app.balance.subscription = { ...app.balance.subscription, status: 'active', plan: 'Tier 1' };
 		s.withKey(run, 2);
 		expect(run).not.toHaveBeenCalled();
-		expect(s.ui.toast).toEqual(message('activity.planWait.tier', { tier: 2 }));
+		expect(s.ui.toasts.at(-1)?.text).toEqual(message('activity.planWait.tier', { tier: 2 }));
 		s.withKey(run);
 		expect(run).toHaveBeenCalledOnce();
 	});
@@ -4982,7 +4990,9 @@ test.each(['make', 'retry'] as const)(
 			expect(s.ui.sheet).toBe('connect');
 			s.connected();
 			await vi.waitFor(() =>
-				expect(s.ui.toast).toEqual(message('state.thisCharacterOrItemChangedReopenIt'))
+				expect(s.ui.toasts.at(-1)?.text).toEqual(
+					message('state.thisCharacterOrItemChangedReopenIt')
+				)
 			);
 			expect(s.gens).toEqual([stopped]);
 		}
@@ -5293,7 +5303,7 @@ describe('optional review', () => {
 		s.wearDraft('helm0');
 		done.resolve(clean);
 		await vi.waitFor(() =>
-			expect(s.ui.toast).toEqual(message('state.nameSaved', { name: 'New helm' }))
+			expect(s.ui.toasts.at(-1)?.text).toEqual(message('state.nameSaved', { name: 'New helm' }))
 		);
 		expect(accept).toHaveBeenCalledOnce();
 		expect(s.gens).toHaveLength(0);
@@ -5324,7 +5334,7 @@ describe('optional review', () => {
 		s.doc.id = 'project';
 		await s.startItem({ name: 'New helm', slot: 'head', prompt: 'a new helm' });
 		await vi.waitFor(() =>
-			expect(s.ui.toast).toEqual(message('state.nameSaved', { name: 'New helm' }))
+			expect(s.ui.toasts.at(-1)?.text).toEqual(message('state.nameSaved', { name: 'New helm' }))
 		);
 		expect(mocks.move).not.toHaveBeenCalled();
 		expect(s.moving.queued).toEqual([]);
@@ -5350,12 +5360,12 @@ describe('optional review', () => {
 			s.store.project = { manifest, images: new Map() };
 			await s.startItem({ name: 'New helm', slot: 'head', prompt: 'a new helm' });
 			await vi.waitFor(() => expect(s.gens[0]?.phase).toBe('review'));
-			await vi.waitFor(() => expect(s.ui.toastAction).toBeTypeOf('function'));
+			await vi.waitFor(() => expect(s.ui.toasts.at(-1)?.action).toBeTypeOf('function'));
 			s.ui.selected = '';
 			s.ui.tab = 'moves';
 			s.ui.sheet = 'activity';
-			if (action === 'dismiss') s.dismissToast();
-			else await s.activateToast();
+			if (action === 'dismiss') dismissNewest(s);
+			else await activateNewest(s);
 			expect(run).toHaveBeenCalledOnce();
 			expect(accept).not.toHaveBeenCalled();
 			expect(s.gens.map((g) => g.phase)).toEqual(['review']);
@@ -5434,7 +5444,7 @@ describe('optional review', () => {
 			const { app } = await import('../../src/lib/app.svelte.ts');
 			app.key = '';
 			await vi.waitFor(() =>
-				expect(s.ui.toast).toEqual(
+				expect(s.ui.toasts.at(-1)?.text).toEqual(
 					message('state.nameHasIssuesToReviewNoPaid', { name: 'New helm' })
 				)
 			);
@@ -5448,7 +5458,7 @@ describe('optional review', () => {
 			if (changed === 'draft') original.draft.log.push('Artwork changed in another tab');
 			s.connected();
 			await vi.waitFor(() =>
-				expect(s.ui.toast).toEqual(
+				expect(s.ui.toasts.at(-1)?.text).toEqual(
 					message(
 						changed === 'price'
 							? 'state.theAttemptPriceChangedReviewTheCurrent'
@@ -5496,7 +5506,9 @@ describe('optional review', () => {
 				mocks.subscribe.mock.calls.at(-1)![0]({ role: 'leader' });
 				if (changed) {
 					await vi.waitFor(() =>
-						expect(s.ui.toast).toEqual(message('state.thisCharacterOrItemChangedReopenIt'))
+						expect(s.ui.toasts.at(-1)?.text).toEqual(
+							message('state.thisCharacterOrItemChangedReopenIt')
+						)
 					);
 					expect(run).not.toHaveBeenCalled();
 					expect(s.gens[0]).not.toBe(original);
@@ -5569,7 +5581,7 @@ describe('optional review', () => {
 		const opening = s.openProject('other'); // the user picks another character while the draft finishes
 		done.resolve(clean);
 		await vi.waitFor(() =>
-			expect(s.ui.toast).toEqual(message('state.nameSaved', { name: 'New helm' }))
+			expect(s.ui.toasts.at(-1)?.text).toEqual(message('state.nameSaved', { name: 'New helm' }))
 		);
 		expect(accept).toHaveBeenCalledOnce();
 		other.resolve(opened());
@@ -5804,7 +5816,7 @@ describe('optional review', () => {
 				new MessageEvent('message', { data: { libraryChanged: true, projectId: 'rig-open' } })
 			);
 			await vi.waitFor(() =>
-				expect(s.ui.toast).toMatchObject({ key: 'state.characterRereadFailed' })
+				expect(s.ui.toasts.at(-1)?.text).toMatchObject({ key: 'state.characterRereadFailed' })
 			);
 			expect(s.doc.id).toBe('rig-open');
 			expect(mocks.source).toHaveBeenCalledTimes(reads); // nothing else was opened
@@ -5819,7 +5831,7 @@ describe('optional review', () => {
 		const s = await import('../../src/studio/state.svelte.ts');
 		await s.openProject('fixture:s2');
 		expect(s.doc.id).toBe('fixture:s2');
-		expect(s.ui.toast).toMatchObject({ key: 'state.demoOutfitsUnread' });
+		expect(s.ui.toasts.at(-1)?.text).toMatchObject({ key: 'state.demoOutfitsUnread' });
 		const onSaved = vi.fn();
 		await expect(s.savePreset('Unavailable save', onSaved)).resolves.toBe(false);
 		expect(onSaved).not.toHaveBeenCalled();
@@ -5861,72 +5873,87 @@ test('notifications preserve description-only calls, optional titles and persist
 	try {
 		s.toast('Preview details', { title: 'Preview', tone: 'warning', duration: 0 });
 		vi.advanceTimersByTime(60_000);
-		expect(s.ui.toast).toBe('Preview details');
-		expect(s.ui.toastTitle).toBe('Preview');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Preview details');
+		expect(s.ui.toasts.at(-1)?.title).toBe('Preview');
 		s.toast('Saved changes');
-		expect(s.ui.toastTitle).toBe('');
-		expect(s.ui.toastTone).toBe('info');
+		expect(s.ui.toasts.at(-1)?.title).toBe('');
+		expect(s.ui.toasts.at(-1)?.tone).toBe('info');
 		vi.advanceTimersByTime(3999);
-		expect(s.ui.toast).toBe('Saved changes');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Saved changes');
 		vi.advanceTimersByTime(1);
-		expect(s.ui.toast).toBe('');
+		expect(s.ui.toasts.map(({ text }) => text)).toEqual(['Preview details']);
+		dismissNewest(s);
 		s.toast('Check your connection.', { tone: 'warning' });
 		vi.advanceTimersByTime(7999);
-		expect(s.ui.toast).toBe('Check your connection.');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Check your connection.');
 		vi.advanceTimersByTime(1);
-		expect(s.ui.toast).toBe('');
+		expect(s.ui.toasts).toEqual([]);
 		s.toast('Could not save', { tone: 'danger' });
 		vi.advanceTimersByTime(60_000);
-		expect(s.ui.toast).toBe('Could not save');
-		s.dismissToast();
+		expect(s.ui.toasts.at(-1)?.text).toBe('Could not save');
+		dismissNewest(s);
 		s.toast('Legacy duration', 8000);
 		vi.advanceTimersByTime(7999);
-		expect(s.ui.toast).toBe('Legacy duration');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Legacy duration');
 		vi.advanceTimersByTime(1);
-		expect(s.ui.toast).toBe('');
+		expect(s.ui.toasts).toEqual([]);
 	} finally {
-		s.dismissToast();
+		s.ui.toasts.forEach(({ id }) => s.dismissToast(id));
 		vi.useRealTimers();
 	}
 });
 
-test('unresolved errors reject lower-priority messages without changing their content, timer or pauses', async () => {
+test('a notice replaces only its own kind: errors, choices such as Undo, and messages in passing', async () => {
+	const s = await import('../../src/studio/state.svelte.ts');
+	const shown = () => s.ui.toasts.map(({ text }) => text);
+	vi.useFakeTimers();
+	try {
+		const undo = { action: () => {}, duration: 10_000 };
+		s.toast('Item removed', undo);
+		s.toast('Preparing export', { pending: true });
+		expect(shown()).toEqual(['Item removed', 'Preparing export']);
+		// The result ends the pending step, and an error leaves what the person can still undo.
+		s.toast('Could not export', { tone: 'danger' });
+		expect(shown()).toEqual(['Item removed', 'Could not export']);
+		s.toast('Walk added', { tone: 'success' });
+		s.toast('Walk saved', { tone: 'success' });
+		expect(shown()).toEqual(['Item removed', 'Could not export', 'Walk saved']);
+		// The newest Undo takes the place of the one before it, so nothing moves under the pointer.
+		s.toast('Outfit removed', undo);
+		expect(shown()).toEqual(['Outfit removed', 'Could not export']);
+		vi.advanceTimersByTime(10_000);
+		expect(shown()).toEqual(['Could not export']);
+	} finally {
+		s.ui.toasts.forEach(({ id }) => s.dismissToast(id));
+		vi.useRealTimers();
+	}
+});
+
+test('an unresolved error outranks a reportable warning, whose timer and pauses it keeps', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	vi.useFakeTimers();
 	try {
-		expect(
-			s.toast('Could not save', { title: 'Storage unavailable', tone: 'danger', duration: 8000 })
-		).toBe(true);
+		s.toast('Could not save', { title: 'Storage unavailable', tone: 'danger', duration: 8000 });
 		vi.advanceTimersByTime(1000);
-		s.pauseToast('focus');
-		const original = { ...s.ui };
-		for (const options of [
-			undefined,
-			100,
-			{ tone: 'info' },
-			{ tone: 'success' },
-			{ tone: 'warning', duration: 0 }
-		] as const) {
-			expect(s.toast('Lower-priority feedback', options)).toBe(false);
-			expect(s.ui).toEqual(original);
-		}
+		s.pauseToasts('focus');
+		const original = [...s.ui.toasts];
+		expect(s.toast('Unknown direction', { tone: 'warning', report: true })).toBe(false);
+		expect(s.ui.toasts).toEqual(original);
 		vi.advanceTimersByTime(60_000);
-		expect(s.ui.toast).toBe('Could not save');
-		s.resumeToast('focus');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Could not save');
+		s.resumeToasts('focus');
 		vi.advanceTimersByTime(6999);
-		expect(s.ui.toast).toBe('Could not save');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Could not save');
 		vi.advanceTimersByTime(1);
-		expect(s.ui.toast).toBe('');
-		expect(s.toast('Saved changes')).toBe(true);
-		expect(s.toast('Could not export', { tone: 'danger' })).toBe(true);
-		expect(s.toast('Could not import', { tone: 'danger' })).toBe(true);
-		expect(s.ui.toast).toBe('Could not import');
-		expect(s.toast('Saved changes')).toBe(false);
-		s.dismissToast();
-		expect(s.toast('Deferred warning', { tone: 'warning' })).toBe(true);
-		expect(s.ui.toast).toBe('Deferred warning');
+		expect(s.ui.toasts).toEqual([]);
+		s.toast('Could not export', { tone: 'danger' });
+		s.toast('Could not import', { tone: 'danger' });
+		expect(s.ui.toasts.map(({ text }) => text)).toEqual(['Could not import']);
+		dismissNewest(s);
+		expect(s.toast('Deferred warning', { tone: 'warning', report: true })).not.toBe(false);
+		expect(s.ui.toasts.at(-1)?.text).toBe('Deferred warning');
 	} finally {
-		s.dismissToast();
+		s.ui.toasts.forEach(({ id }) => s.dismissToast(id));
 		vi.useRealTimers();
 	}
 });
@@ -5934,19 +5961,18 @@ test('unresolved errors reject lower-priority messages without changing their co
 test('toast activation runs its optional action before dismissal, while close only dismisses', async () => {
 	const s = await import('../../src/studio/state.svelte.ts');
 	s.toast('Preview', { duration: 0 });
-	await s.activateToast();
-	expect(s.ui.toast).toBe('');
-	const action = vi.fn(() => expect(s.ui.toast).toBe('Open Activity'));
+	await activateNewest(s);
+	expect(s.ui.toasts).toEqual([]);
+	const action = vi.fn(() => expect(s.ui.toasts.at(-1)?.text).toBe('Open Activity'));
 	s.toast('Open Activity', { action, duration: 0 });
-	await s.activateToast();
+	await activateNewest(s);
 	expect(action).toHaveBeenCalledOnce();
-	expect(s.ui.toast).toBe('');
-	expect(s.ui.toastAction).toBeNull();
+	expect(s.ui.toasts).toEqual([]);
 	s.toast('Close without acting', { action, duration: 0 });
-	s.dismissToast();
+	dismissNewest(s);
 	expect(action).toHaveBeenCalledOnce();
 	s.toast('No stale action', { duration: 0 });
-	await s.activateToast();
+	await activateNewest(s);
 	expect(action).toHaveBeenCalledOnce();
 });
 
@@ -5962,9 +5988,8 @@ test.each([false, true])(
 				throw error;
 			}
 		});
-		await expect(s.activateToast()).rejects.toBe(error);
-		expect(s.ui.toast).toBe('');
-		expect(s.ui.toastAction).toBeNull();
+		await expect(activateNewest(s)).rejects.toBe(error);
+		expect(s.ui.toasts).toEqual([]);
 	}
 );
 
@@ -5975,29 +6000,29 @@ test('async toast activation runs once, pauses expiry and preserves newer notifi
 		const work = pending<void>(),
 			action = vi.fn(() => work.promise);
 		s.toast('Working', { action });
-		const activating = s.activateToast();
-		await s.activateToast();
-		s.pauseToast('pointer');
-		s.resumeToast('pointer');
+		const activating = activateNewest(s);
+		await activateNewest(s);
+		s.pauseToasts('pointer');
+		s.resumeToasts('pointer');
 		vi.advanceTimersByTime(60_000);
-		expect(s.ui.toast).toBe('Working');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Working');
 		expect(action).toHaveBeenCalledOnce();
-		s.dismissToast();
+		dismissNewest(s);
 		s.toast('New message');
 		work.resolve();
 		await activating;
-		expect(s.ui.toast).toBe('New message');
+		expect(s.ui.toasts.at(-1)?.text).toBe('New message');
 		vi.advanceTimersByTime(4000);
-		expect(s.ui.toast).toBe('');
+		expect(s.ui.toasts).toEqual([]);
 		s.toast('Create a confirmation', {
 			action: () => {
 				s.toast('Action completed');
 			}
 		});
-		await s.activateToast();
-		expect(s.ui.toast).toBe('Action completed');
+		await activateNewest(s);
+		expect(s.ui.toasts.at(-1)?.text).toBe('Action completed');
 	} finally {
-		s.dismissToast();
+		s.ui.toasts.forEach(({ id }) => s.dismissToast(id));
 		vi.useRealTimers();
 	}
 });
@@ -6129,34 +6154,34 @@ test('notification timers pause for pointer and focus, and dismissal cannot paus
 	try {
 		s.toast('Saved changes');
 		vi.advanceTimersByTime(1000);
-		s.pauseToast('pointer');
-		s.pauseToast('focus');
+		s.pauseToasts('pointer');
+		s.pauseToasts('focus');
 		vi.advanceTimersByTime(10_000);
-		s.resumeToast('pointer');
+		s.resumeToasts('pointer');
 		vi.advanceTimersByTime(10_000);
-		expect(s.ui.toast).toBe('Saved changes');
-		s.resumeToast('focus');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Saved changes');
+		s.resumeToasts('focus');
 		vi.advanceTimersByTime(2999);
-		expect(s.ui.toast).toBe('Saved changes');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Saved changes');
 		vi.advanceTimersByTime(1);
-		expect(s.ui.toast).toBe('');
+		expect(s.ui.toasts).toEqual([]);
 		s.toast('Dismiss me');
-		s.pauseToast('pointer');
-		s.pauseToast('focus');
-		s.dismissToast();
+		s.pauseToasts('pointer');
+		s.pauseToasts('focus');
+		dismissNewest(s);
 		s.toast('Next message');
 		vi.advanceTimersByTime(4000);
-		expect(s.ui.toast).toBe('');
+		expect(s.ui.toasts).toEqual([]);
 		s.toast('Hovered message');
-		s.pauseToast('pointer');
+		s.pauseToasts('pointer');
 		s.toast('Replacement');
 		vi.advanceTimersByTime(10_000);
-		expect(s.ui.toast).toBe('Replacement');
-		s.resumeToast('pointer');
+		expect(s.ui.toasts.at(-1)?.text).toBe('Replacement');
+		s.resumeToasts('pointer');
 		vi.advanceTimersByTime(4000);
-		expect(s.ui.toast).toBe('');
+		expect(s.ui.toasts).toEqual([]);
 	} finally {
-		s.dismissToast();
+		s.ui.toasts.forEach(({ id }) => s.dismissToast(id));
 		vi.useRealTimers();
 	}
 });

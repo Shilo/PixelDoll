@@ -10,7 +10,13 @@ import { pwa } from '../lib/pwa.ts';
 import { experience, type CreationFlow } from './experience/state.svelte.ts';
 import { usesMoveTemplate } from './movePricing.ts';
 import { savedCharacterActionTemplate } from '../lib/pixellab/routes.ts';
-import { doc, frames, moving, store, ui, type SheetId } from './state.svelte.ts';
+import type * as State from './state.svelte.ts';
+import type { SheetId } from './state.svelte.ts';
+
+/** What a report reads of Studio's state. State hands it over as it loads: importing it here would be a circle, since
+ *  toast() there captures its problems here. */
+let studio: Pick<typeof State, 'doc' | 'frames' | 'moving' | 'store' | 'ui'>;
+export const readsStudio = (state: typeof studio) => (studio = state);
 
 /** English area names for reports, by the sheet the problem appeared in. */
 const AREAS: Record<NonNullable<SheetId>, AreaName> = {
@@ -71,11 +77,13 @@ const CREATION_AREAS = {
 } as const satisfies Record<CreationFlow, AreaName>;
 export const areaOf = (sheet: SheetId): AreaName => (sheet ? AREAS[sheet] : screenArea());
 /** The area in front now: Settings can open over a sheet without replacing it. */
-export const currentArea = (): AreaName => (ui.settingsOverlay ? 'Settings' : areaOf(ui.sheet));
+export const currentArea = (): AreaName =>
+	studio.ui.settingsOverlay ? 'Settings' : areaOf(studio.ui.sheet);
 
 /** The open character and failing move, reduced to fixed facts: report.ts checks every value again. The move kind comes only
  *  from a move that surface actually names: the generating spec, the Move review candidate, or Fix frames' selected move. */
 function characterFacts(area: string): ProblemFacts['character'] {
+	const { doc, frames, moving, store, ui } = studio;
 	const manifest = store.project?.manifest;
 	if (!manifest) return undefined;
 	const base = manifest.items.find((item) => item.id === manifest.rig.baseItem);

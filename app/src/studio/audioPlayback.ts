@@ -5,7 +5,8 @@ import { channelAudible, type AudioPreferences } from './audioPreferences.ts';
 export interface AudioPlayback {
 	update(settings: AudioPreferences, visible: boolean): void;
 	retryMusic(): void;
-	play(cue: AudioCue): void;
+	/** `away` plays the cue while Studio is in the background, where music and other cues stay silent. */
+	play(cue: AudioCue, away?: boolean): void;
 	dispose(): void;
 }
 
@@ -187,8 +188,9 @@ export function createAudioPlayback(context: AudioContext): AudioPlayback {
 			musicFailed = false;
 			syncMusic();
 		},
-		play(cue) {
-			if (disposed || !playingAllowed || !effectsLevel || context.state !== 'running') return;
+		play(cue, away = false) {
+			if (disposed || !(playingAllowed || away) || !effectsLevel || context.state !== 'running')
+				return;
 			const frequent = cue === 'press';
 			if (activeCues.size >= maxConcurrentCues) {
 				if (frequent) return;

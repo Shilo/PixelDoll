@@ -3,7 +3,6 @@ import { errorMessage, message, type Message } from '../lib/message.ts';
 import type { JobRec } from '../lib/pixellab/queue.ts';
 import * as db from '../lib/store/db.ts';
 import type { StoredProject } from '../lib/store/project.ts';
-import { playAudioCue } from './audio.svelte.ts';
 import { isGenerationCancellation } from './generationStatus.ts';
 import { notSentByChoice } from './problemSummary.ts';
 import { moveLabel } from './model.ts';
@@ -16,6 +15,7 @@ import {
 	type StateContinuationQuote
 } from './stateGeneration.ts';
 import { stateProgressOf, type StateProgress } from './stateRecovery.ts';
+import { workEnded } from './workResults.svelte.ts';
 
 /** States this tab is sending, by token. With `error`, its run failed here; the review sheet says why. */
 export const stateRuns = $state<Record<string, { error?: Message | string }>>({});
@@ -57,13 +57,13 @@ function track(projectId: string, token: string, id: string, finished: Promise<u
 	finished.then(
 		() => {
 			delete stateRuns[token];
-			playAudioCue('success');
+			workEnded('review', true);
 			if (!reviewing(token))
 				toast(message('stateGeneration.readyToReview', { name }), { action: open });
 		},
 		(cause) => {
 			stateRuns[token] = { error: errorMessage(cause) };
-			if (!isGenerationCancellation(cause)) playAudioCue('failure');
+			if (!isGenerationCancellation(cause)) workEnded('attention', true);
 			if (!reviewing(token) && !notSentByChoice(cause))
 				toast(message('stateGeneration.failedOpen', { name }), {
 					tone: 'danger',

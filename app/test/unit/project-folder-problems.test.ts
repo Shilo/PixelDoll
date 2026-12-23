@@ -13,6 +13,7 @@ const studio = vi.hoisted(() => ({
 	},
 	ui: { toast: null as unknown },
 	toast: vi.fn(),
+	dismissToast: vi.fn(),
 	prepareWorkspaceExport: vi.fn(),
 	readCharacterForExport: vi.fn(),
 	openProject: vi.fn(),
@@ -39,8 +40,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 		items,
 		variants
 	}),
-	currentLook: () => ({ items: { ...studio.doc.items }, variants: { ...studio.doc.variants } }),
-	dismissToast: () => (studio.ui.toast = null)
+	currentLook: () => ({ items: { ...studio.doc.items }, variants: { ...studio.doc.variants } })
 }));
 vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({
 	openSettings: studio.openSettings
@@ -141,6 +141,7 @@ beforeEach(() => {
 		studio.ui.toast = message;
 		return true;
 	});
+	studio.dismissToast.mockImplementation(() => (studio.ui.toast = null));
 });
 
 afterEach(() => {
@@ -391,4 +392,23 @@ it('keeps a known conflict across a failed character save and rechecks the disk 
 	expect(hero.disk.text(sprite)).toBe('game edit');
 	expect(api.projectFolder.status.kind).toBe('blocked');
 	expect(studio.ui.toast).toBe(warning);
+});
+
+it('takes down every notice about the folder once a publish succeeds', async () => {
+	const { api, hero, settle } = await linkedStudio();
+	hero.disk.set(sprite, 'game edit');
+	studio.toast.mockReturnValueOnce(1).mockReturnValueOnce(2);
+	api.scheduleFolderPublish();
+	await settle();
+	expect(api.projectFolder.status.kind).toBe('blocked');
+	studio.doc.items.hat = 'second look';
+	studio.buildExport.mockRejectedValueOnce(new Error('The build stopped'));
+	api.scheduleFolderPublish();
+	await expect(settle()).rejects.toThrow('The build stopped');
+	expect(studio.toast).toHaveBeenCalledTimes(2);
+
+	hero.disk.files.delete(sprite);
+	await api.publishProjectFolder();
+	expect(api.projectFolder.status.kind).toBe('done');
+	expect(studio.dismissToast.mock.calls.flat().sort()).toEqual([1, 2]);
 });

@@ -1593,10 +1593,6 @@
 .inspection-sheet .sheet-body {
 	padding: 12px;
 }
-.close-inspection {
-	min-height: 40px;
-	margin: 8px;
-}
 /* Per-tile item menu: header (art, name, status, Wear toggle), then commands. */
 .menu.item-menu {
 	width: min(280px, calc(100vw - 16px));
@@ -1661,17 +1657,6 @@
 	margin-left: auto;
 	color: var(--bu-muted);
 	font-size: 13px;
-}
-.item-menu-switch {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	cursor: pointer;
-}
-.item-menu-switch > span {
-	display: flex;
-	align-items: center;
-	gap: 12px;
 }
 .item-menu-confirm {
 	padding: 4px 8px 8px;

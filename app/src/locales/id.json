@@ -1000,6 +1000,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Salinan ruang kerja · PixelDoll",
+		"workFinished": "Selesai",
 		"youReOfflineEditAndExportLocally": "Anda sedang offline. Edit dan ekspor secara lokal.",
 		"titleInspectCharacter": "Lihat frame",
 		"titleWorkspaceCopy": "Salinan ruang kerja",

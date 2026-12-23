@@ -1000,6 +1000,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "워크스페이스 사본 · PixelDoll",
+		"workFinished": "완료",
 		"youReOfflineEditAndExportLocally": "오프라인 상태예요. 로컬에서 편집하고 내보낼 수 있어요.",
 		"titleInspectCharacter": "프레임 보기",
 		"titleWorkspaceCopy": "워크스페이스 사본",

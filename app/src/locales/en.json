@@ -1027,6 +1027,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Workspace copy · PixelDoll",
+		"workFinished": "Finished",
 		"youReOfflineEditAndExportLocally": "You’re offline. Edit and export locally.",
 		"titleInspectCharacter": "View frames",
 		"titleWorkspaceCopy": "Workspace copy",
