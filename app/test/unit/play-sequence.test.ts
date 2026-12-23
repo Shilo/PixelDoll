@@ -3,11 +3,13 @@
 import { readFile } from 'node:fs/promises';
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
-import { makeImg } from '../../src/lib/image/png.ts';
+import { makeImg, type Img } from '../../src/lib/image/png.ts';
+import { opaqueBox } from '../../src/lib/rig/normalize.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { DEFAULT_MOUNT, mountId } from '../../src/lib/rig/mount-link.ts';
-import type { Project } from '../../src/lib/store/manifest.ts';
-import { pairHoldsItem } from '../../src/studio/experience/castMount.ts';
+import type { DirectionName, Project } from '../../src/lib/store/manifest.ts';
+import { crop } from '../../src/studio/model.ts';
+import { mountedRider, pairHoldsItem } from '../../src/studio/experience/castMount.ts';
 import { liveClips } from '../../src/studio/experience/liveRoles.ts';
 import {
 	resolveMount,
@@ -37,6 +39,7 @@ import {
 	runScript,
 	type PlayScriptStep
 } from '../../src/studio/automation/playSequence.ts';
+import { renderMounted } from '../../src/studio/automation/playTools.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
 
 const s = vi.hoisted(() => {
@@ -575,6 +578,84 @@ test('a wide stowed look never moves a mounted rider off the seat, worn in the h
 	const bare = ride({ ...wide, manifest: narrow }, true).map(painted);
 	for (const [index, shot] of ride(wide, true).entries())
 		expect(painted(shot)).toEqual(expect.arrayContaining(bare[index]));
+});
+
+test('frames of several directions stand on one ground and keep the art, on foot and mounted', async () => {
+	const load = (name: string) =>
+		loadFixture((path) =>
+			readFile(new URL(`../../public/fixtures/${name}/${path}`, import.meta.url))
+		);
+	const [demo, griffin] = await Promise.all([load('s2'), load('griffin')]);
+	const items = demo.manifest.presets[0].items;
+	s.project = demo;
+	s.openSource.mockResolvedValue({
+		project: griffin,
+		current: { items: { body: griffin.manifest.rig.baseItem } }
+	});
+	setMountResolver(
+		(of) => mountCharacter(mountId(of.manifest.rig.mount)),
+		() => 0
+	);
+	onTestFinished(() => {
+		s.project = project;
+		setMountResolver(
+			() => ({ kind: 'loading' }),
+			() => 0
+		);
+	});
+	const mount = await loadedMount(demo);
+	/** Each cell shows its drawing unchanged, with every ground within half a pixel of one column. */
+	const check = (cells: Img[], drawings: { image: Img | null; ground: { x: number } }[]) => {
+		expect(cells).toHaveLength(drawings.length);
+		const grounds = cells.map((cell, i) => {
+			const { image, ground } = drawings[i];
+			expect([cell.w, cell.h].every(Number.isInteger)).toBe(true);
+			expect(crop(cell)).toEqual(crop(image!));
+			return opaqueBox(cell)!.x0 - opaqueBox(image!)!.x0 + ground.x;
+		});
+		expect(Math.max(...grounds) - Math.min(...grounds)).toBeLessThanOrEqual(0.5);
+	};
+	type Rendered = { images?: { page: { rows: { cells: { image: unknown }[] }[] } }[] };
+	const cellsOf = ({ images }: Rendered) =>
+		images!.flatMap(({ page }) =>
+			page.rows.flatMap(({ cells }) => cells.flatMap(({ image }) => (image ? [image as Img] : [])))
+		);
+
+	// The demo stands between two pixels facing south, east and west, and on a whole one facing north.
+	const facings: DirectionName[] = ['south', 'east', 'north', 'west'];
+	const riders = facings.map((facing) => {
+		const rider = mountedRider('rig-1', demo, items, { facing, mount });
+		if (!rider || typeof rider === 'string') throw new Error('The demo rides the Griffin.');
+		return rider;
+	});
+	expect(riders.map(({ ground }) => ground.x % 1)).toEqual([0.5, 0.5, 0, 0.5]);
+	check(cellsOf(await renderMounted('rig-1', demo, items, facings, 2)), riders);
+
+	const roles = liveClips(demo.manifest.rig.animations);
+	const steps: PlayScriptStep[] = [
+		{ action: 'walk', direction: 'east', durationMs: 200 },
+		{ action: 'walk', direction: 'north', durationMs: 200 },
+		{ action: 'jump', durationMs: 200 }
+	];
+	for (const mounted of [false, true]) {
+		const shots = runScript(
+			demo,
+			{
+				...scene,
+				availability: withDerivedClips(buildPresentation(demo), roles),
+				roles,
+				items,
+				mounted
+			},
+			steps,
+			100,
+			undefined,
+			false,
+			mount
+		);
+		const args = { characterId: 'rig-1', mode: 'topdown', mounted, steps, fps: 10 };
+		check(cellsOf(await renderPlaySequence(args, new AbortController().signal)), shots);
+	}
 });
 
 test('render_play_sequence returns labeled frames with each step reported', async () => {

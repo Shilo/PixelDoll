@@ -1,7 +1,7 @@
 // Play for AI apps: what each Play action and the mount show (render_frames playRole and mounted), and the choices
 // set_play_role makes. Kept apart from settingsTools.ts so render_frames loads only what Play needs.
 import { makeImg } from '../../lib/image/png.ts';
-import { over } from '../../lib/compose/compose.ts';
+import { over, unionFrame } from '../../lib/compose/compose.ts';
 import { addDerivedClips, deriveClip, parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
 import { DEFAULT_MOUNT, mountId, NO_MOUNT, type MountLink } from '../../lib/rig/mount-link.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
@@ -33,7 +33,7 @@ import { experience } from '../experience/state.svelte.ts';
 import { MOUNT_MISSING_REASON, MOUNT_UNREADABLE_REASON } from '../experience/mountPlacement.ts';
 import { NO_MOUNT_REASON, type MountResolution } from '../experience/mountSource.ts';
 import { AgentError, type Json } from './contract.ts';
-import { checkWork, planEvidence, type SheetCell } from './evidence.ts';
+import { checkWork, groundFrame, planEvidence, type SheetCell } from './evidence.ts';
 
 /** The clip a Play action plays in each facing (its chain, as exports write it), and the one the call shows: the first
  *  facing's. A made attack or jump becomes an ordinary clip of a copy, as exports make it. */
@@ -100,19 +100,13 @@ export async function renderMounted(
 		);
 	const mountPut = [...new Set(drawn.flatMap(({ mountStowHidden }) => mountStowHidden))];
 	// Every facing shares its standing ground, so the riders line up.
-	const x = Math.max(...drawn.map(({ ground }) => ground.x)),
-		y = Math.max(...drawn.map(({ ground }) => ground.y));
-	const frame = {
-		x,
-		y,
-		w: x + Math.max(...drawn.map(({ image, ground }) => image.w - ground.x)),
-		h: y + Math.max(...drawn.map(({ image, ground }) => image.h - ground.y))
-	};
+	const frame = unionFrame(drawn.map(({ image, ground }) => groundFrame(image, ground)));
 	checkWork(drawn.length, frame);
 	const cells = riders.map(({ rider }): SheetCell => {
 		if (!rider || typeof rider === 'string') return { image: null, covered: false };
-		const image = makeImg(frame.w, frame.h);
-		over(image, rider.image, x - rider.ground.x, y - rider.ground.y);
+		const image = makeImg(frame.w, frame.h),
+			at = groundFrame(rider.image, rider.ground);
+		over(image, rider.image, frame.x - at.x, frame.y - at.y);
 		return { image, covered: true };
 	});
 	const pages = planEvidence(

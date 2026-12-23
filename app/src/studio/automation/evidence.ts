@@ -10,6 +10,7 @@
 import { bytesToBase64, type Img } from '../../lib/image/png.ts';
 import { opaqueBox, type Box } from '../../lib/rig/normalize.ts';
 import { missingAt, missingFrames } from '../../lib/dress/dress.ts';
+import type { Frame } from '../../lib/compose/compose.ts';
 import type { FollowedItem } from '../../lib/compose/follow.ts';
 import type { DirectionName, Item, Manifest, Preset } from '../../lib/store/manifest.ts';
 import { AgentError } from './contract.ts';
@@ -162,6 +163,15 @@ export function coverageOf(
 		};
 	};
 }
+
+/** An image's frame on the ground it stands on, so unionFrame lines several up. That ground lies between two pixels when
+ *  the standing body is an odd number wide; a canvas has no half pixels, so the nearest whole one stands for it. */
+export const groundFrame = ({ w, h }: Size, ground: Point): Frame => ({
+	w,
+	h,
+	x: Math.round(ground.x),
+	y: Math.round(ground.y)
+});
 
 /** Refuses a call that would compose more than MAX_WORK frame pixels, before anything is composed. */
 export function checkWork(frames: number, frame: Size) {
