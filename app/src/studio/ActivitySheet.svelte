@@ -23,6 +23,7 @@
 	import * as db from '../lib/store/db.ts';
 	import { savedGenerationReviews } from '../lib/store/local-work.ts';
 	import { jobLabel as nice, jobModelLabel, jobStateText as stateText } from './activityLabels.ts';
+	import { listJobs, startedRows, type ListedJob } from './activityOrder.ts';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { localizedPlanRestriction, planMayExplain, requestTier } from '../lib/pixellab/plans.ts';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
@@ -194,26 +195,16 @@
 			openStateReview(attempt.token);
 	}
 	const running = $derived(jobs.filter((r) => r.state === 'running' || r.state === 'submitting'));
-	/** Next to start first. */
-	const queued = $derived($queue.jobs.filter((r) => r.state === 'queued'));
-	// Jobs keep the order in which they were first listed while any is live, and later ones join at the end: one that
-	// finishes never puts another job's Stop under the pointer. The Waiting heading stands above the first job that has
-	// not started, so a start moves only the heading past that job. With none live, all are grouped again.
-	let listed = $state.raw<{ id: string; started: boolean }[]>([]);
+	const queued = $derived(jobs.filter((r) => r.state === 'queued'));
+	let listed = $state.raw<ListedJob[]>([]);
 	$effect.pre(() => {
-		const current = [...running, ...queued].map(({ id }) => ({ id, started: false })),
-			kept = current.length ? untrack(() => listed) : [];
-		listed = [...kept, ...current.filter(({ id }) => !kept.some((row) => row.id === id))].map(
-			({ id, started }) => ({ id, started: started || !queued.some((r) => r.id === id) })
-		);
+		const current = $queue.jobs;
+		listed = untrack(() => listJobs(listed, current));
 	});
-	const firstWaiting = $derived(listed.findIndex(({ started }) => !started));
-	const listedJobs = (rows: typeof listed) =>
+	const listedJobs = (rows: ListedJob[]) =>
 		rows.flatMap(({ id }) => jobs.find((r) => r.id === id) ?? []);
-	const generating = $derived(
-		listedJobs(firstWaiting < 0 ? listed : listed.slice(0, firstWaiting))
-	);
-	const waiting = $derived(listedJobs(firstWaiting < 0 ? [] : listed.slice(firstWaiting)));
+	const generating = $derived(listedJobs(listed.slice(0, startedRows(listed))));
+	const waiting = $derived(listedJobs(listed.slice(startedRows(listed))));
 	/** At one width the element never gets shorter, so what stands below it stays where it is. */
 	function keepHeight(element: HTMLElement) {
 		let width = 0;
@@ -613,12 +604,14 @@
 		{#if stoppable.length}
 			<div class="stop-all">
 				<p class="faint small">{t('activity.stopNoRefund')}</p>
-				{#if stoppable.length > 1}<button
-						class="bu-action btn sm"
-						data-variant="outline"
-						data-trail="activity.stopAll"
-						onclick={openStopAll}>{t('activity.stopAll')}</button
-					>{/if}
+				<!-- One job has no use for it, but its room is kept: a second one that starts pushes nothing down. -->
+				<button
+					class="bu-action btn sm"
+					data-variant="outline"
+					data-trail="activity.stopAll"
+					style:visibility={stoppable.length > 1 ? undefined : 'hidden'}
+					onclick={openStopAll}>{t('activity.stopAll')}</button
+				>
 			</div>
 		{/if}
 	</div>
@@ -766,8 +759,10 @@
 							: t('activity.state.queued')}</span
 			></span
 		>
+		<!-- Cancel stands on the second line, where Stop takes its place once the job is sent. -->
 		<span class="act-meta"
-			>{#if stopping.has(r.id)}<span class="muted">{t('activity.stopping')}</span>{:else}<button
+			><br />{#if stopping.has(r.id)}<span class="muted">{t('activity.stopping')}</span
+				>{:else}<button
 					class="bu-action btn link small"
 					data-variant="quiet"
 					data-trail="activity.cancelQueued"
@@ -855,13 +850,14 @@
 		display: block;
 		overflow-wrap: anywhere;
 	}
-	/* A waiting job leaves room for the time and Stop it shows once it runs; Stop is a full touch target on phones. */
+	/* A waiting job leaves room for the time and Stop it shows once it runs; Stop is a full touch target on phones. Rows
+	   are also far enough apart that the heading a start adds never puts a row's Cancel where the next one's was. */
 	.live-jobs li {
-		min-height: 38px;
+		min-height: 42px;
 	}
 	@media (max-width: 599px), (max-height: 499px) {
 		.live-jobs li {
-			min-height: 61px;
+			min-height: 65px;
 		}
 	}
 	.ledger td:first-child {

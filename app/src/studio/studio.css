@@ -886,6 +886,7 @@ dialog select option {
 
 /* activity */
 .act-list {
+	flex: none;
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
