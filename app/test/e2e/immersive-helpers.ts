@@ -90,6 +90,25 @@ export async function openStudio(page: Page, url: string, options?: Parameters<P
 	return response;
 }
 
+/** The middle of a control, to compare or press later: a locator click would follow a control that moved. */
+export async function pointOf(locator: Locator) {
+	// A window's opening animation still scales it.
+	await locator.evaluate((element) =>
+		Promise.all(
+			(element.closest('dialog')?.getAnimations() ?? []).map((animation) => animation.finished)
+		)
+	);
+	const box = (await locator.boundingBox())!;
+	return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+}
+
+/** The text of the control that a press at `point` reaches now, or null where nothing answers it. */
+export const controlAt = (page: Page, point: { x: number; y: number }) =>
+	page.evaluate(({ x, y }) => {
+		const control = document.elementFromPoint(x, y)?.closest('button, a, summary, label');
+		return control && (control.getAttribute('aria-label') ?? control.textContent!.trim());
+	}, point);
+
 export async function reloadStudio(page: Page, options?: Parameters<Page['reload']>[0]) {
 	const response = await page.reload(options);
 	await enterStudio(page);

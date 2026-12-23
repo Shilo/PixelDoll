@@ -17,7 +17,14 @@ import { GitHubFake } from '../unit/sync/fakes/github-fake.ts';
 import { DriveFake } from '../unit/sync/fakes/drive-fake.ts';
 import { DropboxFake } from '../unit/sync/fakes/dropbox-fake.ts';
 import { CharacterApi } from '../fixtures/character-api.ts';
-import { creationPanel, newItem, openAccount, openStudio } from './immersive-helpers.ts';
+import {
+	controlAt,
+	creationPanel,
+	newItem,
+	openAccount,
+	openStudio,
+	pointOf
+} from './immersive-helpers.ts';
 
 const baseURL = `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}`;
 
@@ -1136,6 +1143,32 @@ test('the storage warning over New item answers browser Back and keeps the input
 				? route.fulfill({ json: {} })
 				: route.abort();
 		});
+		// The list of PixelDoll Desktop releases arrives while the warning is open.
+		let sendReleases!: () => void;
+		const releases = new Promise<void>((resolve) => (sendReleases = resolve));
+		await context.route('https://pixeldoll.app/releases/desktop.json', async (route) => {
+			await releases;
+			const release = 'https://github.com/Shilo/PixelDoll/releases/download/desktop-v1.2.0/';
+			const entry = (file: string) => ({
+				version: '1.2.0',
+				tag: 'desktop-v1.2.0',
+				url: release + file,
+				download: release + file,
+				signature: 'sig'
+			});
+			await route.fulfill({
+				headers: { 'Access-Control-Allow-Origin': '*' },
+				json: {
+					schema: 1,
+					platforms: {
+						'windows-x86_64': entry('PixelDoll_1.2.0_x64-setup.exe'),
+						'macos-aarch64': entry('PixelDoll_1.2.0_universal.dmg'),
+						'macos-x86_64': entry('PixelDoll_1.2.0_universal.dmg'),
+						'linux-x86_64': entry('PixelDoll_1.2.0_amd64.deb')
+					}
+				}
+			});
+		});
 		await context.addInitScript(() => {
 			localStorage.setItem('pixellabApiKey', 'test-only-storage-risk-key');
 			const agent = `${navigator.userAgent} Claude/19.28495.1`;
@@ -1153,6 +1186,27 @@ test('the storage warning over New item answers browser Back and keeps the input
 		await item.getByRole('button', { name: /^Make item/ }).click();
 		const risk = page.getByRole('alertdialog', { name: 'Claude’s browser may erase this' });
 		await expect(risk).toBeVisible();
+		// Neither the late release list nor a refused backup moves a button from under the pointer.
+		const names = ['Set up Cloud Sync', 'Back up library', 'Cancel'];
+		const points: { x: number; y: number }[] = [];
+		for (const name of names) points.push(await pointOf(risk.getByRole('button', { name })));
+		sendReleases();
+		await expect
+			.poll(() =>
+				page.evaluate(async () => {
+					const path = '/src/studio/desktopOffer.svelte.ts';
+					return (await import(path)).desktopOffer()?.version;
+				})
+			)
+			.toBe('1.2.0');
+		await page.evaluate(() => {
+			URL.createObjectURL = () => {
+				throw new Error('The browser refused the file');
+			};
+		});
+		await page.mouse.click(points[1].x, points[1].y);
+		await expect(risk.getByText('The browser refused the file')).toBeInViewport({ ratio: 1 });
+		for (const [i, point] of points.entries()) expect(await controlAt(page, point)).toBe(names[i]);
 		// Another tab cannot take the jobs meanwhile: Continue starts the item from this one.
 		const canYield = () =>
 			page.evaluate(async () => {
