@@ -84,13 +84,14 @@
 		mountedLayers,
 		placeRider,
 		sampleMountFrame,
+		type MountView,
 		type MountViewResult
 	} from './mounts.ts';
 	import type { Img } from '../../lib/image/png.ts';
 	import { addMockupLayer } from '../variationMockup.svelte.ts';
 	import { splitMountedRider } from './mountLegs.ts';
 	import { activeRiderPose, legsKept, setFlying } from './riderPose.ts';
-	import { mountCanFly, type MountMotion } from './characterMount.ts';
+	import { characterMountView, mountCanFly, type MountMotion } from './characterMount.ts';
 	import { pairHoldsItem } from './castMount.ts';
 	import { mountMotion, resolveMount } from './mountSource.ts';
 	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
@@ -489,6 +490,8 @@
 			frames.push(paintedFrame(tryOnLook.project, { [tryOnLook.slot]: tryOnLook.candidate.id }));
 		// Each mounted pose seats the rider at its own contact. Include the mount's full ground and flight reach.
 		if (!mountVisible || !availability) return unionFrame(frames);
+		const source = resolveMount(p);
+		if (source.kind !== 'character') return unionFrame(frames);
 		const clips = [
 			...new Set([
 				riderPose,
@@ -510,29 +513,44 @@
 			{ moving: true, flying: false, jumping: true, sprinting: true },
 			{ moving: true, flying: true }
 		];
-		if (mountVisible && availability) {
-			for (const direction of availability.directions) {
-				for (const clip of clips) {
-					if (!availability.animations.get(clip)?.has(direction)) continue;
-					const rider = resolvePreview(availability, { clip, direction });
-					const frame = rider.direction && facingReach.get(rider.direction);
-					if (!frame) continue;
-					for (const facing of availability.directions)
-						for (const motion of motions) {
-							// Stow uses the same frame and saddle contact. Fit the held view so
-							// toggling Stow prepares only the newly visible mount art.
-							const mounted = mountedPresentation(facing, rider, { ...motion, stowed: false });
-							if (mounted?.view)
-								frames.push(
-									mountedFrame(
-										frame,
-										mounted.ground,
-										mounted.view,
-										mounted.contact,
-										mounted.riderGround
-									)
-								);
-						}
+		// Fit both flying and grounded art with the held outfit. The frame and seat stay the
+		// same when gear is stowed, so play controls need not recalculate the envelope.
+		const mountViews = availability.directions.flatMap((facing) => {
+			const frames = new Set<MountView['frames']>();
+			return motions.flatMap((motion) => {
+				const art = characterMountView(source.mount, facing, motion);
+				if (!art.ok || frames.has(art.view.frames)) return [];
+				frames.add(art.view.frames);
+				return [{ facing, motion, art }];
+			});
+		});
+		for (const direction of availability.directions) {
+			for (const clip of clips) {
+				if (!availability.animations.get(clip)?.has(direction)) continue;
+				const rider = resolvePreview(availability, { clip, direction });
+				const frame = rider.direction && facingReach.get(rider.direction);
+				if (!frame) continue;
+				for (const { facing, motion, art } of mountViews) {
+					const mounted = mountPlacement(
+						p,
+						facing,
+						rider,
+						grounding,
+						undefined,
+						motion,
+						source,
+						art
+					);
+					if (mounted?.view)
+						frames.push(
+							mountedFrame(
+								frame,
+								mounted.ground,
+								mounted.view,
+								mounted.contact,
+								mounted.riderGround
+							)
+						);
 				}
 			}
 		}

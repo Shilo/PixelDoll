@@ -31,6 +31,54 @@ beforeAll(async () => {
 const TICK = 1000 / 60;
 const still = { x: 0, y: 0 };
 
+test.each([
+	[false, 'south', { x: 0, y: -1 }],
+	[false, 'north', { x: 0, y: 1 }],
+	[false, 'east', { x: 1, y: 0 }],
+	[false, 'west', { x: -1, y: 0 }],
+	[true, 'east', { x: 1, y: 0 }],
+	[true, 'west', { x: -1, y: 0 }]
+] as const)(
+	'a fresh mount takes the stopped rider facing in side view %s (%s)',
+	(side, facing, velocity) => {
+		const play = new PlayStep();
+		const rider = { ...scene, side, facing: 'south' as const };
+		play.advance(rider, { velocity }, TICK);
+		play.advance(rider, { velocity: still }, TICK);
+		const mounted = play.advance({ ...rider, mounted: true }, { velocity: still }, TICK);
+		const mount = {
+			id: 'horse',
+			name: 'Horse',
+			project,
+			items: scene.items,
+			roles: { fly: 'walk' }
+		};
+		for (const flying of [false, true]) {
+			const view = characterMountView(mount, mounted.loco.intendedDirection!, {
+				...play.mountMotion(mounted),
+				flying
+			});
+			expect(view.ok && view.view.direction).toBe(facing);
+			if (view.ok) expect(!!view.view.lift).toBe(flying);
+		}
+	}
+);
+
+test('a replacement mount starts from the rider facing even while the old mount has history', () => {
+	const play = new PlayStep();
+	const mount = { id: 'horse', name: 'Horse', project, items: scene.items };
+	const walkWest = play.advance({ ...scene, mounted: true }, { velocity: { x: -1, y: 0 } }, TICK);
+	const west = characterMountView(mount, 'west', { ...play.mountMotion(walkWest), flying: false });
+	if (!west.ok) throw new Error(west.reason);
+	play.mountFrame(west.view, walkWest, TICK);
+	const stopped = play.advance({ ...scene, mounted: true }, { velocity: still }, TICK);
+	const replaced = characterMountView({ ...mount, id: 'new' }, 'east', {
+		...play.mountMotion(stopped),
+		flying: false
+	});
+	expect(replaced.ok && replaced.view.direction).toBe('east');
+});
+
 test('a side-facing mount uses real travel and remembers its own facing through a diagonal tie', () => {
 	const horse = structuredClone(project);
 	horse.manifest.rig.directions = [{ id: 'east' }, { id: 'west' }];

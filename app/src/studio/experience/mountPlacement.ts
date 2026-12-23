@@ -61,7 +61,9 @@ export function mountPlacement(
 	/** The mount walks while the rider moves, and always in Preview. */
 	motion: MountMotion = mountMotion(p.moving),
 	/** A mount already loaded for this drawing (mountLink.svelte.ts loadedMount). */
-	source: MountResolution = resolveMount(project)
+	source: MountResolution = resolveMount(project),
+	/** Fit checks reuse the same mount art across the rider's poses. */
+	prepared?: MountViewResult
 ) {
 	if (!mountFacing || p.kind === 'unavailable' || !p.direction || !p.clip) return null;
 	const frame = bakedFrame(project.manifest),
@@ -72,13 +74,14 @@ export function mountPlacement(
 	// Nothing to draw yet, or nothing to ride at all: the character stands on its own.
 	if (source.kind === 'loading' || source.kind === 'none') return null;
 	const result: MountViewResult =
-		source.kind === 'character'
+		prepared ??
+		(source.kind === 'character'
 			? characterMountView(source.mount, mountFacing, motion)
 			: {
 					ok: false,
 					reason: source.kind === 'missing' ? MOUNT_MISSING_REASON : MOUNT_UNREADABLE_REASON,
 					missingView: false
-				};
+				});
 	if (!result.ok) return { view: null, failure: result, direction: mountFacing } as const;
 	const ground = { x: frame.x + (mount?.x ?? 0), y: frame.y + (mount?.y ?? 0) };
 	const riderGround = { x: frame.x + (rider?.x ?? 0), y: frame.y + (rider?.y ?? 0) };

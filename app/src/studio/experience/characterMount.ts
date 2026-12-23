@@ -46,7 +46,13 @@ export interface MountMotion {
 	flying: boolean;
 	sprinting?: boolean;
 	jumping?: boolean;
-	travel?: { velocity: Vector; previous?: Presentation; facing?: DirectionName; side?: boolean };
+	travel?: {
+		velocity: Vector;
+		previous?: Presentation;
+		previousMountId?: string;
+		facing?: DirectionName;
+		side?: boolean;
+	};
 	/** Its held items are put away, as its rider's are: one Stow choice covers the pair. */
 	stowed?: boolean;
 }
@@ -224,10 +230,9 @@ export const flightLift = (height: number) => Math.max(4, Math.round(height / 3)
 
 const views = new WeakMap<Project, Map<string, MountViewResult>>();
 const availability = new WeakMap<Project, PresentationAvailability>();
-const backHeights = new WeakMap<
-	PresentationAvailability,
-	Map<string, ReturnType<typeof backSeat>>
->();
+const backHeights = new WeakMap<Project, Map<string, ReturnType<typeof backSeat>>>();
+const poseKey = (p: Presentation) => [p.sequence?.derived ?? p.clip, p.kind, p.direction, p.cell];
+const isSide = (direction: DirectionName | null) => direction === 'east' || direction === 'west';
 
 /**
  * The mount's view while carrying a rider toward `facing`: its Walk while moving, Idle while still, or its flight clips
@@ -250,16 +255,22 @@ export function characterMountView(
 	const walk = clips.ground.walk[0];
 	const pose = (direction: DirectionName, moves: boolean, input?: MountMotion['travel']) => {
 		const vector = directionInfo(direction)?.vector;
-		const defaultDirection = input
-			? input.side
-				? (nearestDirection(assets.directions, { x: 1, y: 0 }, input.facing) ?? undefined)
-				: input.facing
-			: vector && !moves
-				? (nearestDirection(assets.directions, vector) ?? direction)
-				: direction;
+		const previous =
+			input?.previousMountId === undefined || input.previousMountId === mount.id
+				? input?.previous
+				: undefined;
+		const projected = vector && nearestDirection(assets.directions, vector);
+		let defaultDirection: DirectionName | undefined = moves ? direction : (projected ?? direction);
+		if (input)
+			defaultDirection =
+				!previous && !moving
+					? (projected ?? direction)
+					: input.side
+						? (nearestDirection(assets.directions, { x: 1, y: 0 }, input.facing) ?? undefined)
+						: input.facing;
 		return resolveLive(assets, {
 			velocity: input?.velocity ?? ((moves && vector) || { x: 0, y: 0 }),
-			previous: input?.previous,
+			previous,
 			defaultDirection,
 			clips: air ?? {
 				idle: clips.ground.idle,
@@ -284,6 +295,7 @@ export function characterMountView(
 	if (p.kind === 'unavailable' || !p.direction || !p.clip)
 		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
 	const stood = air ? p : pose(gait.direction ?? facing, false);
+	const profile = isSide(p.direction) ? undefined : pose('east', !!air);
 	stowed = stowed && holdsItem(mount.project.manifest, mount.items);
 	let cache = views.get(mount.project);
 	if (!cache) views.set(mount.project, (cache = new Map()));
@@ -292,18 +304,12 @@ export function characterMountView(
 		stowed,
 		!!air,
 		!!leap,
-		leap?.derived ?? p.clip,
-		p.kind,
-		p.direction,
-		p.cell,
-		stood.clip,
-		stood.kind,
-		stood.direction,
-		stood.cell
+		poseKey(p),
+		poseKey(stood),
+		profile && poseKey(profile)
 	]);
 	const cached = cache.get(key);
-	const art =
-		cached ?? buildView(mount, assets, p, stood, pose('east', !!air), !!air, !!leap, stowed);
+	const art = cached ?? buildView(mount, assets, p, stood, profile, !!air, !!leap, stowed);
 	if (!cached) cache.set(key, art);
 	if (!art.ok) return art;
 	const travelPace = !air && gait.moving && gait.kind === 'animation' && gait.clip === walk;
@@ -311,7 +317,12 @@ export function characterMountView(
 		return art;
 	return {
 		ok: true,
-		view: { ...art.view, moving: !!air || moving, travelPace, ...(travel && { gait }) }
+		view: {
+			...art.view,
+			moving: !!air || moving,
+			travelPace,
+			...(travel && { gait, mountId: mount.id })
+		}
 	};
 }
 
@@ -320,7 +331,7 @@ function buildView(
 	assets: PresentationAvailability,
 	p: Presentation,
 	stood: Presentation,
-	profile: Presentation,
+	profile: Presentation | undefined,
 	air: boolean,
 	jumping: boolean,
 	stowed: boolean
@@ -331,10 +342,10 @@ function buildView(
 	const base = items.find(({ id }) => id === rig.baseItem);
 	const bodyOnly = base ? { [base.slot]: base.id } : mount.items;
 	const bareMount = Object.values(mount.items).every((id) => !id || id === base?.id);
-	let backsByPose = backHeights.get(assets);
-	if (!backsByPose) backHeights.set(assets, (backsByPose = new Map()));
+	let backsByPose = backHeights.get(mount.project);
+	if (!backsByPose) backHeights.set(mount.project, (backsByPose = new Map()));
 	const backOf = (of: typeof p) => {
-		const key = stableStringify([of.sequence?.derived ?? of.clip, of.kind, of.direction, of.cell]);
+		const key = stableStringify(poseKey(of));
 		const known = backsByPose.get(key);
 		if (known !== undefined) return known;
 		const backs = timelineOf(of).flatMap(({ cell }) => {
@@ -352,8 +363,7 @@ function buildView(
 	if (!back)
 		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
 	// Seen from the front or behind, the head hides the back. The side view shows how high it really is.
-	const isSide = (direction?: DirectionName | null) => direction === 'east' || direction === 'west';
-	const side = !isSide(p.direction) && isSide(profile.direction) ? backOf(profile) : null;
+	const side = profile && isSide(profile.direction) ? backOf(profile) : null;
 	const height = Math.min(back.height, Math.round((side?.height ?? Infinity) * AXIAL_BACK));
 	const saddle = saddleItem(mount.project, mount.items);
 	const bare = saddle ? { ...mount.items, [saddle.slot]: null } : null;

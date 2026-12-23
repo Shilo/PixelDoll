@@ -36,6 +36,7 @@ export interface MountView {
 	travelPace?: boolean;
 	/** The current locomotion, even when a Jump is drawn over it. */
 	gait?: Presentation;
+	mountId?: string;
 	/** Held items of a linked character that Stow hides here: they have no stowed look for this facing. */
 	stowHidden?: Item[];
 }

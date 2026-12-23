@@ -107,7 +107,7 @@ export interface PlayFrame {
 	jumpPhase: number | null;
 	mountMotion: Pick<MountMotion, 'moving' | 'sprinting' | 'jumping'>;
 	/** Travel before a click destination trims the last step. */
-	mountTravel: Omit<NonNullable<MountMotion['travel']>, 'previous'>;
+	mountTravel: Pick<NonNullable<MountMotion['travel']>, 'velocity' | 'facing' | 'side'>;
 }
 
 /** The rider's travel facing, used for its grounding and seat adjustments. */
@@ -127,6 +127,7 @@ export class PlayStep {
 	#mountClock: { view: MountView; duration: number; elapsed: number } | undefined;
 	#mountGait: PlaybackClock | undefined;
 	#mountPrevious: Presentation | undefined;
+	#mountId: string | undefined;
 
 	/** The legs under the playing attack, if any. */
 	get legs(): Readonly<AttackLegs> | undefined {
@@ -145,6 +146,7 @@ export class PlayStep {
 		this.#mountClock = undefined;
 		this.#mountGait = undefined;
 		this.#mountPrevious = undefined;
+		this.#mountId = undefined;
 	}
 
 	/** Advances by `dt` ms of play. */
@@ -332,18 +334,23 @@ export class PlayStep {
 	mountMotion(frame: PlayFrame): Pick<MountMotion, 'moving' | 'sprinting' | 'jumping' | 'travel'> {
 		return {
 			...frame.mountMotion,
-			travel: { ...frame.mountTravel, previous: this.#mountPrevious }
+			travel: {
+				...frame.mountTravel,
+				previous: this.#mountPrevious,
+				previousMountId: this.#mountId
+			}
 		};
 	}
 
 	/** Both Play hosts use the mount's own timelines. Jump samples the arc while its gait keeps time. */
 	mountFrame(view: MountView | undefined, frame: PlayFrame, dt: number): number | undefined {
-		if (!view) {
+		if (!view || view.mountId !== this.#mountId) {
 			this.#mountClock = undefined;
 			this.#mountGait = undefined;
 			this.#mountPrevious = undefined;
-			return undefined;
+			this.#mountId = view?.mountId;
 		}
+		if (!view) return undefined;
 		this.#mountPrevious = view.gait;
 		if (view.gait && !view.lift) {
 			this.#mountClock = undefined;
