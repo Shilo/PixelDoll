@@ -4,7 +4,7 @@ import { resolveZoom, type SceneCamera } from './zoom.ts';
 import type { MountLegMode } from './mountLegs.ts';
 import { readMountPreferences } from './mountStorage.ts';
 import { livePreferences } from './liveSettings.ts';
-import { layout, type Screen } from './geometry.ts';
+import { layout, PREVIEW_EXTRA, previewPlaybackHeight, type Screen } from './geometry.ts';
 import { holdScreenOpener } from './focus.ts';
 import type { DirectionName, Rig } from '../../lib/rig/rig.ts';
 import type { Img } from '../../lib/image/png.ts';
@@ -108,15 +108,16 @@ export const experience = $state({
 	liveLayering: liveSaved.layering ?? {},
 	mountLegIssue: '',
 	presentation: 'animation' as string,
-	/** The chosen zoom in CSS px per art px, shared by all views; null shows each view's fit. */
+	/** The chosen zoom in CSS px per world unit, shared by all views; null shows each view's fit. */
 	sceneZoom: null as number | null,
-	/** The shared upper zoom bound: twice the largest fit seen this session (zoom.ts zoomCeiling). */
-	zoomCeiling: 0,
-	/** Latest screen and presentation fits in CSS px per art px (0 until seen); all join the shared zoom ladder. */
+	/** The shared upper zoom bound: at least 800%, or twice the largest fit seen this session (zoom.ts zoomCeiling). */
+	zoomCeiling: 8,
+	/** Latest screen and presentation fits in CSS px per world unit (0 until seen); all join the shared zoom ladder. */
 	zoomFits: { characters: 0, studio: 0, preview: 0, topdown: 0, side: 0 },
 	/** The active Studio camera, published by WorldStage for the world backdrop. */
 	sceneCamera: null as SceneCamera | null
 });
+
 /** One screen's view of the shared zoom, given its current fit; the other screen's fit joins the ladder. */
 export function sharedZoom(screen: 'characters' | 'studio', fit: number) {
 	return resolveZoom(
@@ -187,23 +188,28 @@ export function experienceLayout(
 	width: number,
 	height: number,
 	panelReserved = panelIsOpen() || experience.panelClosing,
-	showPlayback = true,
-	playbackExtra = 0
+	showPlayback = true
 ) {
 	const characters = creatingCharacter();
-	return layout(
-		width,
-		height,
-		experience.screen,
-		experience.mode === 'preview' && !characters ? experience.playbackHeight : 0,
-		panelReserved,
-		panelSettings.side,
-		showPlayback,
-		playbackExtra,
-		{
-			characters,
-			visible: experience.visibleHeight,
-			minimumSheet: experience.creation?.minimumSheet
-		}
-	);
+	const place = (heightOfBar: number) =>
+		layout(
+			width,
+			height,
+			experience.screen,
+			heightOfBar,
+			panelReserved,
+			panelSettings.side,
+			showPlayback,
+			experience.screen !== 'characters' && !characters ? PREVIEW_EXTRA : 0,
+			{
+				characters,
+				visible: experience.visibleHeight,
+				minimumSheet: experience.creation?.minimumSheet
+			}
+		);
+	if (experience.mode !== 'preview' || characters || !showPlayback) return place(0);
+	const base = place(0);
+	if (experience.screen !== 'studio' && base.sheet) return place(experience.playbackHeight);
+	const reserved = previewPlaybackHeight(base);
+	return reserved === base.playbackHeight ? base : place(reserved);
 }

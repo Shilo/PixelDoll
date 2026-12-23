@@ -970,10 +970,6 @@ dialog.sheet.center {
 	border-radius: var(--r-sheet);
 	margin: auto;
 }
-/* Content-height desktop sheets keep the header steady while the body grows into its existing scroll limit. */
-dialog.sheet.center:not(:where(.settings-size)) {
-	margin-block: 24px auto;
-}
 dialog.sheet.center.wide {
 	width: min(720px, calc(100vw - 32px));
 }

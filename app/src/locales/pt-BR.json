@@ -1058,6 +1058,8 @@
 		"mount": "Montaria",
 		"mountItself": "{name} (ele mesmo)",
 		"mountMissing": "Personagem indisponível",
+		"openMount": "Abrir {name}",
+		"openMountConfirm": "Mudar para {name}?",
 		"noMount": "Sem montaria",
 		"noMountHelp": "Fica a pé mesmo quando as montarias aparecem.",
 		"mountGone": "A montaria vinculada foi excluída. Escolha outra montaria.",
@@ -1278,7 +1280,6 @@
 	"zoomControls": {
 		"sceneZoom": "Zoom da cena",
 		"titleWheelOrPinchToZoomFocus": "Use a roda do mouse ou faça o gesto de pinça para ajustar o zoom. Com foco na cena, use +, - e 0. Clique com o botão do meio para restaurar.",
-		"percentOfTheCharacterSTrueSize": "{percent}% do tamanho real do personagem",
 		"resetSceneZoom": "Restaurar zoom da cena",
 		"titleResetToTheFit0Or": "Voltar ao ajuste à tela (0 ou clique com o botão do meio na cena)"
 	},

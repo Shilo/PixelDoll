@@ -453,6 +453,10 @@
 	padding: 0 8px;
 	pointer-events: none;
 }
+.preview-slot {
+	min-height: var(--playback-slot);
+	align-items: flex-end;
+}
 .playback-bar {
 	display: flex;
 	align-items: center;
@@ -463,6 +467,25 @@
 	max-width: 100%;
 	padding: 4px 6px;
 	pointer-events: auto;
+}
+.playback-bar.single-row {
+	flex-wrap: nowrap;
+}
+.single-row .facing-buttons {
+	flex-shrink: 0;
+	flex-wrap: nowrap;
+}
+.single-row .playback-move {
+	min-width: 44px;
+}
+.single-row .playback-still {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.playback-play-space {
+	flex: 0 0 44px;
 }
 .playback-bar .bu-action {
 	display: flex;
@@ -519,8 +542,9 @@
 	min-width: 44px;
 	padding: 0;
 }
+/* Keep the row break independent of the translated move name. */
 .compact-playback .playback-move {
-	flex: 1 1 auto;
+	flex: 1 1 144px;
 }
 /* Room for Play, and for the frame warning with up to three digits, on the move's row. */
 .compact-playback .playback-bar .playback-move {

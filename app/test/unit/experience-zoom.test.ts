@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { worldArt } from '../../src/studio/experience/config.ts';
 import { castPose } from '../../src/studio/experience/carousel.ts';
 import {
-	heroRoom,
 	heroScale,
 	layout,
 	placeStillWorld,
@@ -20,6 +19,7 @@ import {
 	settleZoom,
 	zoomBox,
 	zoomCeiling,
+	rigScale,
 	zoomLadder,
 	zoomLevels,
 	zoomPoint,
@@ -264,7 +264,7 @@ describe('finite scene camera', () => {
 			selected: 'south',
 			body,
 			reach: body,
-			room: heroRoom(geometry),
+			fixedScale: 6,
 			width: geometry.stage.r
 		});
 		expect(row.facings).toHaveLength(5);
@@ -649,4 +649,15 @@ describe('character thumbnail scale', () => {
 	test('before its still loads, a thumbnail assumes a 64 px frame', () => {
 		expect(thumbScale(256, undefined, 1)).toBe(4);
 	});
+});
+
+test('near-integer actor pixels sharpen at fit without reversing a zoom step', () => {
+	expect(rigScale(5, 5, 57, 1)).toBe(4);
+	expect(rigScale(5, 5, 85, 1)).toBeCloseTo(225 / 85);
+	for (const height of [45, 46, 57, 76, 85])
+		for (const dpr of [1, 1.25, 2, 3]) {
+			const scales = Array.from({ length: 101 }, (_, i) => rigScale(5, 4.5 + i / 100, height, dpr));
+			expect(scales).toEqual([...scales].sort((a, b) => a - b));
+			expect(Math.abs(scales[50] * height - 225)).toBeLessThanOrEqual(225 * 0.03);
+		}
 });

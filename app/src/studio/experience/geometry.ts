@@ -22,6 +22,8 @@ export interface Box {
 	b: number;
 }
 export interface Layout {
+	/** Retain the settled layouts so snapping happens only at the ends of a panel slide. */
+	slide?: { open: Layout; closed: Layout; progress: number };
 	screen: Screen;
 	w: number;
 	h: number;
@@ -76,13 +78,20 @@ export const PLAYBACK_HEIGHT = 54;
 export const VIEW_TABS = 40;
 /** The side rail's first row: Customize's panel tabs, 44 px. */
 const PANEL_ROW = 44;
-/** In the live views the eye line sits this share of the visible character height above the feet. */
-export const EYE = 0.86;
 /** The still world's horizon, as a share of the way from the header down to the floor line: the eye line of a typical
  * character there. */
 const HORIZON = 0.64;
 /** The playback bar in three rows, as eight directions wrap it on narrow phones. */
 const WRAPPED_PLAYBACK = 146;
+
+/** Reserve the full facing row before loading the rig. Compact controls have 18px of
+ * horizontal padding and borders. Eight 44px buttons and seven 2px gaps need 366px. */
+export function previewPlaybackHeight(g: Layout): number {
+	const width = g.stage.r - g.stage.l;
+	if (g.cycleFacing || width >= EIGHT_FACING_STAGE) return PLAYBACK_HEIGHT;
+	if (width < 384 && !g.cycleManyFacings) return WRAPPED_PLAYBACK;
+	return PLAYBACK_HEIGHT + PLAYBACK_BUTTON;
+}
 
 export function ringRadius(bodyWidth: number, scale: number, magnification = 1): number {
 	return Math.max(12, bodyWidth * scale * magnification * 0.35) / magnification;
@@ -108,11 +117,13 @@ const COMPACT_STAGE = 430,
 /** One more 44 px playback button and its gap (Stow, while a held item is equipped): the bar goes compact that much sooner
  *  instead of wrapping to a second row. */
 export const PLAYBACK_BUTTON = 46;
+// Eight directions plus Inspect, Mount and Stow need 545px including gaps and padding.
+export const PREVIEW_EXTRA = 550 - COMPACT_STAGE;
 /** The shortest bottom sheet that still shows a category header and a row of tiles. */
 const MIN_SHEET = 200;
 /** Studio and creation aim for the same panel height in portrait, within each stage's space budget. */
 const sheetTarget = (height: number) => Math.round(0.62 * height);
-/** A stage this wide holds eight directions and every other playback button in one row, or two with a long move name. */
+/** A stage this wide holds eight directions and every other playback button in one row by shortening long move names. */
 const EIGHT_FACING_STAGE = 740;
 /** The least height above a wrapped playback bar: a 64 px frame at its own size, 16 px below the stage top. */
 const WRAPPED_STAGE = 16 + 64;
@@ -175,12 +186,21 @@ export function layout(
 	const portrait = screen === 'studio' && sheet && w < h;
 	const target = portrait ? sheetTarget(h) : Math.max(240, h * 0.45);
 	const extraPlayback = playbackHeight - PLAYBACK_HEIGHT;
+	// A phone with the panel open needs headroom for a rider and room for the toolbar.
+	const fixedRows = portrait && playbackExtra === PREVIEW_EXTRA;
+	// Reserve Preview's second row in every mode. A narrower open sheet cycles facings instead.
+	const rowSpace = fixedRows
+		? w >= 384 && w < EIGHT_FACING_STAGE
+			? PLAYBACK_BUTTON
+			: 0
+		: extraPlayback;
+	const portraitRoom = fixedRows ? 252 : Math.ceil(PHONE_HERO / COMPACT_FILL);
 	const heroFloor =
 		headerBottom +
 		tabs +
 		STAGE_FLOOR +
 		(portrait
-			? Math.ceil(PHONE_HERO / COMPACT_FILL) + Math.max(0, extraPlayback)
+			? portraitRoom + Math.max(0, rowSpace)
 			: PHONE_HERO / 0.75 - (showPlayback ? 0 : PLAYBACK_HEIGHT));
 	let sheetHeight = sheet
 		? Math.round(Math.min(h - 250, target, Math.max(MIN_SHEET, h - heroFloor)))
@@ -194,8 +214,9 @@ export function layout(
 		} else sheetHeight = h - headerBottom - tabs - STAGE_FLOOR >= MIN_SHEET ? MIN_SHEET : 0;
 	}
 	if (studio && sheet && sheetHeight) {
-		const available = h - headerBottom - tabs - STAGE_FLOOR - extraPlayback;
-		sheetHeight = available >= MIN_SHEET ? Math.min(sheetHeight, available) : 0;
+		const available = h - headerBottom - tabs - STAGE_FLOOR - rowSpace;
+		const targetHeight = fixedRows ? Math.max(sheetHeight, Math.ceil(h * 0.4)) : sheetHeight;
+		sheetHeight = available >= MIN_SHEET ? Math.min(targetHeight, available) : 0;
 	}
 	const openSheetTop = h - sheetHeight;
 	const panelOnly = studio && panelOpen && sheet && !sheetHeight;
@@ -207,7 +228,9 @@ export function layout(
 	const stage: Box = { l: left, r: w - (reserved - left), t: headerBottom + tabs, b: sheetTop };
 	const stageWidth = stage.r - stage.l,
 		compactPlayback = stageWidth <= COMPACT_STAGE + playbackExtra,
-		cycleFacing = stageWidth < CYCLE_STAGE;
+		cycleFacing =
+			stageWidth < CYCLE_STAGE ||
+			(sheetHeight > 0 && stageWidth < 384 && playbackExtra === PREVIEW_EXTRA);
 	// A phone held sideways (short, with the floating view tabs) lowers the bar to the window edge and lets the hero
 	// fill more of the little height left, so it still draws at 2 whole pixels per pixel.
 	const tight = studio && short && !sheet && tabs > 0;
@@ -269,11 +292,13 @@ export function layout(
 		feet: { x: feetX, y: feetY },
 		// Every screen and panel state, creation screens included, shares the world of Customize with its panel open, so
 		// opening one never moves the horizon or rescales the world. The playback bar counts at its usual height: it is
-		// measured, and shown, only after a character loads.
+		// measured, and shown, only after a character loads. Customize's reserved buttons and rows (playbackExtra) size its
+		// own sheet, not the world: Characters and the creation screens have none.
 		world:
 			screen === 'studio' &&
 			panelOpen &&
 			panelSide === 'right' &&
+			playbackExtra === 0 &&
 			playbackHeight === PLAYBACK_HEIGHT
 				? {
 						eye: horizon,
@@ -355,6 +380,7 @@ export function slideStage(open: Layout, closed: Layout, progress: number): Layo
 	const between = (from: number, to: number) => from + (to - from) * progress;
 	return {
 		...open,
+		slide: { open, closed, progress },
 		stage: {
 			l: between(closed.stage.l, open.stage.l),
 			r: between(closed.stage.r, open.stage.r),
@@ -365,6 +391,7 @@ export function slideStage(open: Layout, closed: Layout, progress: number): Layo
 		fill: between(closed.fill, open.fill),
 		sheetTop: between(closed.sheetTop, open.sheetTop),
 		playbackTop: between(closed.playbackTop, open.playbackTop),
+		playbackHeight: between(closed.playbackHeight, open.playbackHeight),
 		feet: {
 			x: between(closed.feet.x, open.feet.x),
 			y: between(closed.feet.y, open.feet.y)
@@ -372,35 +399,10 @@ export function slideStage(open: Layout, closed: Layout, progress: number): Layo
 	};
 }
 
-/** How far a live actor reaches, from the feet: `above` (the tallest gear, a mount, the jump's apex), its standing
- * `body` height and `below` (a mount's hooves). In art px for liveFrame, in CSS px as drawn for liveFeetY. */
 export interface LiveReach {
 	above: number;
 	body: number;
 	below: number;
-}
-
-/**
- * Top-down and Side-scroller have no playback bar, so they stand the character's body at the middle of the free stage.
- * Fitting this frame (the reach, pivoted at the body's middle) into liveRoom finds the largest scale that keeps the whole
- * reach inside the stage that way.
- */
-export function liveFrame(frame: { x: number; w: number }, reach: LiveReach) {
-	return {
-		x: frame.x,
-		w: frame.w,
-		y: Math.max(0, reach.above - reach.body / 2),
-		h: Math.max(0, reach.above - reach.body / 2) + reach.body / 2 + reach.below
-	};
-}
-export function liveRoom(
-	g: Layout,
-	touchRight: number | null = null
-): { above: number; side: number; below: number } {
-	const half = Math.max(0, g.stage.b - g.stage.t - 32) / 2;
-	const side =
-		touchRight === null ? heroRoom(g).side : Math.max(1, (touchRight - g.stage.l - g.edge) / 2);
-	return { above: half, below: half, side };
 }
 
 /**

@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import type { DirectionName } from '../../src/lib/rig/rig.ts';
 import { PRESETS } from '../../src/studio/characterConfig.ts';
 import {
-	MIN_SHARE,
 	focalSlot,
 	inspectionLineup,
 	pickFacings,
@@ -32,17 +31,19 @@ test('a side-panel slide holds its narrower lineup and never overshoots either p
 	const narrow = { facings: dirs('S N'), scale: 7, offsets: [-220, 220] };
 	const wide = { facings: dirs('N S E'), scale: 7, offsets: [-441, 0, 441] };
 	for (const progress of [0, 0.117, 0.21, 0.56, 0.58, 0.996, 1]) {
-		expect(slideLineup(narrow, wide, progress, 1)).toEqual({ fit: 7, lineup: narrow });
+		expect(slideLineup(narrow, wide, progress, 1)).toEqual(narrow);
 	}
 	const fractional = { ...narrow, scale: 5 / 1.009 };
-	expect(slideLineup(fractional, { ...wide, scale: fractional.scale }, 0.5, 1.009).lineup).toBe(
+	expect(slideLineup(fractional, { ...wide, scale: fractional.scale }, 0.5, 1.009)).toBe(
 		fractional
 	);
 	const larger = { ...wide, scale: 10 };
 	const steps = [1, 0.75, 0.5, 0.25, 0].map((progress) => slideLineup(narrow, larger, progress, 1));
-	expect(steps.map(({ fit }) => fit)).toEqual([7, 7.75, 8.5, 9.25, 10]);
-	expect(steps.map(({ lineup }) => lineup.scale)).toEqual([7, 7, 8, 9, 10]);
-	expect(steps.every(({ lineup }) => lineup.facings === narrow.facings)).toBe(true);
+	expect(steps.map(({ scale }) => scale)).toEqual([7, 7.75, 8.5, 9.25, 10]);
+	expect(steps.map(({ offsets }) => offsets[0])).toEqual(
+		steps.map(({ scale }) => Math.round((narrow.offsets[0] * scale) / narrow.scale))
+	);
+	expect(steps.every((lineup) => lineup.facings === narrow.facings)).toBe(true);
 });
 
 describe('chosen-scale inspection lineup', () => {
@@ -134,14 +135,14 @@ describe('lineup facings', () => {
 describe('lineup fitting', () => {
 	// A 64 px body: about 40 px wide, the pivot 56 px below its top.
 	const body = { w: 40, h: 64, x: 20, y: 56 },
-		room = { above: 56 * 14 + 5, side: 433, below: 200 },
+		fixedScale = 6,
 		four = preset('four');
 
 	test('the target stays at the same slot across every facing, centered in odd rows', () => {
 		for (const reach of [body, { ...body, w: 90, x: 70 }])
 			for (const width of [200, 700, 1396, 2400, 3440]) {
 				const rows = preset('eight').map((selected) =>
-					planLineup({ available: preset('eight'), selected, body, reach, room, width })
+					planLineup({ available: preset('eight'), selected, body, reach, fixedScale, width })
 				);
 				for (const row of rows) {
 					expect(row.offsets).toEqual(rows[0].offsets);
@@ -156,34 +157,34 @@ describe('lineup fitting', () => {
 			}
 	});
 
-	test('a wide stage shows three equal facings at a smaller whole-pixel scale', () => {
+	test('a wide stage shows three equal facings at the supplied scale', () => {
 		const row = planLineup({
 			available: four,
 			selected: 'south',
 			body,
 			reach: body,
-			room,
+			fixedScale,
 			width: 1396
 		});
 		expect(row.facings).toEqual(dirs('N S E'));
-		expect(row.scale).toBe(9);
-		expect(row.scale).toBeGreaterThanOrEqual(MIN_SHARE * 14);
+		expect(row.scale).toBe(fixedScale);
+		expect(row.scale).toBe(6);
 		expect(row.offsets[0]).toBe(-row.offsets[2]);
 		expect(row.offsets[1]).toBe(0);
 	});
 
-	test('a medium stage shows two facings, centered as a group', () => {
+	test('two available facings keep the selected one centered', () => {
 		const row = planLineup({
-			available: four,
+			available: dirs('S N'),
 			selected: 'south',
 			body,
 			reach: body,
-			room: { ...room, above: 56 * 9 + 5 },
+			fixedScale: 4,
 			width: 700
 		});
 		expect(row.facings).toEqual(dirs('S N'));
-		expect(row.scale).toBe(7);
-		expect(row.offsets[0]).toBe(-row.offsets[1]);
+		expect(row.scale).toBe(4);
+		expect(row.offsets[0]).toBe(0);
 	});
 
 	test('a stage whose width already limits the single facing keeps it alone', () => {
@@ -192,7 +193,7 @@ describe('lineup fitting', () => {
 			selected: 'east',
 			body,
 			reach: body,
-			room: { ...room, side: 180 },
+			fixedScale: 9,
 			width: 600
 		});
 		expect(row).toEqual({ facings: ['east'], scale: 9, offsets: [0] });
@@ -204,16 +205,23 @@ describe('lineup fitting', () => {
 			selected: 'east',
 			body,
 			reach: body,
-			room,
+			fixedScale,
 			width: 3000
 		});
 		expect(row.facings).toEqual(['east']);
-		expect(row.scale).toBe(14);
+		expect(row.scale).toBe(fixedScale);
 	});
 
 	test('far-reaching gear keeps every facing clear of its neighbors and inside the stage', () => {
 		const reach = { w: 50, h: 64, x: 30, y: 56 },
-			row = planLineup({ available: four, selected: 'south', body, reach, room, width: 1396 });
+			row = planLineup({
+				available: four,
+				selected: 'south',
+				body,
+				reach,
+				fixedScale,
+				width: 1396
+			});
 		expect(row.facings).toEqual(dirs('N S E'));
 		const left = row.offsets.map((o) => o - reach.x * row.scale),
 			right = row.offsets.map((o) => o + (reach.w - reach.x) * row.scale);
@@ -223,17 +231,17 @@ describe('lineup fitting', () => {
 		expect(row.offsets[focalSlot(row.facings.length)]).toBe(0);
 	});
 
-	test("a lineup never drops below half the single facing's scale", () => {
+	test('a wide mount drops companions without changing scale', () => {
 		const row = planLineup({
 			available: four,
 			selected: 'south',
 			body,
 			reach: { ...body, w: 90, x: 45 },
-			room,
+			fixedScale: 14,
 			width: 1396
 		});
-		expect(row.facings).toEqual(dirs('S N'));
-		expect(row.scale).toBeGreaterThanOrEqual(MIN_SHARE * 14);
+		expect(row.facings).toEqual(dirs('S'));
+		expect(row.scale).toBe(14);
 	});
 
 	test('a small screen keeps its single facing rather than shrink below 2x', () => {
@@ -242,7 +250,7 @@ describe('lineup fitting', () => {
 			selected: 'south',
 			body,
 			reach: body,
-			room: { above: 56 * 2 + 5, side: 300, below: 40 },
+			fixedScale: 2,
 			width: 200
 		});
 		expect(row).toEqual({ facings: ['south'], scale: 2, offsets: [0] });
@@ -255,7 +263,7 @@ describe('lineup fitting', () => {
 				selected: 'south',
 				body,
 				reach,
-				room,
+				fixedScale,
 				width: 1396
 			});
 		expect(packed.facings).toEqual(dirs('N S E'));
@@ -276,7 +284,7 @@ describe('lineup fitting', () => {
 			selected: 'south',
 			body,
 			reach: body,
-			room,
+			fixedScale: 9.5,
 			width: 1396,
 			dpr: 2
 		});

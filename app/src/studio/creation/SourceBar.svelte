@@ -12,6 +12,7 @@
 	import { ChevronLeft, ChevronRight } from '../icons.ts';
 	let {
 		oninspect,
+		singleRow,
 		item,
 		onframe,
 		manifest,
@@ -21,6 +22,7 @@
 		label
 	}: {
 		oninspect?: () => void;
+		singleRow: boolean;
 		item: boolean;
 		onframe?: (index: number) => void;
 		manifest: Manifest;
@@ -53,7 +55,12 @@
 	}
 </script>
 
-<div class="playback-bar bu-floating source-bar" role="group" aria-label={label}>
+<div
+	class="playback-bar bu-floating source-bar"
+	class:single-row={singleRow}
+	role="group"
+	aria-label={label}
+>
 	{#if !item}
 		{#if oninspect}
 			<button

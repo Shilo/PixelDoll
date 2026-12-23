@@ -1,20 +1,26 @@
+import {
+	stageFit,
+	WORLD_BODY_HEIGHT,
+	LIVE_CONTROLS,
+	liveGround,
+	livePlacement,
+	rigScale,
+	sceneCamera
+} from '../../src/studio/experience/zoom.ts';
 import { describe, expect, test } from 'vitest';
-import { actorScale } from '../../src/studio/experience/bounds.ts';
 import { actionBox, actionScale } from '../../src/studio/experience/actionArc.ts';
 import {
-	EYE,
+	PREVIEW_EXTRA,
+	previewPlaybackHeight,
 	heroRoom,
 	heroScale,
 	layout,
 	liveFeetY,
-	liveFrame,
 	liveNoteRoom,
 	liveNotesBeside,
-	liveRoom,
 	liveTouchRight,
 	PLAYBACK_BUTTON,
 	placeStillWorld,
-	placeWorld,
 	ringRise,
 	slideStage,
 	TOUCH_CLUSTER_WIDTH
@@ -55,31 +61,53 @@ describe('conservative floor ring rise', () => {
 		});
 });
 
-describe('immersive stage frame fitting', () => {
-	for (const frame of [
-		{ w: 96, h: 96, x: 48, y: 80 },
-		{ w: 256, h: 256, x: 128, y: 252 },
-		{ w: 384, h: 192, x: 300, y: 100 }
-	]) {
-		test(`complete ${frame.w}×${frame.h} frame stays inside a short phone stage`, () => {
-			const room = { above: 57, side: 148, below: 17 },
-				scale = actorScale(frame, room);
-			expect(scale).toBeGreaterThan(0);
-			expect(frame.x * scale).toBeLessThanOrEqual(room.side + 0.001);
-			expect((frame.w - frame.x) * scale).toBeLessThanOrEqual(room.side + 0.001);
-			expect(frame.y * scale).toBeLessThanOrEqual(room.above + 0.001);
-			expect((frame.h - frame.y) * scale).toBeLessThanOrEqual(room.below + 0.001);
-		});
+test('fit never falls at the first snapped step on fractional displays', () => {
+	for (const dpr of [1.25, 1.5]) {
+		let previous = 0;
+		for (let h = 470; h <= 510; h++) {
+			const fit = stageFit(layout(1280, h, 'studio', 0, false), true, dpr);
+			expect(fit).toBeGreaterThanOrEqual(previous);
+			previous = fit;
+		}
 	}
-	test('uses integer physical pixel scale when sufficient space exists', () => {
-		const density = 1.5,
-			scale = actorScale(
-				{ w: 96, h: 96, x: 48, y: 80 },
-				{ above: 400, side: 450, below: 120 },
-				density
-			);
-		expect(Number.isInteger(scale * density)).toBe(true);
-	});
+});
+/** Customize as the app lays it out (state.svelte.ts experienceLayout): Preview reserves its facing row. */
+const appStudio = (
+	w: number,
+	h: number,
+	open: boolean,
+	live = false,
+	side: 'left' | 'right' = 'right'
+) => {
+	const at = (height: number) => layout(w, h, 'studio', height, open, side, true, PREVIEW_EXTRA);
+	const base = at(0);
+	return live ? base : at(previewPlaybackHeight(base));
+};
+
+test('the toolbar bottom, camera and rig move continuously between settled layouts', () => {
+	for (const [w, h] of [
+		[360, 640],
+		[375, 667],
+		[683, 650],
+		[768, 1024],
+		[1024, 768],
+		[1158, 800]
+	]) {
+		for (const live of [false, true]) {
+			const open = appStudio(w, h, true, live),
+				closed = appStudio(w, h, false, live);
+			const bottom = (g: typeof open) => g.playbackTop + g.playbackHeight;
+			const fit = (g: typeof open) => stageFit(g, live, 2);
+			const scale = (g: typeof open) => stageFit(g, live, 2, (f) => rigScale(f, f, 57, 2));
+			for (const p of [0, 0.001, 0.25, 0.5, 0.75, 0.999, 1]) {
+				const g = slideStage(open, closed, p);
+				expect(bottom(g)).toBeLessThanOrEqual(h);
+				for (const measure of [bottom, fit, scale]) {
+					expect(measure(g)).toBeCloseTo(measure(closed) * (1 - p) + measure(open) * p, 8);
+				}
+			}
+		}
+	}
 });
 
 const SIZES = [
@@ -213,21 +241,42 @@ describe('scene geometry', () => {
 				}
 		});
 
+	// Customize sizes its portrait sheet from the rows Preview reserves, which Characters does not have.
+	for (const [w, h] of [...SIZES, [360, 640], [375, 667], [600, 960], [820, 1180], [1024, 1366]])
+		test(`${w}×${h}: the background stays put between Characters and Customize`, () => {
+			for (const side of ['right', 'left'] as const) {
+				const characters = layout(w, h, 'characters', 0, true, side);
+				for (const open of [true, false])
+					for (const live of [false, true]) {
+						const studio = appStudio(w, h, open, live, side),
+							at = `panel ${open ? 'open' : 'closed'}, ${side}, ${live ? 'live' : 'preview'}`;
+						expect(studio.world, at).toEqual(characters.world);
+						if (open && studio.feet.x === characters.feet.x)
+							expect(placeStillWorld(studio, worldArt('dark')), at).toEqual(
+								placeStillWorld(characters, worldArt('dark'))
+							);
+					}
+				expect(layout(w, h, 'creation', 0, true, side).world, side).toEqual(characters.world);
+			}
+		});
+
 	for (const [w, h] of [
 		[320, 400],
 		[844, 390],
 		[768, 1024],
 		[1440, 900]
 	])
-		test(`${w}×${h} at DPR 2: the hero scale is whole device pixels and stays inside its room`, () => {
+		test(`${w}×${h} at DPR 2: the standing rig stays inside its stage`, () => {
 			const g = layout(w, h, 'studio'),
-				room = heroRoom(g),
-				frame = { w: 64, h: 64, x: 32, y: 62 },
-				scale = actorScale(frame, room, 2);
-			expect(scale).toBeGreaterThan(0);
-			if (scale * 2 >= 1) expect(Number.isInteger(scale * 2)).toBe(true);
-			expect(frame.y * scale).toBeLessThanOrEqual(room.above + 0.001);
-			expect(g.feet.y - frame.y * scale).toBeGreaterThanOrEqual(g.stage.t);
+				fit = stageFit(g, false, 2);
+			for (const height of [45, 64, 96, 192, 256]) {
+				const scale = rigScale(fit, fit, height, 2);
+				expect(scale).toBeGreaterThan(0);
+				expect(g.feet.y - height * scale).toBeGreaterThanOrEqual(g.stage.t);
+				expect(Math.abs((height * scale) / (fit * WORLD_BODY_HEIGHT) - 1)).toBeLessThanOrEqual(
+					0.030001
+				);
+			}
 		});
 
 	test('the world scale and position change continuously while the window is resized', () => {
@@ -350,49 +399,73 @@ describe('scene geometry', () => {
 
 	for (const [w, h] of [
 		[320, 568],
+		[360, 640],
+		[390, 844],
 		[568, 320]
 	] as const)
-		test(`${w}×${h} keeps a 2x whole-pixel hero with grounded feet`, () => {
-			const g = layout(w, h, 'studio'),
-				// The demo's painted outfit stands about 62 px above its pivot in a 64 px frame.
-				scale = actorScale({ w: 64, h: 64, x: 32, y: 62 }, heroRoom(g));
-			expect(scale).toBeGreaterThanOrEqual(2);
+		test(`${w}×${h} reserves a readable hero with room for a mount`, () => {
+			const base = layout(w, h, 'studio', 0, true, 'right', true, PREVIEW_EXTRA);
+			const g = layout(
+				w,
+				h,
+				'studio',
+				previewPlaybackHeight(base),
+				true,
+				'right',
+				true,
+				PREVIEW_EXTRA
+			);
+			const height = stageFit(g, false, 1) * WORLD_BODY_HEIGHT;
+			expect(height).toBeGreaterThanOrEqual(w === 390 ? 80 : 64);
+			if (w < h) {
+				expect(g.sheetHeight).toBe(base.sheetHeight);
+				expect(g.sheetHeight).toBeGreaterThanOrEqual(h * 0.4);
+			}
 			expect(g.feet.y).toBeLessThan(g.playbackTop);
-			expect(g.feet.y).toBeLessThan(g.sheetTop);
-			// The whole hero stays below the header and the floating view tabs.
-			expect(g.feet.y - 62 * scale).toBeGreaterThanOrEqual(g.stage.t);
+			expect(g.feet.y - 2 * height).toBeGreaterThanOrEqual(g.stage.t);
 		});
 
-	test('side-scroller floor horizon sits on the eye line', () => {
-		const g = layout(1440, 900, 'studio'),
-			eye = placeWorld(g, worldArt('dark'), g.feet, g.feet.y - EYE * 400).eye;
-		const p = projection({
-			width: 1440,
-			height: 900,
-			dpr: 1,
-			theme: 'dark',
-			mode: 'side',
-			anchor: g.feet,
-			camera: { x: 0, y: 0 },
-			eye
-		});
-		expect(p.horizon).toBeCloseTo(eye, 6);
-		const topdown = projection({
-			width: 1440,
-			height: 900,
-			dpr: 1,
-			theme: 'dark',
-			mode: 'topdown',
-			anchor: g.feet,
-			camera: { x: 0, y: 0 },
-			eye
-		});
-		const ratio =
-			(travelSpeed('side') * p.focal) /
-			p.depth /
-			((travelSpeed('topdown') * topdown.focal) / topdown.depth);
-		expect(ratio).toBeGreaterThan(0.8);
-		expect(ratio).toBeLessThan(1.3);
+	test('live travel tracks standing height and zooming out never enlarges the world', () => {
+		for (const [width, height] of [
+			[1440, 900],
+			[390, 844],
+			[1024, 768]
+		]) {
+			const g = layout(width, height, 'studio', 0, false),
+				fit = stageFit(g, true, 1),
+				anchor = { x: g.feet.x, y: liveGround(g, fit) },
+				plate = worldArt('dark');
+			for (const value of [1.25, 1, 0.8, 1 / fit]) {
+				const placement = livePlacement(g, plate, anchor, fit, value);
+				const zoom = sceneCamera({
+					...placement,
+					anchor,
+					plate,
+					viewport: { l: 0, t: 0, r: width, b: height },
+					value
+				});
+				if (value <= 1) expect(zoom.backdrop.scale).toBeLessThanOrEqual(placement.backdrop.scale);
+				if (value < 1) continue;
+				const p = projection({
+					width,
+					height,
+					dpr: 1,
+					theme: 'dark',
+					mode: 'side',
+					anchor,
+					camera: { x: 0, y: 0 },
+					eye: placement.backdrop.eye,
+					zoom: {
+						anchor: zoom.anchor,
+						offset: zoom.offset,
+						value: zoom.backdrop.scale / placement.backdrop.scale
+					}
+				});
+				expect(
+					(travelSpeed('side') * p.focal) / p.depth / (fit * value * WORLD_BODY_HEIGHT)
+				).toBeCloseTo((travelSpeed('side') * 0.86) / 95, 6);
+			}
+		}
 	});
 });
 
@@ -447,9 +520,9 @@ describe('creation screen', () => {
 			expect(studio.stage.b).toBe(studio.sheetTop);
 			expect(studio.feet.y).toBe(studio.playbackTop - 14);
 			expect(studio.playbackTop + studio.playbackHeight).toBe(studio.sheetTop - 10);
-			const scale = actorScale({ w: 64, h: 64, x: 32, y: 64 }, heroRoom(studio));
-			expect(scale).toBeGreaterThanOrEqual(h >= 568 ? 2 : 1);
-			expect(studio.feet.y - 64 * scale).toBeGreaterThanOrEqual(studio.stage.t + 16);
+			const height = stageFit(studio, false, 1) * WORLD_BODY_HEIGHT;
+			expect(height).toBeGreaterThan(0);
+			expect(studio.feet.y - height).toBeGreaterThanOrEqual(studio.stage.t + 16);
 			expect(creation.sheetHeight).toBe(creationSheet);
 			expect(creation.sheetTop).toBe(h - creationSheet);
 			expect(creation.panelOnly).toBe(false);
@@ -640,27 +713,23 @@ describe('live view framing', () => {
 		[1920, 1080],
 		[320, 568]
 	] as const;
-	// A 45 px body with a tall hat (to 70 px), the jump's apex (35%) and 2 px below the feet.
-	const reach = { above: 70 + 45 * 0.35, body: 45, below: 2 };
-	const frame = { x: 16, w: 32 };
-
-	test('an open portrait sheet keeps the whole outfit beside full-size touch controls and releases the space on close', () => {
-		const outfit = { x: 34, w: 65 };
+	test('an open portrait sheet reserves full-size touch controls and releases the space on close', () => {
 		for (const [w, h] of [
 			[320, 568],
 			[390, 780],
 			[430, 932],
 			[768, 1024]
 		]) {
-			const open = layout(w, h, 'studio');
+			const open = layout(w, h, 'studio', 0, true, 'right', true, PREVIEW_EXTRA);
 			const closed = layout(w, h, 'studio', 0, false);
 			const cluster = actionScale(open.stage.b - open.stage.t);
 			expect(cluster).toBe(1);
 			const right = liveTouchRight(open, cluster)!;
 			expect(right).toBeLessThan(w - open.edge - actionBox().width);
-			const scale = actorScale(liveFrame(outfit, reach), liveRoom(open, right), 2);
-			expect(scale).toBeGreaterThanOrEqual(1.5);
-			expect(outfit.w * scale).toBeLessThanOrEqual(right - open.edge);
+			const x = Math.floor((open.edge + right) / 2),
+				scale = stageFit(open, true, 1);
+			expect(x - 34 * scale).toBeGreaterThanOrEqual(0);
+			expect(x + 31 * scale).toBeLessThanOrEqual(right);
 			const midway = slideStage(open, closed, 0.5);
 			expect(liveTouchRight(midway, cluster, 0.5)).toBeGreaterThan(right);
 			expect(liveTouchRight(closed, cluster)).toBeNull();
@@ -669,20 +738,13 @@ describe('live view framing', () => {
 		expect(liveTouchRight(layout(844, 390, 'studio'), 1)).toBeNull();
 	});
 
-	test('the default fit stands the body at the stage middle with the whole reach inside, below Preview', () => {
+	test('live fit keeps 2.4 standing heights above the ground and clears the action bar', () => {
 		for (const [w, h] of sizes) {
-			const g = layout(w, h, 'studio');
-			const scale = actorScale(liveFrame(frame, reach), liveRoom(g));
-			const feet = liveFeetY(g, {
-				above: reach.above * scale,
-				body: reach.body * scale,
-				below: reach.below * scale
-			});
-			const bodyMiddle = feet - (reach.body * scale) / 2;
-			expect(Math.abs(bodyMiddle - (g.stage.t + g.stage.b) / 2)).toBeLessThanOrEqual(1);
-			expect(feet - reach.above * scale).toBeGreaterThanOrEqual(g.stage.t + 16 - 1);
-			expect(feet + reach.below * scale).toBeLessThanOrEqual(g.stage.b - 16 + 1);
-			expect(feet).toBeLessThanOrEqual(g.feet.y);
+			const g = layout(w, h, 'studio', 0, true, 'right', true, PREVIEW_EXTRA);
+			const body = stageFit(g, true, 1) * WORLD_BODY_HEIGHT;
+			const feet = liveGround(g, body / WORLD_BODY_HEIGHT);
+			expect(feet - 2.4 * body).toBeGreaterThanOrEqual(g.stage.t + 16);
+			expect(feet).toBeLessThanOrEqual(g.stage.b - 16 - LIVE_CONTROLS);
 		}
 	});
 
