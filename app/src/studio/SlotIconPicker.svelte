@@ -18,6 +18,7 @@
 				class="icon-choice"
 				role="radio"
 				aria-checked={value === icon}
+				tabindex={value === icon ? 0 : -1}
 				aria-label={name}
 				title={name}
 				onclick={() => (value = icon)}
