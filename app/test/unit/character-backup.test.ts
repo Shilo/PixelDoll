@@ -401,8 +401,16 @@ test('backups keep Try on looks from a Pro Flash sheet and from one multi-frame 
 			await frame(),
 			await frame()
 		]),
-		short: await looks('short', '/edit-animation-v2', null, [await frame(), await frame()])
+		short: await looks('short', '/edit-animation-v2', null, [await frame(), await frame()]),
+		older: await looks('older', '/edit-animation-v2', null, [
+			await frame(),
+			await frame(),
+			await frame(),
+			await frame()
+		])
 	};
+	// From before the reference went last: its frames are the reference and three looks, not four looks.
+	character.itemVariations.older.plan.referenceCell = true;
 	// Pro Flash never sends a reference cell, and its sheets stop at 192 px.
 	const reference = await looks('reference', '/edit-image-pro-flash', { cols: 2, w: 128, h: 192 }, [
 		await art(128, 192)

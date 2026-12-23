@@ -260,7 +260,11 @@ export function createPlan(spec: CreateSpec, freshSeed = false): PeekCall[] {
 
 function itemCalls(
 	spec: Pick<ItemSpec, 'prompt' | 'key' | 'slot' | 'slotConfig' | 'method'>,
-	calls: (Omit<ItemCall, 'kind'> & { kind?: ItemCall['kind']; seed?: number; concept?: boolean })[],
+	calls: (Omit<ItemCall, 'kind'> & {
+		kind?: ItemCall['kind'];
+		seed?: number;
+		referenceLast?: boolean;
+	})[],
 	cell?: { w: number; h: number },
 	sideFacingAngle?: SideFacingAngle
 ): PeekCall[] {
@@ -328,7 +332,7 @@ function itemCalls(
 									spec.key,
 									call.cells,
 									anchor,
-									call.concept,
+									call.referenceLast,
 									sideFacingAngle,
 									specSlot(spec).class === 'held'
 								),
@@ -343,15 +347,15 @@ function itemCalls(
 					[{ kind: pose ? 'pose' : 'edit', cells: call.cells }],
 					cell && { w: cell.w + 2 * pad, h: cell.h + 2 * pad }
 				),
-				note: `Known fields only. ${pose ? 'Sends the dressed reference image, exact stored poses, appearance, action, direction and seed.' : 'Frames and image_size are prepared on submission.'} ${call.concept ? 'The uploaded artwork goes first, before the character frames. Its output is not used.' : !pose && !anchor && call.cells.length === 1 ? 'The single input is duplicated for the two-frame API minimum; only the first returned frame is used.' : ''} ${call.seed === undefined ? selectedSeed : ''} Coverage: ${call.cells.join(', ')}.`
+				note: `Known fields only. ${pose ? 'Sends the dressed reference image, exact stored poses, appearance, action, direction and seed.' : 'Frames and image_size are prepared on submission.'} ${call.referenceLast ? 'The reference artwork goes last, after the character frames. Its output is not used.' : !pose && !anchor && call.cells.length === 1 ? 'The single input is duplicated for the two-frame API minimum; only the first returned frame is used.' : ''} ${call.seed === undefined ? selectedSeed : ''} Coverage: ${call.cells.join(', ')}.`
 			},
 			({ t }) =>
 				t('apiPeek.plan.actionFrames', { action: actionText(t), count: call.cells.length }),
 			({ t }) =>
 				[
 					t(pose ? 'apiPeek.plan.itemPoseNote' : 'apiPeek.plan.itemEditNote'),
-					call.concept
-						? t('apiPeek.plan.conceptNote')
+					call.referenceLast
+						? t('apiPeek.plan.referenceLastNote')
 						: !pose && !anchor && call.cells.length === 1
 							? t('apiPeek.plan.singleInput')
 							: '',
@@ -394,7 +398,10 @@ export function itemPlan(
 			),
 			...itemCalls(
 				{ ...spec, method },
-				calls.map((call, index) => ({ ...call, concept: index === 0 && !!spec.reference })),
+				calls.map((call, index) => ({
+					...call,
+					referenceLast: index === 0 && !!spec.reference
+				})),
 				ctx.rec.manifest.rig.cell,
 				ctx.rec.manifest.rig.sideFacingAngle
 			),

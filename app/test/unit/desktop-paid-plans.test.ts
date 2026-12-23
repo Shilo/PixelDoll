@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { readAgentZip } from '../../src/desktop/agentFolder.ts';
 import { sha256, stableStringify } from '../../src/lib/image/hash.ts';
-import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { readReference } from '../../src/lib/image/reference.ts';
 import { itemPoseBatches } from '../../src/lib/items/items.ts';
 import * as db from '../../src/lib/store/db.ts';
@@ -25,6 +25,7 @@ import {
 	characterPlan,
 	equipmentPlan,
 	importedMotionPlan,
+	equipmentReference,
 	itemPlan,
 	movePlan
 } from '../../src/studio/automation/paid/plans.ts';
@@ -52,7 +53,8 @@ const fixture = vi.hoisted(() => ({
 	moving: { spec: null as { activityScope?: string } | null },
 	settingUp: { spec: null as { activityScope?: string } | null },
 	desktop: true,
-	worn: {} as Record<string, string>
+	worn: {} as Record<string, string>,
+	variants: {} as Record<string, string>
 }));
 vi.mock('../../src/desktop/native.ts', async (original) => ({
 	...(await original<typeof import('../../src/desktop/native.ts')>()),
@@ -71,7 +73,7 @@ vi.mock('../../src/lib/i18n.ts', () => ({
 		typeof value === 'string' ? value : value.key
 }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
-	doc: { id: 'rig-fixture', items: fixture.worn },
+	doc: { id: 'rig-fixture', items: fixture.worn, variants: fixture.variants },
 	openingProjectId: () => '',
 	flushSave: async () => {},
 	pendingMoves: () => [],
@@ -123,6 +125,7 @@ const launch = (kind: Receipt['kind']) => ({
 
 beforeEach(async () => {
 	vi.clearAllMocks();
+	delete fixture.variants.hat;
 	fixture.app.key = '';
 	fixture.moveWorkBlock.mockReturnValue(undefined);
 	fixture.setupWorkBlock.mockReturnValue(undefined);
@@ -1815,6 +1818,42 @@ test('create_item reads a reference from an intake ZIP or a saved item and binds
 	await expect(itemPlan({ ...args, referenceItem: 'cloak' })).rejects.toMatchObject({
 		code: 'not_found'
 	});
+});
+
+test('a saved item is a reference as the Wardrobe shows it, and a redraw keeps the colors its prompt describes', async () => {
+	vi.mocked(readReference).mockResolvedValue({
+		base64: 'png',
+		width: 64,
+		height: 64,
+		name: 'hat.png',
+		previewBox: '0 0 64 64'
+	});
+	const pixels = async (file: File) => decodePngBytes(new Uint8Array(await file.arrayBuffer()));
+	const args = {
+		characterId,
+		slot: 'head',
+		prompt: 'A brown hood',
+		poseOn: [],
+		referenceItem: 'hat'
+	};
+	fixture.variants.hat = 'blue';
+	await itemPlan(args);
+	await itemPlan({ ...args, replaces: 'hat' });
+	// Redrawn after another item, it takes that one as it is worn.
+	const { items } = fixture.project!.manifest;
+	items.push({ ...structuredClone(items.find(({ id }) => id === 'hat')!), id: 'cap', name: 'cap' });
+	await itemPlan({ ...args, replaces: 'cap' });
+	const at = (18 * 64 + 20) * 4;
+	const [worn, original, other] = await Promise.all(
+		vi.mocked(readReference).mock.calls.map(([file]) => pixels(file))
+	);
+	expect([...worn.data.slice(at, at + 4)]).toEqual([0, 0, 255, 255]);
+	expect([...original.data.slice(at, at + 4)]).toEqual([120, 120, 120, 255]);
+	expect([...other.data.slice(at, at + 4)]).toEqual([0, 0, 255, 255]);
+
+	// Too large for the new item's frame: the empty edges go before any pixel is resized.
+	const small = await equipmentReference(args, fixture.project!, { width: 32, height: 64 }, signal);
+	expect(await pixels(small!.file)).toMatchObject({ w: 1, h: 1 });
 });
 
 test('create_item replaces a saved item in its slot, as Studio redraws it, and binds that into the quote', async () => {

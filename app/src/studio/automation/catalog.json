@@ -1921,7 +1921,7 @@
 				"prompt": {
 					"type": "string",
 					"description": "What the item looks like, including colors.",
-					"maxLength": 1000
+					"maxLength": 600
 				},
 				"name": {
 					"type": "string",
@@ -3944,6 +3944,11 @@
 						}
 					},
 					"additionalProperties": false
+				},
+				"referenceItem": {
+					"type": "string",
+					"description": "Saved item id whose art is the reference.",
+					"maxLength": 200
 				},
 				"maxGenerations": { "type": "number", "minimum": 0 },
 				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },

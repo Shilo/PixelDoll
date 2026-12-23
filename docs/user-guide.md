@@ -312,6 +312,8 @@ one item of each can be worn together.
    **Item name** shows the suggested name until you type your own.
 2. To guide the design with artwork, optionally drop one image on **Reference** or choose **Add image**. Use an image of
    the item by itself. Uploads bigger than the shown canvas are downscaled proportionally with a notice.
+   To make a matching set, choose **Your items** beside **Reference** and pick something this character already has,
+   for example the armor for new boots. It is used as you see it, with its current colors.
    A reference can change the estimate if it requires an extra batch.
 3. Choose a **Slot**. Scroll the row for more choices. For held items, check the hand in the slot picker.
    When space and pose information allow, a subtle mark on the character shows the target area. Use the facing buttons to check other views.
@@ -340,7 +342,8 @@ In Preview, open **Wardrobe → Try on** next to **Equipped**, then choose **New
 The creator takes over the stage and sidebar, just like **New item**. Use **Back to Try on** to return to Wardrobe.
 Reopen **New try on** for the same character to resume your draft before you reload or close the tab.
 
-1. In **Appearance**, describe the item and optionally attach a reference image. Then pick a **Slot**.
+1. In **Appearance**, describe the item and optionally attach a reference image or pick one of **Your items**. Then pick a
+   **Slot**.
    **Item name** follows the description unless you type your own. A batch numbers its individual looks.
 2. Scroll to **Looks** or select its section link. Use the slider to choose how many previews to make.
    A 64 × 64 character starts with 16 looks for about 10 gens without a reference. **Advanced** lets you choose the AI
