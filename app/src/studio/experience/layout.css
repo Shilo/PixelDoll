@@ -496,7 +496,14 @@
 	gap: 2px;
 }
 .facing-buttons .bu-action {
+	position: relative;
 	padding: 0;
+}
+/* Fills the hairline gap, so a click between two facings never misses. */
+.facing-buttons .bu-action::after {
+	content: '';
+	position: absolute;
+	inset: -1px;
 }
 /* A narrow stage (geometry.ts compactPlayback) keeps every control a full 44 px target instead of compressing them:
    Inspect (infrequent), Mount settings and Stow move into More, the separators and the "Still" word go (the world note says why), and the
@@ -748,7 +755,6 @@
 .slot-rail-list {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -756,8 +762,8 @@
 .slot-tab {
 	flex: none;
 	width: 100%;
-	min-height: 52px;
-	padding: 7px 2px 6px;
+	min-height: 54px;
+	padding: 8px 2px 7px;
 }
 .slot-tab .bu-rail-label {
 	max-width: 60px;
