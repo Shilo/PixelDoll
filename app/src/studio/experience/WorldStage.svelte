@@ -764,7 +764,7 @@
 	} | null = null;
 	/** `from`: the facing Escape puts back, before a mouse press on a companion took it. */
 	function armTurn(e: PointerEvent, from = shownDirection) {
-		if (turn?.begun || !e.isPrimary || turnDirections().length < 2) return;
+		if (!e.isPrimary || turnDirections().length < 2) return;
 		const press = { x: e.clientX, y: e.clientY };
 		const hero = picks.find((p) => p.direction === shownDirection);
 		const beside = hero && !picks.some((p) => hits(e, p));
@@ -1122,6 +1122,8 @@
 	}
 	function down(e: PointerEvent) {
 		const live = experience.mode !== 'preview';
+		// Another device's press leaves the turn in progress alone.
+		if (turn?.begun) return;
 		if (ui.sheet || (e.button !== 0 && !(live && e.pointerType === 'mouse' && e.button === 2)))
 			return;
 		host.focus({ preventScroll: true });
@@ -2889,6 +2891,7 @@
 	onpointercancel={up}
 	onpointerleave={clearHover}
 	onlostpointercapture={up}
+	ondragstart={(e) => e.preventDefault()}
 	class:live={experience.mode !== 'preview'}
 >
 	<div class="world-input" aria-hidden="true"></div>
