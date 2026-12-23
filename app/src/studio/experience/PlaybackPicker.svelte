@@ -5,7 +5,7 @@
 	import type { playbackClips } from '../../lib/runtime/timeline.js';
 	import { displayMove } from '../displayMove.ts';
 	import type { MoveRef } from '../model.ts';
-	import { Ban, Check, ChevronDown, Layers2, PersonStanding, Sparkles } from '../icons.ts';
+	import { Check, ChevronDown, Layers2, PersonStanding, Sparkles } from '../icons.ts';
 	import { ALL_CLIPS, ALL_MOVES, ALL_STATES } from '../shareClips.ts';
 	import PopoverArrow from '../PopoverArrow.svelte';
 	import SettingsItemButton from '../SettingsItemButton.svelte';
@@ -24,7 +24,7 @@
 		settings = false,
 		icon: Icon = PersonStanding,
 		automatic,
-		off,
+		extra,
 		unavailable,
 		valueLabel,
 		disabled = false,
@@ -48,8 +48,8 @@
 		icon?: typeof PersonStanding;
 		/** A row that clears the choice, such as Mount's Automatic (no Riding pose). */
 		automatic?: string;
-		/** A row, after Automatic, that turns the action off, such as Fly's Don't fly: its key and label. */
-		off?: { key: string; label: string };
+		/** A row, after Automatic, that is no clip, such as Fly's Don't fly. */
+		extra?: { key: string; label: string; icon: typeof PersonStanding };
 		/** Keys that cannot be chosen, with the reason shown under the row name. */
 		unavailable?: ReadonlyMap<string, string>;
 		/** Trigger text when the current choice is none of the clips, such as a redraw's original start. */
@@ -71,8 +71,8 @@
 		valueLabel ??
 			(selected === '' && automatic
 				? automatic
-				: off && selected === off.key
-					? off.label
+				: extra && selected === extra.key
+					? extra.label
 					: clipLabel(selected))
 	);
 	const menuLabel = $derived(label ?? field ?? t(bulk ? 'share.clips' : 'common.move'));
@@ -182,8 +182,8 @@
 	<PopoverArrow />
 	<div class="menu-surface bu-popover-surface bu-floating">
 		{#if automatic}{@render option('', false, automatic)}{/if}
-		{#if off}{@render option(off.key, false, off.label)}{/if}
-		{#if automatic || off}<hr class="bu-separator" />{/if}
+		{#if extra}{@render option(extra.key, false, extra.label)}{/if}
+		{#if automatic || extra}<hr class="bu-separator" />{/if}
 		<div class="clip-groups">
 			{@render group(t('experience.tabMoves'), moves, ALL_MOVES)}
 			{@render group(t('experience.tabStates'), states, ALL_STATES)}
@@ -229,12 +229,12 @@
 			menu.hidePopover();
 		}}
 	>
-		{#if thumbnail || (key === '' && automatic) || (off && key === off.key)}
+		{#if thumbnail || (key === '' && automatic) || (extra && key === extra.key)}
 			<span class="clip-art" aria-hidden="true">
 				{#if key === '' && automatic}
 					<Sparkles size={18} />
-				{:else if off && key === off.key}
-					<Ban size={18} />
+				{:else if extra && key === extra.key}
+					<extra.icon size={18} />
 				{:else if scope}
 					<Layers2 size={18} />
 				{:else if expanded && thumbnail}

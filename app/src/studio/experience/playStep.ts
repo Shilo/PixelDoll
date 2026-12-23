@@ -378,7 +378,9 @@ export class PlayStep {
 				jumping && !mounted && !aloft ? actionSequence(a, roles.jump, loco.direction) : undefined;
 			shown = own?.sequence ?? leap;
 			if (shown) {
-				p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });
+				// A held breath keeps its moved rows.
+				const clip = shown.breath ? shown.derived! : shown.clip;
+				p = resolvePreview(a, { clip, direction: shown.direction });
 				actionCell = own ? actions.attackCell() : actions.jumpCell(shown);
 			}
 			// Without Jump art (or on a mount) the body holds its pose in the air and resumes its gait on landing.

@@ -1066,17 +1066,52 @@ test('set_play_role checks attackWith against the Attack chosen in the same call
 	delete s.experience.mountAttacks['rig-self'];
 });
 
-test('playClip shows the clip each facing plays and names one made from another clip', () => {
+test('set_play_role takes the free breath for idle alone, and only where Standing holds one pose', async () => {
+	const standing = { id: 'default', frames: [{ cell: 0, ms: 100 }] };
+	const still = { manifest: { rig: { animations: [standing] } } } as never;
+	await setPlayRole('rig-a', still, { role: 'idle', clipId: 'default~breathing' });
+	expect(s.chooseLiveRole).toHaveBeenLastCalledWith('rig-a', 'idle', 'default~breathing');
+	for (const [on, role] of [
+		[still, 'walk'],
+		[project, 'idle']
+	] as const)
+		await expect(setPlayRole('rig-a', on, { role, clipId: 'default~breathing' })).rejects.toThrow(
+			'is for role idle'
+		);
+});
+
+test('playClip shows the clip each facing plays and names one made from another clip', async () => {
 	s.playRoles = {
 		attack: [
 			{ clip: 'slash', directions: ['south'] },
 			{ clip: 'walk~attack', directions: ['south', 'east'] }
 		]
 	};
-	const own = playClip('rig-a', project, 'attack', ['south', 'east']);
+	const own = await playClip('rig-a', project, 'attack', ['south', 'east']);
 	expect(own).toMatchObject({ clip: 'slash', dirs: ['south'] });
 	expect(own.facts).toMatchObject({ byDirection: { south: 'slash', east: 'walk' } });
-	expect(() => playClip('rig-a', project, 'jump', ['south'])).toThrow('holds its pose');
+	await expect(playClip('rig-a', project, 'jump', ['south'])).rejects.toThrow('holds its pose');
+});
+
+test('playClip breathes a stowed weapon with the body, as Play and exports do', async () => {
+	const { readFile } = await import('node:fs/promises');
+	const { loadFixture } = await import('../../src/lib/compose/fixture.ts');
+	const fixture = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
+	);
+	const { items } = fixture.manifest;
+	// Drawn over the shoulders, where the breath moves it.
+	const drawn = structuredClone(items.find(({ id }) => id === 'cape_red')!.layers[0]);
+	items.find(({ id }) => id === 'sword_steel')!.stow = {
+		target: 'back',
+		layer: { ...drawn, cells: { default: { south: drawn.cells!.default.south } } },
+		provenance: []
+	};
+	s.playRoles = { idle: [{ clip: 'default~breathing', directions: ['south'] }] };
+	const { project: shown, clip } = await playClip('rig-a', fixture, 'idle', ['south'], true);
+	const look = shown.manifest.items.find(({ stowed }) => stowed)!;
+	expect(look.variantOf).toBe('sword_steel');
+	expect(new Set(look.layers[0].cells![clip].south).size).toBeGreaterThan(1);
 });
 
 test('render_frames mounted shows each facing on its mount', async () => {

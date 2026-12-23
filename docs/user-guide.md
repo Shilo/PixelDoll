@@ -717,6 +717,10 @@ doll.play_role("walk", input_vector)
 doll.play_role("idle", Vector2.ZERO)
 ```
 
+A character without an Idle can still breathe: choose **Gentle breathing** for Idle. It is free and made from Standing,
+with whole rows of pixels moving down by 1 px, and exported games play it as an animation named `standing-breathing`.
+A character that rides stands still instead, and RPG Maker sheets do not hold it.
+
 The runtime uses your choice, or its fallback when the character has no such animation (Run uses Walk, for example),
 and turns to the nearest view that has art, so a character with only east and west views walks east when asked for
 north-east. For a side-scroller, turn on `side_scroller` so attacks show only side views, as the Side-scroller does.

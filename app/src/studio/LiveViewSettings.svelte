@@ -8,11 +8,12 @@
 	import { displayMove } from './displayMove.ts';
 
 	import { chosenClip, liveClips, type LiveRole } from './experience/liveRoles.ts';
-	import { parseDerivedClipId } from '../lib/rig/derivedClips.ts';
+	import { BREATHING, canBreathe, parseDerivedClipId } from '../lib/rig/derivedClips.ts';
 	import { buildPresentation, withDerivedClips } from './experience/presentation.ts';
 	import { automaticPlay } from './experience/automaticPlay.ts';
 
 	import FlyPicker from './FlyPicker.svelte';
+	import { Wind } from './icons.ts';
 	import Help from './Help.svelte';
 
 	import NumberStepper from './NumberStepper.svelte';
@@ -125,6 +126,9 @@
 				selected={chosenClip(moves, choices, role) ?? ''}
 				label={t(label)}
 				automatic={automatic(role)}
+				extra={role === 'idle' && canBreathe(moves)
+					? { key: BREATHING, label: t('liveViews.breathing'), icon: Wind }
+					: undefined}
 				thumbnail={(key) =>
 					view.project && lookClipThumbnail(view.project, view.items, key, ui.dir)}
 				onselect={(clip) => choose(role, clip)}

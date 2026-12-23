@@ -234,8 +234,8 @@ export function runScript(
 					actions.jump.height * standing + frame.altitude - (place?.view?.lift ?? 0)
 				),
 				step: index,
-				// A made attack or jump is named by its made id (walk~attack), as set_play_role lists it.
-				clip: frame.action?.derived ?? p.clip,
+				// A made clip is named by its made id (walk~attack), as set_play_role lists it.
+				clip: frame.action?.derived ?? p.sequence?.derived ?? p.clip,
 				direction: p.direction,
 				cell: frame.cell,
 				layered: !!lower && result.attackLayered === true,

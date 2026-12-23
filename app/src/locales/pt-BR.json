@@ -4538,6 +4538,7 @@
 		"title": "Modo de jogo",
 		"animationHelp": "Animações que seu personagem usa em Vista de cima, Rolagem lateral e jogos exportados.",
 		"idle": "Parado",
+		"breathing": "Respiração suave",
 		"walk": "Andar",
 		"run": "Correr",
 		"sprint": "Disparar",

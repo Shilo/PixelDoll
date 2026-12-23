@@ -4522,6 +4522,7 @@
 		"title": "Spielmodus",
 		"animationHelp": "Animationen deiner Figur in Draufsicht, Seitenansicht und exportierten Spielen.",
 		"idle": "Ruhe",
+		"breathing": "Sanftes Atmen",
 		"walk": "Gehen",
 		"run": "Rennen",
 		"sprint": "Sprinten",

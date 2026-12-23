@@ -2,7 +2,15 @@
 // set_play_role makes. Kept apart from settingsTools.ts so render_frames loads only what Play needs.
 import { makeImg } from '../../lib/image/png.ts';
 import { over, unionFrame } from '../../lib/compose/compose.ts';
-import { addDerivedClips, deriveClip, parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
+import { followView } from '../../lib/compose/follow.ts';
+import { stowView } from '../../lib/compose/stow.ts';
+import {
+	addDerivedClips,
+	BREATHING,
+	canBreathe,
+	deriveClip,
+	parseDerivedClipId
+} from '../../lib/rig/derivedClips.ts';
 import { DEFAULT_MOUNT, mountId, NO_MOUNT, type MountLink } from '../../lib/rig/mount-link.ts';
 import type { DirectionName } from '../../lib/rig/rig.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
@@ -43,8 +51,15 @@ import { AgentError, type Json } from './contract.ts';
 import { checkWork, groundFrame, planEvidence, type SheetCell } from './evidence.ts';
 
 /** The clip a Play action plays in each facing (its chain, as exports write it), and the one the call shows: the first
- *  facing's. A made attack or jump becomes an ordinary clip of a copy, as exports make it. */
-export function playClip(id: string, p: Project, role: LiveRole, dirs: DirectionName[]) {
+ *  facing's. A made clip becomes an ordinary clip of a copy, as exports make it. A breath moves the rows of what is
+ *  drawn, so its copy is made from the character as drawn, `stowed` or not (`drawn`). */
+export async function playClip(
+	id: string,
+	p: Project,
+	role: LiveRole,
+	dirs: DirectionName[],
+	stowed = false
+) {
 	const candidates = exportPlayRoles(id, p)?.[role] ?? [];
 	const byDirection = Object.fromEntries(
 		dirs.map((d) => [d, candidates.find(({ directions }) => directions.includes(d))?.clip ?? null])
@@ -57,9 +72,12 @@ export function playClip(id: string, p: Project, role: LiveRole, dirs: Direction
 		);
 	const derived = parseDerivedClipId(first);
 	const made = derived && deriveClip(p, first);
-	const copy = made ? addDerivedClips(p, [made]) : undefined;
+	const drawn = !!made?.breath,
+		source = !drawn ? p : stowed ? stowView(followView(p)) : followView(p);
+	const copy = made ? await addDerivedClips(source, [made]) : undefined;
 	return {
 		project: copy?.project ?? p,
+		drawn,
 		clip: copy?.ids.get(first) ?? first,
 		clipId: derived?.source ?? first,
 		dirs: dirs.filter((d) => byDirection[d] === first),
@@ -216,7 +234,13 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 	// Everything is checked first, so a refused call changes nothing.
 	const clipId = String(args.clipId ?? '');
 	if (args.role === 'fly') checkFlight(project, clipId, 'clipId');
-	else if (clipId && !animations.some((clip) => clip.id === clipId))
+	else if (clipId === BREATHING) {
+		if (args.role !== 'idle' || !canBreathe(animations))
+			throw new AgentError(
+				`"${BREATHING}" is for role idle, on a character whose Standing holds one pose.`,
+				'not_ready'
+			);
+	} else if (clipId && !animations.some((clip) => clip.id === clipId))
 		throw new AgentError('Choose a saved Move or State from inspect_character.', 'not_found');
 	const poses = riderPoseOptions(project.manifest);
 	const pose = args.ridingPose === undefined ? undefined : String(args.ridingPose);

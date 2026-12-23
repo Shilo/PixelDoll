@@ -906,7 +906,7 @@
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Saved Move or State ID from inspect_character. Use an empty string for Automatic; for role fly, \"-\" turns flight off.",
+					"description": "Saved Move or State ID from inspect_character. Use an empty string for Automatic. For role idle, \"default~breathing\" plays a free gentle breath made from Standing, in Play and exports; for role fly, \"-\" turns flight off.",
 					"maxLength": 200
 				},
 				"ridingPose": {

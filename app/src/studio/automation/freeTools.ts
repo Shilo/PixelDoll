@@ -1324,13 +1324,13 @@ export const freeTools: Record<string, ToolHandler> = {
 		const play =
 			args.playRole === undefined
 				? undefined
-				: playTools.playClip(c.id, p, args.playRole as LiveRole, dirs);
+				: await playTools.playClip(c.id, p, args.playRole as LiveRole, dirs, stowed);
 		const shown = play?.project ?? p;
 		const move = moveOf(shown, play?.clip ?? args.clipId);
 		// Drawn as Play mode and every export show the character: joint follow fills item gaps, and Stow puts held items
 		// away as their stowed looks.
 		const followed = followView(shown),
-			view = stowed ? stowView(followed) : followed;
+			view = play?.drawn ? shown : stowed ? stowView(followed) : followed;
 		const shownDirs = play?.dirs ?? dirs,
 			frames = args.frames as number[] | undefined;
 		const { images, evidence, defects } = frameSheet(view, {
