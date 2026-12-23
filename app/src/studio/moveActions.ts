@@ -64,7 +64,11 @@ const ANIMAL_WALK =
 	'walking forward, lifting and placing each leg in turn, continuous even strides, no stopping or settling into a standing pose';
 /** What a four-legged body does in place of a person's punches and kicks. This wording drew the action in every view of a
  *  wolf or a horse; "a hit" in Hurt drew blood (docs/research/2026-12-23-animal-moves.md). */
-const ANIMAL_ACTIONS: readonly (readonly [id: string, group: MoveActionGroup, prompt: string])[] = [
+export const ANIMAL_ACTIONS: readonly (readonly [
+	id: string,
+	group: MoveActionGroup,
+	prompt: string
+])[] = [
 	['jump', 'movement', 'leaping up with all four legs off the ground, then landing'],
 	['bite', 'combat', 'lunging the head forward and biting, jaws open then snapping shut'],
 	['claw-swipe', 'combat', 'raising one front paw and swiping it forward, then setting it down'],

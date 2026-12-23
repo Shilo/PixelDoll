@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { skeletonCatalogs } from '../../src/lib/pixellab/motionCatalog.ts';
 import type { RigAnimation } from '../../src/lib/store/manifest.ts';
+import { describedAction, moveActions } from '../../src/studio/moveActions.ts';
 import { automaticClip, liveClips } from '../../src/studio/experience/liveRoles.ts';
 import { livePreferences, parseLivePreferences } from '../../src/studio/experience/liveSettings.ts';
 import {
@@ -129,6 +130,29 @@ describe('Live views roles', () => {
 			sources: { ...running.sources, ...{ east: charge.sources!.south } }
 		} as RigAnimation;
 		expect(automaticClip([mixed], 'attack')).toBeUndefined();
+		const hit = {
+			...charge,
+			sources: {
+				south: { motion: 'managed-skeleton-v3:cross-punch' },
+				east: { motion: 'managed-skeleton-v3:taking-punch' }
+			}
+		} as RigAnimation;
+		expect(automaticClip([hit], 'attack')).toBeUndefined();
+	});
+
+	test('A renamed animal action keeps its role, with the wording the user added', () => {
+		const actions = moveActions(undefined, false);
+		const made = (id: string, action: string, wording?: string) => {
+			const entry = actions.find((option) => option.id === action)!;
+			const motion = `pixminimax:${describedAction(entry, wording)}`;
+			return { ...clip(id), sources: { south: { motion } } } as RigAnimation;
+		};
+		expect(automaticClip([made('charge', 'bite')], 'attack')).toBe('charge');
+		expect(automaticClip([made('charge', 'rear-up', 'with a loud neigh')], 'attack')).toBe(
+			'charge'
+		);
+		expect(automaticClip([made('spring', 'jump')], 'jump')).toBe('spring');
+		expect(automaticClip([made('ouch', 'hurt')], 'attack')).toBeUndefined();
 	});
 
 	test('Idle, Walk and Run end at Standing; Attack and Jump end at the last gait made into one, then hold the pose', () => {

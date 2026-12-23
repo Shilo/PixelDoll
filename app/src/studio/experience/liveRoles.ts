@@ -6,6 +6,7 @@ import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
 import { derivedClipId } from '../../lib/rig/derivedClips.ts';
 import type { PlayRole, RigAnimation } from '../../lib/store/manifest.ts';
+import { ANIMAL_ACTIONS } from '../moveActions.ts';
 
 export const LIVE_ROLES = [
 	'idle',
@@ -81,23 +82,25 @@ export const clipWords = (clip: RigAnimation) => [
 	...moveWords(clip.id),
 	...moveWords(clip.name ?? '')
 ];
-/** The words of the ready-made action a clip was made with (rig.ts ClipSource.motion), which its own name need not say. A
- *  direction made again with another action must not give the whole clip that role, so only words all of them share count. */
+/** The words of the ready-made action each view of a clip was made with (rig.ts ClipSource.motion), which the clip's own
+ *  name need not say. An animal's action is saved as its description, then any wording the user added (describedAction). */
 function presetWords(clip: RigAnimation) {
 	const motions = Object.values(clip.sources ?? {}).flatMap((source) => source?.motion ?? []);
-	if (!motions.length) return moveWords(clip.source?.template_animation_id ?? '');
-	const [first, ...others] = motions.map((motion) =>
-		moveWords(/^(?:template-action:[^:]+|managed-[^:]+|authored):(.+)$/.exec(motion)?.[1] ?? '')
-	);
-	return first.filter((word) => others.every((words) => words.includes(word)));
+	if (!motions.length) return [moveWords(clip.source?.template_animation_id ?? '')];
+	return motions.map((motion) => {
+		const preset = /^(?:template-action:[^:]+|managed-[^:]+|authored):(.+)$/.exec(motion)?.[1];
+		const [text] = motion.replace(/^[^:]+:/, '').split('\n');
+		return moveWords(preset ?? ANIMAL_ACTIONS.find(([, , prompt]) => prompt === text)?.[0] ?? '');
+	});
 }
 
 /**
  * The clip Automatic plays for a role. Moves are searched first, then States (a State is one held pose, so any Move
  * reads better): in each, the clip with the role's own ID, then the first whose ID or name has one of the role's words,
- * then the first made with a ready-made action that has one ("Charge", made as an Uppercut), in the character's order. Idle, Walk and Run skip clips that also name an attack or jump, so a "walk-attack" never
- * stands in for the walk. Standing is never picked: it is the last fallback. Attack up and down have none: they fall
- * back to Attack.
+ * then the first whose every view was made with a ready-made action that has one ("Charge", made as an Uppercut), in the
+ * character's order. Idle, Walk and Run skip clips that also name an attack or jump, so a "walk-attack" never stands in
+ * for the walk. Standing is never picked: it is the last fallback. Attack up and down have none: they fall back to
+ * Attack.
  */
 export function automaticClip(
 	animations: readonly RigAnimation[],
@@ -113,7 +116,7 @@ export function automaticClip(
 		return (
 			clips.find((clip) => clip.id === role) ??
 			clips.find((clip) => fits(clipWords(clip))) ??
-			clips.find((clip) => fits([...clipWords(clip), ...presetWords(clip)]))
+			clips.find((clip) => presetWords(clip).every((words) => fits([...clipWords(clip), ...words])))
 		)?.id;
 	};
 	return find('move') ?? find('state');
