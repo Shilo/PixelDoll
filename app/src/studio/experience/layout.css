@@ -943,10 +943,10 @@
 	cursor: pointer;
 }
 /* One hover and press for every color control (tiles, swatches and the well): the ramp itself brightens, then darkens. */
-:is(.color-tile:hover .color-tile-ramp, .swatch:hover) {
+:is(.color-tile:hover .color-tile-ramp, .swatch:hover, .dot-swatch:not(.none):hover) {
 	filter: brightness(1.12);
 }
-:is(.color-tile:active .color-tile-ramp, .swatch:active) {
+:is(.color-tile:active .color-tile-ramp, .swatch:active, .dot-swatch:not(.none):active) {
 	filter: brightness(0.86);
 }
 /* As wide as five swatches (Original, then the presets and the well wrap in rows of five), so no row leaves a gap. The

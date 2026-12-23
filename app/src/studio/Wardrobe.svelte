@@ -1867,7 +1867,7 @@
 {#snippet editMenuItem(close: () => void, source: HTMLElement | null)}
 	{#if !edit.active && !isDemo()}
 		<button
-			class="row"
+			class="row bu-action"
 			data-variant="quiet"
 			role="menuitem"
 			onclick={() => {
@@ -2833,7 +2833,7 @@
 				<PopoverArrow />
 				<div class="menu-surface bu-popover-surface bu-floating">
 					<button
-						class="row"
+						class="row bu-action"
 						data-variant="quiet"
 						role="menuitem"
 						data-trail="wardrobe.randomLook"
@@ -2844,7 +2844,7 @@
 						)}</button
 					>
 					<button
-						class="row"
+						class="row bu-action"
 						data-variant="quiet"
 						role="menuitem"
 						data-trail="wardrobe.randomLookAndColors"
@@ -2856,7 +2856,7 @@
 					>
 					{#if tryingOn}
 						<button
-							class="row"
+							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="wardrobe.takeOffLook"
@@ -2869,7 +2869,7 @@
 						>
 					{:else}
 						<button
-							class="row"
+							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="wardrobe.takeOffAll"
@@ -2921,7 +2921,7 @@
 						{@const s = slotEntry}
 						{#if slotAt < 0}
 							<button
-								class="row"
+								class="row bu-action"
 								data-variant="quiet"
 								role="menuitem"
 								data-trail="slotMenu.show"
@@ -2936,7 +2936,7 @@
 								{@const actions = own[slotAt]}
 								{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
 								<button
-									class="row"
+									class="row bu-action"
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="wardrobe.randomSlot"
@@ -2947,7 +2947,7 @@
 									})}</button
 								>
 								<button
-									class="row"
+									class="row bu-action"
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="wardrobe.randomSlotAndColor"
@@ -2958,7 +2958,7 @@
 									})}</button
 								>
 								<button
-									class="row"
+									class="row bu-action"
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="wardrobe.takeOffSlot"
@@ -2975,7 +2975,7 @@
 							{/if}
 							{#if canImport}
 								<button
-									class="row"
+									class="row bu-action"
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="slotMenu.import"
@@ -2990,7 +2990,7 @@
 							{/if}
 							{#if !favoritesOnly}<hr />{/if}
 							<button
-								class="row"
+								class="row bu-action"
 								data-variant="quiet"
 								role="menuitem"
 								aria-disabled={slotAt === 0 || undefined}
@@ -3002,7 +3002,7 @@
 								}}><ArrowUp size={16} aria-hidden="true" />{t('wardrobe.moveUp')}</button
 							>
 							<button
-								class="row"
+								class="row bu-action"
 								data-variant="quiet"
 								role="menuitem"
 								aria-disabled={slotAt === own.length - 1 || undefined}
@@ -3014,7 +3014,7 @@
 								}}><ArrowDown size={16} aria-hidden="true" />{t('wardrobe.moveDown')}</button
 							>
 							<button
-								class="row"
+								class="row bu-action"
 								data-variant="quiet"
 								role="menuitem"
 								aria-disabled={!!slotHideBlock || undefined}
@@ -3029,7 +3029,7 @@
 							<hr />
 						{/if}
 						<button
-							class="row"
+							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="slotMenu.settings"

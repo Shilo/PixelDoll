@@ -60,7 +60,8 @@
 </script>
 
 {#if !inWindow}<button
-		class="row"
+		class="row bu-action"
+		data-variant="quiet"
 		role="menuitem"
 		data-trail="clipMenu.details"
 		onclick={() => {
@@ -80,7 +81,13 @@
 />
 <hr class="bu-separator" />
 {#if canCopy}
-	<button class="row" role="menuitem" data-trail="clipMenu.makeCopy" onclick={makeCopy}>
+	<button
+		class="row bu-action"
+		data-variant="quiet"
+		role="menuitem"
+		data-trail="clipMenu.makeCopy"
+		onclick={makeCopy}
+	>
 		<Sparkles size={16} aria-hidden="true" />{openerLabel(
 			t(kind === 'state' ? 'stateCapture.copyPose' : 'moveSheet.copyMotion')
 		)}<SurfaceChevron />
@@ -97,7 +104,8 @@
 	}}
 />
 <button
-	class="row"
+	class="row bu-action"
+	data-variant="quiet"
 	role="menuitem"
 	data-trail="clipMenu.download"
 	onclick={() => {

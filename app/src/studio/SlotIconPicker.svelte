@@ -15,7 +15,8 @@
 			{@const name = displayMessage(iconLabelMessage(icon))}
 			<button
 				type="button"
-				class="icon-choice"
+				class="icon-choice bu-action"
+				data-variant="outline"
 				role="radio"
 				aria-checked={value === icon}
 				tabindex={value === icon ? 0 : -1}
@@ -40,18 +41,5 @@
 		display: grid;
 		place-items: center;
 		min-height: 44px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
-		background: transparent;
-		color: var(--text);
-		cursor: pointer;
-	}
-	.icon-choice:hover {
-		background: var(--bg-hover);
-	}
-	.icon-choice[aria-checked='true'] {
-		border-color: var(--accent);
-		background: var(--accent-soft);
-		color: var(--accent-text);
 	}
 </style>

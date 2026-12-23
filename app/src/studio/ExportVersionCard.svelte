@@ -42,7 +42,7 @@
 		{@render children()}
 		<button
 			type="button"
-			class="version-btn"
+			class="version-btn bu-action"
 			data-trail="exportVersion.open"
 			popovertarget={menuId}
 			aria-haspopup="menu"
@@ -80,7 +80,8 @@
 		{#each versions as v (v.id)}
 			<button
 				type="button"
-				class="row version-row"
+				class="row bu-action version-row"
+				data-variant="quiet"
 				role="menuitemradio"
 				aria-checked={current === v.id}
 				data-trail="exportVersion.pick"
@@ -146,21 +147,13 @@
 		gap: 4px;
 		min-width: 44px;
 		padding: 0 10px 0 12px;
-		border: 0;
 		border-left: 1px solid var(--line-strong);
 		border-radius: 0 var(--r-card) var(--r-card) 0;
-		background: transparent;
-		color: var(--text);
-		font: inherit;
 		font-size: var(--fs-sm);
 		font-weight: 600;
-		cursor: pointer;
 	}
 	.split-card.on .version-btn {
 		border-color: color-mix(in srgb, var(--accent), transparent 45%);
-	}
-	.version-btn:hover:not(:disabled) {
-		background: color-mix(in srgb, var(--text), transparent 94%);
 	}
 	/* one focus ring around the whole card, as on the other cards, whichever half has focus; keyboard focus on the version
      half also tints it, so Tab shows whether Space selects the card or opens the menu */
@@ -174,10 +167,6 @@
 	.version-btn:focus-visible {
 		outline: none;
 		background: color-mix(in srgb, var(--accent), transparent 80%);
-	}
-	.version-btn:disabled {
-		cursor: default;
-		opacity: 0.6;
 	}
 	/* every value shares one cell, so the button keeps the longest value's width and never shifts */
 	.version-value {
@@ -206,9 +195,6 @@
 	.version-row {
 		display: grid;
 		grid-template-columns: 16px minmax(0, 1fr);
-		align-items: center;
-		width: 100%;
-		text-align: left;
 	}
 	.version-check {
 		display: inline-flex;
