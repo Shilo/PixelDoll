@@ -2936,6 +2936,13 @@
 	.frame-tabs {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+		row-gap: 4px;
+	}
+	/* The rows' targets meet across the gap that shows each row's rule. */
+	.frame-tabs button::after {
+		content: '';
+		position: absolute;
+		inset: -2px 0;
 	}
 	.frame-tabs button {
 		position: relative;
