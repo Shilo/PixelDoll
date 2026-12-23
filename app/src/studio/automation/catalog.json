@@ -5933,6 +5933,7 @@
 					"enum": [
 						"character.look",
 						"state.pose",
+						"state.animalPose",
 						"move",
 						"item.head",
 						"item.hair",

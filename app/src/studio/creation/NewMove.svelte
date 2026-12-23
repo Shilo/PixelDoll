@@ -116,6 +116,8 @@
 		isAuthoredAction,
 		itemFitEstimate,
 		moveEstimate,
+		automaticMoveModel,
+		presetNeedsDescription,
 		moveModelFitsBody,
 		rigMoveActions,
 		savedRigAction,
@@ -430,7 +432,7 @@
 		catalog.filter(({ id }) => !stateIds.has(id) && !reservedMove(id))
 	);
 	const preset = $derived(actionOptions.find((entry) => entry.id === picker));
-	const ownStart = $derived(!!(preset?.skeleton || preset?.native));
+	const ownStart = $derived(!!(preset?.skeleton || preset?.native || preset?.described));
 	const customMode = $derived(!!picker && !preset);
 	const looping = $derived(
 		loopChoice ??
@@ -669,9 +671,11 @@
 			? standingRegistrationPlan(rec, store.project, targetDirs)
 			: undefined
 	);
-	// PixelLab can't run its own action here: the linked character lacks these views, or there is none and they can't be
-	// registered. The action is then drawn from its description, as any custom action is.
+	// PixelLab has no such action, or can't run its own here: the linked character lacks these views, or there is none and
+	// they can't be registered. The action is then drawn from its description, as any custom action is.
 	const describesPreset = $derived.by(() => {
+		if (preset && m && (preset.described || presetNeedsDescription(preset, m.rig, app.balance)))
+			return true;
 		if (!ownStart || !rec || registrationPlan) return false;
 		if (!standingMotionId) return true;
 		const access = accessFor(standingMotionId)?.access;
@@ -722,10 +726,8 @@
 		return automaticModel();
 	});
 	function automaticModel(): MoveAnimationModel {
-		if (!replacing) {
-			const preferred = modelPreference;
-			return m && !moveModelFitsBody(preferred, m.rig) ? 'v3' : preferred;
-		}
+		if (!replacing)
+			return m ? automaticMoveModel(modelPreference, m.rig, app.balance) : modelPreference;
 		const preferred =
 			keptFrames ??
 			(m && moveFrames(m, { action: describing ? undefined : action, frames: baseFrames }));
@@ -2043,7 +2045,7 @@
 					</p>
 				{/if}
 				{#if describesPreset}
-					<p class="faint small">{t('moveSheet.actionDescribed')}</p>
+					{#if !preset.described}<p class="faint small">{t('moveSheet.actionDescribed')}</p>{/if}
 					{#if describedFrames !== undefined && keptFrames === undefined && describedFrames !== describedTarget}
 						<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 							<CircleAlert size={14} />{t('moveSheet.actionFramesChanged', {

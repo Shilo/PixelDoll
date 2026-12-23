@@ -52,12 +52,15 @@
 	).filter((profile) => profile !== 'body');
 	const animalCategories = Object.keys(animalLabelKeys) as (keyof typeof animalLabelKeys)[];
 	let itemList = $state<SuggestionListKey>('item.head');
-	const suggestionLists = {
-		characters: 'character.look',
-		moves: 'move',
-		states: 'state.pose'
-	} as const satisfies Record<Exclude<CreationSection, 'items'>, SuggestionListKey>;
-	const listKey = $derived(section === 'items' ? itemList : suggestionLists[section]);
+	let poseList = $state<SuggestionListKey>('state.pose');
+	const listKey = $derived(
+		{
+			characters: 'character.look',
+			moves: 'move',
+			states: poseList,
+			items: itemList
+		}[section] as SuggestionListKey
+	);
 
 	function change<Section extends CreationSection>(
 		scope: Section,
@@ -312,8 +315,17 @@
 	</select>
 {/snippet}
 
+{#snippet bodySelect(fieldId: string)}
+	<select id={fieldId} class="bu-select select" bind:value={poseList}>
+		<option value="state.pose">{t('create.form.bodyType.humanoid')}</option>
+		<option value="state.animalPose">{t('create.form.bodyType.fourLegged')}</option>
+	</select>
+{/snippet}
+
 {#if section === 'items'}
 	{@render field('suggestion-profile', 'wardrobe.slot', profileSelect)}
+{:else if section === 'states'}
+	{@render field('suggestion-body', 'create.form.bodyType.label', bodySelect)}
 {/if}
 {#key listKey}
 	<PromptSuggestionsEditor {listKey} />

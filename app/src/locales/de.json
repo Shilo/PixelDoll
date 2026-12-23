@@ -3516,6 +3516,12 @@
 		"standingFromBelly": "Vom Bauch aufstehen",
 		"yawning": "Gähnen",
 		"bark": "Bellen",
+		"bite": "Beißen",
+		"clawSwipe": "Prankenhieb",
+		"pounce": "Anspringen",
+		"rearUp": "Aufbäumen",
+		"hindKick": "Ausschlagen",
+		"howl": "Heulen",
 		"fastWalk": "Schnell gehen",
 		"sneaking": "Schleichen",
 		"attack": "Angriff",
@@ -3663,6 +3669,7 @@
 			"sit": "Sitzen",
 			"kneel": "Knien",
 			"wave": "Winken",
+			"sleep": "Schlafen",
 			"riding": "Reiten"
 		},
 		"changeHint": "Speichert einen neuen Zustand und lässt das Original unverändert. PixelLab berechnet das.",
@@ -4366,8 +4373,8 @@
 		"otherWays": "Weitere Möglichkeiten",
 		"addNamed": "{name} hinzufügen",
 		"wornEstimate": {
-			"one": "Deinen {n} getragenen Gegenstand danach hinzufügen: ca. {gens} Gen.",
-			"other": "Deine {n} getragenen Gegenstände danach hinzufügen: ca. {gens} Gen."
+			"one": "Danach optional: Deinen {n} getragenen Gegenstand für diese Bewegung zeichnen, ca. {gens} Gen.",
+			"other": "Danach optional: Deine {n} getragenen Gegenstände für diese Bewegung zeichnen, ca. {gens} Gen."
 		},
 		"noStandingDesign": "Für diese Bewegung gibt es kein gespeichertes Design in Standpose.",
 		"noDesign": "Für diesen Gegenstand ist kein Design in Standpose gespeichert, daher kann er nicht an Bewegungen angepasst werden.",

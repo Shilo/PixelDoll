@@ -3425,6 +3425,12 @@
 		"standingFromBelly": "腹ばいから立つ",
 		"yawning": "あくび",
 		"bark": "吠える",
+		"bite": "噛みつき",
+		"clawSwipe": "ひっかき",
+		"pounce": "飛びかかり",
+		"rearUp": "前脚を上げる",
+		"hindKick": "後ろ蹴り",
+		"howl": "遠吠え",
 		"fastWalk": "速歩き",
 		"sneaking": "忍び歩き",
 		"attack": "攻撃",
@@ -3572,6 +3578,7 @@
 			"sit": "座る",
 			"kneel": "ひざまずく",
 			"wave": "手を振る",
+			"sleep": "眠る",
 			"riding": "騎乗"
 		},
 		"changeHint": "新しい状態として保存し、元のポーズは変わりません。PixelLab の料金がかかります。",
@@ -4250,7 +4257,7 @@
 		"otherWays": "ほかの方法",
 		"addNamed": "{name}を追加",
 		"wornEstimate": {
-			"other": "着用中のアイテム{n}個をあとで追加：約{gens}生成分。"
+			"other": "任意：着用中のアイテム{n}個をこの動き用にあとで描く場合は約{gens}生成分。"
 		},
 		"noStandingDesign": "この動きに使える立ちポーズのデザインが保存されていません。",
 		"noDesign": "このアイテムには立ちポーズのデザインが保存されていないため、動きに合わせられません。",

@@ -18,7 +18,14 @@ import { characterEnhanceInput, enhancedDetails } from '../../enhanceCharacter.t
 import { itemMethod, newItemSpec } from '../../itemRoute.ts';
 import { itemNameFrom } from '../../model.ts';
 import { moveFrameCounts, moveReferenceEnd } from '../../moveAnimationOptions.ts';
-import { genDirs, moveFrames, moveMotionFrames, type MoveFrameSpec } from '../../movePricing.ts';
+import {
+	automaticMoveModel,
+	genDirs,
+	moveFrames,
+	moveMotionFrames,
+	type MoveFrameSpec
+} from '../../movePricing.ts';
+import { app } from '../../../lib/app.svelte.ts';
 import {
 	moveReferenceView,
 	resolveMoveSource,
@@ -232,7 +239,8 @@ export async function enhancePlan(input: Args, signal: AbortSignal): Promise<Enh
 		if (args.model !== undefined && !moveModels.some((option) => option === args.model))
 			throw new AgentError(`Choose a Move model: ${moveModels.join(', ')}.`);
 		const model =
-			moveModels.find((option) => option === args.model) ?? openingCreationSettings('moves').model;
+			moveModels.find((option) => option === args.model) ??
+			automaticMoveModel(openingCreationSettings('moves').model, manifest.rig, app.balance);
 		const selection = args.startFrom as (MoveSourceSelection & { cell: number }) | undefined;
 		if (selection?.clip === DEFAULT_MOVE)
 			throw new AgentError('Omit startFrom to use the character’s Standing pose.');

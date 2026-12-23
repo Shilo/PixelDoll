@@ -3425,6 +3425,12 @@
 		"standingFromBelly": "从趴卧起身",
 		"yawning": "打哈欠",
 		"bark": "吠叫",
+		"bite": "撕咬",
+		"clawSwipe": "爪击",
+		"pounce": "扑击",
+		"rearUp": "扬起前蹄",
+		"hindKick": "后踢",
+		"howl": "嚎叫",
 		"fastWalk": "快走",
 		"sneaking": "潜行",
 		"attack": "攻击",
@@ -3572,6 +3578,7 @@
 			"sit": "坐下",
 			"kneel": "单膝跪地",
 			"wave": "挥手",
+			"sleep": "睡觉",
 			"riding": "骑乘"
 		},
 		"changeHint": "会另存为新状态，原姿势保持不变。PixelLab 会对此收费。",
@@ -4250,7 +4257,7 @@
 		"otherWays": "其他方式",
 		"addNamed": "添加{name}",
 		"wornEstimate": {
-			"other": "随后添加已穿戴的{n}件物品：约{gens}次生成。"
+			"other": "可选：随后为此动作绘制已穿戴的{n}件物品，约{gens}次生成。"
 		},
 		"noStandingDesign": "没有可用于此动作的已保存站姿设计。",
 		"noDesign": "这件物品没有已保存的站姿设计，因此无法适配到动作。",

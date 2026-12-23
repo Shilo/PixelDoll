@@ -6,6 +6,7 @@ import { moveTemplatePrompt } from './moveAnimationOptions.ts';
 export type SuggestionListKey =
 	| 'character.look'
 	| 'state.pose'
+	| 'state.animalPose'
 	| 'move'
 	| `item.${Exclude<SlotProfile, 'body'>}`
 	| `animal.${AnimalCategory}`;
@@ -87,6 +88,38 @@ export const promptSuggestionDefaults: Record<SuggestionListKey, readonly Sugges
 			action: 'riding',
 			prompt:
 				'Hold a still riding pose. Preserve the direction, camera, clothing and proportions. Sit upright astride an invisible seat, with knees bent apart and the lower legs hanging at the sides, feet under the hips. Keep hands forward at waist height. Draw only the character on transparency.'
+		}
+	],
+	'state.animalPose': [
+		{
+			id: 'sit',
+			titleKey: 'stateCapture.poses.sit',
+			prompt: 'Sit back on the haunches with both front legs straight.'
+		},
+		{
+			id: 'lieDown',
+			titleKey: 'moveNames.lieDown',
+			prompt: 'Lie down on the belly, front legs stretched forward, head up.'
+		},
+		{
+			id: 'sleep',
+			titleKey: 'stateCapture.poses.sleep',
+			prompt: 'Curl up asleep on the ground, eyes closed.'
+		},
+		{
+			id: 'crouch',
+			titleKey: 'stateCapture.poses.crouch',
+			prompt: 'Crouch low with the chest near the ground, ready to pounce.'
+		},
+		{
+			id: 'rearUp',
+			titleKey: 'moveNames.rearUp',
+			prompt: 'Rear up on the hind legs, both front legs bent in front of the chest.'
+		},
+		{
+			id: 'howl',
+			titleKey: 'moveNames.howl',
+			prompt: 'Tilt the head back and howl at the sky.'
 		}
 	],
 	// Ride stays out: the Move sheet never offers it as a template.

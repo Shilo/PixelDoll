@@ -3425,6 +3425,12 @@
 		"standingFromBelly": "엎드렸다 일어나기",
 		"yawning": "하품",
 		"bark": "짖기",
+		"bite": "물기",
+		"clawSwipe": "할퀴기",
+		"pounce": "덮치기",
+		"rearUp": "앞발 들고 서기",
+		"hindKick": "뒷발차기",
+		"howl": "울부짖기",
 		"fastWalk": "빠르게 걷기",
 		"sneaking": "살금살금 걷기",
 		"attack": "공격",
@@ -3572,6 +3578,7 @@
 			"sit": "앉기",
 			"kneel": "무릎 꿇기",
 			"wave": "손 흔들기",
+			"sleep": "잠자기",
 			"riding": "탑승"
 		},
 		"changeHint": "새 상태로 저장하고 원본은 그대로 둬요. PixelLab 요금이 부과돼요.",
@@ -4250,7 +4257,7 @@
 		"otherWays": "다른 방법",
 		"addNamed": "{name} 추가",
 		"wornEstimate": {
-			"other": "착용 중인 아이템 {n}개를 나중에 추가: 약 {gens}회 생성."
+			"other": "선택 사항: 착용 중인 아이템 {n}개를 나중에 이 동작에 맞춰 그리면 약 {gens}회 생성."
 		},
 		"noStandingDesign": "이 동작에 사용할 서 있는 자세의 디자인이 저장되어 있지 않습니다.",
 		"noDesign": "이 아이템에는 서 있는 자세의 디자인이 저장되어 있지 않아서 동작에 맞출 수 없어요.",

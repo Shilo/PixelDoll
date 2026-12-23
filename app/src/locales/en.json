@@ -3516,6 +3516,12 @@
 		"standingFromBelly": "Standing from belly",
 		"yawning": "Yawning",
 		"bark": "Bark",
+		"bite": "Bite",
+		"clawSwipe": "Claw swipe",
+		"pounce": "Pounce",
+		"rearUp": "Rear up",
+		"hindKick": "Hind kick",
+		"howl": "Howl",
 		"fastWalk": "Fast walk",
 		"sneaking": "Sneaking",
 		"attack": "Attack",
@@ -3663,6 +3669,7 @@
 			"sit": "Sit",
 			"kneel": "Kneel",
 			"wave": "Wave",
+			"sleep": "Sleep",
 			"riding": "Riding"
 		},
 		"changeHint": "Saves a new state and leaves the original alone. PixelLab charges for this.",
@@ -4366,8 +4373,8 @@
 		"otherWays": "Other ways",
 		"addNamed": "Add {name}",
 		"wornEstimate": {
-			"one": "Adding your {n} worn item afterward: about {gens} gens.",
-			"other": "Adding your {n} worn items afterward: about {gens} gens."
+			"one": "Optional afterward: drawing your {n} worn item for this move costs about {gens} gens.",
+			"other": "Optional afterward: drawing your {n} worn items for this move costs about {gens} gens."
 		},
 		"noStandingDesign": "There’s no saved standing design for this move.",
 		"noDesign": "This item has no saved standing design, so it can’t be fitted to moves.",

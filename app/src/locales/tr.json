@@ -3516,6 +3516,12 @@
 		"standingFromBelly": "Yüzüstünden kalkma",
 		"yawning": "Esneme",
 		"bark": "Havlama",
+		"bite": "Isırma",
+		"clawSwipe": "Pençe atma",
+		"pounce": "Üzerine atılma",
+		"rearUp": "Şahlanma",
+		"hindKick": "Çifte atma",
+		"howl": "Uluma",
 		"fastWalk": "Hızlı yürüme",
 		"sneaking": "Gizlice ilerleme",
 		"attack": "Saldırı",
@@ -3663,6 +3669,7 @@
 			"sit": "Otur",
 			"kneel": "Diz çök",
 			"wave": "El salla",
+			"sleep": "Uyuma",
 			"riding": "Binme"
 		},
 		"changeHint": "Yeni bir durum kaydeder, özgün poz değişmez. PixelLab bunun için ücret alır.",
@@ -4366,8 +4373,8 @@
 		"otherWays": "Diğer yöntemler",
 		"addNamed": "{name} ekle",
 		"wornEstimate": {
-			"one": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim.",
-			"other": "Takılı {n} eşyanı daha sonra ekleme: yaklaşık {gens} üretim."
+			"one": "Sonrasında isteğe bağlı: Takılı {n} eşyanı bu hareket için çizme, yaklaşık {gens} üretim.",
+			"other": "Sonrasında isteğe bağlı: Takılı {n} eşyanı bu hareket için çizme, yaklaşık {gens} üretim."
 		},
 		"noStandingDesign": "Bu hareket için kayıtlı bir duruş tasarımı yok.",
 		"noDesign": "Bu eşyanın kayıtlı bir duruş tasarımı yok, bu yüzden hareketlere uydurulamaz.",

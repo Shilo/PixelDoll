@@ -40,8 +40,9 @@ import {
 } from '../lib/pixellab/routes.ts';
 import { moveReferenceView } from './moveSource.ts';
 import { FACING_ROTATION_GENS, sideRotationDirections } from './facingRotation.ts';
-import { EST } from '../lib/pixellab/plans.ts';
+import { EST, PIXMINIMAX_MINIMUM_TIER, tierDecision } from '../lib/pixellab/plans.ts';
 import {
+	actionModels,
 	moveActions,
 	savedClipsBody,
 	savedMoveAction,
@@ -140,8 +141,37 @@ export const isAuthoredAction = (action?: string): action is string =>
 /** Skeleton V3 poses only a humanoid skeleton, so it is never the automatic model for another body (bodyMoveIssue). */
 export const moveModelFitsBody = (model: MoveAnimationModel, rig: Pick<Rig, 'template'>) =>
 	model !== 'skeleton-v3' || humanoidBody(rig);
+const lacksPixMiniMax = (balance: Parameters<typeof tierDecision>[0]) =>
+	tierDecision(balance, { required: PIXMINIMAX_MINIMUM_TIER }).kind === 'required';
+/** An animal's ready-made action that PixelLab offers on PixMiniMax alone, such as Breathing idle, for an account whose plan
+ *  lacks that model: Text V3 draws it from its description. */
+export const presetNeedsDescription = (
+	action: MoveAction,
+	rig: Pick<Rig, 'template'>,
+	balance: Parameters<typeof tierDecision>[0]
+) =>
+	!humanoidBody(rig) &&
+	lacksPixMiniMax(balance) &&
+	actionModels(action).every((model) => model === 'pixminimax');
+/** The model a new move takes when none is chosen: the preferred one, or PixMiniMax for a body Skeleton V3 cannot pose. It
+ *  drew an animal's runs, jumps and howls better than Text V3 for half the generations
+ *  (docs/research/2026-12-23-animal-moves.md). Text V3 steps in for an account whose plan lacks PixMiniMax. */
+export function automaticMoveModel(
+	preferred: MoveAnimationModel,
+	rig: Pick<Rig, 'template'>,
+	balance: Parameters<typeof tierDecision>[0],
+	fits: (model: MoveAnimationModel) => boolean = () => true
+): MoveAnimationModel {
+	if (moveModelFitsBody(preferred, rig)) return preferred;
+	return (
+		(lacksPixMiniMax(balance)
+			? (['v3', 'pixminimax'] as const)
+			: (['pixminimax', 'v3'] as const)
+		).find(fits) ?? 'pixminimax'
+	);
+}
 /** The ready-made actions offered for this rig, from the body PixelLab registered when known. A generated four-legged
- *  rig takes no Skeleton V3, so it offers native actions only. A linked animal whose rig.template is unset keeps its
+ *  rig takes no Skeleton V3, so it offers native gaits and animal actions. A linked animal whose rig.template is unset keeps its
  *  animal clips (docs/research/2026-12-11-pixellab-move-templates.md); their frames get humanoid joint checks. */
 export const rigMoveActions = (rig: Pick<Rig, 'template'>, registeredBody?: string) =>
 	moveActions(registeredBody ?? rig.template ?? 'mannequin', humanoidBody(rig));

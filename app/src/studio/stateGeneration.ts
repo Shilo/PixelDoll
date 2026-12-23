@@ -22,8 +22,10 @@ import {
 	DEFAULT_MOVE,
 	baseHashOf,
 	cellHash,
+	humanoidBody,
 	storedCellHashes,
 	type DirectionName,
+	type Rig,
 	type RigAnimation
 } from '../lib/rig/rig.ts';
 import * as db from '../lib/store/db.ts';
@@ -372,9 +374,15 @@ interface ApprovedMeasuring {
 	credential: string;
 }
 
-/** A State drawn without a skeleton gets its joints measured once saved, so gear can follow it: one check per drawn facing. */
-const measuringOf = ({ endpoint, source }: { endpoint: string; source: { views: unknown[] } }) =>
-	endpoint === '/animate-with-skeleton-v3' ? undefined : +(source.views.length * EST).toFixed(2);
+/** A State drawn without a skeleton gets its joints measured once saved, so gear can follow it: one check per drawn facing.
+ *  Never on a four-legged body: the check fits only a humanoid, and its Standing has no joints to follow from. */
+const measuringOf = (
+	rig: Pick<Rig, 'template'>,
+	{ endpoint, source }: { endpoint: string; source: { views: unknown[] } }
+) =>
+	endpoint === '/animate-with-skeleton-v3' || !humanoidBody(rig)
+		? undefined
+		: +(source.views.length * EST).toFixed(2);
 
 const withMeasuring = (cost: StateGenerationCost, generations: number | undefined) =>
 	generations
@@ -535,7 +543,10 @@ export async function quoteStateModels(
 							);
 				return [
 					model,
-					withMeasuring(costWithJoints(routed.cost, routed.jointFit), measuringOf(routed))
+					withMeasuring(
+						costWithJoints(routed.cost, routed.jointFit),
+						measuringOf(project.manifest.rig, routed)
+					)
 				] as const;
 			} catch {
 				return [model, null] as const;
@@ -611,7 +622,9 @@ async function prepareStatePlan(
 			'PixelLab could not confirm this account. Check your connection and try again.',
 			'connect'
 		);
-	const measureJoints = measure ? measuringOf({ endpoint, source }) : undefined;
+	const measureJoints = measure
+		? measuringOf(project.manifest.rig, { endpoint, source })
+		: undefined;
 	for (const route of [
 		endpoint,
 		...(jointFit?.quote.generations || measureJoints ? ['/estimate-skeleton'] : [])

@@ -3524,6 +3524,12 @@
 		"standingFromBelly": "Se lever depuis le ventre",
 		"yawning": "Bâiller",
 		"bark": "Aboyer",
+		"bite": "Mordre",
+		"clawSwipe": "Coup de patte",
+		"pounce": "Bondir sur la proie",
+		"rearUp": "Se cabrer",
+		"hindKick": "Ruer",
+		"howl": "Hurler",
 		"fastWalk": "Marche rapide",
 		"sneaking": "Se faufiler",
 		"attack": "Attaque",
@@ -3671,6 +3677,7 @@
 			"sit": "S’asseoir",
 			"kneel": "S’agenouiller",
 			"wave": "Saluer",
+			"sleep": "Dormir",
 			"riding": "À cheval"
 		},
 		"changeHint": "Enregistre un nouvel état sans modifier l’original. PixelLab le facture.",
@@ -4374,8 +4381,8 @@
 		"otherWays": "Autres options",
 		"addNamed": "Ajouter {name}",
 		"wornEstimate": {
-			"one": "Ajouter ensuite ton {n} objet porté : environ {gens} gén.",
-			"other": "Ajouter ensuite tes {n} objets portés : environ {gens} gén."
+			"one": "Facultatif ensuite : dessiner ton {n} objet porté pour ce mouvement, environ {gens} gén.",
+			"other": "Facultatif ensuite : dessiner tes {n} objets portés pour ce mouvement, environ {gens} gén."
 		},
 		"noStandingDesign": "Aucun modèle en pose debout n’est enregistré pour ce mouvement.",
 		"noDesign": "Aucun modèle en pose debout n’est enregistré pour cet objet : il ne peut donc pas être ajusté aux mouvements.",

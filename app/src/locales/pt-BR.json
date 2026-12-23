@@ -3532,6 +3532,12 @@
 		"standingFromBelly": "Levantar de bruços",
 		"yawning": "Bocejar",
 		"bark": "Latir",
+		"bite": "Morder",
+		"clawSwipe": "Golpe de garra",
+		"pounce": "Dar o bote",
+		"rearUp": "Empinar",
+		"hindKick": "Dar coice",
+		"howl": "Uivar",
 		"fastWalk": "Andar rápido",
 		"sneaking": "Andar furtivo",
 		"attack": "Ataque",
@@ -3679,6 +3685,7 @@
 			"sit": "Sentar",
 			"kneel": "Ajoelhar",
 			"wave": "Acenar",
+			"sleep": "Dormir",
 			"riding": "Montaria"
 		},
 		"changeHint": "Salva um novo estado e não altera o original. O PixelLab cobra por isso.",
@@ -4382,8 +4389,8 @@
 		"otherWays": "Outras opções",
 		"addNamed": "Adicionar {name}",
 		"wornEstimate": {
-			"one": "Adicionar depois seu {n} item equipado: cerca de {gens} gerações.",
-			"other": "Adicionar depois seus {n} itens equipados: cerca de {gens} gerações."
+			"one": "Opcional depois: desenhar seu {n} item equipado para este movimento, cerca de {gens} gerações.",
+			"other": "Opcional depois: desenhar seus {n} itens equipados para este movimento, cerca de {gens} gerações."
 		},
 		"noStandingDesign": "Não há um desenho em pé salvo para este movimento.",
 		"noDesign": "Este item não tem um desenho em pé salvo, então não pode ser ajustado aos movimentos.",

@@ -3425,6 +3425,12 @@
 		"standingFromBelly": "Berdiri dari tengkurap",
 		"yawning": "Menguap",
 		"bark": "Menggonggong",
+		"bite": "Menggigit",
+		"clawSwipe": "Mencakar",
+		"pounce": "Menerkam",
+		"rearUp": "Mengangkat kaki depan",
+		"hindKick": "Menendang ke belakang",
+		"howl": "Melolong",
 		"fastWalk": "Jalan cepat",
 		"sneaking": "Mengendap-endap",
 		"attack": "Serangan",
@@ -3572,6 +3578,7 @@
 			"sit": "Duduk",
 			"kneel": "Berlutut",
 			"wave": "Melambai",
+			"sleep": "Tidur",
 			"riding": "Menunggang"
 		},
 		"changeHint": "Menyimpan keadaan baru tanpa mengubah aslinya. PixelLab mengenakan biaya untuk ini.",
@@ -4250,7 +4257,7 @@
 		"otherWays": "Cara lain",
 		"addNamed": "Tambahkan {name}",
 		"wornEstimate": {
-			"other": "Menambahkan {n} item yang sedang dikenakan setelahnya: sekitar {gens} gen."
+			"other": "Opsional setelahnya: menggambar {n} item yang sedang dikenakan untuk gerakan ini, sekitar {gens} gen."
 		},
 		"noStandingDesign": "Tidak ada desain berdiri yang tersimpan untuk gerakan ini.",
 		"noDesign": "Item ini tidak memiliki desain berdiri yang tersimpan, jadi tidak dapat disesuaikan ke gerakan.",

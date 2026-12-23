@@ -34,7 +34,7 @@
 	import { playbackClips } from '../../lib/runtime/timeline.js';
 	import { displayError, displayNestedMessage } from '../../lib/i18n.ts';
 	import { errorMessage, LocalizedError, message, type Message } from '../../lib/message.ts';
-	import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
+	import { DEFAULT_MOVE, humanoidBody } from '../../lib/rig/rig.ts';
 	import { moveLabel } from '../model.ts';
 	import { choiceLabel, MODEL_NAMES, type OptionPrice } from '../modelPickers.ts';
 	import { displayDirectionList } from '../displayDirectionProblem.ts';
@@ -257,12 +257,15 @@
 		stale || doc.id !== projectId || (!!pinned && capture?.version !== pinned)
 	);
 	const flashReference = $derived(model === 'pro-flash' && !!reference);
+	const poseIdeas = $derived(
+		promptSuggestions(manifest && !humanoidBody(manifest.rig) ? 'state.animalPose' : 'state.pose')
+	);
 	// Mounted riding needs the same id in every language. Other ideas name the pose while their prompt is active.
 	const poseName = $derived.by(() => {
 		if (copy) return copyStem;
 		if (!editing || flashReference) return;
 		if (ridingIdea) return RIDING_STATE;
-		const idea = promptSuggestions('state.pose').find(
+		const idea = poseIdeas.find(
 			({ action, prompt }) => !action && prompt.trim() === description.trim()
 		);
 		return idea?.title ?? description.trim().split(/[.,;!?\n]/, 1)[0];
@@ -739,7 +742,7 @@
 				<PromptSuggestions
 					label={t('stateCapture.poseIdeas')}
 					value={description}
-					suggestions={promptSuggestions('state.pose')}
+					suggestions={poseIdeas}
 					active={ridingIdea ? RIDING_STATE : undefined}
 					onpick={pickIdea}
 				/>
