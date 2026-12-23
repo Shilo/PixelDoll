@@ -284,6 +284,10 @@
 			{#each matched as s (s.it.id)}
 				{@const random = randomMessage(s)}
 				{@const favorite = !s.base && favorites.has(s.it.id)}
+				{@const notes =
+					[favorite && `colors-favorite-${s.it.id}`, s.unworn && `colors-status-${s.it.id}`]
+						.filter(Boolean)
+						.join(' ') || undefined}
 				<!-- Hovering anywhere in the section shows its actions on desktop (hoverActions.css); touch always shows them. -->
 				<section
 					class="slot-section hover-actions-section"
@@ -301,12 +305,7 @@
 							id="colors-{s.it.id}"
 							tabindex="-1"
 							aria-label={s.name}
-							aria-describedby={[
-								favorite && `colors-favorite-${s.it.id}`,
-								s.unworn && `colors-status-${s.it.id}`
-							]
-								.filter(Boolean)
-								.join(' ') || undefined}
+							aria-describedby={notes}
 						>
 							<!-- The whole title opens the menu, like a Wardrobe slot header. -->
 							<button
@@ -316,6 +315,7 @@
 								aria-haspopup="menu"
 								aria-expanded={menuOpen && menuFor === s.it.id}
 								aria-label={s.name}
+								aria-describedby={notes}
 								onclick={() => {
 									// The same header toggles the menu closed; another header reopens it for its item.
 									if (menuOpen && menuFor !== s.it.id) closeMenu();
@@ -617,6 +617,10 @@
 	}
 	.color-section-menu .section-menu-name {
 		flex: 0 1 auto;
+	}
+	/* Its 44 px target ends where the menu's begins. */
+	.color-random {
+		margin-inline-end: 0;
 	}
 	.color-favorite {
 		display: grid;
