@@ -390,6 +390,9 @@
 	inset: 0;
 	z-index: 2;
 	touch-action: none;
+	/* A press that slips off the stage selects no text there. */
+	-webkit-user-select: none;
+	user-select: none;
 }
 .world-sky,
 .world-ground,
