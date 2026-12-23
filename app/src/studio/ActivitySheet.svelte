@@ -223,12 +223,12 @@
 	);
 	// The jobs the open Stop all confirmation names: exactly those are stopped, even if others start or finish meanwhile.
 	let stopAllTargets = $state.raw<JobRec[]>([]);
-	// Stop, Cancel and Stop all go with their jobs, also while the confirmation is open. The title takes the focus back,
-	// not another job's Stop: an Enter already on its way must not stop that job.
+	// Stop, Cancel and Stop all go with their jobs, also while the confirmation is open, and Refresh balance with the key.
+	// The title takes the focus back, not another job's Stop: an Enter already on its way must not stop that job.
 	let list = $state<HTMLElement>();
 	const stoppableStates = $derived(stoppable.map((r) => `${r.id} ${r.state}`).join());
 	$effect(() => {
-		void [stoppableStates, stopAllTargets];
+		void [stoppableStates, stopAllTargets, app.key];
 		const dialog = list?.closest('dialog'),
 			title = dialog?.querySelector<HTMLElement>('.sheet-title');
 		if (dialog && title) reclaimFocus(dialog, title);

@@ -156,7 +156,8 @@ edge in place, so a change that arrives by itself never puts another control und
 - A centered sheet holds its top edge, so an opened section grows down from the control that opened it. It rises only once
   the room below is used up. A phone sheet stays on the bottom edge.
 - A live notice goes in a sheet's `notice` slot, between body and footer: the frame stays and the body gives up the room.
-  For its first 0.8 seconds it ignores presses, which were meant for what it covers.
+  For its first 0.8 seconds it ignores presses, which were meant for what it covers. The PixelLab page in Settings shows
+  its own the same way, at the bottom of the page.
 - Loading is not a change: a sheet passes `loading` until its first usable form shows. Resizing or rotating centers it again.
 - The account balance often arrives later: `PixelLabUsage` shows its rows while checking and never gets shorter
   (`app/src/studio/keepHeight.ts`).

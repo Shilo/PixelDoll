@@ -939,10 +939,14 @@ test('jobs that finish and start in Activity never put another job’s Stop or C
 		await openSheet(page, 'activity', work.character);
 		await expect(rows('Stop')).toHaveCount(3);
 		await expect(activity.getByText('Checking usage…', { exact: true })).toBeVisible();
+		// Stop all stands below the balance, so the height the list keeps cannot hide a balance that got shorter.
 		const stop = rows('Stop').getByRole('button').first(),
+			stopAll = activity.getByRole('button', { name: 'Stop all', exact: true });
+		const atStopAll = await pointOf(stopAll),
 			atFirst = await pointOf(stop);
 		sendBalance();
 		await expect(activity.getByText(arrived, { exact: true })).toBeVisible();
+		expect(await pointOf(stopAll)).toEqual(atStopAll);
 		expect(await pointOf(stop)).toEqual(atFirst);
 		await activity.getByRole('button', { name: 'Close', exact: true }).click();
 	}

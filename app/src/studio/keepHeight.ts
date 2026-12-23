@@ -6,7 +6,8 @@ export function keepHeight(element: HTMLElement) {
 	const stop = watchSizes([element], () => {
 		if (element.offsetWidth !== width) element.style.minHeight = '';
 		width = element.offsetWidth;
-		element.style.minHeight = `${element.offsetHeight}px`;
+		// Hidden, such as in a closed menu, it has no height to keep. offsetHeight would round off part of a pixel.
+		if (width) element.style.minHeight = getComputedStyle(element).height;
 	});
 	return () => {
 		stop();
