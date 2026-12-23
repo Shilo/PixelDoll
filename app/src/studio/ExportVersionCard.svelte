@@ -171,6 +171,7 @@
 	/* every value shares one cell, so the button keeps the longest value's width and never shifts */
 	.version-value {
 		display: grid;
+		text-align: start;
 	}
 	.version-value > span {
 		grid-area: 1 / 1;

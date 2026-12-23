@@ -1,10 +1,14 @@
 import { expect, test } from 'vitest';
 import { makeImg } from '../../src/lib/image/png.ts';
+import type { Hex } from '../../src/lib/dress/palette.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
 import { shownShades } from '../../src/studio/shownShades.ts';
 
 const grays = (count: number) =>
-	Array.from({ length: count }, (_, i) => '#' + (i + 1).toString(16).padStart(2, '0').repeat(3));
+	Array.from(
+		{ length: count },
+		(_, i): Hex => `#${(i + 1).toString(16).padStart(2, '0').repeat(3)}`
+	);
 /** A character whose standing design uses each gray as often as `uses` says, and whose walk uses only the first gray. */
 const project = (uses: number[]) => {
 	const image = (counts: number[]) => {

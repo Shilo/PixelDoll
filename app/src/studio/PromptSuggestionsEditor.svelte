@@ -284,6 +284,11 @@
 		inline-size: 100%;
 		min-inline-size: 0;
 	}
+	/* Most prompts are one line: start at two (rows) and grow with the text, so the list stays short. */
+	label textarea {
+		field-sizing: content;
+		min-block-size: calc(2lh + 22px);
+	}
 	.actions {
 		display: flex;
 		flex-wrap: wrap;

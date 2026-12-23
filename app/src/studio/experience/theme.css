@@ -84,6 +84,6 @@
 		display: none;
 	}
 	.studio-app select.select {
-		padding-right: 8px;
+		padding-inline: 12px;
 	}
 }
