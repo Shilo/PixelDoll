@@ -7,7 +7,8 @@
 // again only when a page is painted, so it never holds every frame at once. The panel paints a page at a whole number of
 // device pixels per artwork pixel, so every artwork pixel keeps one size at fractional device pixel ratios. Pages become PNG
 // only when a script asks.
-import { bytesToBase64, type Img } from '../../lib/image/png.ts';
+import { over } from '../../lib/compose/compose.ts';
+import { bytesToBase64, makeImg, type Img } from '../../lib/image/png.ts';
 import { opaqueBox, type Box } from '../../lib/rig/normalize.ts';
 import { missingAt, missingFrames } from '../../lib/dress/dress.ts';
 import type { FollowedItem } from '../../lib/compose/follow.ts';
@@ -19,6 +20,36 @@ type Size = { w: number; h: number };
 type Crop = Point & Size;
 /** A drawn frame's size and opaque box (null: no opaque pixel). */
 type Measured = Size & { box: Box | null };
+
+/** Drawings that stand on the same ground, each on a canvas of one size with that ground at `frame`'s x and y; null
+ *  stays null. `lift` raises one off the ground. A ground can lie between two pixels in some facings, so each snaps to a
+ *  whole one: a sheet has whole-pixel cells. */
+export function onSharedGround(
+	drawings: readonly ({ image: Img | null; ground: Point; lift?: number } | null)[]
+) {
+	const placed = drawings.map(
+		(drawing) =>
+			drawing?.image && {
+				image: drawing.image,
+				x: Math.round(drawing.ground.x),
+				y: Math.round(drawing.ground.y) + (drawing.lift ?? 0)
+			}
+	);
+	const drawn = placed.filter((drawing) => !!drawing);
+	const x = Math.max(...drawn.map((d) => d.x)),
+		y = Math.max(...drawn.map((d) => d.y));
+	const w = x + Math.max(...drawn.map((d) => d.image.w - d.x)),
+		h = y + Math.max(0, ...drawn.map((d) => d.image.h - d.y));
+	return {
+		frame: { x, y, w, h },
+		images: placed.map((drawing) => {
+			if (!drawing) return null;
+			const image = makeImg(w, h);
+			over(image, drawing.image, x - drawing.x, y - drawing.y);
+			return image;
+		})
+	};
+}
 
 export interface SheetCell {
 	/** The frame, or a function that draws it each time its page is painted (with `measured`). */

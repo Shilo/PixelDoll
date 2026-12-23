@@ -1,7 +1,5 @@
 // Play for AI apps: what each Play action and the mount show (render_frames playRole and mounted), and the choices
 // set_play_role makes. Kept apart from settingsTools.ts so render_frames loads only what Play needs.
-import { makeImg } from '../../lib/image/png.ts';
-import { over } from '../../lib/compose/compose.ts';
 import { addDerivedClips, deriveClip, parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
 import { DEFAULT_MOUNT, mountId, NO_MOUNT } from '../../lib/rig/mount-link.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
@@ -32,7 +30,7 @@ import {
 import { experience } from '../experience/state.svelte.ts';
 import { NO_MOUNT_REASON } from '../experience/mountSource.ts';
 import { AgentError, type Json } from './contract.ts';
-import { checkWork, planEvidence, type SheetCell } from './evidence.ts';
+import { checkWork, onSharedGround, planEvidence, type SheetCell } from './evidence.ts';
 
 /** The clip a Play action plays in each facing (its chain, as exports write it), and the one the call shows: the first
  *  facing's. A made attack or jump becomes an ordinary clip of a copy, as exports make it. */
@@ -90,7 +88,8 @@ export async function renderMounted(
 		facing,
 		rider: mountedRider(id, p, outfit, { facing, stowed, mount })
 	}));
-	const drawn = riders.flatMap(({ rider }) => (rider && typeof rider !== 'string' ? [rider] : []));
+	const views = riders.map(({ rider }) => (typeof rider === 'string' ? null : rider));
+	const drawn = views.filter((rider) => !!rider);
 	if (!drawn.length)
 		throw new AgentError(
 			riders.find(({ rider }) => typeof rider === 'string')?.rider?.toString() ??
@@ -99,21 +98,9 @@ export async function renderMounted(
 		);
 	const mountPut = [...new Set(drawn.flatMap(({ mountStowHidden }) => mountStowHidden))];
 	// Every facing shares its standing ground, so the riders line up.
-	const x = Math.max(...drawn.map(({ ground }) => ground.x)),
-		y = Math.max(...drawn.map(({ ground }) => ground.y));
-	const frame = {
-		x,
-		y,
-		w: x + Math.max(...drawn.map(({ image, ground }) => image.w - ground.x)),
-		h: y + Math.max(...drawn.map(({ image, ground }) => image.h - ground.y))
-	};
+	const { frame, images } = onSharedGround(views);
 	checkWork(drawn.length, frame);
-	const cells = riders.map(({ rider }): SheetCell => {
-		if (!rider || typeof rider === 'string') return { image: null, covered: false };
-		const image = makeImg(frame.w, frame.h);
-		over(image, rider.image, x - rider.ground.x, y - rider.ground.y);
-		return { image, covered: true };
-	});
+	const cells = images.map((image): SheetCell => ({ image, covered: !!image }));
 	const pages = planEvidence(
 		[
 			{

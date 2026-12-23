@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { loadFixture } from '../../src/lib/compose/fixture.ts';
-import { makeImg } from '../../src/lib/image/png.ts';
+import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { DEFAULT_MOUNT, mountId } from '../../src/lib/rig/mount-link.ts';
 import type { Project } from '../../src/lib/store/manifest.ts';
@@ -575,6 +575,35 @@ test('a wide stowed look never moves a mounted rider off the seat, worn in the h
 	const bare = ride({ ...wide, manifest: narrow }, true).map(painted);
 	for (const [index, shot] of ride(wide, true).entries())
 		expect(painted(shot)).toEqual(expect.arrayContaining(bare[index]));
+});
+
+test('frames whose grounds lie between two pixels still share one whole-pixel sheet', async () => {
+	const demo = async (name: string) =>
+		loadFixture((path) =>
+			readFile(new URL(`../../public/fixtures/${name}/${path}`, import.meta.url))
+		);
+	s.project = await demo('s2');
+	onTestFinished(() => void (s.project = project));
+	// The Adventurer stands on a half pixel facing north or south, and on a whole one facing east.
+	const { images } = await renderPlaySequence(
+		{
+			characterId: 'rig-1',
+			mode: 'topdown',
+			steps: [
+				{ action: 'walk', direction: 'east', durationMs: 200 },
+				{ action: 'walk', direction: 'north', durationMs: 200 }
+			]
+		},
+		new AbortController().signal
+	);
+	const drawn = images!.flatMap(({ page }) =>
+		page.rows.flatMap(({ cells }) => cells.flatMap(({ image }) => (image as Img | null) ?? []))
+	);
+	expect(drawn.length).toBeGreaterThan(2);
+	for (const { w, h, data } of drawn) {
+		expect([w, h]).toEqual([Math.trunc(w), Math.trunc(h)]);
+		expect(data.length).toBe(w * h * 4);
+	}
 });
 
 test('render_play_sequence returns labeled frames with each step reported', async () => {
