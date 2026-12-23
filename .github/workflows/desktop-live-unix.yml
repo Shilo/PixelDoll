@@ -75,9 +75,15 @@ jobs:
     name: Package the Debian package
     if: github.repository == 'Shilo/PixelDoll' && inputs.linux-artifact == ''
     # The oldest supported Ubuntu sets the glibc and WebKitGTK floor of the package.
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 45
     steps:
+      - name: Install git for the checkout
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -90,11 +96,8 @@ jobs:
           cache-dependency-path: |
             app/package-lock.json
             desktop/package-lock.json
-      - name: Install Tauri build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - name: Install Tauri build dependencies and Rust
+        run: .github/ubuntu-container.sh build
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -167,23 +170,34 @@ jobs:
           retention-days: 7
 
   linux:
-    name: Linux (${{ matrix.runner }}) against the live site
+    name: Linux (Ubuntu ${{ matrix.ubuntu }}) against the live site
     needs: package-linux
     if: >-
       !cancelled() && github.repository == 'Shilo/PixelDoll' && (inputs.linux-artifact != '' || needs.package-linux.result == 'success')
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-24.04]
-    runs-on: ${{ matrix.runner }}
+        ubuntu: ["22.04", "24.04"]
+    # GitHub drops the runner image of the oldest supported Ubuntu first, so that one runs in its container.
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.ubuntu == '22.04' && fromJSON('{"image":"ubuntu:22.04","options":"--privileged --shm-size=1g"}') || '' }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 50
     env:
       PIXELDOLL_DESKTOP_LIVE_ARTIFACT: ${{ inputs.linux-artifact }}
       PIXELDOLL_DESKTOP_LIVE_SHA256: ${{ inputs.linux-sha256 }}
     steps:
+      - if: matrix.ubuntu == '22.04'
+        name: Install git for the checkout
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates git
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - if: matrix.ubuntu == '22.04'
+        name: Give the container a user, sudo and a system bus
+        run: .github/ubuntu-container.sh test
       - uses: actions/setup-node@v7
         with:
           node-version: "24.22.1"
@@ -198,30 +212,33 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.linux-artifact || 'desktop-live-linux' }}
-          path: ${{ runner.temp }}/desktop-live-package
+          path: /tmp/desktop-live-package
       - name: Find the package
         id: package
         run: |
           shopt -s nullglob
-          packages=("$RUNNER_TEMP"/desktop-live-package/PixelDoll_*_amd64.deb)
+          packages=(/tmp/desktop-live-package/PixelDoll_*_amd64.deb)
           test "${#packages[@]}" -eq 1
           echo "path=${packages[0]}" >> "$GITHUB_OUTPUT"
       # Empty when no lower version is published, as when a run checks the published version itself.
       - name: Download the published package to update
         id: previous
-        run: node desktop/test/live-previous.mjs "${{ steps.package.outputs.path }}" "$RUNNER_TEMP/desktop-live-previous"
+        run: node desktop/test/live-previous.mjs "${{ steps.package.outputs.path }}" /tmp/desktop-live-previous
       - name: Install, drive MCP against the live site, go offline, uninstall
         working-directory: desktop
         timeout-minutes: 40
-        run: xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- node --test test/live-install-unix.test.mjs
+        run: |
+          as_user=()
+          if [ "$(id -u)" = 0 ]; then as_user=(runuser -u runner -- env HOME=/home/runner XDG_RUNTIME_DIR=/run/user/1001); fi
+          "${as_user[@]}" xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- node --test test/live-install-unix.test.mjs
         env:
           PIXELDOLL_DESKTOP_LIVE_INSTALLER: ${{ steps.package.outputs.path }}
           PIXELDOLL_DESKTOP_LIVE_PREVIOUS: ${{ steps.previous.outputs.path }}
-          PIXELDOLL_DESKTOP_LIVE_LOGS: ${{ runner.temp }}/desktop-live
+          PIXELDOLL_DESKTOP_LIVE_LOGS: /tmp/desktop-live
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: desktop-live-logs-${{ matrix.runner }}
-          path: ${{ runner.temp }}/desktop-live
+          name: desktop-live-logs-ubuntu-${{ matrix.ubuntu }}
+          path: /tmp/desktop-live
           if-no-files-found: ignore
           retention-days: 7
