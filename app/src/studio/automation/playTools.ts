@@ -224,9 +224,11 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 	}
 	const target = args.mount === undefined ? undefined : String(args.mount) || DEFAULT_MOUNT;
 	const mountFly = args.mountFly === undefined ? undefined : String(args.mountFly);
-	// Only a mount change or its Fly clip reads the mount, so other calls never wait for it to load.
+	// Only a mount change, its Fly clip or reading every choice loads the mount, so a call that sets something else never
+	// waits for it.
+	const reads = Object.keys(args).every((key) => key === 'characterId');
 	const mounts =
-		target !== undefined || mountFly !== undefined
+		target !== undefined || mountFly !== undefined || reads
 			? await Promise.all([import('../mountLink.svelte.ts'), import('../state.svelte.ts')])
 			: undefined;
 	if (

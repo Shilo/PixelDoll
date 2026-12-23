@@ -758,9 +758,9 @@ test('set_play_role chooses the Fly clip a character uses as a mount, its own or
 		expect(step).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a' } });
 		expect(step.args).not.toHaveProperty('mounted');
 	}
-	// A plain read does not wait for the mount, so it reports no mountFly.
+	// A call that sets something else does not wait for the mount, so it reports no mountFly.
 	s.loadedMount.mockClear();
-	expect(await setPlayRole('rig-a', project, {})).not.toHaveProperty('mountFly');
+	expect(await setPlayRole('rig-a', project, { waist: 1 })).not.toHaveProperty('mountFly');
 	expect(s.loadedMount).not.toHaveBeenCalled();
 	// mountFly is checked against the mount's own clips and saved under the mount's id.
 	await expect(setPlayRole('rig-a', project, { mountFly: 'flap' })).rejects.toThrow(

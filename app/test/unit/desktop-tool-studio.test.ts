@@ -359,6 +359,9 @@ test('inspect_character returns the linked mount as set_play_role does, without 
 	);
 	const { mount, mountFly } = chosen as Record<string, Json>;
 	expect(itself).toMatchObject({ mount, mountFly });
+	// Reading the choices before a change names the mount's Fly clip too, so it can be put back.
+	const { data: read } = await callTool('set_play_role', { characterId }, signal);
+	expect(read).toMatchObject({ mountFly });
 	doc.id = 'fixture:s2';
 
 	expect(await inspect()).toMatchObject({ mount: 'fixture:griffin' });
