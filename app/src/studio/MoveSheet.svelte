@@ -1154,7 +1154,7 @@
 									data-size="compact"
 									data-tone="warning"
 								>
-									<CircleAlert size={14} />{bodyQualityNote(warning, t, displayDirection, nice)}
+									<CircleAlert size={14} />{bodyQualityNote(warning, t, directionLabel, nice)}
 								</p>{/each}
 						</div>
 					{/each}
@@ -1261,7 +1261,7 @@
 					data-size="compact"
 					data-tone="warning"
 				>
-					<CircleAlert size={14} />{bodyQualityNote(warning, t, displayDirection, nice)}
+					<CircleAlert size={14} />{bodyQualityNote(warning, t, directionLabel, nice)}
 				</p>{/each}
 			{#if skeletonOffer && !tierBlocked(skeletonOffer.tier)}
 				<p class="bu-notice" data-size="compact" data-tone="neutral">

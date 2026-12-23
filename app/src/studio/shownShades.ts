@@ -26,7 +26,7 @@ export function shownShades(
 	const item = p.manifest.items.find(({ id }) => id === owner);
 	if (ramp.length <= MOST || !item) return steps;
 	const counts = item.layers.flatMap(({ cells }) =>
-		Object.values(cells[item.standing ?? 'default'] ?? cells.default ?? {})
+		Object.values(cells?.[item.standing ?? 'default'] ?? cells?.default ?? {})
 			.flat(2)
 			.flatMap((hash) => (hash && p.images.get(hash)) || [])
 			.map(countsOf)
