@@ -23,6 +23,7 @@ No. With the reference as the first frame, PixelLab painted the whole character 
 - Correct means that the character stays in the key color, only the requested item is added, and the item has the reference's colors. Judged by eye.
 - Two of the six first-frame results came from the app itself (boots and a hat from a robe). They are not on the sheet below.
 - Wording A only said "the reference item". Once it drew the robe together with the boots. The final wording names the requested item and excludes "any other item it shows".
+- Made in the app with the new order, a short sword from a crystal staff was correct in all four views: a held item in a 124 px frame, sent as two requests.
 - A reference worn by the character also works, but it needs art that is already fitted to the character, so it cannot serve an uploaded picture.
 - Automatic looks keep the reference in the grid's first cell. The mask protects the rest of each cell, so the body cannot be painted.
 
@@ -37,4 +38,4 @@ No. With the reference as the first frame, PixelLab painted the whole character 
 
 ## Limits
 
-One character, one frame size and five items. No diagonal views, held items or uploaded photos were tested with the new order.
+One character and six items. No diagonal views or uploaded photos were tested with the new order.
