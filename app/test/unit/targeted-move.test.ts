@@ -1085,10 +1085,11 @@ test.each(['idle', moveTemplatePrompt('idle')])(
 );
 
 test('a described Run and Idle say what the body does, not only the name of the move', () => {
-	// PixelLab answered the bare names with a jog and a still figure (docs/research/2026-12-22-pixminimax-default.md).
-	expect(moveTemplatePrompt('run')).toMatch(/^running fast, .*arms.*, continuous even strides, /);
+	// PixelLab answered the bare names with a jog and with puffs of breath (docs/research/2026-12-22-pixminimax-default.md).
+	expect(moveTemplatePrompt('run')).toMatch(/^running fast, .*, continuous even strides, /);
+	expect(moveTemplatePrompt('run')).not.toMatch(/\barms?\b/); // A four-legged body gets this text too.
 	expect(moveTemplatePrompt('run', false)).not.toContain('continuous');
-	expect(moveTemplatePrompt('idle')).toContain('breathing');
+	expect(moveTemplatePrompt('idle')).toMatch(/^standing .*breathing/);
 	expect(moveTemplatePrompt('slash')).toBe('slash');
 });
 

@@ -38,10 +38,10 @@ export const templateLoops = (action?: string) =>
 		? MOVE_TEMPLATES[action].loop
 		: action === 'idle' || gaitTemplate(action);
 
-/** Moves whose name alone is too little: "running" mostly came back as a jog and "idle" as a still figure or one with stray
- *  objects (docs/research/2026-12-22-pixminimax-default.md). */
+/** Moves whose name alone misleads the text models: "running" mostly came back as a jog, and "breathing idle" as a still
+ *  figure or one that breathes out smoke (docs/research/2026-12-22-pixminimax-default.md). No arms: animals run too. */
 const MOTION_CUES = new Map([
-	['run', 'running fast, long strides, bent arms pumping opposite the legs'],
+	['run', 'running fast, long strides'],
 	['idle', 'standing relaxed and breathing, chest and shoulders gently rising and falling']
 ]);
 

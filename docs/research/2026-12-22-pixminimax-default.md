@@ -3,16 +3,18 @@
 Question: do Walk, Run, Idle and an attack made with PixMiniMax pass often enough to replace Skeleton V3 as the default model
 in New move, and which wording makes described moves pass?
 
-**Result: Skeleton V3 stays the default.** The PixMiniMax Walk template is as reliable as today's Walk, but its motion is not
-better, and Run, Idle and attacks did not qualify. Described Run and Idle moves now use a clearer wording. The study also
-found that shirt and shorts could not be recolored apart on PixMiniMax frames, and on many Skeleton V3 frames; that is fixed.
+**Result: Skeleton V3 stays the default.** The PixMiniMax Walk template reads as a walk as often as today's Walk, but its loop
+and rating are not better, and Run, Idle and attacks did not qualify. Described Run and Idle moves now use a
+clearer wording. The study also found that shirt and shorts could not be recolored apart on PixMiniMax frames, and on many
+Skeleton V3 frames; that is fixed.
 
-The runs cost 805.4 generations and no credits (the receipts of 1,260 requests on a Tier 3 account).
+The runs cost 868.6 generations and no credits (the receipts of about 1,300 requests on a Tier 3 account).
 
 ## Setup
 
 - Characters: `four` (92 px frame, shirt and shorts, 4 drawn views), `dwarf` (80 px frame, 8 views, seed 101 only) and
-  `braid` (8 views, seeds 202 and 303). `dwarf` was replaced because PixelLab had drawn a hammer in its hand.
+  `braid` (8 views, seeds 202 and 303, and Text V3 at seed 101). `dwarf` was replaced because PixelLab had drawn a hammer
+  in its hand.
 - Every clip has 8 frames. Requests were built by the app's own functions and sent once.
 - Review: one sheet per character, action and arm, under a random name, with the standing picture beside each row. Three
   independent reviewers judged each row blind: does it read as the action, does it keep its facing, is there a critical
@@ -22,39 +24,51 @@ The runs cost 805.4 generations and no credits (the receipts of 1,260 requests o
 
 ## Wording at seed 101 (passed clips of 12, PixMiniMax)
 
-| Action | PixelLab template | Wording until now | New wording |
-| ------ | ----------------- | ----------------- | ----------- |
-| Walk   | 11                | 9                 | 10          |
-| Run    | 9                 | 2                 | 12          |
-| Idle   | 10                | 1                 | 10          |
-| Punch  | 9                 | not tested        | not tested  |
-| Attack | none exists       | 0                 | 4           |
+| Action | PixelLab template | Short text | Longer text |
+| ------ | ----------------- | ---------- | ----------- |
+| Walk   | 11                | 9          | 10          |
+| Run    | 9                 | 2          | 12          |
+| Punch  | 9                 | not tested | not tested  |
+| Attack | none exists       | 0          | 4           |
 
-Described attacks draw a weapon or a slash effect even when the request asks for empty hands, so they stopped here.
+The texts, each followed by the app's ", unarmed, no weapon, no props, no other people, no effects":
 
-The wordings, each followed by the app's ", unarmed, no weapon, no props, no other people, no effects":
+- Walk: "walking, continuous even strides, no stopping or settling into a standing pose" (the app's text, unchanged) and
+  "walking, legs alternating in an even stride, arms swinging opposite the legs, head level, …".
+- Run: "running, continuous even strides, …" (the app's text until now) and "running fast, long strides, bent arms pumping
+  opposite the legs, continuous even strides, …".
+- Attack: "slash" (the app's text) and "swinging the right fist down from overhead in one strong strike, then returning to the
+  starting stance". Described attacks draw a weapon or a slash effect even when the request asks for empty hands, so they
+  stopped here.
 
-- Walk: "walking, continuous even strides, no stopping or settling into a standing pose". Tested against "walking, legs
-  alternating in an even stride, arms swinging opposite the legs, head level, …": 9 against 10, so it is unchanged.
-- Run: "running, continuous even strides, …" against "running fast, long strides, bent arms pumping opposite the legs,
-  continuous even strides, no stopping or settling into a standing pose".
-- Idle: "idle" against "standing relaxed and breathing, chest and shoulders gently rising and falling".
-- Attack: "slash" against "swinging the right fist down from overhead in one strong strike, then returning to the starting
-  stance".
+### Idle, and a Run text for every body
 
-Text V3 takes the same texts, so it was tested too (seed 101, `four` and `braid`, 12 clips each): Idle 10 with the new
-wording against 1, Run 6 against 5. With "idle", 10 of the 12 clips drew objects that the character does not have.
+The patch review found two gaps. The Idle clips of the first round used "idle", but the app sent "breathing idle". And the
+longer Run text names arms, although a four-legged body gets it too. So both were tested again at seed 101 with new blind
+reviewers, all clips mixed. Text V3 takes the same texts, so it was tested as well (`four` and `braid`).
+
+| Text                                                                        | PixMiniMax | Text V3 |
+| --------------------------------------------------------------------------- | ---------- | ------- |
+| Idle: "breathing idle" (the app's text until now)                           | 5 of 12    | 1 of 12 |
+| Idle: "standing relaxed and breathing, chest and shoulders gently rising …" | 9 of 12    | 9 of 12 |
+| Run: "running fast, long strides, bent arms pumping opposite the legs, …"   | 12 of 12   | 0 of 12 |
+| Run: "running fast, long strides, continuous even strides, …"               | 11 of 12   | 0 of 12 |
+
+With "breathing idle", Text V3 drew the breath: 11 of its 12 clips show puffs of smoke or similar effects. The app now sends the second Idle text
+and the second Run text. The arms added no more than one clip, and one text for every body is simpler. Text V3 walks where it
+should run, whatever the text (an earlier, less strict round of reviewers passed 5 and 6 of 12).
 
 ## Confirmation at seeds 202 and 303 (24 clips each)
 
 | Action        | Passed | Critical defects  | Loop closes | Qualifies |
 | ------------- | ------ | ----------------- | ----------- | --------- |
 | Walk template | 24     | 0                 | 24          | yes       |
-| Run, new text | 21     | 3 (shoes appear)  | 12          | no        |
+| Run with arms | 21     | 3 (shoes appear)  | 12          | no        |
 | Idle template | 20     | 4 (loose specks)  | 24          | no        |
 | Punch         | 12     | 3 (slash effects) | 24          | no        |
 
-Skeleton V3's own Idle passed 10 of 12 at seed 202.
+Skeleton V3's own Idle passed 10 of 12 at seed 202. The Run text without arms and the new Idle text were judged at seed 101
+only.
 
 ## Walk against today's default
 
@@ -84,7 +98,7 @@ above comes from the real default. Run and Idle do not qualify on their own numb
 
 On saved PixMiniMax Walks the shorts carried the shirt's mark: 6 % of the garment pixels belonged to Shorts, against 19 to
 20 % on standing frames. The split skipped these frames, and on other frames a color vote could move the line off the waist.
-In the demo character 25 of 42 body frames had shorts that kept the shirt's color. The line now goes where it cuts the
+Skeleton V3 frames had the same fault: in the demo character, 25 of 42 body frames had shorts that kept the shirt's color. The line now goes where it cuts the
 least garment near the hip ([architecture](../architecture.md), Color model). Old and new marks were compared by eye on
 every stored frame of five characters.
 
