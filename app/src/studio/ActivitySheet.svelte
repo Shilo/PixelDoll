@@ -194,25 +194,26 @@
 			openStateReview(attempt.token);
 	}
 	const running = $derived(jobs.filter((r) => r.state === 'running' || r.state === 'submitting'));
-	const queued = $derived(jobs.filter((r) => r.state === 'queued'));
-	// A job keeps the place where it was first listed while any job is live, and later ones join at the end: one that
-	// starts or finishes never puts another job's Cancel under the pointer. With none left, all are grouped again.
-	let listed = $state.raw<{ id: string; waiting: boolean }[]>([]);
+	/** Next to start first. */
+	const queued = $derived($queue.jobs.filter((r) => r.state === 'queued'));
+	// Jobs keep the order in which they were first listed while any is live, and later ones join at the end: one that
+	// finishes never puts another job's Stop under the pointer. The Waiting heading stands above the first job that has
+	// not started, so a start moves only the heading past that job. With none live, all are grouped again.
+	let listed = $state.raw<{ id: string; started: boolean }[]>([]);
 	$effect.pre(() => {
-		const current = [...running, ...queued],
+		const current = [...running, ...queued].map(({ id }) => ({ id, started: false })),
 			kept = current.length ? untrack(() => listed) : [];
-		const late = kept.some(({ waiting }) => waiting);
-		listed = [
-			...kept,
-			...current
-				.filter((r) => !kept.some(({ id }) => id === r.id))
-				.map((r) => ({ id: r.id, waiting: late || r.state === 'queued' }))
-		];
+		listed = [...kept, ...current.filter(({ id }) => !kept.some((row) => row.id === id))].map(
+			({ id, started }) => ({ id, started: started || !queued.some((r) => r.id === id) })
+		);
 	});
-	const listedJobs = (waiting: boolean) =>
-		listed.flatMap((row) => (row.waiting === waiting && jobs.find((r) => r.id === row.id)) || []);
-	const generating = $derived(listedJobs(false));
-	const waiting = $derived(listedJobs(true));
+	const firstWaiting = $derived(listed.findIndex(({ started }) => !started));
+	const listedJobs = (rows: typeof listed) =>
+		rows.flatMap(({ id }) => jobs.find((r) => r.id === id) ?? []);
+	const generating = $derived(
+		listedJobs(firstWaiting < 0 ? listed : listed.slice(0, firstWaiting))
+	);
+	const waiting = $derived(listedJobs(firstWaiting < 0 ? [] : listed.slice(firstWaiting)));
 	/** At one width the element never gets shorter, so what stands below it stays where it is. */
 	function keepHeight(element: HTMLElement) {
 		let width = 0;
@@ -621,90 +622,88 @@
 			</div>
 		{/if}
 	</div>
-	<div class="act-list">
-		{@render liveJobs(t('activity.generating'), generating)}
-		{@render liveJobs(t('activity.waiting'), waiting)}
-		{#if running.some((r) => r.state === 'submitting')}<p
-				class="faint small"
-				id="activity-submitting-stop"
-			>
-				{t('activity.stopMayWait')}
-			</p>{/if}
-		{#if recent.length}
-			<section class="act-group">
-				<span class="section-title">{t('activity.recent')}</span>
-				<ul>
-					{#each recent as r (r.id)}
-						<li>
-							{@render stateIcon(r)}
-							<span class="act-main"
-								><b>{nice(r)}</b>{@render modelNote(r)}
-								{#if r.state === 'failed' || r.state === 'lost'}
-									<!-- The problem's own title says what happened, so the state word is not repeated above it. -->
-									<ProblemNotice
-										error={errorText(r)}
-										kind={recordProblemKind(r)}
-										name={nice(r)}
-										listed
-										report={{ area: 'Activity', ...jobProblem(r) }}
-									/>
-									{#if planMayExplain(app.balance, r) && paidRetryLeads(recordProblemKind(r))}<span
-											class="muted small"
-										>
-											{t('activity.tierHint', { tier: formatNumber(requestTier(r)) })}
-										</span>{/if}
-								{:else}<span class="muted small">{endText(r)}</span>{/if}
-							</span>
-							<span class="act-meta num muted">{cost(r)}</span>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-		{#if $queue.sessionGens || $queue.sessionUsd || $queue.sessionUnknown}<p class="faint small">
-				{t('activity.session', { cost: sessionCost })}
-			</p>{/if}
-		<details class="disclosure">
-			<summary><ChevronRight size={14} />{t('common.details')}</summary>
-			<div>
-				<div class="field-row small">
-					<button
-						class="bu-action btn sm"
-						data-variant="outline"
-						data-trail="activity.clear"
-						onclick={clear}
-						disabled={$queue.role === 'follower'}
-						title={$queue.role === 'follower'
-							? ownerGuidance(t('activity.clearFollower'), true)
-							: undefined}>{t('activity.clear')}</button
-					>
-				</div>
-				<div style="overflow:auto;max-height:240px">
-					<table class="ledger">
-						<thead
-							><tr
-								><th>{t('activity.ledger.job')}</th><th>{t('activity.ledger.endpoint')}</th><th
-									>{t('activity.ledger.state')}</th
-								><th>{t('common.cost')}</th></tr
-							></thead
-						>
-						<tbody
-							>{#each jobs.slice(0, 50) as r (r.id)}
-								{@const error = errorText(r)}
-								<tr
-									><td>{r.label}{@render modelNote(r)}</td><td class="mono">{r.endpoint}</td><td
-										title={error || undefined}
-										>{stateText(r.state)}{r.attempts > 1
-											? ` ${t('activity.attempt', { attempt: formatNumber(r.attempts) })}`
-											: ''}{error ? ` · ${error.slice(0, 80)}` : ''}</td
-									><td class="num">{cost(r)}</td></tr
-								>{/each}</tbody
-						>
-					</table>
-				</div>
+	{@render liveJobs(t('activity.generating'), generating)}
+	{@render liveJobs(t('activity.waiting'), waiting)}
+	{#if running.some((r) => r.state === 'submitting')}<p
+			class="faint small"
+			id="activity-submitting-stop"
+		>
+			{t('activity.stopMayWait')}
+		</p>{/if}
+	{#if recent.length}
+		<section class="act-group">
+			<span class="section-title">{t('activity.recent')}</span>
+			<ul>
+				{#each recent as r (r.id)}
+					<li>
+						{@render stateIcon(r)}
+						<span class="act-main"
+							><b>{nice(r)}</b>{@render modelNote(r)}
+							{#if r.state === 'failed' || r.state === 'lost'}
+								<!-- The problem's own title says what happened, so the state word is not repeated above it. -->
+								<ProblemNotice
+									error={errorText(r)}
+									kind={recordProblemKind(r)}
+									name={nice(r)}
+									listed
+									report={{ area: 'Activity', ...jobProblem(r) }}
+								/>
+								{#if planMayExplain(app.balance, r) && paidRetryLeads(recordProblemKind(r))}<span
+										class="muted small"
+									>
+										{t('activity.tierHint', { tier: formatNumber(requestTier(r)) })}
+									</span>{/if}
+							{:else}<span class="muted small">{endText(r)}</span>{/if}
+						</span>
+						<span class="act-meta num muted">{cost(r)}</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+	{#if $queue.sessionGens || $queue.sessionUsd || $queue.sessionUnknown}<p class="faint small">
+			{t('activity.session', { cost: sessionCost })}
+		</p>{/if}
+	<details class="disclosure">
+		<summary><ChevronRight size={14} />{t('common.details')}</summary>
+		<div>
+			<div class="field-row small">
+				<button
+					class="bu-action btn sm"
+					data-variant="outline"
+					data-trail="activity.clear"
+					onclick={clear}
+					disabled={$queue.role === 'follower'}
+					title={$queue.role === 'follower'
+						? ownerGuidance(t('activity.clearFollower'), true)
+						: undefined}>{t('activity.clear')}</button
+				>
 			</div>
-		</details>
-	</div>
+			<div style="overflow:auto;max-height:240px">
+				<table class="ledger">
+					<thead
+						><tr
+							><th>{t('activity.ledger.job')}</th><th>{t('activity.ledger.endpoint')}</th><th
+								>{t('activity.ledger.state')}</th
+							><th>{t('common.cost')}</th></tr
+						></thead
+					>
+					<tbody
+						>{#each jobs.slice(0, 50) as r (r.id)}
+							{@const error = errorText(r)}
+							<tr
+								><td>{r.label}{@render modelNote(r)}</td><td class="mono">{r.endpoint}</td><td
+									title={error || undefined}
+									>{stateText(r.state)}{r.attempts > 1
+										? ` ${t('activity.attempt', { attempt: formatNumber(r.attempts) })}`
+										: ''}{error ? ` · ${error.slice(0, 80)}` : ''}</td
+								><td class="num">{cost(r)}</td></tr
+							>{/each}</tbody
+					>
+				</table>
+			</div>
+		</div>
+	</details>
 </Sheet>
 
 {#if stopAllTargets.length}

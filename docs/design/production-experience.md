@@ -158,7 +158,8 @@ edge in place, so a change that arrives by itself never puts another control und
 - A live notice goes in a sheet's `notice` slot, between body and footer: the frame stays and the body gives up the room.
   For its first 0.8 seconds it ignores presses, which were meant for what it covers.
 - Loading is not a change: a sheet passes `loading` until its first usable form shows. Resizing or rotating centers it again.
-- In Activity a finished job keeps its row and loses its Stop; rows regroup when nothing is running or when it opens again.
+- In Activity a finished job keeps its row and loses its Stop. Waiting jobs are listed in the order they start, so a start
+  moves only the Waiting heading past that job. Rows regroup when nothing is running or when it opens again.
 
 Entry is optional and starts only from activation. Nothing is saved or automatically restored. The
 standard Fullscreen API targets `document.documentElement`, keeping the scene, dialogs, popovers and
