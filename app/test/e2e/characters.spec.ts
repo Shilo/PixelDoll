@@ -575,7 +575,8 @@ test('the demo quick ZIP carries its Play mode clips', async ({ page }, info) =>
 	await page.goto(
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
-	await expect(page.locator('.customize-action')).toBeEnabled();
+	// This can be the shard's first Vite load.
+	await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
 	await page
 		.getByRole('button', { name: 'More actions for Adventurer (demo)', exact: true })
 		.click();
@@ -609,7 +610,8 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 	await page.goto(
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
-	await expect(page.locator('.customize-action')).toBeEnabled();
+	// This can be the shard's first Vite load.
+	await expect(page.locator('.customize-action')).toBeEnabled({ timeout: 20_000 });
 	await expect(page.locator('.selected-name-text')).toHaveText('Adventurer Demo');
 	await expect(page.locator('.character-row strong .badge')).toHaveText(
 		Array.from({ length: DEMO_COUNT }, () => 'Demo')
