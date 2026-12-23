@@ -123,6 +123,12 @@ describe('Live views roles', () => {
 			automaticClip([made('ouch', 'managed-skeleton-v3:taking-punch')], 'attack')
 		).toBeUndefined();
 		expect(automaticClip([made('wave', 'pixminimax:punch the air')], 'attack')).toBeUndefined();
+		// A running slide plays once, under its own name and another; a ghost's slide can still be its run.
+		expect(automaticClip([clip('running-slide')], 'run')).toBeUndefined();
+		expect(
+			automaticClip([made('dodge', 'managed-skeleton-v3:running-slide')], 'run')
+		).toBeUndefined();
+		expect(automaticClip([clip('run-slide')], 'run')).toBe('run-slide');
 		// One direction made again with another action does not turn the whole clip into it.
 		const running = made('dash', 'managed-skeleton-v3:running-8-frames');
 		const mixed = {
