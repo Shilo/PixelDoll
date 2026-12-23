@@ -7,7 +7,7 @@
 	import { formatNumber, t } from 'whisper-i18n/svelte';
 	import { app, showUsdFunding } from '../lib/app.svelte.ts';
 	import { message, type Message } from '../lib/message.ts';
-	import { Check, Copy, Undo2, WandSparkles } from './icons.ts';
+	import { Check, ChevronRight, Copy, Undo2, WandSparkles } from './icons.ts';
 	import {
 		ENHANCE_INPUT_LIMIT,
 		enhanceErrorMessage,
@@ -380,8 +380,8 @@
 {#if recovery && samePrompt(recovery)}
 	<div class="bu-notice recovery" data-size="compact" data-tone="warning">
 		<p>{t('create.form.tooLong')}</p>
-		<details>
-			<summary>{t('create.form.reviewEnhancement')}</summary>
+		<details class="disclosure">
+			<summary><ChevronRight size={14} />{t('create.form.reviewEnhancement')}</summary>
 			<label>
 				{t('create.form.returnedEnhancement')}
 				<textarea
@@ -466,10 +466,6 @@
 		display: grid;
 		gap: 8px;
 		min-inline-size: 0;
-	}
-	.recovery summary {
-		cursor: pointer;
-		align-content: center;
 	}
 	.recovery summary,
 	.recovery button {

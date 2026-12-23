@@ -63,7 +63,7 @@
 		withKey
 	} from './state.svelte.ts';
 	import { customize } from './experience/state.svelte.ts';
-	import { Download, FileArchive, Info, KeyRound, TriangleAlert } from './icons.ts';
+	import { ChevronRight, Download, FileArchive, Info, KeyRound, TriangleAlert } from './icons.ts';
 	import { t } from 'whisper-i18n/svelte';
 	import ReportButton from './ReportButton.svelte';
 	import RichMessage from './RichMessage.svelte';
@@ -704,59 +704,61 @@
 			/></label
 		>
 		{#if originalDirections.length}
-			<details>
-				<summary>{t('common.directions')}</summary>
-				<p class="muted small">
-					{t('import.directionsHint')}
-				</p>
-				<DirectionPresets
-					active={activePreset}
-					available={(preset) => availablePresets.includes(preset)}
-					disabled={busy}
-					onselect={choosePreset}
-				/>
-				{#if availablePresets.length < PRESETS.length}<p class="muted small">
-						{t('import.unavailablePresets')}
-					</p>{/if}
-				<DirectionCompass
-					label={t('import.directionsToImport')}
-					{selected}
-					available={availableDirections}
-					mirrorSources={originalIds}
-					{mirrors}
-					disabled={busy}
-					ontoggle={(dir) => changeDirection(dir, 'direction')}
-					onmirror={(dir) => changeDirection(dir, 'mirror')}
-				/>
-				<p class="sr" role="status">
-					{previewFacing
-						? t('import.previewDirection', {
-								direction: displayDirection(previewFacing.id)
-							})
-						: t('import.noDirections')}
-				</p>
-				<!-- Below the direction buttons, so turning a mirror on or off doesn't shift them. -->
-				{#if replaced.length}<p
-						class="bu-notice replace-note"
-						data-size="compact"
-						data-tone="warning"
-						role="status"
-					>
-						{t('import.replaceDirectionArt', { directions: displayDirectionList(replaced) })}
-					</p>{/if}
-				{#if previewFacing && directions.length > 1}<label class="field">
-						<span class="label">{t('import.previewDirectionLabel')}</span>
-						<select
-							class="bu-input input"
-							value={previewFacing.id}
-							disabled={busy}
-							onchange={(event) => (facing = event.currentTarget.value as DirectionName)}
+			<details class="disclosure">
+				<summary><ChevronRight size={14} />{t('common.directions')}</summary>
+				<div>
+					<p class="muted small">
+						{t('import.directionsHint')}
+					</p>
+					<DirectionPresets
+						active={activePreset}
+						available={(preset) => availablePresets.includes(preset)}
+						disabled={busy}
+						onselect={choosePreset}
+					/>
+					{#if availablePresets.length < PRESETS.length}<p class="muted small">
+							{t('import.unavailablePresets')}
+						</p>{/if}
+					<DirectionCompass
+						label={t('import.directionsToImport')}
+						{selected}
+						available={availableDirections}
+						mirrorSources={originalIds}
+						{mirrors}
+						disabled={busy}
+						ontoggle={(dir) => changeDirection(dir, 'direction')}
+						onmirror={(dir) => changeDirection(dir, 'mirror')}
+					/>
+					<p class="sr" role="status">
+						{previewFacing
+							? t('import.previewDirection', {
+									direction: displayDirection(previewFacing.id)
+								})
+							: t('import.noDirections')}
+					</p>
+					<!-- Below the direction buttons, so turning a mirror on or off doesn't shift them. -->
+					{#if replaced.length}<p
+							class="bu-notice replace-note"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
 						>
-							{#each directions as direction (direction.id)}<option value={direction.id}
-									>{displayDirection(direction.id)}</option
-								>{/each}
-						</select>
-					</label>{/if}
+							{t('import.replaceDirectionArt', { directions: displayDirectionList(replaced) })}
+						</p>{/if}
+					{#if previewFacing && directions.length > 1}<label class="field">
+							<span class="label">{t('import.previewDirectionLabel')}</span>
+							<select
+								class="bu-input input"
+								value={previewFacing.id}
+								disabled={busy}
+								onchange={(event) => (facing = event.currentTarget.value as DirectionName)}
+							>
+								{#each directions as direction (direction.id)}<option value={direction.id}
+										>{displayDirection(direction.id)}</option
+									>{/each}
+							</select>
+						</label>{/if}
+				</div>
 			</details>
 		{/if}
 	{/if}

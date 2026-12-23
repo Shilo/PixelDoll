@@ -41,7 +41,7 @@
 		pixelLabLinkBlocked,
 		openFrames
 	} from './state.svelte.ts';
-	import { Check, Copy, ExternalLink, Eye, EyeOff, TriangleAlert } from './icons.ts';
+	import { Check, ChevronRight, Copy, ExternalLink, Eye, EyeOff, TriangleAlert } from './icons.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import { formatList } from './displayDirectionProblem.ts';
@@ -649,27 +649,29 @@
 			</section>
 		{/if}
 		{#if plan}
-			<details>
-				<summary>{t('common.details')}</summary>
-				{#if !plan.reconnect}<p class="muted small">
-						{t('setup.estimate', { frames: formatNumber(plan.frames.size) })}
-					</p>{/if}
-				<p class="muted small">
-					{m?.rig.view
-						? t('setup.cameraSaved', { view: camera ? displayMessage(camera) : m.rig.view })
-						: t('setup.cameraDefault')}
-				</p>
-				{#each plan.warnings as warning (warning)}<p
-						class="bu-notice"
-						data-size="compact"
-						data-tone="warning"
-					>
-						<TriangleAlert size={14} /><span
-							>{setupWarningNote(warning, t, displayDirection, (move) =>
-								displayMove(move, moveRefs)
-							)}</span
+			<details class="disclosure">
+				<summary><ChevronRight size={14} />{t('common.details')}</summary>
+				<div>
+					{#if !plan.reconnect}<p class="muted small">
+							{t('setup.estimate', { frames: formatNumber(plan.frames.size) })}
+						</p>{/if}
+					<p class="muted small">
+						{m?.rig.view
+							? t('setup.cameraSaved', { view: camera ? displayMessage(camera) : m.rig.view })
+							: t('setup.cameraDefault')}
+					</p>
+					{#each plan.warnings as warning (warning)}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
 						>
-					</p>{/each}
+							<TriangleAlert size={14} /><span
+								>{setupWarningNote(warning, t, displayDirection, (move) =>
+									displayMove(move, moveRefs)
+								)}</span
+							>
+						</p>{/each}
+				</div>
 			</details>
 		{/if}
 		{#if error && !(chooseStanding && typeof error !== 'string' && error.key === 'setup.errors.chooseReference')}<p

@@ -406,6 +406,11 @@ dialog select option {
 .disclosure > summary svg {
 	transition: transform var(--dur);
 }
+/* A notice would size it as its tone icon. */
+.disclosure > summary svg:first-child {
+	width: 14px;
+	height: 14px;
+}
 .disclosure[open] > summary svg:first-child {
 	transform: rotate(90deg);
 }
@@ -1316,23 +1321,12 @@ dialog.sheet.bottom .sheet-foot .recovery-options .btn.primary {
 	top: calc(60px + env(safe-area-inset-top));
 	transform: translateX(-50%);
 	z-index: 29;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 6px 14px;
-	border-radius: 16px;
-	font-size: var(--fs-sm);
-	font-weight: 500;
 	pointer-events: none;
 	max-width: calc(100vw - 32px);
-	background: color-mix(in srgb, var(--warn) 18%, var(--bg-raised));
-	color: var(--text);
-	border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
-	box-shadow: var(--shadow-pop);
 }
-.offline-banner > svg {
-	flex: none;
-	color: var(--warn);
+.offline-banner .bu-notice-indicator > svg {
+	width: 16px;
+	height: 16px;
 }
 
 @media (max-width: 599px) {

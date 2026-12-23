@@ -68,7 +68,7 @@
 	import { bodyQualityNote, displayMoveJob, plainReasonMessage } from './model.ts';
 	import { displayMove } from './displayMove.ts';
 	import { displayDirection as directionLabel } from './displayDirection.ts';
-	import { Check, CircleAlert } from './icons.ts';
+	import { Check, ChevronRight, CircleAlert } from './icons.ts';
 	import { app, showUsdFunding } from '../lib/app.svelte.ts';
 	import { tierDecision } from '../lib/pixellab/plans.ts';
 	import TierNotice from './TierNotice.svelte';
@@ -982,8 +982,8 @@
 					</div>
 				{/each}
 			</div>
-			{#if repairReview.findings.length}<details>
-					<summary>{t('moveSheet.review.findings')}</summary>
+			{#if repairReview.findings.length}<details class="disclosure">
+					<summary><ChevronRight size={14} />{t('moveSheet.review.findings')}</summary>
 					<ul>
 						{#each repairReview.findings as finding (finding)}<li class="small">
 								{displayMessage(plainReasonMessage(finding))}

@@ -2,7 +2,7 @@
 	// A failure notice in plain words: a short title and one next step by the failure's kind, with the detailed text one
 	// tap away under Details, beside Report. An unexpected failure keeps its detailed text in view, and a message written for
 	// the user with no kind of its own (stated) is the notice itself.
-	import { CircleAlert } from './icons.ts';
+	import { ChevronRight, CircleAlert } from './icons.ts';
 	import { t } from 'whisper-i18n/svelte';
 	import { displayNestedMessage } from '../lib/i18n.ts';
 	import { errorMessage, type Message } from '../lib/message.ts';
@@ -75,8 +75,10 @@
 			<p>{shown}</p>
 		{/if}
 		<div class="problem-foot">
-			{#if kind && !inView && kind !== 'stated' && shown}<details class="problem-details">
-					<summary>{t('problem.details')}</summary>
+			{#if kind && !inView && kind !== 'stated' && shown}<details
+					class="disclosure problem-details"
+				>
+					<summary><ChevronRight size={14} />{t('problem.details')}</summary>
 					<p>{shown}</p>
 				</details>{/if}
 			<!-- The person's own Cancel at the storage warning is not a problem to report. -->
@@ -113,9 +115,5 @@
 	/* Report always ends the line, with or without Details beside it. */
 	.problem-foot :global(.report-problem) {
 		margin-inline-start: auto;
-	}
-	.problem-details summary {
-		cursor: pointer;
-		width: fit-content;
 	}
 </style>

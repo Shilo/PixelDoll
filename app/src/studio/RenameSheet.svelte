@@ -178,8 +178,9 @@
 			>
 			<details class="disclosure">
 				<summary>
-					<span id="rename-export-id-label">{t('renameSheet.exportId')}</span>
-					<ChevronRight size={14} aria-hidden="true" />
+					<ChevronRight size={14} /><span id="rename-export-id-label"
+						>{t('renameSheet.exportId')}</span
+					>
 				</summary>
 				<input
 					class="bu-input input export-id"
@@ -235,13 +236,6 @@
 </Sheet>
 
 <style>
-	summary {
-		justify-content: space-between;
-		min-block-size: 44px;
-	}
-	.disclosure[open] > summary > :global(svg) {
-		transform: rotate(90deg);
-	}
 	.export-id {
 		font-family: var(--font-mono);
 	}

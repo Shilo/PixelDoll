@@ -129,7 +129,7 @@
 		toast,
 		withKey
 	} from '../state.svelte.ts';
-	import { Check, Compass, Info, TriangleAlert } from '../icons.ts';
+	import { Check, ChevronRight, Compass, Info, TriangleAlert } from '../icons.ts';
 	import {
 		displayDirection,
 		displayDirectionInSentence,
@@ -1591,8 +1591,12 @@
 				</div>
 			{/if}
 			{#if qualityNotes.length}
-				<details class="quality-notes small" open={failedNotes.length > 0}>
-					<summary>{t('create.sheet.qualityNotes', { count: qualityNotes.length })}</summary>
+				<details class="disclosure quality-notes small" open={failedNotes.length > 0}>
+					<summary
+						><ChevronRight size={14} />{t('create.sheet.qualityNotes', {
+							count: qualityNotes.length
+						})}</summary
+					>
 					<ul class="reasons">
 						{#each qualityNotes as w (w)}<li>
 								<TriangleAlert size={12} />{plain(w, t, displayDirection, displayMove)}
@@ -1939,7 +1943,7 @@
 	}
 	.progress-title {
 		margin: 0;
-		font-size: 17px;
+		font-size: 18px;
 		font-weight: 600;
 		overflow-wrap: anywhere;
 	}
@@ -1954,13 +1958,6 @@
 		gap: 4px;
 		margin: 0;
 		font-size: 14px;
-	}
-	.quality-notes {
-		color: var(--bu-muted);
-	}
-	.quality-notes summary {
-		cursor: pointer;
-		padding-block: 8px;
 	}
 	.reasons {
 		padding-top: 4px;
