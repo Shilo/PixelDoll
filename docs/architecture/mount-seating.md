@@ -64,24 +64,32 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   The notice names held items of either that have no stowed look to show; AI apps read the mount's as `mountStowHidden`,
   by its own item IDs. The seat is measured with them in hand, so Stow never moves the rider, and `mount.json` holds for
   both.
+- **Missing art.** An item the mount wears is not drawn while the mount plays a clip the item has no frames for. The notice
+  names it and the move, since the mount's outfit is not on the rider's screen; scripted Play lists it per step as
+  `mountHiddenItems`, by the mount's own item IDs.
 - **Clips.** In Studio Play and scripted Play, the mount uses its own Idle, Walk, Run and Jump choices. Run
   falls back to faster Walk. Jump samples its authored or gait-derived clip against the jump arc and holds the
   ground pose if no Jump plays in that facing. A rider attack leaves the mount's clip, facing and clock alone.
+  **Attack with** in Mount settings (`set_play_role attackWith`) lets the mount attack instead: its own Attack toward
+  the way it faces, with the seat measured on its standing back and Walk's speed kept. The swing
+  keeps the clip and facing it started with (`mountAttack`), and the pair turns together once it ends. The choice belongs to the rider and
+  shows only for a mount with a chosen or named Attack.
   The mounted rider keeps its riding pose outside attacks. See the [state table](../design/mounted-playback-plan.md).
   Clips whose ID or name says fly, flight, hover, soar, glide, flap, airborne or wing are its
   air clips, unless they also name an attack or jump (attack, slash, punch, strike, stab, swing, kick, shoot, cast,
   thrust, jump, leap or hop); one naming hovering or idling covers facings the flight clip lacks, or flies when there is no other. Other wording is read as it stands:
-  "Wing slam" counts as flight unless its **Fly** choice says otherwise. That choice, under **As a mount** in Play mode
-  and on the mount's row in Mount settings, belongs to the mount character, so every rider flies the same. Automatic
-  reads the words above. Explicit ground choices may also use flight-named clips. **Don't fly** keeps the mount on the ground,
-  where flight-named clips can then walk. Standing is never a Fly clip. Flight uses one looping clip for both hovering
-  and travel. It flaps at its own pace up to cruising speed, then faster up to the sprint multiplier.
-  A character with no flight clip
-  stays on the ground, and so does a flying mount toward a facing its flight clips have no art for. It is not a Play
-  action, so `export.roles` never carries it: exports show it in `mount.json`'s `flyIdle` and `fly` modes. A mount
-  with air clips offers
-  **Flying** in Mount settings, and Jump (Space, W or Up in Side-scroller, or the on-screen button) becomes a **Fly** toggle while riding it in
-  the live views: one press takes off and the button stays pressed until the next press lands, like Mount.
+  "Wing slam" counts as flight unless its **Fly animation** says otherwise. That choice, in the character's own Play mode
+  settings and on its row in its rider's Mount settings, belongs to the character, so it flies the same on foot and under
+  every rider. Automatic reads the words above. Explicit ground choices may also use flight-named clips. **Don't fly** keeps
+  it on the ground, where flight-named clips can then walk. Standing can be chosen like any other clip. Flight uses one
+  looping clip for both hovering and travel. It flaps at its own pace up to cruising speed, then faster up to the sprint
+  multiplier. A mount without a flight clip or a chosen one does not fly. On foot any character does, in its flight clip,
+  else Idle, else Standing (`mountClips` `fly`). Toward a facing the flight clips have no art for, both hover in Idle or
+  Standing. The mount's view marks that as `standIn`, and exports leave those facings out.
+  Fly is not a Play action, so `export.roles` never carries it: exports show it in `mount.json`'s `flyIdle` and `fly`
+  modes, from flight art or a chosen clip alone. A mount with air clips offers **Fly in Preview** in Mount settings, and
+  the live views offer a **Fly** toggle (V or its own touch button): one press takes off and the button stays pressed until
+  the next press lands, like Mount. Play starts on the ground in each view and never changes the Preview choice.
 - **Seat.** The seat is the middle of the top edge a worn saddle adds to each frame, so a dressed saddle moves the rider
   with it. What the Saddle category holds is the saddle, whatever its name; else the first worn item with saddle, seat,
   howdah or pillion in its name, prompt or category (saddlebags are none). Without one it is the
@@ -93,7 +101,9 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   (its head and chest hide the lap behind them); other facings draw the whole mount behind the rider, and Hide leg cuts the
   rider's legs as usual.
 - **Flight.** Flying lifts the pair a third of the mount's standing body height off its ground point: one height for
-  every facing, never the empty room in its frame. The shadow ring stays on the ground.
+  every facing, never the empty room in its frame. The shadow ring stays on the ground. In the live views a character on
+  foot flies a third of its own height, and mounting or stepping off in the air glides between the two (`playStep.ts`
+  `altitude`).
 - **Facings.** The mount turns to the nearest facing it has art for. A mount whose moves lack West should mirror it
   from East in Directions, as the bundled Griffin does.
 - **Export.** A full character export includes `mount.json` for its mount, the default Griffin or its linked character (`lib/export/mount-pair.ts`), except for a character set to No mount, for RPG Maker, or when an export note says the mount was left out; a single-item or single-move ZIP has none. Per facing and mode

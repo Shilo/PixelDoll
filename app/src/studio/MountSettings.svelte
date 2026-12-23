@@ -16,13 +16,14 @@
 		legsKept,
 		riderPoseOptions,
 		setFlying,
+		setMountAttacks,
 		setMountLegs,
 		setRidingPose
 	} from './experience/riderPose.ts';
 	import type { MountLegMode } from './experience/mountLegs.ts';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
-	import { ArrowRight, Bird, Footprints, PawPrint, TriangleAlert } from './icons.ts';
-	import { mountCanFly } from './experience/characterMount.ts';
+	import { ArrowRight, Bird, Footprints, PawPrint, Sword, TriangleAlert } from './icons.ts';
+	import { mountAttackClip, mountCanFly } from './experience/characterMount.ts';
 	import { resolveMount } from './experience/mountSource.ts';
 	import FlyPicker from './FlyPicker.svelte';
 	import MountPicker from './MountPicker.svelte';
@@ -118,6 +119,14 @@
 	const canFly = $derived(
 		linked?.kind === 'character' && mountCanFly(linked.mount.project, linked.mount.roles)
 	);
+	const canAttack = $derived(
+		linked?.kind === 'character' &&
+			!!mountAttackClip(linked.mount.project.manifest.rig.animations, linked.mount.roles)
+	);
+	const attackers = $derived([
+		{ value: 'rider', label: t('toolbar.rider') },
+		{ value: 'mount', label: t('toolbar.mount') }
+	] as const);
 	// The row stays enabled while a choice saves: disabling it would drop the focus the closing menu just returned to it.
 	let linking = false;
 	// Choosing a mount means wanting to see the character on it, and No mount (NO_MOUNT) to see it on foot. Preview
@@ -193,10 +202,9 @@
 						project={linked.mount.project}
 						items={linked.mount.items}
 						bodyFitting={linked.mount.bodyFitting}
-						label={t('liveViews.fly')}
+						mountName={linked.mount.name}
 					/>
 				{/key}
-				<p class="bu-muted small">{t('toolbar.mountFlyHelp', { name: linked.mount.name })}</p>
 			</div>
 		{/if}
 		{#if canFly}
@@ -208,7 +216,19 @@
 				<Bird size={18} aria-hidden="true" />
 				<span class="row-name">{t('toolbar.flying')}</span>
 			</SettingsItemToggle>
-		{:else if linked?.kind === 'missing' || linked?.kind === 'unreadable'}
+		{/if}
+		{#if canAttack}
+			<SettingsItemSegmented
+				label={t('toolbar.attackWith')}
+				setting="mount-attack"
+				options={attackers}
+				value={experience.mountAttacks[doc.id] ? 'mount' : 'rider'}
+				onselect={(value) => saved(setMountAttacks(doc.id, value === 'mount'))}
+			>
+				{#snippet icon()}<Sword size={18} aria-hidden="true" />{/snippet}
+			</SettingsItemSegmented>
+		{/if}
+		{#if linked?.kind === 'missing' || linked?.kind === 'unreadable'}
 			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				<TriangleAlert size={14} aria-hidden="true" />{linked.kind === 'missing'
 					? t('toolbar.mountGone')
@@ -299,11 +319,6 @@
 		display: grid;
 		gap: 6px;
 	}
-	.mount-fly {
-		display: grid;
-		gap: 4px;
-	}
-	.mount-fly p,
 	.no-mount {
 		margin: 0;
 	}

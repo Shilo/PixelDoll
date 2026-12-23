@@ -82,23 +82,26 @@ export const MOTION = {
 	},
 	/**
 	 * The touch action cluster at the stage's lower right, the same on every screen and orientation (actionArc.ts): the
-	 * Attack stick, the largest, under the thumb's rest, with Jump, Sprint, Mount and Stow on one arc the thumb reaches by
-	 * pivoting, most used first from the top, and Stow, the one that comes and goes, last. Its slot stays empty without a
-	 * held item, so equipping one never moves a button. Angles are degrees counterclockwise from the stick's right: Jump's
-	 * right edge on the stick's right edge, Stow's bottom edge on the stick's bottom edge, and Sprint and Mount placed so
-	 * the three gaps between neighbors' rims match (18.8 px). Keep the two decimals: rounder angles spread those gaps and
-	 * push Stow past the stick's bottom. The gap is between the stick's rim and each button
-	 * (docs/research/2026-12-07-weapon-holstering/touch-layout-aligned-challenge.md). On stages too short for the cluster
-	 * it all shrinks uniformly (actionArc.ts actionScale).
+	 * Attack stick, the largest, under the thumb's rest, with Jump, Fly, Sprint, Mount and Stow on one arc the thumb
+	 * reaches by pivoting: the two ways up together at the top, and Stow, the one that comes and goes, last. A slot stays
+	 * empty while its action is not offered (no held item, nothing to ride, a mount that cannot fly), so no button ever
+	 * moves. Angles are degrees counterclockwise from the stick's right: Jump's right edge on the stick's right edge,
+	 * Stow's bottom edge on the stick's bottom edge, and the rest placed so the four gaps between neighbors' rims match
+	 * (8.3 px, past Material's 8). Keep the decimals: rounder angles spread those gaps and push Stow past the stick's
+	 * bottom. The gap is between the stick's rim and each button
+	 * (docs/research/2026-12-07-weapon-holstering/touch-layout-aligned-challenge.md). Five slots fit the width four had, so
+	 * the room the camera leaves for them (geometry.ts liveTouchRight) is the same. On stages too short for the cluster it
+	 * all shrinks uniformly (actionArc.ts actionScale).
 	 */
 	actions: {
 		stick: { base: 112, thumb: 44, stroke: 2 },
 		gap: 14,
 		buttons: {
-			jump: { size: 56, angle: 73.4 },
-			sprint: { size: 48, angle: 116.63 },
-			mount: { size: 48, angle: 158.26 },
-			stow: { size: 48, angle: 199.9 }
+			jump: { size: 46, angle: 69.217 },
+			fly: { size: 44, angle: 102.68 },
+			sprint: { size: 44, angle: 135.68 },
+			mount: { size: 44, angle: 168.69 },
+			stow: { size: 44, angle: 201.688 }
 		}
 	},
 	tileSize: 100

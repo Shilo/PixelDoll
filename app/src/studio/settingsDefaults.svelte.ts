@@ -11,7 +11,7 @@ import {
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { pwa } from '../lib/pwa.ts';
 import { developerModeEnabled } from './developerMode.svelte.ts';
-import { mountAtDefaults, ridingPosesSaved } from './experience/riderPose.ts';
+import { mountAtDefaults, riderChoicesSaved } from './experience/riderPose.ts';
 import { liveRolesSaved, liveViewsAtDefaults } from './experience/liveViews.ts';
 import { panelSettings } from './experience/panelSettings.svelte.ts';
 import {
@@ -173,7 +173,7 @@ export function settingsAtDefaults(scope: ResetScope) {
 		? Object.values(atDefaults).every((check) => check()) &&
 				(!pwaState.current.enabled || startupUpdates.current) &&
 				!hasHiddenCharacterWardrobes() &&
-				!ridingPosesSaved() &&
+				!riderChoicesSaved() &&
 				!liveRolesSaved()
 		: atDefaults[scope]();
 }

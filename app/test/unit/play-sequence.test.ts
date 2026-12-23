@@ -25,7 +25,7 @@ import { exportMountPair } from '../../src/studio/mountExportPair.ts';
 import { loadedMount, mountCharacter, mountChoices } from '../../src/studio/mountLink.svelte.ts';
 import { ProjectNotFoundError } from '../../src/lib/store/project.ts';
 import { characterMountView } from '../../src/studio/experience/characterMount.ts';
-import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
+import { playCarrier, PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
 import { experience } from '../../src/studio/experience/state.svelte.ts';
 import { travelSpeed, type Vector } from '../../src/studio/experience/movement.ts';
 import { framePosition } from '../../src/studio/experience/bounds.ts';
@@ -217,11 +217,22 @@ test('a scripted flight flaps at its own pace walking and faster running, as Pla
 			items: { body: griffin.manifest.rig.baseItem }
 		}
 	};
-	const mounted = { ...scene, mounted: true };
+	const mounted = { ...scene, ...playCarrier(project, undefined, mount) };
 	setMountMotion((moving) => ({ moving, flying: true }));
 	const mode = experience.mode;
 	try {
 		experience.mode = 'topdown';
+		// The saved Preview preference is only the default: a step that says otherwise is on the ground.
+		const [grounded] = runScript(
+			project,
+			mounted,
+			[{ action: 'walk', direction: 'east', flying: false, durationMs: 100 }],
+			100,
+			undefined,
+			false,
+			mount
+		);
+		expect(grounded).toMatchObject({ mountClip: 'walk', lift: 0 });
 		const flight = (action: 'walk' | 'run') => {
 			flaps.rates.length = 0;
 			const shots = runScript(
@@ -248,6 +259,44 @@ test('a scripted flight flaps at its own pace walking and faster running, as Pla
 		);
 	} finally {
 		experience.mode = mode;
+		setMountMotion((moving) => ({ moving, flying: false }));
+	}
+});
+
+test('a scripted character on foot flies in the steps that say so, landing and taking off between them', async () => {
+	// Tall enough for a jump to show: the fixture's body is one pixel.
+	const tall = await folderExportFixture();
+	const [drawn] = tall.manifest.items[0].layers[0].cells!.rest.south!;
+	for (let y = 10; y < 56; y++)
+		tall.images.get(drawn!)!.data.set([180, 120, 90, 255], (y * 64 + 30) * 4);
+	const foot = {
+		...scene,
+		...playCarrier(tall, undefined, null),
+		availability: withDerivedClips(buildPresentation(tall), scene.roles)
+	};
+	const lifts = (steps: PlayScriptStep[]) => {
+		const shots = runScript(tall, foot, steps, 50);
+		return steps.map((_, i) => shots.filter(({ step }) => step === i).map(({ lift }) => lift));
+	};
+	const [hover, land, rise, hop] = lifts([
+		{ action: 'idle', flying: true, durationMs: 200 },
+		{ action: 'walk', direction: 'east', durationMs: 600 },
+		{ action: 'walk', direction: 'west', flying: true, durationMs: 600 },
+		{ action: 'jump', flying: true, durationMs: 300 }
+	]);
+	// A script that starts in the air starts at its height, so its first frame is not a takeoff.
+	expect(new Set(hover)).toEqual(new Set([foot.lift]));
+	expect(land[0]).toBeGreaterThan(0);
+	expect(land[0]).toBeLessThan(foot.lift!);
+	expect(land.at(-1)).toBe(0);
+	expect(rise[0]).toBeLessThan(foot.lift!);
+	expect(rise.at(-1)).toBe(foot.lift);
+	expect(Math.max(...hop)).toBeGreaterThan(foot.lift!);
+	// Without the choice it stays down, whatever the mount's saved preference says.
+	setMountMotion((moving) => ({ moving, flying: true }));
+	try {
+		expect(lifts([{ action: 'walk', direction: 'east', durationMs: 200 }])).toEqual([[0, 0, 0, 0]]);
+	} finally {
 		setMountMotion((moving) => ({ moving, flying: false }));
 	}
 });
@@ -632,6 +681,170 @@ test('a wide stowed look never moves a mounted rider off the seat, worn in the h
 		expect(painted(shot)).toEqual(expect.arrayContaining(bare[index]));
 });
 
+/** Links the script's character to `beast`, saved as `id`, and plays scripts mounted on it. */
+function rideOn(beast: Project, id: string) {
+	const rider = structuredClone(project);
+	rider.manifest.rig.mount = { character: id };
+	s.project = rider;
+	s.projects = [{ id, name: 'Beast' }];
+	s.openSource.mockResolvedValue({ project: beast, current: { items: scene.items } });
+	setMountResolver(
+		(of) => mountCharacter(mountId(of.manifest.rig.mount)),
+		() => 0
+	);
+	onTestFinished(() => {
+		s.project = project;
+		s.projects = [];
+		experience.mountAttacks = {};
+		setMountResolver(
+			() => ({ kind: 'loading' }),
+			() => 0
+		);
+	});
+	return async (steps: PlayScriptStep[], options: Record<string, unknown> = {}) => {
+		const { data } = await renderPlaySequence(
+			{ characterId: 'rig-1', mode: 'topdown', mounted: true, steps, ...options },
+			new AbortController().signal
+		);
+		return data as Record<string, unknown> & { steps: Record<string, unknown>[] };
+	};
+}
+/** The fixture with a Kick drawn like its walk. */
+async function kicking() {
+	const beast = await folderExportFixture();
+	const { rig, items } = beast.manifest;
+	rig.animations.push({ ...rig.animations.find(({ id }) => id === 'walk')!, id: 'kick' });
+	for (const { layers } of items) layers[0].cells!.kick = layers[0].cells!.walk;
+	return beast;
+}
+
+test('render_play_sequence flies, refuses what cannot, and lets the mount attack', async () => {
+	const play = rideOn(await kicking(), 'rig-beast');
+	const fly: PlayScriptStep = { action: 'idle', flying: true, durationMs: 200 };
+	expect((await play([fly, { ...fly, flying: false }], { mounted: false })).steps).toMatchObject([
+		{ flying: true },
+		{ flying: false }
+	]);
+	// The mount has no flight art and no chosen clip: say which step, and how to let it.
+	await expect(play([{ ...fly, flying: false }, fly])).rejects.toThrow(
+		/Step 2 cannot fly.*mountFly/
+	);
+	expect((await play([{ ...fly, flying: false }])).steps).toMatchObject([{ problems: [] }]);
+
+	// The mount attacks with its own clip once chosen; until then its rider does.
+	const attack: PlayScriptStep = { action: 'attack', durationMs: 200 };
+	expect((await play([attack])).steps[0]).not.toHaveProperty('attacker');
+	experience.mountAttacks = { 'rig-1': true };
+	expect((await play([attack])).steps).toMatchObject([
+		{ attacker: 'mount', mountClips: ['kick'], problems: [] }
+	]);
+});
+
+test('what the mount wears is reported when its move has no art for it, also when kept in the hand', async () => {
+	const beast = await kicking();
+	const { items, slots } = beast.manifest;
+	const hat = items.find(({ id }) => id === 'hat')!;
+	slots.find(({ id }) => id === hat.slot)!.class = 'held';
+	hat.keepInHand = true;
+	// The hat was only ever drawn standing.
+	delete hat.layers[0].cells!.walk;
+	delete hat.layers[0].cells!.kick;
+	hat.coverage = hat.coverage?.filter((cell) => !/^(walk|kick)\//.test(cell));
+	const play = rideOn(beast, 'rig-hatted');
+	experience.mountAttacks = { 'rig-1': true };
+	const steps: PlayScriptStep[] = [
+		{ action: 'idle', durationMs: 200 },
+		{ action: 'walk', direction: 'south', durationMs: 400 },
+		{ action: 'attack', durationMs: 200 }
+	];
+	for (const stowed of [false, true])
+		expect((await play(steps, { stowed })).steps).toMatchObject([
+			{ mountHiddenItems: [] },
+			{ mountClips: ['walk'], mountHiddenItems: ['hat'] },
+			{ mountClips: ['kick'], mountHiddenItems: ['hat'] }
+		]);
+	expect((await play(steps, { mounted: false })).steps[1]).not.toHaveProperty('mountHiddenItems');
+});
+
+test('an aim is accepted while the mount attacks, and its step says that it steered nothing', async () => {
+	const play = rideOn(await kicking(), 'rig-aimed');
+	const steps: PlayScriptStep[] = [
+		{ action: 'attack', direction: 'north', durationMs: 200 },
+		{ action: 'attack', durationMs: 200 }
+	];
+	for (const { note } of (await play(steps)).steps) expect(note).toBeUndefined();
+	experience.mountAttacks = { 'rig-1': true };
+	const aimed = await play(steps);
+	expect(aimed.steps[0]).toMatchObject({
+		attacker: 'mount',
+		direction: 'north',
+		note: expect.stringContaining('the way it faces')
+	});
+	expect(aimed.steps[1]).not.toHaveProperty('note');
+	expect(
+		(await play([{ action: 'attackUp', durationMs: 200 }], { mode: 'side' })).steps
+	).toMatchObject([{ attacker: 'mount', note: expect.stringContaining('the way it faces') }]);
+});
+
+test('a refused attack is a problem of the step that asked, though no drawn frame or only a later step shows it', async () => {
+	const beast = await kicking();
+	const { rig, items } = beast.manifest;
+	rig.animations.push({ ...rig.animations.find(({ id }) => id === 'walk')!, id: 'default' });
+	for (const { layers } of items) {
+		const cells = layers[0].cells!;
+		// It stands every way, but walks and kicks only south.
+		cells.default = cells.walk;
+		cells.walk = cells.kick = { south: cells.walk.south };
+	}
+	const play = rideOn(beast, 'rig-south');
+	experience.mountAttacks = { 'rig-1': true };
+	// Side-scroller faces east. Its two frames are drawn at 250 and 500 ms.
+	const { steps } = await play(
+		[
+			{ action: 'idle', durationMs: 300 },
+			{ action: 'attack', durationMs: 180 },
+			{ action: 'idle', durationMs: 120 }
+		],
+		{ mode: 'side', fps: 4 }
+	);
+	expect(steps).toMatchObject([
+		{ frames: 1, problems: [] },
+		{ frames: 0, problems: ['the mount has no kick facing east'] },
+		{ frames: 1, problems: [] }
+	]);
+	// The second attack waits out the gap after the first, so its answer only comes while the next step plays.
+	const waited = await play(
+		[
+			{ action: 'attack', durationMs: 100 },
+			{ action: 'attack', durationMs: 50 },
+			{ action: 'idle', durationMs: 350 }
+		],
+		{ mode: 'side' }
+	);
+	const refused = { problems: ['the mount has no kick facing east'] };
+	expect(waited.steps).toMatchObject([refused, refused, { problems: [] }]);
+});
+
+test('a mounted script whose mount is gone or unreadable plays on foot and says so', async () => {
+	const steps: PlayScriptStep[] = [{ action: 'idle', durationMs: 200 }];
+	const there = await rideOn(await kicking(), 'rig-there')(steps);
+	expect(there).toMatchObject({ mounted: true });
+	expect(there).not.toHaveProperty('mountProblem');
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	onTestFinished(() => warn.mockRestore());
+	for (const [id, error, reason] of [
+		['rig-gone', new ProjectNotFoundError('gone'), MOUNT_MISSING_REASON],
+		['rig-locked', new Error('IndexedDB unavailable'), MOUNT_UNREADABLE_REASON]
+	] as const) {
+		const play = rideOn(project, id);
+		s.openSource.mockRejectedValue(error);
+		expect(await play(steps)).toMatchObject({
+			mounted: false,
+			mountProblem: expect.stringContaining(reason)
+		});
+	}
+});
+
 test('frames of several directions stand on one ground and keep the art, on foot and mounted', async () => {
 	const load = (name: string) =>
 		loadFixture((path) =>
@@ -692,7 +905,8 @@ test('frames of several directions stand on one ground and keep the art, on foot
 	const steps: PlayScriptStep[] = [
 		{ action: 'walk', direction: 'east', durationMs: 200 },
 		{ action: 'walk', direction: 'north', durationMs: 200 },
-		{ action: 'jump', durationMs: 200 }
+		{ action: 'jump', durationMs: 200 },
+		{ action: 'walk', direction: 'west', flying: true, durationMs: 200 }
 	];
 	for (const mounted of [false, true]) {
 		const shots = runScript(
@@ -702,7 +916,7 @@ test('frames of several directions stand on one ground and keep the art, on foot
 				availability: withDerivedClips(buildPresentation(demo), roles),
 				roles,
 				items,
-				mounted,
+				...playCarrier(demo, undefined, mounted ? mount : null),
 				// As the tool runs a character that is not open: no facing on screen to start from.
 				facing: undefined
 			},
@@ -710,8 +924,12 @@ test('frames of several directions stand on one ground and keep the art, on foot
 			100,
 			undefined,
 			false,
-			mount
+			mounted ? mount : undefined
 		);
+		// In the air at the end, on foot (lifted) as on the Griffin (whose own drawing stands above its ground).
+		const last = shots.at(-1)!;
+		expect(last.mountClip).toBe(mounted ? 'fly' : undefined);
+		if (!mounted) expect(last.lift).toBeGreaterThan(0);
 		const args = { characterId: 'rig-1', mode: 'topdown', mounted, steps, fps: 10 };
 		check(cellsOf(await renderPlaySequence(args, new AbortController().signal)), shots);
 	}

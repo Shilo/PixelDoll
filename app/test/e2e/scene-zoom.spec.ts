@@ -2620,7 +2620,7 @@ test('world stays fixed across character and mount changes', async ({ page }, in
 				await castSettled(page);
 				expect(await floor()).toEqual(prior);
 				if (!scale) {
-					await page.keyboard.press('Space');
+					await page.keyboard.press('v');
 					await expect(host).toHaveAttribute('data-mount-clip', 'fly');
 					expect(await floor()).toEqual(prior);
 					const stage = await page.locator('.experience-stage').boundingBox();
@@ -2628,7 +2628,7 @@ test('world stays fixed across character and mount changes', async ({ page }, in
 					expect(Number(await host.getAttribute('data-reach-top'))).toBeGreaterThanOrEqual(
 						stage!.y
 					);
-					await page.keyboard.press('Space');
+					await page.keyboard.press('v');
 					await expect(host).not.toHaveAttribute('data-mount-clip', 'fly');
 					expect(await floor()).toEqual(prior);
 				}

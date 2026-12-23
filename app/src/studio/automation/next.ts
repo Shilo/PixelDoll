@@ -2,6 +2,7 @@
 // Pure: reads only the tool name, its arguments and its result data.
 import catalog from './catalog.json';
 import { NO_MOUNT } from '../../lib/rig/mount-link.ts';
+import { NO_FLIGHT } from '../experience/liveRoles.ts';
 import { remakeReason } from './coverageGaps.ts';
 import {
 	ALREADY_FINISHED,
@@ -1440,19 +1441,27 @@ export function nextSteps(
 	else if (tool === 'set_play_role' && characterId) {
 		// A character that rides no mount renders on foot only; render_frames refuses mounted for it.
 		const rides = data.mount !== NO_MOUNT;
+		const play = (why: string, args: Record<string, Json>, step: Record<string, Json>) => ({
+			tool: 'render_play_sequence',
+			why,
+			args: { characterId, mode: 'topdown', ...args, steps: [{ ...step, durationMs: 600 }] }
+		});
 		steps = [
-			rides && (str(input.mount) || input.mountFly !== undefined)
-				? show(characterId, { mounted: true })
-				: input.role === 'fly'
-					? // Its own Fly clip plays only while it is ridden, so no render of it shows the choice.
-						{
-							tool: 'inspect_character',
-							why: 'See its Fly choice under playRoles.',
-							args: { characterId, section: 'playRoles' }
-						}
-					: str(input.role)
-						? show(characterId, { playRole: input.role! })
-						: show(characterId, rides && input.ridingPose !== undefined ? { mounted: true } : {})
+			rides && input.attackWith === 'mount'
+				? play('See the mount attack.', { mounted: true }, { action: 'attack' })
+				: rides && (str(input.mount) || input.mountFly !== undefined)
+					? show(characterId, { mounted: true })
+					: input.role === 'fly'
+						? input.clipId === NO_FLIGHT
+							? {
+									tool: 'inspect_character',
+									why: 'See its Fly choice under playRoles.',
+									args: { characterId, section: 'playRoles' }
+								}
+							: play('See it fly.', {}, { action: 'idle', flying: true })
+						: str(input.role)
+							? show(characterId, { playRole: input.role! })
+							: show(characterId, rides && input.ridingPose !== undefined ? { mounted: true } : {})
 		];
 	} else if (FRAME_EDITS.has(tool) && characterId)
 		steps = frameSteps(tool, input, data, characterId);
