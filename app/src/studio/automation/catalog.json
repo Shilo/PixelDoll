@@ -5281,7 +5281,7 @@
 				},
 				"icon": {
 					"type": "string",
-					"description": "edit: Wardrobe icon.",
+					"description": "add or edit: Wardrobe icon.",
 					"enum": [
 						"head",
 						"hair",

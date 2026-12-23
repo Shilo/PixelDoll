@@ -383,6 +383,8 @@ export interface NewSlot {
 	label?: string;
 	/** A category whose supported settings the new one copies (not its items); none: worn, over basic clothing. */
 	like?: string;
+	/** None: the plain tag, never the icon of the category it copies. */
+	icon?: SlotIcon;
 }
 /** Add a custom category; returns its permanent key. */
 export function addCustom(m: Editable, o: NewSlot, busy: ReadonlySet<string>): string {
@@ -396,6 +398,7 @@ export function addCustom(m: Editable, o: NewSlot, busy: ReadonlySet<string>): s
 	slot.wardrobeHidden = false;
 	slot.wardrobeOrder = shownEnd(m, busy);
 	delete slot.promptTemplate;
+	if (o.icon) slot.icon = o.icon;
 	insertByZ(m, slot);
 	return key;
 }

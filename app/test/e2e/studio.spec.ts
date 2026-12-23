@@ -3031,6 +3031,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await page.getByRole('button', { name: /^Not shown \d+$/ }).click();
 	await expect(page.getByRole('button', { name: 'Show Underwear', exact: true })).toBeVisible();
 	await add.click();
+	await addSheet.getByRole('radio', { name: 'Star', exact: true }).click();
 	await addSheet.getByRole('button', { name: 'Create slot', exact: true }).click();
 	const beforeAdd = await scroll();
 	await add.click();
@@ -3039,6 +3040,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await header('accessory').click();
 	await menu.getByRole('menuitem', { name: 'Edit slot…', exact: true }).click();
 	const editor = page.getByRole('dialog', { name: 'Accessory', exact: true });
+	await expect(editor.getByRole('radio', { name: 'Star', exact: true })).toBeChecked();
 	await editor.getByRole('textbox', { name: 'Name', exact: true }).fill('Brooch');
 	// Every way out of an edited sheet asks before losing the edit; Keep editing returns to it unchanged.
 	await editor.getByRole('button', { name: 'Close', exact: true }).click();
