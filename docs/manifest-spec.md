@@ -7,7 +7,10 @@ One schema serves two files:
 - **`project.json`** inside the project zip (backup/share; the app's own document). Layers reference cells by hash (`cells`),
   and QA + provenance are complete.
 - **`manifest.json`** inside the export zip (consumed by engines). Layers reference sheets by path (`sheets`).
-  `cells` is dropped and item IDs are projected into the game-facing namespace (provenance is the credits trail [R5]).
+  `cells` is dropped and item IDs are projected into the game-facing namespace. How the art was made and checked stays in
+  `project.json`: items carry no `qa`, `frameEdits`, `paletteRepairs`, `dressed`, `standing`, `anchorCell`, `route` or `key`,
+  and every `provenance` list is empty. A value that fits 100 characters, and any list of plain values, is written on one
+  line, so parse the file rather than reading it line by line.
 
 The API key never appears in either file.
 
@@ -319,7 +322,7 @@ export interface ItemQa {
 // QaSummary contains ItemQa's scalar checks/status, excluding rerolls, cells, clips and inherited.
 // New move edits reduce the current parts; recorded retry history remains cumulative. Manual acceptance overrides
 // only non-clean parts. While inherited moves remain, status cannot pass.
-// Each evaluation uses its own design palette; the paid retry gates remain per call. Optional QA fields survive export.
+// Each evaluation uses its own design palette; the paid retry gates remain per call. An exported manifest.json carries no QA.
 export interface CellQa {
   route: "posed" | "grid" | "ea2" | "diff" | "mirrored" | "import";
   provenance?: number; // index into item.provenance (source call)
@@ -561,6 +564,8 @@ are preserved; use the character root's depth for positioning among scene object
 ---
 
 ## 4. Example `manifest.json` (exported; arrays shortened where marked)
+
+The items also show the records only `project.json` keeps (`route`, `key`, `dressed`, `provenance`, `qa`), for reference.
 
 ```jsonc
 {
