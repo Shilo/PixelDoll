@@ -6290,26 +6290,53 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	expect(interrupted.attempt!.continuation?.unqueued).toEqual(
 		Array.from({ length: batches - 1 }, (_, index) => index + 1)
 	);
-	// Another State was saved, but its tab closed before any batch was sent, so it has no views to keep.
+	// Two more States were saved: one whose tab closed before any batch was sent, so it has no views to keep, and one
+	// whose first batch finished with a picture this device no longer has.
 	await page.evaluate(async (projectId) => {
 		const dbPath = '/src/lib/store/db.ts',
 			hashPath = '/src/lib/image/hash.ts';
 		const db = await import(dbPath),
 			{ sha256 } = await import(hashPath);
-		const token = 'never-sent-state';
-		const credential = await sha256(`${token}:${localStorage.getItem('pixellabApiKey')}`);
-		await db.update('projects', projectId, (record: StoredProject) => {
-			const [attempt] = Object.values(record.stateGenerations!);
-			const unsent = structuredClone(attempt);
-			Object.assign(unsent, { token, id: 'shield-up' });
-			delete unsent.measureJoints;
-			Object.assign(unsent.continuation!, {
-				credential,
-				unqueued: attempt.plan.batches.map((_, index) => index)
+		const interrupted: StoredProject = await db.get('projects', projectId);
+		const [{ token: running }] = Object.values(interrupted.stateGenerations!);
+		const [job] = (await db.all('jobs')).filter(
+			({ activityScope }: { activityScope?: string }) => activityScope === `state:${running}:0`
+		);
+		for (const [token, id, sent] of [
+			['never-sent-state', 'shield-up', 0],
+			['lost-view-state', 'bow-drawn', 1]
+		] as const) {
+			const credential = await sha256(`${token}:${localStorage.getItem('pixellabApiKey')}`);
+			if (sent)
+				await db.put('jobs', token, {
+					...job,
+					id: token,
+					activityScope: `state:${token}:0`,
+					requestHash: token,
+					state: 'done',
+					jobs: [
+						{
+							...job.jobs[0],
+							id: token,
+							done: true,
+							status: 'completed',
+							results: [{ label: '0', sha: token }]
+						}
+					]
+				});
+			await db.update('projects', projectId, (record: StoredProject) => {
+				const attempt = record.stateGenerations![running];
+				const unsent = structuredClone(attempt);
+				Object.assign(unsent, { token, id });
+				delete unsent.measureJoints;
+				Object.assign(unsent.continuation!, {
+					credential,
+					unqueued: attempt.plan.batches.map((_, index) => index).slice(sent)
+				});
+				record.stateGenerations![token] = unsent;
+				return record;
 			});
-			record.stateGenerations![token] = unsent;
-			return record;
-		});
+		}
 	}, projectId);
 	// The tab closes while batch 0 runs: later batches stay durably unqueued, batch 0 resumes polling.
 	// The account is a Trial with only USD credits left when the user comes back.
@@ -6332,18 +6359,33 @@ test('a State interrupted after its first batch sends only the unqueued views af
 			new RegExp(`\\b${views * 3} gens\\b.*${usdFunding.replaceAll('.', '\\.')}`)
 		);
 	}
-	const unsent = page.getByRole('dialog', { name: 'Shield up', exact: true });
-	await page
-		.getByRole('tabpanel', { name: 'States', exact: true })
-		.getByRole('button', { name: /^Shield up/ })
-		.click();
-	await expectRemainingQuote(unsent, batches);
-	await expect(
-		unsent.getByText(`Views kept: 0. Views to generate: ${batches}.`, { exact: true })
-	).toBeVisible();
-	await unsent.getByRole('button', { name: 'Discard', exact: true }).click();
-	await unsent.getByRole('button', { name: 'Confirm discard', exact: true }).click();
-	await expect(unsent).toBeHidden();
+	for (const [name, left, notice] of [
+		[
+			'Shield up',
+			batches,
+			'You can finish the views that were never sent. Completed views will be kept.'
+		],
+		// The paid view that cannot be read is named, and it never keeps the unsent ones from being bought.
+		[
+			'Bow drawn',
+			batches - 1,
+			/^No usable view came back facing \w+\. You can still finish the views that were never sent\.$/
+		]
+	] as const) {
+		const unsent = page.getByRole('dialog', { name, exact: true });
+		await page
+			.getByRole('tabpanel', { name: 'States', exact: true })
+			.getByRole('button', { name: new RegExp(`^${name}`) })
+			.click();
+		await expectRemainingQuote(unsent, left);
+		await expect(unsent.getByText(notice)).toBeVisible();
+		await expect(
+			unsent.getByText(`Views kept: 0. Views to generate: ${left}.`, { exact: true })
+		).toBeVisible();
+		await unsent.getByRole('button', { name: 'Discard', exact: true }).click();
+		await unsent.getByRole('button', { name: 'Confirm discard', exact: true }).click();
+		await expect(unsent).toBeHidden();
+	}
 	expect(flashPosts()).toHaveLength(1);
 	// The finished batch is a free review; the views never sent are a separately priced choice from it.
 	await expect(row).toContainText('Ready to review');

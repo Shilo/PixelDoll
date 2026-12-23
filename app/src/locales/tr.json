@@ -3562,6 +3562,7 @@
 		"jointsUnmeasured": "State kaydedildi ancak eklemleri ölçülemedi, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
 		"jointsPartly": "State kaydedildi ancak bazı görünümlerde eklem yok, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
 		"continueIntro": "Hiç gönderilmemiş görünümleri tamamlayabilirsiniz. Tamamlanan görünümler korunur.",
+		"lostViews": "{directions} yönünde kullanılabilir bir görünüm gelmedi. Hiç gönderilmemiş görünümleri yine de tamamlayabilirsiniz.",
 		"continueAccount": "Bu duruma devam etmek için ilk PixelLab anahtarınızla yeniden bağlanın.",
 		"continueViews": "Korunan görünümler: {kept}. Oluşturulacak görünümler: {remaining}.",
 		"localOnly": "Bu durum yalnızca PixelDoll’da kaydedilecek.",

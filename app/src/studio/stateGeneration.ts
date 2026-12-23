@@ -125,8 +125,8 @@ export interface StateContinuationQuote {
 	missing: number[];
 	keptViews: number;
 	remainingViews: number;
-	/** Views PixelLab finished whose artwork cannot be read here. They are never bought again. */
-	unreadable: DirectionName[];
+	/** Views whose request ended without artwork that can be used here. They are never bought again. */
+	lostViews: DirectionName[];
 	cost: StateGenerationCost;
 }
 
@@ -1018,13 +1018,12 @@ async function prepareContinuation(projectId: string, token: string) {
 		throw changed();
 	const batches = stateContinuationBatches(attempt, await db.all<JobRec>('jobs'));
 	if (!batches) throw unfinished();
-	// A finished batch that cannot be read, like a stopped one, is excluded from the purchase and named in the quote. It
-	// never keeps the views that were not sent from being bought.
-	const finished = batches.records.filter(({ record }) => record.state === 'done');
+	// A batch that ended without readable views is excluded from the purchase and named in the quote. It never keeps the
+	// views that were not sent from being bought.
 	const kept = new Set(
-		(await batchViews(attempt.plan, finished)).map(({ direction }) => direction)
+		(await batchViews(attempt.plan, batches.records)).map(({ direction }) => direction)
 	);
-	const unreadable = finished
+	const lostViews = batches.records
 		.flatMap(({ index }) => attempt.plan.batches[index].facingIds)
 		.filter((direction) => !kept.has(direction));
 	let reference: ImageReference | undefined;
@@ -1074,7 +1073,7 @@ async function prepareContinuation(projectId: string, token: string) {
 			(count, batch) => count + batch.facingIds.length,
 			0
 		),
-		unreadable,
+		lostViews,
 		cost
 	};
 	return { quote, rec, source, reference, attempt, saved };

@@ -433,7 +433,7 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 		missing: [1],
 		keptViews: 1,
 		remainingViews: 2,
-		unreadable: [] as string[],
+		lostViews: [] as string[],
 		cost: { kind: 'fixed', minGenerations: 2, maxGenerations: 2 }
 	};
 	fixture.quoteContinuation.mockReset().mockResolvedValue(quote);
@@ -459,11 +459,11 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 	fixture.quoteContinuation.mockResolvedValueOnce({
 		...quote,
 		keptViews: 0,
-		unreadable: ['south']
+		lostViews: ['south']
 	});
 	expect((await proceed({ dryRun: true })).data).toMatchObject({
 		keptViews: [],
-		unreadableViews: ['south'],
+		lostViews: ['south'],
 		remainingViews: ['east', 'north']
 	});
 	// Only the connection that started the State may continue it.

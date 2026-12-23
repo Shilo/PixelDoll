@@ -3562,6 +3562,7 @@
 		"jointsUnmeasured": "El State se guardó, pero no se pudieron medir sus articulaciones, así que los objetos sin fotogramas para él siguen ocultos ahí. Ajusta sus articulaciones desde Animaciones.",
 		"jointsPartly": "El State se guardó, pero algunas vistas no tienen articulaciones, así que los objetos sin fotogramas para él siguen ocultos en ellas. Ajusta sus articulaciones desde Animaciones.",
 		"continueIntro": "Puedes terminar las vistas que no se enviaron. Se conservarán las vistas completadas.",
+		"lostViews": "No llegó ninguna vista utilizable en {directions}. Aún puedes terminar las vistas que no se enviaron.",
 		"continueAccount": "Vuelve a conectar con la clave original de PixelLab para continuar este estado.",
 		"continueViews": "Vistas conservadas: {kept}. Vistas por generar: {remaining}.",
 		"localOnly": "Este estado solo se guardará en PixelDoll.",

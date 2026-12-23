@@ -3471,6 +3471,7 @@
 		"jointsUnmeasured": "State tersimpan, tetapi sendinya tidak dapat diukur, jadi item tanpa frame untuknya tetap tersembunyi di sana. Sesuaikan sendinya dari Animasi.",
 		"jointsPartly": "State tersimpan, tetapi beberapa tampilan tidak punya sendi, jadi item tanpa frame untuknya tetap tersembunyi di sana. Sesuaikan sendinya dari Animasi.",
 		"continueIntro": "Anda dapat menyelesaikan tampilan yang belum pernah dikirim. Tampilan yang sudah selesai akan disimpan.",
+		"lostViews": "Tidak ada tampilan yang bisa dipakai untuk arah {directions}. Anda tetap dapat menyelesaikan tampilan yang belum pernah dikirim.",
 		"continueAccount": "Hubungkan kembali dengan kunci PixelLab awal untuk melanjutkan status ini.",
 		"continueViews": "Tampilan yang disimpan: {kept}. Tampilan yang akan dibuat: {remaining}.",
 		"localOnly": "Status ini hanya akan disimpan di PixelDoll.",

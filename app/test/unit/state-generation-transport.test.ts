@@ -201,6 +201,7 @@ test('after the first State batch fails, fresh approval buys only the unsent vie
 			missing: [1],
 			keptViews: 0,
 			remainingViews: 1,
+			lostViews: ['south'],
 			cost: { kind: 'fixed', minGenerations: 1, maxGenerations: 1 }
 		});
 		const lostControl = new Error('Another connection owns this State now.');
@@ -235,7 +236,7 @@ test('after the first State batch fails, fresh approval buys only the unsent vie
 			missing: [1],
 			keptViews: 0,
 			remainingViews: 1,
-			unreadable: ['south']
+			lostViews: ['south']
 		});
 		const recovered = await continueState(recovery);
 		expect(draw).toHaveBeenCalledTimes(1);

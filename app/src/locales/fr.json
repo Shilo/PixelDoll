@@ -3562,6 +3562,7 @@
 		"jointsUnmeasured": "Le State est enregistré, mais ses articulations n’ont pas pu être mesurées : les objets sans images pour lui y restent masqués. Ajustez ses articulations depuis Animations.",
 		"jointsPartly": "Le State est enregistré, mais certaines vues n’ont pas d’articulations : les objets sans images pour lui y restent masqués. Ajustez ses articulations depuis Animations.",
 		"continueIntro": "Vous pouvez terminer les vues qui n’ont jamais été envoyées. Les vues terminées seront conservées.",
+		"lostViews": "Aucune vue utilisable n’est revenue pour {directions}. Vous pouvez quand même terminer les vues qui n’ont jamais été envoyées.",
 		"continueAccount": "Reconnectez-vous avec la clé PixelLab initiale pour reprendre cet état.",
 		"continueViews": "Vues conservées : {kept}. Vues à générer : {remaining}.",
 		"localOnly": "Cet état sera enregistré uniquement dans PixelDoll.",

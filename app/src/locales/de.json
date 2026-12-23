@@ -3562,6 +3562,7 @@
 		"jointsUnmeasured": "Der State wurde gespeichert, aber seine Gelenke konnten nicht gemessen werden. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
 		"jointsPartly": "Der State wurde gespeichert, aber einige Ansichten haben keine Gelenke. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
 		"continueIntro": "Du kannst die noch nicht gesendeten Ansichten fertigstellen. Fertige Ansichten bleiben erhalten.",
+		"lostViews": "Für {directions} kam keine verwendbare Ansicht zurück. Du kannst die noch nicht gesendeten Ansichten trotzdem fertigstellen.",
 		"continueAccount": "Verbinde dich erneut mit dem ursprünglichen PixelLab-Schlüssel, um diesen Zustand fortzusetzen.",
 		"continueViews": "Behaltene Ansichten: {kept}. Zu erzeugende Ansichten: {remaining}.",
 		"localOnly": "Dieser Zustand wird nur in PixelDoll gespeichert.",

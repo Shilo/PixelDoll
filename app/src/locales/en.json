@@ -3562,6 +3562,7 @@
 		"jointsUnmeasured": "The State was saved, but its joints could not be measured, so gear without frames for it stays hidden there. Fit its joints from Moves.",
 		"jointsPartly": "The State was saved, but some views have no joints, so gear without frames for it stays hidden in them. Fit its joints from Moves.",
 		"continueIntro": "You can finish the views that were never sent. Completed views will be kept.",
+		"lostViews": "No usable view came back facing {directions}. You can still finish the views that were never sent.",
 		"continueAccount": "Reconnect with the original PixelLab key to continue this state.",
 		"continueViews": "Views kept: {kept}. Views to generate: {remaining}.",
 		"localOnly": "This state will be saved in PixelDoll only.",
