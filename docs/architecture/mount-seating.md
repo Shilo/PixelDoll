@@ -90,8 +90,9 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   modes, from flight art or a chosen clip alone. A mount with air clips offers **Fly in Preview** in Mount settings, and
   the live views offer a **Fly** toggle (V or its own touch button): one press takes off and the button stays pressed until
   the next press lands, like Mount. Play starts on the ground in each view and never changes the Preview choice.
-- **Seat.** The seat is the middle of the top edge a worn Saddle-like item (saddle, seat, howdah or pillion in its name,
-  prompt or category) adds to each frame, so a dressed saddle moves the rider with it. Without one it is the
+- **Seat.** The seat is the middle of the top edge a worn saddle adds to each frame, so a dressed saddle moves the rider
+  with it. What the Saddle category holds is the saddle, whatever its name; else the first worn item with saddle, seat,
+  howdah or pillion in its name, prompt or category (saddlebags are none). Without one it is the
   top of the back at the mount's pivot column, measured once per facing above the mount's lowest drawn row: while
   standing for the ground clips, across the flight clip in the air. The front and rear views, where the head
   hides the back, sit at most a fifth higher than the side view. Jump cells can lower the contact below that ground
@@ -117,7 +118,11 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   `mount.json` it already has then, as publishing never deletes a file.
 
 Creating a four-legged character uses PixelLab's quadruped template; see the Character form's Body choice. It dresses
-through the anchor item route and rides the Griffin like everyone else. An unfinished one is saved with its character ID
+through the anchor item route and rides the Griffin like everyone else. Its Wardrobe starts with Saddle, Armor, Head,
+Neck, Back, Legs and Tail (`animalSlots` in `items/slots.ts`); a person's categories wait under Not shown. Saddle, Armor
+and Tail are custom categories with permanent keys, so each can be renamed, moved or removed like any other. Saddle and
+Tail behave like Back, drawn over it in that order, and Armor like Outerwear. A PixelLab paper doll of an animal starts
+with the same set, its barding under Armor and its saddle under Saddle. Characters made before keep their categories. An unfinished one is saved with its character ID
 beside the spec (`createDraftSpec` in `state.svelte.ts`), so a tab from before this body cannot finish it as a humanoid.
 Such a tab does not see it at all, and its Clear finished can remove the results already paid for. The create then waits
 for the person instead of resuming. With its base drawing gone nothing can be recovered, so **Generate again** is a new

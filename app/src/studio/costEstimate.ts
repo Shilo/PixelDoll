@@ -42,9 +42,14 @@ import {
 	type RecordedCost
 } from '../lib/store/generation.ts';
 import { spentUsd, usdOf, type Rate } from '../lib/pixellab/plans.ts';
-import { proFlashImageGens, savedCharacterActionTemplate } from '../lib/pixellab/routes.ts';
+import {
+	proFlashImageGens,
+	savedCharacterActionTemplate,
+	type Balance
+} from '../lib/pixellab/routes.ts';
 import { savedPresetBody, skeletonPreset } from './moveActions.ts';
 import {
+	automaticMoveModel,
 	EST,
 	estimate,
 	extendable,
@@ -76,6 +81,8 @@ interface CostDefaults {
 	stateModel: StateGenerationModel;
 	itemDrawing: ItemDrawing;
 	itemModel: StandingItemModel;
+	/** Null or absent while no account is known. */
+	balance?: Balance | null;
 }
 
 /** Drawn facings of a saved move made the same way. `free` marks imported or bundled art that cost nothing here. */
@@ -315,7 +322,7 @@ export function characterOf(
 			? { route: generated.at(-1)!, assumed: false }
 			: { route: defaultState, assumed: true },
 		registered,
-		moveModel: defaults.moveModel,
+		moveModel: automaticMoveModel(defaults.moveModel, m.rig, defaults.balance ?? null),
 		itemDrawing: defaults.itemDrawing,
 		itemModel: defaults.itemModel,
 		spent: characterRecordedCost(m)

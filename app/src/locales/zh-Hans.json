@@ -2023,9 +2023,13 @@
 			"neck": "颈部",
 			"shoulders": "肩部",
 			"arm_acc": "手臂",
-			"accessory": "配饰"
+			"accessory": "配饰",
+			"saddle": "鞍具",
+			"armor": "护甲",
+			"tail": "尾巴"
 		},
 		"icons": {
+			"paw": "爪印",
 			"tag": "标签",
 			"star": "星星",
 			"gem": "宝石"
@@ -2048,7 +2052,16 @@
 			"shoulders": ["钢肩甲", "毛皮披肩"],
 			"accessory": ["黄铜胸针", "蝴蝶结", "护身符袋"],
 			"arms": ["皮手套", "铁护手", "布缠带"],
-			"arm_acc": ["皮革护腕", "钢制护臂", "布制绑臂"]
+			"arm_acc": ["皮革护腕", "钢制护臂", "布制绑臂"],
+			"animal": {
+				"saddle": ["棕色皮鞍", "钢制战鞍", "红色皇家鞍"],
+				"armor": ["钢板甲", "锁子甲", "绗缝布甲"],
+				"head": ["皮革笼头", "钢制头甲", "弯角"],
+				"neck": ["尖刺项圈", "铃铛项圈", "花环"],
+				"back": ["条纹毯子", "皮革鞍袋", "羽翼"],
+				"legs": ["布绑腿", "钢制腿甲", "毛皮护腿"],
+				"tail": ["丝带蝴蝶结", "尖刺尾甲", "火焰尾巴"]
+			}
 		},
 		"enterName": "请输入名称。",
 		"nameExists": "{name}已存在。",
@@ -3417,6 +3430,12 @@
 		"standingFromBelly": "从趴卧起身",
 		"yawning": "打哈欠",
 		"bark": "吠叫",
+		"bite": "撕咬",
+		"clawSwipe": "爪击",
+		"pounce": "扑击",
+		"rearUp": "扬起前蹄",
+		"hindKick": "后踢",
+		"howl": "嚎叫",
 		"fastWalk": "快走",
 		"sneaking": "潜行",
 		"attack": "攻击",
@@ -3564,6 +3583,8 @@
 			"sit": "坐下",
 			"kneel": "单膝跪地",
 			"wave": "挥手",
+			"sleep": "睡觉",
+			"fightStance": "战斗姿势",
 			"riding": "骑乘"
 		},
 		"changeHint": "会另存为新状态，原姿势保持不变。PixelLab 会对此收费。",
@@ -4242,7 +4263,7 @@
 		"otherWays": "其他方式",
 		"addNamed": "添加{name}",
 		"wornEstimate": {
-			"other": "随后添加已穿戴的{n}件物品：约{gens}次生成。"
+			"other": "可选：随后为此动作绘制已穿戴的{n}件物品，约{gens}次生成。"
 		},
 		"noStandingDesign": "没有可用于此动作的已保存站姿设计。",
 		"noDesign": "这件物品没有已保存的站姿设计，因此无法适配到动作。",

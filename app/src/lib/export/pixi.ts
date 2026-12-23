@@ -82,7 +82,7 @@ export function createPixiPaperdoll(
 
 export const pixiRuntime = {
 	// A change to the reused JavaScript runtime also changes this bundle's bytes.
-	revision: 1,
+	revision: 2,
 	files: [
 		{ name: entryFile, data: adapter },
 		{ name: 'pixi-paperdoll.d.mts', data: declarations },

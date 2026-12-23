@@ -10,6 +10,7 @@ import {
 	footFlight,
 	mountAttackClip,
 	mountClips,
+	saddleItem,
 	saddleSeat
 } from '../../src/studio/experience/characterMount.ts';
 import { previewBounds } from '../../src/studio/experience/bounds.ts';
@@ -131,6 +132,24 @@ describe('mountClips', () => {
 });
 
 describe('mount seat', () => {
+	it('takes the item in the Saddle category for the seat, before one that only talks about a saddle', () => {
+		const item = (id: string, slot: string, name: string) => ({ id, slot, name, layers: [] });
+		const project = {
+			manifest: {
+				rig: { baseItem: 'base' },
+				slots: [],
+				items: [
+					item('blanket', 'back', 'saddle blanket'),
+					item('bags', 'back', 'leather saddlebags'),
+					item('howdah', 'saddle', 'wooden tower')
+				]
+			}
+		} as unknown as Parameters<typeof saddleItem>[0];
+		expect(saddleItem(project, { back: 'blanket', saddle: 'howdah' })?.id).toBe('howdah');
+		expect(saddleItem(project, { back: 'blanket' })?.id).toBe('blanket');
+		expect(saddleItem(project, { back: 'bags' })).toBeUndefined();
+	});
+
 	it('seats the rider on the middle of the saddle top', () => {
 		const points = [];
 		for (let x = 10; x < 20; x++) for (let y = 30; y < 34; y++) points.push({ x, y });

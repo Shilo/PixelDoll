@@ -1,5 +1,6 @@
 import { fromStore } from 'svelte/store';
 import { audioAtDefaults } from './audio.svelte.ts';
+import { app } from '../lib/app.svelte.ts';
 import { languagePreference } from '../lib/i18n.ts';
 import {
 	defaultExportSettings,
@@ -73,7 +74,8 @@ export const costDefaults = () => ({
 	moveModel: currentCreationSettings('moves').values.model,
 	itemDrawing: currentItemDrawing(),
 	itemModel: openingCreationSettings('items').model,
-	stateModel: currentCreationSettings('states').values.model
+	stateModel: currentCreationSettings('states').values.model,
+	balance: app.balance
 });
 
 export function watchCreationSettings() {

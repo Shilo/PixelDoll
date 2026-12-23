@@ -1,7 +1,7 @@
 import type { ImageReference } from '../../../lib/image/reference.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';
 import { EST } from '../../../lib/pixellab/plans.ts';
-import { DEFAULT_MOVE } from '../../../lib/rig/rig.ts';
+import { DEFAULT_MOVE, humanoidBody } from '../../../lib/rig/rig.ts';
 import {
 	openingCreationSettings,
 	resolveStateModelPreference,
@@ -171,6 +171,8 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 			});
 	if (!chosen) throw new AgentError(`Choose a State model: ${stateModels.join(', ')}.`);
 	const dryRun = args.dryRun === true;
+	const humanoid = humanoidBody(rec.manifest.rig);
+	const fitJoints = args.fitJoints !== false && humanoid;
 	// A dry run prices every model so the agent can explain the alternatives. A start prices the one it buys, and the others
 	// only when that one cannot draw this State, to offer the same correction as the dry run.
 	const choice = await price(characterId, source, id, prompt, chosen, reference);
@@ -184,7 +186,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 				const option = { ...modelChoice('state', entry.model), default: entry.model === chosen };
 				if (!('prepared' in entry))
 					return { ...option, eligible: false, ineligibleReason: entry.reason };
-				const { maximum, checks } = statePrice(entry.prepared, args.fitJoints !== false);
+				const { maximum, checks } = statePrice(entry.prepared, fitJoints);
 				return {
 					...option,
 					eligible: true,
@@ -230,7 +232,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 	const { prepared } = choice;
 	const { cost, plan } = prepared;
 	const directions = plan.batches.flatMap(({ facingIds }) => [...facingIds]);
-	const { fitChecks, checks, maximum } = statePrice(prepared, args.fitJoints !== false);
+	const { fitChecks, checks, maximum } = statePrice(prepared, fitJoints);
 	return {
 		modelOptions,
 		remoteVerification,
@@ -272,6 +274,7 @@ export async function statePlan(args: Args, signal: AbortSignal): Promise<Planne
 				generations: maximum,
 				priceKind: cost.kind,
 				jointsMeasured: false,
+				...(!humanoid && { jointsFit: false }),
 				...(fitChecks && { jointsAfterReview: { generations: +(fitChecks * EST).toFixed(2) } }),
 				...(reference && { reference: true })
 			},

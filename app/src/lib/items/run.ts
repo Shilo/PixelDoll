@@ -1318,7 +1318,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 		req = itemRoute.edit(
 			frames,
 			d.variation?.plan.register
-				? `${description} ${itemVariationFit(spec.slotConfig)}`
+				? `${description} ${itemVariationFit(spec.slotConfig, rig)}`
 				: description,
 			c.seed,
 			cell

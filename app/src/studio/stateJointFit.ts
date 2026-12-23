@@ -16,6 +16,7 @@ import {
 	DEFAULT_MOVE,
 	cellHash,
 	cellKey,
+	humanoidBody,
 	type DirectionName,
 	type Keypoint,
 	type Sha256
@@ -189,7 +190,8 @@ export function facingFitted(
 	return saved?.reference === hash && hasAll(saved.measured?.[0]);
 }
 
-/** Offline: the exact drawn facings of a saved generated State and whether each still needs joints. */
+/** Offline: the exact drawn facings of a saved generated State and whether each still needs joints. None for a
+ *  four-legged body: the check fits only a humanoid. */
 export async function stateJointFitTarget(
 	project: Project,
 	stateId: string
@@ -197,7 +199,7 @@ export async function stateJointFitTarget(
 	const { manifest } = project;
 	const { rig } = manifest;
 	const clip = rig.animations.find((entry) => entry.id === stateId);
-	if (!clip || !isGeneratedState(clip)) return;
+	if (!clip || !isGeneratedState(clip) || !humanoidBody(rig)) return;
 	const layers = manifest.items.find((item) => item.id === rig.baseItem)?.layers;
 	const cells = layers?.length === 1 ? layers[0].cells?.[stateId] : undefined;
 	if (!cells) return;

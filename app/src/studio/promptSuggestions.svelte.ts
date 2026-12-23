@@ -14,9 +14,10 @@ const storageKey = 'pixeldoll.promptSuggestions.v1';
 const sectionLists: Record<CreationSection, SuggestionListKey[]> = {
 	characters: ['character.look'],
 	moves: ['move'],
-	states: ['state.pose'],
+	states: ['state.pose', 'state.animalPose'],
 	items: Object.keys(promptSuggestionDefaults).filter(
-		(key): key is Extract<SuggestionListKey, `item.${string}`> => key.startsWith('item.')
+		(key): key is Extract<SuggestionListKey, `${'item' | 'animal'}.${string}`> =>
+			/^(item|animal)\./.test(key)
 	)
 };
 
