@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import catalog from '../../src/studio/automation/catalog.json';
 import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
 import { AgentError } from '../../src/studio/automation/contract.ts';
+import { assertToolSupported } from '../../src/studio/automation/toolCatalog.ts';
 import { nextSteps } from '../../src/studio/automation/next.ts';
 import { characterCost, newCharacter, seedInputs } from '../../src/studio/costEstimate.ts';
 import { characterDraftWithDefaults, creationDefaults } from '../../src/studio/creationSettings.ts';
@@ -213,8 +214,11 @@ const { settingsTools } = await import('../../src/studio/automation/settingsTool
 const { setPlayRole, playClip, renderMounted } =
 	await import('../../src/studio/automation/playTools.ts');
 const signal = () => new AbortController().signal;
-const call = (name: string, args: Record<string, unknown> = {}) =>
-	settingsTools[name](args, signal(), 'session-a');
+/** As callTool runs it: the tool's own schema checks the arguments first. */
+const call = async (name: string, args: Record<string, unknown> = {}) => {
+	assertToolSupported('desktop', name, args);
+	return settingsTools[name](args, signal(), 'session-a');
+};
 const refusal = async (promise: Promise<unknown>) =>
 	promise.then(
 		() => {
