@@ -675,6 +675,7 @@
 		min-height: 40px;
 		display: flex;
 		align-items: center;
+		justify-content: flex-start;
 		gap: 7px;
 		padding: 8px 6px 8px 12px;
 		font-weight: 600;

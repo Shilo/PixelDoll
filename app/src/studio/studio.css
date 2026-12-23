@@ -672,6 +672,9 @@ dialog select option {
 	justify-content: flex-start;
 }
 /* A settings row is one switch, so the whole row answers the pointer. */
+label.row {
+	border-radius: var(--r-ctl);
+}
 label.row:hover:not(:has(> input:disabled)) {
 	background: var(--bg-hover);
 }

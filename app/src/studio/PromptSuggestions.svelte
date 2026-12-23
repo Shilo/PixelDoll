@@ -75,8 +75,8 @@
 	}
 	/* Pressed, but its built-in motion no longer runs: the outline and dashes keep the fill meaning "this runs". */
 	.suggestion[aria-pressed='true'][data-described] {
+		--bu-selected: transparent;
 		border-style: dashed;
-		background: transparent;
 		color: var(--bu-muted);
 	}
 	@media (pointer: coarse) {

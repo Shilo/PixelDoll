@@ -162,6 +162,7 @@
 	.library-character {
 		display: flex;
 		align-items: center;
+		justify-content: flex-start;
 		gap: 12px;
 		padding: 10px;
 		text-align: left;

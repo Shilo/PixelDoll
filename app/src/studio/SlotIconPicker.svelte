@@ -41,5 +41,6 @@
 		display: grid;
 		place-items: center;
 		min-height: 44px;
+		padding: 0;
 	}
 </style>
