@@ -202,6 +202,7 @@
 		? store.projects.find((p) => p.id === ui.details)?.name
 		: undefined}
 	onclose={() => (ui.sheet = null)}
+	loading={!record && !error}
 >
 	{#if record}
 		<p class="muted">
@@ -222,17 +223,6 @@
 		{#if originalIds.some((dir) => dir.includes('east') || dir.includes('west'))}
 			<p class="muted small">{t('directionsSheet.mirrorEditHint')}</p>
 		{/if}
-		{#if problem || blocked}<p
-				class="bu-notice"
-				data-size="compact"
-				data-tone="warning"
-				role="status"
-			>
-				{problem ? displayDirectionProblem(problem.translation) : displayTabError(blocked)}
-			</p>{/if}
-		{#if !problem && queueTabBlock(blocked)}
-			<TabHandoff />
-		{:else if !problem && blockedByWork(blocked)}{@render viewPending()}{/if}
 		{#if lostArtwork.length}{@render artworkWarning()}{/if}
 		{#if keepsLooks}<p>{t('directionsSheet.keepsLooks')}</p>{/if}
 		{#if record.directionVersions?.length}
@@ -252,13 +242,20 @@
 				{/each}
 			</details>
 		{/if}
+	{:else if !error}<p class="muted" role="status">{t('directionsSheet.loadingDirections')}</p>{/if}
+	{#snippet notice()}
+		{#if record && (problem || blocked)}
+			<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
+				{problem ? displayDirectionProblem(problem.translation) : displayTabError(blocked)}
+			</p>
+			{#if !problem && queueTabBlock(blocked)}
+				<TabHandoff />
+			{:else if !problem && blockedByWork(blocked)}{@render viewPending()}{/if}
+		{/if}
 		{#if error && !confirm}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 				{displayTabMessage(error, displayDirectionProblem)}<ReportButton {error} />
 			</p>{/if}
-	{:else if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-			{displayTabMessage(error, displayDirectionProblem)}<ReportButton {error} />
-		</p>
-	{:else}<p class="muted" role="status">{t('directionsSheet.loadingDirections')}</p>{/if}
+	{/snippet}
 	{#snippet footer()}
 		{#if record}
 			<button

@@ -457,6 +457,19 @@
 				{/if}
 				{#if dragging}<p class="drop-note" aria-live="polite">{t('fixFrames.release')}</p>{/if}
 			{/if}
+		</div>
+		<input
+			hidden
+			type="file"
+			multiple
+			accept=".png,.zip,image/png,application/zip"
+			aria-label={t(item.layers.length > 1 ? 'fixFrames.importFiles' : 'fixFrames.import')}
+			bind:this={fileInput}
+			onchange={chosen}
+		/>
+	{/if}
+	{#snippet notice()}
+		{#if m && item && move && frame}
 			{#if blocked && !demo}<p
 					class="bu-notice"
 					data-size="compact"
@@ -470,17 +483,8 @@
 			{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
 					{displayTabError(error)}<ReportButton {error} />
 				</p>{/if}
-		</div>
-		<input
-			hidden
-			type="file"
-			multiple
-			accept=".png,.zip,image/png,application/zip"
-			aria-label={t(item.layers.length > 1 ? 'fixFrames.importFiles' : 'fixFrames.import')}
-			bind:this={fileInput}
-			onchange={chosen}
-		/>
-	{/if}
+		{/if}
+	{/snippet}
 	{#snippet footer()}
 		{#if item && move}
 			{#if prepared}

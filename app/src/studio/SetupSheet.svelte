@@ -404,6 +404,7 @@
 	backTo={linkPage ? t('setup.title') : undefined}
 	locked={linkBusy}
 	exitNote={active ? 'sheet-exit-note' : undefined}
+	loading={!mine && !error && gens === undefined && !quoteError}
 	onclose={() => (ui.sheet = null)}
 >
 	{#snippet developer()}
