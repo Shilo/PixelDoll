@@ -414,7 +414,7 @@
 		"demoRenameLocked": "Erstelle eine bearbeitbare Kopie, um die Demo umzubenennen"
 	},
 	"characterName": {
-		"demo": "(Demo)"
+		"demo": "Demo"
 	},
 	"colors": {
 		"follows": "Folgt {name}",
@@ -2928,6 +2928,7 @@
 			"baseClothing": "Basiskleidung",
 			"baseClothingHelp": "Schlichte weiße Unterwäsche ist Teil des Grundkörpers und kann durch offene Kleidung sichtbar bleiben. Änderungen am exakten Prompt können diese Vorgabe überschreiben. Prüfe, welche Körperstellen das Ergebnis bedeckt.",
 			"nothingWorn": "Keine Kleidung",
+			"noBaseClothing": "Dieser Prompt legt keine Basiskleidung fest. Auf den Körper gezeichnete Kleidung kann daher um die Gegenstände herum sichtbar sein. Wähle unter Basiskleidung eine Option.",
 			"underwear": "Unterwäsche",
 			"exactPrompt": "Exakter Prompt",
 			"bodySize": "Grundkörpergröße",

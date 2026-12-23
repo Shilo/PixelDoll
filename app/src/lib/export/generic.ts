@@ -524,7 +524,19 @@ export function exportManifest(
 		delete item.drawnFor;
 		delete item.twoHandedOutsideSlot;
 		delete item.follow;
+		// How the art was made and checked: the editable project keeps it, no game reads it, and it can outweigh the rest.
+		delete item.qa;
+		delete item.frameEdits;
+		delete item.paletteRepairs;
+		delete item.dressed;
+		delete item.standing;
+		delete item.anchorCell;
+		delete item.route;
+		delete item.key;
+		item.provenance = [];
 	}
+	for (const { sources } of m.rig.animations)
+		for (const source of Object.values(sources ?? {})) source.provenance = [];
 	if (src.rig.mountSeatOffsets) {
 		const offsets = Object.fromEntries(
 			DIRECTIONS.flatMap((id) => {
@@ -608,9 +620,29 @@ export function exportManifest(
 	return { manifest: m, warnings, warningMessages, gaps };
 }
 
+/** manifest.json's text: a short value or a list of plain values keeps to one line, so the file stays readable without an
+ *  indented line per number. */
+export function manifestText(m: Manifest): string {
+	const write = (value: unknown, indent: string): string => {
+		const line = JSON.stringify(value);
+		const plain = (entry: unknown) => typeof entry !== 'object' || entry === null;
+		if (plain(value) || line.length <= 100 || (Array.isArray(value) && value.every(plain)))
+			return line;
+		const inner = `${indent}  `;
+		const [open, close] = Array.isArray(value) ? '[]' : '{}';
+		const parts = Object.entries(value as object).map(
+			([key, entry]) =>
+				inner + (open === '{' ? `${JSON.stringify(key)}: ` : '') + write(entry, inner)
+		);
+		return `${open}\n${parts.join(',\n')}\n${indent}${close}`;
+	};
+	// Through JSON first, so fields without a value are left out as JSON leaves them out.
+	return `${write(JSON.parse(JSON.stringify(m)), '')}\n`;
+}
+
 /** Runtime manifest and layer grids, with original palette pixels as needed. */
 export function coreFiles(p: Project, m: Manifest): OutFile[] {
-	const files: OutFile[] = [{ name: 'manifest.json', data: JSON.stringify(m, null, 2) + '\n' }];
+	const files: OutFile[] = [{ name: 'manifest.json', data: manifestText(m) }];
 	const byId = new Map(p.manifest.items.map((i) => [i.id, i]));
 	const defaults = recolor(p, {});
 	for (const it of m.items)

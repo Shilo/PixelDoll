@@ -193,6 +193,9 @@ test('creator controls and exact custom text reach the initial HTTP JSON', async
 	});
 	const exact = '  My exact custom prompt.\n\nKeep this spacing  \nKind: Orc\n';
 	await (await exactPrompt(sheet)).fill(exact);
+	// Neither choice claims a body line the text no longer has.
+	await expect(clothing.getByRole('radio', { checked: true })).toHaveCount(0);
+	await expect(sheet.getByText('This prompt sets no base clothing')).toBeVisible();
 	const custom = await submit('');
 	expect(custom.description).toBe(exact);
 	expect(Number.isInteger(custom.seed) && custom.seed >= 1 && custom.seed <= 2_000_000_000).toBe(

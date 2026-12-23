@@ -406,7 +406,7 @@
 		"demoRenameLocked": "要重命名演示，请先制作可编辑副本"
 	},
 	"characterName": {
-		"demo": "（演示）"
+		"demo": "演示"
 	},
 	"colors": {
 		"follows": "跟随{name}",
@@ -2849,6 +2849,7 @@
 			"baseClothing": "基础衣着",
 			"baseClothingHelp": "素白内衣是基础身体的一部分，可能透过敞开的衣服显露。编辑确切提示词可覆盖此指导。请检查生成后的覆盖情况。",
 			"nothingWorn": "不穿任何衣物",
+			"noBaseClothing": "此提示词没有指定基础衣着，画在身体上的衣服可能会在物品周围露出。请在“基础衣着”中选择一项。",
 			"underwear": "内衣",
 			"exactPrompt": "确切提示词",
 			"bodySize": "身体尺寸",

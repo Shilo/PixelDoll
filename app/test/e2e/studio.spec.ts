@@ -1603,6 +1603,8 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 			sessionStorage.getItem('test.userAgent') ??
 			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 		Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+		// Chromium also reports the real processor here, which would leak the test machine's into the faked system.
+		Object.defineProperty(navigator, 'userAgentData', { get: () => undefined });
 	});
 	await openStudio(page, dev);
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
@@ -3292,29 +3294,23 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	const original = await keys();
 	const source = (await hair.boundingBox())!;
 	await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
-	await expect(hair).toHaveCSS('cursor', /tool-cursor-grab-[\w-]+\.png.*\bgrab$/);
-	const cursorSizes = await hair.evaluate(async (element) => {
-		const style = getComputedStyle(element);
-		const base = [...document.styleSheets].find(({ href }) =>
-			href?.includes('/tool-cursors-')
-		)?.href;
-		if (!base) throw new Error('Missing the lazy tool cursor stylesheet');
-		return Promise.all(
+	await expect(hair).toHaveCSS('cursor', /^url\("data:image\/svg\+xml.*\b16 16, grab$/);
+	// A drawing the page's security policy blocks silently becomes the system cursor.
+	const cursorSizes = await hair.evaluate((element) =>
+		Promise.all(
 			['grab', 'grabbing', 'aim'].map(async (tool) => {
-				const cursor = style.getPropertyValue(`--tool-cursor-${tool}`);
-				const url = /url\(["']?([^"')]+)["']?\)/.exec(cursor)?.[1];
-				if (!url) throw new Error(`Missing ${tool} cursor URL`);
+				const cursor = getComputedStyle(element).getPropertyValue(`--bu-cursor-${tool}`);
 				const image = new Image();
-				image.src = new URL(url, base).href;
+				image.src = /url\("(.+)"\)/.exec(cursor)![1];
 				await image.decode();
 				return [image.naturalWidth, image.naturalHeight];
 			})
-		);
-	});
+		)
+	);
 	expect(cursorSizes).toEqual([
-		[24, 24],
-		[24, 24],
-		[24, 24]
+		[32, 32],
+		[32, 32],
+		[32, 32]
 	]);
 	await page.mouse.down();
 	await page.mouse.move(source.x + source.width / 2 + 2, source.y + source.height / 2 + 2);
@@ -3327,7 +3323,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	await page.mouse.down();
 	await page.mouse.move(target.x + target.width / 2, target.y + 2, { steps: 6 });
 	await expect(page.locator('.slot-drop-line')).toBeVisible();
-	await expect(hair).toHaveCSS('cursor', /tool-cursor-grabbing-[\w-]+\.png.*\bgrabbing$/);
+	await expect(hair).toHaveCSS('cursor', /^url\("data:image\/svg\+xml.*\b16 16, grabbing$/);
 	const topLine = (await list.locator('.slot-drop-line').boundingBox())!;
 	const topList = (await list.boundingBox())!;
 	expect(topLine.y).toBeGreaterThanOrEqual(topList.y);
@@ -3541,11 +3537,6 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	await touch('touchMove', [{ x: box.x + 15, y: box.y - 100, id: 1 }]);
 	await touch('touchEnd', []);
 	await page.clock.runFor(350);
-	expect(
-		await page.evaluate(() =>
-			performance.getEntriesByType('resource').some(({ name }) => name.includes('/tool-cursor'))
-		)
-	).toBe(false);
 	await expect
 		.poll(() => list.evaluate((element) => element.scrollTop))
 		.toBeGreaterThan(initialScroll);
@@ -3816,7 +3807,7 @@ test('Wardrobe keyboard navigation browses without edits and uses one Tab stop f
 	await page.keyboard.down('Enter');
 	await page.keyboard.up('Enter');
 	await expect(firstAction).toBeFocused();
-	await expect(page.locator('.project-btn')).toContainText('(demo)');
+	await expect(page.locator('.project-btn .badge')).toHaveText('Demo');
 	await page.getByRole('tab', { name: 'Equipped', exact: true }).click();
 
 	// Resizing moves this slot to another row while its picker is open. The picker stays, and focus returns to the slot.
@@ -6250,10 +6241,10 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	await page.getByRole('menuitem', { name: 'Character selection', exact: true }).click();
 	await page
 		.locator('.character-rows .character-row')
-		.filter({ has: page.getByText('Adventurer (demo)', { exact: true }) })
+		.filter({ has: page.locator('strong').getByText('Adventurer Demo', { exact: true }) })
 		.click();
 	await page.locator('.customize-action').click();
-	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer Demo');
 	// The page heading names the character outside the menu button (a heading cannot sit inside a button).
 	await expect(page.getByRole('heading', { level: 1, name: 'Adventurer' })).toHaveCount(1);
 	await expect(page.locator('.project-btn h1')).toHaveCount(0);
@@ -6477,8 +6468,9 @@ test('free item color matching is offline, scoped, persistent and preserves save
 	const entries = await unzip(new Uint8Array(readFileSync(path!)));
 	const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')!)) as Manifest;
 	const item = manifest.items.find(({ id }) => id === after.exportId)!;
-	expect(item.paletteRepairs).toHaveLength(1);
-	expect(item.paletteRepairs![0].materialId).toBe(`${item.id}_1`);
+	// The repair record stays in the editable project; the game file carries only the repaired art and its colors.
+	expect(item.materials).toContain(`${item.id}_1`);
+	expect(item).not.toHaveProperty('paletteRepairs');
 	const palette = ({
 		id: _id,
 		owner: _owner,
@@ -6526,7 +6518,7 @@ for (const initial of ['old-only', 'both'] as const) {
 				{ initial, shared, legacy }
 			);
 			await openStudio(page, '/#/');
-			await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer (demo)');
+			await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer Demo');
 			await expect(page.locator('.world-actors').first()).toBeVisible();
 			await page.locator('.project-btn').click();
 			await page
@@ -6870,7 +6862,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
 	// Wait for the switch itself: clicking Add a move before the demo replaced the fixture raced the load (the old flake).
-	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer Demo');
 	await expect(page.locator('.move-list')).toBeVisible();
 	// The draft stays with its character: the read-only demo offers no Add a move at all.
 	await expect(page.getByRole('button', { name: 'New move…', exact: true })).toHaveCount(0);

@@ -655,7 +655,11 @@ async function childViews(attempt: StateAttempt, record: JobRec, known?: StateRe
 		throw invalidResult();
 	if (!app.key || app.keyRejected)
 		throw error('Connect to PixelLab to recover the saved State views.', 'connect');
-	const detail = await readManaged(childId);
+	const detail = await readManaged(childId).catch((cause: unknown) => {
+		// Deleted on PixelLab: no retry brings its views back, so the State can be discarded.
+		if (cause instanceof ApiError && cause.kind === 'notfound') throw invalidResult();
+		throw cause;
+	});
 	if (detail.id !== childId) throw invalidResult();
 	const status = detail.status ?? 'completed';
 	// A lost poll can settle while PixelLab still draws the child: it is not done yet, not a bad result.

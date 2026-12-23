@@ -284,13 +284,11 @@ describe('PWA release construction', () => {
 		try {
 			const chunk = 'assets/audioPlayback-abc.js';
 			const studioMusic = 'assets/studio-ambient-abc123.flac';
-			const toolCursorFiles = ['assets/tool-cursor-grab-abc.png', 'assets/tool-cursors-abc.css'];
 			mkdirSync(join(directory, 'assets'));
 			writeFileSync(join(directory, 'index.html'), '<html>shell</html>');
 			writeFileSync(join(directory, 'assets/lazy-abc.js'), 'export default 42');
 			writeFileSync(join(directory, chunk), 'export default "audio"');
 			writeFileSync(join(directory, studioMusic), 'FLAC bytes');
-			for (const file of toolCursorFiles) writeFileSync(join(directory, file), 'Cursor asset');
 			writeFileSync(join(directory, 'og.png'), 'social preview only');
 			writeFileSync(
 				join(directory, 'manifest.webmanifest'),
@@ -321,7 +319,6 @@ describe('PWA release construction', () => {
 				chunk,
 				'assets/lazy-abc.js',
 				studioMusic,
-				...toolCursorFiles,
 				'index.html?pd-build=build-b',
 				'manifest.webmanifest?pd-build=build-b'
 			]);
@@ -336,12 +333,7 @@ describe('PWA release construction', () => {
 					path: studioMusic,
 					hash: createHash('sha256').update('FLAC bytes').digest('hex'),
 					optional: true
-				},
-				...toolCursorFiles.map((path) => ({
-					path,
-					hash: createHash('sha256').update('Cursor asset').digest('hex'),
-					optional: true
-				}))
+				}
 			]);
 			expect(
 				JSON.parse(readFileSync(join(directory, 'manifest.webmanifest'), 'utf8')).icons[0].src

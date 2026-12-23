@@ -414,7 +414,7 @@
 		"demoRenameLocked": "Haz una copia editable para renombrar la demo"
 	},
 	"characterName": {
-		"demo": "(demo)"
+		"demo": "Demo"
 	},
 	"colors": {
 		"follows": "Usa el color de {name}",
@@ -2928,6 +2928,7 @@
 			"baseClothing": "Ropa base",
 			"baseClothingHelp": "La ropa interior blanca lisa forma parte del cuerpo base y puede asomar por las aberturas de las prendas. Si editas el prompt exacto, puedes anular esta indicación. Revisa qué partes cubre la imagen generada.",
 			"nothingWorn": "Sin ropa",
+			"noBaseClothing": "Este prompt no define la ropa base, así que la ropa dibujada en el cuerpo puede asomar alrededor de los objetos. Elige una opción en Ropa base.",
 			"underwear": "Ropa interior",
 			"exactPrompt": "Prompt exacto",
 			"bodySize": "Tamaño del cuerpo",

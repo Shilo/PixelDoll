@@ -1,8 +1,4 @@
-import {
-	browserDesktopPlatforms,
-	desktopRelease,
-	type DesktopRelease
-} from '../lib/desktopReleases.ts';
+import { browserDesktopRelease, type DesktopRelease } from '../lib/desktopReleases.ts';
 
 let offer = $state<DesktopRelease>();
 let checking = false;
@@ -19,7 +15,7 @@ export function desktopOffer() {
 	if (!checking && !offer && Date.now() >= retryAt) {
 		checking = true;
 		retryAt = Infinity;
-		desktopRelease(browserDesktopPlatforms(navigator)).then(
+		browserDesktopRelease().then(
 			(release) => {
 				checking = false;
 				if (release?.download) offer = release;

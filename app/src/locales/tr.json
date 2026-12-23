@@ -414,7 +414,7 @@
 		"demoRenameLocked": "Demoyu yeniden adlandırmak için düzenlenebilir bir kopya oluşturun"
 	},
 	"characterName": {
-		"demo": "(demo)"
+		"demo": "Demo"
 	},
 	"colors": {
 		"follows": "{name} rengini izler",
@@ -2928,6 +2928,7 @@
 			"baseClothing": "Temel kıyafet",
 			"baseClothingHelp": "Düz beyaz iç çamaşırı temel gövdenin parçasıdır ve açık giysilerden görünebilir. İstemin tamamında yaptığınız düzenlemeler bu seçeneği geçersiz kılabilir. Üretilen görselde örtülen alanları kontrol edin.",
 			"nothingWorn": "Üzerinde giysi yok",
+			"noBaseClothing": "Bu istem temel kıyafeti belirlemiyor, bu yüzden gövdeye çizilen giysiler eşyaların çevresinde görünebilir. Temel kıyafet altından birini seçin.",
 			"underwear": "İç çamaşırı",
 			"exactPrompt": "İstemin tamamı",
 			"bodySize": "Gövde boyutu",

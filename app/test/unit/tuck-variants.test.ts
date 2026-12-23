@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { demoFixture } from './demo-fixture.ts';
 import { withTuckVariants } from '../../src/lib/compose/compose.ts';
 import { exportFiles } from '../../src/lib/export/export.ts';
+import { projectExportIdentity } from '../../src/lib/export/identity.ts';
 import type { Manifest, Sha256 } from '../../src/lib/store/manifest.ts';
 import { editIdentity } from '../../src/lib/store/identity.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
@@ -88,9 +89,12 @@ test('public IDs reach paths and runtime equipment without rekeying the editable
 	]);
 	expect(exported.presets[0].variants).toEqual({ travel_hat_1: 'red' });
 	expect(variantOf(exported, exported.presets[0].variants, 'travel_hair_1')).toBe('red');
-	expect(exported.items.find(({ id }) => id === 'travel_hair')!.paletteRepairs![0].materialId).toBe(
-		'travel_hair_1'
-	);
+	// Color repairs are an authoring record: renamed with their material for the export checks, then left out of the game file.
+	const publicHair = ({ id }: { id: string }) => id === 'travel_hair';
+	expect(
+		projectExportIdentity(project).manifest.items.find(publicHair)!.paletteRepairs![0].materialId
+	).toBe('travel_hair_1');
+	expect(exported.items.find(publicHair)).not.toHaveProperty('paletteRepairs');
 	expect(validEquipment(exported, 'hair', 'travel_hair')).toBe(true);
 	expect(validEquipment(exported, 'hair', hair)).toBe(false);
 	expect(resolvePreset(exported, exported.presets[0]).items.base).toBe('base');

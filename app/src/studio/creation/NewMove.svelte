@@ -2936,7 +2936,6 @@
 	.frame-tabs {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
-		row-gap: 4px;
 	}
 	.frame-tabs button {
 		position: relative;

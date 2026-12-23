@@ -257,7 +257,10 @@
 		const header = fitHeader,
 			root = header?.closest<HTMLElement>('.experience');
 		if (!header || !root) return;
-		const name = header.querySelector<HTMLElement>('.name-text, .creation-caption');
+		// A demo's name ellipsizes beside its badge, so its own text says whether it still fits.
+		const name = header.querySelector<HTMLElement>(
+			'.demo-name-text, .name-text:not(:has(.demo-name-text)), .creation-caption'
+		);
 		const title = header.querySelector<HTMLElement>('.creation-title');
 		const views = header.querySelector<HTMLElement>('.view-modes');
 		const identity = experience.screen === 'characters' ? header.querySelector('.identity') : null;

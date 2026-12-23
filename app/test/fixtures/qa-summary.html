@@ -58,7 +58,6 @@
 		import { loadProject, saveItem } from '/src/lib/store/project.ts';
 		import { projectEntries, readCharacterZip } from '/src/lib/store/import.ts';
 		import { zip } from '/src/lib/store/zip.ts';
-		import { exportManifest } from '/src/lib/export/generic.ts';
 		import * as db from '/src/lib/store/db.ts';
 		localStorage.setItem('pixeldoll.agentKey', 'off');
 		const id = 'rig-qa-summary-review',
@@ -227,16 +226,9 @@
 				const q = await reload(),
 					p = ctx.project,
 					r = await readCharacterZip(await zip(await projectEntries(p))),
-					copy = r.project.manifest.items.find((i) => i.id === itemId).qa,
-					engine = exportManifest(p, { engines: ['generic'], baked: false }).manifest.items.find(
-						(i) => i.id === itemId
-					).qa;
-				if (
-					JSON.stringify(copy) !== JSON.stringify(q) ||
-					JSON.stringify(engine) !== JSON.stringify(q)
-				)
-					throw Error('QA changed in export');
-				return 'Editable ZIP and engine manifest retain every QA field';
+					copy = r.project.manifest.items.find((i) => i.id === itemId).qa;
+				if (JSON.stringify(copy) !== JSON.stringify(q)) throw Error('QA changed in export');
+				return 'Editable ZIP retains every QA field';
 			}
 		};
 		for (const [k, job] of Object.entries(jobs))

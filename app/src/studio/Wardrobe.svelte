@@ -3262,14 +3262,16 @@
 		display: flex;
 		align-items: center;
 	}
+	/* The space between the two tabs belongs to them, so their targets meet. */
 	.overview-tabs {
+		--overview-tab-gap: 16px;
 		flex-wrap: wrap;
-		gap: 8px 16px;
 		min-width: 0;
+		margin-inline: calc(var(--overview-tab-gap) / -2);
 	}
 	.overview-tab {
 		min-height: 44px;
-		padding-inline: 0;
+		padding-inline: calc(var(--overview-tab-gap) / 2);
 	}
 	.overview-tab :global(svg) {
 		flex: none;
@@ -3327,7 +3329,7 @@
 			column-gap: 0;
 		}
 		.overview-tabs {
-			column-gap: 12px;
+			--overview-tab-gap: 12px;
 		}
 		.overview-actions {
 			min-inline-size: calc(88px + var(--overview-count-width));

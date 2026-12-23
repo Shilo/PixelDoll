@@ -330,13 +330,13 @@ test('refresh restores Customize by character ID without mounting Characters', a
 	await expect(exportSheet).toHaveCount(0);
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
-	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.name-text')).toHaveText('Adventurer Demo');
 	await page.reload();
-	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.name-text')).toHaveText('Adventurer Demo');
 	await page.goBack();
 	await expect(selection(page)).toBeVisible();
 	await page.goForward();
-	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.name-text')).toHaveText('Adventurer Demo');
 	await page.goBack();
 	await page.goBack();
 	await expect(page).toHaveTitle('Previous page');
@@ -5069,7 +5069,7 @@ test('a 320px bar keeps Export and the panel toggle reachable for a long name', 
 	expect(await fits()).toBe(true);
 	await more.click();
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
-	await expect(page.locator('.name-text')).not.toContainText('(demo)');
+	await expect(page.locator('.name-text .badge')).toHaveCount(0);
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'Rename…');
 	const rename = page.getByRole('dialog', { name: 'Rename character', exact: true });
@@ -5521,7 +5521,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await landing(page);
 	// The phone layout tightens the action row and scales the whole logo together.
 	const phoneText = await check(4, 0);
-	// The demo's (demo) tag takes its own line on a phone; an editable copy keeps both names one line.
+	// The demo's badge takes its own line on a phone; an editable copy keeps both names one line.
 	await page.getByRole('button', { name: 'More actions for Adventurer (demo)' }).click();
 	await page.getByRole('menuitem', { name: 'Make editable copy' }).click();
 	await expect(page.locator('.customize-action')).toBeEnabled();
@@ -7105,7 +7105,7 @@ test.describe('live views actions', () => {
 		await page.mouse.down({ button: 'right' });
 		await expect(host.locator('.world-input')).toHaveCSS(
 			'cursor',
-			/tool-cursor-aim-[\w-]+\.png.*\bcrosshair$/
+			/^url\("data:image\/svg\+xml.*\b16 16, crosshair$/
 		);
 		await expect(attack, 'a held right press shows Attack pressed').toHaveAttribute(
 			'data-active',

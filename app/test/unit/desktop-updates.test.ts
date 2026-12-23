@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { checkDesktopUpdate } from '../../src/desktop/desktopUpdates.ts';
 import {
 	browserDesktopPlatforms,
+	browserDesktopRelease,
 	desktopOs,
 	desktopRelease
 } from '../../src/lib/desktopReleases.ts';
@@ -39,6 +40,37 @@ it('offers only a matching desktop OS and skips the feed on mobile and ChromeOS'
 	await expect(
 		desktopRelease(browserDesktopPlatforms({ ...windows, userAgent: 'Linux x86_64' }))
 	).resolves.toBeNull();
+});
+
+it('offers ARM Linux no x86_64 package', async () => {
+	const tag = 'desktop-v0.2.0';
+	const download = `https://github.com/Shilo/PixelDoll/releases/download/${tag}/PixelDoll_0.2.0_amd64.deb`;
+	vi.stubGlobal('fetch', async () =>
+		Response.json({ schema: 1, platforms: { 'linux-x86_64': { version: '0.2.0', tag, download } } })
+	);
+	const chromium = { userAgent: 'X11; Linux x86_64', platform: 'Linux x86_64', maxTouchPoints: 0 };
+	const hinted = (architecture: string) => ({
+		...chromium,
+		userAgentData: { getHighEntropyValues: async () => ({ architecture }) }
+	});
+	for (const arm of [
+		{ ...chromium, userAgent: 'X11; Linux aarch64; rv:140.0', platform: 'Linux aarch64' },
+		{ ...chromium, platform: 'Linux armv7l' },
+		// Chromium reports x86_64 in both strings on every Linux computer.
+		hinted('arm')
+	]) {
+		vi.stubGlobal('navigator', arm);
+		await expect(browserDesktopRelease()).resolves.toBeNull();
+		expect(desktopOs(browserDesktopPlatforms(arm))).toBe('linux');
+	}
+	const refused = {
+		...chromium,
+		userAgentData: { getHighEntropyValues: () => Promise.reject(new Error('Not allowed')) }
+	};
+	for (const intel of [chromium, hinted('x86'), refused]) {
+		vi.stubGlobal('navigator', intel);
+		await expect(browserDesktopRelease()).resolves.toMatchObject({ download });
+	}
 });
 
 it('prefers the installable build when two builds for one computer share a version', async () => {

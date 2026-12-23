@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
 import { distDir } from '../dist-dir.ts';
-import { pwaCategory, studioMusicAsset, toolCursorAsset } from '../pwa-build.ts';
+import { pwaCategory, studioMusicAsset } from '../pwa-build.ts';
 import { SYNC_CONFIG } from '../src/lib/sync/config.ts';
 
 // Historical names are leak indicators, not a list of permitted environment references. resolveAgentKey covers any name.
@@ -213,8 +213,7 @@ function checkPwa() {
 			(file) =>
 				file.optional === true &&
 				!Object.hasOwn(file, 'locale') &&
-				!Object.hasOwn(file, 'imageEditor') &&
-				!toolCursorAsset.test(file.path)
+				!Object.hasOwn(file, 'imageEditor')
 		);
 		const music = audio.find((file) => studioMusicAsset.test(file.path));
 		const playback = audio.find((file) => /^assets\/[^/]+\.js$/.test(file.path));
@@ -246,15 +245,6 @@ function checkPwa() {
 			bad.push(`${html}: optional audio is referenced by the app shell`);
 		if (editor.some((file) => resources.includes(file.path)))
 			bad.push(`${html}: an optional editor file is referenced by the app shell`);
-		const cursors = inventory.filter((file) => toolCursorAsset.test(file.path));
-		if (
-			cursors.filter((file) => file.path.endsWith('.png')).length !== 3 ||
-			cursors.filter((file) => file.path.endsWith('.css')).length !== 1 ||
-			cursors.some(
-				(file) => file.optional !== true || !validHash(file) || resources.includes(file.path)
-			)
-		)
-			bad.push(`${worker}: expected three verified on-demand tool cursors and their stylesheet`);
 	} catch {
 		bad.push(`${join(dist, 'sw.js')}: missing or malformed offline inventory`);
 	}

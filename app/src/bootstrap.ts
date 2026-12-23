@@ -66,23 +66,7 @@ export async function launchStudio() {
 		throw e;
 	}
 	startup?.remove();
-	const toolPointer = globalThis.matchMedia?.(
-		'(hover: hover) and (pointer: fine) and (forced-colors: none) and (prefers-contrast: no-preference)'
-	);
-	const loadToolCursors = (event: PointerEvent) => {
-		if (!event.isTrusted || event.pointerType !== 'mouse' || !toolPointer?.matches) return;
-		removeEventListener('pointermove', loadToolCursors);
-		void import('./studio/tool-cursors.css').catch((error: unknown) =>
-			console.warn(
-				'PixelDoll kept the system cursors because tool cursor artwork did not load.',
-				error
-			)
-		);
-	};
-	// The system cursor is available from first paint and until a fine pointer is actually used.
-	addEventListener('pointermove', loadToolCursors, { passive: true });
 	import.meta.hot?.dispose(() => {
-		removeEventListener('pointermove', loadToolCursors);
 		removeEventListener('pagehide', leave);
 		queue.disconnect();
 	});
