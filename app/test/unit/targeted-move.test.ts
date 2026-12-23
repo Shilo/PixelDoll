@@ -1089,7 +1089,8 @@ test('a described Run and Idle say what the body does, not only the name of the 
 	expect(moveTemplatePrompt('run')).toMatch(/^running fast, .*, continuous even strides, /);
 	expect(moveTemplatePrompt('run')).not.toMatch(/\barms?\b/); // A four-legged body gets this text too.
 	expect(moveTemplatePrompt('run', false)).not.toContain('continuous');
-	expect(moveTemplatePrompt('idle')).toMatch(/^standing .*breathing/);
+	for (const idle of ['idle', 'breathing-idle'])
+		expect(moveTemplatePrompt(idle)).toMatch(/^standing .*breathing/);
 	expect(moveTemplatePrompt('slash')).toBe('slash');
 });
 

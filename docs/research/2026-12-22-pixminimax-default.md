@@ -47,6 +47,10 @@ The patch review found two gaps. The Idle clips of the first round used "idle", 
 longer Run text names arms, although a four-legged body gets it too. So both were tested again at seed 101 with new blind
 reviewers, all clips mixed. Text V3 takes the same texts, so it was tested as well (`four` and `braid`).
 
+Rule, written before these requests: the longer Idle text stays only if it passes more clips than "breathing idle" on both
+models together, and no fewer on either. The Run text without arms replaces the one with arms if it passes at least as many
+clips, minus one, on each model. Both conditions were met.
+
 | Text                                                                        | PixMiniMax | Text V3 |
 | --------------------------------------------------------------------------- | ---------- | ------- |
 | Idle: "breathing idle" (the app's text until now)                           | 5 of 12    | 1 of 12 |

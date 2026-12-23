@@ -1,5 +1,9 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, test } from 'vitest';
-import { regionBox, slotRegion } from '../../src/studio/creation/slotBracket.ts';
+import { loadFixture } from '../../src/lib/compose/fixture.ts';
+import { splitBase } from '../../src/lib/dress/regions.ts';
+import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
+import { regionBox, slotBracket, slotRegion } from '../../src/studio/creation/slotBracket.ts';
 import { layout } from '../../src/studio/experience/geometry.ts';
 import { slotLabelPosition } from '../../src/studio/experience/slotMark.ts';
 import type { Keypoint } from '../../src/lib/rig/rig.ts';
@@ -31,6 +35,16 @@ const standing: Keypoint[] = Object.entries(points).map(([label, [x, y]]) => ({
 	x: x / cell.w,
 	y: y / cell.h
 }));
+
+test('every standing view of the demo character marks an empty slot', async () => {
+	// The demo has no joints: its landmarks are stored by the hash of each standing picture, split for recoloring.
+	const project = await loadFixture((path) =>
+		readFile(new URL(`../../public/fixtures/s2/${path}`, import.meta.url))
+	);
+	await splitBase(project);
+	for (const { id } of project.manifest.rig.directions)
+		expect(slotBracket(project.manifest, 'head', DEFAULT_MOVE, id, 0), id).toBeDefined();
+});
 
 describe('slot brackets from rig keypoints', () => {
 	test('the full-size label stays clear of phone tabs and floating controls after zoom', () => {
