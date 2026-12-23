@@ -57,3 +57,13 @@ test('a batch that ends in the background makes one sound, and a more urgent res
 	workEnded('finished', true);
 	expect(cues()).toEqual(['item', 'failure', 'success']);
 });
+
+test('leaving again soon after coming back is a new batch', async () => {
+	const { workEnded, back } = await work();
+	workEnded('finished', true);
+	audio.studioInUse.mockReturnValue(true);
+	back();
+	audio.studioInUse.mockReturnValue(false);
+	workEnded('finished', true);
+	expect(audio.playAudioCue).toHaveBeenCalledTimes(2);
+});

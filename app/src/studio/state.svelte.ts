@@ -9732,6 +9732,7 @@ export async function startSetup(spec: SetupSpec, announce = true, retryOf?: Set
 	} catch (e) {
 		if (current()) {
 			if (settingUp.done) {
+				workEnded('attention', announce);
 				toast(message('state.couldNotSaveReason', { reason: errorMessage(e) }), {
 					tone: 'warning',
 					error: e

@@ -37,10 +37,10 @@ export function unseenWork() {
 	return unseen && t('studio.workFinished');
 }
 
-/** Clears the title's result when the user comes back. */
+/** Clears the title's result when the user comes back; when they leave again, the next result makes its own sound. */
 export function watchUnseenWork() {
 	const seen = () => {
-		if (studioInUse()) unseen = undefined;
+		if (studioInUse()) unseen = lastAway = undefined;
 	};
 	document.addEventListener('visibilitychange', seen);
 	addEventListener('focus', seen);
