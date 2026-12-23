@@ -477,9 +477,10 @@
 	const canFly = $derived(!!carrier?.lift);
 	// Fly belongs to this visit of a live view (reset), never to a saved preference: Play always opens on the floor.
 	let flying = $state(false);
-	/** The mount that was asked to fly and cannot, by name: V does nothing on it, and mounting it in the air descends. */
+	/** The mount that was asked to fly and cannot, by ID: V does nothing on it, and mounting it in the air descends. It is
+	 *  named only while it carries the character. */
 	let flightlessMount = $state('');
-	const refuseFlight = () => (flightlessMount = carrier?.mount?.name ?? '');
+	const refuseFlight = () => (flightlessMount = carrier?.mount?.id ?? '');
 	$effect(() => {
 		if (canFly) {
 			flightlessMount = '';
@@ -672,7 +673,8 @@
 					: t(experience.mode === 'side' ? 'liveViews.hintSide' : 'liveViews.hintTopDown')),
 			liveView && tryOnView && t('itemDrafts.tryingOnName', { name: tryOnView.name }),
 			mountIssue,
-			flightlessMount && t('worldStage.notice.mountCannotFly', { name: flightlessMount }),
+			carrier?.mount?.id === flightlessMount &&
+				t('worldStage.notice.mountCannotFly', { name: carrier.mount.name }),
 			liveHidden &&
 				t('worldStage.notice.hiddenItemsInMove', {
 					count: liveHidden.items.length,
