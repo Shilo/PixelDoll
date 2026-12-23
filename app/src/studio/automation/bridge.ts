@@ -61,6 +61,8 @@ export function installAutomation(exposeConsole = true): () => void {
 				undefined,
 				transport
 			);
+			// set_view answers with what the user sees, so evidence from an earlier call gives way to it.
+			if (name === 'set_view') panel?.hide();
 			const images = result.images ?? [];
 			if (!images.length) return { ok: true, data: result.data, images: [] };
 			const { imageDelivery, withImageDelivery } = await import('./imageDelivery.ts');
