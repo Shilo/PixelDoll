@@ -17,6 +17,7 @@
 	import { matchesSearch } from '../lib/search/match.ts';
 	import { watchListSpacer } from './listSpacer.ts';
 	import { itemMaterialNames } from './materialNames.ts';
+	import { shownShades } from './shownShades.ts';
 	import { createFavoriteSearch } from './searchVisibility.svelte.ts';
 	import type { ItemFavorites } from './itemFavorites.svelte.ts';
 	import { scrollToSection, sectionInView } from './sectionScroll.ts';
@@ -108,6 +109,10 @@
 		);
 		return (name && variantRampOf(mat, name)) || mat.ramp;
 	}
+	const shades = $derived.by(() => {
+		const p = store.project;
+		return new Map(p?.manifest.materials.map((mat) => [mat.id, shownShades(p, mat)]));
+	});
 	const linkName = (id?: string) => {
 		const owner = sections.find((s) => s.mats.some((x) => x.id === id));
 		const at = owner ? owner.mats.findIndex((x) => x.id === id) : -1;
@@ -373,6 +378,7 @@
 						<ul class="color-tiles" role="list">
 							{#each s.mats as mat, mi (mat.id)}
 								{@const changed = doc.variants[mat.id] !== undefined}
+								{@const ramp = rampNow(mat)}
 								<li>
 									<button
 										class="bu-tile color-tile"
@@ -394,7 +400,8 @@
 											pickerProject = doc.id;
 										}}
 										><span class="color-tile-ramp" aria-hidden="true"
-											>{#each rampNow(mat) as c, i (i)}<i style:background={c}></i>{/each}</span
+											>{#each shades.get(mat.id) ?? [] as i (i)}<i style:background={ramp[i]}
+												></i>{/each}</span
 										><span class="color-tile-name" aria-hidden="true"
 											>{#if mat.linkTo}<Link size={10} />{/if}<span class="color-tile-label"
 												>{s.names[mi]}</span
