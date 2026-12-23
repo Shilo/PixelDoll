@@ -79,6 +79,21 @@ test('a replacement mount starts from the rider facing even while the old mount 
 	expect(replaced.ok && replaced.view.direction).toBe('east');
 });
 
+test('a fresh mount keeps the rider facing when travel is between two facings', () => {
+	const play = new PlayStep();
+	play.advance(scene, { velocity: { x: 0, y: 1 } }, TICK);
+	const input = { velocity: { x: -1, y: 1 } };
+	play.advance(scene, input, TICK);
+	const mounted = play.advance({ ...scene, mounted: true }, input, TICK);
+	expect(mounted.loco.intendedDirection).toBe('north');
+	const mount = { id: 'horse', name: 'Horse', project, items: scene.items };
+	const view = characterMountView(mount, 'north', {
+		...play.mountMotion(mounted),
+		flying: false
+	});
+	expect(view.ok && view.view.direction).toBe('north');
+});
+
 test('a side-facing mount uses real travel and remembers its own facing through a diagonal tie', () => {
 	const horse = structuredClone(project);
 	horse.manifest.rig.directions = [{ id: 'east' }, { id: 'west' }];

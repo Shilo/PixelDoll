@@ -262,12 +262,11 @@ export function characterMountView(
 		const projected = vector && nearestDirection(assets.directions, vector);
 		let defaultDirection: DirectionName | undefined = moves ? direction : (projected ?? direction);
 		if (input)
-			defaultDirection =
-				!previous && !moving
-					? (projected ?? direction)
-					: input.side
-						? (nearestDirection(assets.directions, { x: 1, y: 0 }, input.facing) ?? undefined)
-						: input.facing;
+			defaultDirection = !previous
+				? (projected ?? direction)
+				: input.side
+					? (nearestDirection(assets.directions, { x: 1, y: 0 }, input.facing) ?? undefined)
+					: input.facing;
 		return resolveLive(assets, {
 			velocity: input?.velocity ?? ((moves && vector) || { x: 0, y: 0 }),
 			previous,
