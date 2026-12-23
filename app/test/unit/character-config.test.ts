@@ -71,6 +71,10 @@ test('new drafts request underwear and require an explicit nude choice', () => {
 	expect(draft.details).toBe('an adult human man');
 	expect(isNudeBase(draft)).toBe(false);
 	expect(newCharacterDraft().prompt).toBe(UNDERWEAR_BODY);
+	readPrompt(draft, `an elf, ${UNDERWEAR_BODY}, green eyes`);
+	writeNudeBase(draft, true);
+	expect(draft.prompt).toBe(`an elf, ${BASE_BODY}, green eyes`);
+	expect(isNudeBase(draft)).toBe(true);
 });
 
 test.each([BASE_BODY, UNDERWEAR_BODY])(
