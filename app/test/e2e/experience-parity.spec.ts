@@ -1374,6 +1374,17 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	await page.mouse.move(point!.x, point!.y);
 	await expect(world(page)).toHaveAttribute('data-facing', 'east');
 	await expect(search).toHaveValue('helmet');
+	// A press that left the stage before it turned is over: a later drag from beside the stage turns nothing.
+	const beside = (await world(page).boundingBox())!;
+	const stageEdge = { x: beside.x + 3, y: beside.y + beside.height / 2 };
+	await page.mouse.move(stageEdge.x, stageEdge.y);
+	await page.mouse.down();
+	await page.mouse.move(stageEdge.x - 6, stageEdge.y);
+	await page.mouse.up();
+	await page.mouse.down();
+	await page.mouse.move(stageEdge.x + 200, stageEdge.y, { steps: 6 });
+	await expect(world(page)).toHaveAttribute('data-facing', 'east');
+	await page.mouse.up();
 });
 
 test('one Mount toggle follows facing and movement across Preview, Top-down and Side-scroller', async ({

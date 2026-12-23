@@ -764,7 +764,7 @@
 	} | null = null;
 	/** `from`: the facing Escape puts back, before a mouse press on a companion took it. */
 	function armTurn(e: PointerEvent, from = shownDirection) {
-		if (!e.isPrimary || turnDirections().length < 2) return;
+		if (turn?.begun || !e.isPrimary || turnDirections().length < 2) return;
 		const press = { x: e.clientX, y: e.clientY };
 		const hero = picks.find((p) => p.direction === shownDirection);
 		const beside = hero && !picks.some((p) => hits(e, p));
@@ -1471,7 +1471,9 @@
 			releaseKeyActions();
 		} else if (e.button !== 0 && e.button !== 2 && keys.size) endWalk();
 	}
-	function pressEnded() {
+	function pressEnded(e: PointerEvent) {
+		// A press that left the stage before it turned anything ends out here.
+		if (turn?.pointerId === e.pointerId && !turn.begun) turn = null;
 		if (clicking) {
 			const pressed = clicking;
 			clicking = null;
