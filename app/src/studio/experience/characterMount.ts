@@ -9,6 +9,7 @@ import type { Item, Preset, Project, RigAnimation } from '../../lib/store/manife
 import { stableStringify } from '../../lib/image/hash.ts';
 import { characterBodySize } from './bounds.ts';
 import {
+	automaticClip,
 	chosenClip,
 	liveClips,
 	namesAction,
@@ -18,13 +19,14 @@ import {
 import type { MountFrame, MountView, MountViewResult } from './mounts.ts';
 import { directionInfo, nearestDirection, type Vector } from './movement.ts';
 import {
+	actionSequence,
 	buildPresentation,
 	holdsItem,
-	jumpSequence,
 	renderPresentation,
 	resolveLive,
 	resolvePreview,
 	withDerivedClips,
+	type BodySequence,
 	type Presentation,
 	type PresentationAvailability,
 	type PresentationOptions
@@ -46,6 +48,8 @@ export interface MountMotion {
 	flying: boolean;
 	sprinting?: boolean;
 	jumping?: boolean;
+	/** Its own Attack, as picked when the swing started (mountAttack): it plays out while the gait keeps the speed. */
+	attack?: BodySequence;
 	travel?: {
 		velocity: Vector;
 		previous?: Presentation;
@@ -81,7 +85,9 @@ const flies = (clip: RigAnimation) => clipWords(clip).some(matches(FLY_WORDS));
  * hovering or idling, and plays it hovering in place too, so it flaps at all times; a hover clip covers facings the
  * flight lacks, or flies when there is no other. A clip that also names an attack or jump is neither: a wing attack is no
  * way to travel. Its Fly choice (Play mode) picks the clip it flies with, whatever its name; NO_FLIGHT keeps it on the
- * ground. Null `air` means the character cannot fly.
+ * ground. Null `air` means it has no flight animation, so it does not fly while ridden.
+ * `fly` is what it flies with on foot, tried in order per facing: its flight clips, then Idle, then Standing, so any
+ * character can fly. Null means NO_FLIGHT.
  */
 export function mountClips(animations: readonly RigAnimation[], roles?: LiveRoleChoices) {
 	const choice = flightChoice(animations, roles);
@@ -110,24 +116,30 @@ export function mountClips(animations: readonly RigAnimation[], roles?: LiveRole
 	const picked = air.find((clip) => clip.id === chosen);
 	const hover = air.find(hovers) ?? picked ?? air[0];
 	const fly = picked ?? air.find((clip) => clip !== hover && clip.kind !== 'state') ?? hover;
+	// Flight is one clip, still or moving, so the mount never stops flapping; the hover clip covers facings it lacks.
+	const flight = hover && fly ? [fly.id, hover.id] : [];
 	return {
 		ground,
-		// Flight is one clip, still or moving, so the mount never stops flapping; the hover clip covers facings it lacks.
-		air: hover && fly ? { idle: [fly.id, hover.id], walk: [fly.id, hover.id] } : null
+		air: flight.length ? { idle: flight, walk: flight } : null,
+		fly: grounded ? null : [...new Set([...flight, ...ground.idle])]
 	};
 }
-/** A character's Fly choice as it applies: NO_FLIGHT, a saved clip other than Standing (never a way to fly), or undefined
- *  for Automatic, which a trashed choice falls back to. */
-export function flightChoice(animations: readonly RigAnimation[], roles?: LiveRoleChoices) {
-	if (roles?.fly === NO_FLIGHT) return NO_FLIGHT;
-	const clip = chosenClip(animations, roles, 'fly');
-	return clip === DEFAULT_MOVE ? undefined : clip;
-}
-/** The clip a mount flies with when its Fly choice is Automatic, or undefined when Automatic finds none. */
+/** A character's Fly choice as it applies: NO_FLIGHT, a saved clip (Standing too: flying upright is a choice), or
+ *  undefined for Automatic, which a trashed choice falls back to. */
+export const flightChoice = (animations: readonly RigAnimation[], roles?: LiveRoleChoices) =>
+	roles?.fly === NO_FLIGHT ? NO_FLIGHT : chosenClip(animations, roles, 'fly');
+/** The flight clip Automatic finds, or undefined when no clip shows flight: on foot it then flies in Idle. */
 export const automaticFlight = (animations: readonly RigAnimation[], roles?: LiveRoleChoices) =>
 	mountClips(animations, { ...roles, fly: undefined }).air?.walk[0];
+/** The clip a character flies with on foot, or undefined for NO_FLIGHT. */
+export const footFlight = (animations: readonly RigAnimation[], roles?: LiveRoleChoices) =>
+	mountClips(animations, roles).fly?.find((id) => animations.some((clip) => clip.id === id));
 export const mountCanFly = (project: Project | undefined, roles?: LiveRoleChoices) =>
 	!!project && !!mountClips(project.manifest.rig.animations, roles).air;
+/** The Attack a mount can use for its rider: its own chosen or named one. A walk made into an attack does not count, or
+ *  every mount would offer one. */
+export const mountAttackClip = (animations: readonly RigAnimation[], roles?: LiveRoleChoices) =>
+	chosenClip(animations, roles, 'attack') ?? automaticClip(animations, 'attack');
 
 /** What carries the rider: the item in the Saddle category an animal starts with (animalSlots), else the first in a category
  *  or with a name or prompt that says so. Saddlebags hang beside the rider. */
@@ -230,12 +242,112 @@ export const mountInFront = (direction: DirectionName) =>
 /** Rows a flying mount rises off its ground: its standing body over three, so the pair reads as airborne. One height for
  *  every facing (characterBodySize), so turning never bobs it, and never its frame, whose empty room varies. */
 export const flightLift = (height: number) => Math.max(4, Math.round(height / 3));
+/** flightLift of this character, flying itself or as a mount. */
+export const characterFlightLift = (project: Project) =>
+	flightLift(characterBodySize(project)?.h ?? project.manifest.rig.cell.h);
 
 const views = new WeakMap<Project, Map<string, MountViewResult>>();
 const availability = new WeakMap<Project, PresentationAvailability>();
 const backHeights = new WeakMap<Project, Map<string, ReturnType<typeof backSeat>>>();
 const poseKey = (p: Presentation) => [p.sequence?.derived ?? p.clip, p.kind, p.direction, p.cell];
 const isSide = (direction: DirectionName | null) => direction === 'east' || direction === 'west';
+
+function mountAssets(mount: MountCharacter) {
+	let assets = availability.get(mount.project);
+	if (!assets)
+		availability.set(
+			mount.project,
+			(assets = buildPresentation(mount.project, { bodyFitting: mount.bodyFitting }))
+		);
+	return assets;
+}
+
+/** The mount turned toward `direction` in these clips, or by its live travel (`input`). */
+function mountPose(
+	mount: MountCharacter,
+	assets: PresentationAvailability,
+	clips: { idle: string[]; walk: string[] },
+	direction: DirectionName,
+	moves: boolean,
+	input?: MountMotion['travel']
+) {
+	const vector = directionInfo(direction)?.vector;
+	const previous =
+		input?.previousMountId === undefined || input.previousMountId === mount.id
+			? input?.previous
+			: undefined;
+	const projected = vector && nearestDirection(assets.directions, vector);
+	let defaultDirection: DirectionName | undefined = moves ? direction : (projected ?? direction);
+	if (input)
+		defaultDirection = !previous
+			? (projected ?? direction)
+			: input.side
+				? (nearestDirection(assets.directions, { x: 1, y: 0 }, input.facing) ?? undefined)
+				: input.facing;
+	return resolveLive(assets, {
+		velocity: input?.velocity ?? ((moves && vector) || { x: 0, y: 0 }),
+		previous,
+		defaultDirection,
+		clips,
+		items: mount.items
+	});
+}
+
+/** How the mount travels now, under any Attack or Jump: its gait or flight, and the clips that came from. */
+function mountGait(
+	mount: MountCharacter,
+	assets: PresentationAvailability,
+	clips: ReturnType<typeof mountClips>,
+	facing: DirectionName,
+	{ moving, flying, sprinting = false, travel }: MountMotion
+) {
+	const air = flying ? clips.air : null;
+	const ground = {
+		idle: clips.ground.idle,
+		walk: sprinting ? clips.ground.run : clips.ground.walk
+	};
+	// Flight plays one clip still or moving, so it resolves its facing as travelling either way: stopping never turns a
+	// flying mount to another clip or facing.
+	const gait = mountPose(mount, assets, air ?? ground, facing, !!air || moving, travel);
+	// Flight clips with no playable art toward this facing: it hovers there in Idle or Standing, as a character on foot
+	// does, so turning never drops it. Exports skip these (mountExport.ts): the flight art is not there.
+	if (air && (gait.kind !== 'animation' || ![...air.idle, ...air.walk].includes(gait.clip ?? ''))) {
+		const hover = { idle: clips.ground.idle, walk: clips.ground.idle };
+		return {
+			air,
+			ground,
+			gaits: hover,
+			standIn: true,
+			gait: mountPose(mount, assets, hover, facing, true, travel)
+		};
+	}
+	return { air, ground, gaits: air ?? ground, standIn: false, gait };
+}
+
+/** The Attack a mount starts now: toward the way it faces, in the art it has there (its Attack, else one made from its
+ *  Run or Walk). No `sequence` when that facing has none. */
+export function mountAttack(
+	mount: MountCharacter,
+	facing: DirectionName,
+	motion: MountMotion
+): { facing: DirectionName | null; sequence?: BodySequence } {
+	const clips = mountClips(mount.project.manifest.rig.animations, mount.roles);
+	const assets = withDerivedClips(mountAssets(mount), clips.ground);
+	const { direction } = mountGait(mount, assets, clips, facing, motion).gait;
+	return { facing: direction, sequence: actionSequence(assets, clips.ground.attack, direction) };
+}
+
+/** Whether the mount can still draw a swing it started: another tab may remove its frames meanwhile. */
+export const canFinishAttack = (
+	mount: MountCharacter,
+	{ clip, derived, direction }: BodySequence
+) =>
+	!!withDerivedClips(
+		mountAssets(mount),
+		mountClips(mount.project.manifest.rig.animations, mount.roles).ground
+	)
+		.animations.get(derived ?? clip)
+		?.has(direction);
 
 /**
  * The mount's view while carrying a rider toward `facing`: its Walk while moving, Idle while still, or its flight clips
@@ -244,74 +356,58 @@ const isSide = (direction: DirectionName | null) => direction === 'east' || dire
 export function characterMountView(
 	mount: MountCharacter,
 	facing: DirectionName,
-	{ moving, flying, sprinting = false, jumping = false, stowed = false, travel }: MountMotion
+	motion: MountMotion
 ): MountViewResult {
-	let assets = availability.get(mount.project);
-	if (!assets)
-		availability.set(
-			mount.project,
-			(assets = buildPresentation(mount.project, { bodyFitting: mount.bodyFitting }))
-		);
+	const { moving, jumping = false, attack: swing, travel } = motion;
+	let assets = mountAssets(mount);
 	const clips = mountClips(mount.project.manifest.rig.animations, mount.roles);
-	if (jumping) assets = withDerivedClips(assets, clips.ground);
-	let air = flying ? clips.air : null;
+	if (jumping || swing) assets = withDerivedClips(assets, clips.ground);
 	const walk = clips.ground.walk[0];
-	const pose = (direction: DirectionName, moves: boolean, input?: MountMotion['travel']) => {
-		const vector = directionInfo(direction)?.vector;
-		const previous =
-			input?.previousMountId === undefined || input.previousMountId === mount.id
-				? input?.previous
-				: undefined;
-		const projected = vector && nearestDirection(assets.directions, vector);
-		let defaultDirection: DirectionName | undefined = moves ? direction : (projected ?? direction);
-		if (input)
-			defaultDirection = !previous
-				? (projected ?? direction)
-				: input.side
-					? (nearestDirection(assets.directions, { x: 1, y: 0 }, input.facing) ?? undefined)
-					: input.facing;
-		return resolveLive(assets, {
-			velocity: input?.velocity ?? ((moves && vector) || { x: 0, y: 0 }),
-			previous,
-			defaultDirection,
-			clips: air ?? {
-				idle: clips.ground.idle,
-				walk: sprinting ? clips.ground.run : clips.ground.walk
-			},
-			items: mount.items
-		});
-	};
-	// Flight plays one clip still or moving, so it resolves its facing as travelling either way: stopping never turns a
-	// flying mount to another clip or facing.
-	let p = pose(facing, !!air || moving, travel);
-	// A flight clip with no playable art toward this facing falls back to a still (Standing, or one frame of a broken
-	// timeline): the mount stays on the ground there instead of hovering in it.
-	if (air && (p.kind !== 'animation' || ![...air.idle, ...air.walk].includes(p.clip ?? ''))) {
-		air = null;
-		p = pose(facing, moving, travel);
-	}
-	const gait = p;
-	const leap = jumping && !air ? jumpSequence(assets, clips.ground.jump, p.direction) : undefined;
-	if (leap)
-		p = resolvePreview(assets, { clip: leap.derived ?? leap.clip, direction: leap.direction });
+	const { air, ground, gaits, standIn, gait } = mountGait(mount, assets, clips, facing, motion);
+	// An attack plays over a jump, and in flight too; a jump in flight keeps flapping.
+	const leap =
+		!swing && jumping && !air
+			? actionSequence(assets, clips.ground.jump, gait.direction)
+			: undefined;
+	const action = swing ?? leap;
+	const p = action
+		? resolvePreview(assets, {
+				clip: action.derived ?? action.clip,
+				direction: action.direction
+			})
+		: gait;
 	if (p.kind === 'unavailable' || !p.direction || !p.clip)
 		return { ok: false, reason: `${mount.name} has no artwork to ride`, missingView: true };
-	const stood = air ? p : pose(gait.direction ?? facing, false);
-	const profile = isSide(p.direction) ? undefined : pose('east', !!air);
-	stowed = stowed && holdsItem(mount.project.manifest, mount.items);
+	// An Attack is drawn standing, so in flight too the rider's seat is measured from the standing back.
+	const seated = swing ? ground : gaits;
+	const stood = air && !swing ? p : mountPose(mount, assets, seated, p.direction, false);
+	const profile = isSide(p.direction)
+		? undefined
+		: mountPose(mount, assets, seated, 'east', !!air && !swing);
+	const stowed = !!motion.stowed && holdsItem(mount.project.manifest, mount.items);
 	let cache = views.get(mount.project);
 	if (!cache) views.set(mount.project, (cache = new Map()));
 	const key = stableStringify([
 		mount.items,
 		stowed,
 		!!air,
+		standIn,
+		!!swing,
 		!!leap,
 		poseKey(p),
 		poseKey(stood),
 		profile && poseKey(profile)
 	]);
 	const cached = cache.get(key);
-	const art = cached ?? buildView(mount, assets, p, stood, profile, !!air, !!leap, stowed);
+	const art =
+		cached ??
+		buildView(mount, assets, p, stood, profile, {
+			air: !!air,
+			standIn,
+			attacking: !!swing,
+			jumping: !!leap,
+			stowed
+		});
 	if (!cached) cache.set(key, art);
 	if (!art.ok) return art;
 	const travelPace = !air && gait.moving && gait.kind === 'animation' && gait.clip === walk;
@@ -334,9 +430,13 @@ function buildView(
 	p: Presentation,
 	stood: Presentation,
 	profile: Presentation | undefined,
-	air: boolean,
-	jumping: boolean,
-	stowed: boolean
+	{
+		air,
+		standIn,
+		attacking,
+		jumping,
+		stowed
+	}: Record<'air' | 'standIn' | 'attacking' | 'jumping' | 'stowed', boolean>
 ): MountViewResult {
 	const timelineOf = (of: typeof p) => of.sequence?.frames ?? [{ cell: of.cell, ms: 1000 }];
 	// The body alone: a held spear or a raised hat must not move the seat.
@@ -370,10 +470,9 @@ function buildView(
 	const saddle = saddleItem(mount.project, mount.items);
 	const bare = saddle ? { ...mount.items, [saddle.slot]: null } : null;
 	const frames: MountFrame[] = [],
-		stowHidden = new Set<Item>();
-	const lift = air
-		? flightLift(characterBodySize(mount.project)?.h ?? mount.project.manifest.rig.cell.h)
-		: 0;
+		stowHidden = new Set<Item>(),
+		hiddenItems = new Set<Item>();
+	const lift = air ? characterFlightLift(mount.project) : 0;
 	const inFront = mountInFront(p.direction!);
 	let empty: Img | undefined;
 	// Every timeline entry keeps its place, even an empty one: games step these frames with the mount's clip.
@@ -383,15 +482,17 @@ function buildView(
 			? renderPresentation(assets, mount.items, p, cell, undefined, undefined, true)
 			: held;
 		for (const item of drawn.stowHidden ?? []) stowHidden.add(item);
+		for (const item of drawn.hiddenItems) hiddenItems.add(item);
 		const image = drawn.image ?? makeImg(drawn.frame.w, drawn.frame.h);
 		const without = bare && renderPresentation(assets, bare, p, cell).image;
 		const body = bareMount ? held.image : renderPresentation(assets, bodyOnly, p, cell).image;
-		const jumpBack = jumping && body && backSeat(body, drawn.frame.x);
+		// A crouch or a lunge lowers the rider with the back; a raised head never lifts them.
+		const actionBack = (jumping || attacking) && body && backSeat(body, drawn.frame.x);
 		const onBack = {
 			x: back.x,
 			y:
 				((body && lowestRow(body)) ?? drawn.frame.y) -
-				(jumpBack ? Math.min(height, jumpBack.height) : height)
+				(actionBack ? Math.min(height, actionBack.height) : height)
 		};
 		// Measured with the gear in hand, so Stow never moves the rider.
 		const saddled = without && held.image && saddleSeat(addedPixels(held.image, without));
@@ -414,9 +515,12 @@ function buildView(
 		clip: p.sequence?.derived ?? p.clip!,
 		moving: !!air || p.moving,
 		jumping,
+		...(attacking && { attacking }),
+		...(standIn && { standIn }),
 		travelPace: false,
 		...(p.kind === 'still' && { cell: p.cell }),
 		...(stowHidden.size && { stowHidden: [...stowHidden] }),
+		...(hiddenItems.size && { hiddenItems: [...hiddenItems] }),
 		lift
 	};
 	return { ok: true, view };

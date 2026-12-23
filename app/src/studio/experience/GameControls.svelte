@@ -1,7 +1,10 @@
-<!-- The live views' actions. Touch shows a thumb cluster at the stage's lower right: the Attack stick with Jump, Sprint,
-     Mount and Stow on an arc around it (config.ts MOTION.actions); Stow's slot is empty without a held item, and Mount's for a character that rides nothing. A mouse shows a compact icon bar there, with shortcut tooltips.
-     Nothing here ever takes keyboard focus: Space (and W or Up in Side-scroller), Shift, E and F stay the stage's (gameAction.ts). Jump and Attack last
-     while held; Sprint, Mount and Fly (Jump on a mount that flies) toggle. A press in the air does nothing, without dimming the buttons on every jump.
+<!-- The live views' actions. Touch shows a thumb cluster at the stage's lower right: the Attack stick with Jump, Fly,
+     Sprint, Mount and Stow on an arc around it (config.ts MOTION.actions). A slot is empty while its action is not
+     offered: Fly on a mount that cannot fly, Mount for a character that rides nothing, Stow without a held item. A mouse
+     shows a compact icon bar there, with shortcut tooltips.
+     Nothing here ever takes keyboard focus: Space (and W or Up in Side-scroller), V, Shift, E and F stay the stage's
+     (gameAction.ts). Jump and Attack last while held; Fly, Sprint, Mount and Stow toggle. A press in the middle of a jump
+     does nothing, without dimming the buttons on every jump.
      Each shows its press whichever input acts: touch, the mouse (a right press attacks) or the keyboard (`held`). -->
 <script lang="ts">
 	import { t } from 'whisper-i18n/svelte';
@@ -19,19 +22,21 @@
 		held,
 		mounted,
 		mountable = true,
+		mountAttacks = false,
 		sprinting,
 		stowable,
 		stowed,
 		scale = 1,
 		onattack,
+		flying,
 		onattackrelease,
 		onstick,
 		onjump,
 		onjumprelease,
+		onfly,
 		onsprint,
 		onmount,
-		onstow,
-		flier = null
+		onstow
 	}: {
 		touch: boolean;
 		/** Side-scroller, where W and Up jump too. */
@@ -41,6 +46,10 @@
 		mounted: boolean;
 		/** The character rides something (mount-link.ts ridesMount), so Mount shows; its slot stays empty otherwise. */
 		mountable?: boolean;
+		/** Attack is the mount's own now, so its button says so. */
+		mountAttacks?: boolean;
+		/** Whether Fly is on; null hides it, for a character set not to fly or a mount without a flight animation. */
+		flying: boolean | null;
 		/** The Sprint toggle's state (Shift sprints without it). */
 		sprinting: boolean;
 		/** A held item is equipped, so Stow shows; `stowed` is the shared Stow flag (R). */
@@ -55,14 +64,14 @@
 		onstick: (snapshot: JoystickSnapshot, starting: boolean) => void;
 		onjump: () => void;
 		onjumprelease: () => void;
+		onfly: () => void;
 		onsprint: () => void;
 		onmount: () => void;
 		onstow: () => void;
-		/** Riding a mount that can fly: Jump becomes Fly, pressed while flying. Null otherwise. */
-		flier?: boolean | null;
 	} = $props();
-	const attack = $derived(t('liveViews.attack')),
-		jump = $derived(flier === null ? t('liveViews.jump') : t('liveViews.fly')),
+	const attack = $derived(t(mountAttacks ? 'liveViews.mountAttack' : 'liveViews.attack')),
+		jump = $derived(t('liveViews.jump')),
+		fly = $derived(t('liveViews.fly')),
 		sprint = $derived(t('liveViews.sprint')),
 		mount = $derived(t('liveViews.mount')),
 		stow = $derived(t('liveViews.stow'));
@@ -102,15 +111,18 @@
 			<TouchActionButton
 				label={jump}
 				size={arc.jump.size}
-				pressed={flier ?? undefined}
 				active={held.jump}
 				onactivate={onjump}
-				onrelease={onjumprelease}
-				>{#if flier === null}<ArrowBigUp aria-hidden="true" />{:else}<Bird
-						aria-hidden="true"
-					/>{/if}</TouchActionButton
+				onrelease={onjumprelease}><ArrowBigUp aria-hidden="true" /></TouchActionButton
 			>
 		</div>
+		{#if flying !== null}
+			<div class="button-place" style={place(arc.fly)}>
+				<TouchActionButton label={fly} size={arc.fly.size} pressed={flying} onactivate={onfly}
+					><Bird aria-hidden="true" /></TouchActionButton
+				>
+			</div>
+		{/if}
 		<div class="button-place" style={place(arc.sprint)}>
 			<TouchActionButton
 				label={sprint}
@@ -160,7 +172,6 @@
 			data-variant="quiet"
 			aria-label={jump}
 			data-trail="game.jump"
-			aria-pressed={flier ?? undefined}
 			data-active={held.jump ? '' : undefined}
 			aria-keyshortcuts={side ? 'Space W ArrowUp' : 'Space'}
 			title={t('liveViews.withShortcut', {
@@ -170,12 +181,21 @@
 			{@attach gameAction(
 				() => onjump(),
 				() => onjumprelease()
-			)}
-			>{#if flier === null}<ArrowBigUp size={18} aria-hidden="true" />{:else}<Bird
-					size={18}
-					aria-hidden="true"
-				/>{/if}</button
+			)}><ArrowBigUp size={18} aria-hidden="true" /></button
 		>
+		{#if flying !== null}
+			<button
+				type="button"
+				class="bu-action"
+				data-variant="quiet"
+				aria-label={fly}
+				data-trail="game.fly"
+				aria-pressed={flying}
+				aria-keyshortcuts="V"
+				title={t('liveViews.withShortcut', { action: fly, key: 'V' })}
+				{@attach gameAction(() => onfly())}><Bird size={18} aria-hidden="true" /></button
+			>
+		{/if}
 		<button
 			type="button"
 			class="bu-action"

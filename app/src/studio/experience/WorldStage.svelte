@@ -94,15 +94,15 @@
 	import type { Img } from '../../lib/image/png.ts';
 	import { addMockupLayer } from '../variationMockup.svelte.ts';
 	import { splitMountedRider } from './mountLegs.ts';
-	import { activeRiderPose, legsKept, setFlying } from './riderPose.ts';
-	import { mountCanFly, type MountMotion } from './characterMount.ts';
+	import { activeRiderPose, legsKept } from './riderPose.ts';
+	import type { MountMotion } from './characterMount.ts';
 	import { pairHoldsItem } from './castMount.ts';
 	import { mountMotion, resolveMount } from './mountSource.ts';
-	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
+	import { currentLiveClips, currentLiveLayering, currentLiveRoleChoices } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { setStowed, showMount } from '../mountPreview.ts';
 	import type { AttackFailure } from './attack.ts';
-	import { mountFacing, PlayStep } from './playStep.ts';
+	import { mountFacing, playCarrier, PlayStep } from './playStep.ts';
 	import { jumpReflection } from './jump.ts';
 	import GameControls from './GameControls.svelte';
 	import { displayMove } from '../displayMove.ts';
@@ -122,6 +122,7 @@
 		type Presentation
 	} from './presentation.ts';
 	import { displayLoadingItems, displayPresentationNotice } from './displayPresentation.ts';
+	import { parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
 	import { formatList } from '../displayDirectionProblem.ts';
 	import {
 		IDLE,
@@ -205,6 +206,8 @@
 	let liveHidden = $state.raw<LiveHidden>(null);
 	/** Held items the stowed view hides: no stowed look, or none in this view. */
 	let stowNote = $state('');
+	/** Items of the mount that its move hides. They are not among the items this screen lists, so it names them. */
+	let mountHiddenNote = $state('');
 	/** The character and view the notes above were last drawn for. */
 	let notesFor = $state('');
 	let host: HTMLDivElement,
@@ -458,10 +461,36 @@
 			stowed: motion?.stowed ?? stowShown
 		});
 	}
-	const canFly = $derived.by(() => {
-		if (!rides || !view.project) return false;
-		const source = resolveMount(view.project);
-		return source.kind === 'character' && mountCanFly(source.mount.project, source.mount.roles);
+	// Who the live views' actions belong to: the character, or its mount once it shows and has loaded.
+	const carrier = $derived.by(() => {
+		void doc.rev;
+		const project = view.project;
+		return project
+			? playCarrier(
+					project,
+					currentLiveRoleChoices(doc.id),
+					mountVisible ? resolveMount(project) : null,
+					experience.mountAttacks[doc.id]
+				)
+			: null;
+	});
+	const canFly = $derived(!!carrier?.lift);
+	// Fly belongs to this visit of a live view (reset), never to a saved preference: Play always opens on the floor.
+	let flying = $state(false);
+	/** The mount that was asked to fly and cannot, by ID: V does nothing on it, and mounting it in the air descends. It is
+	 *  named only while it carries the character. */
+	let flightlessMount = $state('');
+	const refuseFlight = () => (flightlessMount = carrier?.mount?.id ?? '');
+	$effect(() => {
+		if (canFly) {
+			flightlessMount = '';
+			return;
+		}
+		// Riding something that cannot fly ends the flight, rather than leaving it to resume by itself on dismount.
+		untrack(() => {
+			if (flying) refuseFlight();
+			flying = false;
+		});
 	});
 	// How far any of the character's gear can reach: Preview uses this to check which neighbors fit.
 	const reach = $derived.by(() => {
@@ -509,9 +538,11 @@
 	const mountedReach = $derived.by(() => {
 		const bounds = new Map<DirectionName, Frame>();
 		if (!mountVisible || !availability) return bounds;
+		// Preview's own Flying never applies in the live views, which measure from the floor.
+		const motion = experience.mode === 'preview' ? undefined : { flying: false };
 		for (const direction of lineupDirections.length ? lineupDirections : [shownDirection]) {
 			const rider = resolvePreview(availability, { clip: shownClip, direction });
-			const mounted = mountedPresentation(direction, rider);
+			const mounted = mountedPresentation(direction, rider, motion);
 			const frame = rider.direction && facingReach.get(rider.direction);
 			if (mounted?.view && frame)
 				bounds.set(
@@ -584,7 +615,6 @@
 	function letGo() {
 		actions.letGo();
 		jumpKeys.clear();
-		flightPresses.clear();
 		liftJumping = false;
 		mouse = { left: false, right: false };
 		mouseOwned = false;
@@ -601,12 +631,15 @@
 		release();
 		letGo();
 		play.reset();
+		flying = false;
+		flightlessMount = '';
 		actorAt = null;
 		reportedDiagnostics.clear();
 		attackNote = '';
 		reportedFailure = '';
 		note = '';
 		stowNote = '';
+		mountHiddenNote = '';
 		missing = null;
 		liveHidden = null;
 		hasMoved = false;
@@ -617,7 +650,8 @@
 		untrack(reset);
 	});
 	function describeAttackGap(failure: AttackFailure) {
-		const moves = view.project?.manifest.rig.animations ?? [];
+		const attacker = carrier?.mountAttacks ? carrier.mount?.project : view.project;
+		const moves = attacker?.manifest.rig.animations ?? [];
 		return failure.kind === 'no-attack'
 			? t('liveViews.noAttack')
 			: t('liveViews.noAttackDirection', {
@@ -636,16 +670,17 @@
 			liveView &&
 				(touchInput
 					? t('liveViews.hintTouch')
-					: experience.mode === 'side'
-						? t(flier === null ? 'liveViews.hintSide' : 'liveViews.hintSideFly')
-						: t('liveViews.hintTopDown')),
+					: t(experience.mode === 'side' ? 'liveViews.hintSide' : 'liveViews.hintTopDown')),
 			liveView && tryOnView && t('itemDrafts.tryingOnName', { name: tryOnView.name }),
 			mountIssue,
+			carrier?.mount?.id === flightlessMount &&
+				t('worldStage.notice.mountCannotFly', { name: carrier.mount.name }),
 			liveHidden &&
 				t('worldStage.notice.hiddenItemsInMove', {
 					count: liveHidden.items.length,
 					move: displayMove(liveHidden.clip, view.project?.manifest.rig.animations ?? [])
 				}),
+			mountHiddenNote,
 			stowNote,
 			...note.split('\n'),
 			loadingNote,
@@ -738,30 +773,25 @@
 	const jumpKey = (k: string) =>
 		experience.mode !== 'preview' &&
 		(k === ' ' || (experience.mode === 'side' && (k === 'w' || k === 'arrowup')));
-	/** Whether the shown mount is a character that can fly: its flight state, else null. */
-	const flier = $derived(mountVisible && canFly ? experience.flying : null);
-	const flightPresses = new Set<string>();
 	function releaseJump(source: 'key' | 'button' | 'stick') {
-		flightPresses.delete(source);
 		actions.releaseJump(source);
 	}
-	/** Jumps now and on every landing while the source (a jump key, the Jump button, the Move stick's lift) is held. */
+	/** Jumps now and on every landing while the source (a jump key, the Jump button, the Move stick's lift) is held. In
+	 *  flight it hops above the flight height. */
 	function jump(source: 'key' | 'button' | 'stick') {
 		if (!playing()) return;
-		// Riding a mount that can fly, Jump takes off and lands instead, once per press. Each jump key is already a press
-		// of its own (gameKey ignores repeats), so a second key held with the first still toggles.
-		if (flier !== null) {
-			if (source !== 'key') {
-				if (flightPresses.has(source)) return;
-				flightPresses.add(source);
-			}
-			if (!setFlying(!experience.flying))
-				toast(message('settings.mountNotSaved'), { tone: 'warning' });
-			playAudioCue('press');
-			return;
-		}
 		actions.holdJump(source);
 		if (source !== 'key') playAudioCue('press');
+	}
+	/** V and the Fly button: takes off, or lands again. */
+	function toggleFlight() {
+		if (!playing()) return false;
+		if (!canFly) {
+			refuseFlight();
+			return false;
+		}
+		flying = !flying;
+		return true;
 	}
 	/** The touch Move stick's every change. In Side-scroller, lifting its thumb into the lane above the rail jumps, and
 	 *  holding it there jumps again on each landing, like the Jump button (joystick.ts JoystickLift). */
@@ -794,8 +824,8 @@
 		if (!actions.holds('stick')) attack('stick', () => stickAim);
 		if (starting) playAudioCue('press');
 	}
-	/** F and the Mount action, in every view; the live views mount only on the floor. A character that rides nothing has
-	 *  nothing to show, so F leaves the shared choice alone, as its missing Mount button does. */
+	/** F and the Mount action, in every view; the live views wait for a jump to end, and mount in flight. A character that
+	 *  rides nothing has nothing to show, so F leaves the shared choice alone, as its missing Mount button does. */
 	function toggleMount() {
 		if (ui.sheet || !rides || (experience.mode !== 'preview' && !actions.grounded)) return false;
 		showMount(!experience.mountShown);
@@ -859,6 +889,12 @@
 		shift: { press: (e) => shifts.add(e.code), release: (e) => shifts.delete(e.code) },
 		q: keyboardAttack,
 		e: keyboardAttack,
+		v: {
+			press(e) {
+				e.preventDefault();
+				if (!e.repeat) toggleFlight();
+			}
+		},
 		f: {
 			preview: true,
 			press(e) {
@@ -1970,7 +2006,7 @@
 								availability: a,
 								roles,
 								side: experience.mode === 'side',
-								mounted: mountVisible,
+								...(carrier ?? { mounted: false }),
 								riderPose,
 								items: shownItems,
 								layering: currentLiveLayering(doc.id),
@@ -1979,6 +2015,7 @@
 							{
 								velocity,
 								goal,
+								flying,
 								sprinting,
 								paused,
 								// Zoomed in, each world unit spans more of the screen, so the camera leads closer to the actor
@@ -2255,6 +2292,22 @@
 						})
 					: '';
 				if (nextStowNote !== stowNote) stowNote = nextStowNote;
+				const undrawn = mounted?.view?.hiddenItems,
+					mountSource = undrawn && view.project ? resolveMount(view.project) : null;
+				const nextMountHiddenNote =
+					undrawn && mounted.view.clip
+						? t('worldStage.notice.hiddenOnMount', {
+								names: formatList([...new Set(undrawn.map((item) => item.name))]),
+								// A move made from another's frames lacks that one's art.
+								move: displayMove(
+									parseDerivedClipId(mounted.view.clip)?.source ?? mounted.view.clip,
+									mountSource?.kind === 'character'
+										? mountSource.mount.project.manifest.rig.animations
+										: []
+								)
+							})
+						: '';
+				if (nextMountHiddenNote !== mountHiddenNote) mountHiddenNote = nextMountHiddenNote;
 				const playMountIndex = step
 					? play.mountFrame(mounted?.view ?? undefined, step, dt)
 					: undefined;
@@ -2321,9 +2374,13 @@
 					// One standing height for the whole flight, so turning or attacking in the air never changes the lift.
 					const standing =
 						(bodyBounds?.facings.get(shownDirection)?.standingHeight ?? fit.h) * scale;
-					const lift = live ? snap(actions.jump.height * standing) : 0;
+					const altitude = step?.altitude ?? 0;
+					// How high the player is, and how much of that the drawing still needs: a flying mount's own view already
+					// stands above its ground (characterMount.ts), so only taking off, landing and jumping move it.
+					const rise = live ? actions.jump.height * standing + altitude * scale : 0;
+					const lift = live ? snap(rise - (mounted?.view?.lift ?? 0) * scale) : 0;
 					actorAt = live
-						? { x: point.x, y: point.y - lift - standing / 2, r: Math.max(12, standing / 5) }
+						? { x: point.x, y: point.y - rise - standing / 2, r: Math.max(12, standing / 5) }
 						: null;
 					picks =
 						live || fittingPose
@@ -2405,7 +2462,7 @@
 						});
 					// A mounted rider leaves the floor, so Preview's floor reflection would be wrong.
 					const floorProjection = s?.projection(options);
-					const reflected = jumpReflection(live ? actions.jump.height : 0, REFLECTION.fadeHeight);
+					const reflected = jumpReflection(rise / standing, REFLECTION.fadeHeight);
 					if (
 						REFLECTION.enabled &&
 						REFLECTION[experience.mode] &&
@@ -2631,12 +2688,15 @@
 					host.dataset.facing = p.direction ?? '';
 					host.dataset.clip = p.clip ?? '';
 					host.dataset.jump = live ? actions.jump.height.toFixed(3) : '';
+					host.dataset.altitude = live ? altitude.toFixed(1) : '';
+					host.dataset.attacker =
+						live && actions.attack ? (step?.mountMotion.attack ? 'mount' : 'rider') : '';
 					host.dataset.sprint = sprinting ? 'true' : '';
 					host.dataset.cell = live || fittingPose ? String(cell) : '';
 					// Where the live actor stands and how high its reach goes on screen, for framing checks.
 					host.dataset.feetY = live ? point.y.toFixed(1) : '';
-					// The gear's top as drawn now: the reach above the feet without the jump allowance, raised by the lift.
-					host.dataset.reachTop = live ? (point.y - lift - gearAbove * scale).toFixed(1) : '';
+					// The gear's top as drawn now: the reach above the feet without the jump allowance, raised as it flies or jumps.
+					host.dataset.reachTop = live ? (point.y - rise - gearAbove * scale).toFixed(1) : '';
 					host.dataset.destination = destination
 						? `${destination.x.toFixed(2)},${destination.y.toFixed(2)}`
 						: '';
@@ -2743,8 +2803,8 @@
 							: 'worldStage.characterPreviewOnFoot'
 				)
 			: experience.mode === 'side'
-				? t(flier === null ? 'liveViews.stageSide' : 'liveViews.stageSideFly')
-				: t(flier === null ? 'liveViews.stageTopDown' : 'liveViews.stageTopDownFly')}
+				? t('liveViews.stageSide')
+				: t('liveViews.stageTopDown')}
 	onkeydown={key}
 	onfocusout={(e) => {
 		if (handoff) return;
@@ -2810,6 +2870,8 @@
 			{held}
 			mounted={experience.mountShown}
 			mountable={rides}
+			mountAttacks={!!carrier?.mountAttacks}
+			flying={canFly ? flying : null}
 			sprinting={sprintOn}
 			{stowable}
 			stowed={experience.stowed}
@@ -2819,7 +2881,9 @@
 			onstick={attackStick}
 			onjump={() => jump('button')}
 			onjumprelease={() => releaseJump('button')}
-			{flier}
+			onfly={() => {
+				if (toggleFlight()) playAudioCue('press');
+			}}
 			onsprint={() => {
 				sprintOn = !sprintOn;
 				playAudioCue('press');

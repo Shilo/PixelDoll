@@ -6,7 +6,9 @@ import {
 	forgetRidingPose,
 	mountAtDefaults,
 	resetMount,
+	riderChoicesSaved,
 	riderPoseOptions,
+	setMountAttacks,
 	setMountLegs,
 	setRidingPose,
 	setShowMount,
@@ -129,12 +131,16 @@ describe('rider pose', () => {
 		// Stow is saved with the mount's choices, and Mount's resets keep it.
 		expect(setStowedPreference(true)).toBe(true);
 		expect(experience.stowed).toBe(true);
+		setMountAttacks('a', true);
+		setMountAttacks('b', true);
+		setMountAttacks('b', false);
 		expect(readMountPreferences()).toEqual({
 			show: true,
 			legs: 'both',
 			poses: { a: 'riding' },
 			stowed: true,
-			flying: true
+			flying: true,
+			mountAttacks: { a: true }
 		});
 		expect(mountAtDefaults('a')).toBe(false);
 		resetMount(null);
@@ -149,21 +155,33 @@ describe('rider pose', () => {
 			legs: 'far',
 			poses: {},
 			stowed: true,
-			flying: false
+			flying: false,
+			mountAttacks: {}
 		});
 		setStowedPreference(false);
 		expect(experience.stowed).toBe(false);
 		// Unreadable or tampered data falls back to the defaults field by field.
 		store.set(
 			'pixeldoll.mount',
-			'{"show":"yes","legs":"left","poses":{"a":7,"c":"riding"},"stowed":"yes"}'
+			'{"show":"yes","legs":"left","poses":{"a":7,"c":"riding"},"stowed":"yes","mountAttacks":{"a":"mount","c":true}}'
 		);
 		expect(readMountPreferences()).toEqual({
 			show: false,
 			legs: 'far',
 			poses: { c: 'riding' },
 			stowed: false,
-			flying: false
+			flying: false,
+			mountAttacks: { c: true }
+		});
+		// So does data saved before a field existed.
+		store.set('pixeldoll.mount', '{"show":true,"legs":"both","poses":{},"flying":true}');
+		expect(readMountPreferences()).toEqual({
+			show: true,
+			legs: 'both',
+			poses: {},
+			stowed: false,
+			flying: true,
+			mountAttacks: {}
 		});
 		store.set('pixeldoll.mount', 'not json');
 		expect(readMountPreferences()).toEqual({
@@ -171,7 +189,8 @@ describe('rider pose', () => {
 			legs: 'far',
 			poses: {},
 			stowed: false,
-			flying: false
+			flying: false,
+			mountAttacks: {}
 		});
 		// Another tab's pose survives this tab's change, and removing a State forgets only its own pose.
 		setRidingPose('a', 'riding');
@@ -203,6 +222,17 @@ describe('rider pose', () => {
 		expect(mountAtDefaults('a')).toBe(true);
 		resetMount(null);
 		expect(readMountPreferences().poses).toEqual({});
+		// Attack with resets the same way, survives a removed State, and goes with its deleted character.
+		setMountAttacks('a', true);
+		setMountAttacks('b', true);
+		expect(mountAtDefaults('a')).toBe(false);
+		resetMount('a');
+		forgetRidingPose('b', 'half');
+		expect(readMountPreferences().mountAttacks).toEqual({ b: true });
+		expect(riderChoicesSaved()).toBe(true);
+		forgetRidingPose('b');
+		expect(readMountPreferences().mountAttacks).toEqual({});
+		expect(riderChoicesSaved()).toBe(false);
 		// A refused save still applies, and the next change builds on it rather than on older storage.
 		const setItem = (key: string, value: string) => void store.set(key, value);
 		vi.stubGlobal('localStorage', {

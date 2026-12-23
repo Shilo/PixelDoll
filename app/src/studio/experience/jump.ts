@@ -54,6 +54,16 @@ export function flightPhase(state: JumpState): number {
 	return Math.min(1, Math.max(0, seconds / FLIGHT_SECONDS));
 }
 
+/** How fast flight closes in on its height, per second: about a quarter of a second to take off or land. */
+const FLIGHT_EASE = 12;
+/** The flight height after `seconds` on the way to `target`, in art pixels: quick at first, then settling exactly on it.
+ *  Mounts of other sizes fly at other heights, so mounting in the air glides between them too. */
+export function flightHeight(height: number, target: number, seconds: number) {
+	const dt = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+	const next = target + (height - target) * Math.exp(-FLIGHT_EASE * dt);
+	return Math.abs(target - next) < 0.5 ? target : next;
+}
+
 /** The floor reflection's opacity under a jump of this height in body heights: it mirrors the lift below the floor and
  * fades with that distance, so a high jump reads as leaving the floor. */
 export function jumpReflection(height: number, reflectionFade: number) {

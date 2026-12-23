@@ -1,5 +1,5 @@
-// The touch action cluster's one geometry (GameControls.svelte): every screen and orientation places Jump, Sprint, Mount
-// and Stow at the same spots around the Attack stick, each its own angle on an arc the same gap from the stick's rim.
+// The touch action cluster's one geometry (GameControls.svelte): every screen and orientation places Jump, Fly, Sprint,
+// Mount and Stow at the same spots around the Attack stick, each its own angle on an arc the same gap from the stick's rim.
 import { MOTION } from './config.ts';
 
 export type ActionButton = keyof typeof MOTION.actions.buttons;
@@ -17,7 +17,7 @@ export function actionArc(actions: Actions = MOTION.actions) {
 	) as Record<ActionButton, { size: number; x: number; y: number }>;
 }
 /** The cluster's box, from the stick's lower right to the leftmost and topmost button edges. Every slot counts, shown or
- *  not, so the box (and the notes beside it) never moves when Stow comes and goes. */
+ *  not, so the box (and the notes beside it) never moves when Fly or Stow comes and goes. */
 export function actionBox(actions: Actions = MOTION.actions) {
 	const radius = actions.stick.base / 2,
 		buttons = Object.values(actionArc(actions));
@@ -35,8 +35,8 @@ const CLUSTER_TOP_AIR = 4;
 /**
  * The cluster's uniform scale on a stage `stageHeight` px tall: 1 wherever it fits, and on stages too short for it
  * (320×240) just small enough to stay below the header and view tabs, with the same angles and proportions. It shrinks
- * no further than it must, so the 40 px floor for Sprint, Mount and Stow holds wherever a fit allows it; where none does
- * (320×240: 36 px), fitting wins, since a button under the view tabs switches views instead of acting.
+ * no further than it must, so the 40 px floor for the arc's buttons holds wherever a fit allows it; where none does
+ * (320×240: 35 px), fitting wins, since a button under the view tabs switches views instead of acting.
  */
 export function actionScale(stageHeight: number, actions: Actions = MOTION.actions) {
 	return Math.min(1, (stageHeight - CLUSTER_BOTTOM - CLUSTER_TOP_AIR) / actionBox(actions).height);

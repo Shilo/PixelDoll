@@ -86,23 +86,22 @@ function apply(preferences: MountPreferences) {
 	experience.ridingPoses = preferences.poses;
 	experience.stowed = preferences.stowed;
 	experience.flying = preferences.flying;
+	experience.mountAttacks = preferences.mountAttacks;
 }
+/** The choices as this tab shows them. */
+const shown = (): MountPreferences => ({
+	show: experience.mountShown,
+	legs: experience.mountLegs,
+	poses: { ...experience.ridingPoses },
+	stowed: experience.stowed,
+	flying: experience.flying,
+	mountAttacks: { ...experience.mountAttacks }
+});
 // After a refused save, this tab's choices are newer than storage, so later changes build on them instead.
 let unsaved = false;
 /** Each setter returns false when the browser refused to save; the choice still applies for this session. */
 function update(change: (current: MountPreferences) => MountPreferences) {
-	const { preferences, saved } = updateMountPreferences(
-		change,
-		unsaved
-			? {
-					show: experience.mountShown,
-					legs: experience.mountLegs,
-					poses: { ...experience.ridingPoses },
-					stowed: experience.stowed,
-					flying: experience.flying
-				}
-			: undefined
-	);
+	const { preferences, saved } = updateMountPreferences(change, unsaved ? shown() : undefined);
 	unsaved = !saved;
 	apply(preferences);
 	return saved;
@@ -120,45 +119,59 @@ export function setRidingPose(projectId: string, clip: string) {
 		return { ...current, poses };
 	});
 }
-/** Forget a removed State or Move, so a later clip with the same ID is not chosen by itself. */
+/** Whether the mount attacks in Play instead of this character, its rider, while the mount has an Attack
+ *  (characterMount.ts mountAttackClip). */
+export const setMountAttacks = (projectId: string, on: boolean) =>
+	update((current) => {
+		const mountAttacks = { ...current.mountAttacks };
+		if (on) mountAttacks[projectId] = true;
+		else delete mountAttacks[projectId];
+		return { ...current, mountAttacks };
+	});
+/** Forget a removed State or Move, so a later clip with the same ID is not chosen by itself, or without a `clip`
+ *  everything chosen for a deleted character. */
 export function forgetRidingPose(projectId: string, clip?: string) {
 	// Checked against the same preferences it writes, so another tab's newer pose is never cleared.
 	update((current) => {
 		const saved = current.poses[projectId];
-		if (saved === undefined || (clip !== undefined && saved !== clip)) return current;
-		const poses = { ...current.poses };
-		delete poses[projectId];
-		return { ...current, poses };
+		const pose = saved !== undefined && (clip === undefined || saved === clip),
+			attacks = clip === undefined && current.mountAttacks[projectId];
+		if (!pose && !attacks) return current;
+		const poses = { ...current.poses },
+			mountAttacks = { ...current.mountAttacks };
+		if (pose) delete poses[projectId];
+		if (attacks) delete mountAttacks[projectId];
+		return { ...current, poses, mountAttacks };
 	});
 }
 
-/** Like Wardrobe, the page resets the open character's Riding pose; Reset all clears every character's. Stow is not a
- *  Mount setting, so resets keep it. */
+/** Like Wardrobe, the page resets the open character's Riding pose and Attack with; Reset all clears every character's.
+ *  Stow is not a Mount setting, so resets keep it. */
 export const mountAtDefaults = (projectId: string) =>
 	experience.mountShown === MOUNT_DEFAULTS.show &&
 	experience.mountLegs === MOUNT_DEFAULTS.legs &&
 	experience.flying === MOUNT_DEFAULTS.flying &&
-	!experience.ridingPoses[projectId];
-export const ridingPosesSaved = () => Object.keys(experience.ridingPoses).length > 0;
+	!experience.ridingPoses[projectId] &&
+	!experience.mountAttacks[projectId];
+/** Whether any character has a Riding pose or Attack with choice of its own. */
+export const riderChoicesSaved = () =>
+	Object.keys(experience.ridingPoses).length + Object.keys(experience.mountAttacks).length > 0;
 export function resetMount(projectId: string | null) {
 	return update((current) => {
-		const poses = { ...current.poses };
-		if (projectId === null) for (const id of Object.keys(poses)) delete poses[id];
-		else delete poses[projectId];
-		return { ...MOUNT_DEFAULTS, poses, stowed: current.stowed };
+		const poses = projectId === null ? {} : { ...current.poses },
+			mountAttacks = projectId === null ? {} : { ...current.mountAttacks };
+		if (projectId !== null) {
+			delete poses[projectId];
+			delete mountAttacks[projectId];
+		}
+		return { ...MOUNT_DEFAULTS, poses, mountAttacks, stowed: current.stowed };
 	});
 }
 
 /** Another tab's mount choices apply here too; `changed` gets what they replaced, so Preview can follow them. */
 export function watchMountPreferences(changed: (previous: MountPreferences) => void) {
 	return mountPreferences.watch(() => {
-		const previous = {
-			show: experience.mountShown,
-			legs: experience.mountLegs,
-			poses: experience.ridingPoses,
-			stowed: experience.stowed,
-			flying: experience.flying
-		};
+		const previous = shown();
 		apply(readMountPreferences());
 		unsaved = false;
 		changed(previous);

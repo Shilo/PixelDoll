@@ -48,7 +48,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 **Simplicity-first design:** read the short [Usability principles](usability-principles.md) when changing features, settings, navigation or copy. It defines strong defaults, contextual progressive disclosure and safeguards; linked research is optional.
 
-[Play controls for characters and mounts](design/play-actions-plan.md) proposes separate Jump and Fly controls, flight fallbacks, and a choice of attacker. [Directional flight in Side-scroller](design/directional-flight-plan.md) proposes free vertical steering as separate work.
+[Play controls for characters and mounts](design/play-actions-plan.md) covers the separate Jump and Fly controls, flight fallbacks, and the choice of attacker. [Directional flight in Side-scroller](design/directional-flight-plan.md) proposes free vertical steering as separate work.
 
 **Menus and details:** [where each action goes](design/menus-and-details.md) for items, characters, moves and states: the ⋮ menu holds what you can choose from the name alone, details holds what you need to see first.
 

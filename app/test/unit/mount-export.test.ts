@@ -167,4 +167,12 @@ test('mount.json flies only with the mount’s Fly choice, and has no flight wit
 	expect(pair({ fly: '-' })).toEqual(['idle', 'walk']);
 	// A chosen clip flies whatever its name.
 	expect(pair({ fly: 'walk' })).toEqual(['fly', 'flyIdle', 'idle', 'walk']);
+	// The Studio hovers in Idle where flight art is missing; games never get that stand-in as flight.
+	horse.manifest.rig.animations.push({
+		id: 'soar',
+		cells: 1,
+		loop: true,
+		frames: [{ cell: 0, ms: 100 }]
+	});
+	expect(pair()).toEqual(['idle', 'walk']);
 });
