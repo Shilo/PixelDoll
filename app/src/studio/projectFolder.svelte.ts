@@ -550,21 +550,22 @@ const review = (id: string) => ({
 /** Notices that need the user stay until dismissed, so a paused publish is never missed. */
 const lasting = { tone: 'warning' as const, report: false, duration: 0 };
 
-/** The project folder notice last shown and the character it is about, so a publish that resolves that character's
- *  problem can take it down again. */
-let shownNotice: { id: string; linkedAt: string; toast: number | false } | undefined;
+/** The project folder notices shown and the character each is about, so a publish that resolves that character's problem
+ *  can take them down again. Two can be on screen: one that needs the user and an error. */
+let shownNotices: { id: string; linkedAt: string; toast: number }[] = [];
 const notice = (link: FolderLink, text: Message, options: Parameters<typeof toast>[1]) => {
 	const id = link.characterId;
 	const shown = toast(text, options);
-	shownNotice = { id, linkedAt: link.linkedAt, toast: shown };
+	if (shown) shownNotices.push({ id, linkedAt: link.linkedAt, toast: shown });
 	return shown;
 };
-/** Takes down the notice about this character once its problem is resolved, unless another notice replaced it. */
+/** Takes down the notices about this character once its problem is resolved. One that already left stays gone. */
 function clearNotice(id: string, linkedAt?: string) {
-	if (shownNotice?.id !== id || (linkedAt !== undefined && shownNotice.linkedAt !== linkedAt))
-		return;
-	if (shownNotice.toast) dismissToast(shownNotice.toast);
-	shownNotice = undefined;
+	const resolved = (notice: (typeof shownNotices)[number]) =>
+		notice.id === id && (linkedAt === undefined || notice.linkedAt === linkedAt);
+	const leaving = shownNotices.filter(resolved);
+	shownNotices = shownNotices.filter((notice) => !resolved(notice));
+	for (const notice of leaving) dismissToast(notice.toast);
 }
 
 /** A request whose link was stopped or replaced elsewhere: shows what is stored now, and leaves the status alone when a
