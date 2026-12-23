@@ -4522,6 +4522,7 @@
 		"title": "Oyun modu",
 		"animationHelp": "Karakterinizin Üstten görünüm, Yandan kaydırmalı görünüm ve dışa aktarılan oyunlarda kullandığı animasyonlar.",
 		"idle": "Bekleme",
+		"breathing": "Hafif nefes alma",
 		"walk": "Yürüme",
 		"run": "Koşma",
 		"sprint": "Hızlı koşu",

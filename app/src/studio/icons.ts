@@ -137,3 +137,4 @@ export { default as Star } from '@lucide/svelte/icons/star';
 export { default as Gem } from '@lucide/svelte/icons/gem';
 export { default as Cloud } from '@lucide/svelte/icons/cloud';
 export { default as Unplug } from '@lucide/svelte/icons/unplug';
+export { default as Wind } from '@lucide/svelte/icons/wind';

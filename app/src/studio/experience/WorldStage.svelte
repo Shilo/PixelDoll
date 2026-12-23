@@ -116,6 +116,7 @@
 	import { imageCanvas } from './imageCanvas.ts';
 	import {
 		buildPresentation,
+		drawnCell,
 		resolvePreview,
 		withDerivedClips,
 		renderPresentation,
@@ -2694,7 +2695,14 @@
 						];
 						for (const figure of figures) {
 							const box =
-								!figure.riding && slotBracket(manifest, mark.slot, p.clip, figure.direction, cell);
+								!figure.riding &&
+								slotBracket(
+									manifest,
+									mark.slot,
+									p.clip,
+									figure.direction,
+									drawnCell(p.sequence, cell).cell
+								);
 							const ox = figure.x + (figure.frame.x - manifest.rig.pivot.x) * scale;
 							const oy = figure.y + (figure.frame.y - manifest.rig.pivot.y) * scale;
 							if (figure.direction === stageDirection && !figure.riding && labelSize) {

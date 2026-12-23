@@ -4398,6 +4398,7 @@
 		"title": "游玩模式",
 		"animationHelp": "角色在俯视、横版和导出的游戏中使用的动作。",
 		"idle": "待机",
+		"breathing": "轻柔呼吸",
 		"walk": "行走",
 		"run": "奔跑",
 		"sprint": "冲刺",

@@ -5,6 +5,7 @@ import { slotBracket } from '../creation/slotBracket.ts';
 import { paintedPixels } from './bounds.ts';
 import type { Box } from './geometry.ts';
 import {
+	drawnCells,
 	presentationOutfit,
 	type PresentationAvailability,
 	type BodySequence,
@@ -152,7 +153,7 @@ export function gearTargets(
 			fitting || !key
 				? undefined
 				: drawList(project.manifest, items, clip, direction, cell, stowed).filter(own);
-		const cells = sequence?.frames.map((f) => f.cell) ?? [cell];
+		const cells = sequence ? drawnCells(sequence) : [cell];
 		for (const index of new Set(cells)) {
 			// Only an empty slot uses the New item landmarks. Hidden gear stays hidden.
 			if (!key) {

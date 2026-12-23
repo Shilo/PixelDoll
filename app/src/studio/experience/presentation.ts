@@ -14,7 +14,13 @@ import { heldActionView } from '../../lib/compose/heldAction.ts';
 import { stowView } from '../../lib/compose/stow.ts';
 import type { BodyFitting } from '../../lib/frames/body-fit-record.ts';
 import { DEFAULT_MOVE, PORTRAIT_FACINGS } from '../../lib/rig/rig.ts';
-import { deriveClip, parseDerivedClipId, sourceFrames } from '../../lib/rig/derivedClips.ts';
+import {
+	BREATHING,
+	deriveClip,
+	parseDerivedClipId,
+	sourceFrames
+} from '../../lib/rig/derivedClips.ts';
+import { breathe, type BreathRows } from '../../lib/compose/breath.ts';
 import { liveClips, type LiveClips } from './liveRoles.ts';
 import { facingVector, gaitIntent, roleFacing, startFacing } from '../../lib/runtime/facing.js';
 import { itemComplete, layerCell } from '../../lib/runtime/paperdoll.js';
@@ -57,9 +63,19 @@ export interface BodySequence {
 	/** The derived clip (derivedClips.ts) this plays when it is made from `clip`'s frames: an attack or jump the character
 	 *  has no clip for. */
 	derived?: string;
+	/** A breath: frame `cell` + i draws that one cell in step i, with these rows moved (breath.ts). */
+	breath?: { cell: number; rows: BreathRows };
 	/** An attack the character has no clip for in that facing: the body holds the pose it showed (attack.ts heldAttack). */
 	held?: true;
 }
+/** The clip's own cell a playing `cell` draws, and its step of a breath. */
+export const drawnCell = (sequence: BodySequence | undefined, cell: number) =>
+	sequence?.breath
+		? { cell: sequence.breath.cell, step: cell - sequence.breath.cell }
+		: { cell, step: 0 };
+/** Every cell of its clip's own a sequence draws. */
+export const drawnCells = ({ breath, frames }: BodySequence) =>
+	breath ? [breath.cell] : frames.map(({ cell }) => cell);
 export interface Presentation {
 	kind: 'animation' | 'still' | 'unavailable';
 	moving: boolean;
@@ -408,7 +424,7 @@ function withIssue(a: PresentationAvailability, result: Presentation): Presentat
 		return withNotice(result, { kind: 'diagnostic', text: a.metadataIssues[0] }, 'metadata');
 	if (
 		result.kind === 'animation' &&
-		result.clip === result.requestedClip &&
+		(result.sequence?.derived ?? result.clip) === result.requestedClip &&
 		result.direction === result.intendedDirection
 	)
 		return result;
@@ -468,7 +484,10 @@ export function resolveLive(
 		clips?: Pick<LiveClips, 'idle' | 'walk'>;
 	}
 ): Presentation {
-	const { idle, walk } = options.clips ?? liveClips(a.project.manifest.rig.animations);
+	const clips = options.clips ?? liveClips(a.project.manifest.rig.animations);
+	// A rider sits still: a breath would move it against its seat.
+	const idle = options.riding ? clips.idle.filter((clip) => clip !== BREATHING) : clips.idle,
+		{ walk } = clips;
 	const velocity = unit(options.velocity, options.deadZone ?? 1e-6),
 		moving = !!(velocity.x || velocity.y),
 		previous = options.previous;
@@ -604,13 +623,17 @@ export function withDerivedClips(
 			if (source && clip)
 				for (const [direction, sequence] of source) {
 					const frames = sourceFrames(clip, direction);
+					const rows = clip.breath?.[direction];
 					if (frames)
 						sequences.set(direction, {
 							clip: sequence.clip,
 							direction,
-							frames,
+							frames: rows
+								? frames.map(({ cell, ms }, step) => ({ cell: cell + step, ms }))
+								: frames,
 							duration: timelineDuration(frames),
-							derived: id
+							derived: id,
+							...(rows && { breath: { cell: frames[0].cell, rows } })
 						});
 				}
 			cache.set(id, sequences.size ? sequences : undefined);
@@ -647,7 +670,7 @@ function wornItems(a: PresentationAvailability, items: Preset['items']) {
 }
 /** Whether this sequence draws every worn item, so rendering it hides none (renderPresentation's check). */
 function showsOutfit(a: PresentationAvailability, worn: Item[], sequence: BodySequence) {
-	const cells = sequence.frames.map((frame) => frame.cell);
+	const cells = drawnCells(sequence);
 	return worn.every((item) => a.complete(item, sequence.clip, sequence.direction, cells));
 }
 /** Worn items this clip cannot draw in some facing it has, so they hide whenever it shows (the Riding pose warning). */
@@ -914,10 +937,9 @@ export function renderPresentation(
 	const direction = presentation.direction,
 		clip = presentation.clip!;
 	const cells =
-		presentation.kind === 'animation'
-			? presentation.sequence!.frames.map((f) => f.cell)
-			: [presentation.cell];
-	const actualCell = cells.includes(cell) ? cell : cells[0];
+		presentation.kind === 'animation' ? drawnCells(presentation.sequence!) : [presentation.cell];
+	const drawn = drawnCell(presentation.sequence, cell);
+	const actualCell = cells.includes(drawn.cell) ? drawn.cell : cells[0];
 	const { project, complete, selection, worn, filtered, stowHidden } = presentationOutfit(
 		a,
 		items,
@@ -979,6 +1001,9 @@ export function renderPresentation(
 			stowed
 		);
 		result.composition = { project, items: filtered, cell: actualCell, stowed };
+		const breath = presentation.sequence?.breath;
+		if (breath && result.image)
+			result.image = breathe(result.image, breath.rows, drawn.step, m.rig.pivot.y - result.frame.y);
 	}
 	if (stowHidden.length) result.stowHidden = stowHidden;
 	if (result.hiddenItems.length && !a.loading) {

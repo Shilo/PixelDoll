@@ -382,7 +382,9 @@ fallbacks: Idle falls back to Standing, Walk to Idle, Run to Walk, and Attack up
 and Jump fall back to Run's candidates (Run, then Walk's) other than Standing, each made into an attack or jump from its own frames: a wind-up, the widest
 stride and a recovery, found by time so any frame count, timing or starting pose works (`lib/rig/derivedClips.ts`).
 The export ships each one as an ordinary one-shot clip named after its source (`walk-attack`, `idle-jump`) whose
-cells are copies of the source's cells, so no runtime needs new code. Past the last candidate, Play mode holds the pose
+cells are copies of the source's cells, so no runtime needs new code. An Idle set to **Gentle breathing** ships as the
+looping clip `standing-breathing`: four frames made from Standing's one frame, each layer's rows moved down by up to 1 px
+(`lib/compose/breath.ts`), so only the exports hold those images. Past the last candidate, Play mode holds the pose
 shown; `resolveRole` returns null there (`playRole` throws without changing the doll), so a game can do the same. Each
 candidate names a public (exported) clip id and the facings Play mode can show it in (the same body artwork checks, so
 a mirrored facing follows the facing it mirrors) that this export includes. A candidate with no such facing is left

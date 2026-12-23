@@ -4,7 +4,7 @@
 import { clipKind } from '../../lib/runtime/timeline.js';
 import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
-import { derivedClipId } from '../../lib/rig/derivedClips.ts';
+import { BREATHING, canBreathe, derivedClipId } from '../../lib/rig/derivedClips.ts';
 import type { PlayRole, RigAnimation } from '../../lib/store/manifest.ts';
 import { ANIMAL_ACTIONS } from '../moveActions.ts';
 
@@ -124,14 +124,19 @@ export function automaticClip(
 	return find('move') ?? find('state');
 }
 
-/** A saved choice counts only while that clip exists, so a trashed clip plays Automatic until it is restored. */
+/** A saved choice counts only while that clip exists, so a trashed clip plays Automatic until it is restored. Idle can
+ *  also be the breath made from Standing. */
 export function chosenClip(
 	animations: readonly RigAnimation[],
 	choices: LiveRoleChoices | undefined,
 	role: ChoiceRole
 ) {
 	const chosen = choices?.[role];
-	return chosen && animations.some((clip) => clip.id === chosen) ? chosen : undefined;
+	return chosen &&
+		(animations.some((clip) => clip.id === chosen) ||
+			(role === 'idle' && chosen === BREATHING && canBreathe(animations)))
+		? chosen
+		: undefined;
 }
 
 export interface LiveClips {
@@ -149,7 +154,7 @@ export interface LiveClips {
 	attackDown: string[];
 }
 
-/** Idle falls back to Standing, Walk to Idle, Run to Walk. Attack and Jump fall back to Run's clips (Run, then Walk and
+/** Idle falls back to Standing, Walk to Idle, Run to Walk. A breath is for standing still, so Walk skips it. Attack and Jump fall back to Run's clips (Run, then Walk and
  *  Idle), each made into an attack or jump from its own frames; past those the body holds whatever pose it shows, which
  *  reads better than snapping to Standing. Attack up and down fall back to Attack. */
 export function liveClips(
@@ -162,7 +167,7 @@ export function liveClips(
 		...new Set(clips.filter((clip): clip is string => !!clip))
 	];
 	const idle = chain(pick('idle') ?? 'idle', DEFAULT_MOVE);
-	const walk = chain(pick('walk') ?? 'walk', ...idle);
+	const walk = chain(pick('walk') ?? 'walk', ...idle.filter((clip) => clip !== BREATHING));
 	// Run's own clip first: its stride is wider and more forceful than a walk's, and a run has a real airborne phase.
 	const gaits = chain(pick('run'), ...walk);
 	// Standing has one pose, so an attack or jump made from it is a held pose: holding the current one reads better.

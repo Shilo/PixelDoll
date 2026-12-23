@@ -17,6 +17,7 @@ import {
 	NO_FLIGHT,
 	type LiveRoleChoices
 } from './liveRoles.ts';
+import { BREATHING } from '../../lib/rig/derivedClips.ts';
 import type { MountFrame, MountView, MountViewResult } from './mounts.ts';
 import { directionInfo, nearestDirection, type Vector } from './movement.ts';
 import {
@@ -111,6 +112,8 @@ export function mountClips(animations: readonly RigAnimation[], roles?: LiveRole
 		),
 		roles
 	);
+	// A mount stands still under its rider: a breath would move its back but not the rider.
+	ground.idle = ground.idle.filter((clip) => clip !== BREATHING);
 	const hovers = (clip: RigAnimation) =>
 		clip.id !== chosen && clipWords(clip).some(matches(HOVER_WORDS));
 	const picked = air.find((clip) => clip.id === chosen);

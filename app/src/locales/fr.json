@@ -4530,6 +4530,7 @@
 		"title": "Mode jeu",
 		"animationHelp": "Animations de votre personnage en Vue de dessus, en Défilement horizontal et dans les jeux exportés.",
 		"idle": "Repos",
+		"breathing": "Respiration douce",
 		"walk": "Marche",
 		"run": "Course",
 		"sprint": "Sprint",

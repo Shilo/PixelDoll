@@ -28,7 +28,11 @@ export function heldAttack(pose: Presentation, cell: number): BodySequence | und
 		direction: pose.direction,
 		frames: [{ cell, ms }],
 		duration: ms,
-		held: true
+		held: true,
+		...(pose.sequence?.breath && {
+			derived: pose.sequence.derived,
+			breath: pose.sequence.breath
+		})
 	};
 }
 

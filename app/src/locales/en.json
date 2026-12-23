@@ -4522,6 +4522,7 @@
 		"title": "Play mode",
 		"animationHelp": "Animations your character uses in Top-down, Side-scroller and exported games.",
 		"idle": "Idle",
+		"breathing": "Gentle breathing",
 		"walk": "Walk",
 		"run": "Run",
 		"sprint": "Sprint",

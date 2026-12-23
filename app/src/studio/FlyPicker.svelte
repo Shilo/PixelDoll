@@ -11,7 +11,7 @@
 	import { chooseLiveRole } from './experience/liveViews.ts';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 	import { experience } from './experience/state.svelte.ts';
-	import { Bird } from './icons.ts';
+	import { Ban, Bird } from './icons.ts';
 	import { lookClipThumbnail } from './moveThumbnails.ts';
 	import { toast, ui } from './state.svelte.ts';
 
@@ -62,7 +62,7 @@
 	{selected}
 	label={t('liveViews.flyAnimation')}
 	{automatic}
-	off={{ key: NO_FLIGHT, label: t('liveViews.noFlight') }}
+	extra={{ key: NO_FLIGHT, label: t('liveViews.noFlight'), icon: Ban }}
 	thumbnail={(key) => lookClipThumbnail(project, items, key, ui.dir, bodyFitting)}
 	onselect={choose}
 />

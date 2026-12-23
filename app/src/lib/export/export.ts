@@ -252,7 +252,7 @@ export async function exportFiles(
 	// Held items' stowed looks ship as "<item>@stowed" variants moved with the back joint (compose/stow.ts); runtimes draw
 	// them instead of the hand art while stowed. Before tuck variants, which keep them.
 	const stowed = await materializeStow(followed);
-	// Play mode's attacks and jumps made from another clip (derivedClips.ts) ship as ordinary one-shot clips, so every
+	// Play mode's attacks, jumps and breath made from another clip (derivedClips.ts) ship as ordinary clips, so every
 	// runtime plays them as Play mode does. RPG Maker sheets hold only walking frames.
 	const derivedSpecs = o.engines.some((engine) => engine.startsWith('rpg-maker'))
 		? []
@@ -261,7 +261,7 @@ export async function exportFiles(
 					Object.values(o.roles ?? {}).flatMap((list) => (list ?? []).map(({ clip }) => clip))
 				)
 			].flatMap((id) => deriveClip(stowed, id) ?? []);
-	const { project: derivedSource, ids: derivedIds } = addDerivedClips(stowed, derivedSpecs);
+	const { project: derivedSource, ids: derivedIds } = await addDerivedClips(stowed, derivedSpecs);
 	const itemIds =
 		o.itemIds ??
 		projectItemExportIds(derivedSource.manifest.items, derivedSource.manifest.rig.baseItem);
@@ -485,7 +485,10 @@ export async function exportFiles(
 			opts.waist
 		);
 		if (adjusted !== view)
-			held = projectExportIdentity(addDerivedClips(adjusted, derivedSpecs).project, o.itemIds);
+			held = projectExportIdentity(
+				(await addDerivedClips(adjusted, derivedSpecs)).project,
+				o.itemIds
+			);
 	}
 	delete m.actionLayers;
 	for (const item of m.items) for (const layer of item.layers) delete layer.actionSheets;

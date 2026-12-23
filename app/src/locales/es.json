@@ -4530,6 +4530,7 @@
 		"title": "Modo de juego",
 		"animationHelp": "Animaciones de tu personaje en Vista cenital, Vista lateral y juegos exportados.",
 		"idle": "Reposo",
+		"breathing": "Respiración suave",
 		"walk": "Caminar",
 		"run": "Correr",
 		"sprint": "Esprintar",
