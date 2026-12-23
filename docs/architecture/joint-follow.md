@@ -101,7 +101,7 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    the target and drawn there; cell 0, read per layer exactly as Play reads it (`cellImg`, mirror flip included). No
    Standing art in that facing means nothing to follow: the gap stays.
 3. All or nothing per clip and facing: if any missing cell lacks a joint, the whole facing stays hidden (no blinking).
-   One exception, for move-only follow: in a Move that records no joint at all in that facing (no keypoints or measured
+   One exception: in a Move that records no joint at all in that facing (no keypoints or measured
    joints in any cell, not even an incomplete set, and no tracked anchors), every cell moves by the body match above; where
    that fails on a humanoid, the back joint (capes, packs, quivers and stowed looks) moves by the body outline instead (`placePairs` in `app/src/lib/compose/follow.ts`: the
    top row and median column of the body's top 40%, compared between the Standing cell and the target cell). Those

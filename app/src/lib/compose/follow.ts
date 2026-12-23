@@ -829,7 +829,7 @@ export function followView(authored: Project): Project {
 					bgOf >= 0 && halfMirrored(rig, item.layers[fgOf], item.layers[bgOf], clip.id, dir);
 				for (const { i, pair } of plans) {
 					const { source, target } = pair!;
-					const turn = mode === 'turn' ? followAngle(source.bone, target.bone) : { angle: 0 };
+					const turn = moves ? { angle: 0 } : followAngle(source.bone, target.bone);
 					const { dx, dy } = pairShift(pair!);
 					const key: CellKey = `${clip.id}/${dir}/${i}`;
 					// A layer with its own reviewed art here keeps it: only the layers missing this frame follow.

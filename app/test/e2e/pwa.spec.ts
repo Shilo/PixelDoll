@@ -759,10 +759,12 @@ test('updates in an already-used tab require an explicit click, preserve its rel
 	}
 });
 
-/** Jumps past the end of a notice's reading window and waits for it to leave. An update check that answers during the jump
+/** Checks that a notice stays through half of the time given and leaves by its end. An update check that answers during the jump
  *  makes the notice set its last timer again, which a stopped clock never reaches, so the clock keeps moving a little. */
 async function expectExpired(page: Page, notice: Locator, ms: number) {
-	await page.clock.fastForward(ms);
+	await page.clock.fastForward(ms / 2);
+	await expect(notice).toBeVisible();
+	await page.clock.fastForward(ms / 2);
 	await expect
 		.poll(async () => {
 			await page.clock.runFor(10);

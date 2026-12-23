@@ -1194,7 +1194,9 @@ test('on a four-legged body without joints, worn items follow the body under the
 	// The shirt (a saddle's place) moves apart from the rest of the body.
 	expect(moved(horse({ body: [1, 0], shirt: [1, 3] }))).toEqual([1, 3]);
 	// Turn needs a joint's angle; without one the item still moves instead of hiding.
-	expect(moved(horse({ follow: 'turn', body: [1, 0], shirt: [1, 3] }))).toEqual([1, 3]);
+	const turned = horse({ follow: 'turn', body: [1, 0], shirt: [1, 3] });
+	expect(moved(turned)).toEqual([1, 3]);
+	expect([...followInfo(followView(turned)).values()].map(({ checks }) => checks)).toEqual([{}]);
 	// That part of the body no longer shows, as when a leg swings away under its wrap: the whole facing hides.
 	const gone = horse({ body: [1, 0], color: [250, 250, 250, 255] });
 	expect(moved(gone)).toBeUndefined();

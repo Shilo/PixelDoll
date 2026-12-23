@@ -115,8 +115,8 @@ export interface StowedItem {
 	readonly cells: readonly CellKey[];
 	/** Checks that failed per moved cell ('clipped', 'body', 'approximate'); worked out on first read. They only flag. */
 	readonly checks: Readonly<Partial<Record<CellKey, readonly StowFollowCheck[]>>>;
-	/** Clips and facings the stowed look cannot show in: no joint there (the body outline stands in only in a move without
-	 *  any joint in that facing, never in a State), no stowed Standing art in that facing, or not drawn there for an owner
+	/** Clips and facings the stowed look cannot show in: no joint there (the body under it, then the body outline, stands in
+	 *  only in a move without any joint in that facing, never in a State), no stowed Standing art in that facing, or not drawn there for an owner
 	 *  that does not follow this body (unfitted, or drawn for an earlier one). Per facing: the other facings of that clip
 	 *  still show it, as stowReach counts it. */
 	readonly hidden: readonly { clip: string; direction: DirectionName }[];
@@ -337,7 +337,7 @@ export function stowView(project: Project): Project {
 				const standing =
 					follows && stowStanding(m, owner, clip.id, dir, (id) => read(source, id, dir, 0).valid);
 				// All or nothing per clip and facing (no blinking): the target's joint in every frame, else, in a move with
-				// no joint in this facing (not a State), the body outline in every frame, flagged approximate (placePairs).
+				// no joint in this facing (not a State), the body under it, then the outline, flagged approximate (placePairs).
 				const placed =
 					standing &&
 					placePairs(
