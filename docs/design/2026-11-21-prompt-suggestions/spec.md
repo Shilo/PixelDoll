@@ -15,6 +15,11 @@ Status: approved design (owner direction plus Sol and DeepSeek brainstorm, 2026-
 3. **One global defaults file**, `app/src/studio/promptSuggestionDefaults.ts`, the only place the owner edits default titles, prompts and order (most commonly useful first). Lists:
    - `character.look`, `state.pose`, `move`, and `item.<profile>` for every slot profile in `slots.ts` COPY (custom slots use their profile's list, as `categoryCopy` does today).
    - Entry: `{ id, titleKey, prompt }`, with a stable slug `id` that never gets reused for a different suggestion (item ids such as `head.knightHelmet`, no longer the prompt text). Move entries add `action` (the template id) and take their default prompt from `moveTemplatePrompt(action)`; keep the existing English prompts and title keys unchanged.
+   - **House style** (2026-12-23). Items: one to four words that name the material or shape and the object, two to four per
+     slot, without a pose, a hand or a background, because PixelDoll adds those. A color only where it is the idea
+     itself (red cape), because every item can be recolored for free. The same object may appear in two slots (hood,
+     hooded robe) but never twice in one list. Poses: one plain instruction that names the body parts that make the pose.
+     Looks: one facial feature. Moves: always the template's own prompt.
    - Move the data out of `slots.ts` ideas and `promptIdeas.ts` (delete what becomes dead). Locale keys may stay where they are.
 4. **Prompts are English and never localized. Titles are localized only when they come from the catalog** (`titleKey`). Anything a user types is literal text, even if it happens to look like a key. Move titles may keep the current display name for the move (`nice`/`displayMove`) when no key exists.
 5. **User customizations: a sparse diff, global, in `localStorage['pixeldoll.promptSuggestions.v1']`.** This implements the owner's rule "empty means use the app's default" without storing empty sentinels:
