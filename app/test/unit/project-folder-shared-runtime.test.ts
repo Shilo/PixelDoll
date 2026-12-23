@@ -58,14 +58,21 @@ vi.mock('../../src/studio/settingsNavigation.svelte.ts', () => ({ openSettings: 
 vi.mock('../../src/lib/export/build.ts', () => ({
 	buildExport: async (
 		project: { manifest: { name: string } },
-		o: { engine: string; exportedAt: string }
+		o: { engine: string; exportedAt: string; sheetsDir?: string }
 	) => ({
 		built: studio.builds++,
 		kind: 'requested',
-		entries: files({
-			'godot/Paperdoll.tscn': `scene of ${project.manifest.name}${studio.edit}`,
-			'manifest.json': JSON.stringify({ export: { exportedAt: o.exportedAt } })
-		}),
+		entries: files(
+			o.engine.startsWith('rpg-maker')
+				? {
+						[`$${project.manifest.name}.png`]: `sheet of ${project.manifest.name}${studio.edit}`,
+						'README.txt': `sheets in ${o.sheetsDir}`
+					}
+				: {
+						'godot/Paperdoll.tscn': `scene of ${project.manifest.name}${studio.edit}`,
+						'manifest.json': JSON.stringify({ export: { exportedAt: o.exportedAt } })
+					}
+		),
 		bundle: studio.bundle
 			? {
 					engine: o.engine,
@@ -590,3 +597,63 @@ it('lets a Unity folder nest with an earlier Unity folder whose runtime is gone'
 	await link('b', characters, 'unity');
 	expect(studio.links.get('b')?.handle).toBe(characters);
 });
+
+it('keeps RPG Maker sheets where the game reads them, under a record of their own', async () => {
+	studio.bundle = false;
+	studio.folder.dirs.add('img').add('img/characters');
+	const linked = await link('a', folderHandle('Game'), 'rpg-maker');
+
+	expect(linked?.sheets).toBe('img/characters');
+	expect(api.sheetsPath(linked!)).toBe('Game/img/characters/');
+	expect([...studio.folder.files.keys()].sort()).toEqual(['a/README.txt', 'img/characters/$a.png']);
+	expect(studio.folder.text('a/README.txt')).toBe('sheets in img/characters');
+	const own = `a|${linked!.linkedAt}`;
+	expect(Object.keys(studio.records.get(own)!.written)).toEqual(['README.txt']);
+	expect(Object.keys(studio.records.get(`${own}|sheets`)!.written)).toEqual(['$a.png']);
+
+	// A change updates the sheet in place; one edited in the game's folder pauses instead.
+	studio.edit = ' with a hat';
+	await api.publishProjectFolder();
+	expect(studio.folder.text('img/characters/$a.png')).toBe('sheet of a with a hat');
+	studio.folder.set('img/characters/$a.png', 'my own edit');
+	studio.edit = '';
+	await api.publishProjectFolder();
+	expect(api.projectFolder.status).toMatchObject({
+		kind: 'blocked',
+		conflicts: [{ path: 'img/characters/$a.png', reason: 'edited-outside' }]
+	});
+	expect(studio.folder.text('img/characters/$a.png')).toBe('my own edit');
+
+	await api.unlinkProjectFolder();
+	expect(studio.records.has(own) || studio.records.has(`${own}|sheets`)).toBe(false);
+});
+
+it('leaves the sheets with the character where the picked folder is not that engine’s game', async () => {
+	studio.bundle = false;
+	studio.folder.dirs.add('img').add('img/characters');
+	// XP reads Graphics/Characters only.
+	const linked = await link('a', folderHandle('Game'), 'rpg-maker-xp');
+	expect(linked?.sheets).toBeUndefined();
+	expect(studio.folder.text('a/$a.png')).toBe('sheet of a');
+
+	studio.folder = memoryFolder();
+	studio.folder.dirs.add('Graphics').add('Graphics/Characters');
+	const again = await link('a', folderHandle('Other'), 'rpg-maker-xp');
+	expect(again?.sheets).toBe('Graphics/Characters');
+	expect(studio.folder.text('Graphics/Characters/$a.png')).toBe('sheet of a');
+});
+
+it.each(['img', 'img/characters/'])(
+	'links with the sheets beside the character when the game’s folder for them cannot be read at %s',
+	async (closed) => {
+		studio.bundle = false;
+		for (const dir of ['img', 'img/characters']) studio.folder.dirs.add(dir);
+		studio.folder.failRead = (path) =>
+			path === closed || (closed.endsWith('/') && path.startsWith(closed))
+				? new Error(`${path} is behind a link`)
+				: undefined;
+		const linked = await link('a', folderHandle('Game'), 'rpg-maker');
+		expect(linked?.sheets).toBeUndefined();
+		expect(studio.folder.text('a/$a.png')).toBe('sheet of a');
+	}
+);

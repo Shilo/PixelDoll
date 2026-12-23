@@ -655,10 +655,10 @@
 			"head": "Başla birlikte döndür",
 			"body": "Gövdeyle birlikte döndür"
 		},
-		"followNote": "Standing karesini vücutla birlikte kaydırarak gösterir. Tam kareler için animasyonu oluşturun.",
+		"followNote": "Ayakta duruş karesini vücutla birlikte kaydırarak gösterir. Tam kareler için animasyonu oluşturun.",
 		"followHideNote": "Karesi olmayan animasyonlarda gizlenir.",
 		"followReset": "Kategori varsayılanını kullan",
-		"followUnavailable": "Standing karesi yoksa veya bir animasyonda vücuttaki yeri net değilse gizli kalır.",
+		"followUnavailable": "Ayakta duruş karesi yoksa veya bir animasyonda vücuttaki yeri net değilse gizli kalır.",
 		"copyFrom": "{name} karakterinden kopyalayın",
 		"copyFrames": {
 			"one": "{from} karakterinden {name} karakterine {n} eksik kare ekler. Üretim gerekmez.",
@@ -816,7 +816,7 @@
 			"checksNote": "İşaretli yönler yine gösterilir. Yeniden denemek için yeniden çiz.",
 			"hiddenIn": "Kaldırıldığında şu animasyonlarda gizlenir: {moves}.",
 			"hiddenFacing": "Kaldırıldığında {directions} yönüne bakarken şu animasyonlarda gizlenir: {moves}.",
-			"approximate": "{moves} içinde yaklaşık: Orada eklem olmadığından konumu vücudun çizimi belirler.",
+			"approximate": "Şu animasyonlarda yaklaşık: {moves}. Eklem olmadığından konumu vücudun çizimi belirler.",
 			"missing": "Çizilmedi",
 			"preview": "{name} sırtta, {direction} yönüne bakıyor",
 			"edit": "Sırttaki görünümü düzenle, {direction} yönü",
@@ -1982,6 +1982,36 @@
 		"bodyQuality": "{move} {direction}: {reason}",
 		"bridgedJoints": "{total} hareket karesinden {frame}. karenin eklemleri komşu karelerden çıkarıldı",
 		"shortFrames": "PixelLab {expected} yerine {count} kare gönderdi, bu yüzden ilk veya son kare farklı olabilir",
+		"body": {
+			"arms": "kollar istenen pozdan yaklaşık {px} px uzakta",
+			"feet": "ayaklar Ayakta animasyonundakinden en fazla {px} px yukarıda veya aşağıda",
+			"colors": "bazı renkler ayakta duran gövdede yok; değişen gölgelendirmeye ya da çizime eklenmiş bir silah, nesne veya efekte bakın",
+			"edge": {
+				"one": "{count} piksel kare kenarına değiyor; kesilmiş bir parça olup olmadığına bakın",
+				"other": "{count} piksel kare kenarına değiyor; kesilmiş bir parça olup olmadığına bakın"
+			},
+			"lostColors": {
+				"one": "ayakta duran gövdenin bazı renkleri eksik (kare: {frames}); saç gibi kaybolan bir parça olup olmadığına bakın",
+				"other": "ayakta duran gövdenin bazı renkleri eksik (kareler: {frames}); saç gibi kaybolan bir parça olup olmadığına bakın"
+			},
+			"looseMarks": {
+				"one": "{count} piksel gövdeden ayrı; benek, harf veya konuşma balonu gibi istenmeyen izlere bakın",
+				"other": "{count} piksel gövdeden ayrı; benek, harf veya konuşma balonu gibi istenmeyen izlere bakın"
+			},
+			"sideways": {
+				"one": "gövde yana dönüyor veya düşüyor (kare: {frames}); hâlâ bu yöne baktığını kontrol edin",
+				"other": "gövde yana dönüyor veya düşüyor (kareler: {frames}); hâlâ bu yöne baktığını kontrol edin"
+			},
+			"turnsAway": {
+				"one": "gövde arkasını dönüyor (kare: {frames}); hâlâ bu yöne baktığını kontrol edin",
+				"other": "gövde arkasını dönüyor (kareler: {frames}); hâlâ bu yöne baktığını kontrol edin"
+			},
+			"lifted": "hareket {size} px kareye sığması için yükseltildi: ayaklar {total} karenin {frames} tanesinde en fazla {px} px yükselir",
+			"emptyFrame": "karelerden biri boş",
+			"missingJoints": "PixelLab karelerden birinde geçerli eklem bulamadı",
+			"frameCount": "kare sayısı istenen poz sayısıyla eşleşmiyor",
+			"headroom": "başın üstünde yalnızca {count} px boşluk var; yüksek saç modelleri veya şapkalar için daha büyük bir kare boyutu gerekebilir"
+		},
 		"health": {
 			"clean": "Sorunsuz",
 			"accepted": "Kabul edildi",
@@ -3674,7 +3704,7 @@
 			"sit": "Otur",
 			"kneel": "Diz çök",
 			"wave": "El salla",
-			"sleep": "Uyuma",
+			"sleep": "Uyku",
 			"fightStance": "Dövüş duruşu",
 			"riding": "Binme"
 		},
@@ -4379,10 +4409,10 @@
 		"otherWays": "Diğer yöntemler",
 		"addNamed": "{name} ekle",
 		"wornEstimate": {
-			"one": "Sonrasında isteğe bağlı: Takılı {n} eşyanı bu hareket için çizme, yaklaşık {gens} üretim.",
-			"other": "Sonrasında isteğe bağlı: Takılı {n} eşyanı bu hareket için çizme, yaklaşık {gens} üretim."
+			"one": "Sonrasında isteğe bağlı: Takılı {n} eşyanızı bu animasyon için çizmek yaklaşık {gens} üretim tutar.",
+			"other": "Sonrasında isteğe bağlı: Takılı {n} eşyanızı bu animasyon için çizmek yaklaşık {gens} üretim tutar."
 		},
-		"noStandingDesign": "Bu hareket için kayıtlı bir duruş tasarımı yok.",
+		"noStandingDesign": "Bu animasyon için kayıtlı bir duruş tasarımı yok.",
 		"noDesign": "Bu eşyanın kayıtlı bir duruş tasarımı yok, bu yüzden hareketlere uydurulamaz.",
 		"borrowed": "{from} karakterinin vücudu için çizildi. Hareketlere eklemek için bu karakter için bir kopya oluşturun.",
 		"reviewsInTurn": "Tüm yönleri aynı anda yeniden çizilen eşyalar en son ve tek tek çalışır: her biri bir sonraki başlamadan önce incelemenizi bekler.",
@@ -4610,8 +4640,10 @@
 		"section": "Oyun projesi",
 		"reload": "Yeniden yükle",
 		"shared": "Paylaşılan çalışma zamanı: {path}",
+		"sheets": "Karakter sayfaları: {path}",
+		"rpgFolder": "Sayfaların {format} tarafından okunduğu yere gitmesi için oyunun ana klasörünü seçin.",
 		"manualStep": {
-			"rpg": "{format} karakterleri kendi klasöründen yükler (img/characters veya XP, VX Ace ve VX için Graphics/Characters). Bir güncellemeden sonra sayfaları karakterin README.txt dosyasında anlatıldığı gibi oraya kopyala.",
+			"rpg": "{format} karakterleri kendi klasöründen yükler (img/characters veya XP, VX Ace ve VX için Graphics/Characters). “Klasörü değiştir” ile oyunun ana klasörünü seçin, PixelDoll sayfaları orada güncel tutar. Aksi hâlde her güncellemeden sonra karakterin README.txt dosyasında anlatıldığı gibi kopyalayın.",
 			"gdevelop": "Bu karakteri başka bir GDevelop projesine birleştirdiysen, güncellemeleri karakterin gdevelop/README.txt dosyasında anlatıldığı gibi oraya aktar.",
 			"phaserAe": "Hareket veya eşya ekledikten sonra phaser-ae/assets.json içindeki yeni yolları, karakterin phaser-ae/README.txt dosyasında anlatıldığı gibi game/manifest.json dosyasına ekle."
 		}

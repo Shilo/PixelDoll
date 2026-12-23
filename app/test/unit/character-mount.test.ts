@@ -62,6 +62,7 @@ describe('mountClips', () => {
 		const grounded = mountClips([clip('default'), attack, kick]);
 		expect(grounded.air).toBeNull();
 		expect(grounded.ground.idle).not.toContain('wing-attack');
+		expect(mountClips([clip('default'), clip('flying-bite')]).air).toBeNull();
 	});
 
 	it('walks with the clip chosen in the mount’s own Play settings', () => {
@@ -122,6 +123,7 @@ describe('mountClips', () => {
 		expect(mountAttackClip(animations, { attack: 'bite' })).toBe('bite');
 		expect(mountAttackClip(animations, { attack: 'gone' })).toBe('kick');
 		expect(mountAttackClip(animations.slice(0, 2))).toBeUndefined();
+		expect(mountAttackClip([clip('fly'), clip('leap'), clip('rear-up')])).toBe('rear-up');
 	});
 
 	it('stays on the ground when its Fly choice turns flight off, walking with flight-named clips', () => {

@@ -15157,7 +15157,7 @@ test('reviewed joint-check recovery reuses cached body identity, discloses charg
 	await expect(sheet).toContainText(
 		'Keep saves them as they are, body only, with no PixelLab request.'
 	);
-	await expect(sheet).toContainText('opaque pixels touch the frame border; check framing');
+	await expect(sheet).toContainText('pixels touch the frame edge; look for a part that is cut off');
 	await expect(sheet.getByRole('img', { name: /frame 1$/ })).toBeVisible();
 	await expect(sheet).not.toContainText('Unknown checks may already have charged');
 	await keep.click();
@@ -16248,7 +16248,7 @@ test('move review gates item selection and shows live estimates without spending
 		.toBe(true);
 	await page.getByRole('button', { name: /Walk Review move/ }).click();
 	await review.getByText('Quality notes', { exact: true }).click();
-	await expect(review.getByText(/silhouette bottom differs up to 4 px/)).toBeVisible();
+	await expect(review.getByText(/the feet are up to 4 px higher or lower/)).toBeVisible();
 	await review.getByRole('button', { name: /^Review Skeleton V3.*~/ }).click();
 	const retry = creationPanel(page, 'Redraw Walk');
 	await expect(modelPicker(retry)).toHaveAttribute('value', 'skeleton-v3');

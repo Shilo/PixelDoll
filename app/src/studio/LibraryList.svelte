@@ -76,7 +76,8 @@
 	{#each entries as entry (entry.id)}
 		<div class="api-action library-entry">
 			<button
-				class="library-character"
+				class="library-character bu-action"
+				data-variant="outline"
 				disabled={disabled || loading}
 				data-trail={trail}
 				onclick={() => onpick(entry)}
@@ -161,18 +162,11 @@
 	.library-character {
 		display: flex;
 		align-items: center;
+		justify-content: flex-start;
 		gap: 12px;
 		padding: 10px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
-		background: var(--bg-hover);
-		color: var(--text);
 		text-align: left;
-		cursor: pointer;
 		min-width: 0;
-	}
-	.library-character:hover {
-		border-color: var(--accent);
 	}
 	.library-character :global(img) {
 		width: 48px;

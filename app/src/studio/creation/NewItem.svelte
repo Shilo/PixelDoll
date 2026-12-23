@@ -658,7 +658,7 @@
 			<!-- svelte-ignore a11y_interactive_supports_focus -->
 			<div id="{formId}-colors" class="dots" role="radiogroup" aria-label={t('newItem.colorHint')}>
 				<button
-					class="dot-swatch none"
+					class="dot-swatch none bu-action"
 					type="button"
 					role="radio"
 					aria-checked={!color}

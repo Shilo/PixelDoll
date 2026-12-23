@@ -26,7 +26,11 @@ const pluralsWithoutDisplayedCount = new Set([
 	'itemPane.restoreStandingHint',
 	// Name the views themselves ("Idle West was kept…", "West did not finish…"), like the RPG Maker view warnings.
 	'moveReview.unposedViews',
-	'moveReview.saveFinishedDetail'
+	'moveReview.saveFinishedDetail',
+	// Name the frames themselves ("frames 3, 5 lack colors…"), so a count would repeat them.
+	'studioModel.body.lostColors',
+	'studioModel.body.sideways',
+	'studioModel.body.turnsAway'
 ]);
 
 function verifyPlurals(source: Catalog, target: Catalog, categories: string[], path = '') {

@@ -54,7 +54,8 @@
 			}}
 		/>
 		<button
-			class="row"
+			class="row bu-action"
+			data-variant="quiet"
 			role="menuitem"
 			data-trail="outfitActions.download"
 			onclick={() => {

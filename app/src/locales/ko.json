@@ -641,10 +641,10 @@
 			"head": "머리와 함께 회전",
 			"body": "몸과 함께 회전"
 		},
-		"followNote": "Standing 프레임을 몸에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
+		"followNote": "서 있기 자세의 프레임을 몸에 맞춰 옮겨서 보여 줘요. 정확한 프레임이 필요하면 동작을 생성하세요.",
 		"followHideNote": "프레임이 없는 동작에서는 숨겨져요.",
 		"followReset": "카테고리 기본값 사용",
-		"followUnavailable": "Standing 프레임이 없거나 몸에서의 위치가 분명하지 않은 동작에서는 계속 숨겨져요.",
+		"followUnavailable": "서 있기 자세의 프레임이 없거나 몸에서의 위치가 분명하지 않은 동작에서는 계속 숨겨져요.",
 		"copyFrom": "복사 원본: {name}",
 		"copyFrames": {
 			"other": "{from} 캐릭터에서 {name} 캐릭터에 누락된 프레임 {n}개를 추가해요. 생성할 필요가 없어요."
@@ -1924,6 +1924,31 @@
 		"bodyQuality": "{move} {direction}: {reason}",
 		"bridgedJoints": "모션 프레임 {frame}/{total}의 관절은 앞뒤 프레임에서 추정했습니다",
 		"shortFrames": "PixelLab이 {expected}개가 아닌 {count}개 프레임을 보내서 첫 프레임이나 마지막 프레임이 다를 수 있습니다",
+		"body": {
+			"arms": "팔이 요청한 포즈에서 약 {px} px 벗어났어요",
+			"feet": "발 위치가 ‘서 있기’보다 최대 {px} px 높거나 낮아요",
+			"colors": "서 있는 몸에 없는 색이 있어요. 음영이 달라졌거나 무기, 소품, 효과가 함께 그려졌는지 확인하세요",
+			"edge": {
+				"other": "픽셀 {count}개가 프레임 가장자리에 닿아 있어요. 잘린 부분이 있는지 확인하세요"
+			},
+			"lostColors": {
+				"other": "서 있는 몸의 색이 빠진 프레임이 있어요({frames}). 머리카락처럼 사라진 부분이 있는지 확인하세요"
+			},
+			"looseMarks": {
+				"other": "픽셀 {count}개가 몸에서 떨어져 있어요. 점, 글자, 말풍선처럼 원하지 않는 그림이 있는지 확인하세요"
+			},
+			"sideways": {
+				"other": "몸이 옆으로 돌거나 쓰러지는 프레임이 있어요({frames}). 여전히 이 방향을 보는지 확인하세요"
+			},
+			"turnsAway": {
+				"other": "몸이 돌아서는 프레임이 있어요({frames}). 여전히 이 방향을 보는지 확인하세요"
+			},
+			"lifted": "모션을 {size} px 프레임에 맞게 올렸어요. 프레임 {total}개 중 {frames}개에서 발이 최대 {px} px 올라가요",
+			"emptyFrame": "빈 프레임이 있어요",
+			"missingJoints": "PixelLab이 유효한 관절을 찾지 못한 프레임이 있어요",
+			"frameCount": "프레임 수가 요청한 포즈 수와 맞지 않아요",
+			"headroom": "머리 위 여유가 {count} px뿐이에요. 높은 헤어스타일이나 모자에는 더 큰 프레임이 필요할 수 있어요"
+		},
 		"health": {
 			"clean": "정상",
 			"accepted": "수락됨",
@@ -4489,8 +4514,10 @@
 		"section": "게임 프로젝트",
 		"reload": "새로고침",
 		"shared": "공유 런타임: {path}",
+		"sheets": "캐릭터 시트: {path}",
+		"rpgFolder": "게임의 메인 폴더를 선택하면 {format}에서 읽는 위치에 시트가 저장돼요.",
 		"manualStep": {
-			"rpg": "{format}은(는) 자체 폴더(img/characters, XP, VX Ace, VX는 Graphics/Characters)에서 캐릭터를 불러와요. 업데이트 후 캐릭터의 README.txt에 따라 시트를 그곳에 복사하세요.",
+			"rpg": "{format}은(는) 자체 폴더(img/characters, XP, VX Ace, VX는 Graphics/Characters)에서 캐릭터를 불러와요. ‘폴더 변경’에서 게임의 메인 폴더를 선택하면 PixelDoll이 시트를 그곳에 유지해요. 그러지 않으면 업데이트할 때마다 캐릭터의 README.txt에 따라 복사하세요.",
 			"gdevelop": "이 캐릭터를 다른 GDevelop 프로젝트에 합쳤다면 캐릭터의 gdevelop/README.txt에 따라 업데이트를 반영하세요.",
 			"phaserAe": "동작이나 아이템을 추가한 뒤에는 캐릭터의 phaser-ae/README.txt에 따라 phaser-ae/assets.json의 새 경로를 game/manifest.json에 추가하세요."
 		}

@@ -1982,6 +1982,36 @@
 		"bodyQuality": "{move} {direction}: {reason}",
 		"bridgedJoints": "joints of motion frame {frame} of {total} were inferred from the frames next to it",
 		"shortFrames": "PixelLab sent {count} frames instead of {expected}, so the first or last frame may differ",
+		"body": {
+			"arms": "the arms are about {px} px away from the requested pose",
+			"feet": "the feet are up to {px} px higher or lower than in Standing",
+			"colors": "some colors are not on the standing body; look for changed shading, or a weapon, prop or effect drawn in",
+			"edge": {
+				"one": "{count} pixel touches the frame edge; look for a part that is cut off",
+				"other": "{count} pixels touch the frame edge; look for a part that is cut off"
+			},
+			"lostColors": {
+				"one": "frame {frames} lacks colors of the standing body; look for a lost part, such as hair",
+				"other": "frames {frames} lack colors of the standing body; look for a lost part, such as hair"
+			},
+			"looseMarks": {
+				"one": "{count} pixel is apart from the body; look for unwanted marks, such as specks, letters or a speech bubble",
+				"other": "{count} pixels are apart from the body; look for unwanted marks, such as specks, letters or a speech bubble"
+			},
+			"sideways": {
+				"one": "the body turns sideways or falls in frame {frames}; check that it still faces this direction",
+				"other": "the body turns sideways or falls in frames {frames}; check that it still faces this direction"
+			},
+			"turnsAway": {
+				"one": "the body turns away in frame {frames}; check that it still faces this direction",
+				"other": "the body turns away in frames {frames}; check that it still faces this direction"
+			},
+			"lifted": "the motion was lifted to fit the {size} px frame: feet rise up to {px} px in {frames} of {total} frames",
+			"emptyFrame": "one of the frames is empty",
+			"missingJoints": "PixelLab could not find valid joints on one of the frames",
+			"frameCount": "the number of frames does not match the requested poses",
+			"headroom": "only {count} px free above the head; tall hair or hats may need a larger frame"
+		},
 		"health": {
 			"clean": "Clean",
 			"accepted": "Accepted",
@@ -4610,8 +4640,10 @@
 		"section": "Game project",
 		"reload": "Reload",
 		"shared": "Shared runtime: {path}",
+		"sheets": "Character sheets: {path}",
+		"rpgFolder": "Choose the game’s main folder, so the sheets go where {format} reads them.",
 		"manualStep": {
-			"rpg": "{format} loads characters from its own folder (img/characters, or Graphics/Characters for XP, VX Ace and VX). After an update, copy the sheets there as the character’s README.txt says.",
+			"rpg": "{format} loads characters from its own folder (img/characters, or Graphics/Characters for XP, VX Ace and VX). Use Change folder and choose the game’s main folder, and PixelDoll keeps the sheets there. Otherwise, copy them after each update as the character’s README.txt says.",
 			"gdevelop": "If you merged this character into another GDevelop project, bring updates into it as the character’s gdevelop/README.txt says.",
 			"phaserAe": "After adding moves or items, add the new paths from phaser-ae/assets.json to game/manifest.json, as the character’s phaser-ae/README.txt says."
 		}

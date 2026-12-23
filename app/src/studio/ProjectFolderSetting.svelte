@@ -3,7 +3,7 @@
 	// Settings > Export's "Project folder" section for the open character: where it publishes, its state, and actions.
 	// Nothing where the browser cannot write folders; in Brave with the API switched off, a short hint on turning it on.
 	import { t } from 'whisper-i18n/svelte';
-	import type { Engine } from '../lib/store/manifest.ts';
+	import { isRpgMaker, type Engine } from '../lib/store/manifest.ts';
 	import type { PlanAction } from '../lib/project-folder/plan.ts';
 	import { BRAVE_FLAG } from '../lib/project-folder/support.ts';
 	import { keepable } from '../lib/project-folder/layout.ts';
@@ -35,6 +35,7 @@
 		releaseKeptFiles,
 		runtimePath,
 		setFolderAutoPublish,
+		sheetsPath,
 		unlinkProjectFolder,
 		updatedLabel
 	} from './projectFolder.svelte.ts';
@@ -70,9 +71,8 @@
 	const conflictLink = $derived(status.kind === 'blocked' ? status.linkedAt : '');
 	/** A folder sitting where a file belongs cannot be replaced by a file: the user moves it (or keeps it). */
 	const replaceable = $derived(conflicts.every((c) => c.reason !== 'folder' && c.found));
-	const formatName = $derived(
-		link ? (exportFormatNames[link.engine as keyof typeof exportFormatNames] ?? link.engine) : ''
-	);
+	const nameOf = (id: Engine) => exportFormatNames[id as keyof typeof exportFormatNames] ?? id;
+	const formatName = $derived(link ? nameOf(link.engine) : '');
 
 	/** Copies a value, showing "Copied" on the button that asked. Where the clipboard is blocked, the shown text is
 	 *  selected instead, ready for Ctrl+C. */
@@ -126,14 +126,15 @@
 	// Conflict paths are relative to the picked folder: a character's file or the shared runtime's.
 	const fullPath = (path: string) => (link ? `${link.handle.name}/${path}` : path);
 	const shared = $derived(link ? runtimePath(link) : null);
+	const sheets = $derived(link ? sheetsPath(link) : null);
 	// The step a game needs after an update where the engine does not pick it up from this folder by itself: RPG Maker
-	// loads characters from its own folder, a merged GDevelop project keeps its own copy, and Phaser AE builds only the
+	// loads characters from its own folder (where PixelDoll keeps the sheets once it found it), a merged GDevelop project keeps its own copy, and Phaser AE builds only the
 	// assets listed in game/manifest.json.
 	const manualStep = $derived.by(() => {
 		switch (link?.engine) {
 			case 'rpg-maker':
 			case 'rpg-maker-xp':
-				return t('projectFolder.manualStep.rpg', { format: formatName });
+				return sheets ? '' : t('projectFolder.manualStep.rpg', { format: formatName });
 			case 'gdevelop':
 				return t('projectFolder.manualStep.gdevelop');
 			case 'phaser-ae':
@@ -231,6 +232,9 @@
 			</div>
 		{:else if !link}
 			<p class="bu-muted settings-description">{t('projectFolder.hint')}</p>
+			{#if isRpgMaker(engine)}<p class="bu-muted settings-description">
+					{t('projectFolder.rpgFolder', { format: nameOf(engine) })}
+				</p>{/if}
 			<button
 				type="button"
 				class="bu-action btn"
@@ -256,6 +260,9 @@
 					<span class="destination-format">{formatName}</span>
 					{#if shared}<span class="destination-shared"
 							>{t('projectFolder.shared', { path: shared })}</span
+						>{/if}
+					{#if sheets}<span class="destination-shared"
+							>{t('projectFolder.sheets', { path: sheets })}</span
 						>{/if}
 				</div>
 			</div>

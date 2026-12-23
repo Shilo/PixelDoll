@@ -571,7 +571,7 @@
 										<div class="scope-head">
 											<button
 												type="button"
-												class="scope-toggle"
+												class="scope-toggle bu-action"
 												id="{id}-scope-{i}"
 												aria-expanded={expanded}
 												aria-controls={expanded ? `${id}-calls` : undefined}
@@ -669,24 +669,17 @@
 		/* Leaves room for the sample's corner marker inside the scrolling list. */
 		padding-inline-end: 8px;
 	}
-	.scope-head:hover {
-		background: var(--bg-hover);
-	}
 	.scope-toggle {
 		flex: 1;
 		min-width: 0;
 		min-height: 40px;
 		display: flex;
 		align-items: center;
+		justify-content: flex-start;
 		gap: 7px;
 		padding: 8px 6px 8px 12px;
-		border: 0;
-		background: none;
-		color: inherit;
-		font: inherit;
 		font-weight: 600;
 		text-align: start;
-		cursor: pointer;
 	}
 	.scope-chevron {
 		display: flex;

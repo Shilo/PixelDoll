@@ -93,6 +93,7 @@
 	import { hasOtherWays } from './itemFitLabels.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { app } from '../lib/app.svelte.ts';
+	import { draftActivity, tryOnActivity } from './activityStatus.svelte.ts';
 	import { generationStatus } from './generationStatus.ts';
 	import { appearanceStatus } from './appearanceStatus.ts';
 	import type { AppearanceAttempt } from './appearanceEdit.ts';
@@ -566,6 +567,9 @@
 	const uid = $props.id();
 	const equippedTitle = `${uid}-equipped`;
 	const tryOnTitle = `${uid}-try-on`;
+	const tryOnWork = $derived(tryOnActivity());
+	/** What a work dot in this panel tells a screen reader. */
+	const workNote = (work: 'busy' | 'stopped') => `${uid}-work-${work}`;
 	const overviewStatusId = `${uid}-overview-status`;
 	const overviewPanel = `${uid}-overview`;
 	const overviewMenuId = `${uid}-overview-menu`;
@@ -1863,7 +1867,7 @@
 {#snippet editMenuItem(close: () => void, source: HTMLElement | null)}
 	{#if !edit.active && !isDemo()}
 		<button
-			class="row"
+			class="row bu-action"
 			data-variant="quiet"
 			role="menuitem"
 			onclick={() => {
@@ -2365,6 +2369,8 @@
 									aria-controls={overviewPanel}
 									tabindex={tryingOn ? 0 : -1}
 									data-trail="wardrobe.tryOn"
+									data-activity={tryOnWork}
+									aria-describedby={tryOnWork && workNote(tryOnWork)}
 									onclick={() => (ui.tryOnCharacter = doc.id)}
 									><span class="bu-tab-label bu-section-title"
 										><Briefcase size={SLOT_ICON_SIZES.header} aria-hidden="true" />{t(
@@ -2827,7 +2833,7 @@
 				<PopoverArrow />
 				<div class="menu-surface bu-popover-surface bu-floating">
 					<button
-						class="row"
+						class="row bu-action"
 						data-variant="quiet"
 						role="menuitem"
 						data-trail="wardrobe.randomLook"
@@ -2838,7 +2844,7 @@
 						)}</button
 					>
 					<button
-						class="row"
+						class="row bu-action"
 						data-variant="quiet"
 						role="menuitem"
 						data-trail="wardrobe.randomLookAndColors"
@@ -2850,7 +2856,7 @@
 					>
 					{#if tryingOn}
 						<button
-							class="row"
+							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="wardrobe.takeOffLook"
@@ -2863,7 +2869,7 @@
 						>
 					{:else}
 						<button
-							class="row"
+							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="wardrobe.takeOffAll"
@@ -2915,7 +2921,7 @@
 						{@const s = slotEntry}
 						{#if slotAt < 0}
 							<button
-								class="row"
+								class="row bu-action"
 								data-variant="quiet"
 								role="menuitem"
 								data-trail="slotMenu.show"
@@ -2930,7 +2936,7 @@
 								{@const actions = own[slotAt]}
 								{@const lower = getLocale() === 'en' ? s.label.toLowerCase() : s.label}
 								<button
-									class="row"
+									class="row bu-action"
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="wardrobe.randomSlot"
@@ -2941,7 +2947,7 @@
 									})}</button
 								>
 								<button
-									class="row"
+									class="row bu-action"
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="wardrobe.randomSlotAndColor"
@@ -2952,7 +2958,7 @@
 									})}</button
 								>
 								<button
-									class="row"
+									class="row bu-action"
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="wardrobe.takeOffSlot"
@@ -2969,7 +2975,7 @@
 							{/if}
 							{#if canImport}
 								<button
-									class="row"
+									class="row bu-action"
 									data-variant="quiet"
 									role="menuitem"
 									data-trail="slotMenu.import"
@@ -2984,7 +2990,7 @@
 							{/if}
 							{#if !favoritesOnly}<hr />{/if}
 							<button
-								class="row"
+								class="row bu-action"
 								data-variant="quiet"
 								role="menuitem"
 								aria-disabled={slotAt === 0 || undefined}
@@ -2996,7 +3002,7 @@
 								}}><ArrowUp size={16} aria-hidden="true" />{t('wardrobe.moveUp')}</button
 							>
 							<button
-								class="row"
+								class="row bu-action"
 								data-variant="quiet"
 								role="menuitem"
 								aria-disabled={slotAt === own.length - 1 || undefined}
@@ -3008,7 +3014,7 @@
 								}}><ArrowDown size={16} aria-hidden="true" />{t('wardrobe.moveDown')}</button
 							>
 							<button
-								class="row"
+								class="row bu-action"
 								data-variant="quiet"
 								role="menuitem"
 								aria-disabled={!!slotHideBlock || undefined}
@@ -3023,7 +3029,7 @@
 							<hr />
 						{/if}
 						<button
-							class="row"
+							class="row bu-action"
 							data-variant="quiet"
 							role="menuitem"
 							data-trail="slotMenu.settings"
@@ -3097,6 +3103,8 @@
 				</div>
 			</div>
 			<p class="sr" aria-live="polite">{announcement}</p>
+			<span hidden id={workNote('busy')}>{t('experience.tabWorkRunning')}</span>
+			<span hidden id={workNote('stopped')}>{t('experience.tabWorkAttention')}</span>
 			<!-- Always mounted: a ⋮ click opens it in the same task, before the chosen item renders into it. -->
 			<ItemMenu
 				id={menuFor}
@@ -3159,11 +3167,15 @@
 								{#if overviewStatus}<span class="sr" id={overviewStatusId}>{overviewStatus}</span
 									>{/if}
 							</li>{/if}
-						{#each filteredSections as s (s.key)}
+						{#each filteredSections as s (s.key)}{@const work = s.fromOthers
+								? undefined
+								: draftActivity(s.key)}
 							<li>
 								<button
 									class="bu-action slot-tab"
 									data-variant="rail"
+									data-activity={work}
+									aria-describedby={work && workNote(work)}
 									data-rail={s.key}
 									data-trail="wardrobe.railSlot"
 									popovertarget={!s.fromOthers ? 'slot-menu' : undefined}

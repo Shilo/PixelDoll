@@ -641,10 +641,10 @@
 			"head": "頭に合わせて回転",
 			"body": "体に合わせて回転"
 		},
-		"followNote": "Standingのフレームを体に合わせて動かして表示します。正確なフレームにはモーションを生成してください。",
+		"followNote": "立ちポーズのフレームを体に合わせて動かして表示します。正確なフレームにはモーションを生成してください。",
 		"followHideNote": "フレームがないモーションでは表示されません。",
 		"followReset": "カテゴリの既定に戻す",
-		"followUnavailable": "Standingフレームがない場合や、体の上での位置がはっきりしないモーションでは引き続き表示されません。",
+		"followUnavailable": "立ちポーズのフレームがない場合や、体の上での位置がはっきりしないモーションでは引き続き表示されません。",
 		"copyFrom": "{name}からコピー",
 		"copyFrames": {
 			"other": "{from}から{name}に不足フレームを{n}枚追加します。生成は不要です。"
@@ -1924,6 +1924,31 @@
 		"bodyQuality": "{move}の{direction}向き：{reason}",
 		"bridgedJoints": "モーションフレーム {frame}/{total} の関節は前後のフレームから推定されました",
 		"shortFrames": "PixelLab から届いたフレームは {expected} ではなく {count} のため、最初か最後のフレームが異なる場合があります",
+		"body": {
+			"arms": "腕が指定したポーズから約{px} pxずれています",
+			"feet": "足の位置が「立ちポーズ」より最大{px} px上下しています",
+			"colors": "立っている体にない色があります。陰影の変化や、描き込まれた武器、小物、エフェクトがないか確認してください",
+			"edge": {
+				"other": "{count}ピクセルがフレームの端に接しています。切れている部分がないか確認してください"
+			},
+			"lostColors": {
+				"other": "フレーム {frames} に立っている体の色が足りません。髪など、消えた部分がないか確認してください"
+			},
+			"looseMarks": {
+				"other": "{count}ピクセルが体から離れています。点、文字、吹き出しなどの不要な描き込みがないか確認してください"
+			},
+			"sideways": {
+				"other": "フレーム {frames} で体が横を向くか倒れています。この向きのままか確認してください"
+			},
+			"turnsAway": {
+				"other": "フレーム {frames} で体が反対を向いています。この向きのままか確認してください"
+			},
+			"lifted": "モーションを{size} pxのフレームに収まるよう持ち上げました。{total}枚中{frames}枚のフレームで足が最大{px} px上がります",
+			"emptyFrame": "空のフレームがあります",
+			"missingJoints": "PixelLab が有効な関節を見つけられなかったフレームがあります",
+			"frameCount": "フレーム数が指定したポーズの数と一致しません",
+			"headroom": "頭上の余白が{count} pxしかありません。高さのある髪型や帽子には、より大きなフレームが必要な場合があります"
+		},
 		"health": {
 			"clean": "問題なし",
 			"accepted": "承認済み",
@@ -4263,9 +4288,9 @@
 		"otherWays": "ほかの方法",
 		"addNamed": "{name}を追加",
 		"wornEstimate": {
-			"other": "任意：着用中のアイテム{n}個をこの動き用にあとで描く場合は約{gens}生成分。"
+			"other": "任意：着用中のアイテム{n}個をこのモーション用にあとで描く場合は約{gens}生成分。"
 		},
-		"noStandingDesign": "この動きに使える立ちポーズのデザインが保存されていません。",
+		"noStandingDesign": "このモーションに使える立ちポーズのデザインが保存されていません。",
 		"noDesign": "このアイテムには立ちポーズのデザインが保存されていないため、動きに合わせられません。",
 		"borrowed": "{from}の体用に描かれています。モーションに追加するには、このキャラクター用のコピーを作成してください。",
 		"reviewsInTurn": "全方向を一度に描き直すアイテムは最後に1つずつ実行されます。それぞれ確認が済むまで次は始まりません。",
@@ -4489,8 +4514,10 @@
 		"section": "ゲームプロジェクト",
 		"reload": "再読み込み",
 		"shared": "共有ランタイム：{path}",
+		"sheets": "キャラクターシート：{path}",
+		"rpgFolder": "ゲームのメインフォルダーを選ぶと、シートが {format} の読み込み先に入ります。",
 		"manualStep": {
-			"rpg": "{format} は専用のフォルダー（img/characters、XP、VX Ace、VX では Graphics/Characters）からキャラクターを読み込みます。更新後は、キャラクターの README.txt に従ってシートをそこへコピーしてください。",
+			"rpg": "{format} は専用のフォルダー（img/characters、XP、VX Ace、VX では Graphics/Characters）からキャラクターを読み込みます。「フォルダーを変更」でゲームのメインフォルダーを選ぶと、PixelDoll がそこのシートを更新します。選ばない場合は、更新のたびにキャラクターの README.txt に従ってコピーしてください。",
 			"gdevelop": "このキャラクターを別の GDevelop プロジェクトに統合した場合は、キャラクターの gdevelop/README.txt に従って更新を反映してください。",
 			"phaserAe": "モーションやアイテムを追加したら、キャラクターの phaser-ae/README.txt に従って phaser-ae/assets.json の新しいパスを game/manifest.json に追加してください。"
 		}

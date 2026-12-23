@@ -32,6 +32,7 @@ import {
 	reconnectProjectFolder,
 	releaseKeptFiles,
 	runtimePath,
+	sheetsPath,
 	setFolderAutoPublish,
 	unlinkProjectFolder,
 	type FolderPublishBinding,
@@ -56,11 +57,30 @@ function issuePlan(binding: FolderPublishBinding, session: string) {
 	for (const [id, plan] of plans) if (now >= plan.expiresAt) plans.delete(id);
 	if (plans.size >= MAX_PLANS) plans.delete(plans.keys().next().value!);
 	const id = crypto.randomUUID();
-	const { characterId, linkedAt, destinationId, handle, subfolder, engine, auto, publishedAt } =
-		binding.link;
+	const {
+		characterId,
+		linkedAt,
+		destinationId,
+		handle,
+		subfolder,
+		sheets,
+		engine,
+		auto,
+		publishedAt
+	} = binding.link;
 	plans.set(id, {
 		...binding,
-		link: { characterId, linkedAt, destinationId, handle, subfolder, engine, auto, publishedAt },
+		link: {
+			characterId,
+			linkedAt,
+			destinationId,
+			handle,
+			subfolder,
+			sheets,
+			engine,
+			auto,
+			publishedAt
+		},
 		session,
 		expiresAt: now + PLAN_TTL_MS
 	});
@@ -198,14 +218,13 @@ async function linkOf(id: string, signal: AbortSignal): Promise<FolderLink | nul
 	return link?.characterId === id ? link : null;
 }
 
+const shownPath = (path: string | null) => (path ? plain(path, 400) : null);
 const shown = (link: FolderLink) => ({
 	linkedAt: link.linkedAt,
 	folder: plain(link.handle.name, 200),
 	path: plain(folderPath(link), 400),
-	runtime: (() => {
-		const path = runtimePath(link);
-		return path ? plain(path, 400) : null;
-	})(),
+	runtime: shownPath(runtimePath(link)),
+	sheets: shownPath(sheetsPath(link)),
 	engine: link.engine,
 	auto: link.auto,
 	publishedAt: link.publishedAt ?? null

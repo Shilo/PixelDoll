@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { skeletonCatalogs } from '../../src/lib/pixellab/motionCatalog.ts';
 import type { RigAnimation } from '../../src/lib/store/manifest.ts';
 import { automaticClip, liveClips } from '../../src/studio/experience/liveRoles.ts';
 import { livePreferences, parseLivePreferences } from '../../src/studio/experience/liveSettings.ts';
@@ -77,6 +78,31 @@ describe('Live views roles', () => {
 		expect(automaticClip([clip('walk_pose', 'state')], 'walk')).toBe('walk_pose');
 		expect(automaticClip([clip('jump-pose', 'state'), clip('jump', 'state')], 'jump')).toBe('jump');
 		expect(automaticClip([clip('default', 'state')], 'idle')).toBeUndefined();
+	});
+
+	test('An animal’s bite, claw swipe, pounce or rear up plays as its Attack', () => {
+		for (const id of ['bite', 'claw-swipe', 'pounce', 'rear-up'])
+			expect(automaticClip([clip('walk'), clip(id)], 'attack')).toBe(id);
+		expect(automaticClip([{ ...clip('move-4'), name: 'Rearing up' }], 'attack')).toBe('move-4');
+		// The animal's own Attack and the character's order still decide.
+		expect(automaticClip([clip('bite'), clip('attack')], 'attack')).toBe('attack');
+		expect(automaticClip([clip('hind-kick'), clip('bite')], 'attack')).toBe('hind-kick');
+		// "Rear" is also a view, so on its own it neither attacks nor stops a walk from being one.
+		expect(automaticClip([clip('walk-rear')], 'attack')).toBeUndefined();
+		expect(automaticClip([clip('walk-rear')], 'walk')).toBe('walk-rear');
+		expect(automaticClip([clip('bite'), clip('pounce'), clip('rear-up')], 'jump')).toBeUndefined();
+	});
+
+	test('Every PixelLab attack preset plays as Attack, and no other preset does', () => {
+		for (const [id, , group] of Object.values(skeletonCatalogs).flat()) {
+			// A growl is a warning, not an attack.
+			const attacks = group === 'combat' && id !== 'angry';
+			expect(automaticClip([clip(id)], 'attack'), id).toBe(attacks ? id : undefined);
+			if (attacks) expect(automaticClip([clip(id)], 'run'), id).toBeUndefined();
+		}
+		// People name their own: receiving a blow is no attack, and taking a swing is one.
+		expect(automaticClip([clip('taking-a-punch'), clip('thrown-back')], 'attack')).toBeUndefined();
+		expect(automaticClip([clip('taking-a-swing')], 'attack')).toBe('taking-a-swing');
 	});
 
 	test('Idle, Walk and Run end at Standing; Attack and Jump end at the last gait made into one, then hold the pose', () => {

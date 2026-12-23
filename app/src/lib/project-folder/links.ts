@@ -2,6 +2,7 @@
 // database. Kept apart from the library so the feature can be absent, fail or be cleared without touching saved
 // characters, so backups never carry a device's folder handle, and so nothing in the user's folder can claim ownership.
 import { isFolderHandle, type ProjectFolderHandle } from './folder.ts';
+import { sheetsKey } from './layout.ts';
 import { PENDING, type FolderRecord, type PlanAction } from './plan.ts';
 import type { Engine } from '../store/manifest.ts';
 
@@ -13,6 +14,8 @@ export interface FolderLink {
 	destinationId: string;
 	/** The subfolder PixelDoll manages inside the picked folder, fixed at link time so renames never move files. */
 	subfolder: string;
+	/** The game's own folder for character sheets, found at link time (findSheetsDir): the sheets go there instead. */
+	sheets?: string;
 	engine: Engine;
 	/** Republish after every saved change; off means only Publish now writes. */
 	auto: boolean;
@@ -280,7 +283,8 @@ export function setKept(key: string, paths: readonly string[], keep: boolean): P
 }
 
 /** Stores a new link for its character in one transaction with its record: it starts empty, or, with `keepRecord`,
- *  carries over what PixelDoll knew it wrote under `previous` (the same folder picked again). The previous record goes,
+ *  carries over what PixelDoll knew it wrote under `previous` (the same folder picked again; its sheets only while they
+ *  stay in the same place). The previous record goes,
  *  so a crash can never leave a link whose record is missing or belongs to another folder. While `previous` is still
  *  the stored link, its Update automatically choice is kept, since it may have changed after `link` was made. Resolves
  *  to the stored link. */
@@ -304,15 +308,19 @@ export async function replaceLink(
 			};
 			if (previous) {
 				const files = tx.objectStore(FILES);
-				const to = recordKey(link);
-				const cursor = files.index('link').openCursor(recordKey(previous));
-				cursor.onsuccess = () => {
-					const c = cursor.result;
-					if (!c) return;
-					if (keepRecord) files.put({ ...(c.value as FileEntry), link: to });
-					c.delete();
-					c.continue();
+				const move = (from: string, to: string, keep: boolean) => {
+					const cursor = files.index('link').openCursor(from);
+					cursor.onsuccess = () => {
+						const c = cursor.result;
+						if (!c) return;
+						if (keep) files.put({ ...(c.value as FileEntry), link: to });
+						c.delete();
+						c.continue();
+					};
 				};
+				const [from, to] = [recordKey(previous), recordKey(link)];
+				move(from, to, keepRecord);
+				move(sheetsKey(from), sheetsKey(to), keepRecord && link.sheets === previous.sheets);
 			}
 			tx.oncomplete = () => resolve(stored);
 			tx.onabort = tx.onerror = () => reject(tx.error);

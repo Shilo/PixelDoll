@@ -105,6 +105,12 @@ check the exact source views their route needs. Missing measurements are include
 reuses their exact receipts. Standalone and local routes remain available before registration. **Set up character…**
 combines work on the saved character and can register the standing views for PixelLab templates.
 
+**Registration is a second `create-character-v3` call, not a second drawing.** PixelLab's templates animate only a
+character it stores, and only that endpoint stores finished views: Studio sends every standing view as `direction_images`
+with the looks-only description, whichever model drew them. It is billed 0.25 gens once ([receipts](research/2026-12-04-cost-estimate-receipts.md))
+and returns no art that Studio uses. Creation does not pay for it: the first template move does, inside its quote
+(`registerForMove` in `studio/moveRegistration.ts`). A character that never uses a template is never registered.
+
 Each submission has a separate `studio-create:<attempt>` record. Closing the creator leaves the job running and releases
 the sheet's association with it. Characters shows progress inline, Activity handles recovery, and completed characters
 join the library without reopening the creator. Only the submitting sheet can advance to Ready. After a reload or tab

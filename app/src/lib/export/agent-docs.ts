@@ -17,8 +17,8 @@ this file first, then follow the section for your target engine below.
   GDevelop, Aseprite.
   layers/base/ is the character's body. Every other folder is an item; items the user named "Base" export as
   base_2, base_3 and so on.
-- PNG sheets at the root and no manifest.json: an RPG Maker sheet export. Rows are down, left, right, up and the
-  columns are that maker version's steps.
+- No manifest.json: an RPG Maker sheet export. README.txt names the PNG sheets and the folder they are in. Rows are
+  down, left, right, up and the columns are that maker version's steps.
 
 ## Read in this order
 
@@ -399,12 +399,14 @@ export function packageReadme(
 		runtimePath,
 		includeEditable,
 		rpgGuide,
+		sheetsDir,
 		warnings,
 		appearance
 	}: {
 		runtimePath?: string;
 		includeEditable: boolean;
 		rpgGuide?: string;
+		sheetsDir?: string;
 		warnings: readonly string[];
 		appearance?: readonly string[];
 	}
@@ -424,7 +426,11 @@ export function packageReadme(
 		);
 	const contents: string[] = [];
 	if (rpgGuide) {
-		contents.push(...files.filter(({ name }) => name.endsWith('.png')).map(({ name }) => name));
+		contents.push(
+			...files
+				.filter(({ name }) => name.endsWith('.png'))
+				.map(({ name }) => (sheetsDir ? `${name}, in ${sheetsDir} of the game` : name))
+		);
 	} else {
 		contents.push(
 			'manifest.json describes the rig, clips, layers, colors and outfits. Read sheet paths relative to this file.',
