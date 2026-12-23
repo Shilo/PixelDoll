@@ -81,14 +81,15 @@ export const clipWords = (clip: RigAnimation) => [
 	...moveWords(clip.id),
 	...moveWords(clip.name ?? '')
 ];
-/** The words of the ready-made action a clip was made with (rig.ts ClipSource.motion), which its own name need not say. */
+/** The words of the ready-made action a clip was made with (rig.ts ClipSource.motion), which its own name need not say. A
+ *  direction made again with another action must not give the whole clip that role, so only words all of them share count. */
 function presetWords(clip: RigAnimation) {
 	const motions = Object.values(clip.sources ?? {}).flatMap((source) => source?.motion ?? []);
-	return motions.length
-		? motions.flatMap((motion) =>
-				moveWords(/^(?:template-action:[^:]+|managed-[^:]+|authored):(.+)$/.exec(motion)?.[1] ?? '')
-			)
-		: moveWords(clip.source?.template_animation_id ?? '');
+	if (!motions.length) return moveWords(clip.source?.template_animation_id ?? '');
+	const [first, ...others] = motions.map((motion) =>
+		moveWords(/^(?:template-action:[^:]+|managed-[^:]+|authored):(.+)$/.exec(motion)?.[1] ?? '')
+	);
+	return first.filter((word) => others.every((words) => words.includes(word)));
 }
 
 /**

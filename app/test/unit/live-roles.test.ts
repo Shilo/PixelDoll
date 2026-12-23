@@ -122,6 +122,13 @@ describe('Live views roles', () => {
 			automaticClip([made('ouch', 'managed-skeleton-v3:taking-punch')], 'attack')
 		).toBeUndefined();
 		expect(automaticClip([made('wave', 'pixminimax:punch the air')], 'attack')).toBeUndefined();
+		// One direction made again with another action does not turn the whole clip into it.
+		const running = made('dash', 'managed-skeleton-v3:running-8-frames');
+		const mixed = {
+			...running,
+			sources: { ...running.sources, ...{ east: charge.sources!.south } }
+		} as RigAnimation;
+		expect(automaticClip([mixed], 'attack')).toBeUndefined();
 	});
 
 	test('Idle, Walk and Run end at Standing; Attack and Jump end at the last gait made into one, then hold the pose', () => {
