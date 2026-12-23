@@ -24,6 +24,8 @@
 	}
 	.badge {
 		flex: none;
+		/* Shorter than the name's line, so a demo row is no taller than the others. */
+		height: 16px;
 		/* Its fill matches a selected row and nearly the stage, so an edge keeps its shape. */
 		box-shadow: inset 0 0 0 1px var(--bu-rim);
 		font-family: var(--bu-font);

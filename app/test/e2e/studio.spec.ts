@@ -6466,8 +6466,9 @@ test('free item color matching is offline, scoped, persistent and preserves save
 	const entries = await unzip(new Uint8Array(readFileSync(path!)));
 	const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')!)) as Manifest;
 	const item = manifest.items.find(({ id }) => id === after.exportId)!;
-	expect(item.paletteRepairs).toHaveLength(1);
-	expect(item.paletteRepairs![0].materialId).toBe(`${item.id}_1`);
+	// The repair record stays in the editable project; the game file carries only the repaired art and its colors.
+	expect(item.materials).toEqual([`${item.id}_1`]);
+	expect(item).not.toHaveProperty('paletteRepairs');
 	const palette = ({
 		id: _id,
 		owner: _owner,
