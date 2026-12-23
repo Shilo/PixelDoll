@@ -37,11 +37,12 @@ export function scrubText(text: string, forms: readonly string[]): string {
 	for (const form of forms) out = out.split(form).join('[PixelLab key]');
 	if (out.startsWith('data:')) return `[data URL, ${out.length} characters]`;
 	if (out.length > 2000 && BASE64.test(out.slice(0, 4000))) return base64Note(out);
+	// Signed URLs first: a query cut up by the image notes would keep the part after them.
 	out = out
+		.replace(SIGNED_URL, '$1?[query removed]')
 		.replace(DATA_URL, (url) => `[data URL, ${url.length} characters]`)
 		.replace(INLINE_IMAGE, base64Note)
-		.replace(BASE64_FIELD, (_, field: string, data: string) => field + base64Note(data))
-		.replace(SIGNED_URL, '$1?[query removed]');
+		.replace(BASE64_FIELD, (_, field: string, data: string) => field + base64Note(data));
 	return out.length > MAX_STRING
 		? `${out.slice(0, MAX_STRING)}… [${out.length - MAX_STRING} more characters]`
 		: out;
