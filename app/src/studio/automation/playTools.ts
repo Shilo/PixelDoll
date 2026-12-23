@@ -32,7 +32,7 @@ import {
 import { experience } from '../experience/state.svelte.ts';
 import { NO_MOUNT_REASON } from '../experience/mountSource.ts';
 import { AgentError, type Json } from './contract.ts';
-import { checkWork, planEvidence, type SheetCell } from './evidence.ts';
+import { checkWork, onOneGround, planEvidence, type SheetCell } from './evidence.ts';
 
 /** The clip a Play action plays in each facing (its chain, as exports write it), and the one the call shows: the first
  *  facing's. A made attack or jump becomes an ordinary clip of a copy, as exports make it. */
@@ -99,19 +99,13 @@ export async function renderMounted(
 		);
 	const mountPut = [...new Set(drawn.flatMap(({ mountStowHidden }) => mountStowHidden))];
 	// Every facing shares its standing ground, so the riders line up.
-	const x = Math.max(...drawn.map(({ ground }) => ground.x)),
-		y = Math.max(...drawn.map(({ ground }) => ground.y));
-	const frame = {
-		x,
-		y,
-		w: x + Math.max(...drawn.map(({ image, ground }) => image.w - ground.x)),
-		h: y + Math.max(...drawn.map(({ image, ground }) => image.h - ground.y))
-	};
+	const { frame, at } = onOneGround(drawn);
 	checkWork(drawn.length, frame);
 	const cells = riders.map(({ rider }): SheetCell => {
 		if (!rider || typeof rider === 'string') return { image: null, covered: false };
 		const image = makeImg(frame.w, frame.h);
-		over(image, rider.image, x - rider.ground.x, y - rider.ground.y);
+		const { x, y } = at[drawn.indexOf(rider)];
+		over(image, rider.image, x, y);
 		return { image, covered: true };
 	});
 	const pages = planEvidence(
