@@ -4,6 +4,7 @@ import { demoFixture, withoutStanding } from './demo-fixture.ts';
 import { deriveMaterials } from '../../src/lib/dress/dress.ts';
 import { queue, type JobRec } from '../../src/lib/pixellab/queue.ts';
 import type { Item, Project } from '../../src/lib/store/manifest.ts';
+import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import * as db from '../../src/lib/store/db.ts';
@@ -103,6 +104,12 @@ const { downloadOutfit, exportSource, paidBudget } = vi.hoisted(() => ({
 	exportSource: vi.fn(),
 	paidBudget: vi.fn()
 }));
+const loadedMount = vi.hoisted(() => vi.fn<(rider: Project) => Promise<MountResolution>>());
+const saveMountLink = vi.hoisted(() => vi.fn());
+vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
+	loadedMount,
+	mountChoices: () => [{ id: 'fixture:s2' }, { id: 'rig-other' }]
+}));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
 	experience: { liveRoles: {}, liveLayering: {}, ridingPoses: {} }
@@ -166,6 +173,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	removeProject,
 	trashWardrobeSelection,
 	saveIdentity,
+	saveMountLink,
 	saveMountSeatOffsets,
 	savePreset,
 	setFollow,
@@ -183,6 +191,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 		projects: [{ id: 'fixture:s2' }, { id: 'rig-other', exportId: 'shared' }]
 	},
 	toggleTwoHanded,
+	ui: { anim: 'default' },
 	undo,
 	view,
 	wearDraft: (id: string) => {
@@ -206,6 +215,7 @@ beforeEach(() => {
 		project: view.project,
 		look: { items: { ...view.items }, variants: {} }
 	}));
+	loadedMount.mockResolvedValue({ kind: 'none' });
 	moveWorkBlock.mockReturnValue(undefined);
 	moving.spec = null;
 	moving.queued = [];
@@ -311,6 +321,62 @@ test('rig readiness comes from the saved rig even when the prepared body referen
 	});
 	// The concise summary leaves out what does not apply, here the rig setup of the read-only demo.
 	expect((await callTool('inspect_character', {}, signal)).data).not.toHaveProperty('rigSetup');
+});
+
+test('inspect_character returns the linked mount as set_play_role does, without opening the character', async () => {
+	const project = await openDemoFixture();
+	const characterId = 'rig-other';
+	const { signal } = new AbortController();
+	const riding = (character?: string) => {
+		const { mount: _mount, ...rig } = project.manifest.rig;
+		return {
+			...project,
+			manifest: { ...project.manifest, rig: { ...rig, ...(character && { mount: { character } }) } }
+		};
+	};
+	vi.spyOn(db, 'get').mockResolvedValue(undefined);
+	const inspect = async (character?: string, args = {}) => {
+		readCharacterForExport.mockReturnValue({ project: riding(character) });
+		return (await callTool('inspect_character', { characterId, ...args }, signal)).data;
+	};
+	// It rides itself: a character like any other, and the same facts set_play_role gives after that choice.
+	loadedMount.mockImplementation(async (rider) => ({
+		kind: 'character',
+		mount: { id: rider.manifest.rig.mount?.character ?? '', name: 'Horse', project, items: {} }
+	}));
+	const itself = await inspect(characterId);
+	expect(itself).toMatchObject({
+		id: characterId,
+		open: false,
+		mount: characterId,
+		mountFly: { canFly: expect.any(Boolean) }
+	});
+	doc.id = characterId;
+	const { data: chosen } = await callTool(
+		'set_play_role',
+		{ characterId, mount: characterId },
+		signal
+	);
+	const { mount, mountFly } = chosen as Record<string, Json>;
+	expect(itself).toMatchObject({ mount, mountFly });
+	// Reading the choices before a change names the mount's Fly clip too, so it can be put back.
+	const { data: read } = await callTool('set_play_role', { characterId }, signal);
+	expect(read).toMatchObject({ mountFly });
+	doc.id = 'fixture:s2';
+
+	expect(await inspect()).toMatchObject({ mount: 'fixture:griffin' });
+	loadedMount.mockResolvedValue({ kind: 'none' });
+	expect(await inspect('none')).toMatchObject({ mount: 'none' });
+	loadedMount.mockResolvedValue({ kind: 'missing' });
+	expect(await inspect('rig-gone')).toMatchObject({
+		mount: 'rig-gone',
+		mountProblem: expect.stringContaining('no longer available')
+	});
+	// A section page is a follow-up read: it neither repeats the mount nor waits for it.
+	loadedMount.mockClear();
+	expect(await inspect('rig-gone', { section: 'outfits' })).not.toHaveProperty('mount');
+	expect(loadedMount).not.toHaveBeenCalled();
+	expect(openProject).not.toHaveBeenCalled();
 });
 
 test('Play role editing saves one valid clip, rejects missing clips, and restores Automatic', async () => {

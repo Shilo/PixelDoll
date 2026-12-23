@@ -93,7 +93,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Character summary. Pass section for a paged list, detail full for saved facts, or images true to render it. Before choosing a Move, use section actionPresets, which can check the linked PixelLab body.",
+		"description": "Character summary, with the mount it rides while mounts show. Pass section for a paged list, detail full for saved facts, or images true to render it. Before choosing a Move, use section actionPresets, which can check the linked PixelLab body.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
@@ -885,7 +885,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none) and the clip that mount flies with (mountFly). Role fly is the clip this character flies with when ridden as a mount; it never plays in its own Play mode. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none) and the clip that mount flies with (mountFly). When ridden, this character moves with its own idle, walk, run and jump choices and flies with role fly, which never plays in its own Play mode; the rider's mount.json holds only idle, walk and flight. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -6143,7 +6143,7 @@
 	{
 		"name": "set_view",
 		"title": "Show a view",
-		"description": "Show the open character in Studio: Preview with a Move or State, direction, frame (paused), playing or every direction, or a Play view (top-down or side-scroller) and the zoom. For showing the user. render_frames and render_play_sequence are for looking yourself. Call set_view again with the prior view.",
+		"description": "Show the open character in Studio: Preview with a Move or State, direction, frame (paused), playing or every direction, or a Play view (top-down or side-scroller) and the zoom. For showing the user. render_frames and render_play_sequence are for looking yourself. With only characterId, returns the current view unchanged; pass its values back to restore it.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -6186,11 +6186,11 @@
 				"mode": {
 					"type": "string",
 					"enum": ["preview", "topdown", "side"],
-					"description": "Omit to keep the current view (Preview when clipId, frame, playing or allDirections is set). In a Play view direction is the starting facing."
+					"description": "Omit to keep the current view (Preview when clipId, frame, playing or allDirections is set). In a Play view direction turns the character while it stands, in Side-scroller only left or right."
 				},
 				"allDirections": {
 					"type": "boolean",
-					"description": "Preview: every direction side by side."
+					"description": "true opens View frames, a window over Preview with every direction side by side. It closes only for allDirections false, a Play view, zoom or stowed true."
 				},
 				"stowed": {
 					"type": "boolean",

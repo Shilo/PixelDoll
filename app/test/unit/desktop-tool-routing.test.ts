@@ -2,12 +2,16 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { deferred } from './deferred.ts';
 import { desktopStudioWorkPending } from '../../src/lib/renderer.ts';
 import { installAutomation } from '../../src/studio/automation/bridge.ts';
+import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
 import { listTools } from '../../src/studio/automation/toolCatalog.ts';
 import { callTool } from '../../src/studio/automation/tools.ts';
 
-const { handlers, activity, paidHandler, exportToDestination, exportMove, mode } = vi.hoisted(
-	() => ({
+const { handlers, setView, panel, activity, paidHandler, exportToDestination, exportMove, mode } =
+	vi.hoisted(() => ({
+		setView: vi.fn(),
+		panel: { show: vi.fn(), hide: vi.fn(), fit: vi.fn() },
 		handlers: {
+			render_frames: vi.fn(),
 			export_character: vi.fn(),
 			open_character: vi.fn(),
 			save_outfit: vi.fn(),
@@ -18,8 +22,7 @@ const { handlers, activity, paidHandler, exportToDestination, exportMove, mode }
 		exportToDestination: vi.fn(),
 		exportMove: vi.fn(),
 		mode: { workspaceCopy: false }
-	})
-);
+	}));
 vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/store/workspace-mode.ts')>()),
 	get workspaceCopy() {
@@ -27,6 +30,10 @@ vi.mock('../../src/lib/store/workspace-mode.ts', async (original) => ({
 	}
 }));
 vi.mock('../../src/studio/automation/freeTools.ts', () => ({ freeTools: handlers }));
+vi.mock('../../src/studio/automation/settingsTools.ts', () => ({
+	settingsTools: { set_view: setView }
+}));
+vi.mock('../../src/studio/automation/panel.ts', () => ({ createEvidencePanel: () => panel }));
 vi.mock('../../src/studio/automation/artifactTools.ts', () => ({
 	exportCharacterToDestination: exportToDestination,
 	exportMoveToDestination: exportMove,
@@ -126,6 +133,36 @@ test('discovers the shared catalog and reports registrations without loading a h
 	}
 	expect(browser.pixeldoll).toBeUndefined();
 	expect(registerTool.mock.calls[0][1].signal.aborted).toBe(true);
+});
+
+test('evidence from an earlier render gives way to the view set_view reports', async () => {
+	const browser = {} as { pixeldoll?: { call(name: string, args: Json): Promise<Json> } };
+	vi.stubGlobal('window', browser);
+	vi.stubGlobal('document', { documentElement: { dataset: {} } });
+	const page = { rows: [], columns: [] };
+	handlers.render_frames.mockResolvedValue({
+		data: {},
+		images: [{ label: 'walk', width: 1, height: 1, scale: 1, page }]
+	});
+	panel.fit.mockReturnValue({ shown: 1, clipped: false });
+	const view = { characterId: 'one', allDirections: true };
+	const uninstall = installAutomation();
+	try {
+		await browser.pixeldoll!.call('render_frames', { characterId: 'one' });
+		expect(panel.show).toHaveBeenCalledOnce();
+		// A refused call changed nothing, so the evidence stays to look at.
+		setView.mockRejectedValueOnce(new AgentError('A window is open.', 'needs_user'));
+		expect(await browser.pixeldoll!.call('set_view', view)).toMatchObject({ ok: false });
+		expect(panel.hide).not.toHaveBeenCalled();
+		setView.mockResolvedValue({ data: { allDirections: true } });
+		// Nor does a call that only reads the view.
+		await browser.pixeldoll!.call('set_view', { characterId: 'one' });
+		expect(panel.hide).not.toHaveBeenCalled();
+		expect(await browser.pixeldoll!.call('set_view', view)).toMatchObject({ ok: true });
+		expect(panel.hide).toHaveBeenCalledOnce();
+	} finally {
+		uninstall();
+	}
 });
 
 test('validates explicit character guards and snapshots arguments before queueing calls across clients', async () => {
