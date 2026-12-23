@@ -555,10 +555,8 @@ can lose unexported work.
   canvas limit, PixelDoll trims transparent margins if they fit and keeps the existing artwork if any painted pixel would
   be cut.
 
-- On a 390 px phone with the equipment panel expanded, the character sprite overlaps the Preview / Top-down /
-  Side-scroller labels (Later card "Keep the phone character clear of the view tabs").
-- The character is drawn at a whole-pixel scale rounded down from the target, so on desktop it fills about 56% of the
-  free stage height instead of 60% (Characters) and slightly less than 75% on Customize.
+- The camera keeps room for a mounted, flying rider and never changes with the character, so a standing character fills
+  only about 38% of the free stage height on Characters and 36% on Customize (measured at 1280×800).
 - Windows shorter than about 250 px (for example 320×240) hide the equipment panel until the window grows, so only the
   stage and playback remain.
 - Side-panel landscape sizes (844×390, 667×375, 568×320) shift the world image off-center when centering it on the
