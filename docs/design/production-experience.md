@@ -145,7 +145,20 @@ toast. More stays last in the top bar. Undo, Redo and Activity keep reserved slo
 title, header tools, then an X named Close. A footer exists only for a commit: a note first, then actions with the primary last,
 wrapping in the same order when narrow; it never repeats Close, Cancel, Done, Hide or Later. The X, Escape, the backdrop and browser
 Back share one close request: an edited form asks Discard changes? first, and an atomic save disables it. Closing running work keeps
-it running in Activity. Confirms stay centered with the safe choice first and the named action last.
+it running in Activity. Confirms open centered with the safe choice first and the named action last.
+
+Every window opens where it always has: centered, or at the bottom edge on phones. From its first usable form it keeps one
+edge in place, so a change that arrives by itself never puts another control under the pointer (`app/src/studio/holdEdge.ts`;
+`ConfirmDialog` and `Sheet` apply it, so a new window inherits it):
+
+- A confirm holds its bottom edge. A notice, its button and any extra choices sit under the scrolling text, above the actions.
+  The window grows up to its margin, then the text scrolls.
+- A centered sheet holds its top edge, so an opened section grows down from the control that opened it. It rises only once
+  the room below is used up. A phone sheet stays on the bottom edge.
+- A live notice goes in a sheet's `notice` slot, between body and footer: the frame stays and the body gives up the room.
+  For its first 0.8 seconds it ignores presses, which were meant for what it covers.
+- Loading is not a change: a sheet passes `loading` until its first usable form shows. Resizing or rotating centers it again.
+- In Activity a finished job keeps its row and loses its Stop; rows regroup when nothing is running or when it opens again.
 
 Entry is optional and starts only from activation. Nothing is saved or automatically restored. The
 standard Fullscreen API targets `document.documentElement`, keeping the scene, dialogs, popovers and
