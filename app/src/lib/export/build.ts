@@ -47,7 +47,7 @@ export async function moveProject(project: Project, moveId: string): Promise<Pro
 	if (!project.manifest.rig.animations.some((move) => move.id === moveId))
 		throw new Error('This move is no longer available.');
 	const ids = new Set([DEFAULT_MOVE, moveId]);
-	// Gear without frames in the move follows its joint from the character's Standing art (joint-follow.md).
+	// Gear without frames in the move follows the body from the character's Standing art (joint-follow.md).
 	for (const { id } of project.manifest.rig.directions) {
 		const standing = standingMove(project.manifest, id);
 		if (standing) ids.add(standing);

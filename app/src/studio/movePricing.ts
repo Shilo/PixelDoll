@@ -3,7 +3,7 @@
 import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 import type { CreateSpec, MoveSpec } from './create.ts';
 import type { DirectionName, Item, Manifest } from '../lib/store/manifest.ts';
-import type { ItemDrawing, Rig, RigAnimation } from '../lib/rig/rig.ts';
+import { humanoidBody, type ItemDrawing, type Rig, type RigAnimation } from '../lib/rig/rig.ts';
 import { artFacing } from '../lib/rig/sideFacing.ts';
 import { ACTIONS, authoredPoses, fromApi, hasAll } from '../lib/rig/poses.ts';
 import { poseCallGens } from '../lib/rig/clips.ts';
@@ -50,14 +50,10 @@ import {
 	type MoveAction
 } from './moveActions.ts';
 
-export { EST };
+export { EST, humanoidBody };
 /** Registering finished Standing views with PixelLab (create-character-v3 with every view supplied), which a template move
  *  needs once on a character PixelLab does not hold yet. */
 export const STANDING_REGISTRATION_GENS = 0.25;
-/** A humanoid (mannequin) body: estimate-skeleton and Skeleton V3 fit only its 18 humanoid joints, so a four-legged
- *  (quadruped template) body is neither measured nor posed on them. Absent means a mannequin (older and setup rigs). */
-export const humanoidBody = (rig: Pick<Rig, 'template'>) =>
-	!rig.template || rig.template === 'mannequin';
 /** Whether the rig's Standing views can be registered for a template move on these facings: the shape checks of
  *  standingRegistrationPlan that need no artwork, so the cost estimate plans templates only where Studio offers them. */
 export const registrableRig = (

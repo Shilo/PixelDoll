@@ -635,8 +635,8 @@
 		"refitIntro": "Ajustado gratis a partir del objeto de {from}. Revisa estos fotogramas:",
 		"remakeToFit": "Crea una versión ajustada a {name}.",
 		"moveGaps": "El objeto no se verá en algunos fotogramas de {move} hacia {directions}.",
-		"moveFollowed": "En {move}, el objeto muestra fotogramas aproximados que siguen su articulación.",
-		"clipFollowed": "Aproximado: sigue su articulación",
+		"moveFollowed": "En {move}, el objeto muestra fotogramas aproximados que siguen el cuerpo.",
+		"clipFollowed": "Aproximado: sigue el cuerpo",
 		"followHeading": "Cuando una animación no tiene fotogramas de este objeto",
 		"followHide": "Ocultar",
 		"followJoint": {
@@ -655,10 +655,10 @@
 			"head": "Girar con la cabeza",
 			"body": "Girar con el cuerpo"
 		},
-		"followNote": "Muestra su fotograma de Standing, movido con la articulación. Genera la animación para tener fotogramas exactos.",
+		"followNote": "Muestra su fotograma de Standing, movido con el cuerpo. Genera la animación para tener fotogramas exactos.",
 		"followHideNote": "Se oculta en las animaciones en las que no tiene fotogramas.",
 		"followReset": "Usar el valor de la categoría",
-		"followUnavailable": "Las animaciones sin articulaciones o sin un fotograma de Standing que seguir lo siguen ocultando.",
+		"followUnavailable": "Sigue oculto si no tiene un fotograma de Standing o si su lugar en el cuerpo no está claro en una animación.",
 		"copyFrom": "Copiar de {name}",
 		"copyFrames": {
 			"one": "Añade {n} fotograma faltante a {name} desde {from}. No hace falta generar.",
@@ -816,7 +816,7 @@
 			"checksNote": "Las vistas marcadas se siguen mostrando. Vuelve a dibujar para intentarlo de nuevo.",
 			"hiddenIn": "Envainado, se oculta en {moves}.",
 			"hiddenFacing": "Envainado, se oculta mirando al {directions} en {moves}.",
-			"approximate": "Aproximado en {moves}: lo coloca el contorno del cuerpo, porque el rig no tiene articulaciones ahí.",
+			"approximate": "Aproximado en {moves}: lo coloca el dibujo del cuerpo, porque ahí no hay articulaciones.",
 			"missing": "Sin dibujar",
 			"preview": "{name} envainado, mirando al {direction}",
 			"edit": "Editar aspecto envainado, mirando al {direction}",
@@ -1626,7 +1626,7 @@
 				"one": "{item}: {count} fotograma a la espalda necesita revisión",
 				"other": "{item}: {count} fotogramas a la espalda necesitan revisión"
 			},
-			"followed": "{item} sigue su articulación en {moves} (fotogramas aproximados)",
+			"followed": "{item} sigue el cuerpo en {moves} (fotogramas aproximados)",
 			"followedCheck": {
 				"one": "{item}: {count} fotograma seguido necesita revisión",
 				"other": "{item}: {count} fotogramas seguidos necesitan revisión"
@@ -5334,7 +5334,7 @@
 		"protected": "{layer} es una guía y no se guarda. Dibuja en {art}.",
 		"itemAdded": "Se añadió {name} y se equipó.",
 		"placeHint": "Mueve la imagen a su sitio y luego guarda.",
-		"noJoints": "Si en cada fotograma solo desplazas la pose De pie, el equipo puede seguir sus articulaciones. Al redibujar la pose, puede dejar de verse.",
+		"noJoints": "Si en cada fotograma solo desplazas la pose De pie, el equipo puede seguir viéndose. Al redibujar la pose, puede dejar de verse.",
 		"blankFacings": "Todavía sin dibujo para: {facings}.",
 		"standingOnly": "Solo se ve De pie, no en las animaciones.",
 		"error": {

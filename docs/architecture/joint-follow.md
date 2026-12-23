@@ -13,7 +13,7 @@ ones automatically because nothing is stored.
 ## Owner decisions (2026-12-03)
 
 1. Any slot can follow, including custom slots; risky cases (legs, boots, one glove, capes) are allowed but off by default.
-2. Defaults: Follow on for Main hand, Off hand, Head, Face accessory, Facial hair, Hair, Neck and Back (a backpack, quiver or
+2. Defaults (humanoid bodies): Follow on for Main hand, Off hand, Head, Face accessory, Facial hair, Hair, Neck and Back (a backpack, quiver or
    cape staying on the back beats vanishing); off for every other slot. Turn on by default for Main hand and Off hand only.
 3. Labels: "When a move has no frames for this item: Hide / Follow <joint>" and "Turn with <bone>".
 4. Joints are the existing seven slot anchors (head, neck, hand_r, hand_l, hip, foot_r, foot_l), all derived from
@@ -32,6 +32,35 @@ ones automatically because nothing is stored.
    same on both points in the live bench (IoU within 0.02, error within 0.25 px), and packs and quivers sit on the back.
    Held items' stowed looks move with it too (`app/src/lib/compose/stow.ts`). Its hip part averages the hips a frame
    has, so one hip suffices; with no hip (or no neck) the back joint is missing there.
+
+## Body match (2026-12-23)
+
+A joint is a point near the item; the body's own pixels show where the part under the item went. `matchBody`
+(`app/src/lib/compose/bodyMatch.ts`) takes the Standing body pixels within 2 px of the item and finds the whole-pixel shift
+that makes them look most like the target frame's body. It serves every worn item in `move` mode and every stowed look:
+
+- **Joint in every frame:** the match starts at the joint's shift and may correct it by less than 1/32 of the frame height
+  (up to 2 px at 96 px). A frame that needs more keeps the joint's placement for the whole clip and facing.
+- **No joint in the whole clip and facing** (every four-legged body, native moves kept without joints): it starts at the
+  whole body's own shift and searches 1/12 of the frame height around it. The frames are placed together (`glide`): where
+  several places look alike, as on dark feathers, the item takes the one nearest its place in the frames before and after.
+  A frame over 96 px is searched coarsely first, so it takes no longer than a small one.
+- **All or nothing per clip and facing**, like the joint: one frame whose mean color difference is above 80 of 255, or
+  whose best shift lies on the border of the search, drops the match for the clip and facing. Then the joint places the
+  item, or the body outline for a back item of an upright body, or it stays hidden.
+- **Never in a State** (one redrawn pose, so nothing confirms a match) and never for a held item (the hand moves it, not the
+  body behind the blade).
+- **Turn without joints moves:** there is no angle to turn by, so an item set to Turn is placed like one set to Move in a
+  clip and facing without joints.
+- **Dyes never move an item:** the match reads the authored pixels of a recolored body (`authoredPixels`).
+
+On a four-legged body every worn slot follows by default: a blanket or armor lies on a trunk that hardly bends, and gear
+whose part of the body changes (leg wraps) fails the match and stays hidden. Humanoid defaults stay as decided below.
+
+Measured against drawn frames ([the study](../research/2026-12-23-body-match/README.md)): the mean error of hats goes from
+0.19 to 0.14 px and of hair from 0.30 to 0.15 px, and the overlap of a backpack on six generated walks from 0.75 to 0.91.
+It costs no generation and stores nothing. The first build of a view takes about 10 ms per item, move and facing, and is
+remembered per artwork.
 
 ## Rejected alternatives
 
@@ -52,8 +81,8 @@ ones automatically because nothing is stored.
   `anchor` because sharing, compatibility, QA and generation read `anchor` as the attachment. Exports drop it.
 - Nothing derived is saved: no offsets, no cells, no hashes. Followed pixels are recomputed from Standing art and joints.
 
-`followDefault(slot)`: held slots turn; otherwise by `profile ?? id` from the table above, so a custom category follows
-the built-in it copies and the plain accessory profile is off. `followMode` is off for the body, unfitted copies and items
+`followDefault(slot, rig)`: held slots turn; otherwise by `profile ?? id` from the table above, so a custom category follows
+the built-in it copies and the plain accessory profile is off. On a four-legged body every other slot moves. `followMode` is off for the body, unfitted copies and items
 drawn for an earlier body (`baseHash`).
 
 ## Resolver (`app/src/lib/compose/follow.ts`)
@@ -72,9 +101,9 @@ For every non-body, non-variant item whose effective mode is not `off`, every cl
    the target and drawn there; cell 0, read per layer exactly as Play reads it (`cellImg`, mirror flip included). No
    Standing art in that facing means nothing to follow: the gap stays.
 3. All or nothing per clip and facing: if any missing cell lacks a joint, the whole facing stays hidden (no blinking).
-   One exception, for move-only follow of the back joint (capes, packs, quivers and stowed looks): in a Move that
-   records no joint at all in that facing (no keypoints or measured joints in any cell, not even an incomplete set, and no
-   tracked anchors), every cell moves by the body outline instead (`placePairs` in `app/src/lib/compose/follow.ts`: the
+   One exception: in a Move that records no joint at all in that facing (no keypoints or measured
+   joints in any cell, not even an incomplete set, and no tracked anchors), every cell moves by the body match above; where
+   that fails on a humanoid, the back joint (capes, packs, quivers and stowed looks) moves by the body outline instead (`placePairs` in `app/src/lib/compose/follow.ts`: the
    top row and median column of the body's top 40%, compared between the Standing cell and the target cell). Those
    cells are flagged `approximate`. Never in a State (`kind: 'state'`), whose sitting or lying pose moves the outline far
    from the back, and never in a Move with joints in only some of its cells: both keep the hide rule. Joints of other
@@ -140,7 +169,7 @@ validator sees ordinary sha256 hashes; a followed image with no pixels is stored
   the Standing clips gear follows from.
 - Export: `exportFiles` runs `materializeFollow` after body fitting and scoping and before tuck variants, so sheets,
   baked outfits, omissions, action layers, RPG Maker and Aseprite all see the same filled cells. Source `project.json`
-  (when included) is the raw project. Export notes add "<item> follows its joint in <moves> (approximate frames)" and,
+  (when included) is the raw project. Export notes add "<item> follows the body in <moves> (approximate frames)" and,
   when checks flag frames, "<item>: <n> followed frames need a look".
 - Engines and the runtime file are unchanged, so no runtime revision bump. `export.omissions` simply lists fewer items.
 
@@ -149,7 +178,7 @@ validator sees ordinary sha256 hashes; a followed image with no pixels is stored
 - Item details, Moves & States: "When a move has no frames for this item" with a segmented control
   Hide | Follow <joint> (head, neck, back, right hand, left hand, waist, right foot, left foot). When following, a switch
   "Turn with <bone>" (forearm, lower leg, head, body). "Use category default" appears once the item differs.
-  Followed moves read "Approximate: follows its joint" in the move list, and the current-move callout says the item
+  Followed moves read "Approximate: follows the body" in the move list, and the current-move callout says the item
   shows approximate frames there instead of "won't show".
 - Export notes list flagged ("need a look") frames per item. A move followed in only some facings names the facings it
   still hides.

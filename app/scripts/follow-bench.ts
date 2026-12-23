@@ -138,7 +138,16 @@ for (const c of cases) {
 	};
 	project.manifest.slots.push(structuredClone(def));
 	const coverage = Object.keys(layerCells[DEFAULT_MOVE]).map((d) => `${DEFAULT_MOVE}/${d}/0`);
-	for (const mode of ['move', 'turn'] as FollowMode[]) {
+	// "move, no joints": as a move whose frames PixelLab found no joints on, where only the body's pixels place the item.
+	const jointless = structuredClone(project.manifest.rig);
+	delete jointless.rest;
+	delete jointless.anchors;
+	for (const clip of jointless.animations) delete clip.sources;
+	for (const [label, mode, rig] of [
+		['move', 'move', project.manifest.rig],
+		['move, no joints', 'move', jointless],
+		['turn', 'turn', project.manifest.rig]
+	] as [string, FollowMode, Rig][]) {
 		const item: Item = {
 			id: c.id,
 			name: c.id,
@@ -155,7 +164,7 @@ for (const c of cases) {
 		};
 		const p: Project = {
 			...project,
-			manifest: { ...project.manifest, items: [project.manifest.items[0], item] }
+			manifest: { ...project.manifest, rig, items: [project.manifest.items[0], item] }
 		};
 		const view = followView(p);
 		const info = followInfo(view).get(c.id);
@@ -178,9 +187,9 @@ for (const c of cases) {
 		const avg = (v: number[]) => (v.length ? v.reduce((x, y) => x + y, 0) / v.length : NaN);
 		for (const [clip, s] of Object.entries(scores))
 			rows.push(
-				`| ${c.id} | ${c.slot} | ${mode} | ${clip} | ${s.cells} | ${avg(s.iou).toFixed(2)} | ${avg(s.err).toFixed(1)} | ${Math.max(...s.err).toFixed(1)} | ${s.flags} |`
+				`| ${c.id} | ${c.slot} | ${label} | ${clip} | ${s.cells} | ${avg(s.iou).toFixed(2)} | ${avg(s.err).toFixed(1)} | ${Math.max(...s.err).toFixed(1)} | ${s.flags} |`
 			);
-		if (!info) rows.push(`| ${c.id} | ${c.slot} | ${mode} | (nothing followed) | 0 | | | | |`);
+		if (!info) rows.push(`| ${c.id} | ${c.slot} | ${label} | (nothing followed) | 0 | | | | |`);
 	}
 }
 console.log(

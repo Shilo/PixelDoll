@@ -538,12 +538,19 @@ test('render_play_sequence returns labeled frames with each step reported', asyn
 	await expect(
 		renderPlaySequence({ mode: 'topdown', steps: script, output: 'gif', scale: 5 }, signal)
 	).rejects.toThrow('GIF scale');
+	// Without a characterId it plays the open character, and says which one that was.
 	const { data, images } = await renderPlaySequence(
-		{ characterId: 'rig-1', mode: 'topdown', steps: script, fps: 10 },
+		{ mode: 'topdown', steps: script, fps: 10 },
 		signal
 	);
 	const facts = data as Record<string, unknown> & { steps: Record<string, unknown>[] };
-	expect(facts).toMatchObject({ mode: 'topdown', fps: 10, frames: 20, durationMs: 2000 });
+	expect(facts).toMatchObject({
+		characterId: 'rig-1',
+		mode: 'topdown',
+		fps: 10,
+		frames: 20,
+		durationMs: 2000
+	});
 	expect(facts.steps[0]).toMatchObject({ action: 'walk', frames: 5, firstFrame: 0 });
 	expect(facts.steps[1]).toMatchObject({ shown: expect.arrayContaining(['walk~attack north']) });
 	expect(images?.length).toBeGreaterThan(0);
@@ -555,4 +562,48 @@ test('render_play_sequence returns labeled frames with each step reported', asyn
 		'4 run west',
 		'5 idle'
 	]);
+});
+
+test('a script that turns keeps every pixel of a facing whose body has an odd width', async () => {
+	const turning = await folderExportFixture();
+	const { cells } = turning.manifest.items.find(({ id }) => id === 'base')!.layers[0];
+	const south = turning.images.get(cells!.rest.south![0]!)!;
+	// One pixel wider on one side facing east, so that facing stands on a half pixel and the others on a whole one.
+	const wider = { ...south, data: south.data.slice() };
+	const row = wider.data.findIndex((value, i) => i % 4 === 3 && value > 0) - 3,
+		w = wider.w * 4;
+	let right = 0;
+	for (let i = 3; i < wider.data.length; i += 4)
+		if (wider.data[i]) right = Math.max(right, (i % w) >> 2);
+	wider.data.set([200, 40, 60, 255], Math.floor(row / w) * w + (right + 1) * 4);
+	const hash = await cellHash(wider);
+	turning.images.set(hash, wider);
+	cells!.rest.east = [hash];
+	cells!.walk.east = [hash, hash, hash];
+	const before = s.project;
+	s.project = turning;
+	onTestFinished(() => {
+		s.project = before;
+	});
+	const painted = async (directions: ('south' | 'east')[]) => {
+		const { images } = await renderPlaySequence(
+			{
+				characterId: 'rig-1',
+				mode: 'topdown',
+				fps: 10,
+				steps: directions.map((direction) => ({ action: 'walk', direction, durationMs: 100 }))
+			},
+			new AbortController().signal
+		);
+		return images![0].page.rows.map(({ cells: [cell] }) => {
+			const { w, h, data } = (cell as { image: ReturnType<typeof makeImg> }).image;
+			expect(data).toHaveLength(w * h * 4);
+			const colors: string[] = [];
+			for (let i = 0; i < data.length; i += 4)
+				if (data[i + 3]) colors.push(data.slice(i, i + 4).join());
+			return colors;
+		});
+	};
+	const [[facingSouth], [facingEast]] = [await painted(['south']), await painted(['east'])];
+	expect(await painted(['south', 'east'])).toEqual([facingSouth, facingEast]);
 });

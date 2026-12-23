@@ -635,8 +635,8 @@
 		"refitIntro": "Kostenlos an den Gegenstand von {from} angepasst. Prüfe diese Frames:",
 		"remakeToFit": "Erstelle eine Version, die zu {name} passt.",
 		"moveGaps": "Der Gegenstand fehlt in einigen {move}-Frames in Blickrichtung {directions}.",
-		"moveFollowed": "In {move} zeigt der Gegenstand ungefähre Frames, die seinem Gelenk folgen.",
-		"clipFollowed": "Ungefähr: folgt seinem Gelenk",
+		"moveFollowed": "In {move} zeigt der Gegenstand ungefähre Frames, die dem Körper folgen.",
+		"clipFollowed": "Ungefähr: folgt dem Körper",
 		"followHeading": "Wenn eine Animation keine Frames für diesen Gegenstand hat",
 		"followHide": "Ausblenden",
 		"followJoint": {
@@ -655,10 +655,10 @@
 			"head": "Mit dem Kopf drehen",
 			"body": "Mit dem Körper drehen"
 		},
-		"followNote": "Zeigt seinen Standing-Frame, mit dem Gelenk verschoben. Erzeuge die Animation für genaue Frames.",
+		"followNote": "Zeigt seinen Standing-Frame, mit dem Körper verschoben. Erzeuge die Animation für genaue Frames.",
 		"followHideNote": "In Animationen ohne seine Frames wird er ausgeblendet.",
 		"followReset": "Standard der Kategorie verwenden",
-		"followUnavailable": "Animationen ohne Gelenke oder ohne Standing-Frame zum Folgen blenden ihn weiterhin aus.",
+		"followUnavailable": "Er bleibt ausgeblendet, wenn der Standing-Frame fehlt oder sein Platz am Körper in einer Animation nicht klar ist.",
 		"copyFrom": "Von {name} kopieren",
 		"copyFrames": {
 			"one": "Ergänzt {n} fehlenden Frame bei {name} aus {from}. Keine Generierung nötig.",
@@ -816,7 +816,7 @@
 			"checksNote": "Markierte Ansichten werden trotzdem gezeigt. Zum erneuten Versuch neu zeichnen.",
 			"hiddenIn": "Verstaut ist es in {moves} ausgeblendet.",
 			"hiddenFacing": "Verstaut ist es mit Blick nach {directions} in {moves} ausgeblendet.",
-			"approximate": "Ungefähr in {moves}: Der Umriss des Körpers bestimmt die Position, weil das Rig dort keine Gelenke hat.",
+			"approximate": "Ungefähr in {moves}: Das Bild des Körpers bestimmt die Position, weil es dort keine Gelenke gibt.",
 			"missing": "Nicht gezeichnet",
 			"preview": "{name} auf dem Rücken, Blick nach {direction}",
 			"edit": "Rückenansicht bearbeiten, Richtung {direction}",
@@ -1626,7 +1626,7 @@
 				"one": "{item}: {count} Frame auf dem Rücken sollte geprüft werden",
 				"other": "{item}: {count} Frames auf dem Rücken sollten geprüft werden"
 			},
-			"followed": "{item} folgt seinem Gelenk in {moves} (ungefähre Frames)",
+			"followed": "{item} folgt dem Körper in {moves} (ungefähre Frames)",
 			"followedCheck": {
 				"one": "{item}: {count} gefolgter Frame sollte geprüft werden",
 				"other": "{item}: {count} gefolgte Frames sollten geprüft werden"
@@ -5334,7 +5334,7 @@
 		"protected": "{layer} ist eine Hilfe und wird nicht gespeichert. Zeichne auf {art}.",
 		"itemAdded": "{name} hinzugefügt und angezogen.",
 		"placeHint": "Schiebe das Bild an seinen Platz und speichere dann.",
-		"noJoints": "Wenn alle Frames die Standpose nur verschieben, kann die Ausrüstung ihren Gelenken folgen. Zeichnest du die Pose neu, kann die Ausrüstung verschwinden.",
+		"noJoints": "Wenn alle Frames die Standpose nur verschieben, kann die Ausrüstung sichtbar bleiben. Zeichnest du die Pose neu, kann die Ausrüstung verschwinden.",
 		"blankFacings": "Noch kein Bild für: {facings}.",
 		"standingOnly": "Zu sehen nur in der Standpose, nicht in Animationen.",
 		"error": {
