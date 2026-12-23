@@ -759,6 +759,18 @@ test('updates in an already-used tab require an explicit click, preserve its rel
 	}
 });
 
+/** Jumps past the end of a notice's reading window and waits for it to leave. An update check that answers during the jump
+ *  makes the notice set its last timer again, which a stopped clock never reaches, so the clock keeps moving a little. */
+async function expectExpired(page: Page, notice: Locator, ms: number) {
+	await page.clock.fastForward(ms);
+	await expect
+		.poll(async () => {
+			await page.clock.runFor(10);
+			return notice.count();
+		})
+		.toBe(0);
+}
+
 async function openAbout(page: Page) {
 	await page.getByRole('button', { name: 'More options', exact: true }).click();
 	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
@@ -1208,8 +1220,7 @@ test('update notices expire without hiding the menu action, survive interaction,
 		await expect
 			.poll(() => server.requests.filter((path) => path.includes('release.json')).length)
 			.toBeGreaterThan(1);
-		await page.clock.fastForward(1000);
-		await expect(notice).toHaveCount(0);
+		await expectExpired(page, notice, 1000);
 		await page.getByRole('button', { name: 'More options', exact: true }).click();
 		const menu = page.locator('#experience-options');
 		const update = menu.getByRole('button', { name: 'Update to v8.9.2', exact: true });
@@ -1281,8 +1292,7 @@ test('update notices expire without hiding the menu action, survive interaction,
 		await page.emulateMedia({ reducedMotion: 'reduce' });
 		await expect(indicator).toHaveCSS('animation-duration', '0s');
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
-		await page.clock.fastForward(20000);
-		await expect(downloading).toHaveCount(0);
+		await expectExpired(page, downloading, 20000);
 		held.release();
 		await discover(page, d);
 		const latest = page.getByRole('status').filter({ hasText: 'Update to v8.9.4' });
@@ -1290,8 +1300,7 @@ test('update notices expire without hiding the menu action, survive interaction,
 		await expect(latest.locator('.bu-small')).toHaveText('Ready to update.');
 		await expect(latest.locator('[data-surface-chevron]')).toHaveCount(0);
 		await expect(latest.locator('.bu-notice-indicator')).toHaveCount(0);
-		await page.clock.fastForward(15000);
-		await expect(latest).toHaveCount(0);
+		await expectExpired(page, latest, 15000);
 		await page.evaluate(() => {
 			addEventListener(
 				'beforeunload',
