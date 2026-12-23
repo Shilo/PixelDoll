@@ -921,6 +921,7 @@ public static class PixelDollWin32 {
 				), JSON.stringify(result));
 				assert(Object.values(result.exits).includes(1), JSON.stringify(result));
 				assert.deepEqual(await registry(uninstallKey), before);
+				assert.deepEqual(await executableState(), oldExecutables, 'Cancel changed one of the installed executables.');
 				for (const file of [gui, companion, uninstaller]) assert(await exists(file), file + ' was removed.');
 			}
 			const retrySetup = spawn(installer, [], { stdio: 'ignore' });
