@@ -885,7 +885,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none) and the clip that mount flies with (mountFly). Role fly is the clip this character flies with when ridden as a mount; it never plays in its own Play mode. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none) and the clip that mount flies with (mountFly). When ridden, this character moves with its own idle, walk, run and jump choices and flies with role fly, which never plays in its own Play mode; the rider's mount.json holds only idle, walk and flight. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
