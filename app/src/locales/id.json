@@ -3462,7 +3462,7 @@
 		"changed": "Gambar atau perkiraan biaya berubah. Tinjau lagi perubahan ini.",
 		"keptDirections": "Salinan ini menyimpan gambar asli untuk arah berikut: {directions}.",
 		"incomplete": "Beberapa tampilan hasil edit tidak tersedia. Buka Aktivitas untuk melihat detail atau unduh hasil yang diterima.",
-		"reviewPending": "Simpan atau buang pratinjau tampilan di Aktivitas sebelum mengubah sumbernya.",
+		"reviewPending": "Simpan atau buang salinan yang diedit di Aktivitas sebelum mengubah sumbernya.",
 		"discardNotice": "Buang pratinjau? Biaya PixelLab tetap berlaku.",
 		"titleOf": "Salinan {name} yang diedit"
 	},

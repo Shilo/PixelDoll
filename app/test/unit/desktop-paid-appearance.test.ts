@@ -62,6 +62,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	doc: { id: fixture.characterId },
 	openingProjectId: () => undefined,
 	refreshProjects: async () => true,
+	syncStoredProject: vi.fn(),
 	creates: [],
 	gens: [],
 	moving: {}
@@ -83,7 +84,9 @@ vi.mock('../../src/studio/appearanceEdit.ts', () => ({
 	loadAppearance: fixture.load,
 	readAppearance: fixture.read,
 	saveAppearance: fixture.save,
-	discardAppearance: fixture.discard,
+	discardAppearance: fixture.discard
+}));
+vi.mock('../../src/studio/appearanceStatus.ts', () => ({
 	// Studio's rule: one POST per planned batch, under the attempt's scope.
 	appearanceReceipts: (attempt: { scope: string }, ledger: JobRec[]) =>
 		ledger

@@ -3553,7 +3553,7 @@
 		"changed": "Die Grafik oder der Kostenvoranschlag hat sich geändert. Prüfe die Änderung erneut.",
 		"keptDirections": "Die Kopie behält das Original für diese Richtungen: {directions}.",
 		"incomplete": "Einige bearbeitete Ansichten fehlen. Öffne die Aktivität für Details oder lade die vorhandenen Ergebnisse herunter.",
-		"reviewPending": "Speichere oder verwirf die Änderungsvorschau unter „Aktivität“, bevor du die Quelle änderst.",
+		"reviewPending": "Speichere oder verwirf die bearbeitete Kopie unter „Aktivität“, bevor du die Quelle änderst.",
 		"discardNotice": "Vorschau verwerfen? Die PixelLab-Kosten bleiben bestehen.",
 		"titleOf": "Bearbeitete Kopie von {name}"
 	},

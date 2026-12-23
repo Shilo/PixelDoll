@@ -13,6 +13,7 @@ import {
 	quoteAppearance,
 	readAppearance
 } from '../../src/studio/appearanceEdit.ts';
+import { appearanceStatus } from '../../src/studio/appearanceStatus.ts';
 
 const mock = vi.hoisted(() => ({
 	account: { key: 'offline-test-key', balance: null, balanceError: '' },
@@ -200,5 +201,20 @@ test('a source change between paid batches retains the first receipt and sends n
 	expect(first.complete).toBe(false);
 	expect(first.views).toHaveLength(1);
 	expect(first.records.map(({ id }) => id)).toEqual(['one-paid-job']);
+	// What the character list, the Wardrobe and Activity say about the same attempt.
+	const status = (change: object) => {
+		const { running, text } = appearanceStatus(attempt!, [{ ...jobs[0], ...change } as JobRec]);
+		return [running, text.key];
+	};
+	expect(appearanceStatus(attempt!, []).text.key).toBe('appearance.review');
+	expect(status({ state: 'running', jobs: [] })).toEqual([true, 'activity.inProgress']);
+	expect(status({ jobs: [{ results: [{ sha: 'view' }] }] })).toEqual([
+		false,
+		'activity.readyToReview'
+	]);
+	expect(status({ state: 'failed', jobs: [] })).toEqual([
+		false,
+		'generation.status.needsAttention'
+	]);
 	expect(mock.run).toHaveBeenCalledTimes(1);
 });

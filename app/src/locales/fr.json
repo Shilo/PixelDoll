@@ -3553,7 +3553,7 @@
 		"changed": "Le graphisme ou l’estimation a changé. Vérifiez à nouveau la modification.",
 		"keptDirections": "La copie conserve le dessin original pour ces directions : {directions}.",
 		"incomplete": "Certaines vues modifiées sont indisponibles. Ouvrez Activité pour voir les détails ou téléchargez les résultats reçus.",
-		"reviewPending": "Enregistrez ou abandonnez l’aperçu dans Activité avant de modifier sa source.",
+		"reviewPending": "Enregistrez ou abandonnez la copie modifiée dans Activité avant de modifier sa source.",
 		"discardNotice": "Abandonner l’aperçu ? Les frais PixelLab restent dus.",
 		"titleOf": "Copie modifiée de {name}"
 	},
