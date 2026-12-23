@@ -77,11 +77,24 @@ const names = (roleWords: readonly string[]) => (words: readonly string[]) =>
 export const namesAction = names([...ROLE_WORDS.attack, ...ROLE_WORDS.jump]);
 /** The punch or kick a character receives is no attack of its own. */
 const takesHit = names(['taking punch', 'taking a punch', 'taking a kick']);
+export const clipWords = (clip: RigAnimation) => [
+	...moveWords(clip.id),
+	...moveWords(clip.name ?? '')
+];
+/** The words of the ready-made action a clip was made with (rig.ts ClipSource.motion), which its own name need not say. */
+function presetWords(clip: RigAnimation) {
+	const motions = Object.values(clip.sources ?? {}).flatMap((source) => source?.motion ?? []);
+	return motions.length
+		? motions.flatMap((motion) =>
+				moveWords(/^(?:template-action:[^:]+|managed-[^:]+|authored):(.+)$/.exec(motion)?.[1] ?? '')
+			)
+		: moveWords(clip.source?.template_animation_id ?? '');
+}
 
 /**
  * The clip Automatic plays for a role. Moves are searched first, then States (a State is one held pose, so any Move
  * reads better): in each, the clip with the role's own ID, then the first whose ID or name has one of the role's words,
- * in the character's order. Idle, Walk and Run skip clips that also name an attack or jump, so a "walk-attack" never
+ * then the first made with a ready-made action that has one ("Charge", made as an Uppercut), in the character's order. Idle, Walk and Run skip clips that also name an attack or jump, so a "walk-attack" never
  * stands in for the walk. Standing is never picked: it is the last fallback. Attack up and down have none: they fall
  * back to Attack.
  */
@@ -94,12 +107,12 @@ export function automaticClip(
 	const gait = role !== 'attack' && role !== 'jump';
 	const find = (kind: 'move' | 'state') => {
 		const clips = animations.filter((clip) => clip.id !== DEFAULT_MOVE && clipKind(clip) === kind);
+		const fits = (words: readonly string[]) =>
+			namesRole(words) && !(gait ? namesAction(words) : takesHit(words));
 		return (
 			clips.find((clip) => clip.id === role) ??
-			clips.find((clip) => {
-				const words = [...moveWords(clip.id), ...moveWords(clip.name ?? '')];
-				return namesRole(words) && !(gait ? namesAction(words) : takesHit(words));
-			})
+			clips.find((clip) => fits(clipWords(clip))) ??
+			clips.find((clip) => fits([...clipWords(clip), ...presetWords(clip)]))
 		)?.id;
 	};
 	return find('move') ?? find('state');

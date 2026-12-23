@@ -11,6 +11,7 @@ import { characterBodySize } from './bounds.ts';
 import {
 	automaticClip,
 	chosenClip,
+	clipWords,
 	liveClips,
 	namesAction,
 	NO_FLIGHT,
@@ -76,7 +77,6 @@ const FLY_WORDS = [
 const HOVER_WORDS = ['hover*', 'idl*', 'breath*', 'float*'];
 const matches = (words: readonly string[]) => (word: string) =>
 	words.some((w) => (w.endsWith('*') ? word.startsWith(w.slice(0, -1)) : word === w));
-const clipWords = (clip: RigAnimation) => [...moveWords(clip.id), ...moveWords(clip.name ?? '')];
 const flies = (clip: RigAnimation) => clipWords(clip).some(matches(FLY_WORDS));
 
 /**

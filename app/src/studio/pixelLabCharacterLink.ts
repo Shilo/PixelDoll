@@ -8,7 +8,7 @@ import * as db from '../lib/store/db.ts';
 import type { DirectionName, Manifest, Project } from '../lib/store/manifest.ts';
 import type { StoredProject } from '../lib/store/project.ts';
 import { stableStringify } from '../lib/image/hash.ts';
-import { DIRECTIONS } from '../lib/rig/rig.ts';
+import { DIRECTIONS, humanoidBody } from '../lib/rig/rig.ts';
 import { registrationOffsets } from './equipmentZip.ts';
 import { moveReferenceView } from './moveSource.ts';
 
@@ -130,6 +130,10 @@ export async function linkPixelLabCharacter(
 	const source = await readPixelLabStanding(id, signal);
 	const character = source.extra.character;
 	const artOffset = registrationOffsets(source.project, project);
+	// PixelLab names an animal's body. Without it the character reads as a person: its moves then buy joint checks that fit
+	// only a humanoid. A mannequin can also be the import's guess for an unnamed body, so it changes nothing.
+	const { template } = source.project.manifest.rig;
+	const animal = template && !humanoidBody({ template }) ? { template } : {};
 	if (!artOffset || character?.id.toLowerCase() !== id.toLowerCase())
 		throw new LocalizedError(
 			'The standing views don’t match. Check that you used the link for the original character and pose.',
@@ -156,7 +160,7 @@ export async function linkPixelLabCharacter(
 			...current,
 			savedAt: new Date().toISOString(),
 			character: { id: character.id, looks: current.character?.looks || character.looks },
-			manifest: { ...current.manifest, rig: { ...current.manifest.rig, artOffset } }
+			manifest: { ...current.manifest, rig: { ...current.manifest.rig, ...animal, artOffset } }
 		};
 	});
 }

@@ -105,6 +105,25 @@ describe('Live views roles', () => {
 		expect(automaticClip([clip('taking-a-swing')], 'attack')).toBe('taking-a-swing');
 	});
 
+	test('A renamed move keeps the role of the ready-made action it was made with, after the moves whose name says it', () => {
+		const made = (id: string, motion: string) =>
+			({ ...clip(id), sources: { south: { route: 'pixminimax', motion } } }) as RigAnimation;
+		const charge = made('charge', 'template-action:pixminimax:uppercut');
+		expect(automaticClip([clip('walk'), charge], 'attack')).toBe('charge');
+		expect(automaticClip([charge, clip('bite')], 'attack')).toBe('bite');
+		expect(automaticClip([made('dash', 'managed-skeleton-v3:running-8-frames')], 'run')).toBe(
+			'dash'
+		);
+		// The name still rules a gait out, a blow received is no attack, and a description is not a preset.
+		expect(
+			automaticClip([made('dash-attack', 'managed-skeleton-v3:running-8-frames')], 'run')
+		).toBeUndefined();
+		expect(
+			automaticClip([made('ouch', 'managed-skeleton-v3:taking-punch')], 'attack')
+		).toBeUndefined();
+		expect(automaticClip([made('wave', 'pixminimax:punch the air')], 'attack')).toBeUndefined();
+	});
+
 	test('Idle, Walk and Run end at Standing; Attack and Jump end at the last gait made into one, then hold the pose', () => {
 		const animations = [clip('default', 'state'), clip('idle'), clip('punch'), clip('uppercut')];
 		const attack = ['punch', 'walk~attack', 'idle~attack'];
