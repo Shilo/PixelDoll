@@ -1497,7 +1497,13 @@ let releaseCharacterView: (() => void) | undefined;
  *  selection and undo stay, and the stage does not show loading. */
 export async function openProject(
 	id: string,
-	keep?: { wear?: string; quiet?: boolean; restore?: true; canOpen?: () => boolean }
+	keep?: {
+		wear?: string;
+		quiet?: boolean;
+		restore?: true;
+		canOpen?: () => boolean;
+		keepCurrentOnError?: boolean;
+	}
 ) {
 	if (keep?.restore && !DEMOS.some((demo) => demo.id === id) && !id.startsWith('rig-')) return;
 	const request = ++openRequest,
@@ -1694,15 +1700,15 @@ export async function openProject(
 		if (request !== openRequest) return;
 		if (keep?.canOpen && !keep.canOpen()) return;
 		if (keep?.restore && e instanceof ProjectNotFoundError) return;
-		doc.error = errorMessage(e);
+		if (!keep?.keepCurrentOnError || !store.project) doc.error = errorMessage(e);
 		// The demo's own open clears doc.error: say why the requested character is not shown.
-		if (id !== DEMO) {
+		if (id !== DEMO || keep?.keepCurrentOnError) {
 			console.error('open', e);
 			toast(message('state.couldNotOpenThatCharacterError', { error: errorMessage(e) }), {
 				error: e,
 				tone: 'danger'
 			});
-			if (!keep?.restore) return openProject(DEMO);
+			if (!keep?.restore && !keep?.keepCurrentOnError) return openProject(DEMO);
 		}
 	} finally {
 		release?.();

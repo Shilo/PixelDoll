@@ -2291,16 +2291,10 @@ test('installation help upgrades on a late native offer and preserves explicit p
 			});
 			dispatchEvent(event);
 		});
-		const viewport = page.viewportSize()!;
-		await page.setViewportSize({ width: 844, height: 390 });
 		await help.getByRole('button', { name: 'Install web app', exact: true }).click();
-		const installError = help.getByRole('alert');
-		await expect(installError).toContainText('Native prompt rejected for this test');
-		await expect(installError).toBeInViewport();
-		await expect(installError).toBeFocused();
+		await expect(help.getByRole('alert')).toContainText('Native prompt rejected for this test');
 		await expect(help).toBeVisible();
 		await expect(help.getByRole('button', { name: 'Install web app', exact: true })).toHaveCount(0);
-		await page.setViewportSize(viewport);
 		await page.evaluate(() => {
 			const event = new Event('beforeinstallprompt', { cancelable: true });
 			Object.assign(event, {

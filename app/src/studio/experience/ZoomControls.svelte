@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'whisper-i18n/svelte';
+	import { formatPercent, t } from 'whisper-i18n/svelte';
 	import { Minus, Plus } from '../icons.ts';
 	import { zoomStep, type SceneZoom } from './zoom.ts';
 	const description = $props.id();
@@ -17,14 +17,14 @@
 		/** A chosen scale, or null to show the fit again. */
 		onchange: (scale: number | null) => void;
 	} = $props();
-	const percent = $derived(Math.round(zoom.scale * 100));
+	const formatted = $derived(formatPercent(Math.round(zoom.scale * 100) / 100));
 	const words = $derived(
 		labels ?? {
 			group: t('zoomControls.sceneZoom'),
 			hint: t('zoomControls.titleWheelOrPinchToZoomFocus'),
 			reset: t('zoomControls.resetSceneZoom'),
 			resetHint: t('zoomControls.titleResetToTheFit0Or'),
-			percent: t('zoomControls.percentOfTheCharacterSTrueSize', { percent })
+			percent: `${t('zoomControls.sceneZoom')} ${formatted}`
 		}
 	);
 </script>
@@ -46,7 +46,7 @@
 		aria-label={words.reset}
 		aria-describedby={description}
 		title={words.resetHint}
-		onclick={() => onchange(null)}>{percent}%</button
+		onclick={() => onchange(null)}>{formatted}</button
 	>
 	<button
 		class="bu-action"

@@ -15,12 +15,12 @@ export interface RenderOptions {
 	mode: WorldMode;
 	anchor: Point;
 	camera: Point;
-	/** The character's eye line (geometry.ts placeWorld): the side view's horizon, matching the world image. */
+	/** The standing rig's fixed eye line: the side view's horizon, matching the world image. */
 	eye: number;
 	zoom?: Pick<SceneCamera, 'value' | 'anchor' | 'offset'>;
 }
 
-/** The approved prototype's perspective. The side view's horizon is the character's eye line, so its floor meets the
+/** The side view's horizon follows the standing rig, so its floor meets the
  * world image's horizon; the top-down view looks down from above the screen. */
 export function projection(options: RenderOptions) {
 	const { height: viewportHeight, mode, anchor, camera } = options;

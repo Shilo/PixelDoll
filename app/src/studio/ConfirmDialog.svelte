@@ -1,6 +1,6 @@
 <script lang="ts">
 	// A short alert that confirms one destructive action: a question, at most a line or two of consequence, Cancel and
-	// the action. The action edge stays in place as the message changes, and Cancel takes focus so Enter never destroys.
+	// the action. It stays centered at every size, unlike sheets, and Cancel takes focus so Enter never destroys.
 	import type { Snippet } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
 	import { Download, TriangleAlert } from './icons.ts';
@@ -18,7 +18,6 @@
 		blocked = false,
 		backup,
 		actionButton,
-		anchor = 'actions',
 		stayOnTop = false,
 		onconfirm,
 		oncancel,
@@ -40,8 +39,6 @@
 		 *  page. */
 		backup?: string;
 		actionButton?: Snippet<[label: string, disabled: boolean, activate: () => void]>;
-		/** Keep controls near the question stable if the alert contains an expandable form. */
-		anchor?: 'actions' | 'heading';
 		/** Stays above dialogs that open after it, such as the progress sheet of the request it holds back. */
 		stayOnTop?: boolean;
 		onconfirm: () => void;
@@ -107,7 +104,6 @@
 	bind:this={dialog}
 	use:backdropDismiss={dismiss}
 	class="confirm-dialog bu-dialog-surface"
-	data-anchor={anchor}
 	closedby={busy ? 'none' : undefined}
 	role="alertdialog"
 	aria-labelledby="{id}-title"
@@ -157,18 +153,12 @@
 
 <style>
 	.confirm-dialog {
-		--confirm-inset-start: max(16px, env(safe-area-inset-top));
-		--confirm-inset-end: max(24px, env(safe-area-inset-bottom));
 		width: min(340px, calc(100vw - 32px));
-		max-height: calc(100dvh - var(--confirm-inset-start) - var(--confirm-inset-end));
+		max-height: calc(100dvh - 32px);
 		margin: auto;
-		margin-block: auto var(--confirm-inset-end);
 		padding: 20px;
 		overflow: auto;
 		text-align: center;
-	}
-	.confirm-dialog[data-anchor='heading'] {
-		margin-block: var(--confirm-inset-start) auto;
 	}
 	.confirm-dialog::backdrop {
 		background: var(--bu-scrim);

@@ -1031,6 +1031,8 @@
 		"mount": "坐骑",
 		"mountItself": "{name}（自身）",
 		"mountMissing": "不可用的角色",
+		"openMount": "打开{name}",
+		"openMountConfirm": "切换到{name}？",
 		"noMount": "无坐骑",
 		"noMountHelp": "即使显示坐骑，也保持步行。",
 		"mountGone": "关联的坐骑已删除。请选择其他坐骑。",
@@ -1242,7 +1244,6 @@
 	"zoomControls": {
 		"sceneZoom": "场景缩放",
 		"titleWheelOrPinchToZoomFocus": "滚轮或双指捏合缩放。聚焦场景后可使用 +、- 和 0。中键单击可重置。",
-		"percentOfTheCharacterSTrueSize": "角色真实尺寸的 {percent}%",
 		"resetSceneZoom": "重置场景缩放",
 		"titleResetToTheFit0Or": "重置为适应大小（0 或中键单击场景）"
 	},

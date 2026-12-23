@@ -1058,6 +1058,8 @@
 		"mount": "Binek",
 		"mountItself": "{name} (kendisi)",
 		"mountMissing": "Kullanılamayan karakter",
+		"openMount": "{name} karakterini aç",
+		"openMountConfirm": "Karakter değiştirilsin mi? ({name})",
 		"noMount": "Binek yok",
 		"noMountHelp": "Binekler gösterilse de yaya kalır.",
 		"mountGone": "Bağlı binek silindi. Başka bir binek seçin.",
@@ -1276,7 +1278,6 @@
 	"zoomControls": {
 		"sceneZoom": "Sahne yakınlaştırması",
 		"titleWheelOrPinchToZoomFocus": "Fare tekerleğiyle veya iki parmakla yakınlaştırın. +, - ve 0 tuşlarını kullanmak için sahneye odaklanın. Orta tıklama yakınlaştırmayı sıfırlar.",
-		"percentOfTheCharacterSTrueSize": "Karakterin gerçek boyutunun %{percent} kadarı",
 		"resetSceneZoom": "Sahne yakınlaştırmasını sıfırlayın",
 		"titleResetToTheFit0Or": "Sığdırma düzeyine dönün (0 veya sahnede orta tıklama)"
 	},

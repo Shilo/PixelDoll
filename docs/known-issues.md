@@ -31,6 +31,7 @@ Accepted limitations and standing risks. They are not tasks: open work lives on 
 - **The Linux update prompt trusts the user's session.** PixelDoll verifies a Debian update against its release key, then asks for an administrator through its own polkit action. The root helper installs only a newer version of the PixelDoll package, and only the exact bytes PixelDoll verified, but it does not check the release signature itself. A program already running as the same user could ask through the same prompt with a package it built under PixelDoll's name. Any such program can already show a generic administrator prompt, so check what you install when PixelDoll did not just offer an update. [Desktop architecture](architecture/desktop-mcp.md)
 - **A Linux update that apt stops partway can leave PixelDoll half-installed.** If apt fails after unpacking the new version, for example in a package script, PixelDoll keeps running and offers the download. The next launch already runs the new version, which then counts itself current. Installing the downloaded package again, or running `sudo dpkg --configure -a`, finishes the update.
 - **A Mac update interrupted at the wrong moment can leave PixelDoll in a backup folder.** PixelDoll updates only an app on APFS, where the updater swaps the old and new app in one step. If that swap fails anyway, the updater falls back to two moves and puts the old app back if the second fails. A crash or power loss between the two moves leaves the old app in a temporary folder and none in Applications; reinstalling from the disk image fixes it.
+- Silent Windows setup can leave the app and its MCP companion at different versions if another program keeps the companion memory-mapped after closing its file handle (setup exits with code 1, and running setup again after the program releases the file repairs the install).
 - **Updating a Mac from Desktop 1.0.0 ends the Cloud Sync sign-in.** WebKit keeps the key that protects the saved sign-in in the Keychain under the app ID, which changed after 1.0.0. The library stays; connect Cloud Sync again once.
 - **macOS first launch is not qualified.** The Mac app is ad hoc signed and not notarized. Tests install it from the disk image on GitHub-hosted runners without the quarantine flag. Opening a browser download through Gatekeeper's Open Anyway, and updating such a copy, still need a manual check on a real Mac.
 
@@ -562,10 +563,8 @@ can lose unexported work.
   canvas limit, PixelDoll trims transparent margins if they fit and keeps the existing artwork if any painted pixel would
   be cut.
 
-- On a 390 px phone with the equipment panel expanded, the character sprite overlaps the Preview / Top-down /
-  Side-scroller labels (Later card "Keep the phone character clear of the view tabs").
-- The character is drawn at a whole-pixel scale rounded down from the target, so on desktop it fills about 56% of the
-  free stage height instead of 60% (Characters) and slightly less than 75% on Customize.
+- The camera keeps room for a mounted, flying rider and never changes with the character, so a standing character fills
+  only about 38% of the free stage height on Characters and 36% on Customize (measured at 1280×800).
 - Windows shorter than about 250 px (for example 320×240) hide the equipment panel until the window grows, so only the
   stage and playback remain.
 - Side-panel landscape sizes (844×390, 667×375, 568×320) shift the world image off-center when centering it on the

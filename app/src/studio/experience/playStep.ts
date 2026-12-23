@@ -1,13 +1,14 @@
 // One step of Play (Top-down and Side-scroller): travel, attack and jump timing, the shown clip and its frame. The stage
 // steps it once per animation frame with live input; render_play_sequence steps it through a script, so both play alike.
 import type { DirectionName, Preset } from '../../lib/store/manifest.ts';
-import { roleFacing } from '../../lib/runtime/facing.js';
 import { heldAttack, resolveAttack, type AttackChoice } from './attack.ts';
 import { MOTION } from './config.ts';
-import { airborne } from './jump.ts';
+import { airborne, flightPhase } from './jump.ts';
 import { LiveActions } from './liveActions.ts';
 import type { LiveClips } from './liveRoles.ts';
 import type { LiveLayering } from './liveSettings.ts';
+import { mountClockDelta, sampleMountFrame, type MountView } from './mounts.ts';
+import type { MountMotion } from './characterMount.ts';
 import {
 	attackTravelScale,
 	integrateMovement,
@@ -20,11 +21,11 @@ import {
 	actionGait,
 	advancePlayback,
 	gaitCell,
+	jumpSequence,
 	liveActionFallback,
 	livePlaybackDelta,
 	resolveLive,
 	resolvePreview,
-	roleCandidates,
 	RIDE_MOVE,
 	RIDING_STATE,
 	type BodySequence,
@@ -103,9 +104,13 @@ export interface PlayFrame {
 	/** How fast a flying mount flaps against its clip's own pace (mountClockDelta): 1 hovering and up to cruising
 	 *  speed, rising with any faster speed up to MOTION.sprintMultiplier at a full sprint. */
 	flightRate: number;
+	jumpPhase: number | null;
+	mountMotion: Pick<MountMotion, 'moving' | 'sprinting' | 'jumping'>;
+	/** Travel before a click destination trims the last step. */
+	mountTravel: Pick<NonNullable<MountMotion['travel']>, 'velocity' | 'facing' | 'side'>;
 }
 
-/** The facing the mount takes: the travel facing when it has one, else the rider's. */
+/** The rider's travel facing, used for its grounding and seat adjustments. */
 export const mountFacing = (loco: Presentation | null, fallback: DirectionName) =>
 	loco?.intendedDirection ?? loco?.direction ?? fallback;
 
@@ -119,6 +124,10 @@ export class PlayStep {
 	attackFallback = 'no-action';
 	#layered: LiveActions['attack'] = null;
 	#lower: AttackLegs | undefined;
+	#mountClock: { view: MountView; duration: number; elapsed: number } | undefined;
+	#mountGait: PlaybackClock | undefined;
+	#mountPrevious: Presentation | undefined;
+	#mountId: string | undefined;
 
 	/** The legs under the playing attack, if any. */
 	get legs(): Readonly<AttackLegs> | undefined {
@@ -134,6 +143,10 @@ export class PlayStep {
 		this.attackFallback = 'no-action';
 		this.#layered = null;
 		this.#lower = undefined;
+		this.#mountClock = undefined;
+		this.#mountGait = undefined;
+		this.#mountPrevious = undefined;
+		this.#mountId = undefined;
 	}
 
 	/** Advances by `dt` ms of play. */
@@ -142,7 +155,7 @@ export class PlayStep {
 		const { goal, paused, sprinting = false } = input;
 		let velocity = paused ? { x: 0, y: 0 } : input.velocity;
 		const actions = this.actions;
-		// Locomotion never remembers the action facing. Mount travel is resolved from this pose.
+		// Locomotion keeps a separate facing from the action so the seat follows travel.
 		const loco = resolveLive(a, {
 			velocity,
 			// Sprinting plays Run, or Walk faster (livePlaybackDelta scales Walk with the speed).
@@ -208,6 +221,7 @@ export class PlayStep {
 			MOTION.sprintMultiplier,
 			Math.max(1, Number.isFinite(strength) ? (speed / cruise) * Math.min(1, strength) : 1)
 		);
+		const mountVelocity = velocity;
 		let arrived = false;
 		if (goal && !paused) {
 			const reach = (speed * dt) / 1000;
@@ -234,11 +248,7 @@ export class PlayStep {
 			// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
 			// Jump plays only in the walking facing, as in every exported runtime (roleFacing's exact rule). On a mount
 			// the mount does the jumping: the rider keeps its riding pose.
-			const leap =
-				flying && !mounted && loco.direction
-					? roleFacing(roleCandidates(a, roles.jump), 'exact', { x: 0, y: 0 }, loco.direction)
-					: null;
-			flight = leap ? a.animations.get(leap.clip)?.get(leap.direction) : undefined;
+			flight = flying && !mounted ? jumpSequence(a, roles.jump, loco.direction) : undefined;
 			shown = actions.attack?.sequence ?? flight;
 			if (shown) {
 				p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });
@@ -314,8 +324,63 @@ export class PlayStep {
 				: velocity.x || velocity.y
 					? travelDelta(velocity, dt, travelRate)
 					: Math.max(0, dt),
-			flightRate
+			flightRate,
+			jumpPhase: flying ? flightPhase(actions.jump) : null,
+			mountMotion: { moving: loco.moving, sprinting: loco.moving && sprinting, jumping: flying },
+			mountTravel: { velocity: mountVelocity, facing: scene.facing, side }
 		};
+	}
+
+	mountMotion(frame: PlayFrame): Pick<MountMotion, 'moving' | 'sprinting' | 'jumping' | 'travel'> {
+		return {
+			...frame.mountMotion,
+			travel: {
+				...frame.mountTravel,
+				previous: this.#mountPrevious,
+				previousMountId: this.#mountId
+			}
+		};
+	}
+
+	/** Both Play hosts use the mount's own timelines. Jump samples the arc while its gait keeps time. */
+	mountFrame(view: MountView | undefined, frame: PlayFrame, dt: number): number | undefined {
+		if (!view || view.mountId !== this.#mountId) {
+			this.#mountClock = undefined;
+			this.#mountGait = undefined;
+			this.#mountPrevious = undefined;
+			this.#mountId = view?.mountId;
+		}
+		if (!view) return undefined;
+		this.#mountPrevious = view.gait;
+		if (view.gait && !view.lift) {
+			this.#mountClock = undefined;
+			const ground = view.travelPace ? travelDelta(frame.velocity, dt, frame.travelRate) : dt;
+			this.#mountGait = advancePlayback(
+				view.gait,
+				this.#mountGait,
+				frame.jumpPhase === null || view.jumping ? ground : 0
+			);
+			return view.jumping && frame.jumpPhase !== null
+				? sampleMountFrame(view, 0, frame.jumpPhase)
+				: sampleMountFrame(view, this.#mountGait.elapsedMs);
+		}
+		this.#mountGait = undefined;
+		if (view.jumping && frame.jumpPhase !== null) return sampleMountFrame(view, 0, frame.jumpPhase);
+		const previous = this.#mountClock;
+		const duration = view.frames.reduce((sum, entry) => sum + entry.ms, 0);
+		const continuing =
+			previous?.view.clip === view.clip &&
+			previous?.view.lift === view.lift &&
+			previous?.view.moving === view.moving;
+		const ground = frame.jumpPhase !== null ? 0 : view.travelPace ? frame.mountDelta : dt;
+		const elapsed =
+			previous && continuing
+				? ((previous.elapsed / previous.duration) * duration +
+						mountClockDelta(view, ground, dt, frame.flightRate)) %
+					duration
+				: 0;
+		this.#mountClock = { view, duration, elapsed };
+		return sampleMountFrame(view, elapsed);
 	}
 
 	/** After the frame is drawn with `lower`: an attack the art could not layer plays whole. */

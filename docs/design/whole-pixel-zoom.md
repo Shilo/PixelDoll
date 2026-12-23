@@ -3,6 +3,13 @@
 Status: Later, low priority. No visual problem has been reported; this records the analysis so the work can start without
 rediscovery. Board card: "Make scene zoom levels whole-pixel".
 
+**Superseded in part (2026-12-23).** At 100% a standing body is now 45 CSS pixels tall at any sprite resolution, not one
+CSS pixel per art pixel, so whole zoom percentages do not guarantee whole source-pixel scaling. Each art pixel spans
+zoom × 45 / body height CSS pixels: at `devicePixelRatio` 1 a 30-pixel body gets a whole 3x at 200% but 1.5x at 100%,
+while only a body whose height divides 45 is whole at every whole multiple. `actorScale` is gone: Customize's fit comes
+from `stageFit` and `rigScale` in `app/src/studio/experience/zoom.ts`, which round to whole device pixels only when
+that changes the standing height by at most 3%. Redo the analysis below before starting.
+
 ## Background
 
 Scene zoom is absolute (see "Scene zoom" in [production-experience.md](production-experience.md)): 100% is one CSS

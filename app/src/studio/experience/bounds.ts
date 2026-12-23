@@ -270,27 +270,6 @@ export function previewBounds(project: Project) {
 	};
 }
 
-/** Fit the complete pivot-relative frame into the room around the feet: `above` the pivot (the hero's share of
- * the free stage height), `side` px each way from it and `below` it. Oversize gear and large imported sprites must
- * not cross controls. Prefer whole device pixels; a source larger than the room is minified with nearest-neighbor
- * sampling. */
-export function actorScale(
-	frame: { w: number; h: number; x: number; y: number },
-	room: { above: number; side: number; below: number },
-	dpr = 1
-): number {
-	const fit = Math.max(
-		0,
-		Math.min(
-			room.side / Math.max(1, frame.x),
-			room.side / Math.max(1, frame.w - frame.x),
-			frame.y > 0 ? room.above / frame.y : Infinity,
-			frame.h - frame.y > 0 ? room.below / (frame.h - frame.y) : Infinity
-		)
-	);
-	return snapActorScale(fit, dpr);
-}
-
 /** Whole device pixels for magnified artwork, nearest-neighbor minification below one device pixel. */
 export function snapActorScale(fit: number, dpr: number) {
 	const density = Math.max(1, dpr);

@@ -29,7 +29,6 @@ ManifestDPIAwareness PerMonitorV2
 !include "FileAssociation.nsh"
 !include "Win\COM.nsh"
 !include "Win\Propkey.nsh"
-!include "Win\RestartManager.nsh"
 !include "StrFunc.nsh"
 ${StrCase}
 ${StrLoc}
@@ -551,8 +550,18 @@ LangString pixelDollNativeUpdateBusy 0 "Close PixelDoll and any connected AI app
 LangString pixelDollNativeUpdateFailed 0 "PixelDoll could not replace the installed files. Close PixelDoll and any connected AI apps, then run setup again."
 LangString pixelDollCloseToContinue 0 "PixelDoll is running, or an AI app is using it.$\n$\nClick OK to close PixelDoll and continue. PixelDoll saves your work first, or asks you if it cannot. Connected AI apps lose PixelDoll until they reconnect."
 LangString pixelDollWaitingToClose 0 "Waiting for PixelDoll to close. If it asks about work that is not saved, answer it first."
-LangString pixelDollCloseDeclined 0 "PixelDoll is still running. Close it and run this again."
+LangString pixelDollCloseDeclined 0 "Close PixelDoll and any connected AI apps, then run this again."
 LangString pixelDollCloseFailed 0 "PixelDoll is still open. Quit it from the system tray, close any connected AI apps, then run this again."
+LangString pixelDollFileDetails 0 "$0 (Windows error $1)"
+LangString pixelDollFileBlocked 0 "Another program may be using a PixelDoll file. Close it if you can, or wait a moment, then choose Retry.$\n$\n$(pixelDollFileDetails)"
+LangString pixelDollFileDenied 0 "Windows denied access to a PixelDoll file. Check that your account can change the file, then choose Retry.$\n$\n$(pixelDollFileDetails)"
+LangString pixelDollProcessUnverified 0 "Another program, or PixelDoll in another Windows account, may be using this file. Close it if you can, then choose Retry.$\n$\n$(pixelDollFileDetails)"
+LangString pixelDollFileBlockedStatus 0 "Close the program using $0 and try again."
+LangString pixelDollFileDeniedStatus 0 "Access denied to $0. Check permissions and try again."
+LangString pixelDollFileFailedStatus 0 "Could not change $0. Check the error in Details."
+LangString pixelDollInstallLeaseStatus 0 "Close connected AI apps and other setup windows, then try again."
+LangString pixelDollExtractionFailed 0 "Setup could not write $0. Free the file and run setup again."
+LangString pixelDollInstallLeaseUnavailable 0 "Setup could not get exclusive access to the PixelDoll install folder. Close connected AI apps and other PixelDoll setup windows, then try again. If the problem persists, check your access to the install folder."
 {{/each}}
 !insertmacro MUI_RESERVEFILE_LANGDLL
 {{#each language_files}}
@@ -738,6 +747,21 @@ Section WebView2
   ${EndIf}
 SectionEnd
 
+; Silent NSIS can skip a failed File instruction. Abort before extracting
+; the next payload or updating the install metadata.
+!macro VerifyPixelDollExtraction file
+  ${If} ${Errors}
+    ${If} $NativeRestart = 1
+      Goto pixeldoll_stage_abort
+    ${ElseIf} ${Silent}
+    ${OrIf} $PassiveMode = 1
+      StrCpy $0 "${file}"
+      SetErrorLevel 1
+      Abort "$(pixelDollExtractionFailed)"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 Section Install
   SetOutPath $INSTDIR
 
@@ -745,9 +769,7 @@ Section Install
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
 
-  ${If} $NativeRestart <> 1
-    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
-  ${Else}
+  ${If} $NativeRestart = 1
     ClearErrors
     GetTempFileName $NativeUpdateStage "$INSTDIR"
     IfErrors pixeldoll_stage_abort
@@ -760,8 +782,11 @@ Section Install
   ; Extract the native pair together, in a staging folder during native restart.
   ClearErrors
   File "${MAINBINARYSRCPATH}"
+  !insertmacro VerifyPixelDollExtraction "${MAINBINARYNAME}.exe"
   {{#each binaries}}
+    ClearErrors
     File /a "/oname={{this}}" "{{no-escape @key}}"
+    !insertmacro VerifyPixelDollExtraction "{{this}}"
   {{/each}}
   ${If} $NativeRestart = 1
     IfErrors pixeldoll_stage_abort
@@ -911,21 +936,17 @@ Section Uninstall
     !insertmacro NSIS_HOOK_PREUNINSTALL
   !endif
 
-  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
-
-  ; Delete the app directory and its content from disk
-  ; Copy main executable
-  Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; Keep the uninstall entry if a new file lock prevented removal.
+  {{#each binaries}}
+    !insertmacro RemovePixelDollExecutable "$INSTDIR\\{{this}}"
+  {{/each}}
+  !insertmacro RemovePixelDollExecutable "$INSTDIR\${MAINBINARYNAME}.exe"
 
   ; Delete resources
   {{#each resources}}
     Delete "$INSTDIR\\{{this.[1]}}"
   {{/each}}
 
-  ; Delete external binaries
-  {{#each binaries}}
-    Delete "$INSTDIR\\{{this}}"
-  {{/each}}
   ; Companions cannot start while the lease is held, so release it only once both executables are gone.
   !insertmacro ReleasePixelDollLease
   Delete "$INSTDIR\.pixeldoll-update.lock"
