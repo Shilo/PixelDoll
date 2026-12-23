@@ -1,33 +1,95 @@
+Var PixelDollRetryConfirmed
+
+; The file operation runs again only when the owner selects Retry.
+!macro PixelDollRetry path
+  !define /redef PIXELDOLL_RETRY_ID ${__LINE__}
+  ${GetFileName} "${path}" $0
+  DetailPrint "$(pixelDollFileDetails)"
+  ${If} $NativeRestart = 1
+    Push $0
+    !insertmacro PixelDollFindInstalled
+    ${If} $0 = 1
+      SetErrorLevel 1
+      DetailPrint "$(pixelDollNativeUpdateBusy)"
+      Abort "$(pixelDollNativeUpdateBusy)"
+    ${ElseIf} $0 = 2
+      Pop $0
+      SetErrorLevel 1
+      Abort "$(pixelDollProcessUnverified)"
+    ${EndIf}
+    Pop $0
+  ${EndIf}
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+  ${AndIf} $NativeRestart <> 1
+  ${AndIf} $UpdateMode <> 1
+    Push $0
+    Push $1
+    !insertmacro PixelDollFindInstalled
+    ${If} $0 = 1
+    ${AndIf} $1 = 32
+    ${AndIf} $PixelDollRetryConfirmed = 0
+      StrCpy $PixelDollRetryConfirmed 1
+      Push $2
+      !insertmacro ConfirmPixelDollClose no
+      !insertmacro PixelDollFindProcess "pixeldoll-mcp.exe" stop
+      Pop $2
+      Pop $1
+      Pop $0
+      Goto pixeldoll_retry_${PIXELDOLL_RETRY_ID}
+    ${EndIf}
+    ${If} $0 = 2
+      Pop $1
+      Pop $0
+      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(pixelDollProcessUnverified)" IDRETRY pixeldoll_retry_${PIXELDOLL_RETRY_ID}
+    ${Else}
+      Pop $1
+      Pop $0
+      ${If} $1 = 5
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(pixelDollFileDenied)" IDRETRY pixeldoll_retry_${PIXELDOLL_RETRY_ID}
+      ${Else}
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(pixelDollFileBlocked)" IDRETRY pixeldoll_retry_${PIXELDOLL_RETRY_ID}
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+  SetErrorLevel 1
+  Abort "$(pixelDollFileDetails)"
+  pixeldoll_retry_${PIXELDOLL_RETRY_ID}:
+!macroend
+
 ; Keep the process check separate from the file access guard. A reader,
 ; mapped file, or permissions problem can block this open without a process.
 !macro VerifyBinaryAvailable executablePath access sharing attempts
   Push $0
   Push $1
   Push $R9
-  StrCpy $R9 ${attempts}
+  StrCpy $PixelDollRetryConfirmed 0
   ${Do}
-    System::Call 'kernel32::CreateFileW(w "${executablePath}", i ${access}, i ${sharing}, p 0, i 3, i 128, p 0) p.r0 ?e'
-    Pop $1
-    ${If} $0 P<> -1
-      System::Call 'kernel32::CloseHandle(p r0)'
-      StrCpy $1 0
+    StrCpy $R9 ${attempts}
+    ${Do}
+      System::Call 'kernel32::CreateFileW(w "${executablePath}", i ${access}, i ${sharing}, p 0, i 3, i 128, p 0) p.r0 ?e'
+      Pop $1
+      ${If} $0 P<> -1
+        System::Call 'kernel32::CloseHandle(p r0)'
+        StrCpy $1 0
+        ${ExitDo}
+      ${EndIf}
+      ${If} $1 <> 32
+      ${AndIf} $1 <> 33
+        ${ExitDo}
+      ${EndIf}
+      IntOp $R9 $R9 - 1
+      ${IfThen} $R9 = 0 ${|} ${ExitDo} ${|}
+      Sleep 100
+    ${Loop}
+    ${If} $1 <> 0
+    ${AndIf} $1 <> 2
+    ${AndIf} $1 <> 3
+      !insertmacro PixelDollRetry "${executablePath}"
+    ${Else}
       ${ExitDo}
     ${EndIf}
-    ${If} $1 <> 32
-    ${AndIf} $1 <> 33
-      ${ExitDo}
-    ${EndIf}
-    IntOp $R9 $R9 - 1
-    ${IfThen} $R9 = 0 ${|} ${ExitDo} ${|}
-    Sleep 100
   ${Loop}
-  ${If} $1 <> 0
-  ${AndIf} $1 <> 2
-  ${AndIf} $1 <> 3
-    StrCpy $0 "${executablePath}"
-    SetErrorLevel 1
-    Abort "$(pixelDollFileUnavailable)"
-  ${EndIf}
   Pop $R9
   Pop $1
   Pop $0
@@ -37,26 +99,48 @@
   Push $0
   Push $1
   Push $R9
-  StrCpy $R9 30
+  StrCpy $PixelDollRetryConfirmed 0
   ${Do}
-    System::Call 'kernel32::DeleteFileW(w "${path}") i.r0 ?e'
-    Pop $1
-    ${If} $0 <> 0
-    ${OrIf} $1 = 2
-    ${OrIf} $1 = 3
+    StrCpy $R9 30
+    ${Do}
+      System::Call 'kernel32::DeleteFileW(w "${path}") i.r0 ?e'
+      Pop $1
+      ${If} $0 <> 0
+      ${OrIf} $1 = 2
+      ${OrIf} $1 = 3
+        ${ExitDo}
+      ${EndIf}
+      Sleep 100
+      IntOp $R9 $R9 - 1
+    ${LoopUntil} $R9 = 0
+    ${If} $R9 = 0
+      !insertmacro PixelDollRetry "${path}"
+    ${Else}
       ${ExitDo}
     ${EndIf}
-    Sleep 100
-    IntOp $R9 $R9 - 1
-  ${LoopUntil} $R9 = 0
-  ${If} $R9 = 0
-    StrCpy $0 "${path}"
-    SetErrorLevel 1
-    Abort "$(pixelDollFileNotRemoved)"
-  ${EndIf}
+  ${Loop}
   Pop $R9
   Pop $1
   Pop $0
+!macroend
+
+; Normalize DOS, UNC, junction and 8.3 spellings through a metadata handle.
+!macro PixelDollCanonicalPath path
+  System::Call 'kernel32::CreateFileW(w "${path}", i 0, i 7, p 0, i 3, i 0, p 0) p.R7'
+  ${If} $R7 P<> -1
+    System::Call 'kernel32::GetFinalPathNameByHandleW(p R7, w .R8, i ${NSIS_MAX_STRLEN}, i 0) i.R3'
+    System::Call 'kernel32::CloseHandle(p R7)'
+    ${If} $R3 > 0
+    ${AndIf} $R3 < ${NSIS_MAX_STRLEN}
+      StrCpy $R7 $R8 8
+      ${If} $R7 == "\\?\UNC\"
+        StrCpy ${path} $R8 "" 8
+        StrCpy ${path} "\\${path}"
+      ${Else}
+        StrCpy ${path} $R8 "" 4
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 ; $0 returns whether a live process was verified at this executable path.
@@ -72,24 +156,13 @@ Var PixelDollLocalProcessId
   Push $R5
   Push $R6
   Push $R7
+  Push $R8
+  Push $R9
   StrCpy $0 0
   StrCpy $R6 "$INSTDIR\${executable}"
-  ; Open for metadata only, which works even if a reader denies sharing.
-  System::Call 'kernel32::CreateFileW(w R6, i 0, i 7, p 0, i 3, i 0, p 0) p.R4'
-  ${If} $R4 P<> -1
-    System::Call 'kernel32::GetFinalPathNameByHandleW(p R4, w .R5, i ${NSIS_MAX_STRLEN}, i 0) i.R3'
-    System::Call 'kernel32::CloseHandle(p R4)'
-    ${If} $R3 > 0
-    ${AndIf} $R3 < ${NSIS_MAX_STRLEN}
-      StrCpy $R6 $R5 8
-      ${If} $R6 == "\\?\UNC\"
-        StrCpy $R6 $R5 "" 8
-        StrCpy $R6 "\\$R6"
-      ${Else}
-        StrCpy $R6 $R5 "" 4
-      ${EndIf}
-    ${EndIf}
-  ${EndIf}
+  GetFullPathName /SHORT $R9 "$R6"
+  ${GetFileName} "$R9" $R9
+  !insertmacro PixelDollCanonicalPath $R6
   System::Call 'kernel32::CreateToolhelp32Snapshot(i 2, i 0) p.R0'
   ${If} $R0 P<> -1
     ; PROCESSENTRY32W in the x86 Unicode installer has nine 32-bit fields
@@ -103,16 +176,23 @@ Var PixelDollLocalProcessId
         IntOp $R3 $R1 + 36
         System::Call '*$R3(&w260 .R5)'
         ${If} $R5 == "${executable}"
+        ${OrIf} $R5 == $R9
           System::Call '*$R1(i, i, i.R3)'
           !if "${action}" == "stop"
-            System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i R3) p.R4'
+            System::Call 'kernel32::OpenProcess(i 0x101001, i 0, i R3) p.R4 ?e'
           !else
-            System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i R3) p.R4'
+            System::Call 'kernel32::OpenProcess(i 0x101000, i 0, i R3) p.R4 ?e'
           !endif
+          Pop $R7
           ${If} $R4 P<> 0
             System::Call 'kernel32::QueryFullProcessImageNameW(p R4, i 0, w .R5, *i ${NSIS_MAX_STRLEN}) i.R3'
             ${If} $R3 <> 0
-            ${AndIf} $R5 == $R6
+              !insertmacro PixelDollCanonicalPath $R5
+            ${ElseIf} $0 = 0
+              StrCpy $0 2
+              StrCpy $R5 ""
+            ${EndIf}
+            ${If} $R5 == $R6
               System::Call 'kernel32::WaitForSingleObject(p R4, i 0) i.R3'
               ${If} $R3 = 258
                 !if "${action}" == "find"
@@ -142,6 +222,9 @@ Var PixelDollLocalProcessId
             !if "${action}" != "stop"
               ${IfThen} $0 = 1 ${|} ${ExitWhile} ${|}
             !endif
+          ${ElseIf} $R7 <> 87
+          ${AndIf} $0 = 0
+            StrCpy $0 2
           ${EndIf}
         ${EndIf}
         System::Call 'kernel32::Process32NextW(p R0, p R1) i.R2'
@@ -150,6 +233,8 @@ Var PixelDollLocalProcessId
     ${EndIf}
     System::Call 'kernel32::CloseHandle(p R0)'
   ${EndIf}
+  Pop $R9
+  Pop $R8
   Pop $R7
   Pop $R6
   Pop $R5
@@ -160,12 +245,26 @@ Var PixelDollLocalProcessId
   Pop $R0
 !macroend
 
+!macro PixelDollFindInstalled
+  Push $R8
+  !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
+  StrCpy $R8 $0
+  ${If} $0 <> 1
+    !insertmacro PixelDollFindProcess "pixeldoll-mcp.exe" find
+    ${If} $0 = 0
+      StrCpy $0 $R8
+    ${EndIf}
+  ${EndIf}
+  Pop $R8
+!macroend
+
 !macro QuitPixelDoll allowReplacement
   Push $R8
+  Push $R9
   !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
   ${If} $0 = 1
     !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" local
-    ${If} $0 = 0
+    ${If} $0 <> 1
       ; It may have exited between the first two snapshots.
       !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
     ${Else}
@@ -175,16 +274,17 @@ Var PixelDollLocalProcessId
       Exec '"$INSTDIR\${MAINBINARYNAME}.exe" --quit'
       ${IfNot} ${Errors}
         ; Studio may need to ask the owner about unsaved work.
-        StrCpy $1 1200
+        System::Call 'kernel32::GetTickCount() i.R9'
         ${Do}
           Sleep 100
           !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" local
-          ${IfThen} $0 = 0 ${|} ${ExitDo} ${|}
+          ${IfThen} $0 <> 1 ${|} ${ExitDo} ${|}
           !if "${allowReplacement}" == "yes"
             ${IfThen} $PixelDollLocalProcessId <> $R8 ${|} ${ExitDo} ${|}
           !endif
-          IntOp $1 $1 - 1
-        ${LoopUntil} $1 = 0
+          System::Call 'kernel32::GetTickCount() i.r1'
+          IntOp $1 $1 - $R9
+        ${LoopUntil} $1 >= 120000
       ${EndIf}
       !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
       !if "${allowReplacement}" == "yes"
@@ -205,6 +305,7 @@ Var PixelDollLocalProcessId
       Abort "$(pixelDollCloseFailed)"
     ${EndIf}
   ${EndIf}
+  Pop $R9
   Pop $R8
 !macroend
 
@@ -220,14 +321,12 @@ Var PixelDollLocalProcessId
 
 ; Keep the lease throughout the file changes, even on a clean interactive run.
 !macro OfferToClosePixelDoll
+  Push $R9
   Push $0
   Push $1
   Push $2
   StrCpy $2 0
-  !insertmacro PixelDollFindProcess "${MAINBINARYNAME}.exe" find
-  ${If} $0 = 0
-    !insertmacro PixelDollFindProcess "pixeldoll-mcp.exe" find
-  ${EndIf}
+  !insertmacro PixelDollFindInstalled
   ${If} $0 = 1
     ${If} ${Silent}
     ${OrIf} $PassiveMode = 1
@@ -239,7 +338,7 @@ Var PixelDollLocalProcessId
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1
   ${AndIf} ${FileExists} "$INSTDIR\."
-    StrCpy $1 100
+    System::Call 'kernel32::GetTickCount() i.R9'
     ${Do}
       ${If} $2 = 1
         !insertmacro PixelDollFindProcess "pixeldoll-mcp.exe" stop
@@ -248,8 +347,7 @@ Var PixelDollLocalProcessId
         !insertmacro PixelDollFindProcess "pixeldoll-mcp.exe" find
         ${If} $0 = 1
           !insertmacro ConfirmPixelDollClose yes
-          ; The quit wait also uses $1.
-          StrCpy $1 100
+          System::Call 'kernel32::GetTickCount() i.R9'
         ${EndIf}
       ${EndIf}
       System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0'
@@ -258,9 +356,10 @@ Var PixelDollLocalProcessId
         ${ExitDo}
       ${EndIf}
       Sleep 100
-      IntOp $1 $1 - 1
-    ${LoopUntil} $1 = 0
-    ${If} $1 = 0
+      System::Call 'kernel32::GetTickCount() i.r1'
+      IntOp $1 $1 - $R9
+    ${LoopUntil} $1 >= 10000
+    ${If} $NativeUpdateLease == ""
       SetErrorLevel 1
       Abort "$(pixelDollInstallLeaseUnavailable)"
     ${EndIf}
@@ -277,6 +376,7 @@ Var PixelDollLocalProcessId
   Pop $2
   Pop $1
   Pop $0
+  Pop $R9
 !macroend
 
 ; Lets AI apps start companions again once setup or the uninstaller no longer needs the files.
@@ -345,11 +445,11 @@ FunctionEnd
     !insertmacro VerifyBinaryAvailable "$INSTDIR\${MAINBINARYNAME}.exe" 0x40000000 1 100
     ; A companion can win the race after Studio exits. Refuse the update if it
     ; obtained the lease, even though Studio confirmed it was safe to close.
-    System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0'
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\.pixeldoll-update.lock", i 0xC0000000, i 0, p 0, i 4, i 128, p 0) p.r0 ?e'
+    Pop $1
     StrCpy $NativeUpdateLease $0
     ${If} $NativeUpdateLease P= -1
-      SetErrorLevel 1
-      Abort "$(pixelDollNativeUpdateBusy)"
+      !insertmacro PixelDollRetry "$INSTDIR\.pixeldoll-update.lock"
     ${EndIf}
   ${Else}
     !insertmacro OfferToClosePixelDoll

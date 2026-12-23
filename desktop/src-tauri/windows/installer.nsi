@@ -552,9 +552,11 @@ LangString pixelDollCloseToContinue 0 "PixelDoll is running, or an AI app is usi
 LangString pixelDollWaitingToClose 0 "Waiting for PixelDoll to close. If it asks about work that is not saved, answer it first."
 LangString pixelDollCloseDeclined 0 "Close PixelDoll and any connected AI apps, then run this again."
 LangString pixelDollCloseFailed 0 "PixelDoll is still open. Quit it from the system tray, close any connected AI apps, then run this again."
-LangString pixelDollFileUnavailable 0 "Windows could not open $0 for replacement or removal (error $1). Close any app using the file, check your permissions, then run this again."
-LangString pixelDollInstallLeaseUnavailable 0 "Setup could not get exclusive access to the PixelDoll install folder. Close any connected AI apps and other PixelDoll setup windows, then run this again."
-LangString pixelDollFileNotRemoved 0 "Windows could not remove $0 (error $1). Close any app using the file, then run the uninstaller again."
+LangString pixelDollFileDetails 0 "$0 (Windows error $1)"
+LangString pixelDollFileBlocked 0 "Another program may be using a PixelDoll file. Close it if you can, or wait a moment, then choose Retry.$\n$\n$(pixelDollFileDetails)"
+LangString pixelDollFileDenied 0 "Windows denied access to a PixelDoll file. Check that your account can change the file, then choose Retry.$\n$\n$(pixelDollFileDetails)"
+LangString pixelDollProcessUnverified 0 "Setup could not check a process with a PixelDoll name. It may be running under another Windows account. Ask that user to close it, then try again.$\n$\n$(pixelDollFileDetails)"
+LangString pixelDollInstallLeaseUnavailable 0 "Setup could not get exclusive access to the PixelDoll install folder. Close other PixelDoll setup windows and try again. If the problem persists, check your access to the install folder."
 {{/each}}
 !insertmacro MUI_RESERVEFILE_LANGDLL
 {{#each language_files}}

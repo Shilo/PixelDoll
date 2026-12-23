@@ -713,6 +713,7 @@ public static class PixelDollWin32 {
 				# A run that stopped after the question leaves only Cancel (id 2) to close it; NSIS may confirm with Yes (id 6).
 				$usable = { param($b) $b -ne [System.IntPtr]::Zero -and [PixelDollWin32]::IsWindowVisible($b) -and [PixelDollWin32]::IsWindowEnabled($b) }
 				if ($text -like '*Are you sure*') { $id = 6 }
+				elseif ($text -match 'Windows error \d+' -and $text -match '\bRetry\b') { $id = 2 }
 				elseif (($asked -or $text -match 'Installation Aborted|Uninstallation Aborted') -and
 					-not (& $usable ([PixelDollWin32]::GetDlgItem($handle, $id)))) { $id = 2 }
 				$button = [PixelDollWin32]::GetDlgItem($handle, $id)
@@ -899,7 +900,7 @@ public static class PixelDollWin32 {
 				assert.equal(result.stuck, null, JSON.stringify(result));
 				assert.equal(result.asked, null, 'A file reader caused a close-process prompt.');
 				assert(result.statuses.some((line) =>
-					line.includes('Windows could not open') && line.includes('pixeldoll-mcp.exe') && line.includes('error 32')
+					line.includes('Another program may be using a PixelDoll file') && line.includes('pixeldoll-mcp.exe') && line.includes('error 32')
 				), JSON.stringify(result));
 				assert(Object.values(result.exits).includes(1), JSON.stringify(result));
 				assert.deepEqual(await registry(uninstallKey), before);
