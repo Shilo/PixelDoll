@@ -1440,6 +1440,8 @@ export function rerollCall(d: Draft, k: number, why: string) {
 	drop(c);
 	c.seed = seed();
 	c.rerolls++;
+	// A draft from before the reference went last must not buy its new attempt without it.
+	if (k === 0 && d.spec.reference) c.referenceLast = true;
 	d.log.push(`re-roll call ${k + 1} (${why})`);
 	// k = 0 drops every later call (their anchor / keyframes came from the old design); a later dress chunk drops its directions' poses
 	const dirs = c.cells.map((x) => x.split('/')[1]),

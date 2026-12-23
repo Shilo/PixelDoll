@@ -332,6 +332,18 @@ test('an item reference takes the last frame and later batches reuse the first d
 	await expect(run).resolves.toBeNull();
 });
 
+test('a new attempt always sends the item reference', async () => {
+	const { d, dressed } = await fixture();
+	d.spec.reference = {
+		width: 16,
+		height: 16,
+		base64: bytesToBase64(await encodePngBytes(dressed))
+	};
+	rerollCall(d, 0, 'test');
+	expect(d.calls[0].referenceLast).toBe(true);
+	expect(d.calls.slice(1).some((call) => call.referenceLast)).toBe(false);
+});
+
 test('the longest request with an item reference stays inside the description limit', () => {
 	const item = 'a'.repeat(950);
 	const text = itemPrompt(item, 'azure', ['default/south/0'], undefined, true, undefined, true);
