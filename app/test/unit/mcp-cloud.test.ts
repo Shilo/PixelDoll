@@ -125,6 +125,7 @@ vi.mock('../../src/studio/projectFolder.svelte.ts', () => ({
 	loadFolderLink: async () => {},
 	folderPath: () => 'Game/knight',
 	runtimePath: () => null,
+	sheetsPath: () => null,
 	previewFolderPublish: vi.fn(),
 	publishObserved: vi.fn(),
 	setFolderAutoPublish: s.setAuto,
