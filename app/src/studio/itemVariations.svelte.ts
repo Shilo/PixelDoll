@@ -41,6 +41,8 @@ import { shifted } from '../lib/rig/reframe.ts';
 import {
 	acceptItem,
 	draftItemVariant,
+	olderReference,
+	oldReferencePlan,
 	draftMinimumTier,
 	evaluateItem,
 	finishItemVariant as planFinish,
@@ -932,6 +934,8 @@ async function readBatch(
 		candidates: []
 	};
 	if (status !== 'ready') return result;
+	if (oldReferencePlan(batch.plan))
+		return { ...result, status: 'stopped', reason: olderReference().translation };
 	await assertItemVariantPlan(ctx.rec, batch.plan);
 	result.version = itemVariantVersionInput(ctx.rec, batch.input.slot);
 	const { clip, direction, cell } = poseFrom(batch.plan.cell);

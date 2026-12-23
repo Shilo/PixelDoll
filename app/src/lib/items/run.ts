@@ -555,7 +555,7 @@ const cellOuts = (k: number, c: CallState, r: JobRec) =>
 const oldReference = (d: Draft, k: number) =>
 	k === 0 && !!d.spec.reference && !d.variation && !d.calls[0].referenceLast;
 /** A Pro set from that time: its reference is among its looks. */
-const oldReferencePlan = (plan: ItemVariantPlan) =>
+export const oldReferencePlan = (plan: ItemVariantPlan) =>
 	plan.endpoint === '/edit-animation-v2' && !!plan.referenceCell;
 /** Frames sent beside the cells: the anchor before them, or the item reference after them. */
 const extraFrames = (k: number, c: CallState) => Number(hasAnchor(k, c) || !!c.referenceLast);
@@ -636,7 +636,7 @@ const identifiedCells = (d: Draft, k: number): [string, { sha: string }][] => {
 	return o ? c.cells.map((key, i) => [key, o[i]]) : [];
 };
 
-const olderReference = () =>
+export const olderReference = () =>
 	new LocalizedError(
 		'An older version of PixelDoll made this attempt. References are now sent another way, so start a new attempt.',
 		'itemRoute.errors.olderReference'
@@ -690,7 +690,6 @@ async function outputImage(ctx: RigCtx, d: Draft, k: number, key: string, sha: s
 }
 
 async function verifyItemVariantFrame(ctx: RigCtx, draft: Draft) {
-	if (draft.variation && oldReferencePlan(draft.variation.plan)) throw olderReference();
 	const receipt = itemCallReceipt(draft.calls[0]);
 	const output = receipt?.state === 'done' ? identifiedOutputs(draft, 0, receipt)?.[0] : undefined;
 	if (!output) throw variantOutputError();
@@ -714,6 +713,7 @@ export async function draftItemVariant(
 	id: string,
 	savedResult?: JobRec
 ): Promise<Draft> {
+	if (oldReferencePlan(plan)) throw olderReference();
 	await assertItemVariantPlan(ctx.rec, plan);
 	const snapshot = JSON.parse(JSON.stringify(plan)) as ItemVariantPlan;
 	const draft: Draft = {

@@ -1839,12 +1839,17 @@ test('a saved item is a reference as the Wardrobe shows it, and a redraw keeps t
 	fixture.variants.hat = 'blue';
 	await itemPlan(args);
 	await itemPlan({ ...args, replaces: 'hat' });
+	// Redrawn after another item, it takes that one as it is worn.
+	const { items } = fixture.project!.manifest;
+	items.push({ ...structuredClone(items.find(({ id }) => id === 'hat')!), id: 'cap', name: 'cap' });
+	await itemPlan({ ...args, replaces: 'cap' });
 	const at = (18 * 64 + 20) * 4;
-	const [worn, original] = await Promise.all(
+	const [worn, original, other] = await Promise.all(
 		vi.mocked(readReference).mock.calls.map(([file]) => pixels(file))
 	);
 	expect([...worn.data.slice(at, at + 4)]).toEqual([0, 0, 255, 255]);
 	expect([...original.data.slice(at, at + 4)]).toEqual([120, 120, 120, 255]);
+	expect([...other.data.slice(at, at + 4)]).toEqual([0, 0, 255, 255]);
 
 	// Too large for the new item's frame: the empty edges go before any pixel is resized.
 	const small = await equipmentReference(args, fixture.project!, { width: 32, height: 64 }, signal);

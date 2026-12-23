@@ -1,13 +1,12 @@
 <script lang="ts">
 	// The character's own items as the picture for a new one, so a matching set needs no exported file.
 	import { t } from 'whisper-i18n/svelte';
-	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 	import { displayMessage } from '../lib/i18n.ts';
 	import type { ReferenceSize } from '../lib/image/reference.ts';
 	import type { Item } from '../lib/store/manifest.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
 	import { ChevronDown } from './icons.ts';
-	import { itemReferenceFile, thumbCells } from './model.ts';
+	import { itemReferenceFile, referenceItems } from './model.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { slotLabelMessage } from './slots.ts';
 	import { doc, store, view } from './state.svelte.ts';
@@ -26,20 +25,12 @@
 	let menu = $state<HTMLElement>();
 	let expanded = $state(false);
 	const m = $derived(store.project?.manifest);
-	/** Items with art, what the character wears first: a new item most often joins that outfit. */
+	/** What the character wears first: a new item most often joins that outfit. */
 	const items = $derived.by(() => {
 		void doc.rev;
 		if (!m) return [];
 		const worn = (item: Item) => Number(doc.items[item.slot] === item.id);
-		return m.items
-			.filter(
-				(item) =>
-					item.id !== m.rig.baseItem &&
-					item.status === 'accepted' &&
-					!outfitOnlyItem(item) &&
-					!thumbCells(m, item).next().done
-			)
-			.sort((a, b) => worn(b) - worn(a));
+		return referenceItems(m).sort((a, b) => worn(b) - worn(a));
 	});
 	/** As shown in the Wardrobe, chosen colors included. */
 	function pick(item: Item) {

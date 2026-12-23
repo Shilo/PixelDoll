@@ -128,6 +128,7 @@ import {
 import {
 	itemNameFrom,
 	itemReferenceFile,
+	referenceItems,
 	moveName,
 	nameFrom,
 	namesOffHandItem
@@ -539,13 +540,13 @@ export async function equipmentReference(
 			source: 'zip'
 		};
 	if (referenceItem === undefined) return undefined;
-	const { manifest } = project;
-	const item = manifest.items.find(
-		({ id }) => id === referenceItem && id !== manifest.rig.baseItem
-	);
-	if (!item) throw new AgentError('referenceItem must be a saved item id.', 'not_found');
-	const file = await itemReferenceFile(project, item, max);
-	if (!file) throw new AgentError('That item has no artwork to use as a reference.');
+	const item = referenceItems(project.manifest).find(({ id }) => id === referenceItem);
+	const file = item && (await itemReferenceFile(project, item, max));
+	if (!file)
+		throw new AgentError(
+			'referenceItem must be the id of a saved Wardrobe item with artwork.',
+			'not_found'
+		);
 	return { file, source: item.id };
 }
 
@@ -614,8 +615,10 @@ export async function itemPlan(
 	};
 	const supplied = await equipmentReference(
 		args,
-		// A redraw keeps the original colors, which its prompt describes, like Studio's.
-		replaced ? ctx.project : recolor(ctx.project, doc.variants),
+		// A redraw keeps the item's original colors, which its prompt describes, like Studio's.
+		replaced && replaced.id === args.referenceItem
+			? ctx.project
+			: recolor(ctx.project, doc.variants),
 		max,
 		signal
 	);

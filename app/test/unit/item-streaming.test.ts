@@ -6,7 +6,7 @@ import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { referenceKey, referenceKeyCollisions, toChroma } from '../../src/lib/image/chroma.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
-import { cellHash, type DirectionName } from '../../src/lib/rig/rig.ts';
+import { cellHash, DIRECTIONS, type DirectionName } from '../../src/lib/rig/rig.ts';
 import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import {
 	ITEM_STANDING_REVIEW_CHANGED,
@@ -370,9 +370,12 @@ test.each([
 ] as const)(
 	'the longest request with %s stays inside the description limit',
 	(_, key, anchor, last) => {
-		const item = 'a'.repeat(950);
-		const cells = ['east', 'north', 'west', 'north-east'].map((facing) => `default/${facing}/0`);
-		const text = itemPrompt(item, key, cells, anchor, last, undefined, true);
+		// What Studio can type, with the color and the hint it adds itself.
+		const item = 'a'.repeat(990);
+		const cells = DIRECTIONS.filter((facing) => last || facing !== 'south').map(
+			(facing) => `default/${facing}/0`
+		);
+		const text = itemPrompt(item, key, cells, anchor, last, 22.5, true);
 		expect(text).toContain(`only ${item}`);
 		expect(text.length).toBeLessThanOrEqual(2000);
 		// Whoever fits is still named in full.

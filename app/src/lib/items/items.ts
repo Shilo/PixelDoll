@@ -1565,23 +1565,25 @@ const wornCellMove = (anim: string) => {
 		? anim
 		: wornActionOf(anim);
 };
-/** "Cells in order: 8 cells walk facing south (front view), …" */
+/** "Cells in order: 8 cells walk facing south (front view), …"; `brief` leaves out what each facing looks like. */
 export function cellsNote(
 	cells: string[],
 	anchor?: string,
 	sideFacingAngle?: SideFacingAngle,
-	held = false
+	held = false,
+	brief = false
 ): string {
 	const move = held ? (anim: string) => anim : wornCellMove;
+	const view = (d: string) => (brief ? `facing ${d}` : facing(d, sideFacingAngle));
 	const groups: [string, number][] = [];
 	for (const k of cells) {
 		const [a, d] = k.split('/'),
-			g = `${move(a)} ${facing(d, sideFacingAngle)}`;
+			g = `${move(a)} ${view(d)}`;
 		if (groups.at(-1)?.[0] === g) groups.at(-1)![1]++;
 		else groups.push([g, 1]);
 	}
 	const ref = anchor
-		? `frame 1 = reference (${move(anchor.split('/')[0])} ${facing(anchor.split('/')[1], sideFacingAngle)}), then `
+		? `frame 1 = reference (${move(anchor.split('/')[0])} ${view(anchor.split('/')[1])}), then `
 		: '';
 	return `Cells in order: ${ref}${groups.map(([g, n]) => `${n} cells ${g}`).join(', ')}. `;
 }
@@ -1604,23 +1606,26 @@ export function itemPrompt(
 	sideFacingAngle?: SideFacingAngle,
 	held = false
 ): string {
-	const note = cellsNote(cells, anchor, sideFacingAngle, held);
 	/** `named`: what the frame that shows the design calls the item. */
-	const prompt = (named: string) => {
-		if (referenceLast)
-			return `${lastFrameReference(named)} The following instructions and cell order apply only to ${cells.length === 1 ? 'frame 1' : `the first ${cells.length} frames`}. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle, held)}`;
-		if (route !== 'none') return chromaPrompt(item, route, note, anchor && named);
-		return (
-			`Add only ${item} to this pixel art character, drawn in its own colors, identical design in all frames. ` +
-			(anchor
-				? `Frame 1 already wears ${named}: copy exactly that design, colors and size onto the other frames. `
-				: '') +
-			`${note}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
-		);
+	const prompt = (named: string, brief = false) => {
+		const note = cellsNote(cells, anchor, sideFacingAngle, held, brief);
+		const edit =
+			route !== 'none'
+				? chromaPrompt(item, route, note, anchor && named)
+				: `Add only ${item} to this pixel art character, drawn in its own colors, identical design in all frames. ` +
+					(anchor
+						? `Frame 1 already wears ${named}: copy exactly that design, colors and size onto the other frames. `
+						: '') +
+					`${note}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`;
+		return referenceLast
+			? `${lastFrameReference(named)} The following instructions and cell order apply only to ${cells.length === 1 ? 'frame 1' : `the first ${cells.length} frames`}. ${edit}`
+			: edit;
 	};
-	const full = prompt(item);
-	// The longest item text does not fit twice.
-	return full.length <= MAX_DESCRIPTION ? full : prompt('the item');
+	// The longest item text does not fit twice, nor beside the wording of eight facings.
+	return (
+		[prompt(item), prompt('the item')].find((text) => text.length <= MAX_DESCRIPTION) ??
+		prompt('the item', true)
+	);
 }
 
 /** Model input for one base cell. */
