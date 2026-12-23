@@ -430,7 +430,17 @@
 			{#if canContinue}
 				<p>{t('stateGeneration.continueIntro')}</p>
 				{#if continuation}
-					{@const { keptViews, remainingViews } = continuation}
+					{@const { keptViews, remainingViews, unreadable } = continuation}
+					{#if unreadable.length}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="warning"
+							role="status"
+						>
+							{t('stateGeneration.missingViews', {
+								directions: displayDirectionList(unreadable)
+							})}
+						</p>{/if}
 					<div class="bu-notice" data-size="compact" data-tone="neutral" role="status">
 						<p>
 							{t('stateGeneration.continueViews', {

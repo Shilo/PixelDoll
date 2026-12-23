@@ -433,6 +433,7 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 		missing: [1],
 		keptViews: 1,
 		remainingViews: 2,
+		unreadable: [] as string[],
 		cost: { kind: 'fixed', minGenerations: 2, maxGenerations: 2 }
 	};
 	fixture.quoteContinuation.mockReset().mockResolvedValue(quote);
@@ -454,6 +455,17 @@ test('continue_state prices the unsent views, starts under its own receipt and r
 		requestId: expect.any(String)
 	});
 	expect(fixture.quoteContinuation).toHaveBeenCalledWith(characterId, 't');
+	// A paid view whose artwork cannot be read is not reported as kept.
+	fixture.quoteContinuation.mockResolvedValueOnce({
+		...quote,
+		keptViews: 0,
+		unreadable: ['south']
+	});
+	expect((await proceed({ dryRun: true })).data).toMatchObject({
+		keptViews: [],
+		unreadableViews: ['south'],
+		remainingViews: ['east', 'north']
+	});
 	// Only the connection that started the State may continue it.
 	await expect(proceed({ dryRun: true }, 'client-b')).rejects.toThrow(/another connection started/);
 

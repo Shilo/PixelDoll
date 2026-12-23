@@ -125,6 +125,8 @@ export interface StateContinuationQuote {
 	missing: number[];
 	keptViews: number;
 	remainingViews: number;
+	/** Views PixelLab finished whose artwork cannot be read here. They are never bought again. */
+	unreadable: DirectionName[];
 	cost: StateGenerationCost;
 }
 
@@ -689,6 +691,30 @@ async function childViews(attempt: StateAttempt, record: JobRec, known?: StateRe
 	return { childId, views: read.filter((view) => view !== null), unfetched };
 }
 
+/** The views local batches drew. A batch that failed or cannot be read loses only its own facings, which review names. */
+async function batchViews(
+	plan: StateAttempt['plan'],
+	finished: readonly { index: number; record: JobRec }[]
+): Promise<StateReview['views']> {
+	const views = await Promise.all(
+		finished.map(async ({ index, record }) => {
+			if (record.state !== 'done') return [];
+			try {
+				const images = await imagesOf(record);
+				return decodeStateBatch(
+					plan,
+					plan.batches[index],
+					images.map(({ img }) => img)
+				);
+			} catch (cause) {
+				console.warn('A State batch could not be read.', cause);
+				return [];
+			}
+		})
+	);
+	return views.flat();
+}
+
 async function readReview(
 	projectId: string,
 	attempt: StateAttempt,
@@ -704,25 +730,10 @@ async function readReview(
 		plan.endpoint === '/create-character-state'
 			? await childViews(attempt, records[0], known)
 			: {
-					views: (
-						await Promise.all(
-							records.map(async (record, index) => {
-								// A batch that failed or cannot be read loses only its own facings, which review names.
-								if (record.state !== 'done') return [];
-								try {
-									const images = await imagesOf(record);
-									return decodeStateBatch(
-										plan,
-										plan.batches[index],
-										images.map(({ img }) => img)
-									);
-								} catch (cause) {
-									console.warn('A State batch could not be read.', cause);
-									return [];
-								}
-							})
-						)
-					).flat()
+					views: await batchViews(
+						plan,
+						records.map((record, index) => ({ record, index }))
+					)
 				};
 	if (!result.views.length) throw invalidResult();
 	const drawn = new Set(result.views.map(({ direction }) => direction));
@@ -1007,19 +1018,15 @@ async function prepareContinuation(projectId: string, token: string) {
 		throw changed();
 	const batches = stateContinuationBatches(attempt, await db.all<JobRec>('jobs'));
 	if (!batches) throw unfinished();
-	// A stopped batch has no views to validate and is still excluded from the purchase.
+	// A finished batch that cannot be read, like a stopped one, is excluded from the purchase and named in the quote. It
+	// never keeps the views that were not sent from being bought.
 	const finished = batches.records.filter(({ record }) => record.state === 'done');
-	if (finished.length) {
-		const keptPlan = {
-			...attempt.plan,
-			batches: finished.map(({ index }) => attempt.plan.batches[index])
-		};
-		await readReview(
-			projectId,
-			{ ...attempt, plan: keptPlan },
-			finished.map(({ record }) => record)
-		);
-	}
+	const kept = new Set(
+		(await batchViews(attempt.plan, finished)).map(({ direction }) => direction)
+	);
+	const unreadable = finished
+		.flatMap(({ index }) => attempt.plan.batches[index].facingIds)
+		.filter((direction) => !kept.has(direction));
 	let reference: ImageReference | undefined;
 	if (saved.reference) {
 		const blob = await db.getBlob(saved.reference.hash);
@@ -1062,14 +1069,12 @@ async function prepareContinuation(projectId: string, token: string) {
 		token: attempt.token,
 		keyRevision,
 		missing: batches.missing,
-		keptViews: finished.reduce(
-			(count, { index }) => count + attempt.plan.batches[index].facingIds.length,
-			0
-		),
+		keptViews: kept.size,
 		remainingViews: remainingPlan.batches.reduce(
 			(count, batch) => count + batch.facingIds.length,
 			0
 		),
+		unreadable,
 		cost
 	};
 	return { quote, rec, source, reference, attempt, saved };

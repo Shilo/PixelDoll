@@ -363,7 +363,10 @@ export async function continueStatePlan(args: Args, session?: string): Promise<P
 				continuation: true,
 				continuationOf: scope,
 				endpoint: attempt.plan.endpoint,
-				keptViews: views?.keptViews ?? [],
+				keptViews: (views?.keptViews ?? []).filter(
+					(direction) => !quote.unreadable.includes(direction)
+				),
+				...(quote.unreadable.length && { unreadableViews: quote.unreadable }),
 				remainingViews,
 				requests: quote.missing.length,
 				minGenerations: quote.cost.minGenerations,
