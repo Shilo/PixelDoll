@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { ChevronRight, Gauge } from './icons.ts';
 	import { formatNumber, formatPercent, t } from 'whisper-i18n/svelte';
@@ -43,46 +43,62 @@
 			? formatNumber(creditBalance, { style: 'currency', currency: 'USD' })
 			: null
 	);
+	// The first balance often lands while the window is in use: its rows are already there, and an account with fewer
+	// keeps their room, so nothing below moves.
+	const checking = $derived(!app.balance && !app.balanceError);
+	const plan = $derived(checking ? '…' : balance?.subscription?.plan);
+	let details = $state<HTMLElement>();
+	let room = $state(0);
+	$effect.pre(() => {
+		if (!checking) room = untrack(() => details?.offsetHeight ?? 0);
+	});
 </script>
 
 {#if detailed}
-	<div class="usage detailed-usage">
-		{#if !hideHeading || actions || balance?.subscription?.plan}
+	<div
+		class="usage detailed-usage"
+		bind:this={details}
+		style:min-height={room ? `${room}px` : undefined}
+	>
+		{#if !hideHeading || actions || plan}
 			<div class="usage-heading">
 				{#if !hideHeading}
 					<h4 class="settings-label">{t('usage.title')}</h4>
-				{:else if balance?.subscription?.plan}
-					<span class="bu-muted">{balance.subscription.plan}</span>
+				{:else if plan}
+					<span class="bu-muted">{plan}</span>
 				{/if}
 				{#if actions}<span class="usage-actions">{@render actions()}</span>{/if}
 			</div>
 		{/if}
-		{#if !hideHeading && balance?.subscription?.plan}
-			<span class="bu-muted">{balance.subscription.plan}</span>
+		{#if !hideHeading && plan}
+			<span class="bu-muted">{plan}</span>
 		{/if}
-		{#if usage}
+		{#if usage || checking}
 			<div class="usage-stat">
 				<span>{t('usage.generations')}</span>
-				<span class="bu-number">{formatNumber(usage.used)} / {formatNumber(usage.total)}</span>
+				<span class="bu-number"
+					>{usage ? `${formatNumber(usage.used)} / ${formatNumber(usage.total)}` : '…'}</span
+				>
 			</div>
 			<progress
 				class="bu-progress"
-				value={usage.used}
-				max={usage.total}
+				value={usage?.used ?? 0}
+				max={usage?.total ?? 1}
 				aria-label={t('usage.generations')}
+				aria-hidden={checking}
 			></progress>
 			<div class="usage-stat bu-muted bu-small">
-				<span>{t('usage.used', { percent: usedPercent })}</span>
-				<span>{t('usage.remaining', { n: formatNumber(usage.remaining) })}</span>
+				{#if usage}
+					<span>{t('usage.used', { percent: usedPercent })}</span>
+					<span>{t('usage.remaining', { n: formatNumber(usage.remaining) })}</span>
+				{:else}<span>{t('usage.checking')}</span>{/if}
 			</div>
 		{:else}
-			<span class="bu-muted bu-small"
-				>{t(app.balance || app.balanceError ? 'usage.unavailable' : 'usage.checking')}</span
-			>
+			<span class="bu-muted bu-small">{t('usage.unavailable')}</span>
 		{/if}
-		{#if credits !== null}
+		{#if credits !== null || checking}
 			<div class="usage-stat">
-				<span>{t('usage.creditBalance')}</span><span class="bu-number">{credits}</span>
+				<span>{t('usage.creditBalance')}</span><span class="bu-number">{credits ?? '…'}</span>
 			</div>
 		{/if}
 	</div>

@@ -16,6 +16,8 @@
 	// After a backup the person has a copy, so going ahead is no longer the risky choice.
 	let backedUp = $state(false);
 	let problem = $state<string | Message>();
+	// As it stands when the warning opens (the reminder already asked): one found later would land between these buttons.
+	const offer = desktopOffer();
 
 	function getDesktop() {
 		answerRisk(false);
@@ -49,7 +51,7 @@
 	onconfirm={() => answerRisk(true)}
 >
 	<p>{t('storageRisk.body')}</p>
-	{#if desktopOffer()}<p>{t('storageRisk.desktop')}</p>{/if}
+	{#if offer}<p>{t('storageRisk.desktop')}</p>{/if}
 	{#snippet actionButton(label, disabled, activate)}
 		<button
 			class="bu-btn"
@@ -69,7 +71,7 @@
 					onclick={setUpCloudSync}>{t('storageRisk.cloudSync')}</button
 				>{/if}
 			<LibraryBackupButton bind:pending={backingUp} onbackup={backup} />
-			{#if desktopOffer()}<button
+			{#if offer}<button
 					class="bu-btn"
 					data-variant="outline"
 					disabled={backingUp}
