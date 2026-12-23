@@ -60,8 +60,8 @@ export function mountPair(
 				motion,
 				source
 			);
-			// A facing the flight clips have no art for stays on the ground (characterMount.ts), so it has no flight mode.
-			if (!place?.view || (motion.flying && !place.view.lift)) continue;
+			// The Studio hovers in Idle toward a facing the flight clips have no art for; games get no flight mode there.
+			if (!place?.view || (motion.flying && place.view.standIn)) continue;
 			// The frame's origin is the pivot's place among the placement's points; the facing's grounding correction
 			// (riderGround) is not part of it.
 			const { view, frame: pivot } = place,

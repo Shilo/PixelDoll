@@ -105,7 +105,7 @@ const { downloadOutfit, exportSource, paidBudget } = vi.hoisted(() => ({
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
-	experience: { liveRoles: {}, liveLayering: {}, ridingPoses: {} }
+	experience: { liveRoles: {}, liveLayering: {}, ridingPoses: {}, mountAttacks: {} }
 }));
 vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 // Studio's session state for a stowed look (being drawn, or drawn and not saved): nothing is drawing here.

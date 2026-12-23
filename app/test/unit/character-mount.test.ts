@@ -7,6 +7,8 @@ import {
 	backSeat,
 	characterMountView,
 	flightLift,
+	footFlight,
+	mountAttackClip,
 	mountClips,
 	saddleSeat
 } from '../../src/studio/experience/characterMount.ts';
@@ -77,6 +79,7 @@ describe('mountClips', () => {
 	it('flies with its chosen Fly clip whatever its name, hovering in place with it too', () => {
 		const animations = [clip('default'), clip('walk'), clip('ascend'), clip('hover')];
 		const clips = mountClips(animations, { fly: 'ascend' });
+		expect(clips.fly).toEqual(['ascend', 'hover', 'idle', 'default']);
 		expect(clips.air).toEqual({ idle: ['ascend', 'hover'], walk: ['ascend', 'hover'] });
 		expect(clips.ground.walk).not.toContain('ascend');
 		// Without a hover clip, nothing covers its gaps.
@@ -92,8 +95,32 @@ describe('mountClips', () => {
 		);
 		const gallop = [clip('default'), clip('gallop'), clip('hover')];
 		expect(mountClips(gallop, { walk: 'gallop', fly: 'gallop' }).ground.walk[0]).toBe('gallop');
-		// So does Standing, which is never a way to fly.
-		expect(mountClips(animations, { fly: 'default' })).toEqual(mountClips(animations));
+		// Standing is a choice too: a mount without flight art flies upright.
+		const upright = mountClips([clip('default'), clip('walk')], { fly: 'default' });
+		expect(upright.air).toEqual({ idle: ['default', 'default'], walk: ['default', 'default'] });
+		expect(upright.ground.walk[0]).toBe('walk');
+	});
+
+	it('lets any character fly on foot: its flight clips, then Idle, then Standing', () => {
+		const fly = (ids: string[], roles?: Parameters<typeof footFlight>[1]) =>
+			footFlight(
+				ids.map((id) => clip(id)),
+				roles
+			);
+		expect(fly(['default', 'walk', 'fly', 'hover'])).toBe('fly');
+		expect(fly(['default', 'walk', 'breathing-idle'])).toBe('breathing-idle');
+		expect(fly(['default', 'walk'])).toBe('default');
+		// A trashed choice flies the same way; Don't fly does not.
+		expect(fly(['default', 'walk'], { fly: 'gone' })).toBe('default');
+		expect(fly(['default', 'walk', 'fly'], { fly: NO_FLIGHT })).toBeUndefined();
+	});
+
+	it('attacks with a chosen or named Attack, never one made from its walk', () => {
+		const animations = [clip('default'), clip('walk'), clip('kick'), clip('bite')];
+		expect(mountAttackClip(animations)).toBe('kick');
+		expect(mountAttackClip(animations, { attack: 'bite' })).toBe('bite');
+		expect(mountAttackClip(animations, { attack: 'gone' })).toBe('kick');
+		expect(mountAttackClip(animations.slice(0, 2))).toBeUndefined();
 	});
 
 	it('stays on the ground when its Fly choice turns flight off, walking with flight-named clips', () => {
@@ -237,7 +264,7 @@ describe('mount layering and flight', () => {
 		expect(lifts).toEqual([19, 19, 19, 19]);
 	});
 
-	it('stays on the ground toward a facing its chosen Fly clip has no art for', async () => {
+	it('hovers in Idle toward a facing its chosen Fly clip has no art for, so turning never drops it', async () => {
 		const project = await loadFixture((path) =>
 			readFile(new URL(`../../public/fixtures/griffin/${path}`, import.meta.url))
 		);
@@ -255,11 +282,12 @@ describe('mount layering and flight', () => {
 		const views = (['north', 'south'] as const).map((facing) => {
 			const result = characterMountView(mount, facing, { moving: true, flying: true });
 			if (!result.ok) throw new Error(result.reason);
-			return { clip: result.view.clip, lift: result.view.lift ?? 0 };
+			const { clip, lift, standIn } = result.view;
+			return { clip, lift, standIn };
 		});
 		expect(views[0]).toEqual({ clip: 'ascend', lift: 19 });
-		expect(views[1].lift).toBe(0);
-		expect(views[1].clip).not.toBe('ascend');
+		// Marked, because an export has no flight to write there (mount-export.test.ts).
+		expect(views[1]).toEqual({ clip: 'default', lift: 19, standIn: true });
 	});
 });
 

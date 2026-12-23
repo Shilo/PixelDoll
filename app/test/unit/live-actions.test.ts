@@ -14,6 +14,7 @@ import { project, unproject, type RenderOptions } from '../../src/studio/experie
 import {
 	airborne,
 	FLIGHT_SECONDS,
+	flightHeight,
 	flightPhase,
 	GROUNDED,
 	JUMP,
@@ -88,6 +89,25 @@ describe('jump', () => {
 		expect(FLIGHT_SECONDS - JUMP.apexSeconds).toBeLessThan(JUMP.apexSeconds);
 		expect(launch(apex)).toBe(apex);
 		expect(stepJump(GROUNDED, 1)).toBe(GROUNDED);
+	});
+
+	test('flight rises and lands smoothly within half a second, at the same pace at any frame rate', () => {
+		const after = (from: number, to: number, seconds: number, fps: number) => {
+			let height = from;
+			for (let i = 0; i < Math.round(seconds * fps); i++) {
+				const next = flightHeight(height, to, 1 / fps);
+				expect(Math.abs(next - to)).toBeLessThanOrEqual(Math.abs(height - to));
+				height = next;
+			}
+			return height;
+		};
+		for (const fps of [20, 60, 144]) {
+			// A quarter of a second is a whole number of frames at each rate.
+			expect(after(0, 19, 0.25, fps)).toBeCloseTo(after(0, 19, 0.25, 1000), 6);
+			// Exactly there, not merely close: the floor counts as standing again.
+			expect(after(0, 19, 0.5, fps)).toBe(19);
+			expect(after(19, 0, 0.5, fps)).toBe(0);
+		}
 	});
 });
 
@@ -333,27 +353,28 @@ describe('jump reflection', () => {
 });
 
 describe('touch action arc', () => {
+	const order = ['jump', 'fly', 'sprint', 'mount', 'stow'] as const;
 	// The space between each pair of neighbors' rims along the arc, from Jump to Stow.
-	const rimGaps = (arc: ReturnType<typeof actionArc>) => {
-		const ids = ['jump', 'sprint', 'mount', 'stow'] as const;
-		return ids.slice(1).map((id, i) => {
-			const a = arc[ids[i]],
+	const rimGaps = (arc: ReturnType<typeof actionArc>) =>
+		order.slice(1).map((id, i) => {
+			const a = arc[order[i]],
 				b = arc[id];
 			return Math.hypot(a.x - b.x, a.y - b.y) - a.size / 2 - b.size / 2;
 		});
-	};
-	test('Jump, Sprint, Mount and Stow sit on one arc the same gap from the Attack stick, evenly spaced', () => {
+	test('Jump, Fly, Sprint, Mount and Stow sit on one arc the same gap from the Attack stick, evenly spaced', () => {
 		const arc = actionArc(),
 			{ buttons, gap, stick } = MOTION.actions,
 			radius = stick.base / 2;
 		for (const { size, x, y } of Object.values(arc))
 			expect(Math.hypot(x, y) - radius - size / 2).toBeCloseTo(gap);
-		// Counterclockwise from the top right: the most used first, Stow (shown only with a held item) last.
-		const order = (['jump', 'sprint', 'mount', 'stow'] as const).map((id) => buttons[id].angle);
-		expect(order).toEqual([...order].sort((a, b) => a - b));
-		// Neighbors keep Material's 8 px between rims, and the same gap within a tenth of a pixel (18.8 px).
+		// Counterclockwise from the top right: Jump and Fly first, Stow (shown only with a held item) last.
+		expect(Object.keys(buttons).sort()).toEqual([...order].sort());
+		const angles = order.map((id) => buttons[id].angle);
+		expect(angles).toEqual([...angles].sort((a, b) => a - b));
+		// A thumb's 44 px, Material's 8 px between rims, and the same gap within a tenth of a pixel (8.3 px).
+		for (const { size } of Object.values(arc)) expect(size).toBeGreaterThanOrEqual(44);
 		const gaps = rimGaps(arc);
-		for (const gap of gaps) expect(gap).toBeCloseTo(18.8, 1);
+		for (const gap of gaps) expect(gap).toBeCloseTo(8.3, 1);
 		expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.1);
 		// Nothing reaches past the stick's right or bottom edge, so the cluster stays in the stick's corner.
 		for (const { size, x, y } of Object.values(arc)) {
@@ -364,10 +385,11 @@ describe('touch action arc', () => {
 		expect(arc.jump.x + arc.jump.size / 2).toBeCloseTo(radius, 2);
 		expect(arc.stow.y + arc.stow.size / 2).toBeCloseTo(radius, 2);
 	});
-	test('the cluster box counts Stow’s slot and matches what the notes leave for it', () => {
+	test('the cluster box counts every slot and matches what the notes leave for it', () => {
 		const { width, height } = actionBox();
+		// As wide as before Fly, so the camera leaves it the same room, and no taller.
 		expect(Math.round(width)).toBe(168);
-		expect(Math.round(height)).toBe(178);
+		expect(Math.round(height)).toBe(168);
 		expect(TOUCH_CLUSTER_WIDTH).toBe(Math.round(width));
 	});
 	test('on a stage too short for it the cluster shrinks uniformly to fit below the view tabs', () => {
@@ -397,9 +419,9 @@ describe('touch action arc', () => {
 		const fullGaps = rimGaps(actionArc());
 		rimGaps(actionArc(actions)).forEach((gap, i) => expect(gap).toBeCloseTo(fullGaps[i] * scale));
 		const arc = actionArc(actions);
-		// No fit keeps 40 px there (the floor), so fitting wins: 36 px buttons, 42 px Jump.
-		expect(Math.round(arc.sprint.size)).toBe(36);
-		expect(Math.round(arc.jump.size)).toBe(42);
+		// No fit keeps 40 px there (the floor), so fitting wins: 35 px buttons, 36 px Jump.
+		expect(Math.round(arc.fly.size)).toBe(35);
+		expect(Math.round(arc.jump.size)).toBe(36);
 		for (const { size, x, y } of Object.values(arc)) {
 			expect(x + size / 2).toBeLessThanOrEqual(actions.stick.base / 2 + 1e-9);
 			expect(y + size / 2).toBeLessThanOrEqual(actions.stick.base / 2 + 1e-9);

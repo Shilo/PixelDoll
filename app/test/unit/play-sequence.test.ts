@@ -22,7 +22,7 @@ import {
 import { exportMountPair } from '../../src/studio/mountExportPair.ts';
 import { loadedMount, mountCharacter, mountChoices } from '../../src/studio/mountLink.svelte.ts';
 import { ProjectNotFoundError } from '../../src/lib/store/project.ts';
-import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
+import { playCarrier, PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
 import { experience } from '../../src/studio/experience/state.svelte.ts';
 import { travelSpeed } from '../../src/studio/experience/movement.ts';
 import {
@@ -212,11 +212,22 @@ test('a scripted flight flaps at its own pace walking and faster running, as Pla
 			items: { body: griffin.manifest.rig.baseItem }
 		}
 	};
-	const mounted = { ...scene, mounted: true };
+	const mounted = { ...scene, ...playCarrier(project, undefined, mount) };
 	setMountMotion((moving) => ({ moving, flying: true }));
 	const mode = experience.mode;
 	try {
 		experience.mode = 'topdown';
+		// The saved Preview preference is only the default: a step that says otherwise is on the ground.
+		const [grounded] = runScript(
+			project,
+			mounted,
+			[{ action: 'walk', direction: 'east', flying: false, durationMs: 100 }],
+			100,
+			undefined,
+			false,
+			mount
+		);
+		expect(grounded).toMatchObject({ mountClip: 'walk', lift: 0 });
 		const flight = (action: 'walk' | 'run') => {
 			flaps.rates.length = 0;
 			const shots = runScript(
@@ -243,6 +254,44 @@ test('a scripted flight flaps at its own pace walking and faster running, as Pla
 		);
 	} finally {
 		experience.mode = mode;
+		setMountMotion((moving) => ({ moving, flying: false }));
+	}
+});
+
+test('a scripted character on foot flies in the steps that say so, landing and taking off between them', async () => {
+	// Tall enough for a jump to show: the fixture's body is one pixel.
+	const tall = await folderExportFixture();
+	const [drawn] = tall.manifest.items[0].layers[0].cells!.rest.south!;
+	for (let y = 10; y < 56; y++)
+		tall.images.get(drawn!)!.data.set([180, 120, 90, 255], (y * 64 + 30) * 4);
+	const foot = {
+		...scene,
+		...playCarrier(tall, undefined, null),
+		availability: withDerivedClips(buildPresentation(tall), scene.roles)
+	};
+	const lifts = (steps: PlayScriptStep[]) => {
+		const shots = runScript(tall, foot, steps, 50);
+		return steps.map((_, i) => shots.filter(({ step }) => step === i).map(({ lift }) => lift));
+	};
+	const [hover, land, rise, hop] = lifts([
+		{ action: 'idle', flying: true, durationMs: 200 },
+		{ action: 'walk', direction: 'east', durationMs: 600 },
+		{ action: 'walk', direction: 'west', flying: true, durationMs: 600 },
+		{ action: 'jump', flying: true, durationMs: 300 }
+	]);
+	// A script that starts in the air starts at its height, so its first frame is not a takeoff.
+	expect(new Set(hover)).toEqual(new Set([foot.lift]));
+	expect(land[0]).toBeGreaterThan(0);
+	expect(land[0]).toBeLessThan(foot.lift!);
+	expect(land.at(-1)).toBe(0);
+	expect(rise[0]).toBeLessThan(foot.lift!);
+	expect(rise.at(-1)).toBe(foot.lift);
+	expect(Math.max(...hop)).toBeGreaterThan(foot.lift!);
+	// Without the choice it stays down, whatever the mount's saved preference says.
+	setMountMotion((moving) => ({ moving, flying: true }));
+	try {
+		expect(lifts([{ action: 'walk', direction: 'east', durationMs: 200 }])).toEqual([[0, 0, 0, 0]]);
+	} finally {
 		setMountMotion((moving) => ({ moving, flying: false }));
 	}
 });
@@ -575,6 +624,57 @@ test('a wide stowed look never moves a mounted rider off the seat, worn in the h
 	const bare = ride({ ...wide, manifest: narrow }, true).map(painted);
 	for (const [index, shot] of ride(wide, true).entries())
 		expect(painted(shot)).toEqual(expect.arrayContaining(bare[index]));
+});
+
+test('render_play_sequence flies, refuses what cannot, and lets the mount attack', async () => {
+	const beast = await folderExportFixture();
+	const { rig, items } = beast.manifest;
+	rig.animations.push({ ...rig.animations.find(({ id }) => id === 'walk')!, id: 'kick' });
+	for (const { layers } of items) layers[0].cells!.kick = layers[0].cells!.walk;
+	const rider = structuredClone(project);
+	rider.manifest.rig.mount = { character: 'rig-beast' };
+	s.project = rider;
+	s.projects = [{ id: 'rig-beast', name: 'Beast' }];
+	s.openSource.mockResolvedValue({ project: beast, current: { items: scene.items } });
+	setMountResolver(
+		(of) => mountCharacter(mountId(of.manifest.rig.mount)),
+		() => 0
+	);
+	onTestFinished(() => {
+		s.project = project;
+		s.projects = [];
+		experience.mountAttacks = {};
+		setMountResolver(
+			() => ({ kind: 'loading' }),
+			() => 0
+		);
+	});
+	const play = async (steps: PlayScriptStep[], mounted: boolean) => {
+		const { data } = await renderPlaySequence(
+			{ characterId: 'rig-1', mode: 'topdown', mounted, steps },
+			new AbortController().signal
+		);
+		return (data as { steps: Record<string, unknown>[] }).steps;
+	};
+	const fly: PlayScriptStep = { action: 'idle', flying: true, durationMs: 200 };
+	expect(await play([fly, { ...fly, flying: false }], false)).toMatchObject([
+		{ flying: true },
+		{ flying: false }
+	]);
+	// The mount has no flight art and no chosen clip: say which step, and how to let it.
+	await expect(play([{ ...fly, flying: false }, fly], true)).rejects.toThrow(
+		/Step 2 cannot fly.*mountFly/
+	);
+	expect(await play([{ ...fly, flying: false }], true)).toMatchObject([{ problems: [] }]);
+
+	// The mount attacks with its own clip once chosen; until then its rider does.
+	const attack: PlayScriptStep = { action: 'attack', durationMs: 200 };
+	const [own] = await play([attack], true);
+	expect(own).not.toHaveProperty('attacker');
+	experience.mountAttacks = { 'rig-1': true };
+	expect(await play([attack], true)).toMatchObject([
+		{ attacker: 'mount', mountClips: ['kick'], problems: [] }
+	]);
 });
 
 test('frames whose grounds lie between two pixels still share one whole-pixel sheet', async () => {

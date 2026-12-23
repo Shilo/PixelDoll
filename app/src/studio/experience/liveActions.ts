@@ -19,6 +19,8 @@ export class LiveActions {
 		sector: AttackSector;
 		elapsed: number;
 		duration: number;
+		/** The mount that swings instead of its rider, by ID. */
+		mount?: string;
 	} | null = null;
 	#pending: Vector | null = null;
 	/** Held attack inputs (key, mouse, button, stick) with their current aim, newest last. */
@@ -107,8 +109,14 @@ export class LiveActions {
 		this.#pending = null;
 		return aim;
 	}
-	start(sequence: BodySequence, sector: AttackSector = 'level') {
-		this.attack = { sequence, sector, elapsed: 0, duration: sequence.duration };
+	start(sequence: BodySequence, sector: AttackSector = 'level', mount?: string) {
+		this.attack = {
+			sequence,
+			sector,
+			elapsed: 0,
+			duration: sequence.duration,
+			...(mount !== undefined && { mount })
+		};
 		this.#sinceStart = 0;
 	}
 	/** Turns the playing attack to another facing or clip; it carries on from the same point of the swing. */
@@ -119,15 +127,17 @@ export class LiveActions {
 	refused() {
 		this.#sinceStart = 0;
 	}
+	/** The share of the playing attack that has played, 0 to 1. */
+	get attackPhase() {
+		return this.attack ? Math.min(1, this.attack.elapsed / this.attack.duration) : null;
+	}
 	/** The playing attack's frame, at the same share of its own timeline as the swing has played. */
 	attackCell() {
-		const attack = this.attack;
-		if (!attack) return null;
-		const { sequence } = attack,
-			progress = Math.min(1, attack.elapsed / attack.duration);
+		if (!this.attack) return null;
+		const { sequence } = this.attack;
 		return sampleTimeline(
 			sequence.frames,
-			Math.min(progress * sequence.duration, sequence.duration - 1e-3)
+			Math.min(this.attackPhase! * sequence.duration, sequence.duration - 1e-3)
 		);
 	}
 	/** A Jump clip's frame for the current point of the flight, so the art follows the arc. */

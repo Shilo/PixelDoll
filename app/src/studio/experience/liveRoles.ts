@@ -17,8 +17,8 @@ export const LIVE_ROLES = [
 	'attackDown'
 ] as const satisfies readonly PlayRole[];
 export type LiveRole = PlayRole;
-/** Choices only a mount reads (characterMount.ts mountClips): never Play roles, so exports carry them in mount.json alone,
- *  not export.roles. Fly falls back to nothing: a character without a flight move stays on the ground. */
+/** Choices about flight (characterMount.ts mountClips): never Play roles, so exports carry them in mount.json alone, not
+ *  export.roles. Without a flight move, a mount stays on the ground and a character on foot flies in Idle. */
 export const MOUNT_ROLES = ['fly'] as const;
 export type MountRole = (typeof MOUNT_ROLES)[number];
 export type ChoiceRole = LiveRole | MountRole;

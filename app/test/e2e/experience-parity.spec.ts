@@ -1777,7 +1777,8 @@ test('one Mount toggle follows facing and movement across Preview, Top-down and 
 		legs: 'far',
 		poses: {},
 		stowed: false,
-		flying: false
+		flying: false,
+		mountAttacks: {}
 	});
 	// The bundled demo keeps its own seat edit even though its source artwork is read-only.
 	const facing = mountMenu.getByRole('combobox', { name: 'Seat direction', exact: true });
@@ -2148,7 +2149,39 @@ touchTest(
 	}
 );
 
-test('every character rides the Griffin by default, and Fly toggles flight like Mount', async ({
+// Every stage state the scene shows, recorded as it changes: a jump or an attack is over in well under a second.
+const record = (page: Page) =>
+	world(page).evaluate((host) => {
+		const shown: { clip: string; facing: string; jump: number; mount: string }[] = [];
+		(window as unknown as { shown: typeof shown }).shown = shown;
+		new MutationObserver(() =>
+			shown.push({
+				clip: host.dataset.clip ?? '',
+				facing: host.dataset.facing ?? '',
+				jump: Number(host.dataset.jump || 0),
+				mount: host.dataset.mount ?? ''
+			})
+		).observe(host, { attributes: true });
+	});
+const shown = (page: Page) =>
+	page.evaluate(
+		() =>
+			(
+				window as unknown as {
+					shown: { clip: string; facing: string; jump: number; mount: string }[];
+				}
+			).shown
+	);
+const jumped = async (page: Page, jump: () => Promise<void>) => {
+	await record(page);
+	await jump();
+	await expect
+		.poll(async () => Math.max(...(await shown(page)).map((s) => s.jump)))
+		.toBeGreaterThan(0.2);
+	await expect(world(page)).toHaveAttribute('data-jump', '0.000');
+};
+
+test('every character rides the Griffin by default, V flies it while Space still jumps, and a mount can attack', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 1920, height: 900 });
@@ -2179,33 +2212,47 @@ test('every character rides the Griffin by default, and Fly toggles flight like 
 	);
 	await menu.getByRole('menuitemradio', { name: 'Griffin (demo)' }).click();
 	await expect(shown).toBeChecked();
-	const flying = mountMenu.getByRole('switch', { name: 'Flying', exact: true });
+	const flying = mountMenu.getByRole('switch', { name: 'Fly in Preview', exact: true });
 	await expect(flying).not.toBeChecked();
+	// The Griffin has no Attack, so there is no attacker to choose.
+	const attackWith = mountMenu.getByRole('radiogroup', { name: 'Attack with', exact: true });
+	await expect(attackWith).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(world(page)).toHaveAttribute('data-mount', /^character south \d+$/);
 	const actions = page.getByRole('group', { name: 'Game actions', exact: true });
 	const fly = actions.getByRole('button', { name: 'Fly', exact: true });
+	const jump = actions.getByRole('button', { name: 'Jump', exact: true });
+	const altitude = async () => Number(await world(page).getAttribute('data-altitude'));
 	for (const mode of ['Top-down', 'Side-scroller']) {
 		await page.getByRole('button', { name: mode, exact: true }).click();
+		// Changing view ends the flight left on in the last one.
 		await expect(fly).toHaveAttribute('aria-pressed', 'false');
-		await expect(world(page)).toHaveAccessibleName(/takes off and lands/);
-		if (mode === 'Side-scroller')
-			await expect(page.locator('.world-notes')).toContainText('W to fly');
-		// Space, then a click: each press flips flight, and the button stays pressed while flying.
+		await expect.poll(altitude).toBe(0);
+		await expect(world(page)).toHaveAccessibleName(/V flies/);
 		const landedFit = await world(page).getAttribute('data-scene-fit');
 		await world(page).focus();
-		await page.keyboard.press('Space');
+		await page.keyboard.press('v');
 		await expect(fly).toHaveAttribute('aria-pressed', 'true');
+		await expect(world(page)).toHaveAttribute('data-mount-clip', 'fly');
 		await expect(world(page)).toHaveAttribute('data-scene-fit', landedFit!);
+		// Jump hops above the flight and never lands it.
+		await jumped(page, () => page.keyboard.press(mode === 'Side-scroller' ? 'ArrowUp' : 'Space'));
+		await expect(fly).toHaveAttribute('aria-pressed', 'true');
+		expect(await altitude()).toBeGreaterThan(0);
 		await fly.click();
 		await expect(fly).toHaveAttribute('aria-pressed', 'false');
+		await expect.poll(altitude).toBe(0);
 		await fly.click();
 		await expect(fly).toHaveAttribute('aria-pressed', 'true');
-		await world(page).focus();
-		await page.keyboard.press(mode === 'Side-scroller' ? 'ArrowUp' : 'Space');
-		await expect(fly).toHaveAttribute('aria-pressed', 'false');
+		// Stepping off stays in the air, on foot.
+		await page.keyboard.press('f');
+		await expect(world(page)).toHaveAttribute('data-mount-facing', '');
+		await expect(fly).toHaveAttribute('aria-pressed', 'true');
+		expect(await altitude()).toBeGreaterThan(0);
+		await page.keyboard.press('f');
+		await expect(world(page)).toHaveAttribute('data-mount-clip', 'fly');
 	}
-	// Riding itself, the Adventurer cannot fly, so the same button jumps.
+	// Riding itself, the Adventurer has no flight art, so there is no Fly; it has an Attack, so it can attack.
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();
 	await picker.focus();
@@ -2220,11 +2267,30 @@ test('every character rides the Griffin by default, and Fly toggles flight like 
 	});
 	await expect(itself).toBeFocused();
 	await expect(flying).toHaveCount(0);
+	await expect(attackWith.getByRole('radio', { name: 'Rider', exact: true })).toBeChecked();
+	await attackWith.getByText('Mount', { exact: true }).click();
+	await expect(attackWith.getByRole('radio', { name: 'Mount', exact: true })).toBeChecked();
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
-	const jump = actions.getByRole('button', { name: 'Jump', exact: true });
 	await expect(jump).toBeVisible();
-	await expect(jump).not.toHaveAttribute('aria-pressed');
+	await expect(fly).toHaveCount(0);
+	await page.keyboard.press('v');
+	await jumped(page, () => page.keyboard.press('Space'));
+	expect(await altitude()).toBe(0);
+	await world(page).focus();
+	await page.keyboard.down('e');
+	await expect(world(page)).toHaveAttribute('data-attacker', 'mount');
+	await expect(world(page)).toHaveAttribute('data-mount-clip', 'cross-punch');
+	await page.keyboard.up('e');
+	await expect(world(page)).toHaveAttribute('data-attacker', '');
+	// On foot it attacks itself again, and flies without any flight art.
+	await page.keyboard.press('f');
+	await page.keyboard.press('v');
+	await expect(fly).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.down('e');
+	await expect(world(page)).toHaveAttribute('data-attacker', 'rider');
+	await page.keyboard.up('e');
+	await page.keyboard.press('f');
 	// Choosing the Griffin again clears the link and survives a reload.
 	await page.getByRole('button', { name: 'Preview', exact: true }).click();
 	await toggle.click();
@@ -2246,10 +2312,10 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 	await pause(page);
 	const toggle = page.locator('.mount-toggle');
 	const settings = page.getByRole('dialog', { name: 'Settings' });
-	const flying = settings.getByRole('switch', { name: 'Flying', exact: true });
+	const flying = settings.getByRole('switch', { name: 'Fly in Preview', exact: true });
 	const flyRow = (value: string) =>
-		settings.getByRole('button', { name: `Fly: ${value}`, exact: true });
-	const flyMenu = page.getByRole('menu', { name: 'Fly', exact: true });
+		settings.getByRole('button', { name: `Fly animation: ${value}`, exact: true });
+	const flyMenu = page.getByRole('menu', { name: 'Fly animation', exact: true });
 	const actions = page.getByRole('group', { name: 'Game actions', exact: true });
 	const topDown = async () => {
 		await page.keyboard.press('Escape');
@@ -2267,18 +2333,17 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 		);
 
 	await toggle.click();
-	// Shown, so the stage's Jump or Fly button answers to the mount.
+	// Shown, so the stage's Fly button answers to the mount.
 	await settings.getByRole('switch', { name: 'Show character mounted', exact: true }).check();
 	await expect(world(page)).toHaveAttribute('data-mount', /^character /);
-	// The short row label fits any name; the help under it names the mount.
-	await expect(
-		settings.getByText('Griffin (demo) flies with this clip when ridden.')
-	).toBeVisible();
-	// Automatic names the clip it found; the menu offers Don't fly, then every clip but standing.
+	// It has flight art, so the row needs no help on how to let it fly.
+	await expect(settings.getByText('Choose an animation to let')).toHaveCount(0);
+	// Automatic names the clip it found; the menu offers Don't fly, then every clip, Standing included.
 	await flyRow('Automatic: Fly').click();
 	await expect(flyMenu.getByRole('menuitemradio')).toHaveText([
 		'Automatic: Fly',
 		'Don’t fly',
+		'Standing',
 		'Walk',
 		'Fly',
 		'Flying'
@@ -2288,28 +2353,40 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 	await expect(flying).toHaveCount(0);
 	expect(await griffinFly()).toBe('-');
 	await topDown();
-	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
-	await expect(actions.getByRole('button', { name: 'Fly', exact: true })).toHaveCount(0);
-
-	// Any clip can be the flight, even one named for the ground.
-	await mountSettings();
-	await flyRow('Don’t fly').click();
-	await flyMenu.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
-	await expect(flyRow('Walk')).toBeVisible();
-	await expect(flying).toBeVisible();
-	await topDown();
 	const fly = actions.getByRole('button', { name: 'Fly', exact: true });
-	await fly.click();
-	await expect(fly).toHaveAttribute('aria-pressed', 'true');
+	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
+	await expect(fly).toHaveCount(0);
 
-	// The rider's own Play mode keeps its own Fly choice apart, for when something rides it.
+	// Any clip can be the flight, Standing too or one named for the ground.
+	for (const [from, to] of [
+		['Don’t fly', 'Standing'],
+		['Standing', 'Walk']
+	]) {
+		await mountSettings();
+		await flyRow(from).click();
+		await flyMenu.getByRole('menuitemradio', { name: to, exact: true }).click();
+		await expect(flyRow(to)).toBeVisible();
+		await expect(flying).toBeVisible();
+		await topDown();
+		await fly.click();
+		await expect(fly).toHaveAttribute('aria-pressed', 'true');
+		await expect(world(page)).toHaveAttribute(
+			'data-mount-clip',
+			to === 'Walk' ? 'walk' : 'default'
+		);
+	}
+
+	// The rider's own Play mode keeps its own Fly animation apart: on foot it flies without one.
 	await page.reload();
 	await pause(page);
 	await toggle.click();
 	await expect(flyRow('Walk')).toBeVisible();
 	await settings.getByRole('button', { name: 'Play mode', exact: true }).click();
 	await expect(
-		settings.getByRole('button', { name: 'Fly: Automatic: doesn’t fly', exact: true })
+		settings.getByRole('button', { name: 'Fly animation: Automatic: Standing', exact: true })
+	).toBeVisible();
+	await expect(
+		settings.getByText('As a mount, it flies only with a flight animation or one you choose.')
 	).toBeVisible();
 	await settings.getByRole('button', { name: 'Mount', exact: true }).click();
 	await flyRow('Walk').click();
@@ -5614,23 +5691,29 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 test.describe('customization panel on compact touch screens', () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-	test('on the Griffin, Jump becomes Fly and a tap toggles it like Mount', async ({ page }) => {
+	test('Fly has its own touch slot beside Jump, on foot and mounted, and a tap toggles it like Mount', async ({
+		page
+	}) => {
 		await customize(page);
 		const views = page.getByRole('group', { name: 'Character view', exact: true });
 		const cluster = page.locator('.game-touch');
 		const fly = cluster.getByRole('button', { name: 'Fly', exact: true });
+		const jump = cluster.getByRole('button', { name: 'Jump', exact: true });
+		const mount = cluster.getByRole('button', { name: 'Mount', exact: true });
 		for (const mode of ['Top-down', 'Side-scroller']) {
 			await views.getByRole('button', { name: mode }).tap();
-			const mount = cluster.getByRole('button', { name: 'Mount', exact: true });
-			if ((await mount.getAttribute('aria-pressed')) !== 'true') await mount.tap();
-			await expect(fly).toHaveAttribute('aria-pressed', 'false');
-			// Pressed stays after the finger lifts, until the next tap lands.
-			await fly.tap();
-			await expect(fly).toHaveAttribute('aria-pressed', 'true');
-			await expect(fly).not.toHaveAttribute('data-pressed');
-			await expect(fly).toHaveAttribute('aria-pressed', 'true');
-			await fly.tap();
-			await expect(fly).toHaveAttribute('aria-pressed', 'false');
+			for (const riding of ['false', 'true']) {
+				if ((await mount.getAttribute('aria-pressed')) !== riding) await mount.tap();
+				await expect(fly).toHaveAttribute('aria-pressed', 'false');
+				// Pressed stays after the finger lifts, and through a jump, until the next tap lands.
+				await fly.tap();
+				await expect(fly).toHaveAttribute('aria-pressed', 'true');
+				await expect(fly).not.toHaveAttribute('data-pressed');
+				await jumped(page, () => jump.tap());
+				await expect(fly).toHaveAttribute('aria-pressed', 'true');
+				await fly.tap();
+				await expect(fly).toHaveAttribute('aria-pressed', 'false');
+			}
 		}
 	});
 
@@ -6969,37 +7052,6 @@ test('mouse travel starts outside the feet dead zone in both live views', async 
 });
 
 test.describe('live views actions', () => {
-	// Every stage state the scene shows, recorded as it changes: a jump or an attack is over in well under a second.
-	const record = (page: Page) =>
-		world(page).evaluate((host) => {
-			const shown: { clip: string; facing: string; jump: number; mount: string }[] = [];
-			(window as unknown as { shown: typeof shown }).shown = shown;
-			new MutationObserver(() =>
-				shown.push({
-					clip: host.dataset.clip ?? '',
-					facing: host.dataset.facing ?? '',
-					jump: Number(host.dataset.jump || 0),
-					mount: host.dataset.mount ?? ''
-				})
-			).observe(host, { attributes: true });
-		});
-	const shown = (page: Page) =>
-		page.evaluate(
-			() =>
-				(
-					window as unknown as {
-						shown: { clip: string; facing: string; jump: number; mount: string }[];
-					}
-				).shown
-		);
-	const jumped = async (page: Page, jump: () => Promise<void>) => {
-		await record(page);
-		await jump();
-		await expect
-			.poll(async () => Math.max(...(await shown(page)).map((s) => s.jump)))
-			.toBeGreaterThan(0.2);
-		await expect(world(page)).toHaveAttribute('data-jump', '0.000');
-	};
 	const attacked = async (page: Page, facing: string, attack: () => Promise<void>) => {
 		await record(page);
 		await attack();
@@ -7026,8 +7078,8 @@ test.describe('live views actions', () => {
 		const jump = bar.getByRole('button', { name: 'Jump', exact: true });
 		const mount = bar.getByRole('button', { name: 'Mount', exact: true });
 		const sprint = bar.getByRole('button', { name: 'Sprint', exact: true });
-		// Attack first, then Jump, Sprint and Mount, docked at the stage's lower right beside the side panel; the demo holds a
-		// sword, so Stow follows.
+		// Attack first, then Jump, Fly, Sprint and Mount, docked at the stage's lower right beside the side panel; the demo
+		// holds a sword, so Stow follows.
 		expect(
 			await bar
 				.getByRole('button')
@@ -7035,6 +7087,7 @@ test.describe('live views actions', () => {
 		).toEqual([
 			'Attack (Q, E, or right-click)',
 			'Jump (Space)',
+			'Fly (V)',
 			'Sprint (Shift)',
 			'Mount (F)',
 			'Stow (R)'
@@ -7459,11 +7512,11 @@ test.describe('live views actions', () => {
 			'live-walk',
 			'live-run',
 			'live-jump',
+			'live-fly',
 			'live-attack',
 			'live-waist',
 			'live-attackUp',
-			'live-attackDown',
-			'live-fly'
+			'live-attackDown'
 		]);
 		const toggle = settings.getByRole('switch', { name: 'Walk while attacking' });
 		await expect(toggle).toBeChecked();
@@ -7590,7 +7643,7 @@ test.describe('live views actions', () => {
 			expect(await cueCount(), 'a single tap cues once, even if it also produces a click').toBe(
 				beforeJump + 1
 			);
-			// The cluster: the Attack stick at the lower right, Jump above it, Sprint and Mount to its upper left.
+			// The cluster: the Attack stick at the lower right, Jump above it, Fly, Sprint and Mount to its upper left.
 			const boxes = await page.evaluate(() =>
 				Object.fromEntries(
 					[...document.querySelectorAll('.game-touch button')].map((b) => {
@@ -7781,7 +7834,7 @@ test.describe('live view framing', () => {
 			page
 		}) => {
 			await page.setViewportSize({ width: screen.width, height: screen.height });
-			// A mounted jump needs a mount that cannot fly: on the default Griffin, Space flies instead.
+			// A mount that walks and jumps in place: the default Griffin has no Jump art to check the reach of.
 			await editDemoFixture(page, (fixture) => {
 				fixture.rig.mount = { character: 'fixture:s2' };
 			});

@@ -433,7 +433,8 @@ export function liveTouchRight(g: Layout, clusterScale: number, progress = 1): n
 }
 /**
  * Room the live views' notes get beside the action controls at the stage's lower right: the touch cluster at
- * `clusterScale` (actionArc.ts actionScale), the same with or without Stow, or the mouse bar (Stow adds one more button).
+ * `clusterScale` (actionArc.ts actionScale), the same with or without Stow, or the mouse bar (Stow adds one more button,
+ * and Fly's room stays while a mount cannot fly, so the notes never shift with the mount).
  * Below LIVE_NOTE_MIN the notes stack above the controls.
  */
 export function liveNoteRoom(
@@ -443,7 +444,7 @@ export function liveNoteRoom(
 	clusterScale = 1
 ): number {
 	return (
-		stageRoom - (touch ? Math.ceil(TOUCH_CLUSTER_WIDTH * clusterScale) + 30 : 196 + (stow ? 40 : 0))
+		stageRoom - (touch ? Math.ceil(TOUCH_CLUSTER_WIDTH * clusterScale) + 30 : 240 + (stow ? 44 : 0))
 	);
 }
 export function liveNotesBeside(

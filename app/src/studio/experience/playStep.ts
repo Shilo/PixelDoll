@@ -1,14 +1,22 @@
 // One step of Play (Top-down and Side-scroller): travel, attack and jump timing, the shown clip and its frame. The stage
 // steps it once per animation frame with live input; render_play_sequence steps it through a script, so both play alike.
-import type { DirectionName, Preset } from '../../lib/store/manifest.ts';
+import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts';
 import { heldAttack, resolveAttack, type AttackChoice } from './attack.ts';
 import { MOTION } from './config.ts';
-import { airborne, flightPhase } from './jump.ts';
+import { airborne, flightHeight, flightPhase } from './jump.ts';
 import { LiveActions } from './liveActions.ts';
-import type { LiveClips } from './liveRoles.ts';
+import type { LiveClips, LiveRoleChoices } from './liveRoles.ts';
 import type { LiveLayering } from './liveSettings.ts';
 import { mountClockDelta, sampleMountFrame, type MountView } from './mounts.ts';
-import type { MountMotion } from './characterMount.ts';
+import {
+	characterFlightLift,
+	mountAttack,
+	mountAttackClip,
+	mountClips,
+	type MountCharacter,
+	type MountMotion
+} from './characterMount.ts';
+import type { MountResolution } from './mountSource.ts';
 import {
 	attackTravelScale,
 	integrateMovement,
@@ -19,9 +27,9 @@ import {
 } from './movement.ts';
 import {
 	actionGait,
+	actionSequence,
 	advancePlayback,
 	gaitCell,
-	jumpSequence,
 	liveActionFallback,
 	livePlaybackDelta,
 	resolveLive,
@@ -41,8 +49,16 @@ export interface PlayScene {
 	availability: PresentationAvailability;
 	roles: LiveClips;
 	side: boolean;
-	/** The mount shows. */
+	/** Riding: the mount shows and has loaded (playCarrier). */
 	mounted: boolean;
+	/** The mount ridden. */
+	mount?: MountCharacter;
+	/** Attacks are the mount's own, not its rider's. */
+	mountAttacks?: boolean;
+	/** Art pixels the player flies above the floor: the mount's flight while riding, else its own. 0 cannot fly. */
+	lift?: number;
+	/** On foot, the clips it flies with, tried in order per facing. */
+	fly?: string[];
 	riderPose?: string;
 	items: Preset['items'];
 	/** Attack layering, read when an attack starts. */
@@ -51,9 +67,33 @@ export interface PlayScene {
 	facing?: DirectionName;
 }
 
+/** Who flies, jumps and attacks for the player: the character on foot, or its mount once that has loaded. A mount that
+ *  is loading, deleted or unreadable carries nobody, so every action stays the character's own. */
+export function playCarrier(
+	project: Project,
+	roles: LiveRoleChoices | undefined,
+	/** The mount shown, if any. */
+	source: MountResolution | null | undefined,
+	mountAttacks = false
+): Pick<PlayScene, 'mounted' | 'mount' | 'mountAttacks' | 'lift' | 'fly'> {
+	const mount = source?.kind === 'character' ? source.mount : undefined;
+	const flyer = mount ?? { project, roles };
+	const { animations } = flyer.project.manifest.rig;
+	const { air, fly } = mountClips(animations, flyer.roles);
+	return {
+		mounted: !!mount,
+		mount,
+		mountAttacks: !!mount && mountAttacks && !!mountAttackClip(animations, mount.roles),
+		lift: (mount ? air : fly) ? characterFlightLift(flyer.project) : 0,
+		fly: (!mount && fly) || undefined
+	};
+}
+
 export interface PlayInput {
 	/** Requested travel in ground coordinates, at most 1 long. */
 	velocity: Vector;
+	/** Fly, where the scene can. */
+	flying?: boolean;
 	/** What is left to a travel destination: travel stops exactly on it. */
 	goal?: Vector | null;
 	sprinting?: boolean;
@@ -82,10 +122,10 @@ export interface AttackLegs extends AttackLower {
 export interface PlayFrame {
 	/** Locomotion alone: the gait or idle and its facing. */
 	loco: Presentation;
-	/** What is shown: an attack, a jump or the locomotion. */
+	/** What is shown: the character's own attack or jump, or its locomotion. */
 	presentation: Presentation;
 	cell: number;
-	/** The attack or jump shown, and its frame. */
+	/** The character's attack or jump shown, and its frame. */
 	action?: BodySequence;
 	actionCell: number | null;
 	lower?: AttackLower;
@@ -94,7 +134,7 @@ export interface PlayFrame {
 	travelRate: number;
 	attackScale: number;
 	arrived: boolean;
-	/** The attack asked for this step and what it resolved to. */
+	/** The attack asked for this step and what it resolved to, in the mount's clips while the mount attacks. */
 	attack?: AttackChoice;
 	/** The playing attack turned to this sequence. */
 	turned?: BodySequence;
@@ -104,8 +144,14 @@ export interface PlayFrame {
 	/** How fast a flying mount flaps against its clip's own pace (mountClockDelta): 1 hovering and up to cruising
 	 *  speed, rising with any faster speed up to MOTION.sprintMultiplier at a full sprint. */
 	flightRate: number;
+	/** Art pixels above the floor from flight alone; a jump rises from here. */
+	altitude: number;
 	jumpPhase: number | null;
-	mountMotion: Pick<MountMotion, 'moving' | 'sprinting' | 'jumping'>;
+	/** How far through its own attack the mount is; null while it does not attack. */
+	mountAttackPhase: number | null;
+	mountMotion: Pick<MountMotion, 'moving' | 'sprinting' | 'jumping' | 'attacking'> & {
+		flying: boolean;
+	};
 	/** Travel before a click destination trims the last step. */
 	mountTravel: Pick<NonNullable<MountMotion['travel']>, 'velocity' | 'facing' | 'side'>;
 }
@@ -120,6 +166,10 @@ export class PlayStep {
 	previous: Presentation | undefined;
 	position: Vector = { x: 0, y: 0 };
 	camera: Vector = { x: 0, y: 0 };
+	/** Art pixels above the floor from flight (PlayFrame.altitude). A script that starts in the air sets it. */
+	altitude = 0;
+	/** The mount ridden last step ('' unnamed), or null on foot. */
+	#carrier: string | null = null;
 	/** Why the playing attack is drawn whole instead of over the walk ('' when layered). */
 	attackFallback = 'no-action';
 	#layered: LiveActions['attack'] = null;
@@ -140,6 +190,8 @@ export class PlayStep {
 		this.previous = undefined;
 		this.position = { x: 0, y: 0 };
 		this.camera = { x: 0, y: 0 };
+		this.altitude = 0;
+		this.#carrier = null;
 		this.attackFallback = 'no-action';
 		this.#layered = null;
 		this.#lower = undefined;
@@ -155,11 +207,25 @@ export class PlayStep {
 		const { goal, paused, sprinting = false } = input;
 		let velocity = paused ? { x: 0, y: 0 } : input.velocity;
 		const actions = this.actions;
+		// Stepping off, or losing or changing the mount, lets go of the holds that were steering it, and its swing ends.
+		const attacker = scene.mountAttacks ? scene.mount : undefined;
+		const carrier = mounted ? (scene.mount?.id ?? '') : null;
+		if (this.#carrier !== null && this.#carrier !== carrier) actions.letGo();
+		this.#carrier = carrier;
+		if (actions.attack?.mount !== undefined && actions.attack.mount !== attacker?.id)
+			actions.attack = null;
+		// Flight closes in on the height of whatever flies now, so mounting in the air never snaps up or down.
+		const flying = !!input.flying && !!scene.lift;
+		this.altitude = flightHeight(this.altitude, flying ? scene.lift! : 0, dt / 1000);
+		const aloft = !!scene.lift && (flying || this.altitude > 0),
+			fly = aloft && !mounted ? scene.fly : undefined;
 		// Locomotion keeps a separate facing from the action so the seat follows travel.
 		const loco = resolveLive(a, {
 			velocity,
 			// Sprinting plays Run, or Walk faster (livePlaybackDelta scales Walk with the speed).
-			clips: { idle: roles.idle, walk: sprinting ? roles.run : roles.walk },
+			clips: fly
+				? { idle: fly, walk: fly }
+				: { idle: roles.idle, walk: sprinting ? roles.run : roles.walk },
 			riding: mounted,
 			riderPose: scene.riderPose,
 			items: scene.items,
@@ -171,7 +237,20 @@ export class PlayStep {
 		let attack: AttackChoice | undefined, turned: BodySequence | undefined;
 		if (!paused) {
 			const request = actions.step(dt);
-			if (request) {
+			if (request && attacker) {
+				// The mount attacks the way it faces: aim steers a rider's arm, not the mount's body.
+				const facing = this.#mountPrevious?.direction ?? loco.direction;
+				const sequence = mountAttack(attacker, facing);
+				if (sequence) {
+					attack = { sequence, sector: 'level' };
+					actions.start(sequence, 'level', attacker.id);
+				} else {
+					const { animations } = attacker.project.manifest.rig;
+					const move = mountAttackClip(animations, attacker.roles)!;
+					attack = { failure: { kind: 'no-direction', move, direction: facing } };
+					actions.refused();
+				}
+			} else if (request) {
 				attack = resolveAttack(a, roles, request, { side, facing: loco.direction });
 				if ('sequence' in attack) actions.start(attack.sequence, attack.sector);
 				else {
@@ -188,7 +267,7 @@ export class PlayStep {
 			// or a centered one, keeps the facing it has; once let go, the swing finishes where it was last aimed.
 			const swing = actions.attack,
 				aim = actions.heldAim();
-			if (swing && aim && (aim.x || aim.y)) {
+			if (swing && swing.mount === undefined && aim && (aim.x || aim.y)) {
 				const turn = resolveAttack(a, roles, aim, {
 					side,
 					facing: swing.sequence.direction,
@@ -201,9 +280,10 @@ export class PlayStep {
 			}
 		}
 		const attackClip = actions.attack?.sequence.clip;
+		const grounded = actions.grounded && !this.altitude;
 		const attackScale = attackTravelScale({
 			attacking: !!attackClip,
-			grounded: actions.grounded,
+			grounded,
 			mounted,
 			ridingPose: [attackClip, loco.clip].some(
 				(clip) =>
@@ -242,38 +322,44 @@ export class PlayStep {
 
 		let p: Presentation = input.pose ?? loco,
 			actionCell: number | null = null;
-		const flying = airborne(actions.jump);
-		let flight: BodySequence | undefined, shown: BodySequence | undefined;
+		const jumping = airborne(actions.jump);
+		const own = actions.attack?.mount === undefined ? actions.attack : null;
+		let leap: BodySequence | undefined, shown: BodySequence | undefined;
 		if (!input.pose) {
 			// The shown action: an attack, else the Jump art for the walking facing, else the walk itself.
 			// Jump plays only in the walking facing, as in every exported runtime (roleFacing's exact rule). On a mount
-			// the mount does the jumping: the rider keeps its riding pose.
-			flight = flying && !mounted ? jumpSequence(a, roles.jump, loco.direction) : undefined;
-			shown = actions.attack?.sequence ?? flight;
+			// the mount does the jumping: the rider keeps its riding pose. A hop in flight keeps the flight clip: there is no
+			// floor to push off from or land on.
+			leap =
+				jumping && !mounted && !aloft ? actionSequence(a, roles.jump, loco.direction) : undefined;
+			shown = own?.sequence ?? leap;
 			if (shown) {
 				p = resolvePreview(a, { clip: shown.clip, direction: shown.direction });
-				actionCell = actions.attack ? actions.attackCell() : actions.jumpCell(shown);
+				actionCell = own ? actions.attackCell() : actions.jumpCell(shown);
 			}
 			// Without Jump art (or on a mount) the body holds its pose in the air and resumes its gait on landing.
 			// Walk standing in for Run (no Run art in this facing) still steps with the faster ground speed.
 			const gait =
 				sprinting && loco.clip === roles.walk[0] ? { ...loco, requestedClip: loco.clip } : loco;
-			this.clock = advancePlayback(
-				loco,
-				this.clock,
-				flying && !flight ? 0 : livePlaybackDelta(gait, velocity, dt, travelRate, roles.walk[0])
-			);
+			// Flight on foot flaps like a flying mount: at its own pace hovering, faster sprinting, never restarting on a stop.
+			this.clock = fly
+				? advancePlayback({ ...loco, moving: true }, this.clock, dt * flightRate)
+				: advancePlayback(
+						loco,
+						this.clock,
+						jumping && !leap ? 0 : livePlaybackDelta(gait, velocity, dt, travelRate, roles.walk[0])
+					);
 		}
 		const cell = actionCell ?? this.clock?.cell ?? p.cell;
 		const clock = this.clock;
-		if (this.#layered !== actions.attack) {
-			this.#layered = actions.attack;
-			const swing = actions.attack?.sequence;
+		if (this.#layered !== own) {
+			this.#layered = own;
+			const swing = own?.sequence;
 			const fallback =
 				swing && clock
 					? liveActionFallback(
 							scene.layering.on,
-							actions.grounded,
+							grounded,
 							mounted,
 							loco,
 							p,
@@ -319,19 +405,27 @@ export class PlayStep {
 			arrived,
 			attack,
 			turned,
-			mountDelta: flying
+			mountDelta: jumping
 				? 0
 				: velocity.x || velocity.y
 					? travelDelta(velocity, dt, travelRate)
 					: Math.max(0, dt),
 			flightRate,
-			jumpPhase: flying ? flightPhase(actions.jump) : null,
-			mountMotion: { moving: loco.moving, sprinting: loco.moving && sprinting, jumping: flying },
+			altitude: this.altitude,
+			jumpPhase: jumping ? flightPhase(actions.jump) : null,
+			mountAttackPhase: own ? null : actions.attackPhase,
+			mountMotion: {
+				moving: loco.moving,
+				sprinting: loco.moving && sprinting,
+				jumping,
+				flying: aloft,
+				attacking: !own && !!actions.attack
+			},
 			mountTravel: { velocity: mountVelocity, facing: scene.facing, side }
 		};
 	}
 
-	mountMotion(frame: PlayFrame): Pick<MountMotion, 'moving' | 'sprinting' | 'jumping' | 'travel'> {
+	mountMotion(frame: PlayFrame): PlayFrame['mountMotion'] & Pick<MountMotion, 'travel'> {
 		return {
 			...frame.mountMotion,
 			travel: {
@@ -342,7 +436,8 @@ export class PlayStep {
 		};
 	}
 
-	/** Both Play hosts use the mount's own timelines. Jump samples the arc while its gait keeps time. */
+	/** Both Play hosts use the mount's own timelines. Jump and Attack sample their own progress while its gait keeps
+	 *  time. */
 	mountFrame(view: MountView | undefined, frame: PlayFrame, dt: number): number | undefined {
 		if (!view || view.mountId !== this.#mountId) {
 			this.#mountClock = undefined;
@@ -352,6 +447,7 @@ export class PlayStep {
 		}
 		if (!view) return undefined;
 		this.#mountPrevious = view.gait;
+		const attack = view.attacking ? frame.mountAttackPhase : null;
 		if (view.gait && !view.lift) {
 			this.#mountClock = undefined;
 			const ground = view.travelPace ? travelDelta(frame.velocity, dt, frame.travelRate) : dt;
@@ -360,11 +456,14 @@ export class PlayStep {
 				this.#mountGait,
 				frame.jumpPhase === null || view.jumping ? ground : 0
 			);
-			return view.jumping && frame.jumpPhase !== null
-				? sampleMountFrame(view, 0, frame.jumpPhase)
+			const phase = attack ?? (view.jumping ? frame.jumpPhase : null);
+			return phase !== null
+				? sampleMountFrame(view, 0, phase)
 				: sampleMountFrame(view, this.#mountGait.elapsedMs);
 		}
 		this.#mountGait = undefined;
+		// In the air the flap waits where it was and carries on after the swing.
+		if (attack !== null) return sampleMountFrame(view, 0, attack);
 		if (view.jumping && frame.jumpPhase !== null) return sampleMountFrame(view, 0, frame.jumpPhase);
 		const previous = this.#mountClock;
 		const duration = view.frames.reduce((sum, entry) => sum + entry.ms, 0);

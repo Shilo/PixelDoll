@@ -7,12 +7,21 @@ import { downloadFilename } from '../../lib/export/download-filename.ts';
 import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts';
 import { previewBounds } from '../experience/bounds.ts';
 import { rideImage } from '../experience/castMount.ts';
-import { currentLiveClips, currentLiveLayering } from '../experience/liveViews.ts';
+import {
+	currentLiveClips,
+	currentLiveLayering,
+	currentLiveRoleChoices
+} from '../experience/liveViews.ts';
 import { mountPlacement } from '../experience/mountPlacement.ts';
 import { ridesMount } from '../../lib/rig/mount-link.ts';
-import { mountMotion, NO_MOUNT_REASON, type MountResolution } from '../experience/mountSource.ts';
+import {
+	mountMotion,
+	NO_MOUNT_REASON,
+	resolveMount,
+	type MountResolution
+} from '../experience/mountSource.ts';
 import { directionInfo, unit, type Vector } from '../experience/movement.ts';
-import { mountFacing, PlayStep, type PlayScene } from '../experience/playStep.ts';
+import { mountFacing, playCarrier, PlayStep, type PlayScene } from '../experience/playStep.ts';
 import {
 	buildPresentation,
 	renderPresentation,
@@ -20,6 +29,7 @@ import {
 	type RenderedPresentation
 } from '../experience/presentation.ts';
 import { activeRiderPose } from '../experience/riderPose.ts';
+import { experience } from '../experience/state.svelte.ts';
 import { encodeShareMedia, SHARE_SCALES } from '../shareMedia.ts';
 import { activeStoredProject, ui } from '../state.svelte.ts';
 import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
@@ -35,10 +45,12 @@ export interface PlayScriptStep {
 	direction?: DirectionName;
 	/** Travel while attacking. */
 	travel?: DirectionName;
+	/** Fly for this step; left out, a mount follows the saved Preview preference and a character on foot stays down. */
+	flying?: boolean;
 	durationMs: number;
 }
 
-/** One drawn moment: the image, its standing ground and how far a jump lifts it. */
+/** One drawn moment: the image, its standing ground and how far a jump or flight lifts it. */
 export interface PlayShot {
 	image: Img | null;
 	ground: { x: number; y: number };
@@ -55,6 +67,8 @@ export interface PlayShot {
 	/** The same on the mount, by its own item IDs. */
 	mountStowHidden: string[];
 	mountClip?: string;
+	/** The mount attacks, not its rider. */
+	mountAttacks: boolean;
 	/** Why a mounted script shows no mount here. */
 	mountIssue?: string;
 	attack?: string;
@@ -89,6 +103,12 @@ export function checkScript(steps: PlayScriptStep[], side: boolean) {
 	return total;
 }
 
+/** Whether each step flies: its own choice, else for a mount that can the saved Preview preference. */
+const flights = (scene: PlayScene, steps: PlayScriptStep[]) =>
+	steps.map(
+		({ flying }) => !!scene.lift && (flying ?? (scene.mounted && mountMotion(false).flying))
+	);
+
 /** Runs the script and draws every `frameMs`. `play` and `scene` are Studio's own step and scene; `stowed` puts held
  *  items away for the whole script, as Stow does in Play (an attack keeps them away). */
 export function runScript(
@@ -103,9 +123,11 @@ export function runScript(
 ): PlayShot[] {
 	const a = scene.availability,
 		bounds = previewBounds(project),
-		shots: PlayShot[] = [];
-	// The script runs in Play. Preview's always-moving mount must not select its gait for scripted idle.
-	const flying = scene.mounted && mountMotion(false).flying;
+		shots: PlayShot[] = [],
+		flown = flights(scene, steps);
+	const source = mount ?? (scene.mounted ? resolveMount(project) : undefined);
+	// A script that starts in flight starts at its height; a later change takes off or lands as Play does.
+	if (flown[0]) play.altitude = scene.lift!;
 	let reference: DirectionName | undefined = scene.facing,
 		t = 0,
 		next = frameMs,
@@ -131,7 +153,11 @@ export function runScript(
 		while (t < end - 1e-6) {
 			const dt = Math.min(TICK_MS, end - t, next - t);
 			t += dt;
-			const frame = play.advance(scene, { velocity, sprinting: step.action === 'run' }, dt);
+			const frame = play.advance(
+				scene,
+				{ velocity, sprinting: step.action === 'run', flying: flown[index] },
+				dt
+			);
 			const p = frame.presentation,
 				lower = frame.lower;
 			const nextKey = JSON.stringify([
@@ -147,19 +173,15 @@ export function runScript(
 				if (lower) play.rendered(rendered);
 			}
 			reference ??= frame.loco.direction ?? undefined;
-			const place = scene.mounted
+			const place = source
 				? mountPlacement(
 						project,
 						mountFacing(frame.loco, reference ?? p.direction!),
 						p,
 						bounds,
 						undefined,
-						{
-							...play.mountMotion(frame),
-							flying,
-							stowed
-						},
-						mount
+						{ ...play.mountMotion(frame), stowed },
+						source
 					)
 				: null;
 			const mountIndex = play.mountFrame(place?.view ?? undefined, frame, dt);
@@ -184,11 +206,15 @@ export function runScript(
 			}
 			// One standing height for the whole flight, as the stage lifts it.
 			const standing = bounds.facings.get(reference!)?.standingHeight ?? bounds.body.h;
-			const swing = actions.attack?.sequence;
+			const mountAttacks = frame.mountMotion.attacking === true,
+				swing = !mountAttacks && actions.attack;
 			shots.push({
 				image,
 				ground,
-				lift: Math.round(actions.jump.height * standing),
+				// A flying mount's own drawing already stands above its ground.
+				lift: Math.round(
+					actions.jump.height * standing + frame.altitude - (place?.view?.lift ?? 0)
+				),
 				step: index,
 				// A made attack or jump is named by its made id (walk~attack), as set_play_role lists it.
 				clip: frame.action?.derived ?? p.clip,
@@ -199,6 +225,7 @@ export function runScript(
 				hidden: [...new Set(result.hiddenItems.map((item) => item.variantOf ?? item.id))],
 				stowHidden: [...new Set((result.stowHidden ?? []).map((item) => item.id))],
 				mountStowHidden: (place?.view?.stowHidden ?? []).map((item) => item.id),
+				mountAttacks,
 				...(place?.view?.clip && { mountClip: place.view.clip }),
 				...(place && !place.view && { mountIssue: place.failure.reason }),
 				...(frame.attack &&
@@ -206,7 +233,7 @@ export function runScript(
 						attack:
 							frame.attack.failure.kind === 'no-attack'
 								? 'no Attack art'
-								: `no ${frame.attack.failure.move} facing ${frame.attack.failure.direction}`
+								: `${scene.mountAttacks ? 'the mount has ' : ''}no ${frame.attack.failure.move} facing ${frame.attack.failure.direction}`
 					})
 			});
 		}
@@ -216,7 +243,7 @@ export function runScript(
 	return shots;
 }
 
-/** The shots on one canvas, standing on one ground point, each lifted by its jump. */
+/** The shots on one canvas, standing on one ground point, each lifted by its jump or flight. */
 function stage(shots: PlayShot[]) {
 	if (!shots.some((shot) => shot.image))
 		throw new AgentError('Play draws nothing for this character.', 'not_ready');
@@ -265,6 +292,11 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		{ animations } = project.manifest.rig;
 	checkWork(count, previewBounds(project).body);
 	const roles = currentLiveClips(c.id, animations);
+	if (mounted && !ridesMount(project.manifest.rig.mount))
+		throw new AgentError(NO_MOUNT_REASON, 'not_ready');
+	const mount = mounted
+		? await (await import('../mountLink.svelte.ts')).loadedMount(project)
+		: undefined;
 	const scene: PlayScene = {
 		availability: withDerivedClips(
 			buildPresentation(
@@ -275,17 +307,23 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		),
 		roles,
 		side,
-		mounted,
+		...playCarrier(project, currentLiveRoleChoices(c.id), mount, experience.mountAttacks[c.id]),
 		riderPose: activeRiderPose(c.id, project.manifest),
 		items: c.outfit as Preset['items'],
 		layering: currentLiveLayering(c.id),
 		facing: c.open ? ui.dir : undefined
 	};
-	if (mounted && !ridesMount(project.manifest.rig.mount))
-		throw new AgentError(NO_MOUNT_REASON, 'not_ready');
-	const mount = mounted
-		? await (await import('../mountLink.svelte.ts')).loadedMount(project)
-		: undefined;
+	const refused = scene.lift ? -1 : steps.findIndex((step) => step.flying);
+	if (refused >= 0)
+		throw new AgentError(
+			`Step ${refused + 1} cannot fly: ${
+				scene.mounted
+					? 'the mount has no flight animation. Choose one with set_play_role mountFly'
+					: 'Fly is off for this character. Turn it on with set_play_role role fly'
+			}, or leave flying out.`,
+			'not_ready'
+		);
+	const flown = flights(scene, steps);
 	checkAbort(signal);
 	const shots = runScript(project, scene, steps, frameMs, undefined, stowed, mount);
 	const images = stage(shots);
@@ -295,10 +333,12 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		const mountClips = unique(own.flatMap((shot) => (shot.mountClip ? [shot.mountClip] : [])));
 		return {
 			...step,
+			...(flown[i] && { flying: true }),
 			frames: own.length,
 			firstFrame: shots.indexOf(own[0]),
 			shown: unique(own.map((shot) => `${shot.clip ?? 'none'} ${shot.direction ?? ''}`.trim())),
 			...(mountClips.length > 0 && { mountClips }),
+			...(own.some((shot) => shot.mountAttacks) && { attacker: 'mount' }),
 			...(attacking.length && {
 				attackLayered: attacking.some((shot) => shot.layered),
 				drawnWhole: unique(attacking.map((shot) => shot.fallback).filter(Boolean))
@@ -319,7 +359,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		durationMs: total,
 		outfit: c.outfit as Json,
 		steps: summary,
-		note: `Frames show the character in place on one ground line; a jump lifts it. hiddenItems are worn items with no art for what was shown.${stowed ? ` stowHidden are held items with no stowed look to show there${mounted ? '; mountStowHidden are the same for the mount, by its own item IDs' : ''}.` : ''}`
+		note: `Frames show the character in place on one ground line; a jump or flight lifts it. hiddenItems are worn items with no art for what was shown.${stowed ? ` stowHidden are held items with no stowed look to show there${mounted ? '; mountStowHidden are the same for the mount, by its own item IDs' : ''}.` : ''}`
 	};
 	if (to) {
 		checkAbort(signal);

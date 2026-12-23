@@ -34,8 +34,12 @@ export interface MountView {
 	lift?: number;
 	moving?: boolean;
 	jumping?: boolean;
+	/** It plays its own Attack. */
+	attacking?: boolean;
+	/** It flies toward this facing without flight art, hovering in Idle or Standing. Never exported (mountExport.ts). */
+	standIn?: boolean;
 	travelPace?: boolean;
-	/** The current locomotion, even when a Jump is drawn over it. */
+	/** The current locomotion, even when a Jump or an Attack is drawn over it. */
 	gait?: Presentation;
 	mountId?: string;
 	/** Held items of a linked character that Stow hides here: they have no stowed look for this facing. */

@@ -131,6 +131,12 @@
 			/>
 		</div>
 
+		{#if role === 'jump' && view.project}
+			<div data-setting="live-fly" tabindex="-1">
+				<FlyPicker characterId={doc.id} project={view.project} items={view.items} />
+			</div>
+		{/if}
+
 		{#if role === 'attack'}
 			<SettingsItemToggle
 				tooltip={t('liveViews.layeringHelp')}
@@ -173,19 +179,6 @@
 	{/each}
 
 	<p class="bu-muted small">{t('liveViews.sideAttackHelp')}</p>
-
-	{#if view.project}
-		<h4 class="small side-heading">{t('liveViews.asMount')}</h4>
-		<div data-setting="live-fly" tabindex="-1">
-			<FlyPicker
-				characterId={doc.id}
-				project={view.project}
-				items={view.items}
-				label={t('liveViews.fly')}
-			/>
-		</div>
-		<p class="bu-muted small">{t('liveViews.asMountHelp')}</p>
-	{/if}
 
 	<section class="controls" aria-labelledby="live-controls">
 		<h4 id="live-controls" class="small">{t('liveViews.controls')}</h4>

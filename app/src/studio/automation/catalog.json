@@ -377,7 +377,7 @@
 				},
 				"mounted": {
 					"type": "boolean",
-					"description": "Ride the character linked with set_play_role mount, or the default Griffin; refused for a character set to ride no mount. Follows the saved mount.flying preference."
+					"description": "Ride the character linked with set_play_role mount, or the default Griffin; refused for a character set to ride no mount."
 				},
 				"stowed": {
 					"type": "boolean",
@@ -394,7 +394,7 @@
 							"action": {
 								"type": "string",
 								"enum": ["idle", "walk", "run", "jump", "attack", "attackUp", "attackDown"],
-								"description": "Held for durationMs: a held attack repeats, a held jump jumps again on landing. attackUp and attackDown are side only."
+								"description": "Held for durationMs: a held attack repeats, a held jump jumps again on landing. attackUp and attackDown are side only. When set_play_role attackWith is mount, the mount attacks the way it faces."
 							},
 							"direction": {
 								"type": "string",
@@ -423,6 +423,10 @@
 									"south-west"
 								],
 								"description": "Attacks only: walk this way while attacking."
+							},
+							"flying": {
+								"type": "boolean",
+								"description": "Fly during this step, on foot or mounted; a jump hops above the flight. Default: no on foot, the mount.flying preference when mounted."
 							},
 							"durationMs": {
 								"type": "integer",
@@ -885,7 +889,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none) and the clip that mount flies with (mountFly). Role fly is the clip this character flies with when ridden as a mount; it never plays in its own Play mode. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none), the clip that mount flies with (mountFly) and which of them attacks (attackWith). Role fly is the clip this character flies with, on foot and as a mount. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -897,12 +901,12 @@
 				},
 				"role": {
 					"type": "string",
-					"description": "Play action to change, with clipId. fly is the clip this character flies with when ridden; Automatic flies only with a clip named for flight, such as Fly or Hover.",
+					"description": "Play action to change, with clipId. fly Automatic uses a clip named for flight, such as Fly or Hover; without one the character flies on foot in Idle or Standing, but not as a mount.",
 					"enum": ["idle", "walk", "run", "jump", "attack", "attackUp", "attackDown", "fly"]
 				},
 				"clipId": {
 					"type": "string",
-					"description": "Saved Move or State ID from inspect_character. Use an empty string for Automatic; for role fly, \"-\" turns flight off and Standing is not allowed.",
+					"description": "Saved Move or State ID from inspect_character. Use an empty string for Automatic; for role fly, \"-\" turns flight off.",
 					"maxLength": 200
 				},
 				"ridingPose": {
@@ -923,12 +927,17 @@
 				"mount": {
 					"type": "string",
 					"maxLength": 200,
-					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty or fixture:griffin rides the default Griffin. \"none\" rides nothing: the character stays on foot while mounts show, and its exports leave out mount.json (the Griffin demo starts with none). A mount that can fly (see mountFly) flies while the mount.flying preference is on."
+					"description": "A characterId from list_characters to ride in Preview, Play and exports (mount.json); the open character itself is allowed. Empty or fixture:griffin rides the default Griffin. \"none\" rides nothing: the character stays on foot while mounts show, and its exports leave out mount.json (the Griffin demo starts with none). A mount that can fly (see mountFly) flies in Preview while the mount.flying preference is on."
 				},
 				"mountFly": {
 					"type": "string",
 					"maxLength": 200,
-					"description": "The clip the mount (after any mount change) flies with, saved as that character's own fly role for every rider: a Move or State ID of the mount other than Standing, \"-\" for no flight, or empty for Automatic (moves named for flight such as Fly or Hover)."
+					"description": "The clip the mount (after any mount change) flies with, saved as that character's own fly role for every rider: a Move or State ID of the mount, \"-\" for no flight, or empty for Automatic (moves named for flight such as Fly or Hover)."
+				},
+				"attackWith": {
+					"type": "string",
+					"enum": ["rider", "mount"],
+					"description": "Who attacks while riding in Play: rider (default), or the mount with its own Attack (mountAttack), when it has one."
 				}
 			},
 			"additionalProperties": false
