@@ -1356,6 +1356,24 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	await expect(tile).toBeInViewport();
 	await expect(tile).toHaveAttribute('aria-pressed', 'true');
 	await expect(world(page)).toHaveAttribute('data-facing', 'south');
+
+	// A drag from the same item turns the character and selects nothing; Escape puts the facing back.
+	await search.fill('helmet');
+	const dragRight = async () => {
+		await page.mouse.move(point!.x, point!.y);
+		await page.mouse.down();
+		await page.mouse.move(point!.x + 90, point!.y, { steps: 6 });
+		await expect(world(page)).toHaveAttribute('data-facing', 'east');
+	};
+	await dragRight();
+	await page.keyboard.press('Escape');
+	await expect(world(page)).toHaveAttribute('data-facing', 'south');
+	await page.mouse.up();
+	await dragRight();
+	await page.mouse.up();
+	await page.mouse.move(point!.x, point!.y);
+	await expect(world(page)).toHaveAttribute('data-facing', 'east');
+	await expect(search).toHaveValue('helmet');
 });
 
 test('one Mount toggle follows facing and movement across Preview, Top-down and Side-scroller', async ({
