@@ -69,6 +69,7 @@
 			"expired": "This stayed in Trash for up to 30 days and is gone.",
 			"missingArtwork": "Some saved artwork for {name} is no longer on this device, so it cannot be restored.",
 			"full": "Your browser is out of space, so nothing was moved to Trash. Delete something in Trash to free space.",
+			"notMoved": "{name} wasn't moved to Trash. Try again.",
 			"wrongKind": "That item is in Trash with its character. Restore the character first.",
 			"movePresent": "This move is already on the character.",
 			"moveGeometry": "This character's frame size or directions changed after this move went to the Trash, so it can no longer line up.",

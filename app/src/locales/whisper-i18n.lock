@@ -53,6 +53,7 @@
     "recentlyDeleted.errors.expired": "8dd79fa6",
     "recentlyDeleted.errors.missingArtwork": "1d7da8b3",
     "recentlyDeleted.errors.full": "681e9785",
+    "recentlyDeleted.errors.notMoved": "e3345e85",
     "recentlyDeleted.errors.wrongKind": "2f01f7c1",
     "recentlyDeleted.errors.movePresent": "eab6440c",
     "recentlyDeleted.errors.moveGeometry": "3460ca62",

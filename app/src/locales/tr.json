@@ -69,6 +69,7 @@
 			"expired": "en fazla 30 gün çöp kutusunda kaldı ve artık yok.",
 			"missingArtwork": "{name} için kayıtlı görsellerin bir kısmı artık bu cihazda değil, bu yüzden geri yüklenemiyor.",
 			"full": "Tarayıcınızda yer kalmadı, bu yüzden hiçbir şey taşınmadı. Yer açmak için çöp kutusunda bir şey silin.",
+			"notMoved": "{name} çöp kutusuna taşınamadı. Tekrar deneyin.",
 			"wrongKind": "O silinen öğe bir karaktere ait. Önce karakteri geri yükleyin.",
 			"movePresent": "Bu hareket zaten karakterde.",
 			"moveGeometry": "Bu hareket çöp kutusuna taşındıktan sonra karakterin kare boyutu veya yönleri değişti, artık hizalanamıyor.",

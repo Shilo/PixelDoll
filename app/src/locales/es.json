@@ -69,6 +69,7 @@
 			"expired": "Estuvo hasta 30 días en la papelera y ya no está.",
 			"missingArtwork": "Parte del arte guardado de {name} ya no está en este dispositivo, así que no se puede restaurar.",
 			"full": "El navegador se quedó sin espacio, así que no se movió nada. Elimina algo en la papelera para liberar espacio.",
+			"notMoved": "No se pudo mover {name} a la papelera. Inténtalo de nuevo.",
 			"wrongKind": "Ese elemento eliminado pertenece a un personaje. Restaura primero el personaje.",
 			"movePresent": "Este movimiento ya está en el personaje.",
 			"moveGeometry": "El tamaño del marco o las direcciones de este personaje cambiaron después de mover este movimiento a la papelera, así que ya no encaja.",

@@ -69,6 +69,7 @@
 			"expired": "Ficou até 30 dias na lixeira e se foi.",
 			"missingArtwork": "Parte da arte salva de {name} não está mais neste dispositivo, então não pode ser restaurada.",
 			"full": "O navegador está sem espaço, então nada foi movido. Exclua algo na lixeira para liberar espaço.",
+			"notMoved": "Não foi possível mover {name} para a lixeira. Tente novamente.",
 			"wrongKind": "Esse item excluído pertence a um personagem. Restaure o personagem primeiro.",
 			"movePresent": "Este movimento já está no personagem.",
 			"moveGeometry": "O tamanho do quadro ou as direções deste personagem mudaram depois que este movimento foi para a lixeira, então ele não se alinha mais.",

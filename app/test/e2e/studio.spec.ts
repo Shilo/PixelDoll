@@ -18819,6 +18819,40 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await page.keyboard.press('Control+z');
 	await expect(tile()).toHaveCount(1);
 
+	// When storage refuses, the item stays and the notice names it, over another notice that still offers Undo.
+	const fromMenu = async (name: string) => {
+		await page
+			.locator('.equipment-scroll .item-tile')
+			.getByText(name, { exact: true })
+			.click({ button: 'right' });
+		await itemMenu(page).getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
+		await page
+			.getByRole('alertdialog', { name: `Move ${name} to Trash?`, exact: true })
+			.getByRole('button', { name: 'Move to Trash', exact: true })
+			.click();
+	};
+	await fromMenu('Leather vest');
+	await expect(notice).toContainText('Moved Leather vest to Trash');
+	await page.evaluate(() => {
+		const { put } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.put = function (value, key) {
+			const items: { name: string }[] | undefined = value?.manifest?.items;
+			if (this.name === 'projects' && items && !items.some(({ name }) => name === 'Red cape')) {
+				IDBObjectStore.prototype.put = put;
+				throw new DOMException('The database connection is closing.', 'InvalidStateError');
+			}
+			return put.call(this, value, key);
+		};
+	});
+	await fromMenu('Red cape');
+	await expect(notice).toContainText("Red cape wasn't moved to Trash. Try again.");
+	await expect(page.getByRole('button', { name: /^Red cape/, pressed: true })).toBeVisible();
+	await notice.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+	await fromMenu('Red cape');
+	await expect(notice).toContainText('Moved Red cape to Trash');
+	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(tile()).toHaveCount(1);
+
 	// After a reload the notice and the history are gone; the Library still has it.
 	await deleteItem();
 	await expect(tile()).toHaveCount(0);

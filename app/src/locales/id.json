@@ -66,6 +66,7 @@
 			"expired": "Ini hingga 30 hari di tempat sampah dan sekarang hilang.",
 			"missingArtwork": "Sebagian gambar tersimpan untuk {name} tidak lagi ada di perangkat ini, jadi tidak dapat dipulihkan.",
 			"full": "Ruang browser habis, jadi tidak ada yang dipindahkan. Hapus sesuatu di tempat sampah untuk mengosongkan ruang.",
+			"notMoved": "{name} tidak dipindahkan ke tempat sampah. Coba lagi.",
 			"wrongKind": "Item yang dihapus itu milik sebuah karakter. Pulihkan karakternya lebih dulu.",
 			"movePresent": "Gerakan ini sudah ada pada karakter.",
 			"moveGeometry": "Ukuran bingkai atau arah karakter ini berubah setelah gerakan ini dipindahkan ke tempat sampah, jadi tidak bisa lagi sejajar.",

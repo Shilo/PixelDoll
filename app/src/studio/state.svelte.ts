@@ -2137,6 +2137,18 @@ export async function flushSave() {
 	await saving;
 }
 
+/** Saves pending edits before a change that reads the character back, and stops while they could not be saved: rereading
+ *  it would lose them. */
+async function flushEdits() {
+	const pending = edits;
+	await flushSave();
+	if (savedEdits < pending)
+		throw new LocalizedError(
+			'Your latest changes could not be saved. Resolve the storage error, then try again.',
+			'history.saveFailed'
+		);
+}
+
 export async function prepareWorkspaceExport() {
 	await flushSave();
 	if (edits !== savedEdits)
@@ -4997,7 +5009,16 @@ async function trashStoredItem(
 	} catch (error) {
 		if (shifted && error === shifted) return undefined;
 		if ((error as DOMException)?.name === 'QuotaExceededError') throw quotaError();
-		throw error;
+		if (error instanceof LocalizedError) throw error;
+		// Nothing was written, so the item is still there: say which one, not what the browser's storage reported.
+		throw Object.assign(
+			new LocalizedError(
+				`${name} wasn't moved to Trash. Try again.`,
+				'recentlyDeleted.errors.notMoved',
+				{ name }
+			),
+			{ cause: error }
+		);
 	}
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(projectId);
@@ -5016,7 +5037,7 @@ export async function removeItem(itemId: string, expectedSlot?: string) {
 	if (!it || isDemo()) return;
 	const projectId = doc.id,
 		request = openRequest;
-	await flushSave();
+	await flushEdits();
 	// The deleted item cannot be inspected any more: close its pane first, so the notice that offers Undo is on screen.
 	const kept = await trashStoredItem(
 		projectId,
@@ -5038,6 +5059,11 @@ export async function removeItem(itemId: string, expectedSlot?: string) {
 		if (kept) pushRecovery(message('history.deleteItem', { name: it.name }), kept.id);
 	}
 }
+
+/** `removeItem` for the item's menu and pane: `landed` moves focus once the item is gone, and a failure stays on screen
+ *  until it is dismissed. */
+export const trashItem = (itemId: string, landed: () => unknown) =>
+	removeItem(itemId).then(landed, (error) => toast(errorMessage(error), { tone: 'danger', error }));
 
 export async function trashWardrobeSelection(
 	ids: readonly string[],
@@ -5061,13 +5087,7 @@ export async function trashWardrobeSelection(
 		(!checkWrite && items.some((item) => !item || outfitOnlyItem(item)))
 	)
 		throw changed();
-	const startingEdits = edits;
-	await flushSave();
-	if (savedEdits < startingEdits)
-		throw new LocalizedError(
-			'Your latest changes could not be saved. Resolve the storage error, then try again.',
-			'history.saveFailed'
-		);
+	await flushEdits();
 	const stillCurrent = () => doc.id === projectId && request === openRequest;
 	if (!stillCurrent()) throw changed();
 	const shop = looks.size ? await import('./itemVariations.svelte.ts') : undefined;
@@ -7398,14 +7418,19 @@ export async function acceptGen(
 				old !== item.id &&
 				ctx.rec.manifest.items.find((it) => it.id === old && it.slot === item.slot);
 		if (replaced && (await repointItem(g.draft.rigId, replaced.id, item.id))) {
-			// The open character updates its live outfit too; a closed one changes only in its stored record.
-			if (
-				doc.id === g.draft.rigId &&
-				itemById(replaced.id) &&
-				(!guardNavigation || viewing(g.draft.rigId))
-			)
-				await removeItem(replaced.id, item.slot);
-			else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name, undefined, item.slot);
+			// The new item is saved by now: an old one that cannot go to Trash is named, and never reads as a failed save.
+			try {
+				// The open character updates its live outfit too; a closed one changes only in its stored record.
+				if (
+					doc.id === g.draft.rigId &&
+					itemById(replaced.id) &&
+					(!guardNavigation || viewing(g.draft.rigId))
+				)
+					await removeItem(replaced.id, item.slot);
+				else await trashStoredItem(g.draft.rigId, replaced.id, replaced.name, undefined, item.slot);
+			} catch (error) {
+				toast(errorMessage(error), { tone: 'danger', error });
+			}
 		}
 		if (doc.id !== g.draft.rigId) {
 			drop(g);

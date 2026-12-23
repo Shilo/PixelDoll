@@ -73,7 +73,7 @@
 		addShared,
 		previewShared,
 		sharedPreviews,
-		removeItem,
+		trashItem,
 		trashWardrobeSelection,
 		itemSlotTargets,
 		moveItemToSlot,
@@ -419,12 +419,6 @@
 				...extra.filter((text): text is string => !!text)
 			].map((label) => (getLocale() === 'en' ? label[0].toLowerCase() + label.slice(1) : label))
 		]);
-	/** Move an item to the Trash, then focus where it was (experience/focus.ts: successorFocus). */
-	async function remove(id: string) {
-		const land = itemSuccessor(id);
-		await removeItem(id);
-		await land();
-	}
 	async function toggleFavorite(id: string) {
 		const land = favoritesOnly && favorites.has(id) ? itemSuccessor(id) : undefined;
 		if (favorites.toggle(id)) await land?.();
@@ -3071,7 +3065,7 @@
 							outcomeFormatters
 						)
 					: undefined}
-				onremove={(id) => void remove(id)}
+				onremove={(id) => void trashItem(id, itemSuccessor(id))}
 				onmove={(id, target) => void moveTileFromMenu(id, target)}
 				favorite={favorites.has(menuFor)}
 				ontogglefavorite={(id) => void toggleFavorite(id)}
