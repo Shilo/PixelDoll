@@ -655,7 +655,11 @@ test('an open Directions dialog unblocks after the idle queue owner closes', asy
 
 /** A Studio with a copied character, beside a second tab whose jobs run through the real queue. PixelLab's replies wait
  *  for the test, so each job starts and ends when it says. */
-async function studioBesideWork(page: Page, context: BrowserContext) {
+async function studioBesideWork(
+	page: Page,
+	context: BrowserContext,
+	plan = 'Tier 3: Pixel Architect'
+) {
 	const jobs = new Map<string, string>(),
 		finished = new Set<string>(),
 		stopped: string[] = [];
@@ -670,12 +674,7 @@ async function studioBesideWork(page: Page, context: BrowserContext) {
 			return route.fulfill({
 				json: {
 					credits: { type: 'usd', usd: 0 },
-					subscription: {
-						status: 'active',
-						plan: 'Tier 3: Pixel Architect',
-						generations: 900,
-						total: 1000
-					}
+					subscription: { status: 'active', plan, generations: 900, total: 1000 }
 				}
 			});
 		if (request.method() === 'POST') {
@@ -728,10 +727,12 @@ async function studioBesideWork(page: Page, context: BrowserContext) {
 				return record.id;
 			}, label);
 			records.set(label, id);
-			await expect.poll(() => jobs.has(label)).toBe(true);
 		},
 		/** PixelLab delivers the job; the leading tab reads that at its next check. */
-		finish: (label: string) => void finished.add(jobs.get(label)!),
+		async finish(label: string) {
+			await expect.poll(() => jobs.has(label)).toBe(true);
+			finished.add(jobs.get(label)!);
+		},
 		/** The other tab stops its own job. */
 		stop: (label: string) =>
 			other.evaluate(async (id) => {
@@ -816,7 +817,7 @@ test('Move to Trash opens centered and keeps Cancel under the pointer while work
 			await expect.poll(() => offCenter(trash)).toBeLessThan(1);
 		}
 		const blocked = await pointOf(cancel);
-		if (width === 1280) work.finish(label);
+		if (width === 1280) await work.finish(label);
 		else await work.stop(label);
 		await expect(reason).toHaveCount(0);
 		await expect(move).toBeEnabled();
@@ -921,29 +922,45 @@ test('a notice in an open window leaves its other controls in place and ignores 
 	}
 });
 
-test('a job that finishes in Activity never puts another job’s Stop under the pointer', async ({
+test('jobs that finish and start in Activity never put another job’s Stop or Cancel under the pointer', async ({
 	page,
 	context
 }) => {
-	const work = await studioBesideWork(page, context);
-	for (const label of ['Winter coat', 'Iron helmet', 'Leather boots']) await work.start(label);
-	await openSheet(page, 'activity', work.character);
+	// An unlisted plan runs three jobs at once, so two of the five wait.
+	const work = await studioBesideWork(page, context, 'Unlisted plan');
+	for (const label of ['Winter coat', 'Iron helmet', 'Leather boots', 'Red cape', 'Short sword'])
+		await work.start(label);
 	const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
-	const running = activity
-		.locator('li')
-		.filter({ has: page.getByRole('button', { name: 'Stop', exact: true }) });
-	await expect(running).toHaveCount(3);
-	const [above, pointed, neighbor] = await running.locator('b').allTextContents();
-	const row = (label: string) => activity.locator('li').filter({ hasText: label });
-	const point = await pointOf(row(pointed).getByRole('button', { name: 'Stop', exact: true }));
-	await page.mouse.move(point.x, point.y);
-	work.finish(above);
-	await expect.poll(() => work.state(above)).toBe('done');
-	await expect(running).toHaveCount(2);
+	const rows = (action: string) =>
+		activity.locator('li').filter({ has: page.getByRole('button', { name: action, exact: true }) });
+	await openSheet(page, 'activity', work.character);
+	await expect(rows('Stop')).toHaveCount(3);
+	await expect(rows('Cancel')).toHaveCount(2);
+	const [first, pointed, last] = await rows('Stop').locator('b').allTextContents();
+	const [next, afterNext] = await rows('Cancel').locator('b').allTextContents();
+	const atStop = await pointOf(rows('Stop').getByRole('button').nth(1)),
+		atCancel = await pointOf(rows('Cancel').getByRole('button').first());
+	await page.mouse.move(atStop.x, atStop.y);
+	// Two finish above and below the pointer, and both waiting jobs start in their place.
+	await work.finish(first);
+	await work.finish(last);
+	await expect.poll(() => work.state(next)).toBe('running');
+	await expect.poll(() => work.state(afterNext)).toBe('running');
+	await expect(rows('Cancel')).toHaveCount(0);
+	await expect(rows('Stop')).toHaveCount(3);
+	// Only the heading moved past the first waiting job: its old Cancel is that job's own Stop or nothing.
+	const jobAtCancel = await page.evaluate(
+		({ x, y }) =>
+			document.elementFromPoint(x, y)?.closest('button')?.closest('li')?.querySelector('b')
+				?.textContent,
+		atCancel
+	);
+	expect([next, undefined]).toContain(jobAtCancel);
 	await page.mouse.down();
 	await page.mouse.up();
 	await expect.poll(() => work.state(pointed)).toBe('canceled');
-	expect(await work.state(neighbor)).toBe('running');
+	expect(await work.state(next)).toBe('running');
+	expect(await work.state(afterNext)).toBe('running');
 	expect(work.stopped).toEqual([work.job(pointed)]);
 });
 
