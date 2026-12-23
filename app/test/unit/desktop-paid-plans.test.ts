@@ -447,6 +447,15 @@ test('posing an item that already covers a move says so and steers away from oth
 	}
 });
 
+test('a new item for a character that is not open names the call that opens it', async () => {
+	await expect(
+		itemPlan({ characterId: 'rig-other', slot: 'head', prompt: 'A brown hood', dryRun: true })
+	).rejects.toMatchObject({
+		code: 'not_ready',
+		next: [{ tool: 'open_character', args: { characterId: 'rig-other' } }]
+	});
+});
+
 test('item automation passes the current standing quote and its credential revision to Studio', async () => {
 	fixture.startItem.mockResolvedValue('hood');
 	const args = { characterId, slot: 'head', prompt: 'A brown hood', poseOn: [] };

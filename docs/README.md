@@ -80,6 +80,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 
 - [Player-selected colors in games](research/dynamic-colors/README.md) benchmarks ways for exported games to recolor hair, skin and gear while running and proposes a color API; research only, not implemented.
 - [PixelDoll in AI apps' built-in browsers](handoff/embedded-browser-storage-test.md): prompt for a Claude Desktop, Codex Desktop or T3 Code session to test storage safety, Cloud Sync across a restart, install and AI apps wording, updates and the item editing and Keep fixes in its browser pane.
+- [Material names and color groups](research/2026-12-23-material-names/README.md) checks the names of color sections on 19 live items, fixes the naming rules and records why near blacks stay out of a dye.
 - [PixMiniMax as the default move model](research/2026-12-22-pixminimax-default.md) tests Walk, Run, Idle and attacks blind against Skeleton V3, keeps Skeleton V3 as the default and rewords described Run and Idle moves.
 - [Holstering held items on the back](research/2026-12-07-weapon-holstering/README.md) researches how games stow weapons, tests generated back art and plans Stow; implemented (MVP), see its implementation log.
 - [Try on looks with Pro and Pro Flash](research/2026-12-04-try-on-models/README.md) tests several looks per request on Pro Flash sheets and multi-frame Pro edits against Inpaint V3, and sets their limits.
