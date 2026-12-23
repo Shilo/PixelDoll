@@ -538,12 +538,19 @@ test('render_play_sequence returns labeled frames with each step reported', asyn
 	await expect(
 		renderPlaySequence({ mode: 'topdown', steps: script, output: 'gif', scale: 5 }, signal)
 	).rejects.toThrow('GIF scale');
+	// Without a characterId it plays the open character, and says which one that was.
 	const { data, images } = await renderPlaySequence(
-		{ characterId: 'rig-1', mode: 'topdown', steps: script, fps: 10 },
+		{ mode: 'topdown', steps: script, fps: 10 },
 		signal
 	);
 	const facts = data as Record<string, unknown> & { steps: Record<string, unknown>[] };
-	expect(facts).toMatchObject({ mode: 'topdown', fps: 10, frames: 20, durationMs: 2000 });
+	expect(facts).toMatchObject({
+		characterId: 'rig-1',
+		mode: 'topdown',
+		fps: 10,
+		frames: 20,
+		durationMs: 2000
+	});
 	expect(facts.steps[0]).toMatchObject({ action: 'walk', frames: 5, firstFrame: 0 });
 	expect(facts.steps[1]).toMatchObject({ shown: expect.arrayContaining(['walk~attack north']) });
 	expect(images?.length).toBeGreaterThan(0);

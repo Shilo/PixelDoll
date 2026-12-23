@@ -124,6 +124,10 @@ export function savedResult(scope: Record<string, Json>, receipt: Saved): ToolRe
 	};
 }
 
+/** The character a call names. A recovered file cannot say which one was open when the call named none. */
+export const namedCharacter = ({ characterId }: Record<string, unknown>): Record<string, Json> =>
+	characterId ? { characterId: String(characterId) } : {};
+
 export async function confirmedZip(
 	to: Destination,
 	scope: Record<string, Json>,
@@ -280,10 +284,7 @@ export const saveShareMedia: ToolHandler = async (args, signal, _session, client
 	);
 	const recovered = await to.recover();
 	if (recovered)
-		return savedResult(
-			{ characterId: String(args.characterId), format, scale, ...to.scope },
-			recovered
-		);
+		return savedResult({ ...namedCharacter(args), format, scale, ...to.scope }, recovered);
 	await ready(signal);
 	const { id: characterId, loading } = doc;
 	if (args.characterId && args.characterId !== characterId)

@@ -259,12 +259,12 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		clientName
 	);
 	const scope: Record<string, Json> = {
-		characterId: String(args.characterId),
 		mode: side ? 'side' : 'topdown',
 		...to?.scope
 	};
 	const recovered = await to?.recover();
-	if (recovered) return artifacts!.savedResult(scope, recovered);
+	if (recovered)
+		return artifacts!.savedResult({ ...artifacts!.namedCharacter(args), ...scope }, recovered);
 	const { look } = await import('./freeTools.ts');
 	const c = await look(args.characterId, signal);
 	const project = c.project,
@@ -317,6 +317,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		} as Json;
 	});
 	const facts = {
+		characterId: c.id,
 		...scope,
 		mounted,
 		...(stowed && { stowed: true }),
