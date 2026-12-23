@@ -2144,8 +2144,8 @@ async function flushEdits() {
 	if (edits !== savedEdits && !pendingSave) save();
 	const wanted = edits;
 	await flushSave();
-	// An edit made during that save counts as saved with the next one.
-	if (savedEdits < wanted && pendingSave) await flushSave();
+	// Edits made during a save count as saved with the next one.
+	while (savedEdits < wanted && pendingSave) await flushSave();
 	if (savedEdits < wanted)
 		throw new LocalizedError(
 			'Your latest changes could not be saved. Resolve the storage error, then try again.',
