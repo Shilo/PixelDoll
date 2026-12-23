@@ -406,7 +406,7 @@
 		"demoRenameLocked": "데모 이름을 바꾸려면 편집 가능한 사본을 만드세요"
 	},
 	"characterName": {
-		"demo": "(데모)"
+		"demo": "데모"
 	},
 	"colors": {
 		"follows": "{name} 색상을 따라감",

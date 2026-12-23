@@ -406,7 +406,7 @@
 		"demoRenameLocked": "Buat salinan yang bisa diedit untuk mengganti nama demo"
 	},
 	"characterName": {
-		"demo": "(demo)"
+		"demo": "Demo"
 	},
 	"colors": {
 		"follows": "Mengikuti {name}",

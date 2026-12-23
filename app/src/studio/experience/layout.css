@@ -322,8 +322,17 @@
 		left: 8px;
 		right: 8px;
 	}
-	.phone-layout .name-text .bu-muted {
-		display: block;
+	.phone-layout .name-text .demo-name {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+	}
+	.phone-layout .name-text .demo-name-text {
+		max-width: 100%;
+	}
+	.phone-layout .name-text .badge {
+		height: 16px;
+		padding-inline: 6px;
 		font-size: 12px;
 	}
 	.phone-layout .name-facts {

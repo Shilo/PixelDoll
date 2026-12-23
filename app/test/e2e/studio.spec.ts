@@ -3805,7 +3805,7 @@ test('Wardrobe keyboard navigation browses without edits and uses one Tab stop f
 	await page.keyboard.down('Enter');
 	await page.keyboard.up('Enter');
 	await expect(firstAction).toBeFocused();
-	await expect(page.locator('.project-btn')).toContainText('(demo)');
+	await expect(page.locator('.project-btn .badge')).toHaveText('Demo');
 	await page.getByRole('tab', { name: 'Equipped', exact: true }).click();
 
 	// Resizing moves this slot to another row while its picker is open. The picker stays, and focus returns to the slot.
@@ -6239,10 +6239,10 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	await page.getByRole('menuitem', { name: 'Character selection', exact: true }).click();
 	await page
 		.locator('.character-rows .character-row')
-		.filter({ has: page.getByText('Adventurer (demo)', { exact: true }) })
+		.filter({ has: page.locator('strong').getByText('Adventurer Demo', { exact: true }) })
 		.click();
 	await page.locator('.customize-action').click();
-	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer Demo');
 	// The page heading names the character outside the menu button (a heading cannot sit inside a button).
 	await expect(page.getByRole('heading', { level: 1, name: 'Adventurer' })).toHaveCount(1);
 	await expect(page.locator('.project-btn h1')).toHaveCount(0);
@@ -6515,7 +6515,7 @@ for (const initial of ['old-only', 'both'] as const) {
 				{ initial, shared, legacy }
 			);
 			await openStudio(page, '/#/');
-			await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer (demo)');
+			await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer Demo');
 			await expect(page.locator('.world-actors').first()).toBeVisible();
 			await page.locator('.project-btn').click();
 			await page
@@ -6859,7 +6859,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
 	// Wait for the switch itself: clicking Add a move before the demo replaced the fixture raced the load (the old flake).
-	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer Demo');
 	await expect(page.locator('.move-list')).toBeVisible();
 	// The draft stays with its character: the read-only demo offers no Add a move at all.
 	await expect(page.getByRole('button', { name: 'New move…', exact: true })).toHaveCount(0);

@@ -406,7 +406,7 @@
 		"demoRenameLocked": "要重命名演示，请先制作可编辑副本"
 	},
 	"characterName": {
-		"demo": "（演示）"
+		"demo": "演示"
 	},
 	"colors": {
 		"follows": "跟随{name}",

@@ -406,7 +406,7 @@
 		"demoRenameLocked": "デモの名前を変えるには編集できるコピーを作成してください"
 	},
 	"characterName": {
-		"demo": "（デモ）"
+		"demo": "デモ"
 	},
 	"colors": {
 		"follows": "{name}に連動",

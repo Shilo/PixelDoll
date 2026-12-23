@@ -414,7 +414,7 @@
 		"demoRenameLocked": "Erstelle eine bearbeitbare Kopie, um die Demo umzubenennen"
 	},
 	"characterName": {
-		"demo": "(Demo)"
+		"demo": "Demo"
 	},
 	"colors": {
 		"follows": "Folgt {name}",
