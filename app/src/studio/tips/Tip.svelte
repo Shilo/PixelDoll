@@ -2,18 +2,10 @@
 	// One tip on screen: a small arrow callout on its control, drawn in that control's layer (inside an open dialog when
 	// the control is in one). TipsHost decides which tip shows and when; this only places and announces it. It never
 	// takes focus. See docs/design/onboarding.md.
-	import {
-		arrow,
-		autoUpdate,
-		computePosition,
-		flip,
-		hide,
-		offset,
-		shift,
-		type Placement
-	} from '@floating-ui/dom';
+	import type { Placement } from '@floating-ui/dom';
 	import { t } from 'whisper-i18n/svelte';
 	import { rememberActivation } from '../experience/focus.ts';
+	import { placeCallout } from '../placeCallout.ts';
 	import PopoverArrow from '../PopoverArrow.svelte';
 	import { Ellipsis, EllipsisVertical, Lightbulb, X } from '../icons.ts';
 	import type { Side } from './catalog.svelte.ts';
@@ -67,53 +59,33 @@
 		el.setAttribute('data-tip-revealed', '');
 		return () => el.removeAttribute('data-tip-revealed');
 	});
+	// The control's own hint (Tooltips) would cover the tip.
+	$effect(() => {
+		const el = anchor;
+		el.setAttribute('data-tip-shown', '');
+		return () => el.removeAttribute('data-tip-shown');
+	});
 
 	const opposite = { bottom: 'top', top: 'bottom', left: 'right', right: 'left' } as const;
 	$effect(() => {
 		const el = anchor;
 		if (!tip) return;
 		const floating = tip;
-		const pointer = floating.querySelector<HTMLElement>(':scope > .bu-popover-arrow')!;
 		const across: Placement[] =
 			placement === 'bottom' || placement === 'top' ? ['right', 'left'] : ['bottom', 'top'];
-		const order: Placement[] = fallbacks ?? [opposite[placement], ...across];
-		let sequence = 0;
-		const place = () => {
-			const current = ++sequence;
-			void computePosition(el, floating, {
-				strategy: 'fixed',
-				placement,
-				middleware: [
-					offset(12),
-					flip({ padding: 8, fallbackPlacements: order }),
-					shift({ padding: 8 }),
-					arrow({ element: pointer, padding: 14 }),
-					hide()
-				]
-			}).then(({ x, y, placement: side, middlewareData }) => {
-				if (current !== sequence) return;
-				floating.style.left = `${x}px`;
-				floating.style.top = `${y}px`;
-				floating.dataset.side = side;
-				const point = middlewareData.arrow;
-				floating.style.setProperty('--bu-arrow-x', point?.x == null ? '' : `${point.x}px`);
-				floating.style.setProperty('--bu-arrow-y', point?.y == null ? '' : `${point.y}px`);
+		return placeCallout(
+			el,
+			floating,
+			{ placement, fallbacks: fallbacks ?? [opposite[placement], ...across] },
+			(away) => {
 				// A control scrolled or clipped out of view: the tip waits rather than point at nothing.
-				const away = !!middlewareData.hide?.referenceHidden;
 				floating.toggleAttribute('data-away', away);
-				floating.dataset.positioned = '';
 				if (!away && !announced) {
 					announced = true;
 					onannounce?.();
 				}
-			});
-		};
-		const stop = autoUpdate(el, floating, place, { layoutShift: true });
-		return () => {
-			sequence++;
-			stop();
-			delete floating.dataset.positioned;
-		};
+			}
+		);
 	});
 
 	// The tip is drawn at the end of its layer, so its X leaves the natural tab order and is placed by hand right after

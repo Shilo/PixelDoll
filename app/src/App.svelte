@@ -2,6 +2,7 @@
 	import type { Component } from 'svelte';
 	import { fitSelects } from '@shilo/bronze-ui/svelte';
 	import Studio from './studio/Studio.svelte';
+	import Tooltips from './studio/Tooltips.svelte';
 	import { workspaceCopy } from './lib/store/workspace-mode.ts';
 	import { localDeveloperToolsEnabled, watchDeveloperMode } from './studio/developerMode.svelte.ts';
 	import { watchMountPreferences } from './studio/experience/riderPose.ts';
@@ -73,6 +74,7 @@
 		<!-- Bootstrap shows the startup recovery action. -->
 	{/await}
 {/if}
+<Tooltips />
 {#if import.meta.env.DEV && import.meta.env.MODE === 'agent'}
 	<!-- inline style: a <style> rule would survive the dead {#if} into the production CSS -->
 	<div

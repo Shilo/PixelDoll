@@ -264,7 +264,7 @@ built-ins, and full-width Not shown rows restore slots with eye icons. Empty-onl
 hiding includes pending work, and destructive populated deletion confirms its consequences and commits atomically.
 The Base never appears as a removable category. Physical-device drag usability is not established by browser emulation.
 
-`focus.ts` restores actual activation targets, including WebKit pointer behavior, and positions the menus, Share panel and API Peek inspector against their triggers with four-side collision handling and the Bronze pointer. Help tooltips use the same pointed shell with top/bottom placement. Native selects and modal sheets keep their native presentation. `appearance.js` restores the saved light/dark choice before the app initializes, including native color-scheme.
+`focus.ts` restores actual activation targets, including WebKit pointer behavior, and positions the menus, Share panel and API Peek inspector against their triggers with four-side collision handling and the Bronze pointer. Help tooltips use the same pointed shell with top/bottom placement. `Tooltips.svelte` draws every `title` in that shell, on hover and on keyboard focus, and leaves it out when the control already shows the same words; a control only sets its `title`. Native selects and modal sheets keep their native presentation. `appearance.js` restores the saved light/dark choice before the app initializes, including native color-scheme.
 
 ## Scene zoom
 
