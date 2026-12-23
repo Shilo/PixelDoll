@@ -66,6 +66,7 @@
 			"expired": "它在回收站保留了 最多 30 天，现已消失。",
 			"missingArtwork": "{name} 的部分保存图像已不在本设备上，因此无法恢复。",
 			"full": "浏览器空间不足，因此没有移动任何内容。请在回收站中删除一些内容以释放空间。",
+			"notMoved": "未能将 {name} 移到回收站。请重试。",
 			"wrongKind": "该已删除项目属于一个角色。请先恢复该角色。",
 			"movePresent": "该角色已经有这个动作。",
 			"moveGeometry": "此动作移到回收站后，角色的画框尺寸或方向已更改，因此无法再对齐。",
@@ -405,7 +406,7 @@
 		"demoRenameLocked": "要重命名演示，请先制作可编辑副本"
 	},
 	"characterName": {
-		"demo": "（演示）"
+		"demo": "演示"
 	},
 	"colors": {
 		"follows": "跟随{name}",
@@ -764,6 +765,10 @@
 		"stow": {
 			"section": "收起外观",
 			"hint": "角色收起物品时，它背在身后的样子（收起，R）。",
+			"keepInHand": "保持手持",
+			"keepInHandHelp": "角色收起物品时，它仍留在手中（收起，R）。",
+			"staysInHand": "留在手中",
+			"lookWaits": "它的背负外观已保存。关闭此项即可使用。",
 			"hidden": "背负时隐藏",
 			"hiddenHelp": "没有背负外观时，收起物品后此物品会消失。",
 			"add": "添加背负外观",
@@ -999,6 +1004,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "工作区副本 · PixelDoll",
+		"workFinished": "已完成",
 		"youReOfflineEditAndExportLocally": "你处于离线状态。可在本地编辑和导出。",
 		"titleInspectCharacter": "查看帧",
 		"titleWorkspaceCopy": "工作区副本",
@@ -1399,7 +1405,9 @@
 		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。",
 		"showWholeUnder": "完整显示下方的{name}",
 		"trimUnder": "裁剪下方的{name}",
-		"missingFrames": "更改{name}在无帧动作中的显示"
+		"missingFrames": "更改{name}在无帧动作中的显示",
+		"keepInHand": "让{name}保持手持",
+		"notInHand": "不再让{name}保持手持"
 	},
 	"export": {
 		"includesShared": "包含 {names} 的共享图像。",
@@ -2849,6 +2857,7 @@
 			"baseClothing": "基础衣着",
 			"baseClothingHelp": "素白内衣是基础身体的一部分，可能透过敞开的衣服显露。编辑确切提示词可覆盖此指导。请检查生成后的覆盖情况。",
 			"nothingWorn": "不穿任何衣物",
+			"noBaseClothing": "此提示词没有指定基础衣着，画在身体上的衣服可能会在物品周围露出。请在“基础衣着”中选择一项。",
 			"underwear": "内衣",
 			"exactPrompt": "确切提示词",
 			"bodySize": "身体尺寸",
@@ -3461,7 +3470,7 @@
 		"changed": "图像或报价已更改。请重新检查编辑。",
 		"keptDirections": "此副本会在以下方向保留原始图像：{directions}。",
 		"incomplete": "部分编辑后的视图不可用。请打开活动查看详情，或下载已收到的结果。",
-		"reviewPending": "更改来源前，请先在“活动”中保存或丢弃外观预览。",
+		"reviewPending": "更改来源前，请先在“活动”中保存或丢弃编辑副本。",
 		"discardNotice": "要丢弃预览吗？PixelLab 的费用仍然适用。",
 		"titleOf": "{name} 的编辑副本"
 	},
@@ -3471,6 +3480,7 @@
 		"jointsUnmeasured": "State 已保存，但无法测量其关节，因此没有对应帧的装备在其中仍会隐藏。请在动作中调整其关节。",
 		"jointsPartly": "State 已保存，但部分朝向没有关节，因此没有对应帧的装备在其中仍会隐藏。请在动作中调整其关节。",
 		"continueIntro": "你可以完成从未提交的视角。已完成的视角将保留。",
+		"lostViews": "朝向{directions}时没有返回可用的视图。你仍可以完成从未提交的视角。",
 		"continueAccount": "请使用原来的 PixelLab 密钥重新连接，以继续生成此状态。",
 		"continueViews": "保留的视角：{kept}。待生成的视角：{remaining}。",
 		"localOnly": "此状态只会保存到 PixelDoll。",
@@ -3483,6 +3493,7 @@
 		"changed": "来源或报价已变更。请重新查看费用再生成。",
 		"sourceUnavailable": "源帧的每个已绘制朝向都需要已保存的美术图。",
 		"invalidResult": "PixelLab 未返回全部符合预定尺寸的朝向图。",
+		"undownloaded": "无法下载已完成的视图。请检查连接后重试。",
 		"missingViews": "朝向{directions}时没有返回可用的视图。保存会保留其他方向；此 State 在这些方向及其镜像方向上不会有图像。",
 		"unfetchedViews": "无法下载朝向{directions}的视图。请先重试：如果不带它保存，之后将无法再获取。",
 		"canceledViews": "朝向{directions}的视图在生成前已被取消。现在保存的话，它将不会生成。",
@@ -4603,7 +4614,7 @@
 			"pixminimax": {
 				"label": "复杂动作",
 				"detail": "为富有表现力的攻击、特效和多段动作生成动画。",
-				"con": "行走等简单循环动作可能几乎不动。"
+				"con": "可能添加未要求的鞋子、武器或特效。"
 			},
 			"skeletonV3": {
 				"label": "姿势引导动作",
@@ -4894,7 +4905,7 @@
 		"hostApprovedToday": "今天在 AI 应用中批准了 {gens} 次生成",
 		"answersLoadFailed": "PixelDoll 无法加载 AI 应用问题的设置。",
 		"answersSaveFailed": "PixelDoll 无法保存此更改，请重试。",
-		"notifyQuestions": "当 AI 应用无法显示 PixelDoll 的问题时，同时通过带有“批准”和“拒绝”按钮的系统通知询问",
+		"notifyQuestions": "当 AI 应用无法显示 PixelDoll 的问题时，同时通过系统通知询问",
 		"confirmInChat": "允许 {app} 在聊天中确认请求",
 		"toolProfile": "{app} 的工具",
 		"toolProfileAuto": "自动",
@@ -4918,6 +4929,7 @@
 		"chatApprovedGenerations": "{app} 在聊天中批准了最多 {gens}。PixelDoll 无法确认回答的是你本人。",
 		"notificationApprove": "批准",
 		"notificationDeny": "拒绝",
+		"notificationOpen": "点击以在 PixelDoll 中回答。",
 		"hostFolderAllow": "允许访问我选择的文件夹",
 		"hostFolderHow": "你想如何选择？",
 		"hostFolderDialog": "在这台电脑上打开文件夹窗口",

@@ -9,7 +9,7 @@ import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { decodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { cellHash } from '../../src/lib/rig/rig.ts';
 import { projectEntries, readCharacterZip } from '../../src/lib/store/import.ts';
-import type { Manifest, Project } from '../../src/lib/store/manifest.ts';
+import type { Item, Manifest, Project } from '../../src/lib/store/manifest.ts';
 import { zip } from '../../src/lib/store/zip.ts';
 import { expectPixels } from './pixels.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
@@ -195,6 +195,43 @@ test('public export materializes procedural defaults, linked defaults and every 
 		);
 		expectPixels(crop(source, 0, 0, w, h), cellImg(p, src, 'walk', 'south', 0), item.id);
 	}
+});
+
+test('manifest.json stays small and readable, and leaves how the art was made to the editable copy', async () => {
+	const p = await fixture();
+	const cells = Object.fromEntries(
+		Array.from({ length: 200 }, (_, i) => [`walk/south/${i}`, { route: 'posed' as const }])
+	);
+	const item = p.manifest.items.find(({ id }) => id !== p.manifest.rig.baseItem)!;
+	item.provenance = [
+		{
+			endpoint: '/animate-with-skeleton-v3',
+			params: { description: 'a private prompt' },
+			seed: 1,
+			requestHash: hash,
+			jobId: 'job-1',
+			createdAt: options.exportedAt,
+			produced: []
+		}
+	];
+	item.qa = { cells, clips: {}, rerolls: 0, status: 'pass' } as unknown as Item['qa'];
+	item.baseCut = { walk: { south: [Array.from({ length: 300 }, (_, i) => i), null] } };
+	const files = new Map(
+		(await exportFiles(p, opts())).entries.map(({ name, data }) => [
+			name,
+			new TextDecoder().decode(data)
+		])
+	);
+	const text = files.get('manifest.json')!;
+	const m = JSON.parse(text) as Manifest;
+	expect(text).not.toMatch(/job-1|"qa"/);
+	expect(m.items.map(({ provenance }) => provenance)).toEqual(m.items.map(() => []));
+	const exported = m.items.find(({ name }) => name === item.name)!;
+	expect(exported.baseCut!.walk.south![0]).toHaveLength(300);
+	// The cut's 300 numbers keep to one line; the structure around them still reads as one entry a line.
+	const lines = text.split('\n');
+	expect(lines.filter((line) => line.includes('298,299'))).toHaveLength(1);
+	expect(lines).toContain(`  "name": ${JSON.stringify(m.name)},`);
 });
 
 test('encoded strips and oversized baked sheets match the compositor, including mirrored rows and preset palettes', async () => {

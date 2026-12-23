@@ -33,10 +33,13 @@ vi.mock('../../src/lib/app.svelte.ts', () => ({
 	getKeyRevision: () => 0,
 	refreshBalance: vi.fn()
 }));
-const remote = vi.hoisted(() => ({ detail: undefined as unknown }));
+const remote = vi.hoisted(() => ({ detail: undefined as unknown, failure: undefined as unknown }));
 vi.mock('../../src/lib/pixellab/client.ts', async (original) => ({
 	...(await original<typeof import('../../src/lib/pixellab/client.ts')>()),
-	api: async () => structuredClone(remote.detail)
+	api: async () => {
+		if (remote.failure) throw remote.failure;
+		return structuredClone(remote.detail);
+	}
 }));
 
 function figure(size = 64, filled = true): Img {
@@ -117,6 +120,23 @@ test('a managed State child PixelLab is still drawing reads as unfinished, not a
 		translation: { key: 'stateGeneration.unfinished' }
 	});
 	vi.unstubAllGlobals();
+});
+
+test('a managed State deleted on PixelLab can be discarded, and one PixelLab could not answer for is only retried', async () => {
+	app.key = 'key';
+	const { ApiError } = await import('../../src/lib/pixellab/client.ts');
+	const pendingState = await lostManagedState();
+	try {
+		remote.failure = new ApiError(404, 'notfound', 'Character not found');
+		await expect(pendingState('rig-state', 'attempt')).rejects.toMatchObject({
+			translation: { key: 'stateGeneration.invalidResult' }
+		});
+		remote.failure = new ApiError(503, 'retry', 'Unavailable');
+		await expect(pendingState('rig-state', 'attempt')).rejects.toBe(remote.failure);
+	} finally {
+		remote.failure = undefined;
+		vi.unstubAllGlobals();
+	}
 });
 
 test('a managed State keeps its readable facings and names the missing ones', async () => {
@@ -253,6 +273,11 @@ test('a managed facing that could not be downloaded is told apart from one that 
 	// East may still download on Try again; north came back blank.
 	expect(review?.unfetched).toEqual(['east']);
 	expect(review?.canceled).toEqual([]);
+	// With nothing downloaded the paid art is not called unusable.
+	vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Offline fixture')));
+	await expect(pendingState('rig-state', 'attempt')).rejects.toMatchObject({
+		translation: { key: 'stateGeneration.undownloaded' }
+	});
 	vi.unstubAllGlobals();
 });
 

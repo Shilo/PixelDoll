@@ -11,6 +11,7 @@ test('a debugging backup never carries a PixelLab key in any spelling', () => {
 		message: `request failed for ${key}`,
 		escaped: JSON.stringify({ k: `"${key}"` }),
 		url: `https://example.test/?k=${encodeURIComponent(key)}`,
+		signed: `https://example.test/?token=${key}&X-Signature=abc`,
 		nested: [{ deeper: new Error(`bad ${key}`) }],
 		authorization: 'Bearer something',
 		apiKey: 'anything'
@@ -18,6 +19,7 @@ test('a debugging backup never carries a PixelLab key in any spelling', () => {
 	const text = JSON.stringify(sanitize(value, forms));
 	for (const form of forms) expect(text).not.toContain(form);
 	expect(text).toContain('[PixelLab key]');
+	expect(text).not.toContain('X-Signature');
 	expect(sanitize(value, forms)).toMatchObject({
 		authorization: '[redacted]',
 		apiKey: '[redacted]'
@@ -51,6 +53,7 @@ test('image data, binary data and signed URL queries are replaced, IDs and promp
 			blob: new Blob([new Uint8Array(10)], { type: 'image/png' }),
 			bytes: new Uint8Array(4),
 			signed: 'https://cdn.example.test/a/b.png?X-Signature=abc&Expires=1',
+			inlined: `https://cdn.example.test/a.png?img=/9j/${'A'.repeat(90)}&X-Signature=abc`,
 			id: 'rig-abc',
 			hash: `sha256:${'a'.repeat(64)}`,
 			prompt: 'a knight with a red cape',
@@ -66,12 +69,53 @@ test('image data, binary data and signed URL queries are replaced, IDs and promp
 		blob: '[blob image/png, 10 bytes]',
 		bytes: '[4 bytes]',
 		signed: 'https://cdn.example.test/a/b.png?[query removed]',
+		inlined: 'https://cdn.example.test/a.png?[query removed]',
 		id: 'rig-abc',
 		hash: `sha256:${'a'.repeat(64)}`,
 		prompt: 'a knight with a red cape',
 		when: '1970-01-01T00:00:00.000Z',
 		map: [['k', 1]]
 	});
+});
+
+// A 1x1 PNG, far below the length that marks a string as base64.
+const tinyPng =
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/p2k2WQAAAABJRU5ErkJggg==';
+
+test('small inline images are removed from fields, bodies and saved JSON text, and the text around them is kept', () => {
+	const pixels = 'AAECAwQFBgc=';
+	const clean = sanitize(
+		{
+			draft: { reference: { base64: tinyPng, width: 1, height: 1 } },
+			raw: { type: 'rgba_bytes', base64: pixels, width: 2 },
+			body: { images: [tinyPng, `data:image/png;base64,${tinyPng}`] },
+			saved: JSON.stringify({ hint: 'blue hat', image: { base64: pixels }, preview: tinyPng }),
+			twice: JSON.stringify(JSON.stringify({ base64: pixels, step: 'dress' })),
+			error: new Error(`Rejected data:image/png;base64,${tinyPng} with status 422`),
+			jpeg: '/9j/4AAQSkZJRgABAQAAAQABAAD',
+			prompt: 'a data: image of a base64 wizard',
+			base64: ''
+		},
+		forms
+	);
+	const text = JSON.stringify(clean);
+	expect(text).not.toContain(tinyPng.slice(0, 24));
+	expect(text).not.toContain(pixels);
+	expect(clean).toMatchObject({
+		draft: { reference: { base64: `[base64, ${tinyPng.length} characters]`, width: 1, height: 1 } },
+		raw: { type: 'rgba_bytes', base64: '[base64, 12 characters]', width: 2 },
+		error: { message: `Rejected [data URL, ${tinyPng.length + 22} characters] with status 422` },
+		jpeg: '[base64, 27 characters]',
+		prompt: 'a data: image of a base64 wizard',
+		base64: ''
+	});
+	const saved = (clean as { saved: string }).saved;
+	expect(JSON.parse(saved)).toEqual({
+		hint: 'blue hat',
+		image: { base64: '[base64, 12 characters]' },
+		preview: `[base64, ${tinyPng.length} characters]`
+	});
+	expect(text).toContain('dress');
 });
 
 test('a value shared by two branches is written twice; only a cycle is cut', () => {

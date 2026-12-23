@@ -66,6 +66,7 @@
 			"expired": "ゴミ箱に 最大 30 日間あったため、削除されました。",
 			"missingArtwork": "{name} の保存画像の一部がこのデバイスにないため、復元できません。",
 			"full": "ブラウザの空き容量が不足しているため、何も移動されませんでした。ゴミ箱の項目を削除して容量を空けてください。",
+			"notMoved": "{name} をゴミ箱に移動できませんでした。もう一度お試しください。",
 			"wrongKind": "その削除された項目はキャラクターに属しています。先にキャラクターを復元してください。",
 			"movePresent": "このモーションはすでにキャラクターにあります。",
 			"moveGeometry": "このモーションをゴミ箱に移動した後でキャラクターのフレームサイズまたは向きが変わったため、もう位置が合いません。",
@@ -405,7 +406,7 @@
 		"demoRenameLocked": "デモの名前を変えるには編集できるコピーを作成してください"
 	},
 	"characterName": {
-		"demo": "（デモ）"
+		"demo": "デモ"
 	},
 	"colors": {
 		"follows": "{name}に連動",
@@ -764,6 +765,10 @@
 		"stow": {
 			"section": "しまった姿",
 			"hint": "キャラクターが持ち物をしまったときの、背中に納めた見た目です（しまう、R）。",
+			"keepInHand": "手に持ったままにする",
+			"keepInHandHelp": "キャラクターが持ち物をしまっても、手に持ったままです（しまう、R）。",
+			"staysInHand": "手に持ったまま",
+			"lookWaits": "納めた姿は保存されています。使うにはこれをオフにしてください。",
 			"hidden": "納めると非表示",
 			"hiddenHelp": "納めた姿がないと、持ち物をしまったときにこのアイテムは消えます。",
 			"add": "納めた姿を追加",
@@ -999,6 +1004,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "ワークスペースのコピー・PixelDoll",
+		"workFinished": "完了",
 		"youReOfflineEditAndExportLocally": "オフラインです。ローカルで編集とエクスポートができます。",
 		"titleInspectCharacter": "フレームを表示",
 		"titleWorkspaceCopy": "ワークスペースのコピー",
@@ -1399,7 +1405,9 @@
 		"saveFailed": "最新の変更を保存できませんでした。ストレージのエラーを解決してから、もう一度お試しください。",
 		"showWholeUnder": "下の{name}をすべて表示",
 		"trimUnder": "下の{name}をトリミング",
-		"missingFrames": "フレームがないモーションでの{name}の変更"
+		"missingFrames": "フレームがないモーションでの{name}の変更",
+		"keepInHand": "{name}を手に持ったままにする",
+		"notInHand": "{name}を手に持ったままにしない"
 	},
 	"export": {
 		"includesShared": "{names}の共有画像が含まれます。",
@@ -2849,6 +2857,7 @@
 			"baseClothing": "素体の服装",
 			"baseClothingHelp": "白い無地の下着は素体の一部で、前の開いた服から見える場合があります。プロンプトを直接編集すると、この指定より優先されることがあります。生成された露出の範囲を確認してください。",
 			"nothingWorn": "何も着ていない",
+			"noBaseClothing": "このプロンプトには素体の服装の指定がないため、体に描かれた服がアイテムの周りに見えることがあります。「素体の服装」で選んでください。",
 			"underwear": "下着",
 			"exactPrompt": "送信されるプロンプト",
 			"bodySize": "体のサイズ",
@@ -3461,7 +3470,7 @@
 		"changed": "画像または見積もりが変わりました。編集内容を再確認してください。",
 		"keptDirections": "このコピーでは次の向きに元の絵を使います：{directions}。",
 		"incomplete": "一部の編集画像を取得できませんでした。アクティビティで詳細を確認するか、取得済みの結果をダウンロードしてください。",
-		"reviewPending": "元の画像を変更する前に、アクティビティで見た目のプレビューを保存するか破棄してください。",
+		"reviewPending": "元の画像を変更する前に、アクティビティで編集コピーを保存するか破棄してください。",
 		"discardNotice": "プレビューを破棄しますか？PixelLabの料金は発生します。",
 		"titleOf": "{name}の編集コピー"
 	},
@@ -3471,6 +3480,7 @@
 		"jointsUnmeasured": "Stateは保存されましたが、関節を測定できませんでした。フレームのないアイテムはそこでは表示されません。モーションから関節を合わせてください。",
 		"jointsPartly": "Stateは保存されましたが、一部の向きに関節がありません。フレームのないアイテムはそこでは表示されません。モーションから関節を合わせてください。",
 		"continueIntro": "まだ送信していない向きの画像を生成できます。完了した画像は保持されます。",
+		"lostViews": "{directions}向きでは使えるビューが返ってきませんでした。まだ送信していない向きの画像は生成できます。",
 		"continueAccount": "このステートを続けるには、元の PixelLab キーで再接続してください。",
 		"continueViews": "保持する向き: {kept}。生成する向き: {remaining}。",
 		"localOnly": "このステートは PixelDoll にのみ保存されます。",
@@ -3483,6 +3493,7 @@
 		"changed": "元の画像か見積もりが変更されました。生成前に費用をもう一度確認してください。",
 		"sourceUnavailable": "元のフレームには、描かれたすべての向きの保存済みアートが必要です。",
 		"invalidResult": "PixelLab から予定のサイズですべての向きが返されませんでした。",
+		"undownloaded": "完成したビューをダウンロードできませんでした。接続を確認して再試行してください。",
 		"missingViews": "{directions}向きでは使えるビューが返ってきませんでした。保存するとほかの方向は保持されますが、このStateにはその方向と反転した方向の絵がありません。",
 		"unfetchedViews": "{directions}向きのビューをダウンロードできませんでした。まず再試行してください。それなしで保存すると、あとから取得できません。",
 		"canceledViews": "{directions}向きのビューは作成前にキャンセルされました。いま保存すると、そのビューは作成されません。",
@@ -4603,7 +4614,7 @@
 			"pixminimax": {
 				"label": "複雑なアクション",
 				"detail": "表現豊かな攻撃、エフェクト、複数段階のアクションのモーションを作ります。",
-				"con": "歩きなどのシンプルなループは、ほとんど動かないことがあります。"
+				"con": "指定していない靴、武器、エフェクトが加わることがあります。"
 			},
 			"skeletonV3": {
 				"label": "ポーズに沿った動き",
@@ -4894,7 +4905,7 @@
 		"hostApprovedToday": "本日 AI アプリで承認した生成数：{gens}",
 		"answersLoadFailed": "PixelDoll は AI アプリからの質問の設定を読み込めませんでした。",
 		"answersSaveFailed": "PixelDoll はその変更を保存できませんでした。もう一度お試しください。",
-		"notifyQuestions": "AI アプリが PixelDoll の質問を表示できないときは、「承認」と「拒否」ボタン付きのシステム通知でも確認する",
+		"notifyQuestions": "AI アプリが PixelDoll の質問を表示できないときは、システム通知でも確認する",
 		"confirmInChat": "{app} にチャットでのリクエスト確認を許可する",
 		"toolProfile": "{app} のツール",
 		"toolProfileAuto": "自動",
@@ -4918,6 +4929,7 @@
 		"chatApprovedGenerations": "{app} がチャットで最大 {gens} を承認しました。PixelDoll は、答えたのがあなただったかを確認できません。",
 		"notificationApprove": "承認",
 		"notificationDeny": "拒否",
+		"notificationOpen": "クリックして PixelDoll で回答してください。",
 		"hostFolderAllow": "選んだフォルダーへのアクセスを許可する",
 		"hostFolderHow": "どの方法で選びますか？",
 		"hostFolderDialog": "このコンピューターでフォルダーのウィンドウを開く",

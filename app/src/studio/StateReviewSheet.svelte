@@ -151,6 +151,7 @@
 				(typeof failure !== 'string' &&
 					(failure.key === 'stateGeneration.unfinished' ||
 						failure.key === 'stateGeneration.invalidResult' ||
+						failure.key === 'stateGeneration.undownloaded' ||
 						failure.key === 'stateGeneration.outdated')))
 	);
 
@@ -428,7 +429,17 @@
 	{:else if !busy && (failure || canContinue)}
 		<div class="state-panel">
 			{#if canContinue}
-				<p>{t('stateGeneration.continueIntro')}</p>
+				{#if continuation?.lostViews.length}<p
+						class="bu-notice"
+						data-size="compact"
+						data-tone="warning"
+						role="status"
+					>
+						{t('stateGeneration.lostViews', {
+							directions: displayDirectionList(continuation.lostViews)
+						})}
+					</p>
+				{:else}<p>{t('stateGeneration.continueIntro')}</p>{/if}
 				{#if continuation}
 					{@const { keptViews, remainingViews } = continuation}
 					<div class="bu-notice" data-size="compact" data-tone="neutral" role="status">

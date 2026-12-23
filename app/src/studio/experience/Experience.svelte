@@ -34,6 +34,7 @@
 	import MissingItemsFit from '../MissingItemsFit.svelte';
 	import PopoverArrow from '../PopoverArrow.svelte';
 	import CharacterThumb from './CharacterThumb.svelte';
+	import EditedCopyRow from './EditedCopyRow.svelte';
 	import ListSearch from '../ListSearch.svelte';
 	import { createSearchVisibility } from '../searchVisibility.svelte.ts';
 	import { matchesSearch } from '../../lib/search/match.ts';
@@ -254,7 +255,16 @@
 	const opening = $derived(!m && !doc.error);
 	const list = $derived(saved.filter((p) => matchesSearch([p.name], query)));
 	const pending = $derived(allPending.filter((run) => matchesSearch([run.spec.name], query)));
-	const searchTotal = $derived(saved.length + allPending.length);
+	// Copies with a new look on their way to becoming characters. Item copies show in the Wardrobe.
+	const allCopies = $derived(
+		saved.flatMap(({ id, name, copies = [] }) =>
+			copies
+				.filter(({ target }) => !target.itemId)
+				.map((attempt) => ({ id, name: t('appearance.titleOf', { name }), attempt }))
+		)
+	);
+	const copies = $derived(allCopies.filter(({ name }) => matchesSearch([name], query)));
+	const searchTotal = $derived(saved.length + allPending.length + allCopies.length);
 	const searchVisibility = createSearchVisibility({
 		element: () => rows,
 		total: () => searchTotal,
@@ -1212,7 +1222,7 @@
 				oncharacteractions={showCharacterActions}
 			/>
 			{#if opening}<StageLoading
-					area={list.length || pending.length
+					area={list.length || pending.length || copies.length
 						? {
 								l: g.stage.l,
 								r: g.stage.r,
@@ -1255,7 +1265,7 @@
 								onclick={() => next(1)}><ChevronRight size={18} /></button
 							>
 						</div>{/if}
-				{:else if !pending.length}
+				{:else if !pending.length && !copies.length}
 					<p class="selected-name-text">{t('experience.noMatchingCharacters')}</p>
 				{/if}
 			</div>
@@ -1278,7 +1288,7 @@
 							total={searchTotal}
 							clearLabel={t('search.clear')}
 							summary={t('search.results', {
-								count: list.length + pending.length,
+								count: list.length + pending.length + copies.length,
 								total: searchTotal
 							})}
 						/>
@@ -1333,6 +1343,7 @@
 						</span>
 					</div>
 				{/each}
+				{#each copies as copy (copy.attempt.id)}<EditedCopyRow {...copy} />{/each}
 				{#each list as p (p.id)}
 					{@const still = stills.get(p.id)}
 					{@const facts = p.facts ?? still?.facts}

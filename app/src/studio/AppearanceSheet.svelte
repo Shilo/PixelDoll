@@ -49,6 +49,7 @@
 		flushSave,
 		openProject,
 		refreshProjects,
+		syncStoredProject,
 		toast,
 		ui,
 		withKey
@@ -348,6 +349,7 @@
 				caption,
 				(value) => {
 					attempt = value;
+					void syncStoredProject(target.projectId);
 				},
 				image
 			);
@@ -366,6 +368,7 @@
 		try {
 			await flushSave();
 			const id = await saveAppearance(attempt, review, t('appearance.editedSuffix'));
+			await syncStoredProject(target.projectId);
 			await refreshProjects();
 			toast(message('appearance.saved'));
 			await openProject(id, item ? { quiet: true } : undefined);
@@ -391,6 +394,7 @@
 		saving = true;
 		try {
 			await discardAppearance(attempt);
+			void syncStoredProject(target.projectId);
 			attempt = undefined;
 			review = undefined;
 			reviewFocused = false;

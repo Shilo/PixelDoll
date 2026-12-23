@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { desktopOffer } from './desktopOffer.svelte.ts';
-	import { Notice, Ring } from '@shilo/bronze-ui/svelte';
+	import { Notice } from '@shilo/bronze-ui/svelte';
 	import { Cloud } from '@lucide/svelte';
-	import { onDestroy } from 'svelte';
-	import { displayNestedMessage } from './nestedMessage.ts';
+	import { onDestroy, tick, untrack } from 'svelte';
 	import { t } from 'whisper-i18n/svelte';
-	import { ui, activateToast, dismissToast, pauseToast, resumeToast } from './state.svelte.ts';
+	import { studioInUse } from './audio.svelte.ts';
+	import { ui, activateToast, dismissToast, pauseToasts, resumeToasts } from './state.svelte.ts';
 	import { experience, experienceLayout } from './experience/state.svelte.ts';
 	import { restoreTrigger } from './experience/focus.ts';
 	import { updateNotice } from './updateNotice.svelte.ts';
 	import PwaNotice from './PwaNotice.svelte';
 	import { pwa } from '../lib/pwa.ts';
-	import ReportButton from './ReportButton.svelte';
+	import ToastNotice from './ToastNotice.svelte';
 	import {
 		snoozeCloudSyncReminder,
 		stopCloudSyncReminders,
@@ -26,14 +26,17 @@
 	}: { cloudReminder?: boolean; backingUp?: boolean } = $props();
 	let host = $state<HTMLDivElement>();
 	let hidden = $state(document.hidden);
+	let away = $state(!studioInUse());
 	const showUpdate = $derived(updateNotice.visible && !updateNotice.aboutOpen);
-	const showToast = $derived(
-		ui.toast &&
-			(!ui.toastAfterUpdate || !updateNotice.visible) &&
-			(ui.toastTone === 'danger' || !ui.sheet || ui.toastSheet === ui.sheet)
+	const toasts = $derived(
+		ui.toasts.filter(
+			(toast) =>
+				(!toast.afterUpdate || !updateNotice.visible) &&
+				(toast.tone === 'danger' || !ui.sheet || toast.sheet === ui.sheet)
+		)
 	);
 	$effect(() => {
-		void ui.toast;
+		void toasts;
 		void showUpdate;
 		void showCloudReminder;
 		const dismiss = t('toast.dismiss');
@@ -44,30 +47,13 @@
 			if (reminder) button.setAttribute('title', remindLater);
 		}
 	});
-	const toastId = $props.id();
-	$effect(() => {
-		void ui.toast;
-		void ui.toastTitle;
-		void ui.toastActionLabel;
-		void ui.toastProblem;
-		// Notice names its whole-surface button after all of its content, which would include "Report this problem".
-		// Name it after the title and message alone. Scoped to this notice: the update notice shares the region.
-		const surface = host?.querySelector('.studio-toast > .bu-notice-activate');
-		if (!surface) return;
-		const title = host?.querySelector('.studio-toast > .bu-notice-content > strong');
-		if (title) title.id = `${toastId}-title`;
-		surface.setAttribute(
-			'aria-labelledby',
-			[title && title.id, `${toastId}-message`].filter(Boolean).join(' ')
-		);
-	});
 	let focusFrom: HTMLElement | null = null;
 	let hovered = $state(false),
 		focused = $state(false);
 	$effect(() => {
 		const phase = updateNotice.phase;
 		if (!updateNotice.visible || $pwa.reloading) return;
-		if (updateNotice.aboutOpen || hovered || focused || hidden) {
+		if (updateNotice.aboutOpen || hovered || focused || away) {
 			updateNotice.pause(phase);
 			return;
 		}
@@ -84,31 +70,26 @@
 		else snoozeCloudSyncReminder();
 	}
 	$effect(() => {
-		// A hidden tab stops the countdown: an Undo noticed on return is still there.
-		if (hidden) pauseToast('hidden');
-		else resumeToast('hidden');
+		// Another tab or window stops the countdown: an Undo noticed on return is still there.
+		if (away) pauseToasts('away');
+		else resumeToasts('away');
 	});
 	$effect(() => {
-		// A dismissed host can disappear before pointerleave/focusout. New notices must not inherit that pause.
+		// A notice can leave before pointerleave/focusout. The others and new ones must not inherit that pause.
+		void toasts;
 		hovered = !!host?.matches(':hover');
 		focused = !!host?.contains(document.activeElement);
-		if (!hovered) resumeToast('pointer');
-		if (!focused) resumeToast('focus');
+		if (!hovered) resumeToasts('pointer');
+		if (!focused) resumeToasts('focus');
 	});
-	function dismiss() {
-		const focused = host?.contains(document.activeElement);
-		dismissToast();
-		if (focused) restoreTrigger(focusFrom);
-	}
-	async function activate() {
-		const focused = host?.contains(document.activeElement),
-			from = focusFrom;
-		try {
-			await activateToast();
-		} finally {
-			if (focused && document.activeElement === document.body) restoreTrigger(from);
-		}
-	}
+	$effect.pre(() => {
+		// A notice that is dismissed, used or replaced can take the keyboard with it.
+		void toasts;
+		if (!untrack(() => host)?.contains(document.activeElement)) return;
+		void tick().then(() => {
+			if (document.activeElement === document.body) restoreTrigger(focusFrom);
+		});
+	});
 	let viewportWidth = $state(innerWidth),
 		viewportHeight = $state(innerHeight);
 	// Inside a sheet: under its header (title and close), centered over the sheet and above its bottom edge.
@@ -161,7 +142,7 @@
 	});
 	// In a very short window, wait for room to read the reminder and reach its choices without covering playback.
 	const showCloudReminder = $derived(
-		cloudReminder && !ui.toast && !updateNotice.visible && !hidden && place.height >= 84
+		cloudReminder && !ui.toasts.length && !updateNotice.visible && !hidden && place.height >= 84
 	);
 	let cloudReminderScrolls = $state(false);
 	$effect(() => {
@@ -176,21 +157,29 @@
 		return () => observer.disconnect();
 	});
 	onDestroy(() => {
-		resumeToast('pointer');
-		resumeToast('focus');
-		resumeToast('hidden');
+		resumeToasts('pointer');
+		resumeToasts('focus');
+		resumeToasts('away');
 	});
 </script>
 
-{#snippet pendingIndicator()}<Ring />{/snippet}
 {#snippet cloudIndicator()}<Cloud size={20} />{/snippet}
 
-<svelte:document onvisibilitychange={() => (hidden = document.hidden)} />
-<svelte:window bind:innerWidth={viewportWidth} bind:innerHeight={viewportHeight} />
-{#if showUpdate || showToast || showCloudReminder}
+<svelte:document
+	onvisibilitychange={() => {
+		hidden = document.hidden;
+		away = !studioInUse();
+	}}
+/>
+<svelte:window
+	bind:innerWidth={viewportWidth}
+	bind:innerHeight={viewportHeight}
+	onfocus={() => (away = !studioInUse())}
+	onblur={() => (away = !studioInUse())}
+/>
+{#if showUpdate || toasts.length || showCloudReminder}
 	<div
 		class="toast bu-toast-region"
-		class:toast-controls-only={typeof ui.toast === 'function' && !showUpdate}
 		class:cloud-reminder-region={showCloudReminder}
 		class:cloud-reminder-controls-only={showCloudReminder && !cloudReminderScrolls}
 		data-placement="top"
@@ -204,54 +193,32 @@
 		role="presentation"
 		onpointerenter={() => {
 			hovered = true;
-			pauseToast('pointer');
+			pauseToasts('pointer');
 		}}
 		onpointerleave={() => {
 			hovered = false;
-			resumeToast('pointer');
+			resumeToasts('pointer');
 		}}
 		onfocusin={(e) => {
 			if (!e.currentTarget.contains(e.relatedTarget as Node))
 				focusFrom = e.relatedTarget as HTMLElement | null;
 			focused = true;
-			pauseToast('focus');
+			pauseToasts('focus');
 		}}
 		onfocusout={(e) => {
 			if (!e.currentTarget.contains(e.relatedTarget as Node)) {
 				focused = false;
-				resumeToast('focus');
+				resumeToasts('focus');
 			}
 		}}
 	>
-		{#if ui.toast && showToast}<Notice
-				class="bu-toast studio-toast"
-				title={ui.toastTitle ? displayNestedMessage(ui.toastTitle) : undefined}
-				tone={ui.toastTone}
-				indicator={ui.toastPending ? pendingIndicator : undefined}
-				live
-				onactivate={typeof ui.toast !== 'function' && !ui.toastActionLabel ? activate : undefined}
-				ondismiss={dismiss}
-			>
-				{#if typeof ui.toast === 'function'}{@render ui.toast()}{:else}<span id="{toastId}-message"
-						>{Array.isArray(ui.toast)
-							? ui.toast.map(displayNestedMessage).join(' ')
-							: displayNestedMessage(ui.toast)}</span
-					>{/if}
-				{#if ui.toastActionLabel || ui.toastProblem}
-					<div class="toast-actions">
-						{#if ui.toastActionLabel}
-							<button
-								type="button"
-								class="bu-action btn sm"
-								data-variant="outline"
-								data-trail="toast.action"
-								onclick={activate}>{displayNestedMessage(ui.toastActionLabel)}</button
-							>
-						{/if}
-						{#if ui.toastProblem}<ReportButton {...ui.toastProblem} outlined />{/if}
-					</div>
-				{/if}
-			</Notice>{/if}
+		{#each toasts as toast (toast.kind)}
+			<ToastNotice
+				{toast}
+				onactivate={() => activateToast(toast.id)}
+				ondismiss={() => dismissToast(toast.id)}
+			/>
+		{/each}
 		{#if showUpdate}<PwaNotice ondismiss={restoreNoticeFocus} />{/if}
 		{#if showCloudReminder}
 			<Notice
@@ -336,21 +303,6 @@
 		.toast :global(.bu-toast.cloud-reminder) {
 			gap: var(--bu-space-2);
 			padding-inline: var(--bu-space-3);
-		}
-	}
-	.toast :global(.toast-actions) {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-		margin-block-start: 6px;
-	}
-	@media (pointer: coarse) {
-		.toast-controls-only {
-			pointer-events: none;
-		}
-		.toast-controls-only :global(button) {
-			pointer-events: auto;
 		}
 	}
 </style>

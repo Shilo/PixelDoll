@@ -60,9 +60,9 @@ export const resetAudio = () => setPreferences(() => ({ ...defaultAudioPreferenc
 export const changeAudioPreferences = (change: Partial<AudioPreferences>) =>
 	setPreferences((current) => ({ ...current, ...change }));
 
-function visible(): boolean {
-	return pageOpen && document.visibilityState === 'visible' && document.hasFocus();
-}
+/** Whether the user is in Studio now, not in another tab or window. */
+export const studioInUse = () =>
+	pageOpen && document.visibilityState === 'visible' && document.hasFocus();
 
 function updatePlayback() {
 	if (import.meta.env.DEV && developmentAudioMuted()) {
@@ -70,7 +70,7 @@ function updatePlayback() {
 		return;
 	}
 	try {
-		playback?.update(preferences, visible());
+		playback?.update(preferences, studioInUse());
 	} catch (error) {
 		disableAudio(error);
 	}
@@ -120,7 +120,7 @@ function activateAudio(event: Event) {
 		!event.isTrusted ||
 		navigator.userActivation?.isActive === false ||
 		!hasEnabledAudio() ||
-		!visible()
+		!studioInUse()
 	)
 		return;
 
@@ -156,7 +156,8 @@ function activateAudio(event: Event) {
 
 let cueRevision = 0;
 
-export function playAudioCue(cue: AudioCue): void {
+/** `away`: the end of long work, which people wait for in another tab or window, so it plays there too. */
+export function playAudioCue(cue: AudioCue, away = false): void {
 	// An action owns its feedback even if playback is still loading when it commits.
 	cueRevision++;
 	if (import.meta.env.DEV && developmentAudioMuted()) return;
@@ -167,9 +168,9 @@ export function playAudioCue(cue: AudioCue): void {
 		!channelAudible(preferences, 'effects')
 	)
 		return;
-	if (!visible()) return;
+	if (!away && !studioInUse()) return;
 	try {
-		playback.play(cue);
+		playback.play(cue, away);
 	} catch (error) {
 		effectsUnavailable = true;
 		console.warn('PixelDoll sound effects could not play.', error);

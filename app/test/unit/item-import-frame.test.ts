@@ -3,6 +3,7 @@
 import { expect, test } from 'vitest';
 import { makeImg, type Img } from '../../src/lib/image/png.ts';
 import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { splitBase } from '../../src/lib/dress/regions.ts';
 import { sharedFit } from '../../src/lib/equipment/copy.ts';
 import { sameBodyOnFrame, type MoveImportTarget } from '../../src/lib/rig/moveImport.ts';
 import { readCharacterZip } from '../../src/lib/store/import.ts';
@@ -130,6 +131,20 @@ test('equipment exported on a smaller frame copies exactly onto the same body fr
 	expect([...choice.cells].sort()).toEqual(['default/east/0', 'default/west/0']);
 	// The source as read is left alone.
 	expect(source.record.manifest.rig.cell.w).toBe(92);
+});
+
+test('a character whose shirt and shorts got their marks is still the body in its ZIP', async () => {
+	const body = figure(92, 100, 40);
+	for (let i = 36 * 92 * 4; i < 64 * 92 * 4; i += 4)
+		if (body.data[i + 3]) body.data.set([109, 125, 135, 255], i);
+	const target = await side(await characterZip(body)),
+		source = await side(await equipmentZip(body));
+	const { changed } = await splitBase({
+		manifest: target.record.manifest,
+		images: target.images as Map<Sha256, Img>
+	});
+	expect(changed).toBeGreaterThan(0);
+	expect(await sameBodyOnFrame(target, source)).toBeDefined();
 });
 
 test('a body one pixel apart, another direction layout or the same frame size is offered as it is', async () => {

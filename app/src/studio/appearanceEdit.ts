@@ -22,6 +22,7 @@ import {
 	type AppearanceSource,
 	type AppearanceTarget
 } from './appearanceSource.ts';
+import { appearanceReceipts } from './appearanceStatus.ts';
 import { freshSeed } from './characterConfig.ts';
 import { imagesOf, provOf, run } from './create.ts';
 import { flashCost, flashShapes } from './stateGeneration.ts';
@@ -217,24 +218,6 @@ export async function generateAppearance(
 				appearanceAttemptScope(attempt, index)
 			);
 		}
-	});
-}
-
-export function appearanceReceipts(attempt: AppearanceAttempt, ledger: readonly JobRec[]) {
-	return attempt.plan.batches.flatMap((batch, index) => {
-		const hash = attempt.batchHashes?.[index];
-		const matches = ledger.filter(({ activityScope, requestHash }) =>
-			hash ? requestHash === hash : activityScope === appearanceAttemptScope(attempt, index)
-		);
-		const [record] = matches;
-		if (
-			matches.length !== 1 ||
-			record.tag !== 'studio-appearance' ||
-			record.method !== 'POST' ||
-			record.endpoint !== attempt.plan.endpoint
-		)
-			return [];
-		return [{ batch, record }];
 	});
 }
 

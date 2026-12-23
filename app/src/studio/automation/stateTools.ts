@@ -9,6 +9,7 @@ import { doc, openingProjectId, setupWorkBlock, store } from '../state.svelte.ts
 import {
 	asDrawn,
 	discardState,
+	hasStateContinuation,
 	pendingState,
 	saveState,
 	savesWithoutViews,
@@ -87,7 +88,15 @@ async function reviewOf(characterId: string, attempt: StateAttempt) {
 	} catch (error) {
 		if (error instanceof LocalizedError)
 			throw new AgentError(
-				`${error.message} Follow get_activity until the State's outcome is review.`,
+				`${error.message} ${
+					(await hasStateContinuation(characterId, attempt.token))
+						? 'No finished view can be used, but some were never sent: continue_state makes those (paid), or delete_result discards the State.'
+						: error.translation.key === 'stateGeneration.invalidResult'
+							? 'No finished view can be used. Tell the user, then delete_result discards the State.'
+							: error.translation.key === 'stateGeneration.undownloaded'
+								? 'Its views are finished and paid: call review_new_state again later (free). If that keeps failing, ask the user whether delete_result should discard the State.'
+								: "Follow get_activity until the State's outcome is review."
+				}`,
 				'not_ready'
 			);
 		throw error;

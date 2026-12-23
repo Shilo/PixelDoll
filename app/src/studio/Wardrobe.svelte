@@ -73,7 +73,7 @@
 		addShared,
 		previewShared,
 		sharedPreviews,
-		removeItem,
+		trashItem,
 		trashWardrobeSelection,
 		itemSlotTargets,
 		moveItemToSlot,
@@ -94,7 +94,9 @@
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { app } from '../lib/app.svelte.ts';
 	import { generationStatus } from './generationStatus.ts';
-	import { openGenerationReview } from './state.svelte.ts';
+	import { appearanceStatus } from './appearanceStatus.ts';
+	import type { AppearanceAttempt } from './appearanceEdit.ts';
+	import { openAppearance, openGenerationReview } from './state.svelte.ts';
 	import { listSpacerHeight, watchListSpacer } from './listSpacer.ts';
 	import Thumb from './Thumb.svelte';
 	import VariationMockup from './VariationMockup.svelte';
@@ -419,12 +421,6 @@
 				...extra.filter((text): text is string => !!text)
 			].map((label) => (getLocale() === 'en' ? label[0].toLowerCase() + label.slice(1) : label))
 		]);
-	/** Move an item to the Trash, then focus where it was (experience/focus.ts: successorFocus). */
-	async function remove(id: string) {
-		const land = itemSuccessor(id);
-		await removeItem(id);
-		await land();
-	}
 	async function toggleFavorite(id: string) {
 		const land = favoritesOnly && favorites.has(id) ? itemSuccessor(id) : undefined;
 		if (favorites.toggle(id)) await land?.();
@@ -689,17 +685,29 @@
 		s.items.length > 0 || s.pending.length > 0 || s.others.length > 0 || s.worn;
 	const wardrobeKey = (key: string) => JSON.stringify([doc.id, key]);
 	const offerTileKey = (item: Item, sourceId: string) => 'offer:' + itemKey(item, sourceId);
+	/** Edited copies still being made or waiting for a review, by the item they come from. */
+	const itemCopies = $derived(
+		new Map(
+			store.projects
+				.find(({ id }) => id === doc.id)
+				?.copies?.flatMap((attempt) =>
+					attempt.target.itemId ? [[attempt.target.itemId, attempt] as const] : []
+				)
+		)
+	);
 	function tilesFor(section: Section) {
 		const order = tileOrders.get(wardrobeKey(section.key));
-		const items = section.items.map((item) => {
+		const items = section.items.flatMap((item) => {
 			const offer = item.copiedFrom && offerTileKey(item, doc.id);
 			const key = 'own:' + item.id;
-			return {
-				kind: 'own' as const,
-				key,
-				position: offer && order?.has(offer) && !order.has(key) ? offer : key,
-				item
-			};
+			const position = offer && order?.has(offer) && !order.has(key) ? offer : key;
+			const attempt = itemCopies.get(item.id);
+			return [
+				{ kind: 'own' as const, key, position, item },
+				...(attempt
+					? [{ kind: 'copy' as const, key: 'copy:' + attempt.id, position, item, attempt }]
+					: [])
+			];
 		});
 		const drafts = section.pending.map((gen) => {
 			const key = 'draft:' + gen.draft.spec.id;
@@ -734,7 +742,10 @@
 		if (section && !isDemo())
 			tileOrders.set(
 				wardrobeKey(section.key),
-				new Map(tilesFor(section).map((tile, index) => [tile.position, index]))
+				// An item and its edited copy share one position.
+				new Map(
+					[...new Set(tilesFor(section).map((tile) => tile.position))].map((at, i) => [at, i])
+				)
 			);
 		const item = await addShared(entry);
 		if (!item || fromPicker || !opener) return;
@@ -770,7 +781,7 @@
 						!outfitOnlyItem(item) &&
 						!jobOf(item.id) &&
 						!pendingMoves(doc.id, item.id).length &&
-						!store.exportRecord?.appearanceEdits?.[item.id]
+						!itemCopies.has(item.id)
 				)
 				.map((item) => item.id)
 		)
@@ -975,7 +986,12 @@
 				if (matchesSearch([s.label], query)) return s;
 				return {
 					...s,
-					items: s.items.filter((it) => matchesSearch([it.name, s.label], query)),
+					items: s.items.filter((it) =>
+						matchesSearch(
+							[it.name, itemCopies.has(it.id) ? t('appearance.editedSuffix') : '', s.label],
+							query
+						)
+					),
 					pending: s.pending.filter((x) => matchesSearch([x.input.name, s.label], query)),
 					others: s.others.filter((x) => matchesSearch([x.item.name, s.label, x.sourceName], query))
 				};
@@ -1987,6 +2003,32 @@
 					/>{/if}
 			</div>
 		{/snippet}
+		{#snippet copyTile(it: Item, attempt: AppearanceAttempt)}
+			{@const progress = appearanceStatus(attempt, $queue.jobs)}
+			{@const status = displayMessage(progress.text)}
+			{@const name = `${it.name} ${t('appearance.editedSuffix')}`}
+			<button
+				class="bu-tile item-tile"
+				data-tile="copy:{attempt.id}"
+				data-trail="wardrobe.reviewCopy"
+				aria-label={t('wardrobe.generationTile', { name, status })}
+				aria-haspopup="dialog"
+				onclick={() => {
+					if (picked) closePicker();
+					openAppearance(doc.id, it.id);
+				}}
+			>
+				<span class="bu-tile-art tile-art" aria-hidden="true"
+					>{#if view.project}<Thumb
+							project={view.project}
+							item={it}
+						/>{/if}{#if progress.running}<Ring size={24} class="generation-ring" />{/if}</span
+				>{@render tileCaption(name, true, status)}
+				{#if !progress.running}<TileMarks
+						marks={[{ kind: 'check', label: status, text: status }]}
+					/>{/if}
+			</button>
+		{/snippet}
 		{#snippet draftTile(x: (typeof gens)[number])}
 			{@const p = genProgress(x, $queue.jobs)}
 			{@const info = generationStatus(
@@ -2160,6 +2202,8 @@
 					tile.item,
 					tile.position === tile.key ? tile.item.id : wardrobeKey(tile.position)
 				)}
+			{:else if !editing && tile.kind === 'copy'}
+				{@render copyTile(tile.item, tile.attempt)}
 			{:else if !editing && tile.kind === 'draft'}
 				{@render draftTile(tile.gen)}
 			{:else if !editing && tile.kind === 'shared'}
@@ -3071,7 +3115,7 @@
 							outcomeFormatters
 						)
 					: undefined}
-				onremove={(id) => void remove(id)}
+				onremove={(id) => void trashItem(id, itemSuccessor(id))}
 				onmove={(id, target) => void moveTileFromMenu(id, target)}
 				favorite={favorites.has(menuFor)}
 				ontogglefavorite={(id) => void toggleFavorite(id)}
@@ -3268,14 +3312,16 @@
 		display: flex;
 		align-items: center;
 	}
+	/* The space between the two tabs belongs to them, so their targets meet. */
 	.overview-tabs {
+		--overview-tab-gap: 16px;
 		flex-wrap: wrap;
-		gap: 8px 16px;
 		min-width: 0;
+		margin-inline: calc(var(--overview-tab-gap) / -2);
 	}
 	.overview-tab {
 		min-height: 44px;
-		padding-inline: 0;
+		padding-inline: calc(var(--overview-tab-gap) / 2);
 	}
 	.overview-tab :global(svg) {
 		flex: none;
@@ -3333,7 +3379,7 @@
 			column-gap: 0;
 		}
 		.overview-tabs {
-			column-gap: 12px;
+			--overview-tab-gap: 12px;
 		}
 		.overview-actions {
 			min-inline-size: calc(88px + var(--overview-count-width));

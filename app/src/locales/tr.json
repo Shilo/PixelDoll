@@ -69,6 +69,7 @@
 			"expired": "en fazla 30 gün çöp kutusunda kaldı ve artık yok.",
 			"missingArtwork": "{name} için kayıtlı görsellerin bir kısmı artık bu cihazda değil, bu yüzden geri yüklenemiyor.",
 			"full": "Tarayıcınızda yer kalmadı, bu yüzden hiçbir şey taşınmadı. Yer açmak için çöp kutusunda bir şey silin.",
+			"notMoved": "{name} çöp kutusuna taşınamadı. Tekrar deneyin.",
 			"wrongKind": "O silinen öğe bir karaktere ait. Önce karakteri geri yükleyin.",
 			"movePresent": "Bu hareket zaten karakterde.",
 			"moveGeometry": "Bu hareket çöp kutusuna taşındıktan sonra karakterin kare boyutu veya yönleri değişti, artık hizalanamıyor.",
@@ -413,7 +414,7 @@
 		"demoRenameLocked": "Demoyu yeniden adlandırmak için düzenlenebilir bir kopya oluşturun"
 	},
 	"characterName": {
-		"demo": "(demo)"
+		"demo": "Demo"
 	},
 	"colors": {
 		"follows": "{name} rengini izler",
@@ -789,6 +790,10 @@
 		"stow": {
 			"section": "Kınında görünüm",
 			"hint": "Karakter eşyalarını kaldırdığında sırtta nasıl durduğu (Kınına koy, R).",
+			"keepInHand": "Elde tut",
+			"keepInHandHelp": "Karakter eşyalarını kaldırdığında elde kalır (Kınına koy, R).",
+			"staysInHand": "Elde kalır",
+			"lookWaits": "Sırttaki görünümü kayıtlı. Kullanmak için bunu kapatın.",
 			"hidden": "Kaldırınca gizli",
 			"hiddenHelp": "Sırttaki görünümü yoksa bu eşya, eşyalar kaldırıldığında kaybolur.",
 			"add": "Sırttaki görünümü ekle",
@@ -1026,6 +1031,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Çalışma alanı kopyası · PixelDoll",
+		"workFinished": "Tamamlandı",
 		"youReOfflineEditAndExportLocally": "Çevrimdışısınız. Yerel olarak düzenleyebilir ve dışa aktarabilirsiniz.",
 		"titleInspectCharacter": "Kareleri görüntüle",
 		"titleWorkspaceCopy": "Çalışma alanı kopyası",
@@ -1437,7 +1443,9 @@
 		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin.",
 		"showWholeUnder": "Altındaki {name} tamamen gösterilsin",
 		"trimUnder": "Altındaki {name} kırpılsın",
-		"missingFrames": "Kareleri olmayan animasyonlarda değiştirme: {name}"
+		"missingFrames": "Kareleri olmayan animasyonlarda değiştirme: {name}",
+		"keepInHand": "{name} elde tutulsun",
+		"notInHand": "{name} artık elde tutulmasın"
 	},
 	"export": {
 		"includesShared": "{names} için paylaşılan çizimleri içerir.",
@@ -2928,6 +2936,7 @@
 			"baseClothing": "Temel kıyafet",
 			"baseClothingHelp": "Düz beyaz iç çamaşırı temel gövdenin parçasıdır ve açık giysilerden görünebilir. İstemin tamamında yaptığınız düzenlemeler bu seçeneği geçersiz kılabilir. Üretilen görselde örtülen alanları kontrol edin.",
 			"nothingWorn": "Üzerinde giysi yok",
+			"noBaseClothing": "Bu istem temel kıyafeti belirlemiyor, bu yüzden gövdeye çizilen giysiler eşyaların çevresinde görünebilir. Temel kıyafet altından birini seçin.",
 			"underwear": "İç çamaşırı",
 			"exactPrompt": "İstemin tamamı",
 			"bodySize": "Gövde boyutu",
@@ -3552,7 +3561,7 @@
 		"changed": "Çizim veya tahmini ücret değişti. Düzenlemeyi yeniden inceleyin.",
 		"keptDirections": "Bu kopya şu yönlerde özgün çizimi korur: {directions}.",
 		"incomplete": "Düzenlenmiş görünümlerin bir kısmı kullanılamıyor. Ayrıntılar için Etkinlik bölümünü açın veya alınan sonuçları indirin.",
-		"reviewPending": "Kaynağı değiştirmeden önce görünüm önizlemesini Etkinlik bölümünde kaydedin veya atın.",
+		"reviewPending": "Kaynağı değiştirmeden önce düzenlenmiş kopyayı Etkinlik bölümünde kaydedin veya atın.",
 		"discardNotice": "Önizleme atılsın mı? PixelLab ücretleri geçerliliğini korur.",
 		"titleOf": "{name} düzenlenmiş kopyası"
 	},
@@ -3562,6 +3571,7 @@
 		"jointsUnmeasured": "State kaydedildi ancak eklemleri ölçülemedi, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
 		"jointsPartly": "State kaydedildi ancak bazı görünümlerde eklem yok, bu yüzden karesi olmayan eşyalar orada gizli kalır. Eklemlerini Animasyonlar bölümünden ayarlayın.",
 		"continueIntro": "Hiç gönderilmemiş görünümleri tamamlayabilirsiniz. Tamamlanan görünümler korunur.",
+		"lostViews": "{directions} yönünde kullanılabilir bir görünüm gelmedi. Hiç gönderilmemiş görünümleri yine de tamamlayabilirsiniz.",
 		"continueAccount": "Bu duruma devam etmek için ilk PixelLab anahtarınızla yeniden bağlanın.",
 		"continueViews": "Korunan görünümler: {kept}. Oluşturulacak görünümler: {remaining}.",
 		"localOnly": "Bu durum yalnızca PixelDoll’da kaydedilecek.",
@@ -3574,6 +3584,7 @@
 		"changed": "Kaynak veya fiyat teklifi değişti. Oluşturmadan önce maliyeti tekrar kontrol edin.",
 		"sourceUnavailable": "Kaynak karede çizilen her yön için kayıtlı çizim olmalıdır.",
 		"invalidResult": "PixelLab beklenen tüm görünümleri planlanan boyutta döndürmedi.",
+		"undownloaded": "Tamamlanan görünümler indirilemedi. Bağlantınızı kontrol edip tekrar deneyin.",
 		"missingViews": "{directions} yönünde kullanılabilir bir görünüm gelmedi. Kaydetmek diğer görünümleri korur; bu State bu yönlerde ve aynalanmış görünümlerinde çizim içermez.",
 		"unfetchedViews": "{directions} yönündeki görünüm indirilemedi. Önce tekrar dene: onsuz kaydedersen daha sonra alınamaz.",
 		"canceledViews": "{directions} yönündeki görünüm oluşturulmadan önce iptal edildi. Şimdi kaydedersen oluşturulmayacak.",
@@ -4724,7 +4735,7 @@
 			"pixminimax": {
 				"label": "Karmaşık hareketler",
 				"detail": "Etkileyici saldırıları, efektleri ve çok adımlı hareketleri canlandırır.",
-				"con": "Yürüyüşler ve diğer basit döngüler neredeyse hiç hareket etmeyebilir."
+				"con": "İstemediğiniz ayakkabılar, silahlar veya efektler ekleyebilir."
 			},
 			"skeletonV3": {
 				"label": "Pozla yönlendirilen hareket",
@@ -5017,7 +5028,7 @@
 		"hostApprovedToday": "Bugün yapay zekâ uygulamalarında onaylanan: {gens} üretim",
 		"answersLoadFailed": "PixelDoll yapay zekâ uygulamalarından gelen sorular için ayarları yükleyemedi.",
 		"answersSaveFailed": "PixelDoll bu değişikliği kaydedemedi. Tekrar deneyin.",
-		"notifyQuestions": "Bir yapay zekâ uygulaması PixelDoll'un sorularını gösteremediğinde, Onayla ve Reddet düğmeleri olan bir sistem bildirimiyle de sor",
+		"notifyQuestions": "Bir yapay zekâ uygulaması PixelDoll'un sorularını gösteremediğinde, bir sistem bildirimiyle de sor",
 		"confirmInChat": "Sohbette istekleri onaylayabilsin: {app}",
 		"toolProfile": "{app} için araçlar",
 		"toolProfileAuto": "Otomatik",
@@ -5041,6 +5052,7 @@
 		"chatApprovedGenerations": "Sohbette en fazla {gens} onaylandı ({app}). PixelDoll yanıtı sizin verdiğinizi doğrulayamaz.",
 		"notificationApprove": "Onayla",
 		"notificationDeny": "Reddet",
+		"notificationOpen": "PixelDoll'da yanıtlamak için tıklayın.",
 		"hostFolderAllow": "Seçtiğim klasöre erişime izin ver",
 		"hostFolderHow": "Nasıl seçmek istersin?",
 		"hostFolderDialog": "Bu bilgisayarda bir klasör penceresi aç",

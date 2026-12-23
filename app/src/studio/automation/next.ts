@@ -559,7 +559,7 @@ function stateStep(entry: Data, characterId: string): NextStep | undefined {
 		const { keptViews, remainingViews } = entry.stoppedState;
 		return {
 			tool: 'continue_state',
-			why: `The State stopped before ${Array.isArray(remainingViews) ? remainingViews.join(', ') : 'some views'} were sent; ${Array.isArray(keptViews) && keptViews.length ? `${keptViews.join(', ')} came back` : 'no view came back'}. Tell the user, then continue the rest (paid), or review_new_state and accept_new_state withoutViews true to save what came back, or delete_result.`,
+			why: `The State stopped before ${Array.isArray(remainingViews) ? remainingViews.join(', ') : 'some views'} were sent; ${Array.isArray(keptViews) && keptViews.length ? `${keptViews.join(', ')} finished` : 'no view finished'}. Tell the user, then continue the rest (paid; its dry run names lostViews that gave no usable art), or review_new_state and accept_new_state withoutViews true to save what came back, or delete_result.`,
 			args: { characterId, stateId }
 		};
 	}
@@ -1358,8 +1358,10 @@ export function nextSteps(
 		steps = [
 			show(characterId, {
 				...(str(input.clipId) ? { clipId: input.clipId! } : {}),
-				// A removed stowed look changes only the stowed view.
-				...(input.stowedLook !== undefined ? { stowed: true } : {})
+				// These change only the stowed view.
+				...(input.stowedLook !== undefined || input.keepInHand !== undefined
+					? { stowed: true }
+					: {})
 			}),
 			...(tool === 'randomize_look'
 				? [

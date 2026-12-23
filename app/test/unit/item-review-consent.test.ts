@@ -160,12 +160,14 @@ test('colors derived on open and outfit rules saved meanwhile neither refuse nor
 	const reviewed = { ...structuredClone(stored), materials: ['hat_1'], hides: ['hair'] };
 	stored.follow = 'turn';
 	stored.untucks = ['hair'];
+	stored.keepInHand = true;
 	await acceptItemReview('character', reviewed.id, reviewed);
 	expect(state.saved!.qa!.status).toBe('accepted');
 	expect(state.saved!.materials).toEqual([]);
 	expect(state.saved!.hides).toBeUndefined();
 	expect(state.saved!.follow).toBe('turn');
 	expect(state.saved!.untucks).toEqual(['hair']);
+	expect(state.saved!.keepInHand).toBe(true);
 });
 
 test('an edit racing the atomic save cannot accept a newer set of warnings', async () => {

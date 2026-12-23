@@ -113,14 +113,16 @@ test('an uploaded ZIP verifies standing artwork for both template families', asy
 
 test('link verification matches standing artwork after Studio marks its garment colors', async () => {
 	const gray = body(100);
-	gray.data.set([171, 171, 171, 255], (18 * 48 + 19) * 4);
+	// A gray shirt: without one there is nothing to mark.
+	for (let y = 20; y < 31; y++)
+		for (let x = 18; x < 28; x++) gray.data.set([171, 171, 171, 255], (y * 48 + x) * 4);
 	const bytes = await characterZip(gray);
 	const { project: source } = await readCharacterZip(bytes, id);
 	const { project: saved } = await readCharacterZip(bytes);
 	expect((await splitBase(saved)).changed).toBeGreaterThan(0);
 	expect(registrationOffsets(source, saved)).toEqual({ east: 4 });
 
-	gray.data.set([175, 171, 171, 255], (18 * 48 + 19) * 4);
+	gray.data.set([175, 171, 171, 255], (22 * 48 + 19) * 4);
 	const { project: different } = await readCharacterZip(await characterZip(gray), id);
 	expect(registrationOffsets(different, saved)).toBeUndefined();
 });

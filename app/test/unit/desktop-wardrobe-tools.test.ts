@@ -38,6 +38,10 @@ const studio = vi.hoisted(() => {
 			const untucks = it.untucks ?? [];
 			it.untucks = untucks.includes(slot) ? untucks.filter((s) => s !== slot) : [...untucks, slot];
 		}),
+		setKeepInHand: vi.fn((itemId: string, on: boolean) => {
+			if (on) item(itemId).keepInHand = true;
+			else delete item(itemId).keepInHand;
+		}),
 		fns: {
 			moveItemToSlot: vi.fn(),
 			itemSlotTargets: vi.fn(),
@@ -140,6 +144,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	toast: vi.fn(),
 	toggleHide: studio.toggleHide,
 	toggleUntuck: studio.toggleUntuck,
+	setKeepInHand: studio.setKeepInHand,
 	...studio.fns
 }));
 
@@ -290,9 +295,10 @@ test('edit_slot runs Studio’s category actions and turns its quiet refusals in
 		m.slots.push({ id: 'trinket', label: 'Trinket', z: 50, class: 'worn', anchor: 'neck' });
 		return 'trinket';
 	});
-	await expect(slot({ action: 'add', name: 'Trinket' })).resolves.toMatchObject({
+	await expect(slot({ action: 'add', name: 'Trinket', icon: 'gem' })).resolves.toMatchObject({
 		data: { slot: 'trinket', custom: true, changed: true }
 	});
+	expect(fns.addSlot).toHaveBeenLastCalledWith({ label: 'Trinket', icon: 'gem' });
 	fns.saveSlotSettings.mockResolvedValueOnce('');
 	await slot({ action: 'edit', slot: 'trinket', hint: 'small charms' });
 	expect(fns.saveSlotSettings).toHaveBeenCalledWith('trinket', {
@@ -488,6 +494,29 @@ test('set_color reset, layer order reset and outfit or description identity edit
 	).resolves.toMatchObject({ data: { description: 'A tall knight' } });
 	expect(fns.saveDescription).toHaveBeenCalledWith(characterId, ' A tall knight ');
 	expect(fns.saveIdentity).not.toHaveBeenCalled();
+});
+
+test('edit_item keepInHand sets a held item to stay in hand while stowed, and refuses any other item', async () => {
+	const edit = (itemId: string, extra: object) =>
+		callTool('edit_item', { characterId, itemId, ...extra }, signal);
+	await expect(edit('cape_red', { keepInHand: true })).rejects.toMatchObject({
+		code: 'unsupported'
+	});
+	await expect(edit('sword_steel', { keepInHand: true, slot: 'off_hand' })).rejects.toThrow(
+		'in its own call'
+	);
+	expect(studio.setKeepInHand).not.toHaveBeenCalled();
+	await expect(edit('sword_steel', { keepInHand: true })).resolves.toMatchObject({
+		data: { keepInHand: true, changed: ['keepInHand'] }
+	});
+	// A set, not a toggle.
+	await expect(edit('sword_steel', { keepInHand: true })).resolves.toMatchObject({
+		data: { keepInHand: true, changed: [] }
+	});
+	expect(studio.setKeepInHand).toHaveBeenCalledTimes(1);
+	await expect(edit('sword_steel', { keepInHand: false })).resolves.toMatchObject({
+		data: { keepInHand: false, changed: ['keepInHand'] }
+	});
 });
 
 test('edit_item stowedLook remove takes the stowed look of a held item off, alone in its call', async () => {

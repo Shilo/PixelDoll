@@ -87,7 +87,8 @@ export const releaseNews = {
 	loadList,
 	markShown(version: string) {
 		markSeen(version);
-		if (ui.toastAfterUpdate) dismissToast();
+		const notice = ui.toasts.find(({ afterUpdate }) => afterUpdate);
+		if (notice) dismissToast(notice.id);
 	},
 	open,
 	close() {
@@ -141,7 +142,7 @@ export function offerReleaseNews() {
 		const now = performance.now();
 		if (now >= giveUp) return;
 		const expired = now >= deadline;
-		if (!document.hidden && !updateNotice.visible && !get(pwa).checking && !ui.toast) {
+		if (!document.hidden && !updateNotice.visible && !get(pwa).checking && !ui.toasts.length) {
 			if (expired) {
 				let opened = false;
 				const shown = toast(message('releaseNews.notice'), {

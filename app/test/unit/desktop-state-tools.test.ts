@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { makeImg } from '../../src/lib/image/png.ts';
+import { LocalizedError } from '../../src/lib/message.ts';
 
 const fixture = vi.hoisted(() => {
 	// Runes of the Studio modules stateGeneration imports; no reactivity is under test.
@@ -8,7 +9,12 @@ const fixture = vi.hoisted(() => {
 		$state: Object.assign(identity, { raw: identity, snapshot: identity }),
 		$derived: Object.assign(identity, { by: () => undefined })
 	});
-	return { review: null as unknown, save: vi.fn(async (_review: unknown) => {}), fitting: vi.fn() };
+	return {
+		review: null as unknown,
+		continuable: false,
+		save: vi.fn(async (_review: unknown) => {}),
+		fitting: vi.fn()
+	};
 });
 const characterId = 'rig-state';
 const attempt = { id: 'angry', token: 'attempt', scope: 'paid:state' };
@@ -44,7 +50,11 @@ vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 }));
 vi.mock('../../src/studio/stateGeneration.ts', async (original) => ({
 	...(await original<typeof import('../../src/studio/stateGeneration.ts')>()),
-	pendingState: async () => structuredClone(fixture.review),
+	pendingState: async () => {
+		if (fixture.review instanceof Error) throw fixture.review;
+		return structuredClone(fixture.review);
+	},
+	hasStateContinuation: async () => fixture.continuable,
 	saveState: fixture.save
 }));
 
@@ -100,6 +110,26 @@ test('saving gives up views that could still come back only with withoutViews', 
 		data: { saved: true, dropped: ['east'] }
 	});
 	expect(fixture.save).toHaveBeenCalledOnce();
+});
+
+test('a State whose finished views cannot be used points to what can still be done', async () => {
+	const read = () =>
+		stateTools.review_new_state({ characterId, stateId: attempt.id }, signal(), 'client');
+	fixture.review = new LocalizedError('Still running.', 'stateGeneration.unfinished');
+	await expect(read()).rejects.toMatchObject({ code: 'not_ready', message: /get_activity/ });
+	fixture.review = new LocalizedError('Nothing usable came back.', 'stateGeneration.invalidResult');
+	await expect(read()).rejects.toMatchObject({ code: 'not_ready', message: /delete_result/ });
+	fixture.review = new LocalizedError('Offline.', 'stateGeneration.undownloaded');
+	await expect(read()).rejects.toMatchObject({
+		code: 'not_ready',
+		message: /call review_new_state again/
+	});
+	fixture.continuable = true;
+	await expect(read()).rejects.toMatchObject({
+		code: 'not_ready',
+		message: expect.stringMatching(/continue_state.*delete_result/)
+	});
+	fixture.continuable = false;
 });
 
 test('grounded false saves the facings as PixelLab placed them', async () => {

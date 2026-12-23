@@ -25,6 +25,7 @@ import {
 	coreFiles,
 	exportManifest,
 	genericFiles,
+	manifestText,
 	validate,
 	type GearGap,
 	type OutFile
@@ -52,7 +53,8 @@ import {
 	materializeStow,
 	stowGaps,
 	stowInfo,
-	stowStale
+	stowStale,
+	stowView
 } from '../compose/stow.ts';
 
 import {
@@ -465,14 +467,15 @@ export async function exportFiles(
 			errorMessages: [message('export.error.rpgAlone')]
 		};
 	const composites = rpg
-		? new Map(m.items.filter(hasAppearanceReview).map(({ id }) => [id, new Set<string>()]))
+		? new Map(p.manifest.items.filter(hasAppearanceReview).map(({ id }) => [id, new Set<string>()]))
 		: undefined;
 	const opts = o.actionLayering;
 	const layered = opts && o.engines.some((engine) => ACTION_LAYER_ENGINES.includes(engine));
 	let held: Project | undefined;
 	if (layered) {
 		// Follow recipes still distinguish authored rear art here, before content hashes merge identical cells.
-		const view = followView(engineSource);
+		// Items kept in the hand while stowed get the same adjustment under their stowed ID.
+		const view = stowView(followView(engineSource));
 		const adjusted = heldActionView(
 			view,
 			opts.walk,
@@ -745,16 +748,16 @@ export async function exportFiles(
 	};
 }
 
-/** Every form the build embeds the manifest in: compact and indented JSON, each also escaped inside another JSON string
- *  (GDevelop carries its controller's manifest in game.json and Paperdoll.js). */
+/** Every form the build embeds the manifest in: compact JSON and manifest.json's text, each also escaped inside another JSON
+ *  string (GDevelop carries its controller's manifest in game.json and Paperdoll.js). */
 function manifestForms(m: Manifest): string[] {
 	const compact = JSON.stringify(m),
-		indented = JSON.stringify(m, null, 2);
+		written = manifestText(m);
 	return [
 		compact,
 		JSON.stringify(compact).slice(1, -1),
-		indented,
-		JSON.stringify(indented).slice(1, -1)
+		written,
+		JSON.stringify(written).slice(1, -1)
 	];
 }
 
@@ -774,7 +777,7 @@ function compactSheets(m: Manifest, files: OutFile[], sheets: Map<string, Img>):
 	for (const path of sheets.keys()) if (kept.has(path)) compact.set(path, kept.get(path)!);
 	m.export = { ...m.export!, rows };
 	for (const file of files)
-		if (file.name === 'manifest.json') file.data = JSON.stringify(m, null, 2) + '\n';
+		if (file.name === 'manifest.json') file.data = manifestText(m);
 		else if (kept.has(file.name)) file.data = kept.get(file.name)!;
 	return compact;
 }

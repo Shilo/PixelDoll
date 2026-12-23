@@ -7,7 +7,10 @@ One schema serves two files:
 - **`project.json`** inside the project zip (backup/share; the app's own document). Layers reference cells by hash (`cells`),
   and QA + provenance are complete.
 - **`manifest.json`** inside the export zip (consumed by engines). Layers reference sheets by path (`sheets`).
-  `cells` is dropped and item IDs are projected into the game-facing namespace (provenance is the credits trail [R5]).
+  `cells` is dropped and item IDs are projected into the game-facing namespace. How the art was made and checked stays in
+  `project.json`: items carry no `qa`, `frameEdits`, `paletteRepairs`, `dressed`, `standing`, `anchorCell`, `route` or `key`,
+  and every `provenance` list is empty. A value that fits 100 characters, and any list of plain values, is written on one
+  line, so parse the file rather than reading it line by line.
 
 The API key never appears in either file.
 
@@ -151,7 +154,7 @@ export interface ClipSource {
   referenceKeypoints?: Keypoint[]; // pins the exact non-Standing source; its PNG travels in editable ZIPs
   keypoints?: Keypoint[][]; // [cell][18]: requested sequence, or measured sequence on frozen imported art
   motion?: string; // e.g. "managed-skeleton-v3:walking-8-frames", "managed-template:bark",
-                   // "template-action:pixminimax:walk", "authored:slash", or "estimated"
+  // "template-action:pixminimax:walk", "authored:slash", or "estimated"
   measured?: Keypoint[][]; // [cell][18]: re-estimated on the frozen frames (anchors, QA)
   provenance: number[]; // indexes into the base item's provenance
 }
@@ -234,10 +237,13 @@ export interface Item {
   under?: string; //   tucked under item `under` (invariant 11)
   stowed?: true; // export only: this item is the "<variantOf>@stowed" look of held item variantOf, drawn instead of
   //   it while the doll is stowed (invariant 13)
+  keepInHand?: true; // project only, held items: the item stays in the hand while the doll is stowed; exports drop it and
+  //   ship its own layers as the "<item>@stowed" variant (invariant 13)
   materials: string[]; // recolor regions present in this item's pixels
   regions?: "shirt-shorts"; // base only (B15): garment grays carry their region in the blue LSB (even = shirt, odd = shorts)
+  bareGrays?: true; // split base only: garment grays that are not cloth (eyes, hair, feet) carry an odd red LSB, cloth an even one
   prompt: string; // the user's item description
-  layers: Layer[]; // 1 layer ("main", role fg) or 2 ("fg" + "bg"); a stowed variant: 1 ("main", a stow role)
+  layers: Layer[]; // 1 layer ("main", role fg) or 2 ("fg" + "bg"); a stowed variant: 1 ("main", a stow role), or its owner's when kept in the hand
   baseHash: Sha256; // base the layers were extracted against
   route?: "skeleton-pose" | "inpaint-grid" | "ea2-anchor" | "diff"; // architecture §4; absent on the base
   key?: "green" | "magenta" | "blue" | "azure"; // chroma key used (all routes except diff); blue for green + pink/red, azure for green + purple
@@ -319,7 +325,7 @@ export interface ItemQa {
 // QaSummary contains ItemQa's scalar checks/status, excluding rerolls, cells, clips and inherited.
 // New move edits reduce the current parts; recorded retry history remains cumulative. Manual acceptance overrides
 // only non-clean parts. While inherited moves remain, status cannot pass.
-// Each evaluation uses its own design palette; the paid retry gates remain per call. Optional QA fields survive export.
+// Each evaluation uses its own design palette; the paid retry gates remain per call. An exported manifest.json carries no QA.
 export interface CellQa {
   route: "posed" | "grid" | "ea2" | "diff" | "mirrored" | "import";
   provenance?: number; // index into item.provenance (source call)
@@ -512,7 +518,7 @@ the body's first material `base_1`. Materials use `<item>_<n>`.
 3. Every `frames[].cell < cells`. Every `frames[].ms` is a positive integer.
 4. `item.baseHash === rig.baseHash` for exported items (stale items are excluded with a warning).
 5. Material IDs are globally unique. Ramps are pairwise disjoint within an owner; `variants[*].length === ramp.length`. Source and variant colors use six-digit `#RRGGBB` values.
-6. Exactly one item is in the base slot (the slot of class `base`); it is `rig.baseItem` and has public ID `base` in the export. Every item has either one `main` layer with role `fg`, or an `fg`/`bg` pair with matching roles; a stowed variant (invariant 13) has one `main` layer with a stow role (`stow_back`, or `stow_back_outer` for a wide look). Import and export reject other layouts because native playback uses the foreground body as its clock.
+6. Exactly one item is in the base slot (the slot of class `base`); it is `rig.baseItem` and has public ID `base` in the export. Every item has either one `main` layer with role `fg`, or an `fg`/`bg` pair with matching roles; a stowed variant (invariant 13) has one `main` layer with a stow role (`stow_back`, or `stow_back_outer` for a wide look), or its owner's layers when the item stays in the hand. Import and export reject other layouts because native playback uses the foreground body as its clock.
 7. Draw order: ascending resolved z; ties broken by `slots` order, then `role` (bg, then fg, then any other role), then item id. Slot, layer and override depths must be signed 32-bit integers; native consumers store integer depths.
 8. Resolved z for a cell = the most specific matching `zOverride` (cell > anim > dir > none; on equal specificity the later entry
    wins), else `layer.z`.
@@ -551,7 +557,8 @@ the body's first material `base_1`. Materials use `<item>_<n>`.
     never selects it. Its depth comes from slot `zOverrides` on its role, which exports derive per facing for each held slot
     that has a stowed variant (back: z 95 in north, north-east and north-west, over the body and a cape; z 6 elsewhere,
     under the body; `stow_back_outer` uses z 96 and z 5, outside the others). Each role has its own overrides, so a look's
-    depth never depends on the other items in its slot. Runtimes without the rule simply never draw the variant. Baked outfits, RPG Maker sheets and the first
+    depth never depends on the other items in its slot. An item set to stay in the hand (a torch, a shield on the arm)
+    ships its own layers and coverage as the variant instead, so it draws exactly as it does unstowed. Runtimes without the rule simply never draw the variant. Baked outfits, RPG Maker sheets and the first
     `.aseprite` outfit show the hand look.
 
 Export `pixelsPerUnit`, when supplied, must be positive and finite; fractional values are supported.
@@ -561,6 +568,8 @@ are preserved; use the character root's depth for positioning among scene object
 ---
 
 ## 4. Example `manifest.json` (exported; arrays shortened where marked)
+
+The items also show the records only `project.json` keeps (`route`, `key`, `dressed`, `provenance`, `qa`), for reference.
 
 ```jsonc
 {

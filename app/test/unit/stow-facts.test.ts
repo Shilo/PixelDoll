@@ -40,6 +40,17 @@ test('the price names the call that buys it: a first draw or a redraw of the who
 	});
 });
 
+test('an item that stays in the hand offers no price, as the paid call is refused', () => {
+	offer.views = { drawn: ['south'], missing: [] };
+	const facts = stowFacts(project, { ...sword(true), keepInHand: true });
+	expect(facts).toMatchObject({
+		saved: true,
+		keepInHand: true,
+		keepInHandNote: expect.stringContaining('edit_item keepInHand false')
+	});
+	expect(facts).not.toHaveProperty('price');
+});
+
 test('a kept look that was not saved names the free save', () => {
 	offer.views = { drawn: [], missing: ['south'] };
 	expect(stowFacts(project, sword(false), { unsaved: true })).toMatchObject({

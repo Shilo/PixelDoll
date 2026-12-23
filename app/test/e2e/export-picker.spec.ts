@@ -250,6 +250,19 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			spec: { name: 'legacy debug creation receipt', reference: { base64, width: 1, height: 1 } },
 			status: 'failed'
 		});
+		// The same picture in another form, in saved settings text and in a request body.
+		await put('projects', 'studio-move', {
+			id: 'studio-move',
+			spec: { name: 'debug move form', guide: `data:image/png;base64,${base64}` },
+			status: 'failed'
+		});
+		localStorage.setItem('pixeldoll.debugFixture', JSON.stringify({ hint: 'kept hint', base64 }));
+		const activityPath = '/src/lib/pixellab/activity.ts';
+		const { beginActivityCall } = await import(activityPath);
+		beginActivityCall('POST', '/debug-fixture', {
+			description: 'kept body text',
+			image: { base64 }
+		});
 	}, creatorReference);
 	const waitDebug = page.waitForEvent('download');
 	await backUp.click();
@@ -277,7 +290,8 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	expect(debugText).not.toContain('private unsent hero');
 	expect(debugText).not.toContain('creator-reference:private-attachment');
 	expect(debugText).not.toContain('private-creator-reference.png');
-	expect(debugText).toContain('debug creation receipt');
+	for (const kept of ['debug creation receipt', 'debug move form', 'kept hint', 'kept body text'])
+		expect(debugText).toContain(kept);
 	expect(debugText).not.toContain('private stopped creator form');
 	expect(debugText.includes(creatorReference), 'Debug ZIP contains inline reference artwork').toBe(
 		false
@@ -4120,7 +4134,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 	await expect(popover.getByRole('switch')).not.toBeChecked();
 	await expect(popover.getByRole('button', { name: 'Download PNG' })).toBeEnabled();
 	const omitted = popover.getByRole('status').filter({ hasText: 'unavailable views omitted' });
-	await expect(omitted).toContainText('cross punch');
+	await expect(omitted).toContainText('Cross punch');
 	const noticeBox = (await omitted.boundingBox())!,
 		buttonsBox = (await popover.locator('.share-actions').boundingBox())!;
 	expect(noticeBox.y).toBeGreaterThanOrEqual(buttonsBox.y + buttonsBox.height);
@@ -4143,7 +4157,7 @@ test('Share popover follows the selected move, direction and Animate switch on d
 	await popover.getByRole('combobox', { name: 'Direction' }).selectOption('east');
 	await selectShareClip(popover, 'Cross punch');
 	await expect(popover.locator('.share-preview canvas')).toBeVisible();
-	await expect(popover.getByRole('status')).toContainText('cross punch East');
+	await expect(popover.getByRole('status')).toContainText('Cross punch East');
 	const [fallbackPng] = await Promise.all([
 		page.waitForEvent('download'),
 		popover.getByRole('button', { name: 'Download PNG' }).click()

@@ -28,6 +28,24 @@ describe('randomVariants', () => {
 		const variants = randomVariants(fixture(), [material('trim', { linkTo: 'cape' })], () => 0);
 		expect(variants).toEqual({});
 	});
+
+	test('the eyes and shading of a body keep their color', () => {
+		const m = fixture(),
+			owner = m.rig.baseItem;
+		Object.assign(
+			m.items.find(({ id }) => id === owner)!,
+			{
+				regions: 'shirt-shorts',
+				bareGrays: true
+			}
+		);
+		const variants = randomVariants(m, [
+			material('shirt', { owner, ramp: ['#9eacb0'] }),
+			material('shorts', { owner, ramp: ['#9eacb1'] }),
+			material('details', { owner, ramp: ['#9facb0'] })
+		]);
+		expect(Object.keys(variants)).toEqual(['shirt', 'shorts']);
+	});
 });
 
 describe('characterFacts', () => {

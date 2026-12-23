@@ -83,6 +83,7 @@ function scopeOf(
 			id: body.id,
 			mirror: body.mirror,
 			regions: body.regions,
+			bareGrays: body.bareGrays,
 			baseCut: body.baseCut,
 			layer: { id, cell, pivot, role, cells },
 			provenance: body.provenance,

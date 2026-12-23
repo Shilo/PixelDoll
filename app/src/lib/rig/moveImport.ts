@@ -91,8 +91,14 @@ function reference(a: Manifest, b: Manifest, dir: DirectionName): string | undef
 	return a.rig.animations.find((clip) => has(a, clip.id) && has(b, clip.id))?.id;
 }
 
-/** Pixels that differ between two frames, and the visible pixels of either. Garment regions live in the blue channel's
- *  lowest bit (dress/regions.ts), which a body gains when it is opened, so that bit never counts as a difference. */
+/** Whether two pixels show the same color. Garment regions live in the lowest bit of red and blue (dress/regions.ts), which a
+ *  body gains when it is opened, so those bits never count as a difference. */
+const samePixel = (a: Img, i: number, b: Img, j: number) =>
+	(a.data[i] & 0xfe) === (b.data[j] & 0xfe) &&
+	a.data[i + 1] === b.data[j + 1] &&
+	(a.data[i + 2] & 0xfe) === (b.data[j + 2] & 0xfe) &&
+	a.data[i + 3] === b.data[j + 3];
+/** Pixels that differ between two frames, and the visible pixels of either. */
 export function frameDifference(a: Img, b: Img): { differing: number; visible: number } {
 	if (a.w !== b.w || a.h !== b.h) return { differing: Infinity, visible: 0 };
 	let differing = 0,
@@ -101,14 +107,7 @@ export function frameDifference(a: Img, b: Img): { differing: number; visible: n
 		const seenA = a.data[i + 3] > 0,
 			seenB = b.data[i + 3] > 0;
 		if (seenA || seenB) visible++;
-		if (!seenA && !seenB) continue;
-		if (
-			a.data[i] !== b.data[i] ||
-			a.data[i + 1] !== b.data[i + 1] ||
-			(a.data[i + 2] & 0xfe) !== (b.data[i + 2] & 0xfe) ||
-			a.data[i + 3] !== b.data[i + 3]
-		)
-			differing++;
+		if ((seenA || seenB) && !samePixel(a, i, b, i)) differing++;
 	}
 	return { differing, visible };
 }
@@ -204,15 +203,7 @@ function sameShifted(a: Img, b: Img, dx: number, dy: number): boolean {
 			const seenA = a.data[i + 3] > 0,
 				seenB = j >= 0 && b.data[j + 3] > 0;
 			if (!seenA && !seenB) continue;
-			if (
-				!seenA ||
-				!seenB ||
-				a.data[i] !== b.data[j] ||
-				a.data[i + 1] !== b.data[j + 1] ||
-				(a.data[i + 2] & 0xfe) !== (b.data[j + 2] & 0xfe) ||
-				a.data[i + 3] !== b.data[j + 3]
-			)
-				return false;
+			if (!seenA || !seenB || !samePixel(a, i, b, j)) return false;
 		}
 	return true;
 }

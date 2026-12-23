@@ -155,7 +155,8 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 						const png = await decodePngBytes(Buffer.from(image.base64, 'base64'));
 						const pixel = png.data.findIndex((a, i) => i % 4 === 3 && a === 255);
 						if (id === 'appearance-1' && index === 1) png.data.fill(0);
-						else png.data[pixel - 3] ^= 1;
+						// A visible change: the lowest bits of a body's grays are its region marks.
+						else png.data[pixel - 3] ^= 8;
 						return {
 							type: 'base64',
 							base64: Buffer.from(await encodePngBytes(png)).toString('base64')
@@ -269,7 +270,15 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 	expect(posted).toHaveLength(1);
 	expect(posted[0].description).toContain('nothing worn');
 	await reloadStudio(page);
-	await characterEditor();
+	// After a reload the copy waits among the characters, one click from its review.
+	await nameMenu.click();
+	await page.getByRole('menuitem', { name: 'Character selection', exact: true }).click();
+	await page
+		.getByRole('button', {
+			name: 'Ready to review… · Edited copy of Appearance source',
+			exact: true
+		})
+		.click();
 	const saveCharacter = edit.getByRole('button', { name: 'Save as new character', exact: true });
 	await expect(saveCharacter).toBeEnabled();
 	await expect(edit.getByText(/Saving this copy keeps the original artwork/)).toContainText('East');
@@ -333,10 +342,16 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 	await editItem.click();
 	const worn = edit.getByRole('switch', { name: 'Show on character', exact: true });
 	await expect(worn).toBeVisible();
+	// Closed, an item's copy waits beside it in the Wardrobe.
+	await edit.getByRole('button', { name: 'Close', exact: true }).click();
+	const waiting = page.getByRole('button', { name: `${hat.name} (edited), Ready to review` });
+	await waiting.click();
+	await expect(worn).toBeVisible();
 	await worn.check();
 	await expect(edit.getByRole('img', { name: 'Edited', exact: true })).toBeVisible();
 	await edit.getByRole('button', { name: 'Save as new item', exact: true }).click();
 	await expect(edit).toBeHidden();
+	await expect(waiting).toHaveCount(0);
 	const saved = (await read()).find(({ id }) => id === source.id)!;
 	expect(saved.manifest.items.find(({ id }) => id === hat.id)).toMatchObject({
 		layers: source.manifest.items.find(({ id }) => id === hat.id)!.layers,
@@ -595,9 +610,9 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 		info.config.projects.find((project) => project.name === 'browser-selftests')!.use.baseURL!
 	);
 	await expect(page.locator('.customize-action')).toBeEnabled();
-	await expect(page.locator('.selected-name-text')).toHaveText('Adventurer (demo)');
-	await expect(page.locator('.character-row strong .bu-muted')).toHaveText(
-		Array.from({ length: DEMO_COUNT }, () => '(demo)')
+	await expect(page.locator('.selected-name-text')).toHaveText('Adventurer Demo');
+	await expect(page.locator('.character-row strong .badge')).toHaveText(
+		Array.from({ length: DEMO_COUNT }, () => 'Demo')
 	);
 	const demoActions = page.getByRole('button', {
 		name: 'More actions for Adventurer (demo)',
@@ -783,7 +798,7 @@ test('unselected demo shows its facts after reload', async ({ page }, info) => {
 		'4 directions · 1 state · 2 moves · 6 items'
 	]);
 	await page.locator('.customize-action').click();
-	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.name-text')).toHaveText('Adventurer Demo');
 	await expect(page.locator('.name-facts')).toHaveText(
 		'64×64 px frame · 4 directions · 1 state · 2 moves · 6 items'
 	);
@@ -6290,26 +6305,53 @@ test('a State interrupted after its first batch sends only the unqueued views af
 	expect(interrupted.attempt!.continuation?.unqueued).toEqual(
 		Array.from({ length: batches - 1 }, (_, index) => index + 1)
 	);
-	// Another State was saved, but its tab closed before any batch was sent, so it has no views to keep.
+	// Two more States were saved: one whose tab closed before any batch was sent, so it has no views to keep, and one
+	// whose first batch finished with a picture this device no longer has.
 	await page.evaluate(async (projectId) => {
 		const dbPath = '/src/lib/store/db.ts',
 			hashPath = '/src/lib/image/hash.ts';
 		const db = await import(dbPath),
 			{ sha256 } = await import(hashPath);
-		const token = 'never-sent-state';
-		const credential = await sha256(`${token}:${localStorage.getItem('pixellabApiKey')}`);
-		await db.update('projects', projectId, (record: StoredProject) => {
-			const [attempt] = Object.values(record.stateGenerations!);
-			const unsent = structuredClone(attempt);
-			Object.assign(unsent, { token, id: 'shield-up' });
-			delete unsent.measureJoints;
-			Object.assign(unsent.continuation!, {
-				credential,
-				unqueued: attempt.plan.batches.map((_, index) => index)
+		const interrupted: StoredProject = await db.get('projects', projectId);
+		const [{ token: running }] = Object.values(interrupted.stateGenerations!);
+		const [job] = (await db.all('jobs')).filter(
+			({ activityScope }: { activityScope?: string }) => activityScope === `state:${running}:0`
+		);
+		for (const [token, id, sent] of [
+			['never-sent-state', 'shield-up', 0],
+			['lost-view-state', 'bow-drawn', 1]
+		] as const) {
+			const credential = await sha256(`${token}:${localStorage.getItem('pixellabApiKey')}`);
+			if (sent)
+				await db.put('jobs', token, {
+					...job,
+					id: token,
+					activityScope: `state:${token}:0`,
+					requestHash: token,
+					state: 'done',
+					jobs: [
+						{
+							...job.jobs[0],
+							id: token,
+							done: true,
+							status: 'completed',
+							results: [{ label: '0', sha: token }]
+						}
+					]
+				});
+			await db.update('projects', projectId, (record: StoredProject) => {
+				const attempt = record.stateGenerations![running];
+				const unsent = structuredClone(attempt);
+				Object.assign(unsent, { token, id });
+				delete unsent.measureJoints;
+				Object.assign(unsent.continuation!, {
+					credential,
+					unqueued: attempt.plan.batches.map((_, index) => index).slice(sent)
+				});
+				record.stateGenerations![token] = unsent;
+				return record;
 			});
-			record.stateGenerations![token] = unsent;
-			return record;
-		});
+		}
 	}, projectId);
 	// The tab closes while batch 0 runs: later batches stay durably unqueued, batch 0 resumes polling.
 	// The account is a Trial with only USD credits left when the user comes back.
@@ -6332,18 +6374,33 @@ test('a State interrupted after its first batch sends only the unqueued views af
 			new RegExp(`\\b${views * 3} gens\\b.*${usdFunding.replaceAll('.', '\\.')}`)
 		);
 	}
-	const unsent = page.getByRole('dialog', { name: 'Shield up', exact: true });
-	await page
-		.getByRole('tabpanel', { name: 'States', exact: true })
-		.getByRole('button', { name: /^Shield up/ })
-		.click();
-	await expectRemainingQuote(unsent, batches);
-	await expect(
-		unsent.getByText(`Views kept: 0. Views to generate: ${batches}.`, { exact: true })
-	).toBeVisible();
-	await unsent.getByRole('button', { name: 'Discard', exact: true }).click();
-	await unsent.getByRole('button', { name: 'Confirm discard', exact: true }).click();
-	await expect(unsent).toBeHidden();
+	for (const [name, left, notice] of [
+		[
+			'Shield up',
+			batches,
+			'You can finish the views that were never sent. Completed views will be kept.'
+		],
+		// The paid view that cannot be read is named, and it never keeps the unsent ones from being bought.
+		[
+			'Bow drawn',
+			batches - 1,
+			/^No usable view came back facing \w+\. You can still finish the views that were never sent\.$/
+		]
+	] as const) {
+		const unsent = page.getByRole('dialog', { name, exact: true });
+		await page
+			.getByRole('tabpanel', { name: 'States', exact: true })
+			.getByRole('button', { name: new RegExp(`^${name}`) })
+			.click();
+		await expectRemainingQuote(unsent, left);
+		await expect(unsent.getByText(notice)).toBeVisible();
+		await expect(
+			unsent.getByText(`Views kept: 0. Views to generate: ${left}.`, { exact: true })
+		).toBeVisible();
+		await unsent.getByRole('button', { name: 'Discard', exact: true }).click();
+		await unsent.getByRole('button', { name: 'Confirm discard', exact: true }).click();
+		await expect(unsent).toBeHidden();
+	}
 	expect(flashPosts()).toHaveLength(1);
 	// The finished batch is a free review; the views never sent are a separately priced choice from it.
 	await expect(row).toContainText('Ready to review');

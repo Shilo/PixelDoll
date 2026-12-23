@@ -40,6 +40,18 @@ test.each(['pointerup', 'pointercancel', 'scroll'])('%s cancels pending long pre
 	vi.advanceTimersByTime(600);
 	expect(open).not.toHaveBeenCalled();
 });
+test('a second finger ends the hold, and the next hold works', () => {
+	press();
+	vi.advanceTimersByTime(300);
+	// A pinch handler above the element keeps the second finger and the release from ever reaching it.
+	send(host, 'pointerdown', { pointerId: 2, isPrimary: false });
+	vi.advanceTimersByTime(600);
+	send(node, 'contextmenu');
+	expect(open).not.toHaveBeenCalled();
+	press();
+	vi.advanceTimersByTime(550);
+	expect(open).toHaveBeenCalledTimes(1);
+});
 test('movement cancels and release click is suppressed only once', () => {
 	press();
 	send(host, 'pointermove', { pointerId: 1, clientX: 31, clientY: 20 });

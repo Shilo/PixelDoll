@@ -475,10 +475,18 @@ See the [slot implementation contract](design/2026-11-16-slot-system/plan.md) fo
 Materials = indexed ramps, shadow → highlight, disjoint within each item owner; derived per item from its layers (OKLab k-means,
 k ≤ 4 auto) and from the base. **Base regions (B15):** the base's shirt and shorts share one gray ramp (M4), so
 `lib/dress/regions.ts` splits them by position: garment grays (C < 0.04, L ≥ 0.18) form 4-connected components (outlines and
-skin separate the garments), each component goes to the shorts when ≥ 75 % of it lies at or below hip − 1.5 px along the
-neck → hip axis (anchor tracks; fixtures: 60 % of the figure height), a straddling component is cut px by px. The region is
-written into the pixel: blue LSB even = shirt, odd = shorts (a 1/255 nudge). Base materials are then Shirt / Shorts / Skin,
-still exact-color and disjoint, so export and engine swap shaders are unchanged. Idempotent; runs when a project opens
+skin separate the garments). The waist is the line across the neck → hip axis, at most 6 px above or 4 px below hip − 1.5 px,
+that cuts through the least garment: the outline between them with any gap in it, else the change of shade. A component goes
+whole to its side when at most 20 % of it lies past that line; a straddling one is cut px by px. The hip comes from the anchor
+tracks; a frame without them takes its height above the feet from the direction's standing frame (40 % of the height when
+that has none either). The region is written into the pixel: blue LSB even = shirt, odd = shorts (a 1/255 nudge). The same
+grays also draw eyes, gray hair and shading, so grays that are not cloth get an odd red LSB: components with most of their px
+at the head (above the neck and at most half a torso beside the body axis), components on the lower legs of a body whose
+standing pictures show bare legs, single specks on skin, and the hair part of a component that runs from the hair into the
+shirt. The standing pictures say for the whole body whether the torso and the thighs wear gray (at least half of their px gray,
+or 15 % a light gray: small white clothes); the grays of a part that does not are shading and go to Details, and a body with
+neither is not split. Base materials are then Shirt / Shorts / Skin / Details, still exact-color and disjoint, so export and
+engine swap shaders are unchanged. Random colors leave Details alone. Idempotent; runs when a project opens
 (existing rigs are migrated once, `baseHash` and the items made for it move to the new hash). Bases made with the shirt prompt
 ("light gray t-shirt and dark gray shorts") get this split; new bare bases have no garment grays, so they get no Shirt or Shorts material. Recolor = exact index swap (`variantRamp`), `linkTo` for linked materials; grayscale × tint
 only as a comparison/engine option. Export: source-ramp sheets + `materials` (+ swap shader), baked variants per preset.

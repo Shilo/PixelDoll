@@ -112,7 +112,7 @@
 		type CharacterModel,
 		type Trait
 	} from '../characterConfig.ts';
-	import { bodyQualityNote as plain, nameFrom } from '../model.ts';
+	import { baseClothesIn, bodyQualityNote as plain, nameFrom } from '../model.ts';
 	import { creatingCharacter, customize, experience } from '../experience/state.svelte.ts';
 	import {
 		createPresentation,
@@ -1310,7 +1310,7 @@
 						{ value: 'underwear', label: t('create.form.underwear') },
 						{ value: 'none', label: t('create.form.nothingWorn') }
 					]}
-					value={isNudeBase(d) ? 'none' : 'underwear'}
+					value={isNudeBase(d) ? 'none' : baseClothesIn(d.prompt) ? 'underwear' : ''}
 					onchange={(selection) => {
 						edited();
 						detailsField?.clearUndo();
@@ -1471,6 +1471,9 @@
 				maxlength={2000}
 				spellcheck={false}
 			/>
+			{#if !d.bodyType && d.prompt.trim() && !baseClothesIn(d.prompt)}<p class="faint small">
+					{t('create.form.noBaseClothing')}
+				</p>{/if}
 		</div>
 		<ApiPeek
 			targets={[

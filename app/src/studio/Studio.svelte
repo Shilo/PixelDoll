@@ -57,6 +57,7 @@
 		view,
 		gens,
 		genOf,
+		moving,
 		creates,
 		createPresentation,
 		reviewFailedCreate,
@@ -109,6 +110,8 @@
 		requestWaitingForRiskAnswer
 	} from './storageRisk.svelte.ts';
 	import { reportDialog } from './report.svelte.ts';
+	import { stateRuns } from './stateJobs.svelte.ts';
+	import { unseenWork, watchUnseenWork } from './workResults.svelte.ts';
 	setPostAdmission(admitPost);
 	import { pendingGitHubExport } from './githubExportResume.ts';
 	import PwaRuntime from './PwaRuntime.svelte';
@@ -728,15 +731,23 @@
 	const running = $derived(
 		gens.filter((g) => g.phase === 'running').length +
 			creates.filter((run) => run.running && !run.error).length +
-			(settingUp.spec && !settingUp.done && !settingUp.error ? 1 : 0)
+			(settingUp.spec && !settingUp.done && !settingUp.error ? 1 : 0) +
+			// A stopped move holds the ones behind it, so none of them runs.
+			(moving.spec && !moving.done && !moving.error && !moving.repairReview
+				? 1 + moving.queued.length
+				: 0) +
+			Object.values(stateRuns).filter((run) => !run.error).length
 	);
 	$effect(() => {
+		const title = running ? `${ownTabTitle()} [${running}]` : ownTabTitle();
+		const result = unseenWork();
 		document.title = workspaceCopy
 			? t('studio.workspaceCopyTabTitle')
-			: running
-				? `${ownTabTitle()} [${running}]`
-				: ownTabTitle();
+			: result
+				? `${result} · ${title}`
+				: title;
 	});
+	$effect(watchUnseenWork);
 
 	function onkey(e: KeyboardEvent) {
 		if (!connected || editorOpen()) return;

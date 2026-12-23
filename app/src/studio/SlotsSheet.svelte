@@ -14,6 +14,7 @@
 	import Sheet from './Sheet.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import GroupIcon from './GroupIcon.svelte';
+	import SlotIconPicker from './SlotIconPicker.svelte';
 	import * as db from '../lib/store/db.ts';
 	import type { Slot, SlotIcon, SlotProfile } from '../lib/store/manifest.ts';
 	type FollowJoint = NonNullable<Slot['joint']>;
@@ -36,12 +37,10 @@
 		ACCESSORY,
 		applySettings,
 		BEHAVIORS,
-		ICON_CHOICES,
 		MAX_HINT,
 		MAX_LABEL,
 		baseClothesNote,
 		behaviorLabelMessage,
-		iconLabelMessage,
 		slotBusyMessage,
 		categories,
 		cleanLabel,
@@ -108,6 +107,7 @@
 	// ---------- adding ----------
 	let addName = $state('');
 	let addLike = $state(copying && target ? target : '');
+	let addIcon = $state<SlotIcon>('tag');
 	const placeholder = $derived(m ? nextLabel(m) : ACCESSORY);
 	const owner = $derived(m && cleanLabel(addName) ? labelOwner(m, addName) : undefined);
 	const ownerHidden = $derived(
@@ -136,7 +136,7 @@
 		if (ownerHidden) return show(ownerHidden.key);
 		if (addProblem) return;
 		const label = cleanLabel(addName) || placeholder;
-		if (attempt(() => addSlot({ label, ...(addLike ? { like: addLike } : {}) }))) {
+		if (attempt(() => addSlot({ label, icon: addIcon, ...(addLike ? { like: addLike } : {}) }))) {
 			close();
 			toast(message('slotsSheet.labelAddedAtTheEndOfWardrobe', { label }));
 		}
@@ -389,26 +389,7 @@
 				</label>
 				<p class="faint small" id="slot-joint-note">{t('slotsSheet.movesWithNote')}</p>
 			{/if}
-			<div class="field">
-				<span class="label" id="slot-icon-label">{t('slotsSheet.icon')}</span>
-				<div class="icon-grid" role="radiogroup" aria-labelledby="slot-icon-label">
-					{#each ICON_CHOICES as icon (icon)}
-						{@const name = displayMessage(iconLabelMessage(icon))}
-						<button
-							type="button"
-							class="icon-choice"
-							role="radio"
-							aria-checked={form.icon === icon}
-							aria-label={name}
-							title={name}
-							onclick={() => (form.icon = icon)}
-						>
-							<GroupIcon {icon} surface="choice" />
-						</button>
-					{/each}
-				</div>
-				<p class="faint small">{t('slotsSheet.iconNote')}</p>
-			</div>
+			<SlotIconPicker bind:value={form.icon} />
 			<label class="field"
 				><span class="label"
 					>{t('slotsSheet.creativeHint')}
@@ -476,7 +457,7 @@
 						: displayError(addProblem)}
 				</p>{/if}
 			<label class="field"
-				><span class="label small">{t('slotsSheet.worksLike')}</span>
+				><span class="label">{t('slotsSheet.worksLike')}</span>
 				<span class="select-wrap boxed"
 					><select class="bu-select select" bind:value={addLike}
 						><option value="">{t('slotsSheet.overBasicClothing')}</option
@@ -485,6 +466,7 @@
 					><ChevronDown size={12} /></span
 				>
 			</label>
+			<SlotIconPicker bind:value={addIcon} />
 			{#if ownerHidden}<button
 					class="bu-action btn primary"
 					data-trail="slots.showHidden"
@@ -583,28 +565,5 @@
 	}
 	.delete-slot {
 		margin-top: 8px;
-	}
-	.icon-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
-		gap: 4px;
-	}
-	.icon-choice {
-		display: grid;
-		place-items: center;
-		min-height: 44px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-ctl);
-		background: transparent;
-		color: var(--text);
-		cursor: pointer;
-	}
-	.icon-choice:hover {
-		background: var(--bg-hover);
-	}
-	.icon-choice[aria-checked='true'] {
-		border-color: var(--accent);
-		background: var(--accent-soft);
-		color: var(--accent-text);
 	}
 </style>

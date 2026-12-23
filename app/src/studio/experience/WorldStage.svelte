@@ -668,7 +668,8 @@
 		untrack(() => {
 			if (!failure || failure === reportedFailure) return;
 			reportedFailure = failure;
-			if (!(opening && ui.toast && ui.toastTone === 'danger')) toast(failure, { tone: 'danger' });
+			if (!(opening && ui.toasts.some(({ tone }) => tone === 'danger')))
+				toast(failure, { tone: 'danger' });
 		});
 	});
 	$effect(() => {
@@ -2853,6 +2854,6 @@
 	}
 	/* A held right button aims at the cursor. */
 	:global(.world-stage.live.aiming) .world-input {
-		cursor: var(--tool-cursor-aim, crosshair);
+		cursor: var(--bu-cursor-aim);
 	}
 </style>

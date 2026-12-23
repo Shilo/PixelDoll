@@ -65,7 +65,12 @@ import {
 } from '../../src/lib/rig/standing-revision.ts';
 import { PaidStepError } from '../../src/lib/pixellab/paid-results.ts';
 import { skeletonInput } from '../../src/lib/rig/estimate.ts';
-import { cellHash, type Keypoint, type DirectionName } from '../../src/lib/rig/rig.ts';
+import {
+	cellHash,
+	type ClipSource,
+	type DirectionName,
+	type Keypoint
+} from '../../src/lib/rig/rig.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 import ja from '../../src/locales/ja.json';
@@ -1057,6 +1062,37 @@ test.each([2, -1])(
 		expect(f.saved()).toEqual(f.original);
 	}
 );
+
+test.each(['idle', moveTemplatePrompt('idle')])(
+	'a saved Idle described as "%s" is offered again as the ready-made Idle',
+	async (description) => {
+		const record = structuredClone((await fixture()).original);
+		const saved = record.manifest.rig.animations.find(({ id }) => id === 'idle')!;
+		saved.sources = {
+			...saved.sources,
+			east: {
+				...saved.sources?.east,
+				route: 'pixminimax',
+				motion: `pixminimax:${description}`
+			} as ClipSource
+		};
+		const spec = { id: 'idle', frames: 4, items: [], seed: 1, replace: true };
+		expect(skeletonMoveReview(record, spec, undefined, ['east'])?.review).toMatchObject({
+			action: 'idle',
+			text: moveTemplatePrompt('idle')
+		});
+	}
+);
+
+test('a described Run and Idle say what the body does, not only the name of the move', () => {
+	// PixelLab answered the bare names with a jog and with puffs of breath (docs/research/2026-12-22-pixminimax-default.md).
+	expect(moveTemplatePrompt('run')).toMatch(/^running fast, .*, continuous even strides, /);
+	expect(moveTemplatePrompt('run')).not.toMatch(/\barms?\b/); // A four-legged body gets this text too.
+	expect(moveTemplatePrompt('run', false)).not.toContain('continuous');
+	for (const idle of ['idle', 'breathing-idle'])
+		expect(moveTemplatePrompt(idle)).toMatch(/^standing .*breathing/);
+	expect(moveTemplatePrompt('slash')).toBe('slash');
+});
 
 // Deliberately changed (soft gates): a targeted replacement that misses only numerical body checks used to throw and keep
 // nothing. It is now staged for a free Save or Discard, body only; the priced Skeleton retry is offered from that draft.

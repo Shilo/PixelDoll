@@ -842,6 +842,12 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 	await page.keyboard.press('Enter');
 	await expect(notice).toHaveCount(0);
 	await expect(world).toBeFocused();
+	// So does a notice that gives way to another.
+	await showNotification(page, 'Saved changes');
+	await dismiss().focus();
+	await showNotification(page, 'Item removed', { duration: 0 });
+	await expect(world).toBeFocused();
+	await dismiss().click();
 	await showNotification(page, 'Preparing download…', { pending: true });
 	await expect(notice).toContainText('Preparing download…');
 	await expect(notice.locator('.bu-notice-indicator .bu-ring[data-spin]')).toBeVisible();
@@ -868,9 +874,14 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 	await showNotification(page, 'Could not save your character.', { tone: 'danger' });
 	await expect(dialog.getByRole('alert')).toContainText('Could not save your character.');
 	await showNotification(page, 'Downloaded example.zip');
-	await expect(dialog.getByRole('alert')).toContainText('Could not save your character.');
-	await expect(notice).not.toContainText('Downloaded example.zip');
-	await dismiss().click();
+	// What worked shows beside the error, which stays until it is dismissed.
+	await expect(
+		dialog.getByRole('status').filter({ hasText: 'Downloaded example.zip' })
+	).toBeVisible();
+	const failure = dialog.getByRole('alert');
+	await expect(failure).toContainText('Could not save your character.');
+	await failure.getByRole('button', { name: 'Dismiss notification' }).click();
+	await expect(failure).toHaveCount(0);
 	await expect(dialog).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
@@ -920,6 +931,7 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 		})
 		.toBe(true);
 	expect(await notice.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+	await dismiss().click();
 	// An uncaught error gets a notice whose Report previews the public issue; nothing from the error text leaks into it.
 	await page.evaluate(() =>
 		setTimeout(() => {
@@ -1603,6 +1615,8 @@ test('AI apps leads with a download and Open for this computer, and says why whe
 			sessionStorage.getItem('test.userAgent') ??
 			'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 		Object.defineProperty(navigator, 'userAgent', { get: () => agent });
+		// Chromium also reports the real processor here, which would leak the test machine's into the faked system.
+		Object.defineProperty(navigator, 'userAgentData', { get: () => undefined });
 	});
 	await openStudio(page, dev);
 	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
@@ -2180,8 +2194,7 @@ test('top notifications fit both themes across desktop, tablet and phone orienta
 						async ({ message, options }) => {
 							const path = '/src/studio/state.svelte.ts',
 								state = await import(path);
-							// A danger notice blocks lesser ones until dismissed.
-							state.dismissToast();
+							for (const { id } of state.ui.toasts) state.dismissToast(id);
 							state.toast(message, options);
 						},
 						{
@@ -2578,6 +2591,9 @@ test.describe('Wardrobe favorites', () => {
 		await expect(hatColor).toBeVisible();
 		await expect(vestColor).toHaveCount(0);
 		const hatHeader = colorsList.getByRole('button', { name: 'Wizard hat', exact: true });
+		await expect(
+			colorsList.getByRole('heading', { name: 'Wizard hat', exact: true })
+		).toHaveAccessibleDescription('Favorite');
 		await hatHeader.click();
 		const removeFavorite = page.getByRole('menuitem', { name: 'Remove from favorites' });
 		await expect(removeFavorite).toBeVisible();
@@ -3017,6 +3033,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await page.getByRole('button', { name: /^Not shown \d+$/ }).click();
 	await expect(page.getByRole('button', { name: 'Show Underwear', exact: true })).toBeVisible();
 	await add.click();
+	await addSheet.getByRole('radio', { name: 'Star', exact: true }).click();
 	await addSheet.getByRole('button', { name: 'Create slot', exact: true }).click();
 	const beforeAdd = await scroll();
 	await add.click();
@@ -3025,6 +3042,7 @@ test('studio demo: slots add, rename, show, hide and reorder without changing th
 	await header('accessory').click();
 	await menu.getByRole('menuitem', { name: 'Edit slot…', exact: true }).click();
 	const editor = page.getByRole('dialog', { name: 'Accessory', exact: true });
+	await expect(editor.getByRole('radio', { name: 'Star', exact: true })).toBeChecked();
 	await editor.getByRole('textbox', { name: 'Name', exact: true }).fill('Brooch');
 	// Every way out of an edited sheet asks before losing the edit; Keep editing returns to it unchanged.
 	await editor.getByRole('button', { name: 'Close', exact: true }).click();
@@ -3276,29 +3294,23 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	const original = await keys();
 	const source = (await hair.boundingBox())!;
 	await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
-	await expect(hair).toHaveCSS('cursor', /tool-cursor-grab-[\w-]+\.png.*\bgrab$/);
-	const cursorSizes = await hair.evaluate(async (element) => {
-		const style = getComputedStyle(element);
-		const base = [...document.styleSheets].find(({ href }) =>
-			href?.includes('/tool-cursors-')
-		)?.href;
-		if (!base) throw new Error('Missing the lazy tool cursor stylesheet');
-		return Promise.all(
+	await expect(hair).toHaveCSS('cursor', /^url\("data:image\/svg\+xml.*\b16 16, grab$/);
+	// A drawing the page's security policy blocks silently becomes the system cursor.
+	const cursorSizes = await hair.evaluate((element) =>
+		Promise.all(
 			['grab', 'grabbing', 'aim'].map(async (tool) => {
-				const cursor = style.getPropertyValue(`--tool-cursor-${tool}`);
-				const url = /url\(["']?([^"')]+)["']?\)/.exec(cursor)?.[1];
-				if (!url) throw new Error(`Missing ${tool} cursor URL`);
+				const cursor = getComputedStyle(element).getPropertyValue(`--bu-cursor-${tool}`);
 				const image = new Image();
-				image.src = new URL(url, base).href;
+				image.src = /url\("(.+)"\)/.exec(cursor)![1];
 				await image.decode();
 				return [image.naturalWidth, image.naturalHeight];
 			})
-		);
-	});
+		)
+	);
 	expect(cursorSizes).toEqual([
-		[24, 24],
-		[24, 24],
-		[24, 24]
+		[32, 32],
+		[32, 32],
+		[32, 32]
 	]);
 	await page.mouse.down();
 	await page.mouse.move(source.x + source.width / 2 + 2, source.y + source.height / 2 + 2);
@@ -3311,7 +3323,7 @@ test('studio demo: slot header dragging and not-shown restoration are tolerant a
 	await page.mouse.down();
 	await page.mouse.move(target.x + target.width / 2, target.y + 2, { steps: 6 });
 	await expect(page.locator('.slot-drop-line')).toBeVisible();
-	await expect(hair).toHaveCSS('cursor', /tool-cursor-grabbing-[\w-]+\.png.*\bgrabbing$/);
+	await expect(hair).toHaveCSS('cursor', /^url\("data:image\/svg\+xml.*\b16 16, grabbing$/);
 	const topLine = (await list.locator('.slot-drop-line').boundingBox())!;
 	const topList = (await list.boundingBox())!;
 	expect(topLine.y).toBeGreaterThanOrEqual(topList.y);
@@ -3525,11 +3537,6 @@ test('studio demo: touch slot headers scroll before a hold and drag after arming
 	await touch('touchMove', [{ x: box.x + 15, y: box.y - 100, id: 1 }]);
 	await touch('touchEnd', []);
 	await page.clock.runFor(350);
-	expect(
-		await page.evaluate(() =>
-			performance.getEntriesByType('resource').some(({ name }) => name.includes('/tool-cursor'))
-		)
-	).toBe(false);
 	await expect
 		.poll(() => list.evaluate((element) => element.scrollTop))
 		.toBeGreaterThan(initialScroll);
@@ -3800,7 +3807,7 @@ test('Wardrobe keyboard navigation browses without edits and uses one Tab stop f
 	await page.keyboard.down('Enter');
 	await page.keyboard.up('Enter');
 	await expect(firstAction).toBeFocused();
-	await expect(page.locator('.project-btn')).toContainText('(demo)');
+	await expect(page.locator('.project-btn .badge')).toHaveText('Demo');
 	await page.getByRole('tab', { name: 'Equipped', exact: true }).click();
 
 	// Resizing moves this slot to another row while its picker is open. The picker stays, and focus returns to the slot.
@@ -4307,6 +4314,18 @@ test('studio demo: dressing, undo, recolor, outfits, keyboard views and theme su
 	await randomCape.click();
 	await expect(randomCape).toBeFocused();
 	await page.keyboard.press('Escape');
+	// The header randomizes in one click, as one named step.
+	await colorSection('Red cape').hover();
+	const capeLook = await capeRamp();
+	await colorSection('Red cape')
+		.getByRole('button', { name: 'Random Red cape colors', exact: true })
+		.click();
+	await expect.poll(capeRamp).not.toBe(capeLook);
+	await expect(
+		page.getByRole('button', { name: 'Undo Random Red cape colors', exact: true })
+	).toBeVisible();
+	await page.getByRole('button', { name: /^Undo/ }).click();
+	await expect.poll(capeRamp).toBe(capeLook);
 	step('section menus reset and randomize their colors, the Character menu all of them');
 
 	await equipmentMode(page, 'Outfits');
@@ -6222,10 +6241,10 @@ test('canceling Connect preserves generation drafts and discards the pending act
 	await page.getByRole('menuitem', { name: 'Character selection', exact: true }).click();
 	await page
 		.locator('.character-rows .character-row')
-		.filter({ has: page.getByText('Adventurer (demo)', { exact: true }) })
+		.filter({ has: page.locator('strong').getByText('Adventurer Demo', { exact: true }) })
 		.click();
 	await page.locator('.customize-action').click();
-	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer Demo');
 	// The page heading names the character outside the menu button (a heading cannot sit inside a button).
 	await expect(page.getByRole('heading', { level: 1, name: 'Adventurer' })).toHaveCount(1);
 	await expect(page.locator('.project-btn h1')).toHaveCount(0);
@@ -6449,8 +6468,9 @@ test('free item color matching is offline, scoped, persistent and preserves save
 	const entries = await unzip(new Uint8Array(readFileSync(path!)));
 	const manifest = JSON.parse(new TextDecoder().decode(entries.get('manifest.json')!)) as Manifest;
 	const item = manifest.items.find(({ id }) => id === after.exportId)!;
-	expect(item.paletteRepairs).toHaveLength(1);
-	expect(item.paletteRepairs![0].materialId).toBe(`${item.id}_1`);
+	// The repair record stays in the editable project; the game file carries only the repaired art and its colors.
+	expect(item.materials).toContain(`${item.id}_1`);
+	expect(item).not.toHaveProperty('paletteRepairs');
 	const palette = ({
 		id: _id,
 		owner: _owner,
@@ -6498,7 +6518,7 @@ for (const initial of ['old-only', 'both'] as const) {
 				{ initial, shared, legacy }
 			);
 			await openStudio(page, '/#/');
-			await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer (demo)');
+			await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer Demo');
 			await expect(page.locator('.world-actors').first()).toBeVisible();
 			await page.locator('.project-btn').click();
 			await page
@@ -6842,7 +6862,7 @@ test('setup and move drafts survive canceled connection and stay scoped to their
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
 	// Wait for the switch itself: clicking Add a move before the demo replaced the fixture raced the load (the old flake).
-	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.project-btn .name-text')).toHaveText('Adventurer Demo');
 	await expect(page.locator('.move-list')).toBeVisible();
 	// The draft stays with its character: the read-only demo offers no Add a move at all.
 	await expect(page.getByRole('button', { name: 'New move…', exact: true })).toHaveCount(0);
@@ -16905,6 +16925,15 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	await tile.click();
 	await expect.poll(readTarget).toEqual(original);
 	await close.click();
+	// Kept in the hand, the look waits and nothing is offered for sale; turned off, it is back.
+	const keepInHand = section.getByRole('switch', { name: 'Keep in hand', exact: true });
+	await keepInHand.click();
+	await expect(section.locator('summary')).toContainText('Stays in hand');
+	await expect(section).toContainText('Its sheathed look is saved.');
+	await expect(facings).toHaveCount(0);
+	await expect(section.getByRole('button')).toHaveCount(0);
+	await keepInHand.click();
+	await expect(facings.first()).toBeVisible();
 	await expect(section.getByRole('button', { name: /^Redraw/ })).toContainText(/~\d+ gens/);
 	await section.getByRole('button', { name: 'Remove', exact: true }).click();
 	await expect(section.getByRole('button', { name: /^Add sheathed look/ })).toBeVisible();
@@ -18797,7 +18826,7 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	// The notice takes it back.
 	await deleteItem();
 	await expect(tile()).toHaveCount(0);
-	const notice = page.locator('.bu-toast');
+	const notice = page.locator('.toast');
 	await expect(notice).toContainText('Moved Red cape to Trash');
 	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(tile()).toHaveCount(1);
@@ -18808,8 +18837,72 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await page.keyboard.press('Control+z');
 	await expect(tile()).toHaveCount(1);
 
+	// When storage refuses, the item stays and the notice names it, over another notice that still offers Undo.
+	const fromMenu = async (name: string) => {
+		await page
+			.locator('.equipment-scroll .item-tile')
+			.getByText(name, { exact: true })
+			.click({ button: 'right' });
+		await itemMenu(page).getByRole('menuitem', { name: 'Move to Trash…', exact: true }).click();
+		await page
+			.getByRole('alertdialog', { name: `Move ${name} to Trash?`, exact: true })
+			.getByRole('button', { name: 'Move to Trash', exact: true })
+			.click();
+	};
+	await fromMenu('Leather vest');
+	await expect(notice).toContainText('Moved Leather vest to Trash');
+	await page.evaluate(() => {
+		const { put } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.put = function (value, key) {
+			const items: { name: string }[] | undefined = value?.manifest?.items;
+			if (this.name === 'projects' && items && !items.some(({ name }) => name === 'Red cape')) {
+				IDBObjectStore.prototype.put = put;
+				throw new DOMException('The database connection is closing.', 'InvalidStateError');
+			}
+			return put.call(this, value, key);
+		};
+	});
+	await fromMenu('Red cape');
+	await expect(notice).toContainText("Red cape wasn't moved to Trash. Try again.");
+	await expect(page.getByRole('button', { name: /^Red cape/, pressed: true })).toBeVisible();
+	await notice
+		.getByRole('alert')
+		.getByRole('button', { name: 'Dismiss notification', exact: true })
+		.click();
+	await fromMenu('Red cape');
+	await expect(notice).toContainText('Moved Red cape to Trash');
+	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(tile()).toHaveCount(1);
+
+	// Reading the character back would lose edits storage refused, so the item waits for them; a retry saves both.
+	await page.evaluate(() => {
+		const { put } = IDBObjectStore.prototype;
+		IDBObjectStore.prototype.put = function (value, key) {
+			if (this.name === 'projects')
+				throw new DOMException('The database connection is closing.', 'InvalidStateError');
+			return put.call(this, value, key);
+		};
+		Object.assign(window, { restorePut: () => (IDBObjectStore.prototype.put = put) });
+	});
+	const helmet = page.getByRole('button', { name: /^Steel helmet/ });
+	await helmet.first().click();
+	await expect(helmet).toHaveAttribute('aria-pressed', 'false');
+	await fromMenu('Red cape');
+	await expect(notice).toContainText('Your latest changes could not be saved.');
+	await expect(tile()).toHaveCount(1);
+	await page.evaluate(() => (window as unknown as { restorePut: () => void }).restorePut());
+	await notice
+		.getByRole('alert')
+		.getByRole('button', { name: 'Dismiss notification', exact: true })
+		.click();
+	await fromMenu('Red cape');
+	await expect(notice).toContainText('Moved Red cape to Trash');
+	await expect(helmet).toHaveAttribute('aria-pressed', 'false');
+	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
+	await expect(tile()).toHaveCount(1);
+
 	// After a reload the notice and the history are gone; the Library still has it.
-	await deleteItem();
+	await fromMenu('Red cape');
 	await expect(tile()).toHaveCount(0);
 	await reloadStudio(page);
 	await page.getByRole('button', { name: 'Export', exact: true }).click();

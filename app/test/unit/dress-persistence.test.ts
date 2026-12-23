@@ -142,6 +142,7 @@ test('a stale view saves its changed item rules and keeps a different rule chang
 	live.manifest.items[1].hides = ['gloves'];
 	records.set(live.id, live);
 	stale.items[1].follow = 'move';
+	stale.items[1].keepInHand = true;
 	stale.items[1].untucks = ['removed', 'hair'];
 	await saveDress(
 		live.id,
@@ -150,20 +151,29 @@ test('a stale view saves its changed item rules and keeps a different rule chang
 		{ base: stale.slots, rules }
 	);
 	const hat = (records.get(live.id) as StoredProject).manifest.items[1];
-	expect(hat).toMatchObject({ hides: ['gloves'], follow: 'move', untucks: ['hair'] });
+	expect(hat).toMatchObject({
+		hides: ['gloves'],
+		follow: 'move',
+		untucks: ['hair'],
+		keepInHand: true
+	});
 });
 
-test('an older dress snapshot preserves its source tuck rules and an explicit default clears them', () => {
+test('an older dress snapshot preserves its source rules and an explicit default clears them', () => {
 	const { manifest } = record();
 	const hat = manifest.items[1];
 	hat.untucks = ['hair'];
+	hat.keepInHand = true;
 	const old = dressOf(manifest);
 	delete old.rules.hat.untucks;
+	delete old.rules.hat.keepInHand;
 	applyDress(manifest, old);
-	expect(hat.untucks).toEqual(['hair']);
+	expect(hat).toMatchObject({ untucks: ['hair'], keepInHand: true });
 	old.rules.hat.untucks = null;
+	old.rules.hat.keepInHand = null;
 	applyDress(manifest, old);
 	expect(hat).not.toHaveProperty('untucks');
+	expect(hat).not.toHaveProperty('keepInHand');
 });
 
 test('saving stale fixture rules cannot bring back a deleted tuck target', async () => {
@@ -292,9 +302,12 @@ test('region preparation cannot overwrite a newer frozen base, and metadata-only
 	).rejects.toThrow('changed while preparing');
 	expect((records.get(live.id) as StoredProject).manifest.rig.baseHash).toBe('sha256:newer');
 	incoming.rig.baseHash = 'sha256:newer';
-	incoming.items[0].regions = 'shirt-shorts';
+	Object.assign(incoming.items[0], { regions: 'shirt-shorts', bareGrays: true });
 	await saveSplit(live.id, incoming, { oldHash: 'sha256:newer', images: new Map() });
-	expect((records.get(live.id) as StoredProject).manifest.items[0].regions).toBe('shirt-shorts');
+	expect((records.get(live.id) as StoredProject).manifest.items[0]).toMatchObject({
+		regions: 'shirt-shorts',
+		bareGrays: true
+	});
 });
 
 test('legitimate color-region preparation advances only the exact current body publication receipt', async () => {
@@ -442,6 +455,15 @@ test('a stale tab’s save keeps its own outfit changes and never brings back on
 	const names = (list: { name: string }[]) => list.map((preset) => preset.name);
 	expect(names((records.get(live.id) as StoredProject).manifest.presets)).toEqual(['Bee', 'c']);
 	expect(names(saved.presets)).toEqual(['Bee', 'c']);
+	// This tab still shows the names it last saved: its next save keeps the one another tab gave B since.
+	const renamed = records.get(live.id) as StoredProject;
+	renamed.manifest.presets[0].name = 'Bumblebee';
+	stale.presets = structuredClone(saved.presets);
+	await saveDress(live.id, stale, { items: {}, variants: {} }, { base, presets: saved.presets });
+	expect(names((records.get(live.id) as StoredProject).manifest.presets)).toEqual([
+		'Bumblebee',
+		'c'
+	]);
 });
 
 test('a stale slot edit cannot restore overrides for a removed facing', async () => {

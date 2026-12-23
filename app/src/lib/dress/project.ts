@@ -173,14 +173,20 @@ export interface ItemRules {
 	hides: string[] | null;
 	follow: NonNullable<Manifest['items'][number]['follow']> | null;
 	untucks: string[] | null;
+	keepInHand: true | null;
 }
-const CATEGORY_RULES: ItemRules = { hides: null, follow: null, untucks: null };
+const CATEGORY_RULES: ItemRules = { hides: null, follow: null, untucks: null, keepInHand: null };
 
 export const itemRules = (items: Manifest['items']): DressState['rules'] =>
 	Object.fromEntries(
 		items.map((it) => [
 			it.id,
-			{ hides: it.hides ?? null, follow: it.follow ?? null, untucks: it.untucks ?? null }
+			{
+				hides: it.hides ?? null,
+				follow: it.follow ?? null,
+				untucks: it.untucks ?? null,
+				keepInHand: it.keepInHand === true || null
+			}
 		])
 	);
 
@@ -339,6 +345,10 @@ export function applyItemRules(
 			if (own.follow) it.follow = own.follow;
 			else delete it.follow;
 		}
+		if (Object.hasOwn(own, 'keepInHand')) {
+			if (own.keepInHand) it.keepInHand = true;
+			else delete it.keepInHand;
+		}
 		if (own.untucks === null || Array.isArray(own.untucks)) {
 			const untucks = own.untucks && retainUntucks(own.untucks, it.slot, slotIds);
 			if (untucks) it.untucks = untucks;
@@ -387,7 +397,8 @@ export async function saveSplit(
 		if (
 			cur.rig.baseHash === m.rig.baseHash &&
 			cur.rig.baseHash !== split.oldHash &&
-			cb.regions === base.regions
+			cb.regions === base.regions &&
+			cb.bareGrays === base.bareGrays
 		)
 			return rec; // another tab completed the same split
 		if (cur.rig.baseHash !== split.oldHash && cur.rig.baseHash !== m.rig.baseHash)
@@ -398,6 +409,7 @@ export async function saveSplit(
 			rec.moveRecovery?.bodyRigVersion === rigArtworkVersion(cur.rig, rec.character);
 		cb.layers = structuredClone(base.layers);
 		cb.regions = base.regions;
+		cb.bareGrays = base.bareGrays;
 		cb.materials = [...base.materials];
 		cur.materials = [
 			...cur.materials.filter((x) => x.owner !== cb.id),

@@ -175,6 +175,33 @@ test('closing a popover with a clipped trigger restores focus to a visible contr
 	await expect(page.locator('.experience-header button').first()).toBeFocused();
 });
 
+test('a control shows its hint on hover and on keyboard focus, and gets its title back', async ({
+	page
+}) => {
+	await landing(page);
+	const audio = page.getByRole('button', { name: 'Audio settings', exact: true }),
+		hint = page.locator('.tooltip');
+	await audio.hover();
+	await expect(hint).toHaveText('Audio settings');
+	// Without a title the browser does not show its own hint as well.
+	await expect(audio).toHaveAttribute('title', '');
+	await expect(hint, 'It has its place').toBeVisible();
+	const box = (await hint.boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+	await expect(hint, 'The hint stays while it is pointed at').toHaveCount(1);
+	await page.mouse.move(box.x, box.y + 200);
+	await expect(hint).toHaveCount(0);
+	await expect(audio).toHaveAttribute('title', 'Audio settings');
+
+	await audio.focus();
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Shift+Tab');
+	await expect(audio).toBeFocused();
+	await expect(hint).toHaveText('Audio settings');
+	await page.keyboard.press('Escape');
+	await expect(hint).toHaveCount(0);
+});
+
 const world = (page: Page) => page.locator('.world-stage');
 const paintedStage = (page: Page) =>
 	page.locator('.world-actors').evaluate(async (canvas: HTMLCanvasElement) => {
@@ -330,13 +357,13 @@ test('refresh restores Customize by character ID without mounting Characters', a
 	await expect(exportSheet).toHaveCount(0);
 	await page.locator('.project-btn').click();
 	await page.getByRole('menuitemradio', { name: 'Adventurer (demo)', exact: true }).click();
-	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.name-text')).toHaveText('Adventurer Demo');
 	await page.reload();
-	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.name-text')).toHaveText('Adventurer Demo');
 	await page.goBack();
 	await expect(selection(page)).toBeVisible();
 	await page.goForward();
-	await expect(page.locator('.name-text')).toHaveText('Adventurer (demo)');
+	await expect(page.locator('.name-text')).toHaveText('Adventurer Demo');
 	await page.goBack();
 	await page.goBack();
 	await expect(page).toHaveTitle('Previous page');
@@ -5095,7 +5122,7 @@ test('a 320px bar keeps Export and the panel toggle reachable for a long name', 
 	expect(await fits()).toBe(true);
 	await more.click();
 	await page.getByRole('button', { name: 'Make editable copy', exact: true }).click();
-	await expect(page.locator('.name-text')).not.toContainText('(demo)');
+	await expect(page.locator('.name-text .badge')).toHaveCount(0);
 	await page.locator('.project-btn').click();
 	await currentCharacterAction(page, 'Rename…');
 	const rename = page.getByRole('dialog', { name: 'Rename character', exact: true });
@@ -5547,7 +5574,7 @@ test('the top bar keeps one gap and equal edge insets on both screens and panel 
 	await landing(page);
 	// The phone layout tightens the action row and scales the whole logo together.
 	const phoneText = await check(4, 0);
-	// The demo's (demo) tag takes its own line on a phone; an editable copy keeps both names one line.
+	// The demo's badge takes its own line on a phone; an editable copy keeps both names one line.
 	await page.getByRole('button', { name: 'More actions for Adventurer (demo)' }).click();
 	await page.getByRole('menuitem', { name: 'Make editable copy' }).click();
 	await expect(page.locator('.customize-action')).toBeEnabled();
@@ -7154,7 +7181,7 @@ test.describe('live views actions', () => {
 		await page.mouse.down({ button: 'right' });
 		await expect(host.locator('.world-input')).toHaveCSS(
 			'cursor',
-			/tool-cursor-aim-[\w-]+\.png.*\bcrosshair$/
+			/^url\("data:image\/svg\+xml.*\b16 16, crosshair$/
 		);
 		await expect(attack, 'a held right press shows Attack pressed').toHaveAttribute(
 			'data-active',

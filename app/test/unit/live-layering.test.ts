@@ -494,16 +494,26 @@ test.each([
 				cells: { default: { south: [hash] }, slash: { south: [hash, hash] } }
 			}
 		];
+		// Stowing changes nothing for an item kept in the hand, a walking attack included.
+		sword.keepInHand = true;
 		const a = buildPresentation(p);
 		const red = (cell: number, x: number, direction: 'south' | 'west' = 'south') => {
 			const walk = resolvePreview(a, { clip: 'walk', direction });
 			const slash = resolvePreview(a, { clip: 'slash', direction });
-			const result = renderPresentation(a, { main_hand: 'sword' }, slash, cell, undefined, {
-				pose: walk,
-				cell: 1,
-				waist: 0
-			});
+			const [result, stowed] = [false, true].map((put) =>
+				renderPresentation(
+					a,
+					{ main_hand: 'sword' },
+					slash,
+					cell,
+					undefined,
+					{ pose: walk, cell: 1, waist: 0 },
+					put
+				)
+			);
 			expect(result.attackLayered).toBe(true);
+			expect(stowed.attackLayered).toBe(true);
+			expect(stowed.image!.data).toEqual(result.image!.data);
 			return result.image!.data[
 				((39 + result.frame.y - 51) * result.frame.w + x + result.frame.x - 32) * 4
 			];
@@ -528,6 +538,9 @@ test.each([
 		};
 		expect(await alpha(front.actionSheets!.upper!.slash)).toEqual([0, 255, 128, 0]);
 		expect(await alpha(back.actionSheets!.upper!.slash)).toEqual([255, 0, 0, 255]);
+		const [stowedFront, stowedBack] = m.items.find((it) => it.id === 'sword@stowed')!.layers;
+		expect(await alpha(stowedFront.actionSheets!.upper!.slash)).toEqual([0, 255, 128, 0]);
+		expect(await alpha(stowedBack.actionSheets!.upper!.slash)).toEqual([255, 0, 0, 255]);
 		expect(await alpha(back.sheets!.slash)).toEqual([255, 255, 128, 255]);
 		if (reversed) {
 			const west = async (name: string) => {

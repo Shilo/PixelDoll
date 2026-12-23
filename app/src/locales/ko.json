@@ -66,6 +66,7 @@
 			"expired": "휴지통에 최대 30일 있었고 지금은 없습니다.",
 			"missingArtwork": "{name}의 저장된 이미지 일부가 이 기기에 없어 복원할 수 없습니다.",
 			"full": "브라우저 공간이 부족하여 아무것도 이동되지 않았습니다. 휴지통에서 항목을 삭제해 공간을 확보하세요.",
+			"notMoved": "휴지통으로 이동하지 못했습니다: {name}. 다시 시도하세요.",
 			"wrongKind": "삭제된 항목은 캐릭터에 속합니다. 먼저 캐릭터를 복원하세요.",
 			"movePresent": "이 모션은 이미 캐릭터에 있습니다.",
 			"moveGeometry": "이 모션을 휴지통으로 옮긴 뒤 캐릭터의 프레임 크기나 방향이 바뀌어 더 이상 맞출 수 없습니다.",
@@ -405,7 +406,7 @@
 		"demoRenameLocked": "데모 이름을 바꾸려면 편집 가능한 사본을 만드세요"
 	},
 	"characterName": {
-		"demo": "(데모)"
+		"demo": "데모"
 	},
 	"colors": {
 		"follows": "{name} 색상을 따라감",
@@ -764,6 +765,10 @@
 		"stow": {
 			"section": "집어넣은 모습",
 			"hint": "캐릭터가 아이템을 넣어 둘 때 등에 납도한 모습이에요(집어넣기, R).",
+			"keepInHand": "손에 계속 들기",
+			"keepInHandHelp": "캐릭터가 아이템을 넣어 둘 때도 손에 남아 있어요(집어넣기, R).",
+			"staysInHand": "손에 남음",
+			"lookWaits": "납도 모습은 저장되어 있어요. 사용하려면 이 설정을 끄세요.",
 			"hidden": "납도하면 숨김",
 			"hiddenHelp": "납도 모습이 없으면 아이템을 넣어 둘 때 이 아이템이 사라져요.",
 			"add": "납도 모습 추가",
@@ -999,6 +1004,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "워크스페이스 사본 · PixelDoll",
+		"workFinished": "완료",
 		"youReOfflineEditAndExportLocally": "오프라인 상태예요. 로컬에서 편집하고 내보낼 수 있어요.",
 		"titleInspectCharacter": "프레임 보기",
 		"titleWorkspaceCopy": "워크스페이스 사본",
@@ -1399,7 +1405,9 @@
 		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요.",
 		"showWholeUnder": "아래의 {name} 전체 표시",
 		"trimUnder": "아래의 {name} 다듬기",
-		"missingFrames": "프레임 없는 동작에서 {name} 변경"
+		"missingFrames": "프레임 없는 동작에서 {name} 변경",
+		"keepInHand": "{name} 손에 계속 들기",
+		"notInHand": "{name} 손에 계속 들기 해제"
 	},
 	"export": {
 		"includesShared": "{names}의 공유 이미지가 포함됩니다.",
@@ -2849,6 +2857,7 @@
 			"baseClothing": "기본 복장",
 			"baseClothingHelp": "무지 흰색 속옷은 기본 몸체의 일부라 트인 옷 사이로 보일 수 있어요. 정확한 프롬프트를 편집하면 이 안내를 덮어쓸 수 있어요. 생성된 노출 범위를 검토하세요.",
 			"nothingWorn": "아무것도 입지 않음",
+			"noBaseClothing": "이 프롬프트에는 기본 복장 지정이 없어서 몸에 그려진 옷이 아이템 주위로 보일 수 있어요. 기본 복장에서 하나를 선택하세요.",
 			"underwear": "속옷",
 			"exactPrompt": "정확한 프롬프트",
 			"bodySize": "몸체 크기",
@@ -3461,7 +3470,7 @@
 		"changed": "이미지나 예상 비용이 바뀌었어요. 편집 내용을 다시 확인하세요.",
 		"keptDirections": "이 사본은 다음 방향에 원본 그림을 유지합니다: {directions}.",
 		"incomplete": "일부 편집 이미지를 가져오지 못했어요. 활동에서 세부 정보를 보거나 받은 결과를 다운로드하세요.",
-		"reviewPending": "원본을 변경하기 전에 활동에서 외형 미리보기를 저장하거나 버리세요.",
+		"reviewPending": "원본을 변경하기 전에 활동에서 편집된 복사본을 저장하거나 버리세요.",
 		"discardNotice": "미리보기를 버릴까요? PixelLab 요금은 그대로 적용돼요.",
 		"titleOf": "{name}의 편집된 복사본"
 	},
@@ -3471,6 +3480,7 @@
 		"jointsUnmeasured": "State를 저장했지만 관절을 측정하지 못했어요. 프레임이 없는 아이템은 거기서 계속 숨겨져요. 동작에서 관절을 맞추세요.",
 		"jointsPartly": "State를 저장했지만 일부 방향에 관절이 없어요. 프레임이 없는 아이템은 거기서 계속 숨겨져요. 동작에서 관절을 맞추세요.",
 		"continueIntro": "아직 전송하지 않은 방향의 이미지를 생성할 수 있습니다. 완료된 이미지는 유지됩니다.",
+		"lostViews": "{directions} 방향은 사용할 수 있는 뷰가 돌아오지 않았어요. 아직 전송하지 않은 방향의 이미지는 생성할 수 있어요.",
 		"continueAccount": "이 상태를 계속하려면 원래 PixelLab 키로 다시 연결하세요.",
 		"continueViews": "유지할 방향: {kept}. 생성할 방향: {remaining}.",
 		"localOnly": "이 상태는 PixelDoll에만 저장돼요.",
@@ -3483,6 +3493,7 @@
 		"changed": "원본이나 견적이 바뀌었어요. 생성하기 전에 비용을 다시 확인해 주세요.",
 		"sourceUnavailable": "원본 프레임에는 그려진 모든 방향의 저장된 아트가 있어야 해요.",
 		"invalidResult": "PixelLab이 예정된 크기로 모든 방향의 이미지를 반환하지 않았어요.",
+		"undownloaded": "완성된 뷰를 다운로드하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
 		"missingViews": "{directions} 방향은 사용할 수 있는 뷰가 돌아오지 않았어요. 저장하면 다른 방향은 유지되지만, 이 State에는 그 방향과 반전된 방향의 그림이 없어요.",
 		"unfetchedViews": "{directions} 방향 뷰를 다운로드하지 못했어요. 먼저 다시 시도하세요. 그 뷰 없이 저장하면 나중에 가져올 수 없어요.",
 		"canceledViews": "{directions} 방향 뷰는 만들어지기 전에 취소됐어요. 지금 저장하면 그 뷰는 만들어지지 않아요.",
@@ -4603,7 +4614,7 @@
 			"pixminimax": {
 				"label": "복잡한 액션",
 				"detail": "표현력 있는 공격, 이펙트, 여러 단계의 액션을 애니메이션으로 만들어요.",
-				"con": "걷기 같은 단순한 반복 동작은 거의 움직이지 않을 수 있어요."
+				"con": "요청하지 않은 신발, 무기, 효과를 더할 수 있어요."
 			},
 			"skeletonV3": {
 				"label": "포즈를 따르는 움직임",
@@ -4894,7 +4905,7 @@
 		"hostApprovedToday": "오늘 AI 앱에서 승인한 생성 횟수: {gens}회",
 		"answersLoadFailed": "PixelDoll에서 AI 앱 질문 설정을 불러오지 못했습니다.",
 		"answersSaveFailed": "PixelDoll에서 변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
-		"notifyQuestions": "AI 앱이 PixelDoll의 질문을 표시할 수 없으면 승인 및 거부 버튼이 있는 시스템 알림으로도 물어보기",
+		"notifyQuestions": "AI 앱이 PixelDoll의 질문을 표시할 수 없으면 시스템 알림으로도 물어보기",
 		"confirmInChat": "{app}이(가) 채팅에서 요청을 확인하도록 허용",
 		"toolProfile": "{app}의 도구",
 		"toolProfileAuto": "자동",
@@ -4918,6 +4929,7 @@
 		"chatApprovedGenerations": "채팅에서 최대 {gens}이(가) 승인됐어요 ({app}). PixelDoll은 답한 사람이 나였는지 확인할 수 없어요.",
 		"notificationApprove": "승인",
 		"notificationDeny": "거부",
+		"notificationOpen": "클릭해서 PixelDoll에서 답해 주세요.",
 		"hostFolderAllow": "내가 선택한 폴더에 대한 접근 허용",
 		"hostFolderHow": "어떻게 선택할까요?",
 		"hostFolderDialog": "이 컴퓨터에서 폴더 창 열기",

@@ -115,7 +115,7 @@ export function validate(p: Project, { exported = false } = {}): string[] {
 					new Set(covers).size === covers.length &&
 					covers.join('~') === [...covers].sort().join('~'))) &&
 			it.id === tuckedId(it.variantOf, covers);
-		// A stowed look ships as "<item>@stowed": no covers, one stow layer (compose/stow.ts), of a held item that is shipped.
+		// What shows while stowed ships as "<item>@stowed": no covers (compose/stow.ts), of a held item that is shipped.
 		const owner = it.stowed === true ? m.items.find((o) => o.id === it.variantOf) : undefined;
 		const stowed =
 			it.stowed === true &&
@@ -330,19 +330,21 @@ export function validate(p: Project, { exported = false } = {}): string[] {
 			e.push(`${mat.id}: unknown linked material ${mat.linkTo}`);
 	const mirrored = m.rig.directions.some((d) => d.mirrorOf);
 	for (const it of m.items) {
-		const roles: readonly LayerRole[] = it.stowed ? STOW_ROLES : ['fg', 'bg'];
+		// A stowed variant is a look on the back, or the item's own layers when it stays in the hand.
+		const onBack = it.stowed === true && STOW_ROLES.includes(it.layers[0]?.role);
+		const roles: readonly LayerRole[] = onBack ? STOW_ROLES : ['fg', 'bg'];
 		const single =
 			it.layers.length === 1 &&
 			it.layers[0].id === 'main' &&
-			(it.stowed ? roles.includes(it.layers[0].role) : it.layers[0].role === 'fg');
+			(onBack || it.layers[0].role === 'fg');
 		const split =
 			it.layers.length === 2 &&
 			it.layers.some((l) => l.id === 'fg' && l.role === 'fg') &&
 			it.layers.some((l) => l.id === 'bg' && l.role === 'bg');
-		if (!single && (!split || it.stowed))
+		if (!single && !split)
 			e.push(
-				it.stowed
-					? `${it.id}: a stowed variant has one main stow layer`
+				onBack
+					? `${it.id}: a stowed look has one main stow layer`
 					: `${it.id}: layers must be one main foreground layer or an fg/background bg pair`
 			);
 		for (const id of it.materials) {
@@ -524,7 +526,20 @@ export function exportManifest(
 		delete item.drawnFor;
 		delete item.twoHandedOutsideSlot;
 		delete item.follow;
+		delete item.keepInHand;
+		// How the art was made and checked: the editable project keeps it, no game reads it, and it can outweigh the rest.
+		delete item.qa;
+		delete item.frameEdits;
+		delete item.paletteRepairs;
+		delete item.dressed;
+		delete item.standing;
+		delete item.anchorCell;
+		delete item.route;
+		delete item.key;
+		item.provenance = [];
 	}
+	for (const { sources } of m.rig.animations)
+		for (const source of Object.values(sources ?? {})) source.provenance = [];
 	if (src.rig.mountSeatOffsets) {
 		const offsets = Object.fromEntries(
 			DIRECTIONS.flatMap((id) => {
@@ -608,9 +623,29 @@ export function exportManifest(
 	return { manifest: m, warnings, warningMessages, gaps };
 }
 
+/** manifest.json's text: a short value or a list of plain values keeps to one line, so the file stays readable without an
+ *  indented line per number. */
+export function manifestText(m: Manifest): string {
+	const write = (value: unknown, indent: string): string => {
+		const line = JSON.stringify(value);
+		const plain = (entry: unknown) => typeof entry !== 'object' || entry === null;
+		if (plain(value) || line.length <= 100 || (Array.isArray(value) && value.every(plain)))
+			return line;
+		const inner = `${indent}  `;
+		const [open, close] = Array.isArray(value) ? '[]' : '{}';
+		const parts = Object.entries(value as object).map(
+			([key, entry]) =>
+				inner + (open === '{' ? `${JSON.stringify(key)}: ` : '') + write(entry, inner)
+		);
+		return `${open}\n${parts.join(',\n')}\n${indent}${close}`;
+	};
+	// Through JSON first, so fields without a value are left out as JSON leaves them out.
+	return `${write(JSON.parse(JSON.stringify(m)), '')}\n`;
+}
+
 /** Runtime manifest and layer grids, with original palette pixels as needed. */
 export function coreFiles(p: Project, m: Manifest): OutFile[] {
-	const files: OutFile[] = [{ name: 'manifest.json', data: JSON.stringify(m, null, 2) + '\n' }];
+	const files: OutFile[] = [{ name: 'manifest.json', data: manifestText(m) }];
 	const byId = new Map(p.manifest.items.map((i) => [i.id, i]));
 	const defaults = recolor(p, {});
 	for (const it of m.items)

@@ -49,6 +49,20 @@ test('a State already on the body colors, or holding only new detail, does not d
 	expect(stateColorDrift(project(fill([230, 190, 40]), 'sha256:c'), 'pose')).toBe(false);
 });
 
+test('the marks for cloth, shorts and details are not a drift, and matching clears them', () => {
+	const marked = (red: number, blue: number) => fill([158 | red, 172, 176 | blue]),
+		p = project(marked(1, 0), 'sha256:e', ['#9eacb0']);
+	p.manifest.items[0].regions = 'shirt-shorts';
+	p.images.set('h:rest', marked(0, 1));
+	p.manifest.items[0].bareGrays = true;
+	expect(stateColorDrift(p, 'pose')).toBe(false);
+	expect([...stateColorMatcher(p)!(marked(1, 0)).data.slice(0, 4)]).toEqual([158, 172, 176, 255]);
+	// On a body without the mark for details, that red is a color of its own.
+	delete p.manifest.items[0].bareGrays;
+	p.manifest.rig.baseHash = 'sha256:f';
+	expect(stateColorDrift(p, 'pose')).toBe(true);
+});
+
 test('a State shade the body already recolors (in its ramps) does not drift', () => {
 	expect(stateColorDrift(project(fill([240, 182, 160]), 'sha256:d', ['#f0b6a0']), 'pose')).toBe(
 		false

@@ -69,6 +69,7 @@
 			"expired": "Das lag bis zu 30 Tage im Papierkorb und ist jetzt weg.",
 			"missingArtwork": "Einige gespeicherte Grafiken für {name} sind nicht mehr auf diesem Gerät und können nicht wiederhergestellt werden.",
 			"full": "Dem Browser geht der Speicher aus, daher wurde nichts verschoben. Lösche etwas im Papierkorb, um Platz zu schaffen.",
+			"notMoved": "{name} wurde nicht in den Papierkorb verschoben. Versuche es erneut.",
 			"wrongKind": "Dieser gelöschte Eintrag gehört zu einem Charakter. Stellen Sie zuerst den Charakter wieder her.",
 			"movePresent": "Diese Bewegung ist bereits auf dem Charakter.",
 			"moveGeometry": "Rahmengröße oder Richtungen dieser Figur haben sich geändert, seit diese Animation im Papierkorb ist, daher passt sie nicht mehr.",
@@ -413,7 +414,7 @@
 		"demoRenameLocked": "Erstelle eine bearbeitbare Kopie, um die Demo umzubenennen"
 	},
 	"characterName": {
-		"demo": "(Demo)"
+		"demo": "Demo"
 	},
 	"colors": {
 		"follows": "Folgt {name}",
@@ -789,6 +790,10 @@
 		"stow": {
 			"section": "Weggesteckt",
 			"hint": "So sieht es auf dem Rücken aus, wenn die Figur ihre Items verstaut (Wegstecken, R).",
+			"keepInHand": "In der Hand behalten",
+			"keepInHandHelp": "Es bleibt in der Hand, wenn die Figur ihre Items verstaut (Wegstecken, R).",
+			"staysInHand": "Bleibt in der Hand",
+			"lookWaits": "Die Rückenansicht ist gespeichert. Schalte dies aus, um sie zu nutzen.",
 			"hidden": "Verstaut ausgeblendet",
 			"hiddenHelp": "Ohne Rückenansicht verschwindet dieses Item, wenn die Items verstaut sind.",
 			"add": "Rückenansicht hinzufügen",
@@ -1026,6 +1031,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Arbeitsbereichskopie · PixelDoll",
+		"workFinished": "Fertig",
 		"youReOfflineEditAndExportLocally": "Du bist offline. Bearbeiten und Exportieren geht weiterhin lokal.",
 		"titleInspectCharacter": "Frames ansehen",
 		"titleWorkspaceCopy": "Arbeitsbereichskopie",
@@ -1437,7 +1443,9 @@
 		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut.",
 		"showWholeUnder": "{name} darunter ganz zeigen",
 		"trimUnder": "{name} darunter kürzen",
-		"missingFrames": "{name} in Animationen ohne Frames ändern"
+		"missingFrames": "{name} in Animationen ohne Frames ändern",
+		"keepInHand": "{name} in der Hand behalten",
+		"notInHand": "{name} nicht mehr in der Hand behalten"
 	},
 	"export": {
 		"includesShared": "Enthält geteilte Grafiken für {names}.",
@@ -2928,6 +2936,7 @@
 			"baseClothing": "Basiskleidung",
 			"baseClothingHelp": "Schlichte weiße Unterwäsche ist Teil des Grundkörpers und kann durch offene Kleidung sichtbar bleiben. Änderungen am exakten Prompt können diese Vorgabe überschreiben. Prüfe, welche Körperstellen das Ergebnis bedeckt.",
 			"nothingWorn": "Keine Kleidung",
+			"noBaseClothing": "Dieser Prompt legt keine Basiskleidung fest. Auf den Körper gezeichnete Kleidung kann daher um die Gegenstände herum sichtbar sein. Wähle unter Basiskleidung eine Option.",
 			"underwear": "Unterwäsche",
 			"exactPrompt": "Exakter Prompt",
 			"bodySize": "Grundkörpergröße",
@@ -3552,7 +3561,7 @@
 		"changed": "Die Grafik oder der Kostenvoranschlag hat sich geändert. Prüfe die Änderung erneut.",
 		"keptDirections": "Die Kopie behält das Original für diese Richtungen: {directions}.",
 		"incomplete": "Einige bearbeitete Ansichten fehlen. Öffne die Aktivität für Details oder lade die vorhandenen Ergebnisse herunter.",
-		"reviewPending": "Speichere oder verwirf die Änderungsvorschau unter „Aktivität“, bevor du die Quelle änderst.",
+		"reviewPending": "Speichere oder verwirf die bearbeitete Kopie unter „Aktivität“, bevor du die Quelle änderst.",
 		"discardNotice": "Vorschau verwerfen? Die PixelLab-Kosten bleiben bestehen.",
 		"titleOf": "Bearbeitete Kopie von {name}"
 	},
@@ -3562,6 +3571,7 @@
 		"jointsUnmeasured": "Der State wurde gespeichert, aber seine Gelenke konnten nicht gemessen werden. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
 		"jointsPartly": "Der State wurde gespeichert, aber einige Ansichten haben keine Gelenke. Gegenstände ohne Frames dafür bleiben dort ausgeblendet. Passe seine Gelenke unter Animationen an.",
 		"continueIntro": "Du kannst die noch nicht gesendeten Ansichten fertigstellen. Fertige Ansichten bleiben erhalten.",
+		"lostViews": "Für {directions} kam keine verwendbare Ansicht zurück. Du kannst die noch nicht gesendeten Ansichten trotzdem fertigstellen.",
 		"continueAccount": "Verbinde dich erneut mit dem ursprünglichen PixelLab-Schlüssel, um diesen Zustand fortzusetzen.",
 		"continueViews": "Behaltene Ansichten: {kept}. Zu erzeugende Ansichten: {remaining}.",
 		"localOnly": "Dieser Zustand wird nur in PixelDoll gespeichert.",
@@ -3574,6 +3584,7 @@
 		"changed": "Quelle oder Kostenschätzung haben sich geändert. Prüfe vor dem Generieren erneut die Kosten.",
 		"sourceUnavailable": "Für jede gezeichnete Blickrichtung muss der Quell-Frame gespeicherte Grafik haben.",
 		"invalidResult": "PixelLab hat nicht alle erwarteten Ansichten in der vorgesehenen Größe geliefert.",
+		"undownloaded": "Die fertigen Ansichten konnten nicht heruntergeladen werden. Prüfe die Verbindung und versuche es erneut.",
 		"missingViews": "Für {directions} kam keine verwendbare Ansicht zurück. Beim Speichern bleiben die anderen Ansichten erhalten; dieser State hat in diesen Blickrichtungen und ihren gespiegelten Ansichten keine Grafik.",
 		"unfetchedViews": "Die Ansicht für {directions} konnte nicht heruntergeladen werden. Versuche es zuerst erneut: Wenn du ohne sie speicherst, kann sie später nicht mehr abgerufen werden.",
 		"canceledViews": "Die Ansicht für {directions} wurde abgebrochen, bevor sie erstellt wurde. Wenn du jetzt speicherst, wird sie nicht erstellt.",
@@ -4724,7 +4735,7 @@
 			"pixminimax": {
 				"label": "Komplexe Aktionen",
 				"detail": "Animiert ausdrucksstarke Angriffe, Effekte und mehrstufige Aktionen.",
-				"con": "Gehanimationen und andere einfache Loops bewegen sich kaum."
+				"con": "Kann Schuhe, Waffen oder Effekte hinzufügen, die du nicht wolltest."
 			},
 			"skeletonV3": {
 				"label": "Posengeführte Bewegung",
@@ -5017,7 +5028,7 @@
 		"hostApprovedToday": "Heute in KI-Apps genehmigt: {gens} Gen.",
 		"answersLoadFailed": "PixelDoll konnte die Einstellungen für Fragen von KI-Apps nicht laden.",
 		"answersSaveFailed": "PixelDoll konnte diese Änderung nicht speichern. Versuche es erneut.",
-		"notifyQuestions": "Wenn eine KI-App die Fragen von PixelDoll nicht anzeigen kann, zusätzlich mit einer Systembenachrichtigung mit „Genehmigen“ und „Ablehnen“ fragen",
+		"notifyQuestions": "Wenn eine KI-App die Fragen von PixelDoll nicht anzeigen kann, zusätzlich mit einer Systembenachrichtigung fragen",
 		"confirmInChat": "{app} darf Anfragen im Chat bestätigen",
 		"toolProfile": "Werkzeuge für {app}",
 		"toolProfileAuto": "Automatisch",
@@ -5041,6 +5052,7 @@
 		"chatApprovedGenerations": "{app} hat bis zu {gens} im Chat genehmigt. PixelDoll kann nicht prüfen, ob du geantwortet hast.",
 		"notificationApprove": "Genehmigen",
 		"notificationDeny": "Ablehnen",
+		"notificationOpen": "Klicke hier, um in PixelDoll zu antworten.",
 		"hostFolderAllow": "Zugriff auf den Ordner erlauben, den ich auswähle",
 		"hostFolderHow": "Wie möchtest du ihn auswählen?",
 		"hostFolderDialog": "Ein Ordnerfenster auf diesem Computer öffnen",

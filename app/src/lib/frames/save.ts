@@ -4,7 +4,7 @@
 import { decodePng, pngSize, type Img } from '../image/png.ts';
 import { stableStringify } from '../image/hash.ts';
 import { LocalizedError } from '../message.ts';
-import { isGarment, regionMarker } from '../dress/regions.ts';
+import { marksOf, regionMarker, unmarked } from '../dress/regions.ts';
 import { stateColorMatcher } from '../dress/stateColors.ts';
 import {
 	ANCHORS,
@@ -151,7 +151,7 @@ export async function prepareFrames(
 	const { sheets, ignored } = await readFrameFiles(project, item, anim, files);
 	const plan = await planFrames(project, itemId, anim, sheets, {
 		mark: isBase ? regionMarker(project, anim) : undefined,
-		colorKey: isBase && item.regions ? (c) => (isGarment(c) ? c & ~1 : c) : undefined
+		colorKey: isBase && item.regions ? (c) => unmarked(c, marksOf(item)) : undefined
 	});
 	const fitted = isBase
 		? m.items
@@ -181,7 +181,7 @@ export async function prepareStateColorMatch(
 	}));
 	const plan = await planFrames(project, base.id, anim, sheets, {
 		mark: regionMarker(project, anim),
-		colorKey: base.regions ? (c) => (isGarment(c) ? c & ~1 : c) : undefined
+		colorKey: base.regions ? (c) => unmarked(c, marksOf(base)) : undefined
 	});
 	if (!plan.changed.length) return null;
 	const fitted = m.items

@@ -741,6 +741,67 @@ test('Studio stowed view: the look draws on the back, a held item without one is
 	expect(holdsItem(offHand, { body: 'base', off_hand: 'sword' })).toBe(true);
 });
 
+test('an item kept in the hand looks the same stowed or not, in Studio and in games, while its look waits', async () => {
+	const p = character();
+	const sword = p.manifest.items[1];
+	sword.keepInHand = true;
+	const a = buildPresentation(p);
+	const outfit = { body: 'base', main_hand: 'sword' };
+	const shown = (clip: string, stowed: boolean) =>
+		renderPresentation(
+			a,
+			outfit,
+			resolvePreview(a, { clip, direction: 'south' }),
+			undefined,
+			undefined,
+			undefined,
+			stowed
+		);
+	const stowed = shown(DEFAULT_MOVE, true);
+	expect(stowed.composition?.stowed).toBe(true);
+	expect(stowed.stowHidden).toBeUndefined();
+	expect(stowed.image!.data).toEqual(shown(DEFAULT_MOVE, false).image!.data);
+	// It has no walk frames: that is missing art, stowed or not, never an item that Stow hides.
+	const walk = shown('walk', true);
+	expect(walk.hiddenItems.map(({ id }) => id)).toEqual(['sword']);
+	expect(walk.stowHidden).toBeUndefined();
+
+	const result = await exportFiles(await saved(p), { engines: ['javascript'], baked: false });
+	expect(result.errors).toEqual([]);
+	expect(result.warnings.filter((text) => text.includes('stowed'))).toEqual([]);
+	const m = manifestOf(result);
+	const owner = m.items.find((it) => it.name === 'Sword' && !it.variantOf)!;
+	expect(owner).not.toHaveProperty('keepInHand');
+	const { Paperdoll } = await import(
+		`data:text/javascript;base64,${Buffer.from(
+			result.entries.find(({ name }) => name === 'javascript/paperdoll.mjs')!.data as Uint8Array
+		).toString('base64')}`
+	);
+	const doll = new Paperdoll({ manifest: m }, { items: { [owner.slot]: owner.id }, variants: {} });
+	doll.play(m.rig.animations[0].id, 'south');
+	const drawn = () =>
+		doll
+			.layers()
+			.map(({ item, layer, z }: { item: string; layer: string; z: number }) => [item, layer, z]);
+	const inHand = drawn();
+	doll.setStowed(true);
+	expect(drawn()).toEqual(
+		inHand.map(([item, ...rest]: [string]) => [
+			item === owner.id ? `${owner.id}@stowed` : item,
+			...rest
+		])
+	);
+	const sheet = (id: string) =>
+		result.entries.find(
+			({ name }) =>
+				name === m.items.find((it) => it.id === id)!.layers[0].sheets![m.rig.animations[0].id]
+		)!.data;
+	expect(sheet(`${owner.id}@stowed`)).toEqual(sheet(owner.id));
+
+	// Copies keep the choice; the look itself stays with the body it was drawn on.
+	expect(copyShell(p.manifest, sword, {}, p.manifest, []).item.keepInHand).toBe(true);
+});
+
 test('a redrawn stowed look replaces the saved one whole; earlier receipts stay, marked replaced', () => {
 	const old = character().manifest.items[1].stow!;
 	old.checks = { east: ['length'] };

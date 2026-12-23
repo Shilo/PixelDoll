@@ -147,6 +147,9 @@ export interface Item {
 	underAll?: string[];
 	materials: string[];
 	regions?: 'shirt-shorts'; // B15 base only: garment grays carry their region in the blue LSB (even = shirt, odd = shorts)
+	/** @internal Split base only: the garment grays that are not cloth (eyes, hair, feet) carry an odd red LSB, cloth an even
+	 *  one. Absent on a body split before that mark: its Shirt and Shorts keep those grays. */
+	bareGrays?: true;
 	prompt: string;
 	layers: Layer[];
 	baseHash: Sha256;
@@ -161,6 +164,9 @@ export interface Item {
 	/** Held items, saved projects only: the look drawn instead of the hand art while the character is stowed. Views and
 	 *  exports turn it into the `<item>@stowed` variant (compose/stow.ts); exported manifests never carry the field. */
 	stow?: ItemStow;
+	/** @internal Held items: stay in the hand while the character is stowed (a torch, a shield on the arm). Views and exports draw
+	 *  the item's own layers as its `<item>@stowed` variant then; a saved `stow` look waits until this is off. */
+	keepInHand?: true;
 	/** Base px this item hides per cell (ear tips under a hood), as sorted y * rig.cell.w + x indices; generated directions only
 	 *  (a mirrored direction flips its source). Studio clears them while the item is worn; exports bake each valid equipment combination. */
 	baseCut?: Record<string, Partial<Record<DirectionName, (number[] | null)[]>>>;

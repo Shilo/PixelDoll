@@ -34,15 +34,15 @@ Effects should feel like soft, tonal feedback. Frequent gestures get the shortes
 actions can carry a clearer contour, and completion and failure should remain distinguishable
 at a quiet level.
 
-| Cue                | Intention and contour                                                        |
-| ------------------ | ---------------------------------------------------------------------------- |
-| Press              | A lower, soft tap for control activation.                                    |
-| Equip and unequip  | A rising two-note interval for wear and the reverse for removal.             |
-| Recolor            | A light rising three-note accent for a committed palette change.             |
-| Item completion    | A rounded rising triad when usable item artwork is ready.                    |
-| Generation success | A longer rising four-note phrase for a completed workflow.                   |
-| Generation failure | A descending two-note phrase, distinct from success.                         |
-| Export             | A spaced, rising three-note phrase when the file is handed off for download. |
+| Cue               | Intention and contour                                                        |
+| ----------------- | ---------------------------------------------------------------------------- |
+| Press             | A lower, soft tap for control activation.                                    |
+| Equip and unequip | A rising two-note interval for wear and the reverse for removal.             |
+| Recolor           | A light rising three-note accent for a committed palette change.             |
+| Ready to review   | A rounded rising triad when finished work waits for the user's decision.     |
+| Work finished     | A longer rising four-note phrase when finished work saved itself.            |
+| Needs attention   | A descending two-note phrase when work stopped, distinct from success.       |
+| Export            | A spaced, rising three-note phrase when the file is handed off for download. |
 
 ## Playback and fatigue
 
@@ -63,6 +63,15 @@ and closing it reveals the same draft.
 The PWA verifies and caches the module and soundtrack
 on demand. If the first gesture happens offline before the module is cached,
 reconnect and reload to enable audio. The 1.42 MB FLAC decodes to about 31 MB at a 48 kHz device rate.
+
+Generations take minutes, so users leave the tab. The three cues for how work ended (`workEnded` in
+[workResults.svelte.ts](../../app/src/studio/workResults.svelte.ts)) are the only sounds that play while
+Studio is in the background. They follow the Sound effects setting. Work that ends within ten seconds
+makes one sound there, unless a later result is more urgent. Until the user is back, the tab title names
+the most urgent result, such as “Ready to review · PixelDoll”, and notices keep waiting. Mobile browsers
+can suspend audio in the background, so the title and the notices carry the message there. PixelDoll
+uses no system notifications, which need a permission prompt, and no voice, which would need to speak
+every supported language.
 
 For effects, reduce how often cues fire and how loud they are first. Pointer movement alone is
 silent. Studio rate-limits control presses, caps overlap at four voices, and gives action cues

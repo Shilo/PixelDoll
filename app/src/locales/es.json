@@ -69,6 +69,7 @@
 			"expired": "Estuvo hasta 30 días en la papelera y ya no está.",
 			"missingArtwork": "Parte del arte guardado de {name} ya no está en este dispositivo, así que no se puede restaurar.",
 			"full": "El navegador se quedó sin espacio, así que no se movió nada. Elimina algo en la papelera para liberar espacio.",
+			"notMoved": "No se pudo mover {name} a la papelera. Inténtalo de nuevo.",
 			"wrongKind": "Ese elemento eliminado pertenece a un personaje. Restaura primero el personaje.",
 			"movePresent": "Este movimiento ya está en el personaje.",
 			"moveGeometry": "El tamaño del marco o las direcciones de este personaje cambiaron después de mover este movimiento a la papelera, así que ya no encaja.",
@@ -413,7 +414,7 @@
 		"demoRenameLocked": "Haz una copia editable para renombrar la demo"
 	},
 	"characterName": {
-		"demo": "(demo)"
+		"demo": "Demo"
 	},
 	"colors": {
 		"follows": "Usa el color de {name}",
@@ -789,6 +790,10 @@
 		"stow": {
 			"section": "Aspecto guardado",
 			"hint": "Cómo se ve envainado a la espalda cuando el personaje guarda sus objetos (Guardar, R).",
+			"keepInHand": "Mantener en la mano",
+			"keepInHandHelp": "Se queda en la mano cuando el personaje guarda sus objetos (Guardar, R).",
+			"staysInHand": "Se queda en la mano",
+			"lookWaits": "Su aspecto envainado está guardado. Desactiva esto para usarlo.",
 			"hidden": "Oculto al envainar",
 			"hiddenHelp": "Sin un aspecto envainado, este objeto desaparece cuando se guardan los objetos.",
 			"add": "Añadir aspecto envainado",
@@ -1026,6 +1031,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Copia del espacio de trabajo · PixelDoll",
+		"workFinished": "Terminado",
 		"youReOfflineEditAndExportLocally": "No tienes conexión. Edita y exporta en local.",
 		"titleInspectCharacter": "Ver fotogramas",
 		"titleWorkspaceCopy": "Copia del espacio de trabajo",
@@ -1437,7 +1443,9 @@
 		"saveFailed": "No se pudieron guardar tus últimos cambios. Resuelve el error de almacenamiento y vuelve a intentarlo.",
 		"showWholeUnder": "Mostrar {name} completo debajo",
 		"trimUnder": "Recortar {name} debajo",
-		"missingFrames": "Cambiar {name} en animaciones sin fotogramas"
+		"missingFrames": "Cambiar {name} en animaciones sin fotogramas",
+		"keepInHand": "Mantener {name} en la mano",
+		"notInHand": "Dejar de mantener {name} en la mano"
 	},
 	"export": {
 		"includesShared": "Incluye el material gráfico compartido de {names}.",
@@ -2928,6 +2936,7 @@
 			"baseClothing": "Ropa base",
 			"baseClothingHelp": "La ropa interior blanca lisa forma parte del cuerpo base y puede asomar por las aberturas de las prendas. Si editas el prompt exacto, puedes anular esta indicación. Revisa qué partes cubre la imagen generada.",
 			"nothingWorn": "Sin ropa",
+			"noBaseClothing": "Este prompt no define la ropa base, así que la ropa dibujada en el cuerpo puede asomar alrededor de los objetos. Elige una opción en Ropa base.",
 			"underwear": "Ropa interior",
 			"exactPrompt": "Prompt exacto",
 			"bodySize": "Tamaño del cuerpo",
@@ -3552,7 +3561,7 @@
 		"changed": "Los gráficos o el presupuesto han cambiado. Revisa la edición de nuevo.",
 		"keptDirections": "Al guardar la copia se conserva la imagen original en estas direcciones: {directions}.",
 		"incomplete": "Faltan algunas vistas editadas. Abre Actividad para ver los detalles o descarga los resultados recibidos.",
-		"reviewPending": "Guarda o descarta la vista previa en Actividad antes de cambiar su origen.",
+		"reviewPending": "Guarda o descarta la copia editada en Actividad antes de cambiar su origen.",
 		"discardNotice": "¿Descartar la vista previa? Los cargos de PixelLab se mantienen.",
 		"titleOf": "Copia editada de {name}"
 	},
@@ -3562,6 +3571,7 @@
 		"jointsUnmeasured": "El State se guardó, pero no se pudieron medir sus articulaciones, así que los objetos sin fotogramas para él siguen ocultos ahí. Ajusta sus articulaciones desde Animaciones.",
 		"jointsPartly": "El State se guardó, pero algunas vistas no tienen articulaciones, así que los objetos sin fotogramas para él siguen ocultos en ellas. Ajusta sus articulaciones desde Animaciones.",
 		"continueIntro": "Puedes terminar las vistas que no se enviaron. Se conservarán las vistas completadas.",
+		"lostViews": "No llegó ninguna vista utilizable en {directions}. Aún puedes terminar las vistas que no se enviaron.",
 		"continueAccount": "Vuelve a conectar con la clave original de PixelLab para continuar este estado.",
 		"continueViews": "Vistas conservadas: {kept}. Vistas por generar: {remaining}.",
 		"localOnly": "Este estado solo se guardará en PixelDoll.",
@@ -3574,6 +3584,7 @@
 		"changed": "El origen o la estimación cambiaron. Consulta el coste de nuevo antes de generar.",
 		"sourceUnavailable": "El fotograma de origen necesita arte guardado en cada dirección dibujada.",
 		"invalidResult": "PixelLab no devolvió todas las vistas previstas con el tamaño indicado.",
+		"undownloaded": "No se pudieron descargar las vistas terminadas. Comprueba la conexión y vuelve a intentarlo.",
 		"missingViews": "No llegó ninguna vista utilizable en {directions}. Al guardar se conservan las demás vistas; este State no tendrá arte en esas direcciones ni en sus vistas reflejadas.",
 		"unfetchedViews": "No se pudo descargar la vista en {directions}. Inténtalo de nuevo primero: si guardas sin ella, no se podrá recuperar después.",
 		"canceledViews": "La vista en {directions} se canceló antes de crearse. Si guardas ahora, no se creará.",
@@ -4724,7 +4735,7 @@
 			"pixminimax": {
 				"label": "Acciones complejas",
 				"detail": "Anima ataques expresivos, efectos y acciones de varios pasos.",
-				"con": "Las caminatas y otros ciclos simples apenas se mueven."
+				"con": "Puede añadir zapatos, armas o efectos que no pediste."
 			},
 			"skeletonV3": {
 				"label": "Movimiento guiado por poses",
@@ -5017,7 +5028,7 @@
 		"hostApprovedToday": "Aprobadas hoy en apps de IA: {gens} generaciones",
 		"answersLoadFailed": "PixelDoll no pudo cargar los ajustes de preguntas de apps de IA.",
 		"answersSaveFailed": "PixelDoll no pudo guardar ese cambio. Inténtalo de nuevo.",
-		"notifyQuestions": "Cuando una app de IA no pueda mostrar las preguntas de PixelDoll, preguntar también con una notificación del sistema con los botones Aprobar y Rechazar",
+		"notifyQuestions": "Cuando una app de IA no pueda mostrar las preguntas de PixelDoll, preguntar también con una notificación del sistema",
 		"confirmInChat": "Permitir que {app} confirme solicitudes en el chat",
 		"toolProfile": "Herramientas para {app}",
 		"toolProfileAuto": "Automático",
@@ -5041,6 +5052,7 @@
 		"chatApprovedGenerations": "{app} aprobó hasta {gens} en el chat. PixelDoll no puede comprobar que fuiste tú quien respondió.",
 		"notificationApprove": "Aprobar",
 		"notificationDeny": "Rechazar",
+		"notificationOpen": "Haz clic para responder en PixelDoll.",
 		"hostFolderAllow": "Permitir el acceso a la carpeta que elija",
 		"hostFolderHow": "¿Cómo quieres elegirla?",
 		"hostFolderDialog": "Abrir una ventana de carpetas en este equipo",

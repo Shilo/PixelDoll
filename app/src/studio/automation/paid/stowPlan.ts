@@ -233,6 +233,12 @@ export async function stowPlan(args: Args): Promise<Planned> {
 	if (kept) return blocked(await settleKeptLook(args, kept, m, item));
 	if (args.keptLook !== undefined)
 		throw new AgentError('No drawn look is waiting to be saved for this item.', 'not_found');
+	if (item.keepInHand)
+		return blocked({
+			keepInHand: true,
+			reason:
+				'This item stays in the hand while stowed, so a stowed look would not show. Nothing was sent or charged. If the user wants it put away, use edit_item keepInHand false first.'
+		});
 	const offer = stowOffer(project, itemId);
 	if ('error' in offer) throw new AgentError(stowStop(offer.error), 'unsupported');
 	const redraw = args.fix === 'redraw';

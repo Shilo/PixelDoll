@@ -322,8 +322,17 @@
 		left: 8px;
 		right: 8px;
 	}
-	.phone-layout .name-text .bu-muted {
-		display: block;
+	.phone-layout .name-text .demo-name {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+	}
+	.phone-layout .name-text .demo-name-text {
+		max-width: 100%;
+	}
+	.phone-layout .name-text .badge {
+		height: 16px;
+		padding-inline: 6px;
 		font-size: 12px;
 	}
 	.phone-layout .name-facts {
@@ -510,7 +519,14 @@
 	gap: 2px;
 }
 .facing-buttons .bu-action {
+	position: relative;
 	padding: 0;
+}
+/* Fills the hairline gap, so a click between two facings never misses. */
+.facing-buttons .bu-action::after {
+	content: '';
+	position: absolute;
+	inset: -1px;
 }
 /* A narrow stage (geometry.ts compactPlayback) keeps every control a full 44 px target instead of compressing them:
    Inspect (infrequent), Mount settings and Stow move into More, the separators and the "Still" word go (the world note says why), and the
@@ -602,7 +618,7 @@
 	flex: none;
 	width: 100%;
 	height: 20px;
-	cursor: var(--tool-cursor-grab, grab);
+	cursor: var(--bu-cursor-grab);
 	touch-action: none;
 }
 .sheet-handle::before {
@@ -632,7 +648,7 @@
 }
 .sheet-handle[data-panel-drag],
 .equipment-modes[data-panel-drag] {
-	cursor: var(--tool-cursor-grabbing, grabbing);
+	cursor: var(--bu-cursor-grabbing);
 	user-select: none;
 }
 
@@ -752,18 +768,17 @@
 	margin-top: auto;
 }
 .slot-tab[data-sortable] {
-	cursor: var(--tool-cursor-grab, grab);
+	cursor: var(--bu-cursor-grab);
 	touch-action: pan-y;
 	-webkit-touch-callout: none;
 	user-select: none;
 }
 .slot-tab[data-dragged] {
-	cursor: var(--tool-cursor-grabbing, grabbing);
+	cursor: var(--bu-cursor-grabbing);
 }
 .slot-rail-list {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -771,8 +786,8 @@
 .slot-tab {
 	flex: none;
 	width: 100%;
-	min-height: 52px;
-	padding: 7px 2px 6px;
+	min-height: 54px;
+	padding: 8px 2px 7px;
 }
 .slot-tab .bu-rail-label {
 	max-width: 60px;
@@ -972,7 +987,7 @@
 	padding: 0;
 	font: inherit;
 	text-align: left;
-	cursor: var(--tool-cursor-grab, grab);
+	cursor: var(--bu-cursor-grab);
 	-webkit-touch-callout: none;
 	user-select: none;
 }
@@ -1022,7 +1037,7 @@
 	display: block;
 }
 .bu-section-head:is([data-armed], [data-dragged]) .section-menu {
-	cursor: var(--tool-cursor-grabbing, grabbing);
+	cursor: var(--bu-cursor-grabbing);
 }
 /* Where a dragged slot lands: between two shown slots, across the list. */
 .slot-drop-line {
@@ -1074,7 +1089,7 @@
 	align-items: center;
 	gap: 10px;
 	min-height: 44px;
-	cursor: var(--tool-cursor-grab, grab);
+	cursor: var(--bu-cursor-grab);
 	-webkit-touch-callout: none;
 	user-select: none;
 }
@@ -1087,7 +1102,7 @@
 	min-height: 44px;
 	padding: 0 10px 0 4px;
 	text-align: left;
-	cursor: var(--tool-cursor-grab, grab);
+	cursor: var(--bu-cursor-grab);
 }
 .not-shown-name {
 	flex: 1;
@@ -1602,10 +1617,6 @@
 .inspection-sheet .sheet-body {
 	padding: 12px;
 }
-.close-inspection {
-	min-height: 40px;
-	margin: 8px;
-}
 /* Per-tile item menu: header (art, name, status, Wear toggle), then commands. */
 .menu.item-menu {
 	width: min(280px, calc(100vw - 16px));
@@ -1670,17 +1681,6 @@
 	margin-left: auto;
 	color: var(--bu-muted);
 	font-size: 13px;
-}
-.item-menu-switch {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	cursor: pointer;
-}
-.item-menu-switch > span {
-	display: flex;
-	align-items: center;
-	gap: 12px;
 }
 .item-menu-confirm {
 	padding: 4px 8px 8px;

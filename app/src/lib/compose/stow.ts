@@ -234,6 +234,12 @@ export function stowGaps(
 	return [...groups.values()];
 }
 
+const inHeldSlot = (m: Project['manifest'], item: Item) =>
+	m.slots.find((s) => s.id === item.slot)?.class === 'held';
+/** Whether the item stays in the hand while the character is stowed (`Item.keepInHand`). */
+export const keptInHand = (m: Project['manifest'], item: Item) =>
+	item.keepInHand === true && !item.variantOf && inHeldSlot(m, item);
+
 /** The held items that can show a stowed look: held slot, a known target and art in its layer. A look none of whose
  *  images loaded (damaged storage) makes no variant, rather than an empty one omitted everywhere. */
 const stowable = (project: Project, item: Item) => {
@@ -241,8 +247,9 @@ const stowable = (project: Project, item: Item) => {
 	if (
 		!layer ||
 		item.variantOf ||
+		item.keepInHand === true ||
 		!isStowTarget(item.stow!.target) ||
-		project.manifest.slots.find((s) => s.id === item.slot)?.class !== 'held'
+		!inHeldSlot(project.manifest, item)
 	)
 		return false;
 	const own = project.layerImages?.get(layer);
@@ -259,10 +266,26 @@ const hangOf = (stow: ItemStow) => STOW_TARGETS[stow.target][stow.outer ? 'outer
 export const stowZ = (stow: ItemStow, dir: DirectionName): number =>
 	STOW_TARGETS[stow.target].over.includes(dir) ? hangOf(stow).overZ : hangOf(stow).underZ;
 
+/** What runtimes draw instead of `owner` while stowed. */
+const stowedVariant = (owner: Item, layers: Layer[]): Item => ({
+	id: stowedId(owner.id),
+	name: owner.name,
+	slot: owner.slot,
+	status: owner.status,
+	mirror: owner.mirror,
+	variantOf: owner.id,
+	stowed: true,
+	materials: owner.materials,
+	prompt: owner.prompt,
+	baseHash: owner.baseHash,
+	provenance: [],
+	layers
+});
+
 /**
- * The project with an `<item>@stowed` variant per held item with a stowed look, and the target's depth per facing in its
- * slot. Run it after body fitting and followView. Pure and memoized by project identity; returns the project itself when
- * no item has a stowed look. Moved pixels are worked out on first read under `stow:` keys (exports call materializeStow).
+ * The project with an `<item>@stowed` variant per held item with a stowed look or kept in the hand, and a look's depth
+ * per facing in its slot. Run it after body fitting and followView. Pure and memoized by project identity; returns the
+ * project itself when no item has either. Moved pixels are worked out on first read under `stow:` keys (exports call materializeStow).
  */
 export function stowView(project: Project): Project {
 	const known = views.get(project);
@@ -270,7 +293,11 @@ export function stowView(project: Project): Project {
 	const m = project.manifest,
 		{ rig } = m;
 	const owners = m.items.filter((item) => stowable(project, item));
-	if (!owners.length) {
+	// Its own layers and coverage: it shows and hides exactly where the hand art does, in every runtime as it is.
+	const variants = m.items
+		.filter((item) => keptInHand(m, item))
+		.map((item): Item => ({ ...stowedVariant(item, item.layers), coverage: item.coverage }));
+	if (!owners.length && !variants.length) {
 		views.set(project, project);
 		return project;
 	}
@@ -280,7 +307,6 @@ export function stowView(project: Project): Project {
 	const body = m.items.find((it) => it.id === rig.baseItem);
 	const read = (layer: Layer, clip: string, dir: DirectionName, i: number) =>
 		layerCell(project, layer, clip, dir, i);
-	const variants: Item[] = [];
 	/** Per held slot, a look of each role its items use. */
 	const roles = new Map<string, Map<LayerRole, ItemStow>>();
 	for (const owner of owners) {
@@ -387,20 +413,7 @@ export function stowView(project: Project): Project {
 		};
 		const owned = project.layerImages?.get(source);
 		if (owned) (layerImages ??= new Map(project.layerImages)).set(layer, owned);
-		variants.push({
-			id: stowedId(owner.id),
-			name: owner.name,
-			slot: owner.slot,
-			status: owner.status,
-			mirror: owner.mirror,
-			variantOf: owner.id,
-			stowed: true,
-			materials: owner.materials,
-			prompt: owner.prompt,
-			baseHash: owner.baseHash,
-			provenance: [],
-			layers: [layer]
-		});
+		variants.push(stowedVariant(owner, [layer]));
 		let used = roles.get(owner.slot);
 		if (!used) roles.set(owner.slot, (used = new Map()));
 		used.set(hangOf(stow).role, stow);
@@ -432,10 +445,10 @@ export function stowView(project: Project): Project {
 	return view;
 }
 
-/** stowView with content hashes and without the saved `stow` field, for exports: every file and validator sees ordinary
- *  sha256 cells and an ordinary variant item. */
+/** stowView with content hashes and without the saved `stow` and `keepInHand` fields, for exports: every file and
+ *  validator sees ordinary sha256 cells and an ordinary variant item. */
 export async function materializeStow(project: Project): Promise<Project> {
-	if (!project.manifest.items.some((item) => item.stow)) return project;
+	if (!project.manifest.items.some((item) => item.stow || item.keepInHand)) return project;
 	const view = stowView(project);
 	const rename = new Map<string, Sha256 | null>();
 	const images = new Map<string, Img>();
@@ -455,11 +468,11 @@ export async function materializeStow(project: Project): Promise<Project> {
 	}
 	let layerImages = view.layerImages;
 	const items = view.manifest.items.map((item) => {
-		if (item.stow) {
-			const { stow: _stow, ...rest } = item;
+		if (!item.stowed) {
+			if (!item.stow && !item.keepInHand) return item;
+			const { stow: _stow, keepInHand: _kept, ...rest } = item;
 			return rest;
 		}
-		if (!item.stowed) return item;
 		return {
 			...item,
 			layers: item.layers.map((layer) => {

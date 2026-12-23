@@ -69,6 +69,7 @@
 			"expired": "This stayed in Trash for up to 30 days and is gone.",
 			"missingArtwork": "Some saved artwork for {name} is no longer on this device, so it cannot be restored.",
 			"full": "Your browser is out of space, so nothing was moved to Trash. Delete something in Trash to free space.",
+			"notMoved": "{name} wasn't moved to Trash. Try again.",
 			"wrongKind": "That item is in Trash with its character. Restore the character first.",
 			"movePresent": "This move is already on the character.",
 			"moveGeometry": "This character's frame size or directions changed after this move went to the Trash, so it can no longer line up.",
@@ -413,7 +414,7 @@
 		"demoRenameLocked": "Make an editable copy to rename the demo"
 	},
 	"characterName": {
-		"demo": "(demo)"
+		"demo": "Demo"
 	},
 	"colors": {
 		"follows": "Follows {name}",
@@ -789,6 +790,10 @@
 		"stow": {
 			"section": "Stowed look",
 			"hint": "How it looks sheathed on the back when the character puts their items away (Stow, R).",
+			"keepInHand": "Keep in hand",
+			"keepInHandHelp": "It stays in the hand when the character puts their items away (Stow, R).",
+			"staysInHand": "Stays in hand",
+			"lookWaits": "Its sheathed look is saved. Turn this off to use it.",
 			"hidden": "Hidden when put away",
 			"hiddenHelp": "With no sheathed look, this item disappears when items are put away.",
 			"add": "Add sheathed look",
@@ -1026,6 +1031,7 @@
 	},
 	"studio": {
 		"workspaceCopyTabTitle": "Workspace copy · PixelDoll",
+		"workFinished": "Finished",
 		"youReOfflineEditAndExportLocally": "You’re offline. Edit and export locally.",
 		"titleInspectCharacter": "View frames",
 		"titleWorkspaceCopy": "Workspace copy",
@@ -1437,7 +1443,9 @@
 		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again.",
 		"showWholeUnder": "Show all of {name} under it",
 		"trimUnder": "Trim {name} under it",
-		"missingFrames": "Change {name} in moves without frames"
+		"missingFrames": "Change {name} in moves without frames",
+		"keepInHand": "Keep {name} in hand",
+		"notInHand": "Stop keeping {name} in hand"
 	},
 	"export": {
 		"includesShared": "Includes shared artwork for {names}.",
@@ -2928,6 +2936,7 @@
 			"baseClothing": "Base clothing",
 			"baseClothingHelp": "Plain white underwear is part of the base and may show through open clothing. Exact prompt edits can override this guidance. Review generated coverage.",
 			"nothingWorn": "Nothing worn",
+			"noBaseClothing": "This prompt sets no base clothing, so clothes drawn on the body can show around items. Choose one under Base clothing.",
 			"underwear": "Underwear",
 			"exactPrompt": "Exact prompt",
 			"bodySize": "Body size",
@@ -3552,7 +3561,7 @@
 		"changed": "The artwork or quote changed. Review the edit again.",
 		"keptDirections": "Saving this copy keeps the original artwork for these directions: {directions}.",
 		"incomplete": "Some edited views are unavailable. Open Activity for details or download the results you received.",
-		"reviewPending": "Save or discard the appearance preview in Activity before changing its source.",
+		"reviewPending": "Save or discard the edited copy in Activity before changing its source.",
 		"discardNotice": "Discard the preview? PixelLab charges still apply.",
 		"titleOf": "Edited copy of {name}"
 	},
@@ -3562,6 +3571,7 @@
 		"jointsUnmeasured": "The State was saved, but its joints could not be measured, so gear without frames for it stays hidden there. Fit its joints from Moves.",
 		"jointsPartly": "The State was saved, but some views have no joints, so gear without frames for it stays hidden in them. Fit its joints from Moves.",
 		"continueIntro": "You can finish the views that were never sent. Completed views will be kept.",
+		"lostViews": "No usable view came back facing {directions}. You can still finish the views that were never sent.",
 		"continueAccount": "Reconnect with the original PixelLab key to continue this state.",
 		"continueViews": "Views kept: {kept}. Views to generate: {remaining}.",
 		"localOnly": "This state will be saved in PixelDoll only.",
@@ -3574,6 +3584,7 @@
 		"changed": "The source or quote changed. Check the cost again before generating.",
 		"sourceUnavailable": "The source frame needs saved artwork in every drawn direction.",
 		"invalidResult": "PixelLab did not return all expected views at the planned size.",
+		"undownloaded": "The finished views could not be downloaded. Check your connection, then try again.",
 		"missingViews": "No usable view came back facing {directions}. Saving keeps the other views; this state will have no art in those facings or their mirrored views.",
 		"unfetchedViews": "The view facing {directions} could not be downloaded. Try again first: once you save without it, it can’t be fetched later.",
 		"canceledViews": "The view facing {directions} was canceled before it was made. If you save now, it won’t be made.",
@@ -4724,7 +4735,7 @@
 			"pixminimax": {
 				"label": "Complex actions",
 				"detail": "Animates expressive attacks, effects and multi-step actions.",
-				"con": "Walks and other simple loops can barely move."
+				"con": "Can add shoes, weapons or effects you did not ask for."
 			},
 			"skeletonV3": {
 				"label": "Pose-guided motion",
@@ -5017,7 +5028,7 @@
 		"hostApprovedToday": "Approved in AI apps today: {gens} gens",
 		"answersLoadFailed": "PixelDoll couldn't load the settings for questions from AI apps.",
 		"answersSaveFailed": "PixelDoll couldn't save that change. Try again.",
-		"notifyQuestions": "When an AI app can't show PixelDoll's questions, also ask with a system notification that has Approve and Deny buttons",
+		"notifyQuestions": "When an AI app can't show PixelDoll's questions, also ask with a system notification",
 		"confirmInChat": "Let {app} confirm requests in chat",
 		"toolProfile": "Tools for {app}",
 		"toolProfileAuto": "Automatic",
@@ -5041,6 +5052,7 @@
 		"chatApprovedGenerations": "{app} approved up to {gens} in chat. PixelDoll can't check that you were the one who answered.",
 		"notificationApprove": "Approve",
 		"notificationDeny": "Deny",
+		"notificationOpen": "Click to answer in PixelDoll.",
 		"hostFolderAllow": "Allow access to the folder I choose",
 		"hostFolderHow": "How do you want to choose it?",
 		"hostFolderDialog": "Open a folder window on this computer",

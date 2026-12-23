@@ -411,7 +411,15 @@ function stowHidden(
 			(dir) => hasCells(m, body, clip, dir) && lacksCells(view, look, clip, dir, cells)
 		);
 		return gaps.length
-			? [{ itemId: item.id, directions: gaps, reason: 'Its stowed look cannot show here.' }]
+			? [
+					{
+						itemId: item.id,
+						directions: gaps,
+						reason: m.items.find(({ id }) => id === item.id)?.keepInHand
+							? 'It stays in the hand, but has no frames here.'
+							: 'Its stowed look cannot show here.'
+					}
+				]
 			: [];
 	});
 }
@@ -605,8 +613,11 @@ function itemSummary(p: Project, it: Item, outfit: Preset['items'], favorites: r
 		untucks: it.untucks ?? [],
 		hiddenBy: worn ? itemHiders(it.slot, m, outfit).map(({ id }) => id) : [],
 		twoHanded: itemHandedness(m, it),
-		// Held items only: whether it has put-away art (inspect_item stowedLook has the details).
-		...(heldItem(m, it) && !it.variantOf ? { hasStowedLook: !!it.stow } : {}),
+		// Held items only: whether it has put-away art (inspect_item stowedLook has the details), and whether it stays in
+		// the hand instead (edit_item keepInHand).
+		...(heldItem(m, it) && !it.variantOf
+			? { hasStowedLook: !!it.stow, keepInHand: !!it.keepInHand }
+			: {}),
 		follow: itemFollow(m, it),
 		moves: Object.keys(it.layers[0]?.cells ?? {}),
 		// Material ids for set_color, so recoloring an item needs no guess from the colors section.
