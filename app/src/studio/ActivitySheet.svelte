@@ -2,7 +2,7 @@
 	import { Ring } from '@shilo/bronze-ui/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import {
 		activityStopError,
 		otherQueueTab,
@@ -155,15 +155,18 @@
 	type SavedReview = ReturnType<typeof savedGenerationReviews>[number];
 	let savedReviews = $state.raw<SavedReview[]>([]);
 	let reviewsUnread = $state(false);
+	let reviewsRead = $state(false);
 	onMount(() => {
 		let mounted = true;
 		void db.all<unknown>('projects').then(
 			(projects) => {
 				if (mounted) savedReviews = savedGenerationReviews(projects);
+				reviewsRead = true;
 			},
 			(error: unknown) => {
 				console.error('load saved generation reviews', error);
 				if (mounted) reviewsUnread = true;
+				reviewsRead = true;
 			}
 		);
 		return () => {
@@ -192,8 +195,46 @@
 	}
 	const running = $derived(jobs.filter((r) => r.state === 'running' || r.state === 'submitting'));
 	const queued = $derived(jobs.filter((r) => r.state === 'queued'));
+	// A job keeps the place where it was first listed while any job is live, and later ones join at the end: one that
+	// starts or finishes never puts another job's Cancel under the pointer. With none left, all are grouped again.
+	let listed = $state.raw<{ id: string; waiting: boolean }[]>([]);
+	$effect.pre(() => {
+		const current = [...running, ...queued],
+			kept = current.length ? untrack(() => listed) : [];
+		const late = kept.some(({ waiting }) => waiting);
+		listed = [
+			...kept,
+			...current
+				.filter((r) => !kept.some(({ id }) => id === r.id))
+				.map((r) => ({ id: r.id, waiting: late || r.state === 'queued' }))
+		];
+	});
+	const listedJobs = (waiting: boolean) =>
+		listed.flatMap((row) => (row.waiting === waiting && jobs.find((r) => r.id === row.id)) || []);
+	const generating = $derived(listedJobs(false));
+	const waiting = $derived(listedJobs(true));
+	/** At one width the element never gets shorter, so what stands below it stays where it is. */
+	function keepHeight(element: HTMLElement) {
+		let width = 0;
+		const size = new ResizeObserver(() => {
+			if (element.offsetWidth !== width) element.style.minHeight = '';
+			width = element.offsetWidth;
+			element.style.minHeight = `${element.offsetHeight}px`;
+		});
+		size.observe(element);
+		return () => {
+			size.disconnect();
+			element.style.minHeight = '';
+		};
+	}
 	const done = $derived(
 		jobs.filter((r) => !['running', 'submitting', 'queued'].includes(r.state)).slice(0, 12)
+	);
+	// One that finished in its place above is not repeated, except a failure: its full notice belongs here.
+	const recent = $derived(
+		done.filter(
+			(r) => r.state === 'failed' || r.state === 'lost' || !listed.some(({ id }) => id === r.id)
+		)
 	);
 	// What one Stop all reaches now. A starting job is included: unsent, it is never sent; sent, it is stopped once PixelLab
 	// accepts it. A saving one has already finished.
@@ -304,6 +345,12 @@
 			minimumIntegerDigits: 2
 		})}`;
 	};
+	const endText = (r: JobRec) =>
+		r.state === 'done'
+			? r.finishedAt && r.submittedAt
+				? mins(r.finishedAt - r.submittedAt)
+				: t('activity.state.done')
+			: stateText(r.state);
 	const cost = (r: JobRec) => {
 		const known = [r.gens ? gensText(r.gens) : '', r.usd ? money(r.usd) : '']
 			.filter(Boolean)
@@ -331,8 +378,50 @@
 	title={t('activity.title')}
 	back={settingsNavigation.activityOpen ? closeSettingsActivity : undefined}
 	backTo={t('export.sheet.settings')}
+	loading={!reviewsRead}
 	onclose={() => (ui.sheet = null)}
 >
+	{#snippet notice()}
+		{#if $queue.recovering && !ui.waitingForTab}
+			<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
+				{t('tabGuidance.checking')}
+			</p>
+		{/if}
+		{#if $queue.capacityRetryAt > now}
+			<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
+				{t('activity.busy', {
+					seconds: formatNumber(Math.ceil(($queue.capacityRetryAt - now) / 1000))
+				})}
+			</p>
+		{/if}
+		{#if $queue.role === 'follower' && !ui.waitingForTab}
+			<p class="bu-notice" data-size="compact" data-tone="neutral">
+				<CircleAlert size={14} /><span>{@render switchTabCopy(t('activity.follower'))}</span>
+			</p>
+		{/if}
+		{#if $queue.paused}
+			<p class="bu-notice" data-size="compact" data-tone="warning">
+				<CircleAlert size={14} />{$queue.paused === 'auth'
+					? t('activity.pausedAuth')
+					: $queue.paused === 'offline'
+						? t('activity.pausedOffline')
+						: $queue.paused === 'storage'
+							? t('activity.pausedStorage')
+							: t('activity.pausedCredits')}
+				{#if $queue.paused !== 'offline'}<span class="api-action"
+						><button
+							class="bu-action btn sm"
+							data-variant="outline"
+							data-trail="activity.resume"
+							onclick={() => ($queue.paused === 'auth' ? (ui.sheet = 'connect') : queue.resume())}
+							>{$queue.paused === 'auth'
+								? openerLabel(t('connectSheet.connect'))
+								: t('activity.resume')}{#if $queue.paused === 'auth'}<SurfaceChevron />{/if}</button
+						></span
+					>{/if}
+			</p>
+		{/if}
+	{/snippet}
 	{#snippet developer()}
 		<ApiPeek
 			targets={[
@@ -374,7 +463,7 @@
 		/>
 	{/snippet}
 
-	<div class="act-list">
+	<div class="act-list" {@attach listed.length > 0 && keepHeight}>
 		{#if reviewsUnread}<ProblemNotice error={message('paidReview.loadFailed')} />{/if}
 		{#if flowsPending}
 			<section class="act-group" aria-label={t('activity.pendingWork')}>
@@ -464,11 +553,6 @@
 				</ul>
 			</section>
 		{/if}
-		{#if $queue.recovering && !ui.waitingForTab}
-			<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
-				{t('tabGuidance.checking')}
-			</p>
-		{/if}
 		{#if ui.waitingForTab}
 			<div class="bu-notice" data-size="compact" data-tone="warning" role="status">
 				<CircleAlert size={18} />
@@ -525,40 +609,6 @@
 		<p class="faint small" data-testid="queue-capacity">
 			{t('activity.capacity', { count: $queue.concurrency })}
 		</p>
-		{#if $queue.capacityRetryAt > now}
-			<p class="bu-notice" data-size="compact" data-tone="neutral" role="status">
-				{t('activity.busy', {
-					seconds: formatNumber(Math.ceil(($queue.capacityRetryAt - now) / 1000))
-				})}
-			</p>
-		{/if}
-		{#if $queue.role === 'follower' && !ui.waitingForTab}
-			<p class="bu-notice" data-size="compact" data-tone="neutral">
-				<CircleAlert size={14} /><span>{@render switchTabCopy(t('activity.follower'))}</span>
-			</p>
-		{/if}
-		{#if $queue.paused}
-			<p class="bu-notice" data-size="compact" data-tone="warning">
-				<CircleAlert size={14} />{$queue.paused === 'auth'
-					? t('activity.pausedAuth')
-					: $queue.paused === 'offline'
-						? t('activity.pausedOffline')
-						: $queue.paused === 'storage'
-							? t('activity.pausedStorage')
-							: t('activity.pausedCredits')}
-				{#if $queue.paused !== 'offline'}<span class="api-action"
-						><button
-							class="bu-action btn sm"
-							data-variant="outline"
-							data-trail="activity.resume"
-							onclick={() => ($queue.paused === 'auth' ? (ui.sheet = 'connect') : queue.resume())}
-							>{$queue.paused === 'auth'
-								? openerLabel(t('connectSheet.connect'))
-								: t('activity.resume')}{#if $queue.paused === 'auth'}<SurfaceChevron />{/if}</button
-						></span
-					>{/if}
-			</p>
-		{/if}
 		{#if stoppable.length}
 			<div class="stop-all">
 				<p class="faint small">{t('activity.stopNoRefund')}</p>
@@ -570,104 +620,23 @@
 					>{/if}
 			</div>
 		{/if}
-		{#if running.length}
-			<section class="act-group">
-				<span class="section-title">{t('activity.generating')}</span>
-				{#if running.some((r) => r.state === 'submitting')}<p
-						class="faint small"
-						id="activity-submitting-stop"
-					>
-						{t('activity.stopMayWait')}
-					</p>{/if}
-				<ul>
-					{#each running as r (r.id)}
-						{@const waiting = !r.jobs.some((s) => !!s.id)}
-						<li>
-							<Ring size={18} value={waiting ? undefined : pct(r)} /><span class="act-main"
-								><span class="api-action"><b>{nice(r)}</b></span>{@render modelNote(r)}<span
-									class="muted small"
-									>{[
-										waiting
-											? t('activity.waitingForPixelLab')
-											: formatNumber(pct(r) / 100, { style: 'percent' }),
-										r.jobs[0]?.queuePosition
-											? t('activity.inLine', {
-													position: formatNumber(r.jobs[0].queuePosition)
-												})
-											: ''
-									]
-										.filter(Boolean)
-										.join(' · ')}</span
-								></span
-							>
-							<span class="act-meta num"
-								>{r.submittedAt ? mins(now - r.submittedAt) : ''}<br /><span class="api-action"
-									>{#if r.saving}{t('activity.saving')}{:else if stopping.has(r.id)}<span
-											class="muted">{t('activity.stopping')}</span
-										>{:else}<button
-											class="bu-action btn link small"
-											data-variant="quiet"
-											aria-describedby={r.state === 'submitting'
-												? 'activity-submitting-stop'
-												: undefined}
-											data-trail="activity.stop"
-											onclick={() => void cancelRecords([r.id])}>{t('activity.stop')}</button
-										>{/if}</span
-								></span
-							>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-		{#if queued.length}
-			<section class="act-group">
-				<span class="section-title">{t('activity.waiting')}</span>
-				<ul>
-					{#each queued as r (r.id)}
-						<li>
-							<Ring size={18} value={0} /><span class="act-main"
-								><b>{nice(r)}</b>{@render modelNote(r)}<span class="muted small"
-									>{r.waitingForPlan
-										? planWait(r.waitingForPlan)
-										: Math.max(r.nextAt, $queue.capacityRetryAt) > now
-											? t('activity.retryIn', {
-													seconds: formatNumber(
-														Math.ceil((Math.max(r.nextAt, $queue.capacityRetryAt) - now) / 1000)
-													)
-												})
-											: !app.key
-												? t('activity.needsKey')
-												: t('activity.state.queued')}</span
-								></span
-							>
-							<span class="act-meta"
-								>{#if stopping.has(r.id)}<span class="muted">{t('activity.stopping')}</span
-									>{:else}<button
-										class="bu-action btn link small"
-										data-variant="quiet"
-										data-trail="activity.cancelQueued"
-										onclick={() => void cancelRecords([r.id])}>{t('common.cancel')}</button
-									>{/if}</span
-							>
-						</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-		{#if done.length}
+	</div>
+	<div class="act-list">
+		{@render liveJobs(t('activity.generating'), generating)}
+		{@render liveJobs(t('activity.waiting'), waiting)}
+		{#if running.some((r) => r.state === 'submitting')}<p
+				class="faint small"
+				id="activity-submitting-stop"
+			>
+				{t('activity.stopMayWait')}
+			</p>{/if}
+		{#if recent.length}
 			<section class="act-group">
 				<span class="section-title">{t('activity.recent')}</span>
 				<ul>
-					{#each done as r (r.id)}
+					{#each recent as r (r.id)}
 						<li>
-							{#if r.state === 'done'}<CircleCheck
-									size={16}
-									style="color:var(--ok)"
-								/>{:else if r.state === 'canceled'}<Ban
-									size={16}
-									class="muted"
-								/>{:else}<CircleAlert size={16} style="color:var(--bad)" />{/if}
+							{@render stateIcon(r)}
 							<span class="act-main"
 								><b>{nice(r)}</b>{@render modelNote(r)}
 								{#if r.state === 'failed' || r.state === 'lost'}
@@ -684,13 +653,7 @@
 										>
 											{t('activity.tierHint', { tier: formatNumber(requestTier(r)) })}
 										</span>{/if}
-								{:else}<span class="muted small"
-										>{r.state === 'done'
-											? r.finishedAt && r.submittedAt
-												? mins(r.finishedAt - r.submittedAt)
-												: t('activity.state.done')
-											: stateText(r.state)}</span
-									>{/if}
+								{:else}<span class="muted small">{endText(r)}</span>{/if}
 							</span>
 							<span class="act-meta num muted">{cost(r)}</span>
 						</li>
@@ -766,6 +729,92 @@
 	{/if}
 {/snippet}
 
+{#snippet stateIcon(r: JobRec)}
+	{#if r.state === 'done'}<CircleCheck
+			size={16}
+			style="color:var(--ok)"
+		/>{:else if r.state === 'canceled'}<Ban size={16} class="muted" />{:else}<CircleAlert
+			size={16}
+			style="color:var(--bad)"
+		/>{/if}
+{/snippet}
+
+{#snippet liveJobs(title: string, rows: JobRec[])}
+	{#if rows.length}
+		<section class="act-group">
+			<span class="section-title">{title}</span>
+			<ul class="live-jobs">
+				{#each rows as r (r.id)}<li {@attach keepHeight}>{@render liveJob(r)}</li>{/each}
+			</ul>
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet liveJob(r: JobRec)}
+	{#if r.state === 'queued'}
+		<Ring size={18} value={0} /><span class="act-main"
+			><b>{nice(r)}</b>{@render modelNote(r)}<span class="muted small"
+				>{r.waitingForPlan
+					? planWait(r.waitingForPlan)
+					: Math.max(r.nextAt, $queue.capacityRetryAt) > now
+						? t('activity.retryIn', {
+								seconds: formatNumber(
+									Math.ceil((Math.max(r.nextAt, $queue.capacityRetryAt) - now) / 1000)
+								)
+							})
+						: !app.key
+							? t('activity.needsKey')
+							: t('activity.state.queued')}</span
+			></span
+		>
+		<span class="act-meta"
+			>{#if stopping.has(r.id)}<span class="muted">{t('activity.stopping')}</span>{:else}<button
+					class="bu-action btn link small"
+					data-variant="quiet"
+					data-trail="activity.cancelQueued"
+					onclick={() => void cancelRecords([r.id])}>{t('common.cancel')}</button
+				>{/if}</span
+		>
+	{:else if live(r)}
+		{@const waiting = !r.jobs.some((s) => !!s.id)}
+		<Ring size={18} value={waiting ? undefined : pct(r)} /><span class="act-main"
+			><span class="api-action"><b>{nice(r)}</b></span>{@render modelNote(r)}<span
+				class="muted small"
+				>{[
+					waiting
+						? t('activity.waitingForPixelLab')
+						: formatNumber(pct(r) / 100, { style: 'percent' }),
+					r.jobs[0]?.queuePosition
+						? t('activity.inLine', {
+								position: formatNumber(r.jobs[0].queuePosition)
+							})
+						: ''
+				]
+					.filter(Boolean)
+					.join(' · ')}</span
+			></span
+		>
+		<span class="act-meta num"
+			>{r.submittedAt ? mins(now - r.submittedAt) : ''}<br /><span class="api-action"
+				>{#if r.saving}{t('activity.saving')}{:else if stopping.has(r.id)}<span class="muted"
+						>{t('activity.stopping')}</span
+					>{:else}<button
+						class="bu-action btn link small"
+						data-variant="quiet"
+						aria-describedby={r.state === 'submitting' ? 'activity-submitting-stop' : undefined}
+						data-trail="activity.stop"
+						onclick={() => void cancelRecords([r.id])}>{t('activity.stop')}</button
+					>{/if}</span
+			></span
+		>
+	{:else}
+		{@render stateIcon(r)}<span class="act-main"
+			><b>{nice(r)}</b>{@render modelNote(r)}<span class="muted small">{endText(r)}</span></span
+		>
+		<span class="act-meta num muted">{cost(r)}</span>
+	{/if}
+{/snippet}
+
 {#snippet modelNote(job: JobRec)}
 	{@const model = jobModelLabel(job)}
 	{#if model}<span class="muted small model-note">{model}</span>{/if}
@@ -806,6 +855,15 @@
 	.model-note {
 		display: block;
 		overflow-wrap: anywhere;
+	}
+	/* A waiting job leaves room for the time and Stop it shows once it runs; Stop is a full touch target on phones. */
+	.live-jobs li {
+		min-height: 38px;
+	}
+	@media (max-width: 599px), (max-height: 499px) {
+		.live-jobs li {
+			min-height: 61px;
+		}
 	}
 	.ledger td:first-child {
 		min-inline-size: 11rem;
