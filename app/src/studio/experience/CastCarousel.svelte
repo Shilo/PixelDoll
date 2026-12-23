@@ -66,9 +66,8 @@
 	const reflectionAnimations = new Map<string, Animation>();
 	const animations = new Map<string, Animation>();
 	let previous: Entry[] = [];
-	const heroArt = $derived(
-		groundedThumb(size, castStill(entries.find((entry) => !entry.offset)?.p.id ?? ''), ui.dpr)
-	);
+	const hero = $derived(entries.find((entry) => !entry.offset)?.p.id);
+	const heroArt = $derived(groundedThumb(size, castStill(hero ?? ''), ui.dpr));
 	const artwork = $derived(
 		JSON.stringify(entries.map(({ p }) => groundedThumb(size, castStill(p.id), ui.dpr)))
 	);
@@ -319,16 +318,23 @@
 					<CharacterThumb id={actor.p.id} name={actor.p.name} {size} mounted trim={false} />
 				</div>
 			</button>
+			{#if actor.offset && !actor.leaving && hero}
+				<SelectionRing
+					{size}
+					{span}
+					{width}
+					{zoom}
+					{floorHorizon}
+					{floorFocal}
+					id={actor.p.id}
+					offset={actor.offset}
+					heroId={hero}
+				/>
+			{/if}
 		{/each}
-		<SelectionRing
-			{size}
-			{span}
-			{width}
-			{zoom}
-			{floorHorizon}
-			{floorFocal}
-			selectedId={entries.find((entry) => !entry.offset)?.p.id ?? null}
-		/>
+		{#if hero}
+			<SelectionRing {size} {span} {width} {zoom} {floorHorizon} {floorFocal} id={hero} />
+		{/if}
 	</div>
 </div>
 
