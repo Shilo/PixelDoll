@@ -714,7 +714,8 @@
 		untrack(() => {
 			if (!failure || failure === reportedFailure) return;
 			reportedFailure = failure;
-			if (!(opening && ui.toast && ui.toastTone === 'danger')) toast(failure, { tone: 'danger' });
+			if (!(opening && ui.toasts.some(({ tone }) => tone === 'danger')))
+				toast(failure, { tone: 'danger' });
 		});
 	});
 	$effect(() => {

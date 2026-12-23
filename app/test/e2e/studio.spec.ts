@@ -842,6 +842,12 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 	await page.keyboard.press('Enter');
 	await expect(notice).toHaveCount(0);
 	await expect(world).toBeFocused();
+	// So does a notice that gives way to another.
+	await showNotification(page, 'Saved changes');
+	await dismiss().focus();
+	await showNotification(page, 'Item removed', { duration: 0 });
+	await expect(world).toBeFocused();
+	await dismiss().click();
 	await showNotification(page, 'Preparing download…', { pending: true });
 	await expect(notice).toContainText('Preparing download…');
 	await expect(notice.locator('.bu-notice-indicator .bu-ring[data-spin]')).toBeVisible();
@@ -868,9 +874,14 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 	await showNotification(page, 'Could not save your character.', { tone: 'danger' });
 	await expect(dialog.getByRole('alert')).toContainText('Could not save your character.');
 	await showNotification(page, 'Downloaded example.zip');
-	await expect(dialog.getByRole('alert')).toContainText('Could not save your character.');
-	await expect(notice).not.toContainText('Downloaded example.zip');
-	await dismiss().click();
+	// What worked shows beside the error, which stays until it is dismissed.
+	await expect(
+		dialog.getByRole('status').filter({ hasText: 'Downloaded example.zip' })
+	).toBeVisible();
+	const failure = dialog.getByRole('alert');
+	await expect(failure).toContainText('Could not save your character.');
+	await failure.getByRole('button', { name: 'Dismiss notification' }).click();
+	await expect(failure).toHaveCount(0);
 	await expect(dialog).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
@@ -920,6 +931,7 @@ test('notifications support optional titles, keyboard dismissal and visible erro
 		})
 		.toBe(true);
 	expect(await notice.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+	await dismiss().click();
 	// An uncaught error gets a notice whose Report previews the public issue; nothing from the error text leaks into it.
 	await page.evaluate(() =>
 		setTimeout(() => {
@@ -2182,8 +2194,7 @@ test('top notifications fit both themes across desktop, tablet and phone orienta
 						async ({ message, options }) => {
 							const path = '/src/studio/state.svelte.ts',
 								state = await import(path);
-							// A danger notice blocks lesser ones until dismissed.
-							state.dismissToast();
+							for (const { id } of state.ui.toasts) state.dismissToast(id);
 							state.toast(message, options);
 						},
 						{
@@ -18817,7 +18828,7 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	// The notice takes it back.
 	await deleteItem();
 	await expect(tile()).toHaveCount(0);
-	const notice = page.locator('.bu-toast');
+	const notice = page.locator('.toast');
 	await expect(notice).toContainText('Moved Red cape to Trash');
 	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
 	await expect(tile()).toHaveCount(1);
@@ -18856,7 +18867,10 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await fromMenu('Red cape');
 	await expect(notice).toContainText("Red cape wasn't moved to Trash. Try again.");
 	await expect(page.getByRole('button', { name: /^Red cape/, pressed: true })).toBeVisible();
-	await notice.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+	await notice
+		.getByRole('alert')
+		.getByRole('button', { name: 'Dismiss notification', exact: true })
+		.click();
 	await fromMenu('Red cape');
 	await expect(notice).toContainText('Moved Red cape to Trash');
 	await notice.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -18879,7 +18893,10 @@ test('a deleted item comes back from the notice, the history and the Trash after
 	await expect(notice).toContainText('Your latest changes could not be saved.');
 	await expect(tile()).toHaveCount(1);
 	await page.evaluate(() => (window as unknown as { restorePut: () => void }).restorePut());
-	await notice.getByRole('button', { name: 'Dismiss notification', exact: true }).click();
+	await notice
+		.getByRole('alert')
+		.getByRole('button', { name: 'Dismiss notification', exact: true })
+		.click();
 	await fromMenu('Red cape');
 	await expect(notice).toContainText('Moved Red cape to Trash');
 	await expect(helmet).toHaveAttribute('aria-pressed', 'false');

@@ -3,7 +3,7 @@
 // nothing, and every failure becomes a status (and, in the background, at most one notice), never a thrown error.
 import { lazy } from '../lib/lazy.ts';
 import { sha256, stableStringify } from '../lib/image/hash.ts';
-import { message, sameMessage, type Message } from '../lib/message.ts';
+import { message, type Message } from '../lib/message.ts';
 import {
 	byScope,
 	characterFolder,
@@ -91,8 +91,7 @@ import {
 	prepareWorkspaceExport,
 	linkedRevision,
 	store,
-	toast,
-	ui
+	toast
 } from './state.svelte.ts';
 import { timeAgo } from './timeAgo.ts';
 import { t } from 'whisper-i18n/svelte';
@@ -553,17 +552,18 @@ const lasting = { tone: 'warning' as const, report: false, duration: 0 };
 
 /** The project folder notice last shown and the character it is about, so a publish that resolves that character's
  *  problem can take it down again. */
-let shownNotice: { id: string; linkedAt: string; text: Message } | undefined;
+let shownNotice: { id: string; linkedAt: string; toast: number | false } | undefined;
 const notice = (link: FolderLink, text: Message, options: Parameters<typeof toast>[1]) => {
 	const id = link.characterId;
-	shownNotice = { id, linkedAt: link.linkedAt, text };
-	return toast(text, options);
+	const shown = toast(text, options);
+	shownNotice = { id, linkedAt: link.linkedAt, toast: shown };
+	return shown;
 };
 /** Takes down the notice about this character once its problem is resolved, unless another notice replaced it. */
 function clearNotice(id: string, linkedAt?: string) {
 	if (shownNotice?.id !== id || (linkedAt !== undefined && shownNotice.linkedAt !== linkedAt))
 		return;
-	if (sameMessage(ui.toast as Message | undefined, shownNotice.text)) dismissToast();
+	if (shownNotice.toast) dismissToast(shownNotice.toast);
 	shownNotice = undefined;
 }
 

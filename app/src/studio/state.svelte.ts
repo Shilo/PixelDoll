@@ -2,7 +2,6 @@
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
 import { DEFAULT_MOUNT, storedMount, type MountLink } from '../lib/rig/mount-link.ts';
-import type { Snippet } from 'svelte';
 import { formDrafts } from './formDrafts.ts';
 import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
 import { playAudioCue } from './audio.svelte.ts';
@@ -528,16 +527,8 @@ export const ui = $state({
 	frame: 0,
 	zoom: 0, // device px per sprite px; 0 = fit
 	bg: 'checker' as 'checker' | 'solid',
-	toast: '' as string | Message | Message[] | Snippet,
-	toastTitle: '' as string | Message,
-	toastPending: false,
-	toastTone: 'info' as 'info' | 'success' | 'warning' | 'danger',
-	toastSheet: null as SheetId,
-	toastAction: null as (() => void | Promise<void>) | null,
-	toastActionLabel: '' as string | Message,
-	toastAfterUpdate: false,
-	/** What the notice's Report action sends: set for danger and warning notices. */
-	toastProblem: null as Problem | null,
+	/** The notices on screen in the order they came, at most one of each kind (see toast). */
+	toasts: [] as Toast[],
 	waitingForTab: false // a spending action waits for the other tab that runs the jobs
 });
 export type ConnectionPurchase = {
@@ -724,17 +715,38 @@ export function setTheme(theme: typeof ui.theme) {
 export function toggleTheme() {
 	setTheme(ui.theme === 'dark' ? 'light' : 'dark');
 }
-let toastT: ReturnType<typeof setTimeout> | undefined;
-let toastRemaining = 0,
-	toastStarted = 0;
-let toastRevision = 0,
-	toastActivating: number | null = null;
-let onToastDismiss: (() => void) | undefined;
+/** What runs behind a notice: its countdown and what closing it does. */
+interface ToastClock {
+	/** Milliseconds left when the timer last started. Zero keeps the notice until it is dismissed or replaced. */
+	left: number;
+	startedAt: number;
+	timer?: ReturnType<typeof setTimeout>;
+	activating?: boolean;
+	onDismiss?: () => void;
+}
+const toastClocks = new Map<number, ToastClock>();
+let toastCount = 0;
 const toastPauses = new Set<'pointer' | 'focus' | 'hidden'>();
+export interface Toast {
+	id: number;
+	/** 'problem': an error, or a warning with Report. 'choice': something to act on, or kept until dismissed.
+	 *  'passing': the rest, which gives way to anything newer. */
+	kind: 'problem' | 'choice' | 'passing';
+	text: string | Message | Message[];
+	title: string | Message;
+	tone: 'info' | 'success' | 'warning' | 'danger';
+	pending: boolean;
+	sheet: SheetId;
+	action: (() => void | Promise<void>) | null;
+	actionLabel: string | Message;
+	afterUpdate: boolean;
+	/** What this notice's Report button sends, captured when it was shown. */
+	problem: Problem | null;
+}
 export interface ToastOptions {
 	title?: string | Message;
 	pending?: boolean;
-	tone?: typeof ui.toastTone;
+	tone?: Toast['tone'];
 	duration?: number;
 	action?: () => void | Promise<void>;
 	/** Names the explicit button that runs `action`: without it, the whole notice stays the button. */
@@ -758,82 +770,82 @@ const firstMessage = (value: unknown): Message | undefined =>
 			? (value as Message)
 			: undefined;
 /** A toast's text for the debug log: the message key beside the shown, translated text. */
-const toastText = (value: unknown): string =>
-	value === undefined || value === ''
+const toastText = (value: Toast['text'] | undefined): string =>
+	!value
 		? ''
 		: typeof value === 'string'
 			? value
 			: Array.isArray(value)
 				? value.map(toastText).join(' ')
-				: firstMessage(value)
-					? `[${(value as Message).key}] ${displayMessage(value as Message)}`
-					: '[custom content]';
+				: `[${value.key}] ${displayMessage(value)}`;
 /** Something failed that no surface handled: a warning with a Report action, once per distinct error. It never
- *  replaces a notice the person may still act on (Undo, Try again, a pending step). */
+ *  replaces a problem the person may still act on (Try again, Report) or a pending step. */
 export const unexpectedError = onceShown(
 	(error) =>
-		!(ui.toast && (ui.toastAction || ui.toastPending || typeof ui.toast === 'function')) &&
+		!ui.toasts.some(({ kind, pending }) => kind === 'problem' || pending) &&
 		toast(message('report.unexpected'), {
 			tone: 'warning',
 			duration: 10000,
 			error,
 			report: 'uncaught'
-		})
+		}) !== false
 );
-function stopToastTimer() {
-	clearTimeout(toastT);
-	toastT = undefined;
+/** Forgets a notice's countdown: the notice left or another took its place. */
+function endClock(id: number) {
+	const clock = toastClocks.get(id);
+	clearTimeout(clock?.timer);
+	toastClocks.delete(id);
+	return clock;
 }
-export function dismissToast() {
-	const onDismiss = onToastDismiss;
-	onToastDismiss = undefined;
-	stopToastTimer();
-	toastRevision++;
-	toastRemaining = 0;
-	toastPauses.clear();
-	ui.toast = '';
-	ui.toastTitle = '';
-	ui.toastPending = false;
-	ui.toastAction = null;
-	ui.toastActionLabel = '';
-	ui.toastAfterUpdate = false;
-	ui.toastProblem = null;
-	onDismiss?.();
+/** Closes a notice, unless it already left. */
+export function dismissToast(id: number) {
+	const clock = endClock(id);
+	if (!clock) return;
+	ui.toasts = ui.toasts.filter((toast) => toast.id !== id);
+	// The last notice can disappear before the pointer or focus leaves it: the next one must not inherit that pause.
+	if (!ui.toasts.length)
+		for (const reason of ['pointer', 'focus'] as const) toastPauses.delete(reason);
+	clock.onDismiss?.();
 }
-export async function activateToast() {
-	if (!ui.toast || toastActivating === toastRevision) return;
-	const revision = toastRevision;
-	toastActivating = revision;
-	stopToastTimer();
+export async function activateToast(id: number) {
+	const clock = toastClocks.get(id);
+	if (!clock || clock.activating) return;
+	clock.activating = true;
+	stopClock(clock);
 	try {
-		await ui.toastAction?.();
+		await ui.toasts.find((toast) => toast.id === id)?.action?.();
 	} finally {
-		if (toastActivating === revision) toastActivating = null;
-		// The action may have opened a different notification while it was running.
-		if (toastRevision === revision) dismissToast();
+		// The action may have opened a different notice in this one's place while it was running.
+		dismissToast(id);
 	}
 }
-function armToast() {
-	if (!toastRemaining || toastPauses.size || toastActivating === toastRevision) return;
-	toastStarted = Date.now();
-	toastT = setTimeout(dismissToast, toastRemaining);
+function stopClock(clock: ToastClock) {
+	if (!clock.timer) return;
+	clearTimeout(clock.timer);
+	clock.timer = undefined;
+	clock.left = Math.max(1, clock.left - (Date.now() - clock.startedAt));
 }
-export function pauseToast(reason: 'pointer' | 'focus' | 'hidden') {
-	if (toastT) {
-		stopToastTimer();
-		toastRemaining = Math.max(1, toastRemaining - (Date.now() - toastStarted));
+function runClocks() {
+	if (toastPauses.size) return;
+	for (const [id, clock] of toastClocks) {
+		if (!clock.left || clock.timer || clock.activating) continue;
+		clock.startedAt = Date.now();
+		clock.timer = setTimeout(() => dismissToast(id), clock.left);
 	}
+}
+/** The pointer or focus on any notice, or a hidden tab, stops every countdown. */
+export function pauseToasts(reason: 'pointer' | 'focus' | 'hidden') {
+	for (const clock of toastClocks.values()) stopClock(clock);
 	toastPauses.add(reason);
 }
-export function resumeToast(reason: 'pointer' | 'focus' | 'hidden') {
+export function resumeToasts(reason: 'pointer' | 'focus' | 'hidden') {
 	toastPauses.delete(reason);
-	if (!toastT) armToast();
+	runClocks();
 }
-/** A zero duration keeps the message until dismissed or replaced. Return false when an unresolved error takes priority. */
-export function toast(
-	s: string | Message | Message[] | Snippet,
-	options: number | ToastOptions = 4000
-) {
+/** Shows a notice and returns its ID. A newer notice takes the place of the one of its kind and ends a passing one, so a
+ *  message in passing never takes away an Undo and an error never hides that something worked. A zero duration keeps it
+ *  until it is dismissed or replaced. Returns false when an unresolved error outranks this problem. */
+export function toast(s: Toast['text'], options: number | ToastOptions = 4000) {
 	let o: ToastOptions = typeof options === 'number' ? { duration: options } : options;
 	// The person's own Cancel at the storage warning is not a failure: no alarm and nothing to report.
 	if (notSentByChoice(o.error ?? s)) o = { ...o, tone: 'info', report: false };
@@ -844,27 +856,35 @@ export function toast(
 			...(o.error === undefined ? [] : [o.error])
 		]);
 	}
-	if (ui.toast && ui.toastTone === 'danger' && o.tone !== 'danger') return false;
+	const problem =
+		o.report !== false &&
+		(o.tone === 'danger' ||
+			(o.tone === 'warning' && (o.error != null || o.report === true || o.report === 'uncaught')));
+	const kind: Toast['kind'] =
+		o.tone === 'danger' || problem
+			? 'problem'
+			: o.action || o.duration === 0
+				? 'choice'
+				: 'passing';
+	const before = ui.toasts.find((shown) => shown.kind === kind);
+	if (kind === 'problem' && before?.tone === 'danger' && o.tone !== 'danger') return false;
 	// Only shown notices, by message key: the text can hold names or provider replies.
 	const noticeKey = (firstMessage(s) ?? firstMessage(o.title))?.key;
 	if (noticeKey && (o.tone === 'danger' || o.tone === 'warning'))
 		track({ kind: 'notice', key: noticeKey, tone: o.tone === 'danger' ? 'error' : 'warning' });
-	stopToastTimer();
-	toastRevision++;
-	ui.toast = s;
-	ui.toastTitle = o.title ?? '';
-	ui.toastPending = o.pending ?? false;
-	ui.toastTone = o.tone ?? 'info';
-	ui.toastSheet = ui.sheet;
-	ui.toastAction = o.action ?? null;
-	ui.toastActionLabel = o.actionLabel ?? '';
-	ui.toastAfterUpdate = o.afterUpdate ?? false;
-	onToastDismiss = o.onDismiss;
-	const reportable =
-		o.tone === 'danger' ||
-		(o.tone === 'warning' && (o.error != null || o.report === true || o.report === 'uncaught'));
-	ui.toastProblem =
-		reportable && o.report !== false
+	const id = ++toastCount;
+	const next: Toast = {
+		id,
+		kind,
+		text: s,
+		title: o.title ?? '',
+		tone: o.tone ?? 'info',
+		pending: o.pending ?? false,
+		sheet: ui.sheet,
+		action: o.action ?? null,
+		actionLabel: o.actionLabel ?? '',
+		afterUpdate: o.afterUpdate ?? false,
+		problem: problem
 			? captureProblem(
 					{
 						message: firstMessage(s) ?? firstMessage(o.title),
@@ -876,10 +896,23 @@ export function toast(
 					},
 					performance.now()
 				)
-			: null;
-	toastRemaining = o.duration ?? (o.tone === 'danger' ? 0 : o.tone === 'warning' ? 8000 : 4000);
-	armToast();
-	return true;
+			: null
+	};
+	for (const shown of ui.toasts)
+		if (shown.kind === kind || shown.kind === 'passing') endClock(shown.id);
+	// In place, so the notices around it never move under the pointer.
+	ui.toasts = before
+		? ui.toasts.flatMap((shown) =>
+				shown.kind === kind ? next : shown.kind === 'passing' ? [] : shown
+			)
+		: [...ui.toasts.filter((shown) => shown.kind !== 'passing'), next];
+	toastClocks.set(id, {
+		left: o.duration ?? (o.tone === 'danger' ? 0 : o.tone === 'warning' ? 8000 : 4000),
+		startedAt: 0,
+		onDismiss: o.onDismiss
+	});
+	runClocks();
+	return id;
 }
 
 /** Only the queue-leader tab drives generations. A spending action `waits` and runs once this tab takes over the jobs and
