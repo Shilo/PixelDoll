@@ -162,6 +162,10 @@ export interface Rig {
 /** The one-frame move of the standing views that characters are created and imported with (UI "Default"). Not `rest`, which
  * names the item pipeline's pseudo cells (items.ts restKey); the reserved id a user's move can never take. */
 export const DEFAULT_MOVE = 'default';
+/** A humanoid (mannequin) body: estimate-skeleton and Skeleton V3 fit only its 18 humanoid joints, so a four-legged
+ *  (quadruped template) body is neither measured nor posed on them. Absent means a mannequin (older and setup rigs). */
+export const humanoidBody = (rig: Pick<Rig, 'template'>) =>
+	!rig.template || rig.template === 'mannequin';
 
 export function pinnedArtwork(rig: Rig): Sha256[] {
 	return [

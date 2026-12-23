@@ -172,6 +172,28 @@ export function checkWork(frames: number, frame: Size) {
 		);
 }
 
+/** Images that stand on one ground point: the canvas that holds them all, that point, and where each one goes. A body with an
+ *  odd width stands on a half pixel, so the places are rounded: pixels are copied whole. */
+export function onOneGround(
+	shots: readonly { image: Img; ground: { x: number; y: number }; lift?: number }[]
+) {
+	const x = Math.max(...shots.map(({ ground }) => ground.x)),
+		y = Math.max(...shots.map(({ ground, lift = 0 }) => ground.y + lift));
+	const at = shots.map(({ ground, lift = 0 }) => ({
+		x: Math.round(x - ground.x),
+		y: Math.round(y - ground.y - lift)
+	}));
+	return {
+		frame: {
+			x,
+			y,
+			w: Math.max(...shots.map(({ image }, i) => at[i].x + image.w)),
+			h: Math.max(Math.ceil(y), ...shots.map(({ image }, i) => at[i].y + image.h))
+		},
+		at
+	};
+}
+
 function cropOf(sheets: SheetSpec[], frame: Size, withPivot: boolean): Crop {
 	let left = Infinity,
 		top = Infinity,

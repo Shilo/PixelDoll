@@ -26,6 +26,7 @@ import {
 	variantRamp
 } from './palette.ts';
 import { isGarment, regionOf } from './regions.ts';
+import { authoredPixels } from '../compose/bodyMatch.ts';
 import { hiddenSlots } from '../compose/compose.ts';
 import { ownValue } from '../runtime/paperdoll.js';
 
@@ -296,7 +297,13 @@ export function storeVariants(m: Manifest, ...selections: Preset['variants'][]) 
 }
 
 export function recolor(p: Project, variants: Preset['variants']): Project {
-	return recolorProject(p, variants, variantRampOf);
+	const out = recolorProject(p, variants, variantRampOf);
+	if (out !== p)
+		for (const [hash, image] of p.images) {
+			const dyed = out.images.get(hash);
+			if (dyed && dyed !== image) authoredPixels.set(dyed, authoredPixels.get(image) ?? image);
+		}
+	return out;
 }
 
 /** Random outfit: each non-body slot gets none or one of its items; each unlinked material keeps its source or gets a swatch. */

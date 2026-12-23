@@ -24,7 +24,7 @@ import { activeRiderPose } from '../experience/riderPose.ts';
 import { encodeShareMedia, SHARE_SCALES } from '../shareMedia.ts';
 import { activeStoredProject, ui } from '../state.svelte.ts';
 import { AgentError, checkAbort, type Json, type ToolHandler } from './contract.ts';
-import { checkWork, planEvidence, type SheetCell } from './evidence.ts';
+import { checkWork, onOneGround, planEvidence, type SheetCell } from './evidence.ts';
 
 /** The stage's frame time: the script steps Play as a 60 Hz display does. */
 const TICK_MS = 1000 / 60;
@@ -219,15 +219,14 @@ export function runScript(
 
 /** The shots on one canvas, standing on one ground point, each lifted by its jump. */
 function stage(shots: PlayShot[]) {
-	const drawn = shots.filter((shot) => shot.image);
+	const drawn = shots.filter((shot): shot is PlayShot & { image: Img } => !!shot.image);
 	if (!drawn.length) throw new AgentError('Play draws nothing for this character.', 'not_ready');
-	const x = Math.max(...drawn.map(({ ground }) => ground.x)),
-		y = Math.max(...drawn.map(({ ground, lift }) => ground.y + lift));
-	const w = x + Math.max(...drawn.map(({ image, ground }) => image!.w - ground.x)),
-		h = Math.max(y, ...drawn.map(({ image, ground, lift }) => y - ground.y - lift + image!.h));
+	const { frame, at } = onOneGround(drawn);
+	const places = new Map<PlayShot, (typeof at)[number]>(drawn.map((shot, i) => [shot, at[i]]));
 	return shots.map((shot) => {
-		const image = makeImg(w, h);
-		if (shot.image) over(image, shot.image, x - shot.ground.x, y - shot.ground.y - shot.lift);
+		const image = makeImg(frame.w, frame.h),
+			place = places.get(shot);
+		if (shot.image && place) over(image, shot.image, place.x, place.y);
 		return image;
 	});
 }
@@ -261,12 +260,12 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		clientName
 	);
 	const scope: Record<string, Json> = {
-		characterId: String(args.characterId),
 		mode: side ? 'side' : 'topdown',
 		...to?.scope
 	};
 	const recovered = await to?.recover();
-	if (recovered) return artifacts!.savedResult(scope, recovered);
+	if (recovered)
+		return artifacts!.savedResult({ ...artifacts!.namedCharacter(args), ...scope }, recovered);
 	const { look } = await import('./freeTools.ts');
 	const c = await look(args.characterId, signal);
 	const project = c.project,
@@ -319,6 +318,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		} as Json;
 	});
 	const facts = {
+		characterId: c.id,
 		...scope,
 		mounted,
 		...(stowed && { stowed: true }),
