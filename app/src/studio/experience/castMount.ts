@@ -34,13 +34,7 @@ import {
 /** The settings a character's cast still is drawn with beyond the plain still: the mount's while it shows (with linked
  *  mounts' loads), and Stow; '' while neither is on. */
 export function castKey(id: string) {
-	const mount = experience.mountShown && [
-		experience.mountLegs,
-		experience.flying,
-		experience.ridingPoses[id] ?? '',
-		experience.liveRoles[id]?.idle ?? '',
-		mountLoads()
-	];
+	const mount = experience.mountShown && [experience.mountLegs, experience.flying, mountLoads()];
 	return mount || experience.stowed ? JSON.stringify([mount, experience.stowed]) : '';
 }
 
@@ -63,7 +57,6 @@ const mountedRenders = new WeakMap<
  *  ground in the image. `facing` asks for a travel facing (default: the character's default facing); `direction` is the
  *  facing the rider is drawn in. A string is why the mount cannot carry it there; null when nothing could be drawn. */
 export function mountedRider(
-	id: string,
 	project: Project,
 	items: Preset['items'],
 	{
@@ -94,9 +87,9 @@ export function mountedRider(
 		velocity: { x: 0, y: 0 },
 		riding: true,
 		defaultDirection: facing,
-		riderPose: activeRiderPose(id, project.manifest),
+		riderPose: activeRiderPose(project.manifest),
 		items,
-		clips: currentLiveClips(id, project.manifest.rig.animations)
+		clips: currentLiveClips(project.manifest)
 	});
 	const place = mountPlacement(
 		project,
@@ -170,7 +163,7 @@ export function mountedStill(
 	const cacheKey = stableStringify([revision, items, castKey(id)]);
 	const cached = mountedRenders.get(project);
 	if (cached?.key === cacheKey && cached.bodyFitting === bodyFitting) return cached.still;
-	const rider = mountedRider(id, project, items, { bodyFitting, stowed: experience.stowed });
+	const rider = mountedRider(project, items, { bodyFitting, stowed: experience.stowed });
 	let still: CharacterStill | null = null;
 	if (rider && typeof rider !== 'string') {
 		const { image, ground } = rider;

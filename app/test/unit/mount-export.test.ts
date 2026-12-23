@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { DEFAULT_MOVE } from '../../src/lib/rig/rig.ts';
+import type { Manifest } from '../../src/lib/store/manifest.ts';
 import { bakedFrame } from '../../src/lib/compose/compose.ts';
 import { setMountResolver } from '../../src/studio/experience/mountSource.ts';
 import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
@@ -8,8 +9,7 @@ import { equipmentFixture } from './equipment-fixture.ts';
 vi.mock('../../src/studio/experience/liveViews.ts', async () => {
 	const { liveClips } = await import('../../src/studio/experience/liveRoles.ts');
 	return {
-		currentLiveClips: (_id: string, animations: Parameters<typeof liveClips>[0]) =>
-			liveClips(animations)
+		currentLiveClips: ({ rig }: Manifest) => liveClips(rig.animations)
 	};
 });
 vi.mock('../../src/studio/experience/riderPose.ts', () => ({ activeRiderPose: () => undefined }));
@@ -64,7 +64,7 @@ test('mount.json says when the rider or the mount holds one cell of a longer cli
 		() => source,
 		() => 0
 	);
-	const pair = () => mountPair('rig-rider', rider, items, source)!;
+	const pair = () => mountPair(rider, items, source)!;
 	// Neither has an idle: Studio shows both standing on the walk's first frame.
 	const { idle, walk } = pair().facings.south!;
 	expect(idle!.rider).toEqual({ clip: 'walk', direction: 'south', cell: 0 });
@@ -109,7 +109,7 @@ test('mount.json places the rider’s own pivot, not the facing’s grounding po
 		() => source,
 		() => 0
 	);
-	const pair = mountPair('rig-rider', rider, items, source)!;
+	const pair = mountPair(rider, items, source)!;
 	const p = resolveLive(buildPresentation(rider), {
 		velocity: { x: 0, y: 0 },
 		riding: true,
@@ -160,7 +160,7 @@ test('mount.json flies only with the mount’s Fly choice, and has no flight wit
 			() => source,
 			() => 0
 		);
-		return Object.keys(mountPair('rig-rider', rider, items, source)!.facings.south!).sort();
+		return Object.keys(mountPair(rider, items, source)!.facings.south!).sort();
 	};
 	// Automatic finds no clip named for flight, and Don't fly turns it off.
 	expect(pair()).toEqual(['idle', 'walk']);

@@ -93,7 +93,7 @@
 	const facings = $derived(availability?.directions.length ? availability.directions : DIRECTIONS);
 	const facing = $derived(facings.includes(chosenFacing) ? chosenFacing : facings[0]);
 	const grounding = $derived(rider ? previewBounds(rider.project) : null);
-	const pose = $derived(rider ? activeRiderPose(rider.id, rider.project.manifest) : undefined);
+	const pose = $derived(rider ? activeRiderPose(rider.project.manifest) : undefined);
 	// A rider set to No mount (mount-link.ts) stands on foot here, with no seat to adjust.
 	const rides = $derived.by(() => {
 		void doc.rev;
@@ -111,7 +111,7 @@
 					riderPose: pose,
 					items: rider.items,
 					defaultDirection: facing,
-					clips: currentLiveClips(rider.id, rider.project.manifest.rig.animations)
+					clips: currentLiveClips(rider.project.manifest)
 				})
 			: null
 	);
@@ -125,7 +125,7 @@
 						riding: true,
 						items: rider.items,
 						defaultDirection: facing,
-						clips: currentLiveClips(rider.id, rider.project.manifest.rig.animations)
+						clips: currentLiveClips(rider.project.manifest)
 					}).clip
 				: null
 	);

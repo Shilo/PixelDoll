@@ -8,11 +8,7 @@ import { downloadFilename } from '../../lib/export/download-filename.ts';
 import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts';
 import { previewBounds } from '../experience/bounds.ts';
 import { rideImage } from '../experience/castMount.ts';
-import {
-	currentLiveClips,
-	currentLiveLayering,
-	currentLiveRoleChoices
-} from '../experience/liveViews.ts';
+import { currentLiveClips, currentLiveLayering } from '../experience/liveViews.ts';
 import { mountPlacement } from '../experience/mountPlacement.ts';
 import { ridesMount } from '../../lib/rig/mount-link.ts';
 import {
@@ -312,7 +308,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 	const project = c.project,
 		{ animations } = project.manifest.rig;
 	checkWork(count, previewBounds(project).body);
-	const roles = currentLiveClips(c.id, animations);
+	const roles = currentLiveClips(project.manifest);
 	if (mounted && !ridesMount(project.manifest.rig.mount))
 		throw new AgentError(NO_MOUNT_REASON, 'not_ready');
 	const mount = mounted
@@ -328,10 +324,15 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		),
 		roles,
 		side,
-		...playCarrier(project, currentLiveRoleChoices(c.id), mount, experience.mountAttacks[c.id]),
-		riderPose: activeRiderPose(c.id, project.manifest),
+		...playCarrier(
+			project,
+			project.manifest.play?.roles,
+			mount,
+			project.manifest.play?.mountAttacks
+		),
+		riderPose: activeRiderPose(project.manifest),
 		items: c.outfit as Preset['items'],
-		layering: currentLiveLayering(c.id),
+		layering: currentLiveLayering(project.manifest),
 		facing: c.open ? ui.dir : undefined
 	};
 	const grounded = scene.lift ? -1 : steps.findIndex((step) => step.flying);

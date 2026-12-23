@@ -1059,9 +1059,9 @@ test('the ZIP carries the Play mode clips and rebuilds when a Play mode choice c
 	await expect(button).toBeEnabled();
 	await page.evaluate(
 		async ({ id, other }) => {
-			const path = '/src/studio/experience/liveViews.ts';
-			const { chooseLiveRole } = await import(path);
-			chooseLiveRole(id, 'walk', other);
+			const path = '/src/studio/state.svelte.ts';
+			const { savePlay } = await import(path);
+			await savePlay(id, () => ({ roles: { walk: other } }));
 		},
 		{ id, other }
 	);

@@ -8,13 +8,12 @@ import { sha256 } from '../../src/lib/image/hash.ts';
 import { domError, files, memoryFolder } from './project-folder-memory.ts';
 
 const studio = vi.hoisted(() => ({
-	doc: { id: '', items: { hat: '' }, variants: {}, loading: false, error: '' },
+	doc: { id: '', rev: 0, items: { hat: '' }, variants: {}, loading: false, error: '' },
 	store: {
 		project: { images: new Map(), manifest: { name: '', rig: { animations: [] } } },
 		projects: [{ id: 'hero' }, { id: 'mage' }]
 	},
 	ui: { toast: null as unknown },
-	currentLiveRoleChoices: vi.fn<() => Record<string, string> | undefined>(() => undefined),
 	toast: vi.fn(),
 	hasUnsavedCharacterEdits: vi.fn(() => false),
 	characterEditRevision: vi.fn(() => 0),
@@ -63,9 +62,6 @@ vi.mock('../../src/studio/audio.svelte.ts', () => ({}));
 vi.mock('../../src/studio/automation/activity.ts', () => ({ ready: async () => {} }));
 vi.mock('../../src/studio/exportLayering.ts', () => ({ exportActionLayering: vi.fn() }));
 vi.mock('../../src/studio/experience/liveViews.ts', () => ({
-	currentLiveLayering: vi.fn(),
-	currentLiveRoleChoices: studio.currentLiveRoleChoices,
-	currentRidingPose: vi.fn(),
 	exportPlayRoles: vi.fn()
 }));
 vi.mock('../../src/lib/export/build.ts', () => ({ buildExport: studio.buildExport }));
@@ -394,11 +390,11 @@ it('previews the same folder plan as publish, bound to saved edits and the exact
 	await expect(call(tool)).rejects.toMatchObject({ code: 'not_ready' });
 	studio.characterEditRevision.mockReturnValue(0);
 	studio.buildExport.mockImplementationOnce(async (project, options) => {
-		studio.currentLiveRoleChoices.mockReturnValue({ idle: 'walk' });
+		// A Play choice saved meanwhile counts as an edit (state.svelte.ts showChoices).
+		studio.doc.rev++;
 		return publishExport(project, options);
 	});
 	await expect(call(tool)).rejects.toMatchObject({ code: 'not_ready' });
-	studio.currentLiveRoleChoices.mockReturnValue(undefined);
 	studio.readExportSettings.mockResolvedValueOnce({}).mockResolvedValueOnce({ fps: 30 });
 	await expect(call(tool)).rejects.toMatchObject({ code: 'not_ready' });
 	const controller = new AbortController();

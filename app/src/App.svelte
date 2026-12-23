@@ -6,10 +6,8 @@
 	import { workspaceCopy } from './lib/store/workspace-mode.ts';
 	import { localDeveloperToolsEnabled, watchDeveloperMode } from './studio/developerMode.svelte.ts';
 	import { watchMountPreferences } from './studio/experience/riderPose.ts';
-	import { watchLivePreferences } from './studio/experience/liveViews.ts';
 	import { applyRiderPose } from './studio/mountPreview.ts';
 	import { experience } from './studio/experience/state.svelte.ts';
-	import { doc } from './studio/state.svelte.ts';
 	import { syncAudio, watchAudio } from './studio/audio.svelte.ts';
 	import { watchPromptSuggestions } from './studio/promptSuggestions.svelte.ts';
 
@@ -31,18 +29,13 @@
 	const current = () => location.hash.replace(/^#/, '') || '/';
 	let route = $state(import.meta.env.DEV ? current() : '/');
 	$effect(watchDeveloperMode);
-	// Preview follows another tab only when this character's mounting changed, not for unrelated mount settings.
+	// Preview follows another tab only when it shows or hides the mount, not for unrelated mount settings.
 	$effect(() =>
 		watchMountPreferences((previous) => {
-			if (
-				previous.show !== experience.mountShown ||
-				previous.poses[doc.id] !== experience.ridingPoses[doc.id]
-			)
-				applyRiderPose();
+			if (previous.show !== experience.mountShown) applyRiderPose();
 		})
 	);
 	$effect(watchPromptSuggestions);
-	$effect(watchLivePreferences);
 	$effect(watchAudio);
 	$effect(syncAudio);
 	// Every theme select, including ones in sheets and popovers added later, keeps the width of its longest option, so

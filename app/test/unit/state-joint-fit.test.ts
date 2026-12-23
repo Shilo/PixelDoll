@@ -637,6 +637,17 @@ describe('State joint fit service', () => {
 		expect(db.update).not.toHaveBeenCalled();
 	});
 
+	test('a Play choice made after review neither blocks the paid save nor gets lost', async () => {
+		vi.mocked(measureJoints).mockImplementation(async (image) => ({
+			keypoints: pose(),
+			record: receipt(await cellHash(image))
+		}));
+		const review = await measureStateJoints(await quoteStateJointFit('rig-test', 'glow'));
+		record.manifest.play = { roles: { idle: 'glow' } };
+		await saveStateJointFit(review);
+		expect(record.manifest.play).toEqual({ roles: { idle: 'glow' } });
+	});
+
 	test('a manifest change after review blocks the save', async () => {
 		vi.mocked(measureJoints).mockImplementation(async (image) => ({
 			keypoints: pose(),

@@ -1658,17 +1658,22 @@ test('editable engine ZIPs support an enclosing folder above the nested source',
 	expect((await readCharacterZip(await zip(wrapped))).project.manifest).toEqual(project.manifest);
 });
 
-test('an editable ZIP never carries the linked mount, and one from elsewhere never links a character here', async () => {
+test('an editable ZIP carries Play choices but never the linked mount, and one from elsewhere never links a character here', async () => {
 	const { project } = await readCharacterZip(await zip(await pixelLabFiles()));
 	project.manifest.rig.mount = { character: 'rig-private' };
+	project.manifest.play = { roles: { attack: 'walking' }, mountAttacks: true };
 	const entries = await projectEntries(project);
 	const entry = entries.find(({ name }) => name === 'project.json')!;
 	const text = new TextDecoder().decode(entry.data);
 	expect(text).not.toContain('rig-private');
 	const data = JSON.parse(text);
 	data.manifest.rig.mount = { character: 'rig-private' };
+	// Its Play choices travel, without what a file from elsewhere got wrong.
+	data.manifest.play.ridingPose = 7;
 	entry.data = enc.encode(JSON.stringify(data));
-	expect((await readCharacterZip(await zip(entries))).project.manifest.rig.mount).toBeUndefined();
+	const { manifest } = (await readCharacterZip(await zip(entries))).project;
+	expect(manifest.rig.mount).toBeUndefined();
+	expect(manifest.play).toEqual(project.manifest.play);
 	expect(project.manifest.rig.mount).toEqual({ character: 'rig-private' });
 });
 

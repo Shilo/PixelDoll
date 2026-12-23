@@ -19,20 +19,15 @@
 	import NumberStepper from './NumberStepper.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
 
-	import {
-		chooseLiveLayering,
-		chooseLiveRole,
-		currentLiveLayering
-	} from './experience/liveViews.ts';
+	import { currentLiveLayering } from './experience/liveViews.ts';
 
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
 
-	import { experience } from './experience/state.svelte.ts';
 	import { panelSettings, setPanelSettings } from './experience/panelSettings.svelte.ts';
 
 	import { lookClipThumbnail } from './moveThumbnails.ts';
 
-	import { doc, store, toast, ui, view } from './state.svelte.ts';
+	import { characterName, choosePlay, doc, store, toast, ui, view } from './state.svelte.ts';
 
 	const moves = $derived(store.project?.manifest.rig.animations ?? []);
 	/** The art Play mode plays, so Automatic names the clip that actually plays. */
@@ -40,11 +35,11 @@
 
 	const clips = $derived(playbackClips(moves));
 
-	const layering = $derived(currentLiveLayering(doc.id));
+	const layering = $derived(currentLiveLayering(view.project?.manifest));
 
 	const waistLabel = $props.id();
 
-	const choices = $derived(experience.liveRoles[doc.id]);
+	const choices = $derived(view.project?.manifest.play?.roles);
 
 	const roles: { role: LiveRole; label: WhisperKey }[] = [
 		{ role: 'idle', label: 'liveViews.idle' },
@@ -83,15 +78,13 @@
 	}
 
 	function setLayering(on: boolean, waist: number) {
-		if (doc.id && !chooseLiveLayering(doc.id, { on, waist }))
-			toast(message('liveViews.notSaved'), { tone: 'warning' });
+		if (doc.id) void choosePlay(doc.id, (play) => ({ ...play, layering: { on, waist } }));
 	}
 
 	function choose(role: LiveRole, clip: string) {
 		if (!doc.id) return;
 
-		if (!chooseLiveRole(doc.id, role, clip))
-			toast(message('liveViews.notSaved'), { tone: 'warning' });
+		void choosePlay(doc.id, (play) => ({ ...play, roles: { ...play.roles, [role]: clip } }));
 	}
 </script>
 
@@ -111,7 +104,9 @@
 </p>
 
 {#if doc.id}
-	<p class="bu-muted small animation-help">{t('liveViews.animationHelp')}</p>
+	<p class="bu-muted small animation-help">
+		{t('liveViews.animationHelp', { name: characterName() })}
+	</p>
 
 	{#each roles as { role, label } (role)}
 		{#if role === 'attackUp'}

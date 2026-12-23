@@ -11,7 +11,6 @@
 		scheduleFolderPublish
 	} from './projectFolder.svelte.ts';
 	import { doc, store } from './state.svelte.ts';
-	import { experience } from './experience/state.svelte.ts';
 
 	$effect(() => {
 		const id = doc.id;
@@ -39,15 +38,12 @@
 
 	let wasAutomatic = false;
 	$effect(() => {
-		// Anything an export reads: the saved character, its record and the worn look.
+		// Anything an export reads: the saved character with its Play choices, its record, the worn look and its mount.
 		void store.project;
 		void store.exportRecord;
 		void JSON.stringify(doc.items);
 		void JSON.stringify(doc.variants);
-		// The live views' waist and clip choices shape moving-attack fragments.
-		void JSON.stringify(experience.liveRoles[doc.id]);
-		void JSON.stringify(experience.liveLayering[doc.id]);
-		void JSON.stringify(mountExportRevision(doc.id, store.project?.manifest.rig.mount, engine));
+		void mountExportRevision(store.project?.manifest.rig.mount, engine);
 		const on = automatic;
 		// Turning automatic updates off changes nothing in the folder, so only a real change leaves it behind.
 		const turnedOff = wasAutomatic && !on;

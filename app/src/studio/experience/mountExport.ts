@@ -24,7 +24,6 @@ const publicIds = (clips: readonly RigAnimation[]) =>
 
 /** Null unless `source` (the rider's loaded link, mountLink.svelte.ts loadedMount) is a character with art to ride. */
 export function mountPair(
-	projectId: string,
 	project: Project,
 	items: Preset['items'],
 	source: MountResolution
@@ -43,9 +42,9 @@ export function mountPair(
 			velocity: { x: 0, y: 0 },
 			riding: true,
 			defaultDirection: facing,
-			riderPose: activeRiderPose(projectId, manifest),
+			riderPose: activeRiderPose(manifest),
 			items,
-			clips: currentLiveClips(projectId, manifest.rig.animations)
+			clips: currentLiveClips(manifest)
 		});
 		if (!p.clip || !p.direction) continue;
 		const modes: Partial<Record<MountPairModeName, MountPairMode>> = {};

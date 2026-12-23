@@ -503,7 +503,7 @@ test('every view of a linked mount agrees, and only storage can say it was delet
 		);
 		return (data as { steps: unknown[] }).steps[0];
 	};
-	const exported = () => exportMountPair('rig-1', rider, scene.items);
+	const exported = () => exportMountPair(rider, scene.items);
 	const link = (id: string) => {
 		rider.manifest.rig.mount = { character: id };
 	};
@@ -695,7 +695,6 @@ function rideOn(beast: Project, id: string) {
 	onTestFinished(() => {
 		s.project = project;
 		s.projects = [];
-		experience.mountAttacks = {};
 		setMountResolver(
 			() => ({ kind: 'loading' }),
 			() => 0
@@ -734,7 +733,7 @@ test('render_play_sequence flies, refuses what cannot, and lets the mount attack
 	// The mount attacks with its own clip once chosen; until then its rider does.
 	const attack: PlayScriptStep = { action: 'attack', durationMs: 200 };
 	expect((await play([attack])).steps[0]).not.toHaveProperty('attacker');
-	experience.mountAttacks = { 'rig-1': true };
+	(s.project as Project).manifest.play = { mountAttacks: true };
 	expect((await play([attack])).steps).toMatchObject([
 		{ attacker: 'mount', mountClips: ['kick'], problems: [] }
 	]);
@@ -751,7 +750,7 @@ test('what the mount wears is reported when its move has no art for it, also whe
 	delete hat.layers[0].cells!.kick;
 	hat.coverage = hat.coverage?.filter((cell) => !/^(walk|kick)\//.test(cell));
 	const play = rideOn(beast, 'rig-hatted');
-	experience.mountAttacks = { 'rig-1': true };
+	(s.project as Project).manifest.play = { mountAttacks: true };
 	const steps: PlayScriptStep[] = [
 		{ action: 'idle', durationMs: 200 },
 		{ action: 'walk', direction: 'south', durationMs: 400 },
@@ -773,7 +772,7 @@ test('an aim is accepted while the mount attacks, and its step says that it stee
 		{ action: 'attack', durationMs: 200 }
 	];
 	for (const { note } of (await play(steps)).steps) expect(note).toBeUndefined();
-	experience.mountAttacks = { 'rig-1': true };
+	(s.project as Project).manifest.play = { mountAttacks: true };
 	const aimed = await play(steps);
 	expect(aimed.steps[0]).toMatchObject({
 		attacker: 'mount',
@@ -797,7 +796,7 @@ test('a refused attack is a problem of the step that asked, though no drawn fram
 		cells.walk = cells.kick = { south: cells.walk.south };
 	}
 	const play = rideOn(beast, 'rig-south');
-	experience.mountAttacks = { 'rig-1': true };
+	(s.project as Project).manifest.play = { mountAttacks: true };
 	// Side-scroller faces east. Its two frames are drawn at 250 and 500 ms.
 	const { steps } = await play(
 		[
@@ -894,7 +893,7 @@ test('frames of several directions stand on one ground and keep the art, on foot
 	// The demo stands between two pixels facing south, east and west, and on a whole one facing north.
 	const facings: DirectionName[] = ['south', 'east', 'north', 'west'];
 	const riders = facings.map((facing) => {
-		const rider = mountedRider('rig-1', demo, items, { facing, mount });
+		const rider = mountedRider(demo, items, { facing, mount });
 		if (!rider || typeof rider === 'string') throw new Error('The demo rides the Griffin.');
 		return rider;
 	});

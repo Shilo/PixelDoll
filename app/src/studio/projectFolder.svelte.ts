@@ -76,12 +76,7 @@ import { characterZipId, exportSource } from './download.svelte.ts';
 import { exportMountPair } from './mountExportPair.ts';
 import { mountId, type MountLink } from '../lib/rig/mount-link.ts';
 import { exportActionLayering } from './exportLayering.ts';
-import {
-	currentLiveLayering,
-	currentLiveRoleChoices,
-	currentRidingPose,
-	exportPlayRoles
-} from './experience/liveViews.ts';
+import { exportPlayRoles } from './experience/liveViews.ts';
 import { openSettings } from './settingsNavigation.svelte.ts';
 import {
 	characterEditRevision,
@@ -318,9 +313,9 @@ async function snapshot(id: string, engine: Engine, savedOnly = false) {
 		project: copy,
 		look,
 		projectData: editableData(record),
-		actionLayering: exportActionLayering(id, manifest.rig.animations, true),
-		roles: exportPlayRoles(id, copy),
-		mount: isRpgMaker(engine) ? undefined : await exportMountPair(id, copy, look.items)
+		actionLayering: exportActionLayering(manifest, true),
+		roles: exportPlayRoles(copy),
+		mount: isRpgMaker(engine) ? undefined : await exportMountPair(copy, look.items)
 	};
 }
 type Snapshot = NonNullable<Awaited<ReturnType<typeof snapshot>>>;
@@ -357,29 +352,16 @@ export type FolderPublishBinding = {
 	digest: string;
 };
 
-/** What mount.json reads beyond the rider's own saved character: its Riding pose, and its mount (linked or the default) as
- *  saved with its Play clips. Reactive, so automatic updates follow it. RPG Maker exports have no mount.json. */
-export function mountExportRevision(
-	id: string,
-	link: MountLink | undefined,
-	engine: Engine | undefined
-) {
-	if (isRpgMaker(engine)) return null;
-	const mount = mountId(link);
-	return [
-		currentRidingPose(id) ?? null,
-		linkedRevision(mount),
-		currentLiveRoleChoices(mount) ?? null
-	];
-}
+/** What mount.json reads beyond the rider's own saved character: its mount (linked or the default) as saved. Reactive, so
+ *  automatic updates follow it. RPG Maker exports have no mount.json. */
+export const mountExportRevision = (link: MountLink | undefined, engine: Engine | undefined) =>
+	isRpgMaker(engine) ? null : linkedRevision(mountId(link));
 
-const previewRevision = (id: string) =>
+const previewRevision = () =>
 	stableStringify([
 		doc.rev,
 		characterEditRevision(),
-		currentLiveRoleChoices(id),
-		currentLiveLayering(id),
-		mountExportRevision(id, store.project?.manifest.rig.mount, projectFolder.link?.engine)
+		mountExportRevision(store.project?.manifest.rig.mount, projectFolder.link?.engine)
 	]);
 
 const canReadPreview = (id: string) =>
@@ -710,8 +692,8 @@ async function publish(link: FolderLink, request: Request) {
 		const usableBound = () => !!bound && performance.now() < bound.expiresAt && canReadPreview(id);
 		if (request.signal?.aborted) return report({ kind: 'idle' });
 		if (bound && !usableBound()) return stopBound('stale_plan');
-		const revision = bound ? previewRevision(id) : undefined;
-		const boundCurrent = () => usableBound() && previewRevision(id) === revision;
+		const revision = bound ? previewRevision() : undefined;
+		const boundCurrent = () => usableBound() && previewRevision() === revision;
 		// Taken once this publish holds the folder, so it is as fresh as it can be: one that waited behind another tab's
 		// publish never writes the look from before that wait. Only a saved character is published.
 		const settings = await readExportSettings();
@@ -1237,14 +1219,13 @@ export async function previewFolderPublish(
 	linkedAt: string,
 	signal: AbortSignal
 ): Promise<FolderPublishPreview> {
-	const revision = () => previewRevision(id);
 	let reviewedRevision: string | undefined;
 	const interrupted = () => {
 		if (signal.aborted) return { kind: 'idle' } as const;
 		if (doc.id !== id || openingProjectId()) return { kind: 'character_changed' } as const;
 		if (doc.error || !store.project) return { kind: 'unavailable' } as const;
 		if (hasUnsavedCharacterEdits()) return { kind: 'unsaved' } as const;
-		if (reviewedRevision !== undefined && revision() !== reviewedRevision)
+		if (reviewedRevision !== undefined && previewRevision() !== reviewedRevision)
 			return { kind: 'inputs_changed' } as const;
 	};
 	try {
@@ -1261,7 +1242,7 @@ export async function previewFolderPublish(
 			if ((await permission(link)) !== 'granted') return { kind: 'reconnect' };
 			const beforeSnapshot = interrupted();
 			if (beforeSnapshot) return beforeSnapshot;
-			reviewedRevision = revision();
+			reviewedRevision = previewRevision();
 			const settings = await readExportSettings();
 			const input = await snapshot(id, link.engine, true).catch((error: unknown) => {
 				console.warn('Could not read the saved character for the project folder plan', error);

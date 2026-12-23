@@ -1,4 +1,4 @@
-// One JSON preference document in this browser, such as Mount or Live Views. Storage is optional: an unreadable or
+// One JSON preference document in this browser, such as Mount or Audio. Storage is optional: an unreadable or
 // blocked store leaves the parsed defaults in place. A workspace copy keeps its own in memory, like the other Studio
 // preferences, and never follows other tabs.
 import { copyPreferences, workspaceCopy } from '../../lib/store/workspace-mode.ts';
@@ -66,7 +66,7 @@ export function preferenceStore<T>(
 }
 
 /** A plain object, or an empty one for anything else. */
-export const asObject = (value: unknown): Record<string, unknown> =>
+const asObject = (value: unknown): Record<string, unknown> =>
 	value && typeof value === 'object' && !Array.isArray(value)
 		? (value as Record<string, unknown>)
 		: {};

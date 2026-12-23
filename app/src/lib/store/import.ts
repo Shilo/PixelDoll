@@ -29,6 +29,7 @@ import { CURRENT_FORMAT, supportedFormat } from './manifest.ts';
 import { removeManifestItems, type StoredProject } from './project.ts';
 import { blobReferences } from './incompatible.ts';
 import { checkExportIdentity } from './identity.ts';
+import { playChoices } from './playChoices.ts';
 import { unzip, type ZipEntry } from './zip.ts';
 import {
 	DROPPED_EDIT_HISTORY,
@@ -247,6 +248,9 @@ export function manifestShape(m: Manifest) {
 			'The character has an invalid item or layer.',
 			'import.error.invalidItem'
 		);
+	const play = playChoices(m.play);
+	if (play) m.play = play;
+	else delete m.play;
 	// A stowed look is optional art: one that names no known target or has no layer is left out, and the item stays.
 	let droppedStow = false;
 	for (const item of m.items)

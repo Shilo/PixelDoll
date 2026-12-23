@@ -583,7 +583,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 			data: {
 				reset: (args.sections as string[]).filter((section) => !failed.includes(section)),
 				failed,
-				note: 'Creation sections also reset their prompt suggestions, as in Settings. Work, backups and the key are kept.'
+				note: 'Creation sections also reset their prompt suggestions, and mount the Riding pose and Attack with choices of the open character, as in Settings. Other work, backups and the key are kept.'
 			}
 		};
 	},

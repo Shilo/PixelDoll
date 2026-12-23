@@ -2,16 +2,15 @@
 // project folder publishing so both write the same files.
 import { currentLiveClips, currentLiveLayering } from './experience/liveViews.ts';
 import type { ActionSheetOptions } from '../lib/export/sheets.ts';
-import type { RigAnimation } from '../lib/rig/rig.ts';
+import type { Manifest } from '../lib/store/manifest.ts';
 
 export function exportActionLayering(
-	projectId: string,
-	animations: readonly RigAnimation[],
+	manifest: Manifest,
 	enabled: boolean
 ): ActionSheetOptions | undefined {
 	if (!enabled) return undefined;
-	const layering = currentLiveLayering(projectId);
-	const clips = currentLiveClips(projectId, animations);
+	const layering = currentLiveLayering(manifest);
+	const clips = currentLiveClips(manifest);
 	return {
 		waist: layering.waist,
 		walk: clips.walk.slice(0, 1),

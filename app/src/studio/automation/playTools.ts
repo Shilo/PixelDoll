@@ -15,14 +15,15 @@ import { DEFAULT_MOUNT, mountId, NO_MOUNT, type MountLink } from '../../lib/rig/
 import type { DirectionName } from '../../lib/rig/rig.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
 import { applyRiderPose } from '../mountPreview.ts';
+import { savePlay } from '../state.svelte.ts';
+import { chosenClip, NO_FLIGHT, type LiveRole } from '../experience/liveRoles.ts';
 import {
-	chosenClip,
+	DEFAULT_LIVE_LAYERING,
 	LIVE_ROLES,
-	NO_FLIGHT,
 	type ChoiceRole,
-	type LiveRole,
-	type LiveRoleChoices
-} from '../experience/liveRoles.ts';
+	type LiveRoleChoices,
+	type PlayChoices
+} from '../../lib/store/playChoices.ts';
 import {
 	automaticFlight,
 	flightChoice,
@@ -30,20 +31,8 @@ import {
 	mountAttackClip,
 	mountCanFly
 } from '../experience/characterMount.ts';
-import {
-	chooseLiveLayering,
-	chooseLiveRole,
-	currentLiveLayering,
-	currentLiveRoleChoices,
-	exportPlayRoles
-} from '../experience/liveViews.ts';
-import {
-	activeRiderPose,
-	riderPoseOptions,
-	setMountAttacks,
-	setRidingPose,
-	setShowMount
-} from '../experience/riderPose.ts';
+import { currentLiveLayering, exportPlayRoles } from '../experience/liveViews.ts';
+import { activeRiderPose, riderPoseOptions, setShowMount } from '../experience/riderPose.ts';
 import { experience } from '../experience/state.svelte.ts';
 import { MOUNT_MISSING_REASON, MOUNT_UNREADABLE_REASON } from '../experience/mountPlacement.ts';
 import { NO_MOUNT_REASON, type MountResolution } from '../experience/mountSource.ts';
@@ -53,14 +42,8 @@ import { checkWork, groundFrame, planEvidence, type SheetCell } from './evidence
 /** The clip a Play action plays in each facing (its chain, as exports write it), and the one the call shows: the first
  *  facing's. A made clip becomes an ordinary clip of a copy, as exports make it. A breath moves the rows of what is
  *  drawn, so its copy is made from the character as drawn, `stowed` or not (`drawn`). */
-export async function playClip(
-	id: string,
-	p: Project,
-	role: LiveRole,
-	dirs: DirectionName[],
-	stowed = false
-) {
-	const candidates = exportPlayRoles(id, p)?.[role] ?? [];
+export async function playClip(p: Project, role: LiveRole, dirs: DirectionName[], stowed = false) {
+	const candidates = exportPlayRoles(p)?.[role] ?? [];
 	const byDirection = Object.fromEntries(
 		dirs.map((d) => [d, candidates.find(({ directions }) => directions.includes(d))?.clip ?? null])
 	);
@@ -114,7 +97,7 @@ export async function renderMounted(
 	if (mount.kind === 'none') throw new AgentError(NO_MOUNT_REASON, 'not_ready');
 	const riders = dirs.map((facing) => ({
 		facing,
-		rider: mountedRider(id, p, outfit, { facing, stowed, mount })
+		rider: mountedRider(p, outfit, { facing, stowed, mount })
 	}));
 	const views = riders.map(({ rider }) => (typeof rider === 'string' ? null : rider));
 	const drawn = views.filter((rider) => !!rider);
@@ -194,7 +177,7 @@ export const mountProblem = ({ kind }: MountResolution) =>
  *  it only the link is known. */
 const mountFacts = (link: MountLink | undefined, source?: MountResolution) => {
 	const mount = source?.kind === 'character' ? source.mount : undefined,
-		choices = mount && currentLiveRoleChoices(mount.id),
+		choices = mount?.roles,
 		problem = source && mountProblem(source);
 	return {
 		mount: mountId(link),
@@ -266,7 +249,7 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 	const mounts =
 		target !== undefined ||
 		mountFly !== undefined ||
-		(mountAttacks ?? experience.mountAttacks[id]) ||
+		(mountAttacks ?? project.manifest.play?.mountAttacks) ||
 		reads
 			? await Promise.all([import('../mountLink.svelte.ts'), import('../state.svelte.ts')])
 			: undefined;
@@ -317,39 +300,54 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 				'not_ready'
 			);
 	}
-	// The only write that can be refused (another tab changed the link), so it goes before the preferences.
+	// The only write another tab's change can refuse, so it goes first.
 	if (mounts && target !== undefined) await mounts[1].saveMountLink(id, { character: target });
-	// Each applies even when the browser refuses to save an earlier one.
-	const writes: boolean[] = [];
-	if (args.role !== undefined) writes.push(chooseLiveRole(id, args.role as ChoiceRole, clipId));
-	if (mountFly !== undefined && ridden?.kind === 'character')
-		writes.push(chooseLiveRole(ridden.mount.id, 'fly', mountFly));
-	if (pose !== undefined) writes.push(setRidingPose(id, pose));
-	if (mountAttacks !== undefined) writes.push(setMountAttacks(id, mountAttacks));
-	if (args.walkWhileAttacking !== undefined || args.waist !== undefined) {
-		const current = currentLiveLayering(id);
-		writes.push(
-			chooseLiveLayering(id, {
-				on: (args.walkWhileAttacking as boolean | undefined) ?? current.on,
-				waist: (args.waist as number | undefined) ?? current.waist
-			})
-		);
+	const role = args.role as ChoiceRole | undefined;
+	const { walkWhileAttacking, waist } = args as { walkWhileAttacking?: boolean; waist?: number };
+	const change = (play: PlayChoices): PlayChoices => {
+		const layering = play.layering ?? DEFAULT_LIVE_LAYERING;
+		return {
+			...play,
+			...(role && { roles: { ...play.roles, [role]: clipId } }),
+			...(pose !== undefined && { ridingPose: pose }),
+			...(mountAttacks !== undefined && { mountAttacks: mountAttacks || undefined }),
+			layering: { on: walkWhileAttacking ?? layering.on, waist: waist ?? layering.waist }
+		};
+	};
+	const chosen = [role, pose, mountAttacks, walkWhileAttacking, waist].some(
+		(value) => value !== undefined
+	);
+	let play = chosen ? await savePlay(id, change) : project.manifest.play;
+	if (mountFly !== undefined && ridden?.kind === 'character') {
+		const flown = await savePlay(ridden.mount.id, ({ roles, ...rest }) => ({
+			...rest,
+			roles: { ...roles, fly: mountFly }
+		}));
+		if (ridden.mount.id === id) play = flown;
 	}
 	// Choosing a mount shows it; No mount leaves the shared Show mount choice alone.
-	if (target !== undefined && target !== NO_MOUNT) writes.push(setShowMount(true));
-	if (pose !== undefined || args.mount !== undefined) applyRiderPose();
-	const saved = writes.every(Boolean);
-	const choices = currentLiveRoleChoices(id);
-	const role = args.role as ChoiceRole | undefined;
-	const layering = currentLiveLayering(id);
-	const facts = mountFacts(linked, ridden);
-	const attackWith = experience.mountAttacks[id] ? 'mount' : 'rider';
+	const saved = target === undefined || target === NO_MOUNT || setShowMount(true);
+	if (target !== undefined) applyRiderPose();
+	// The character as saved now, with its mount read again when this changed the mount's own choices.
+	const now = {
+		...project,
+		manifest: { ...project.manifest, play, rig: { ...project.manifest.rig, mount: linked } }
+	};
+	const source =
+		mounts &&
+		ridden?.kind === 'character' &&
+		(mountFly !== undefined || (chosen && ridden.mount.id === id))
+			? await mounts[0].loadedMount(now)
+			: ridden;
+	const layering = currentLiveLayering(now.manifest);
+	const facts = mountFacts(linked, source);
+	const attackWith = play?.mountAttacks ? 'mount' : 'rider';
 	return {
 		characterId: id,
 		...(role && {
 			role,
 			clipId: String(args.clipId) || null,
-			candidates: (role === 'fly' ? [] : (exportPlayRoles(id, project)?.[role] ?? [])).map(
+			candidates: (role === 'fly' ? [] : (exportPlayRoles(now)?.[role] ?? [])).map(
 				({ clip, directions }) => ({
 					clip,
 					directions,
@@ -359,26 +357,28 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 		}),
 		roles: LIVE_ROLES.map((role) => ({
 			role,
-			clipId: chosenClip(animations, choices, role) ?? null
+			clipId: chosenClip(animations, play?.roles, role) ?? null
 		})),
-		ridingPose: activeRiderPose(id, project.manifest) ?? null,
+		ridingPose: activeRiderPose(now.manifest) ?? null,
 		ridingPoseChoices: poses.filter(({ missing }) => !missing.length).map(({ id }) => id),
 		walkWhileAttacking: layering.on,
 		waist: layering.waist,
-		fly: flight(project, choices),
+		fly: flight(project, play?.roles),
 		...facts,
 		attackWith,
 		// The choice is kept for a mount that can use it.
-		...(ridden &&
+		...(source &&
 			attackWith === 'mount' &&
 			!facts.mountAttack && {
 				attackWithNote: `The rider attacks for now. ${
-					ridden.kind === 'none'
+					source.kind === 'none'
 						? 'This character rides no mount.'
 						: (facts.mountProblem ?? 'The mount has no Attack of its own.')
 				}`
 			}),
 		saved,
-		warning: saved ? null : 'The choice applies in this tab. The browser could not save it.'
+		warning: saved
+			? null
+			: 'The mount shows in this tab only. The browser could not save Show mount.'
 	} satisfies Json;
 }
