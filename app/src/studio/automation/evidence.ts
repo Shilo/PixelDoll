@@ -10,8 +10,10 @@
 import { bytesToBase64, type Img } from '../../lib/image/png.ts';
 import { opaqueBox, type Box } from '../../lib/rig/normalize.ts';
 import { missingAt, missingFrames } from '../../lib/dress/dress.ts';
+import type { Frame } from '../../lib/compose/compose.ts';
 import type { FollowedItem } from '../../lib/compose/follow.ts';
 import type { DirectionName, Item, Manifest, Preset } from '../../lib/store/manifest.ts';
+import { framePosition } from '../experience/bounds.ts';
 import { AgentError } from './contract.ts';
 
 type Point = { x: number; y: number };
@@ -163,6 +165,13 @@ export function coverageOf(
 	};
 }
 
+/** An image's frame on the ground it stands on, so unionFrame lines several up. That ground lies between two pixels when
+ *  the standing body is an odd number wide; a canvas has no half pixels, so it goes where the stage draws it at 1x. */
+export function groundFrame({ w, h }: Size, ground: Point): Frame {
+	const { x, y } = framePosition(ground, { x: 0, y: 0 }, 1);
+	return { w, h, x: -x, y: -y };
+}
+
 /** Refuses a call that would compose more than MAX_WORK frame pixels, before anything is composed. */
 export function checkWork(frames: number, frame: Size) {
 	if (frames * frame.w * frame.h > MAX_WORK)
@@ -170,28 +179,6 @@ export function checkWork(frames: number, frame: Size) {
 			`${frames} frames of ${frame.w}x${frame.h} px are too many for one call. ${FEWER}`,
 			'invalid'
 		);
-}
-
-/** Images that stand on one ground point: the canvas that holds them all, that point, and where each one goes. A body with an
- *  odd width stands on a half pixel, so the places are rounded: pixels are copied whole. */
-export function onOneGround(
-	shots: readonly { image: Img; ground: { x: number; y: number }; lift?: number }[]
-) {
-	const x = Math.max(...shots.map(({ ground }) => ground.x)),
-		y = Math.max(...shots.map(({ ground, lift = 0 }) => ground.y + lift));
-	const at = shots.map(({ ground, lift = 0 }) => ({
-		x: Math.round(x - ground.x),
-		y: Math.round(y - ground.y - lift)
-	}));
-	return {
-		frame: {
-			x,
-			y,
-			w: Math.max(...shots.map(({ image }, i) => at[i].x + image.w)),
-			h: Math.max(Math.ceil(y), ...shots.map(({ image }, i) => at[i].y + image.h))
-		},
-		at
-	};
 }
 
 function cropOf(sheets: SheetSpec[], frame: Size, withPivot: boolean): Crop {
