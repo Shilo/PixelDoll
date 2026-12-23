@@ -894,8 +894,13 @@ export const freeTools: Record<string, ToolHandler> = {
 			m = p.manifest;
 		const jobs = queue.snapshot().jobs;
 		// The prepared display project may have split body layers. Rig readiness needs the raw saved record.
-		const [{ addMove, moveReviews, record }, { currentLiveRoleChoices, exportPlayRoles }] =
-			await Promise.all([moveFacts(c.id, p), import('../experience/liveViews.ts')]);
+		const [{ addMove, moveReviews, record }, { currentLiveRoleChoices, exportPlayRoles }, mount] =
+			await Promise.all([
+				moveFacts(c.id, p),
+				import('../experience/liveViews.ts'),
+				args.section === undefined &&
+					import('./playTools.ts').then(({ linkedMount }) => linkedMount(c.source))
+			]);
 		checkAbort(signal);
 		const hasMeasuredRig = rigReady(record, false);
 		const hasRegistration = Boolean(record?.character?.id);
@@ -1060,6 +1065,7 @@ export const freeTools: Record<string, ToolHandler> = {
 							}),
 							swatches: Object.keys(SWATCHES)
 						}),
+						...mount,
 						addMove: moveAvailability,
 						rigSetup,
 						...sections.result()

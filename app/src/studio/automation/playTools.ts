@@ -3,7 +3,7 @@
 import { makeImg } from '../../lib/image/png.ts';
 import { over } from '../../lib/compose/compose.ts';
 import { addDerivedClips, deriveClip, parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
-import { DEFAULT_MOUNT, mountId, NO_MOUNT } from '../../lib/rig/mount-link.ts';
+import { DEFAULT_MOUNT, mountId, NO_MOUNT, type MountLink } from '../../lib/rig/mount-link.ts';
 import { DEFAULT_MOVE, type DirectionName } from '../../lib/rig/rig.ts';
 import type { Preset, Project } from '../../lib/store/manifest.ts';
 import { applyRiderPose } from '../mountPreview.ts';
@@ -30,7 +30,8 @@ import {
 	setShowMount
 } from '../experience/riderPose.ts';
 import { experience } from '../experience/state.svelte.ts';
-import { NO_MOUNT_REASON } from '../experience/mountSource.ts';
+import { MOUNT_MISSING_REASON, MOUNT_UNREADABLE_REASON } from '../experience/mountPlacement.ts';
+import { NO_MOUNT_REASON, type MountResolution } from '../experience/mountSource.ts';
 import { AgentError, type Json } from './contract.ts';
 import { checkWork, planEvidence, type SheetCell } from './evidence.ts';
 
@@ -160,6 +161,27 @@ const flight = (p: Project, choices: LiveRoleChoices | undefined) => ({
 	automatic: automaticFlight(p.manifest.rig.animations, choices) ?? null,
 	canFly: mountCanFly(p, choices)
 });
+/** The mount a character links, as set_play_role and inspect_character report it. `source` is that link loaded: without
+ *  it only the link is known. */
+const mountFacts = (link: MountLink | undefined, source?: MountResolution) => ({
+	mount: mountId(link),
+	...(source && {
+		mountFly:
+			source.kind === 'character'
+				? flight(source.mount.project, currentLiveRoleChoices(source.mount.id))
+				: null
+	}),
+	...(source?.kind === 'missing' && {
+		mountProblem: `${MOUNT_MISSING_REASON}. Restore it if list_trash has it, or choose another with set_play_role mount.`
+	}),
+	...(source?.kind === 'unreadable' && { mountProblem: MOUNT_UNREADABLE_REASON })
+});
+/** mountFacts of a saved character, its mount read now. */
+export const linkedMount = async (project: Project) =>
+	mountFacts(
+		project.manifest.rig.mount,
+		await (await import('../mountLink.svelte.ts')).loadedMount(project)
+	);
 /** A Fly clipId: a saved Move or State, NO_FLIGHT, or empty for Automatic. */
 function checkFlight(p: Project, clipId: string, field: string) {
 	if (
@@ -290,14 +312,7 @@ export async function setPlayRole(id: string, project: Project, args: Record<str
 		walkWhileAttacking: layering.on,
 		waist: layering.waist,
 		fly: flight(project, choices),
-		mount: mountId(linked),
-		// Only when the call read the mount: null when it is the built-in Griffin's fallback or cannot be read.
-		...(ridden && {
-			mountFly:
-				ridden.kind === 'character'
-					? flight(ridden.mount.project, currentLiveRoleChoices(ridden.mount.id))
-					: null
-		}),
+		...mountFacts(linked, ridden),
 		saved,
 		warning: saved ? null : 'The choice applies in this tab. The browser could not save it.'
 	} satisfies Json;

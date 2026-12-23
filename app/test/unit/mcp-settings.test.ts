@@ -224,7 +224,7 @@ vi.mock('../../src/studio/automation/paid/index.ts', () => ({
 }));
 
 const { settingsTools } = await import('../../src/studio/automation/settingsTools.ts');
-const { setPlayRole, playClip, renderMounted } =
+const { linkedMount, setPlayRole, playClip, renderMounted } =
 	await import('../../src/studio/automation/playTools.ts');
 const signal = () => new AbortController().signal;
 const call = (name: string, args: Record<string, unknown> = {}) =>
@@ -664,6 +664,24 @@ test('set_play_role sets the Riding pose, layering and mount, and reads them wit
 	expect(
 		nextSteps('set_play_role', { characterId: 'rig-a', role: 'attack' }, read, () => true)[0]
 	).toMatchObject({ tool: 'render_frames', args: { characterId: 'rig-a', playRole: 'attack' } });
+});
+
+test('a linked mount that is gone or unreadable says so instead of looking rideable', async () => {
+	const linking = (character: string) =>
+		({ manifest: { rig: { animations: [], mount: { character } } } }) as never;
+	s.loadedMount.mockResolvedValueOnce({ kind: 'missing' });
+	expect(await linkedMount(linking('rig-gone'))).toEqual({
+		mount: 'rig-gone',
+		mountFly: null,
+		mountProblem: expect.stringContaining('list_trash')
+	});
+	s.loadedMount.mockResolvedValueOnce({ kind: 'unreadable' });
+	expect(await linkedMount(linking('rig-horse'))).toMatchObject({
+		mount: 'rig-horse',
+		mountProblem: expect.stringContaining('could not be read')
+	});
+	s.loadedMount.mockResolvedValueOnce({ kind: 'none' });
+	expect(await linkedMount(linking('none'))).toEqual({ mount: 'none', mountFly: null });
 });
 
 test('set_play_role changes nothing when refused, and reports any choice the browser did not save', async () => {

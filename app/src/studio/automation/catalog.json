@@ -93,7 +93,7 @@
 	{
 		"name": "inspect_character",
 		"title": "Inspect character",
-		"description": "Character summary. Pass section for a paged list, detail full for saved facts, or images true to render it. Before choosing a Move, use section actionPresets, which can check the linked PixelLab body.",
+		"description": "Character summary, with the mount it rides while mounts show. Pass section for a paged list, detail full for saved facts, or images true to render it. Before choosing a Move, use section actionPresets, which can check the linked PixelLab body.",
 		"inputSchema": {
 			"type": "object",
 			"properties": {
