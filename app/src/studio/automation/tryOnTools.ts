@@ -3,6 +3,7 @@
 // send a request, and never trigger the Studio refresh that publishes and saves finished looks: those views are read as they
 // are. Only accept_try_on_look changes anything: it keeps an already finished look with the Studio's own free save.
 import { LocalizedError } from '../../lib/message.ts';
+import { englishMessage } from '../../lib/report/english.ts';
 import {
 	acceptItemVariation,
 	currentDirectionFit,
@@ -137,6 +138,10 @@ const list_try_on_looks: ToolHandler = async (args, signal) => {
 	const all = batches.flatMap((batch) =>
 		batch.candidates.map((candidate) => ({ batch, candidate }))
 	);
+	// Studio's open folder shows the same reason: these have no candidate to list.
+	const failed = batches.flatMap(({ id, name, slot, reason }) =>
+		reason ? [{ batchId: id, name, slot, reason: englishMessage(reason) ?? reason.key }] : []
+	);
 	const requested = Number(args.limit ?? DEFAULT_LIMIT);
 	const limit = Number.isInteger(requested)
 		? Math.min(CANDIDATE_LIMIT, Math.max(1, requested))
@@ -160,6 +165,7 @@ const list_try_on_looks: ToolHandler = async (args, signal) => {
 			characterId,
 			total: all.length,
 			candidates,
+			...(failed.length && { failed }),
 			nextCursor
 		}
 	};

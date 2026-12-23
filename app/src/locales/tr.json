@@ -3336,6 +3336,7 @@
 			"referenceMissing": "Eşya referansı eksik.",
 			"referenceNoFit": "Eşya referansı kareye sığmıyor.",
 			"designFrameMissing": "Tasarım çağrısı, eşyanın giydirildiği bir kare döndürmedi.",
+			"olderReference": "Bu denemeyi PixelDoll’un eski bir sürümü yaptı. Referanslar artık başka bir şekilde gönderiliyor, bu yüzden yeni bir deneme başlatın.",
 			"incompleteReferenceFrames": "PixelLab eksik referans veya ayakta duruş kareleri döndürdü. Bağımlı istek gönderilmedi.",
 			"standingFrameSize": "PixelLab yanlış boyutta bir ayakta duruş karesi döndürdü. Bağımlı istek gönderilmedi.",
 			"poseFramesMalformed": "PixelLab, {item} için eksik veya bozuk kareler döndürdü. Otomatik yeniden deneme yapılmadı.",

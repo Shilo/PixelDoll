@@ -3336,6 +3336,7 @@
 			"referenceMissing": "Die Gegenstandsreferenz fehlt.",
 			"referenceNoFit": "Die Gegenstandsreferenz passt nicht in den Frame.",
 			"designFrameMissing": "Der Design-Aufruf hat keinen Frame mit angelegtem Gegenstand geliefert.",
+			"olderReference": "Dieser Versuch stammt aus einer älteren Version von PixelDoll. Referenzen werden jetzt anders gesendet, starte daher einen neuen Versuch.",
 			"incompleteReferenceFrames": "PixelLab hat unvollständige Referenz- oder Standframes geliefert. Es wurde keine abhängige Anfrage gesendet.",
 			"standingFrameSize": "PixelLab hat einen Standframe mit falscher Größe geliefert. Es wurde keine abhängige Anfrage gesendet.",
 			"poseFramesMalformed": "PixelLab hat für {item} fehlende oder fehlerhafte Frames zurückgegeben. Es wurde kein automatischer neuer Versuch gestartet.",

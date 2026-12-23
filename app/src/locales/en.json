@@ -3336,6 +3336,7 @@
 			"referenceMissing": "The item reference is missing.",
 			"referenceNoFit": "The item reference does not fit the frame.",
 			"designFrameMissing": "The design call returned no dressed frame.",
+			"olderReference": "An older version of PixelDoll made this attempt. References are now sent another way, so start a new attempt.",
 			"incompleteReferenceFrames": "PixelLab returned incomplete reference or standing frames. No dependent request was sent.",
 			"standingFrameSize": "PixelLab returned a standing frame of the wrong size. No dependent request was sent.",
 			"poseFramesMalformed": "PixelLab returned missing or malformed frames for {item}. No automatic retry was made.",

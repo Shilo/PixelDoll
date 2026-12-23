@@ -3945,6 +3945,11 @@
 					},
 					"additionalProperties": false
 				},
+				"referenceItem": {
+					"type": "string",
+					"description": "Saved item id whose art is the reference.",
+					"maxLength": 200
+				},
 				"maxGenerations": { "type": "number", "minimum": 0 },
 				"budgetGenerations": { "type": "number", "minimum": 0.01, "maximum": 500 },
 				"expectedQuote": {

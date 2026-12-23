@@ -1266,6 +1266,15 @@ test('referenced looks price a protected source cell and publish only the select
 		}
 		const receipt = await queue.enqueue(request, { label: 'Referenced previews' });
 		receipt.requestHash = plan.requestHash;
+		if (model === 'pro') {
+			// The same frames from before the reference went last: it would be the first look, and shift the others.
+			const { referenceLast, ...rest } = plan;
+			expect(referenceLast).toBe(true);
+			const older = { ...rest, referenceCell: true as const };
+			await expect(draftItemVariant(f.ctx, older, receipt.id, 0, 'older')).rejects.toMatchObject({
+				translation: { key: 'itemRoute.errors.olderReference' }
+			});
+		}
 		const candidate = await draftItemVariant(
 			f.ctx,
 			plan,

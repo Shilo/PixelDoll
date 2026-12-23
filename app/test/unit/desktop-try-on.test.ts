@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
+import { message } from '../../src/lib/message.ts';
 import { tryOnTools } from '../../src/studio/automation/tryOnTools.ts';
 
 const h = vi.hoisted(() => ({
@@ -97,7 +98,8 @@ test('pages try-on candidates and reports each phase and its priced finish', asy
 			candidate('draft_a_1', 'complete'),
 			candidate('draft_a_2', 'finishing')
 		]),
-		batch('batch-b', [candidate('draft_b_0', 'stopped', null)])
+		batch('batch-b', [candidate('draft_b_0', 'stopped', null)]),
+		batch('batch-c', [], 'stopped', { reason: message('itemRoute.errors.olderReference') })
 	];
 	h.quote.mockResolvedValue({
 		name: 'Look draft_a_0',
@@ -115,7 +117,8 @@ test('pages try-on candidates and reports each phase and its priced finish', asy
 		candidates: [
 			{ candidateId: 'draft_a_0', batchId: 'batch-a', phase: 'preview' },
 			{ candidateId: 'draft_a_1', batchId: 'batch-a', phase: 'complete' }
-		]
+		],
+		failed: [{ batchId: 'batch-c', reason: expect.stringContaining('start a new attempt') }]
 	});
 	const [preview, complete] = (first.data as { candidates: { finish: Record<string, unknown> }[] })
 		.candidates;

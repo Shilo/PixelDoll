@@ -3352,6 +3352,7 @@
 			"referenceMissing": "A referência do item está ausente.",
 			"referenceNoFit": "A referência do item não cabe no quadro.",
 			"designFrameMissing": "A chamada de design não retornou nenhum quadro com o item vestido.",
+			"olderReference": "Uma versão mais antiga do PixelDoll criou esta tentativa. As referências agora são enviadas de outra forma, então inicie uma nova tentativa.",
 			"incompleteReferenceFrames": "O PixelLab retornou quadros de referência ou da pose em pé incompletos. Nenhuma solicitação dependente foi enviada.",
 			"standingFrameSize": "O PixelLab retornou um quadro da pose em pé com o tamanho errado. Nenhuma solicitação dependente foi enviada.",
 			"poseFramesMalformed": "O PixelLab retornou quadros faltando ou com defeito para {item}. Nenhuma nova tentativa automática foi feita.",

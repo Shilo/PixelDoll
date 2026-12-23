@@ -554,6 +554,9 @@ const cellOuts = (k: number, c: CallState, r: JobRec) =>
 /** A draft from before the reference went last: its frames are in another order, so only a new attempt may use them. */
 const oldReference = (d: Draft, k: number) =>
 	k === 0 && !!d.spec.reference && !d.variation && !d.calls[0].referenceLast;
+/** A Pro set from that time: its reference is among its looks. */
+const oldReferencePlan = (plan: ItemVariantPlan) =>
+	plan.endpoint === '/edit-animation-v2' && !!plan.referenceCell;
 /** Frames sent beside the cells: the anchor before them, or the item reference after them. */
 const extraFrames = (k: number, c: CallState) => Number(hasAnchor(k, c) || !!c.referenceLast);
 const expectedCellOutputs = (k: number, c: CallState) =>
@@ -576,6 +579,7 @@ export function identifiedOutputs(d: Draft, k: number, r: JobRec) {
 	const c = d.calls[k];
 	if (k === 0 && d.variation) {
 		const { plan, index } = d.variation;
+		if (oldReferencePlan(plan)) return undefined;
 		if (
 			r.method !== 'POST' ||
 			r.endpoint !== plan.endpoint ||
@@ -632,6 +636,11 @@ const identifiedCells = (d: Draft, k: number): [string, { sha: string }][] => {
 	return o ? c.cells.map((key, i) => [key, o[i]]) : [];
 };
 
+const olderReference = () =>
+	new LocalizedError(
+		'An older version of PixelDoll made this attempt. References are now sent another way, so start a new attempt.',
+		'itemRoute.errors.olderReference'
+	);
 const incompleteReference = () =>
 	new LocalizedError(
 		'PixelLab returned incomplete reference or standing frames. No dependent request was sent.',
@@ -681,6 +690,7 @@ async function outputImage(ctx: RigCtx, d: Draft, k: number, key: string, sha: s
 }
 
 async function verifyItemVariantFrame(ctx: RigCtx, draft: Draft) {
+	if (draft.variation && oldReferencePlan(draft.variation.plan)) throw olderReference();
 	const receipt = itemCallReceipt(draft.calls[0]);
 	const output = receipt?.state === 'done' ? identifiedOutputs(draft, 0, receipt)?.[0] : undefined;
 	if (!output) throw variantOutputError();
@@ -1211,7 +1221,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 		slot = requireSlot(ctx.rec.manifest, d.spec.slot),
 		pad = draftPad(d, rig, slot);
 	let req;
-	if (oldReference(d, k)) throw incompleteReference();
+	if (oldReference(d, k)) throw olderReference();
 	if (c.flashGens) {
 		if (
 			route === 'none' ||
@@ -1658,7 +1668,7 @@ export async function runItem(
 				d.log.push(callStopped(1, r0));
 				break;
 			}
-			if (oldReference(d, 0)) throw incompleteReference();
+			if (oldReference(d, 0)) throw olderReference();
 			if (d.calls[0].referenceLast) {
 				const frames = outputsOf(r0);
 				const { cell } = ctx.rec.manifest.rig;

@@ -3243,6 +3243,7 @@
 			"referenceMissing": "アイテムの参照画像がありません。",
 			"referenceNoFit": "アイテムの参照画像がフレームに収まりません。",
 			"designFrameMissing": "デザインの呼び出しから、アイテムを着せたフレームが返されませんでした。",
+			"olderReference": "これは以前のバージョンのPixelDollで生成を試みたものです。参照画像の送信方法が変わったため、新しく生成し直してください。",
 			"incompleteReferenceFrames": "PixelLabから返された参照フレームまたは立ちポーズのフレームが不足しています。依存するリクエストは送信していません。",
 			"standingFrameSize": "PixelLabから返された立ちポーズのフレームのサイズが正しくありません。依存するリクエストは送信していません。",
 			"poseFramesMalformed": "PixelLab から {item} のフレームが不足しているか壊れた状態で返されました。自動の再試行は行っていません。",

@@ -3,7 +3,7 @@ import { sha256, stableStringify } from '../../../lib/image/hash.ts';
 import { displayNestedMessage } from '../../../lib/i18n.ts';
 import { pngSize } from '../../../lib/image/png.ts';
 import { referenceKey } from '../../../lib/image/chroma.ts';
-import { SWATCHES } from '../../../lib/dress/dress.ts';
+import { recolor, SWATCHES } from '../../../lib/dress/dress.ts';
 import {
 	padOf,
 	itemSheetLayout,
@@ -127,7 +127,7 @@ import {
 } from '../../moveSource.ts';
 import {
 	itemNameFrom,
-	itemReferenceFrame,
+	itemReferenceFile,
 	moveName,
 	nameFrom,
 	namesOffHandItem
@@ -523,15 +523,30 @@ function replacedItem(manifest: Manifest, id: unknown, slot: string) {
 	return item;
 }
 
-/** A saved item's first frame as a reference PNG, as Make copy for self and Redraw attach it in Studio. */
-async function itemReferenceFile(project: Project, id: unknown) {
-	const item = project.manifest.items.find(
-		(item) => item.id === id && item.id !== project.manifest.rig.baseItem
+/** The picture a new item or new looks are drawn after, as New item takes it: a PNG from an approved ZIP, or a saved item
+ *  as the Wardrobe shows it (`project` carries its colors). `max`: the frame it has to fit. */
+export async function equipmentReference(
+	{ referenceZip, referenceItem }: Args,
+	project: Project,
+	max: ReferenceSize,
+	signal: AbortSignal
+): Promise<{ file: File; source: string } | undefined> {
+	if (referenceZip !== undefined && referenceItem !== undefined)
+		throw new AgentError('Use either referenceZip or referenceItem, not both.');
+	if (referenceZip !== undefined)
+		return {
+			file: await referenceZipFile(referenceZip, characterReference.v3.max, signal),
+			source: 'zip'
+		};
+	if (referenceItem === undefined) return undefined;
+	const { manifest } = project;
+	const item = manifest.items.find(
+		({ id }) => id === referenceItem && id !== manifest.rig.baseItem
 	);
 	if (!item) throw new AgentError('referenceItem must be a saved item id.', 'not_found');
-	const frame = itemReferenceFrame(project, item);
-	if (!frame) throw new AgentError('That item has no artwork to use as a reference.');
-	return referenceFile(frame, 'reference');
+	const file = await itemReferenceFile(project, item, max);
+	if (!file) throw new AgentError('That item has no artwork to use as a reference.');
+	return { file, source: item.id };
 }
 
 export async function itemPlan(
@@ -591,32 +606,28 @@ export async function itemPlan(
 		}
 	};
 	let quote = route();
-	if (args.referenceZip !== undefined && args.referenceItem !== undefined)
-		throw new AgentError('Use either referenceZip or referenceItem, not both.');
-	const referenceFile =
-		args.referenceZip !== undefined
-			? await referenceZipFile(args.referenceZip, characterReference.v3.max, signal)
-			: args.referenceItem !== undefined
-				? await itemReferenceFile(ctx.project, args.referenceItem)
-				: undefined;
+	// Sized for the item's own canvas, as the New item form reads a picked image.
+	const pad = padOf(slotDef(manifest, slot) ?? slot, quote.method, manifest.rig.cell);
+	const max = {
+		width: Math.min(256, manifest.rig.cell.w + 2 * pad),
+		height: Math.min(256, manifest.rig.cell.h + 2 * pad)
+	};
+	const supplied = await equipmentReference(
+		args,
+		// A redraw keeps the original colors, which its prompt describes, like Studio's.
+		replaced ? ctx.project : recolor(ctx.project, doc.variants),
+		max,
+		signal
+	);
 	let reference: Record<string, Json> | undefined;
-	if (referenceFile) {
-		// Sized for the item's own canvas, as the New item form reads a picked image.
-		const pad = padOf(slotDef(manifest, slot) ?? slot, quote.method, manifest.rig.cell);
-		const picked = await readReference(
-			referenceFile,
-			{
-				width: Math.min(256, manifest.rig.cell.w + 2 * pad),
-				height: Math.min(256, manifest.rig.cell.h + 2 * pad)
-			},
-			true
-		);
+	if (supplied) {
+		const picked = await readReference(supplied.file, max, true);
 		checkAbort(signal);
 		const { base64, width, height } = picked;
 		input.reference = { base64, width, height };
 		if (picked.keyCollisions) input.key = referenceKey(fullPrompt, picked.keyCollisions);
 		reference = {
-			source: args.referenceZip !== undefined ? 'zip' : String(args.referenceItem),
+			source: supplied.source,
 			width,
 			height
 		};

@@ -1,6 +1,7 @@
 import { getKeyRevision } from '../../../lib/app.svelte.ts';
 import { live, queue } from '../../../lib/pixellab/queue.ts';
 import { message } from '../../../lib/message.ts';
+import { recolor } from '../../../lib/dress/dress.ts';
 import { itemNameFrom } from '../../model.ts';
 import { categories, slotLabelMessage } from '../../slots.ts';
 import { doc, openingProjectId } from '../../state.svelte.ts';
@@ -16,7 +17,6 @@ import {
 } from '../../itemVariations.svelte.ts';
 import { standingItemModels, type StandingItemModel } from '../../../lib/items/items.ts';
 import { readReference } from '../../../lib/image/reference.ts';
-import { characterReference } from '../../characterConfig.ts';
 import { AgentError, checkAbort, requireSlotIn, tryOnLook } from '../contract.ts';
 import {
 	modelChoice,
@@ -25,7 +25,7 @@ import {
 	tryOnModelChoice,
 	variationSteps
 } from './modelGuidance.ts';
-import { changed, characterTarget, referenceZipFile, text, type Planned } from './plans.ts';
+import { changed, characterTarget, equipmentReference, text, type Planned } from './plans.ts';
 
 type Args = Record<string, unknown>;
 
@@ -52,7 +52,7 @@ function settled(scope: string) {
 /** Stage one of Try On: one priced preview request. Finishing a candidate is a separate, separately approved stage. */
 export async function variationPlan(args: Args, signal: AbortSignal): Promise<Planned> {
 	const revision = getKeyRevision();
-	const { id: characterId, rec } = await characterTarget(args);
+	const { id: characterId, rec, project } = await characterTarget(args);
 	// Studio's quote and admission read the open character, so any other target must be opened by the user.
 	checkTarget(characterId, revision);
 	const slot = text(args.slot);
@@ -64,16 +64,15 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 	);
 	// Studio's Try On form sizes a picked reference to the look's canvas.
 	let reference: { base64: string; width: number; height: number } | undefined;
-	if (args.referenceZip !== undefined) {
+	let referenceSource: string | undefined;
+	if (args.referenceZip !== undefined || args.referenceItem !== undefined) {
 		const [sized] = itemVariationChoices(slot, true);
 		if (!sized)
 			throw new AgentError('This category cannot be previewed with a reference.', 'unsupported');
-		const file = await referenceZipFile(args.referenceZip, characterReference.v3.max, signal);
-		const { base64, width, height } = await readReference(
-			file,
-			{ width: sized.size.w, height: sized.size.h },
-			false
-		);
+		const max = { width: sized.size.w, height: sized.size.h };
+		const supplied = await equipmentReference(args, recolor(project, doc.variants), max, signal);
+		const { base64, width, height } = await readReference(supplied!.file, max, false);
+		referenceSource = supplied!.source;
 		checkAbort(signal);
 		checkTarget(characterId, revision);
 		reference = { base64, width, height };
@@ -181,7 +180,9 @@ export async function variationPlan(args: Args, signal: AbortSignal): Promise<Pl
 		frame: quote.key,
 		generations: quote.gens,
 		minimumTier: quote.tier,
-		...(reference && { reference: { width: reference.width, height: reference.height } })
+		...(reference && {
+			reference: { source: referenceSource!, width: reference.width, height: reference.height }
+		})
 	};
 	return {
 		modelOptions,

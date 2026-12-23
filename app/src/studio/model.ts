@@ -2,6 +2,7 @@ import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
 // Studio model helpers (pure, node-runnable): item thumbnails, base prompts, wording for
 // QA and costs. Frame placement lives in lib/rig/normalize.ts (one rule for M2/M3/Studio).
 import { makeImg, type Img } from '../lib/image/png.ts';
+import { referenceFile, type ReferenceSize } from '../lib/image/reference.ts';
 import { composeCell, layerFrame, unionFrame } from '../lib/compose/compose.ts';
 import type {
 	DirectionName,
@@ -219,6 +220,14 @@ export function itemCell(
 export function itemReferenceFrame(p: Project, it: Item): Img | undefined {
 	for (const { anim, dir, cell } of thumbCells(p.manifest, it))
 		return itemCell(p, it, anim, dir, cell);
+}
+
+/** The item as a picture for a new one, in the colors `p` shows. A held item can use a larger frame than the new one:
+ *  its empty edges go, so its pixels keep their size where they fit. Undefined when it has no art yet. */
+export async function itemReferenceFile(p: Project, it: Item, max: ReferenceSize) {
+	const frame = itemReferenceFrame(p, it);
+	const art = frame && (frame.w > max.width || frame.h > max.height ? crop(frame) : frame);
+	return art ? referenceFile(art, it.name) : undefined;
 }
 
 /** Cells with stored item art in thumbnail order (most front-facing view first), with the images each needs. */

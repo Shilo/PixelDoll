@@ -344,6 +344,12 @@ test('a draft from before the reference went last buys nothing until a new attem
 	d.calls[0].recId = 'old';
 	await expect(runItem(d, ctx)).resolves.toBeNull();
 	expect(q.order).toHaveLength(0);
+	// Neither stop is PixelLab's fault, and both name the way out.
+	expect(d.log).toEqual(
+		Array.from({ length: 2 }, () =>
+			expect.objectContaining(message('itemRoute.errors.olderReference'))
+		)
+	);
 
 	rerollCall(d, 0, 'a new attempt');
 	const controller = new AbortController();
@@ -357,12 +363,24 @@ test('a draft from before the reference went last buys nothing until a new attem
 	await expect(run).resolves.toBeNull();
 });
 
-test('the longest request with an item reference stays inside the description limit', () => {
-	const item = 'a'.repeat(950);
-	const text = itemPrompt(item, 'azure', ['default/south/0'], undefined, true, undefined, true);
-	expect(text).toContain(`only ${item}`);
-	expect(text.length).toBeLessThanOrEqual(2000);
-});
+test.each([
+	['an item reference', 'azure', undefined, true],
+	['the dressed frame of the first batch', 'azure', 'default/south/0', false],
+	['the dressed frame of the first batch, on the plain body', 'none', 'default/south/0', false]
+] as const)(
+	'the longest request with %s stays inside the description limit',
+	(_, key, anchor, last) => {
+		const item = 'a'.repeat(950);
+		const cells = ['east', 'north', 'west', 'north-east'].map((facing) => `default/${facing}/0`);
+		const text = itemPrompt(item, key, cells, anchor, last, undefined, true);
+		expect(text).toContain(`only ${item}`);
+		expect(text.length).toBeLessThanOrEqual(2000);
+		// Whoever fits is still named in full.
+		expect(itemPrompt('a red cap', key, cells, anchor, last)).toMatch(
+			last ? /colors for a red cap on/ : /already wears a red cap:/
+		);
+	}
+);
 
 test.each(['missing output', 'extra job'])(
 	'%s stops dependent generation without a retry',

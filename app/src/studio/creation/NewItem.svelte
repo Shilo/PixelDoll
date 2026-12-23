@@ -618,9 +618,9 @@
 			hint={t('newItem.referenceHint')}
 			disabled={busy}
 		>
-			{#snippet source(onfiles, disabled)}<ItemReferencePicker
+			{#snippet source(onpick, disabled)}<ItemReferencePicker
 					max={referenceMax}
-					{onfiles}
+					{onpick}
 					{disabled}
 				/>{/snippet}
 		</ReferenceField>

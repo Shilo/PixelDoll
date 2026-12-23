@@ -2,22 +2,26 @@
 	// The character's own items as the picture for a new one, so a matching set needs no exported file.
 	import { t } from 'whisper-i18n/svelte';
 	import { outfitOnlyItem } from '../lib/equipment/outfit-items.ts';
-	import { displayMessage, errorMessage } from '../lib/i18n.ts';
-	import { referenceFile, type ReferenceSize } from '../lib/image/reference.ts';
+	import { displayMessage } from '../lib/i18n.ts';
+	import type { ReferenceSize } from '../lib/image/reference.ts';
 	import type { Item } from '../lib/store/manifest.ts';
 	import { navigateMenu, popoverFocus } from './experience/focus.ts';
 	import { ChevronDown } from './icons.ts';
-	import { crop, itemReferenceFrame, thumbCells } from './model.ts';
+	import { itemReferenceFile, thumbCells } from './model.ts';
 	import PopoverArrow from './PopoverArrow.svelte';
 	import { slotLabelMessage } from './slots.ts';
-	import { doc, store, toast, view } from './state.svelte.ts';
+	import { doc, store, view } from './state.svelte.ts';
 	import Thumb from './Thumb.svelte';
 
 	let {
 		max,
 		disabled,
-		onfiles
-	}: { max: ReferenceSize; disabled: boolean; onfiles: (files: File[]) => void } = $props();
+		onpick
+	}: {
+		max: ReferenceSize;
+		disabled: boolean;
+		onpick: (file: () => Promise<File | undefined>) => void;
+	} = $props();
 	const menuId = $props.id();
 	let menu = $state<HTMLElement>();
 	let expanded = $state(false);
@@ -37,19 +41,11 @@
 			)
 			.sort((a, b) => worn(b) - worn(a));
 	});
-	/** As shown in the Wardrobe, chosen colors included. A held item can use a larger frame than the new one: its empty
-	 *  edges go, so its pixels keep their size where they fit. */
-	async function pick(item: Item) {
+	/** As shown in the Wardrobe, chosen colors included. */
+	function pick(item: Item) {
 		menu?.hidePopover();
 		const project = view.recolored;
-		const frame = project && itemReferenceFrame(project, item);
-		if (!frame) return;
-		const art = frame.w > max.width || frame.h > max.height ? crop(frame) : frame;
-		try {
-			onfiles([await referenceFile(art ?? frame, item.name)]);
-		} catch (error) {
-			toast(errorMessage(error), { tone: 'danger', error });
-		}
+		if (project) onpick(() => itemReferenceFile(project, item, max));
 	}
 </script>
 
@@ -96,7 +92,7 @@
 					role="menuitem"
 					tabindex={-1}
 					data-trail="reference.pickItem"
-					onclick={() => void pick(item)}
+					onclick={() => pick(item)}
 				>
 					<span class="own-art" aria-hidden="true"
 						>{#if expanded && view.recolored}<Thumb

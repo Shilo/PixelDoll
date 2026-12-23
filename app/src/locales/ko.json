@@ -3243,6 +3243,7 @@
 			"referenceMissing": "아이템 참조 이미지가 없어요.",
 			"referenceNoFit": "아이템 참조 이미지가 프레임에 들어가지 않아요.",
 			"designFrameMissing": "디자인 호출에서 아이템을 입힌 프레임을 반환하지 않았어요.",
+			"olderReference": "이전 버전의 PixelDoll에서 만든 시도예요. 이제 참조를 다른 방식으로 보내므로 새로 시도하세요.",
 			"incompleteReferenceFrames": "PixelLab이 참조 프레임 또는 서 있는 프레임을 불완전하게 반환했어요. 종속 요청은 전송되지 않았어요.",
 			"standingFrameSize": "PixelLab이 잘못된 크기의 서 있는 프레임을 반환했어요. 종속 요청은 전송되지 않았어요.",
 			"poseFramesMalformed": "PixelLab이 {item}의 프레임을 누락되거나 손상된 상태로 돌려보냈어요. 자동으로 다시 시도하지 않았어요.",

@@ -367,9 +367,9 @@
 					issue={referenceIssue}
 					disabled={form.creating && !form.referenceLoading}
 				>
-					{#snippet source(onfiles, disabled)}<ItemReferencePicker
+					{#snippet source(onpick, disabled)}<ItemReferencePicker
 							max={{ width: automaticQuote.size.w, height: automaticQuote.size.h }}
-							{onfiles}
+							{onpick}
 							{disabled}
 						/>{/snippet}
 				</ReferenceField>

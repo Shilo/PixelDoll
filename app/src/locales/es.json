@@ -3344,6 +3344,7 @@
 			"referenceMissing": "Falta la referencia del objeto.",
 			"referenceNoFit": "La referencia del objeto no cabe en el fotograma.",
 			"designFrameMissing": "La llamada de diseño no devolvió ningún fotograma con el objeto puesto.",
+			"olderReference": "Una versión anterior de PixelDoll creó este intento. Las referencias ahora se envían de otra forma, así que inicia un nuevo intento.",
 			"incompleteReferenceFrames": "PixelLab devolvió fotogramas de referencia o de pie incompletos. No se envió ninguna solicitud dependiente.",
 			"standingFrameSize": "PixelLab devolvió un fotograma de pie con el tamaño incorrecto. No se envió ninguna solicitud dependiente.",
 			"poseFramesMalformed": "PixelLab devolvió fotogramas faltantes o defectuosos para {item}. No se hizo ningún reintento automático.",

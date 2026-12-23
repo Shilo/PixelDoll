@@ -1604,22 +1604,23 @@ export function itemPrompt(
 	sideFacingAngle?: SideFacingAngle,
 	held = false
 ): string {
-	if (referenceLast) {
-		const prompt = (named: string) =>
-			`${lastFrameReference(named)} The following instructions and cell order apply only to ${cells.length === 1 ? 'frame 1' : `the first ${cells.length} frames`}. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle, held)}`;
-		const full = prompt(item);
-		// The longest request does not fit twice.
-		return full.length <= MAX_DESCRIPTION ? full : prompt('the item');
-	}
-	if (route !== 'none')
-		return chromaPrompt(item, route, cellsNote(cells, anchor, sideFacingAngle, held), !!anchor);
-	return (
-		`Add only ${item} to this pixel art character, drawn in its own colors, identical design in all frames. ` +
-		(anchor
-			? `Frame 1 already wears ${item}: copy exactly that design, colors and size onto the other frames. `
-			: '') +
-		`${cellsNote(cells, anchor, sideFacingAngle, held)}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
-	);
+	const note = cellsNote(cells, anchor, sideFacingAngle, held);
+	/** `named`: what the frame that shows the design calls the item. */
+	const prompt = (named: string) => {
+		if (referenceLast)
+			return `${lastFrameReference(named)} The following instructions and cell order apply only to ${cells.length === 1 ? 'frame 1' : `the first ${cells.length} frames`}. ${itemPrompt(item, route, cells, undefined, false, sideFacingAngle, held)}`;
+		if (route !== 'none') return chromaPrompt(item, route, note, anchor && named);
+		return (
+			`Add only ${item} to this pixel art character, drawn in its own colors, identical design in all frames. ` +
+			(anchor
+				? `Frame 1 already wears ${named}: copy exactly that design, colors and size onto the other frames. `
+				: '') +
+			`${note}Keep every other pixel, the pose, the outline and the transparent background exactly unchanged.`
+		);
+	};
+	const full = prompt(item);
+	// The longest item text does not fit twice.
+	return full.length <= MAX_DESCRIPTION ? full : prompt('the item');
 }
 
 /** Model input for one base cell. */

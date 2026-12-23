@@ -48,8 +48,9 @@
 		thumbnail?: Snippet;
 		beforePick?: (accept: () => void) => void;
 		picker?: Snippet<[() => void, () => void]>;
-		/** Another place to take the picture from, beside the label: it hands over files like Paste does. */
-		source?: Snippet<[(files: File[]) => void, boolean]>;
+		/** Another place to take the picture from, beside the label. It hands over how to make the file, so `loading` holds
+		 *  a paid button back from the click on. */
+		source?: Snippet<[(file: () => Promise<File | undefined>) => void, boolean]>;
 		removeLabel?: string;
 		onremove?: () => void;
 	} = $props();
@@ -97,21 +98,27 @@
 		if (beforePick) beforePick(accept);
 		else accept();
 	}
-	async function choose(files: ArrayLike<File> | undefined | null) {
+	function choose(files: ArrayLike<File> | undefined | null) {
 		if (!files?.length || loading || disabled) return;
-		error = '';
-		announcement = '';
-		if (files.length !== 1) {
-			if (!exactFrame) value = undefined;
-			error = message('referenceField.error', {
-				reason: message('referenceField.oneAtATime')
-			});
+		if (files.length === 1) {
+			const file = files[0];
+			void read(() => file);
 			return;
 		}
-		const file = files[0];
+		announcement = '';
+		if (!exactFrame) value = undefined;
+		error = message('referenceField.error', {
+			reason: message('referenceField.oneAtATime')
+		});
+	}
+	async function read(source: () => File | Promise<File | undefined>) {
+		if (loading || disabled) return;
+		error = '';
+		announcement = '';
 		loading = true;
 		try {
-			while (active) {
+			const file = await source();
+			while (file && active) {
 				const limit = max;
 				const limitChanged = () => limit.width !== max.width || limit.height !== max.height;
 				let prepared: PickedReference;
@@ -160,9 +167,9 @@
 				>{/if}</span
 		>
 		{@render source?.(
-			(files) =>
+			(file) =>
 				pick(() => {
-					if (active) void choose(files);
+					if (active) void read(file);
 				}),
 			disabled || loading
 		)}
@@ -210,7 +217,7 @@
 					const files = Array.from(event.dataTransfer.files);
 					if (files.length)
 						pick(() => {
-							if (active) void choose(files);
+							if (active) choose(files);
 						});
 				}}
 			>
@@ -253,7 +260,7 @@
 					disabled={loading}
 					onfiles={(files) =>
 						pick(() => {
-							if (active) void choose(files);
+							if (active) choose(files);
 						})}
 					onerror={(failure) => {
 						announcement = '';
@@ -317,7 +324,7 @@
 		bind:this={input}
 		oncancel={(event) => event.stopPropagation()}
 		onchange={() => {
-			void choose(input.files);
+			choose(input.files);
 			input.value = '';
 		}}
 	/>

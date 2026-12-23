@@ -6,7 +6,7 @@ import { MODEL_NAMES } from './modelPickerOptions.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { app, getKeyRevision } from '../lib/app.svelte.ts';
 import { displayMessage, errorMessage } from '../lib/i18n.ts';
-import { LocalizedError, message } from '../lib/message.ts';
+import { errorTranslation, LocalizedError, message, type Message } from '../lib/message.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import type { Img } from '../lib/image/png.ts';
 import { cellImg, composeCell } from '../lib/compose/compose.ts';
@@ -142,6 +142,8 @@ type BatchView = {
 	status: 'generating' | 'ready' | 'stopped';
 	trashable: boolean;
 	version?: string;
+	/** Why a finished set has no look to show. */
+	reason?: Message;
 	candidates: Candidate[];
 };
 export type Quote = {
@@ -934,6 +936,7 @@ async function readBatch(
 	result.version = itemVariantVersionInput(ctx.rec, batch.input.slot);
 	const { clip, direction, cell } = poseFrom(batch.plan.cell);
 	const sourceArt = new Set(batch.acceptedArt);
+	let reason: Message | undefined;
 	for (let index = 0; index < batch.plan.count; index++) {
 		const id = candidateKey(batch.id, index);
 		if (removedCandidate(batch, id) || live.manifest.items.some((item) => item.id === id)) continue;
@@ -990,9 +993,13 @@ async function readBatch(
 			});
 		} catch (cause) {
 			console.error('item draft candidate', cause);
+			reason = errorTranslation(cause) ?? reason;
 		}
 	}
-	if (!result.candidates.length) result.status = 'stopped';
+	if (!result.candidates.length) {
+		result.status = 'stopped';
+		result.reason = reason;
+	}
 	return result;
 }
 function publishViews(projectId: string, batches: BatchView[], seen: Map<string, Review>) {
