@@ -182,36 +182,38 @@
 						>{t('renameSheet.exportId')}</span
 					>
 				</summary>
-				<input
-					class="bu-input input export-id"
-					type="text"
-					bind:value={exportId}
-					maxlength={MAX_EXPORT_ID_LENGTH}
-					disabled={busy}
-					readonly={idLocked}
-					autocapitalize="off"
-					autocomplete="off"
-					spellcheck={false}
-					aria-invalid={!!idError}
-					aria-labelledby="rename-export-id-label"
-					aria-describedby="rename-export-id-help"
-				/>
-				<p id="rename-export-id-help" class="small" aria-live="polite">
-					{idError ||
-						(isBody
-							? t('renameSheet.bodyExportId')
-							: idLocked
-								? t('renameSheet.defaultMoveExportId')
-								: t('renameSheet.exportIdHelp'))}
-				</p>
-				{#if characterConflict}<p
-						class="bu-notice"
-						data-size="compact"
-						data-tone="neutral"
-						role="status"
-					>
-						{t('renameSheet.characterIdConflict')}
-					</p>{/if}
+				<div>
+					<input
+						class="bu-input input export-id"
+						type="text"
+						bind:value={exportId}
+						maxlength={MAX_EXPORT_ID_LENGTH}
+						disabled={busy}
+						readonly={idLocked}
+						autocapitalize="off"
+						autocomplete="off"
+						spellcheck={false}
+						aria-invalid={!!idError}
+						aria-labelledby="rename-export-id-label"
+						aria-describedby="rename-export-id-help"
+					/>
+					<p id="rename-export-id-help" class="small" aria-live="polite">
+						{idError ||
+							(isBody
+								? t('renameSheet.bodyExportId')
+								: idLocked
+									? t('renameSheet.defaultMoveExportId')
+									: t('renameSheet.exportIdHelp'))}
+					</p>
+					{#if characterConflict}<p
+							class="bu-notice"
+							data-size="compact"
+							data-tone="neutral"
+							role="status"
+						>
+							{t('renameSheet.characterIdConflict')}
+						</p>{/if}
+				</div>
 			</details>
 		</form>
 	{/if}

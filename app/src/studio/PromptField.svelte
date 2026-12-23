@@ -382,26 +382,28 @@
 		<p>{t('create.form.tooLong')}</p>
 		<details class="disclosure">
 			<summary><ChevronRight size={14} />{t('create.form.reviewEnhancement')}</summary>
-			<label>
-				{t('create.form.returnedEnhancement')}
-				<textarea
-					class="bu-input"
-					rows={4}
-					readonly
-					value={recovery.returned}
-					bind:this={returnedArea}></textarea>
-			</label>
-			{#if typeof recovery.shortened === 'string'}
+			<div>
 				<label>
-					{t('create.form.shortenedEnhancement')}
-					<textarea class="bu-input" rows={4} readonly value={recovery.shortened}></textarea>
+					{t('create.form.returnedEnhancement')}
+					<textarea
+						class="bu-input"
+						rows={4}
+						readonly
+						value={recovery.returned}
+						bind:this={returnedArea}></textarea>
 				</label>
-			{:else}
-				<p>{t(recovery.shortened.key, recovery.shortened.vars)}</p>
-			{/if}
-			<button type="button" class="bu-action" data-variant="quiet" onclick={copyReturned}
-				>{t(copiedReturned ? 'toolbar.copiedPrompt' : 'create.form.copyEnhancement')}</button
-			>
+				{#if typeof recovery.shortened === 'string'}
+					<label>
+						{t('create.form.shortenedEnhancement')}
+						<textarea class="bu-input" rows={4} readonly value={recovery.shortened}></textarea>
+					</label>
+				{:else}
+					<p>{t(recovery.shortened.key, recovery.shortened.vars)}</p>
+				{/if}
+				<button type="button" class="bu-action" data-variant="quiet" onclick={copyReturned}
+					>{t(copiedReturned ? 'toolbar.copiedPrompt' : 'create.form.copyEnhancement')}</button
+				>
+			</div>
 		</details>
 		<div class="recovery-actions">
 			{#if typeof recovery.shortened === 'string'}
@@ -461,7 +463,6 @@
 		opacity: 0.5;
 	}
 	.recovery,
-	.recovery details[open],
 	.recovery label {
 		display: grid;
 		gap: 8px;
@@ -472,7 +473,7 @@
 		min-block-size: 32px;
 	}
 	.recovery details button {
-		justify-self: start;
+		align-self: start;
 	}
 	.recovery p {
 		margin: 0;

@@ -228,7 +228,7 @@
 		{#if record.directionVersions?.length}
 			<details class="disclosure">
 				<summary><ChevronRight size={14} />{t('directionsSheet.earlierArtwork')}</summary>
-				<div>
+				<div class="versions">
 					{#each record.directionVersions.toReversed() as previous (previous.savedAt)}
 						<button
 							class="bu-btn"
@@ -422,6 +422,9 @@
 	.direction-preview [data-removed] {
 		opacity: 0.55;
 		text-decoration: line-through;
+	}
+	.versions {
+		flex-flow: row wrap;
 	}
 	.artwork-warning {
 		text-align: start;

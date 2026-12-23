@@ -49,9 +49,9 @@ In some described walks the lowest paw or hoof rises above its row in Standing. 
 | Horse, V3         | 6     | 1.3 px                | 4 px         |
 
 Moving each frame so that the lowest row stays on the standing row is wrong. In most views the back stays level and only the
-legs change, so the correction shakes the body: in the wolf's largest case by up to 10 px. Moving a frame only as far as the back
-and the feet rise together never shook it noticeably, but it changed most frames of the default model by 0 or 1 px. Walks
-therefore stay as drawn.
+legs change, so the correction shakes the body by as much as the feet rise: up to 7 px in the wolf's largest case. Moving a
+frame only as far as the back and the feet rise together never shook it noticeably, but it changed most frames of the default
+model by 0 or 1 px. Walks therefore stay as drawn.
 
 ## Poses
 
