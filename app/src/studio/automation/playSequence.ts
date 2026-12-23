@@ -122,7 +122,7 @@ export function runScript(
 	stowed = false,
 	/** The mount already loaded for this script. */
 	mount?: MountResolution,
-	/** Told of every attack that could not play, on the tick it was asked for: a drawn frame can miss it. */
+	/** Told of every attack that could not play, by the step that asked for it: a drawn frame can miss it. */
 	refused?: (step: number, reason: string) => void
 ): PlayShot[] {
 	const a = scene.availability,
@@ -136,11 +136,14 @@ export function runScript(
 		t = 0,
 		next = frameMs,
 		key = '',
-		rendered: RenderedPresentation | null = null;
+		rendered: RenderedPresentation | null = null,
+		// An attack asked for right after another waits its turn, so its answer can come in a later step.
+		asked = 0;
 	steps.forEach((step, index) => {
 		const actions = play.actions;
 		const attack = step.action.startsWith('attack');
-		if (attack)
+		if (attack) {
+			asked = index;
 			actions.hold('script', () =>
 				step.action === 'attackUp'
 					? { x: 0, y: 1 }
@@ -150,6 +153,7 @@ export function runScript(
 							? vector(step.direction, false)
 							: { x: 0, y: 0 }
 			);
+		}
 		if (step.action === 'jump') actions.holdJump('script');
 		const travel = attack ? step.travel : step.action === 'idle' ? undefined : step.direction;
 		const velocity = travel ? vector(travel, scene.side) : { x: 0, y: 0 };
@@ -165,7 +169,7 @@ export function runScript(
 			if (frame.attack && 'failure' in frame.attack) {
 				const { failure } = frame.attack;
 				refused?.(
-					index,
+					asked,
 					failure.kind === 'no-attack'
 						? 'no Attack art'
 						: `${scene.mountAttacks ? 'the mount has ' : ''}no ${failure.move} facing ${failure.direction}`

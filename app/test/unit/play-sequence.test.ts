@@ -731,7 +731,7 @@ test('an aim is accepted while the mount attacks, and its step says that it stee
 	).toMatchObject([{ attacker: 'mount', note: expect.stringContaining('the way it faces') }]);
 });
 
-test('an attack refused between two drawn frames is still a problem of its step', async () => {
+test('a refused attack is a problem of the step that asked, though no drawn frame or only a later step shows it', async () => {
 	const beast = await kicking();
 	const { rig, items } = beast.manifest;
 	rig.animations.push({ ...rig.animations.find(({ id }) => id === 'walk')!, id: 'default' });
@@ -757,6 +757,17 @@ test('an attack refused between two drawn frames is still a problem of its step'
 		{ frames: 0, problems: ['the mount has no kick facing east'] },
 		{ frames: 1, problems: [] }
 	]);
+	// The second attack waits out the gap after the first, so its answer only comes while the next step plays.
+	const waited = await play(
+		[
+			{ action: 'attack', durationMs: 100 },
+			{ action: 'attack', durationMs: 50 },
+			{ action: 'idle', durationMs: 350 }
+		],
+		{ mode: 'side' }
+	);
+	const refused = { problems: ['the mount has no kick facing east'] };
+	expect(waited.steps).toMatchObject([refused, refused, { problems: [] }]);
 });
 
 test('a mounted script whose mount is gone or unreadable plays on foot and says so', async () => {

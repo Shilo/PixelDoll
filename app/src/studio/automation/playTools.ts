@@ -174,7 +174,7 @@ function checkFlight(p: Project, clipId: string, field: string) {
 export const mountProblem = ({ kind }: MountResolution) =>
 	kind === 'missing'
 		? `${MOUNT_MISSING_REASON}. Restore it if list_trash has it, or choose another with set_play_role mount.`
-		: kind === 'unreadable' || kind === 'loading'
+		: kind === 'unreadable'
 			? MOUNT_UNREADABLE_REASON
 			: undefined;
 
