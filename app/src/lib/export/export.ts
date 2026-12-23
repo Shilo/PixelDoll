@@ -53,7 +53,8 @@ import {
 	materializeStow,
 	stowGaps,
 	stowInfo,
-	stowStale
+	stowStale,
+	stowView
 } from '../compose/stow.ts';
 
 import {
@@ -473,7 +474,8 @@ export async function exportFiles(
 	let held: Project | undefined;
 	if (layered) {
 		// Follow recipes still distinguish authored rear art here, before content hashes merge identical cells.
-		const view = followView(engineSource);
+		// Items kept in the hand while stowed get the same adjustment under their stowed ID.
+		const view = stowView(followView(engineSource));
 		const adjusted = heldActionView(
 			view,
 			opts.walk,

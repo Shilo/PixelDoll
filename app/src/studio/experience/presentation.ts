@@ -828,22 +828,24 @@ export function presentationOutfit(
 		if (!complete(item, clip, direction, cells)) {
 			filtered[item.slot] = null;
 			if (!result) continue;
-			if (item.stowed) {
-				const owner = m.items.find((entry) => entry.id === item.variantOf);
-				if (owner && !hidden.has(item.slot)) stowHidden.push(owner);
+			const owner = item.stowed && m.items.find((entry) => entry.id === item.variantOf);
+			// One kept in the hand lacks frames here, stowed or not.
+			if (owner && !owner.keepInHand) {
+				if (!hidden.has(item.slot)) stowHidden.push(owner);
 				continue;
 			}
+			const gear = owner || item;
 			// a generating draft's cells are on their way, not missing
 			const pending = [
 				...new Set(
-					(item.pending ?? [])
+					(gear.pending ?? [])
 						.filter((k) => k.startsWith(`${clip}/`))
 						.map((k) => k.split('/')[1] as DirectionName)
 				)
 			];
 			if (pending.includes(direction) || (mirrored && pending.includes(mirrored)))
-				result.loadingItems.push({ name: item.name, directions: pending });
-			else if (!hidden.has(item.slot)) result.hiddenItems.push(item);
+				result.loadingItems.push({ name: gear.name, directions: pending });
+			else if (!hidden.has(item.slot)) result.hiddenItems.push(gear);
 		}
 	}
 
@@ -937,12 +939,10 @@ export function renderPresentation(
 			result.attackFallback = 'fitting';
 		} else {
 			const layered = composeLayeredAction(
-				stowed
-					? project
-					: heldActionView(project, [walk.clip], [clip], lower.waist, {
-							facing: direction,
-							worn: worn.map((item) => item.id)
-						}),
+				heldActionView(project, [walk.clip], [clip], lower.waist, {
+					facing: direction,
+					worn: worn.map((item) => item.id)
+				}),
 				filtered,
 				walk,
 				// The cells this sequence plays: an attack made from the walk's frames plays only a few of them.

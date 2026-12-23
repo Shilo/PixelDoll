@@ -790,6 +790,10 @@
 		"stow": {
 			"section": "Aspecto guardado",
 			"hint": "Cómo se ve envainado a la espalda cuando el personaje guarda sus objetos (Guardar, R).",
+			"keepInHand": "Mantener en la mano",
+			"keepInHandHelp": "Se queda en la mano cuando el personaje guarda sus objetos (Guardar, R).",
+			"staysInHand": "Se queda en la mano",
+			"lookWaits": "Su aspecto envainado está guardado. Desactiva esto para usarlo.",
 			"hidden": "Oculto al envainar",
 			"hiddenHelp": "Sin un aspecto envainado, este objeto desaparece cuando se guardan los objetos.",
 			"add": "Añadir aspecto envainado",
@@ -1438,7 +1442,9 @@
 		"saveFailed": "No se pudieron guardar tus últimos cambios. Resuelve el error de almacenamiento y vuelve a intentarlo.",
 		"showWholeUnder": "Mostrar {name} completo debajo",
 		"trimUnder": "Recortar {name} debajo",
-		"missingFrames": "Cambiar {name} en animaciones sin fotogramas"
+		"missingFrames": "Cambiar {name} en animaciones sin fotogramas",
+		"keepInHand": "Mantener {name} en la mano",
+		"notInHand": "Dejar de mantener {name} en la mano"
 	},
 	"export": {
 		"includesShared": "Incluye el material gráfico compartido de {names}.",

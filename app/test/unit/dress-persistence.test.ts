@@ -142,6 +142,7 @@ test('a stale view saves its changed item rules and keeps a different rule chang
 	live.manifest.items[1].hides = ['gloves'];
 	records.set(live.id, live);
 	stale.items[1].follow = 'move';
+	stale.items[1].keepInHand = true;
 	stale.items[1].untucks = ['removed', 'hair'];
 	await saveDress(
 		live.id,
@@ -150,20 +151,29 @@ test('a stale view saves its changed item rules and keeps a different rule chang
 		{ base: stale.slots, rules }
 	);
 	const hat = (records.get(live.id) as StoredProject).manifest.items[1];
-	expect(hat).toMatchObject({ hides: ['gloves'], follow: 'move', untucks: ['hair'] });
+	expect(hat).toMatchObject({
+		hides: ['gloves'],
+		follow: 'move',
+		untucks: ['hair'],
+		keepInHand: true
+	});
 });
 
-test('an older dress snapshot preserves its source tuck rules and an explicit default clears them', () => {
+test('an older dress snapshot preserves its source rules and an explicit default clears them', () => {
 	const { manifest } = record();
 	const hat = manifest.items[1];
 	hat.untucks = ['hair'];
+	hat.keepInHand = true;
 	const old = dressOf(manifest);
 	delete old.rules.hat.untucks;
+	delete old.rules.hat.keepInHand;
 	applyDress(manifest, old);
-	expect(hat.untucks).toEqual(['hair']);
+	expect(hat).toMatchObject({ untucks: ['hair'], keepInHand: true });
 	old.rules.hat.untucks = null;
+	old.rules.hat.keepInHand = null;
 	applyDress(manifest, old);
 	expect(hat).not.toHaveProperty('untucks');
+	expect(hat).not.toHaveProperty('keepInHand');
 });
 
 test('saving stale fixture rules cannot bring back a deleted tuck target', async () => {

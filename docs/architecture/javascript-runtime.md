@@ -223,7 +223,8 @@ All six live controllers (JavaScript, Phaser 3/4, Phaser AE, GDevelop, Godot and
   source colors in all six controllers. JavaScript and Phaser mutators return `undefined`; GDevelop returns the doll
   for chaining. These return conventions do not change rendered results.
 - Stowing is one flag per doll, read once per equipped item and never per frame: while stowed, an item in a slot of
-  class `held` draws its `stowed: true` variant (`<item>@stowed`), or nothing when it has none. Other slots keep the
+  class `held` draws its `stowed: true` variant (`<item>@stowed`), or nothing when it has none. An item that Studio
+  keeps in the hand ships its own layers as that variant, so no runtime needs a rule for it. Other slots keep the
   tuck variant rule; a stowed variant has no covers, so that rule never picks it. Hides, two-handed rules and
   `settleHands` read equipment, so a stowed two-hander still hides the off hand. Equipment, outfit and palette changes
   keep the flag, and toggling it does not restart animation. Omission rows name the shown id, so a stowed look missing
@@ -260,7 +261,8 @@ Calling `playRole('attack', aim)` again carries on a swing that picks the same c
 The Studio uses the canonical fragment splitter, seam measurement and compositor. It pads the whole cached set around the same pivot without changing Live's world scale. Engine sprites are independently translated and have no shared clipping frame. Export preparation writes source-color body fragments with the original grids and pivots and points whole equipment layers at their existing source sheets. Both parts share normal layer ordering. The upper translation is lower hip minus upper hip plus the baked correction. Native controllers consume only prepared assets and metadata. The host game owns travel speed, action input and hit timing.
 
 Actions while stowed draw the stowed looks: a layered or full attack keeps the weapon on the back and swings empty
-handed, and layering eligibility (`canLayerAction`) checks the shown stowed variants. Stow is independent of combat:
+handed (an item kept in the hand swings as usual), and layering eligibility (`canLayerAction`) checks the shown stowed
+variants. Stow is independent of combat:
 no controller call, `playRole` included, changes it, as in Play mode. A game that draws weapons to attack calls
 `setStowed(false)` (Godot `set_stowed`, Unity `SetStowed`) itself first.
 

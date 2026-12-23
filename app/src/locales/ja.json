@@ -765,6 +765,10 @@
 		"stow": {
 			"section": "しまった姿",
 			"hint": "キャラクターが持ち物をしまったときの、背中に納めた見た目です（しまう、R）。",
+			"keepInHand": "手に持ったままにする",
+			"keepInHandHelp": "キャラクターが持ち物をしまっても、手に持ったままです（しまう、R）。",
+			"staysInHand": "手に持ったまま",
+			"lookWaits": "納めた姿は保存されています。使うにはこれをオフにしてください。",
 			"hidden": "納めると非表示",
 			"hiddenHelp": "納めた姿がないと、持ち物をしまったときにこのアイテムは消えます。",
 			"add": "納めた姿を追加",
@@ -1400,7 +1404,9 @@
 		"saveFailed": "最新の変更を保存できませんでした。ストレージのエラーを解決してから、もう一度お試しください。",
 		"showWholeUnder": "下の{name}をすべて表示",
 		"trimUnder": "下の{name}をトリミング",
-		"missingFrames": "フレームがないモーションでの{name}の変更"
+		"missingFrames": "フレームがないモーションでの{name}の変更",
+		"keepInHand": "{name}を手に持ったままにする",
+		"notInHand": "{name}を手に持ったままにしない"
 	},
 	"export": {
 		"includesShared": "{names}の共有画像が含まれます。",

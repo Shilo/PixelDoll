@@ -33,6 +33,7 @@ import {
 	randomizeGroup,
 	restoreFromDesign,
 	saveSlotSettings,
+	setKeepInHand,
 	settingUp,
 	shared,
 	showSlot,
@@ -53,6 +54,7 @@ import {
 	type ToolResult
 } from './contract.ts';
 import { categorySummary, editingSaved, historyStep, saved, wardrobeItem } from './freeTools.ts';
+import { heldItem } from './stowWords.ts';
 
 const savedItem = (m: Manifest, id: unknown) => {
 	const item = m.items.find((entry) => entry.id === id);
@@ -119,6 +121,7 @@ function itemRules(m: Manifest, item: Item, characterId: string) {
 		slot: item.slot,
 		hides: hidesOf(m, item),
 		untucks: item.untucks ?? [],
+		...(heldItem(m, item) ? { keepInHand: !!item.keepInHand } : {}),
 		favorite: favoritesPreference(characterId).read().includes(item.id)
 	};
 }
@@ -217,14 +220,25 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 			untuck = (args.untuck ?? {}) as Rules;
 		const rules = Object.keys(hides).length + Object.keys(untuck).length;
 		if (args.stowedLook !== undefined) {
-			if (rules || args.slot !== undefined || args.favorite !== undefined)
+			if (
+				rules ||
+				args.keepInHand !== undefined ||
+				args.slot !== undefined ||
+				args.favorite !== undefined
+			)
 				throw new AgentError('Remove the stowed look in its own call.');
 			return removeStowedLook(id, item, signal);
 		}
-		if (!rules && args.slot === undefined && args.favorite === undefined)
-			throw new AgentError('Give hides, untuck, slot, favorite or stowedLook.');
-		if (rules && args.slot !== undefined)
+		const kept = args.keepInHand as boolean | undefined;
+		if (!rules && kept === undefined && args.slot === undefined && args.favorite === undefined)
+			throw new AgentError('Give hides, untuck, keepInHand, slot, favorite or stowedLook.');
+		if ((rules || kept !== undefined) && args.slot !== undefined)
 			throw new AgentError('Move the item in its own call, then set its layer rules.');
+		if (kept !== undefined && !heldItem(m, item))
+			throw new AgentError(
+				'Only an item in a hand slot (a held item) can stay in hand.',
+				'unsupported'
+			);
 		checkRules(m, item, hides, untuck);
 		const target = args.slot as string | undefined;
 		if (target !== undefined && target !== item.slot) {
@@ -248,6 +262,10 @@ export const wardrobeTools: Record<string, ToolHandler> = {
 				toggleUntuck(item.id, slot);
 				changed.push(`untuck.${slot}`);
 			}
+		if (kept !== undefined && !!item.keepInHand !== kept) {
+			setKeepInHand(item.id, kept);
+			changed.push('keepInHand');
+		}
 		if (target !== undefined && target !== item.slot) {
 			try {
 				await moveItemToSlot(item.id, target, { rethrow: true });

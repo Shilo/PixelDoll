@@ -1215,6 +1215,14 @@ test('a change to a stowed look previews with held items put away', () => {
 			all
 		)[0]
 	).toMatchObject({ tool: 'render_frames', args: { characterId, stowed: true } });
+	expect(
+		nextSteps(
+			'edit_item',
+			{ characterId, itemId: 'sword', keepInHand: false },
+			{ characterId, itemId: 'sword', keepInHand: false },
+			all
+		)[0]
+	).toMatchObject({ tool: 'render_frames', args: { characterId, stowed: true } });
 	const frame = { characterId, itemId: 'sword', clipId: 'default', direction: 'south', frame: 0 };
 	expect(
 		nextSteps('edit_frame_pixels', { ...frame, layer: 'stow' }, { ...frame, revision: 'r' }, all)[0]

@@ -140,6 +140,7 @@ test('a standing item recolor keeps its alignment and survives unrelated body fr
 	const defaultRules = (await appearanceSource(project, target))!;
 	hat.untucks = ['hair'];
 	hat.follow = 'off';
+	hat.keepInHand = true;
 	expect((await appearanceSource(project, target))?.version).toBe(defaultRules.version);
 	hat.hides = ['face'];
 	const source = (await appearanceSource(project, target))!;
@@ -161,7 +162,12 @@ test('a standing item recolor keeps its alignment and survives unrelated body fr
 			[]
 		);
 	const edited = await variant(recolor);
-	expect(edited.item).toMatchObject({ hides: ['face'], untucks: ['hair'], follow: 'off' });
+	expect(edited.item).toMatchObject({
+		hides: ['face'],
+		untucks: ['hair'],
+		follow: 'off',
+		keepInHand: true
+	});
 	expect(edited.item.untucks).not.toBe(hat.untucks);
 	expect(edited.item.baseCut).toEqual(hat.baseCut);
 	expect(edited.item.anchorCell).toBe(hat.anchorCell);

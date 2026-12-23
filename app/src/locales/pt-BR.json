@@ -790,6 +790,10 @@
 		"stow": {
 			"section": "Visual guardado",
 			"hint": "Como fica embainhado nas costas quando o personagem guarda os itens (Guardar, R).",
+			"keepInHand": "Manter na mão",
+			"keepInHandHelp": "Ele fica na mão quando o personagem guarda os itens (Guardar, R).",
+			"staysInHand": "Fica na mão",
+			"lookWaits": "O visual embainhado dele está salvo. Desative isto para usá-lo.",
 			"hidden": "Oculto ao embainhar",
 			"hiddenHelp": "Sem um visual embainhado, este item some quando os itens são guardados.",
 			"add": "Adicionar visual embainhado",
@@ -1440,7 +1444,9 @@
 		"saveFailed": "Não foi possível salvar suas últimas alterações. Resolva o erro de armazenamento e tente novamente.",
 		"showWholeUnder": "Mostrar {name} inteiro embaixo",
 		"trimUnder": "Recortar {name} embaixo",
-		"missingFrames": "Alterar {name} em animações sem quadros"
+		"missingFrames": "Alterar {name} em animações sem quadros",
+		"keepInHand": "Manter {name} na mão",
+		"notInHand": "Deixar de manter {name} na mão"
 	},
 	"export": {
 		"includesShared": "Inclui a arte compartilhada de {names}.",

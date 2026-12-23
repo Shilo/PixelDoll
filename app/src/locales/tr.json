@@ -790,6 +790,10 @@
 		"stow": {
 			"section": "Kınında görünüm",
 			"hint": "Karakter eşyalarını kaldırdığında sırtta nasıl durduğu (Kınına koy, R).",
+			"keepInHand": "Elde tut",
+			"keepInHandHelp": "Karakter eşyalarını kaldırdığında elde kalır (Kınına koy, R).",
+			"staysInHand": "Elde kalır",
+			"lookWaits": "Sırttaki görünümü kayıtlı. Kullanmak için bunu kapatın.",
 			"hidden": "Kaldırınca gizli",
 			"hiddenHelp": "Sırttaki görünümü yoksa bu eşya, eşyalar kaldırıldığında kaybolur.",
 			"add": "Sırttaki görünümü ekle",
@@ -1438,7 +1442,9 @@
 		"saveFailed": "Son değişiklikleriniz kaydedilemedi. Depolama hatasını giderin, ardından tekrar deneyin.",
 		"showWholeUnder": "Altındaki {name} tamamen gösterilsin",
 		"trimUnder": "Altındaki {name} kırpılsın",
-		"missingFrames": "Kareleri olmayan animasyonlarda değiştirme: {name}"
+		"missingFrames": "Kareleri olmayan animasyonlarda değiştirme: {name}",
+		"keepInHand": "{name} elde tutulsun",
+		"notInHand": "{name} artık elde tutulmasın"
 	},
 	"export": {
 		"includesShared": "{names} için paylaşılan çizimleri içerir.",
