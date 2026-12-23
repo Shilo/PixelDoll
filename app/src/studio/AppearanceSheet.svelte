@@ -36,7 +36,7 @@
 	import { displayMove } from './displayMove.ts';
 	import { customize } from './experience/state.svelte.ts';
 	import { downloadPaidResults } from './download.svelte.ts';
-	import { Download } from './icons.ts';
+	import { ChevronRight, Download } from './icons.ts';
 	import ProblemNotice from './ProblemNotice.svelte';
 	import PromptField from './PromptField.svelte';
 	import type { EnhanceSpec } from './promptEnhance.ts';
@@ -572,24 +572,26 @@
 						{:else if draft.choice === 'underwear'}<p class="faint">
 								{t('appearance.underwearHint')}
 							</p>{/if}
-						<details>
-							<summary>{t('common.advanced')}</summary>
-							<label class="label" for={`${form}-model`}>{t('modelPicker.title')}</label>
-							<ModelPicker
-								picker="look"
-								id={`${form}-model`}
-								value={draft.model}
-								prices={modelPrices}
-								unavailable={reference
-									? {
-											'pro-flash': t('modelPicker.removePicture'),
-											pixen: t('modelPicker.removePicture')
-										}
-									: undefined}
-								onopen={() => (pricingModels = true)}
-								onclose={() => (pricingModels = false)}
-								onpick={(next) => (draft.model = next)}
-							/>
+						<details class="disclosure">
+							<summary><ChevronRight size={14} />{t('common.advanced')}</summary>
+							<div>
+								<label class="label" for={`${form}-model`}>{t('modelPicker.title')}</label>
+								<ModelPicker
+									picker="look"
+									id={`${form}-model`}
+									value={draft.model}
+									prices={modelPrices}
+									unavailable={reference
+										? {
+												'pro-flash': t('modelPicker.removePicture'),
+												pixen: t('modelPicker.removePicture')
+											}
+										: undefined}
+									onopen={() => (pricingModels = true)}
+									onclose={() => (pricingModels = false)}
+									onpick={(next) => (draft.model = next)}
+								/>
+							</div>
 						</details>
 					</div>
 				</div>
@@ -754,11 +756,6 @@
 	}
 	.appearance-options p {
 		margin: 0;
-	}
-	summary {
-		cursor: pointer;
-		min-height: 32px;
-		align-content: center;
 	}
 	@container appearance-form (max-width: 384px) {
 		.appearance-form {

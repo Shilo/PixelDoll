@@ -87,6 +87,7 @@
 		leaveCreation,
 		openNewCharacter
 	} from './state.svelte.ts';
+	import { Notice } from '@shilo/bronze-ui/svelte';
 	import { lazy } from '../lib/lazy.ts';
 	import { loadExportBuild } from './download.svelte.ts';
 	import { loadMountExport } from './mountExportPair.ts';
@@ -882,7 +883,10 @@
 			role="status"
 			bind:offsetHeight={offlineBannerHeight}
 		>
-			<WifiOff size={14} aria-hidden="true" />{t('studio.youReOfflineEditAndExportLocally')}
+			{#snippet indicator()}<WifiOff />{/snippet}
+			<Notice size="compact" tone="warning" {indicator}
+				>{t('studio.youReOfflineEditAndExportLocally')}</Notice
+			>
 		</div>{/if}
 	{#if !ui.sheet && !ui.settingsOverlay && !ui.releaseOverlay}<Toast
 			{cloudReminder}

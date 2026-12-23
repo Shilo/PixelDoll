@@ -46,7 +46,7 @@
 		store,
 		ui
 	} from './state.svelte.ts';
-	import { Download, TriangleAlert } from './icons.ts';
+	import { ChevronRight, Download, TriangleAlert } from './icons.ts';
 
 	let { id }: { id: string } = $props();
 	let loaded = $state.raw<Awaited<ReturnType<typeof loadProject>>>();
@@ -226,20 +226,22 @@
 		{#if lostArtwork.length}{@render artworkWarning()}{/if}
 		{#if keepsLooks}<p>{t('directionsSheet.keepsLooks')}</p>{/if}
 		{#if record.directionVersions?.length}
-			<details>
-				<summary>{t('directionsSheet.earlierArtwork')}</summary>
-				{#each record.directionVersions.toReversed() as previous (previous.savedAt)}
-					<button
-						class="bu-btn"
-						type="button"
-						onclick={() => record && void downloadDirectionVersion(record, previous)}
-					>
-						<Download size={16} aria-hidden="true" />{displayDate(new Date(previous.savedAt), {
-							dateStyle: 'medium',
-							timeStyle: 'short'
-						})}
-					</button>
-				{/each}
+			<details class="disclosure">
+				<summary><ChevronRight size={14} />{t('directionsSheet.earlierArtwork')}</summary>
+				<div class="versions">
+					{#each record.directionVersions.toReversed() as previous (previous.savedAt)}
+						<button
+							class="bu-btn"
+							type="button"
+							onclick={() => record && void downloadDirectionVersion(record, previous)}
+						>
+							<Download size={16} aria-hidden="true" />{displayDate(new Date(previous.savedAt), {
+								dateStyle: 'medium',
+								timeStyle: 'short'
+							})}
+						</button>
+					{/each}
+				</div>
 			</details>
 		{/if}
 	{:else if !error}<p class="muted" role="status">{t('directionsSheet.loadingDirections')}</p>{/if}
@@ -420,6 +422,9 @@
 	.direction-preview [data-removed] {
 		opacity: 0.55;
 		text-decoration: line-through;
+	}
+	.versions {
+		flex-flow: row wrap;
 	}
 	.artwork-warning {
 		text-align: start;

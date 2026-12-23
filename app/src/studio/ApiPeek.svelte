@@ -747,11 +747,10 @@
 		gap: 2px;
 	}
 	.peek-heading strong {
-		font-size: 13px;
+		font-size: 14px;
 		font-weight: 600;
 	}
 	.peek-sub {
-		font-size: 11px;
 		color: var(--text-3);
 		white-space: nowrap;
 		text-overflow: ellipsis;
@@ -810,8 +809,8 @@
 	}
 	.call-method {
 		color: var(--accent-text);
-		font-size: 9px;
-		font-weight: 650;
+		font-size: 11px;
+		font-weight: 600;
 		flex: none;
 	}
 	.call-route > span:last-child {
@@ -819,12 +818,10 @@
 	}
 	.call-context {
 		color: var(--text-3);
-		font-size: 11px;
 		overflow-wrap: anywhere;
 	}
 	.call-price {
 		color: var(--text-2);
-		font-size: 11px;
 		font-variant-numeric: tabular-nums;
 		flex: none;
 		max-width: 95px;
@@ -832,7 +829,6 @@
 	}
 	.peek-request {
 		padding: 0 14px 12px 32px;
-		font-size: 11.5px;
 	}
 	.request-endpoint {
 		display: flex;
@@ -851,7 +847,6 @@
 	}
 	.request-status {
 		color: var(--text-3);
-		font-size: 11px;
 		margin: 0 0 8px;
 		overflow-wrap: anywhere;
 	}
@@ -866,7 +861,6 @@
 	.peek-retention {
 		padding: 6px 14px;
 		color: var(--text-3);
-		font-size: 10px;
 		margin: 0;
 		border-top: 1px solid var(--line);
 		flex: none;
@@ -887,7 +881,6 @@
 	}
 	.total-caption {
 		display: block;
-		font-size: 10px;
 		color: var(--text-3);
 		font-weight: 400;
 		margin-top: 3px;
