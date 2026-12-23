@@ -405,11 +405,6 @@
 			<p class="faint small" id="slot-hint-note">
 				{hintError ? displayError(hintError) : t('slotsSheet.hintNote')}
 			</p>
-			{#if formError}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-					<TriangleAlert size={16} /><span>{displayMessage(formError)}</span><ReportButton
-						error={formError}
-					/>
-				</p>{/if}
 			<button
 				type="button"
 				class="row bu-action danger delete-slot"
@@ -424,6 +419,13 @@
 				)}<SurfaceChevron /></button
 			>
 		</form>
+		{#snippet notice()}
+			{#if formError}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+					<TriangleAlert size={16} /><span>{displayMessage(formError)}</span><ReportButton
+						error={formError}
+					/>
+				</p>{/if}
+		{/snippet}
 	</Sheet>
 {:else}
 	<Sheet title={t('slotsSheet.titleAddSlot')} onclose={close}>

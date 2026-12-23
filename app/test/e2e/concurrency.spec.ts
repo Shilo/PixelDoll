@@ -1,14 +1,17 @@
 import {
+	controlAt,
 	enterStudio,
 	equipmentMode,
 	newItem,
 	openItemSection,
 	openStudio,
-	reloadStudio
+	pointOf,
+	reloadStudio,
+	watchArrival
 } from './immersive-helpers.ts';
 import { followerTab, queueOwner } from './queue-lock.ts';
 import { mockStowDrawing, openItemDetails } from './stow-drawing.ts';
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 test('Studio and Motion Lab lead only their own queues with real browser locks, Lab first: true', async ({
@@ -367,7 +370,7 @@ test('Stop all from a second tab stops every running, starting and waiting job a
 		.poll(states, { timeout: 15_000 })
 		.toBe([...Array(5).fill('queued'), ...Array(19).fill('running'), 'submitting'].join(' '));
 	const activity = second.getByRole('dialog', { name: 'Activity', exact: true });
-	// By section title: a starting job's row also says "Waiting for PixelLab" under Generating.
+	// By section title: a starting job's row also says "Waiting for PixelLab".
 	const section = (title: RegExp) =>
 		activity
 			.locator('.act-group')
@@ -649,6 +652,346 @@ test('an open Directions dialog unblocks after the idle queue owner closes', asy
 	await expect(blocked).toHaveCount(0);
 	await expect(directions.getByRole('button', { name: 'View pending work' })).toHaveCount(0);
 	await expect(review).toBeEnabled();
+});
+
+/** For what follows work.finish(): the leading tab asks PixelLab about a job only every 5 seconds (POLL_MS), then saves the
+ *  result and starts the next one, which takes longer than CI's default wait. */
+const expectAfterPoll = expect.configure({ timeout: 15_000 });
+
+/** A Studio with a copied character, beside a second tab whose jobs run through the real queue. PixelLab's replies wait
+ *  for the test, so each job starts and ends when it says. */
+async function studioBesideWork(
+	page: Page,
+	context: BrowserContext,
+	plan = 'Tier 3: Pixel Architect'
+) {
+	const jobs = new Map<string, string>(),
+		finished = new Set<string>(),
+		stopped: string[] = [];
+	await context.addInitScript(() => {
+		localStorage.setItem('pixeldoll.agentKey', 'off');
+		localStorage.setItem('pixellabApiKey', 'test-only-steady-window-key');
+	});
+	await context.route('https://api.pixellab.ai/**', (route) => {
+		const request = route.request(),
+			id = new URL(request.url()).pathname.split('/').pop()!;
+		if (id === 'balance')
+			return route.fulfill({
+				json: {
+					credits: { type: 'usd', usd: 0 },
+					subscription: { status: 'active', plan, generations: 900, total: 1000 }
+				}
+			});
+		if (request.method() === 'POST') {
+			const job = crypto.randomUUID();
+			jobs.set((request.postDataJSON() as { description: string }).description, job);
+			return route.fulfill({ status: 202, json: { background_job_id: job } });
+		}
+		if (request.method() === 'DELETE') {
+			stopped.push(id);
+			return route.fulfill({ json: {} });
+		}
+		return route.fulfill({
+			json: finished.has(id)
+				? {
+						id,
+						status: 'completed',
+						last_response: {
+							images: [
+								{
+									type: 'base64',
+									base64:
+										'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg=='
+								}
+							]
+						}
+					}
+				: { id, status: 'processing' }
+		});
+	});
+	const other = await followerTab(page, context);
+	const character = await page.evaluate(async () => {
+		const path = '/src/studio/state.svelte.ts';
+		const state = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+		return state.copyDemo();
+	});
+	await page.bringToFront();
+	const records = new Map<string, string>();
+	return {
+		character,
+		stopped,
+		job: (label: string) => jobs.get(label),
+		async start(label: string) {
+			const id = await other.evaluate(async (label) => {
+				const path = '/src/lib/pixellab/queue.ts';
+				const { queue } = (await import(path)) as typeof import('../../src/lib/pixellab/queue.ts');
+				const record = await queue.enqueue(
+					{ method: 'POST', path: '/create-character-v3', body: { description: label } },
+					{ tag: 'studio-review', label }
+				);
+				return record.id;
+			}, label);
+			records.set(label, id);
+		},
+		/** PixelLab delivers the job; the leading tab reads that at its next check. */
+		async finish(label: string) {
+			await expect.poll(() => jobs.has(label)).toBe(true);
+			finished.add(jobs.get(label)!);
+		},
+		/** The other tab stops its own job. */
+		stop: (label: string) =>
+			other.evaluate(async (id) => {
+				const path = '/src/lib/pixellab/queue.ts';
+				const { queue } = (await import(path)) as typeof import('../../src/lib/pixellab/queue.ts');
+				await queue.cancel(id);
+			}, records.get(label)!),
+		state: (label: string) =>
+			page.evaluate(async (id) => {
+				const path = '/src/lib/pixellab/queue.ts';
+				const { queue } = (await import(path)) as typeof import('../../src/lib/pixellab/queue.ts');
+				return queue.snapshot().jobs.find((job) => job.id === id)?.state;
+			}, records.get(label)!)
+	};
+}
+
+/** Opens a window as its menu item does. */
+const openSheet = (page: Page, sheet: 'delete' | 'directions' | 'activity', character: string) =>
+	page.evaluate(
+		async ({ sheet, character }) => {
+			const path = '/src/studio/state.svelte.ts';
+			const { ui } = (await import(path)) as typeof import('../../src/studio/state.svelte.ts');
+			if (sheet === 'delete') ui.deleting = character;
+			if (sheet === 'directions') ui.directionProject = character;
+			ui.sheet = sheet;
+		},
+		{ sheet, character }
+	);
+
+/** How far a window sits from the vertical middle, in pixels. */
+const offCenter = (dialog: Locator) =>
+	dialog.evaluate((element) => {
+		const { top, bottom } = element.getBoundingClientRect();
+		return Math.abs(top + bottom - innerHeight) / 2;
+	});
+
+test('Move to Trash opens centered and keeps Cancel under the pointer while work in another tab starts and ends', async ({
+	page,
+	context
+}) => {
+	const work = await studioBesideWork(page, context);
+	const trash = page.getByRole('alertdialog');
+	const cancel = trash.locator('.confirm-actions button').first();
+	const move = trash.locator('.confirm-actions button').last();
+	const reason = trash.locator('.bu-notice');
+	for (const { width, height, language } of [
+		{ width: 1280, height: 800 },
+		{ width: 390, height: 844 },
+		{ width: 320, height: 568 },
+		{ width: 320, height: 568, language: 'de' as const },
+		{ width: 844, height: 390, language: 'en' as const }
+	]) {
+		await page.setViewportSize({ width, height });
+		if (language)
+			await page.evaluate(async (language) => {
+				const path = '/src/lib/i18n.ts';
+				const { selectLanguage } = (await import(path)) as typeof import('../../src/lib/i18n.ts');
+				await selectLanguage(language);
+			}, language);
+		const label = `Winter coat ${width} ${language}`;
+		await openSheet(page, 'delete', work.character);
+		await expect(move).toBeEnabled();
+		const point = await pointOf(cancel),
+			name = (await cancel.textContent())!.trim();
+		expect(await offCenter(trash)).toBeLessThan(1);
+		await page.mouse.move(point.x, point.y);
+		await work.start(label);
+		await expect(move).toBeDisabled();
+		// The reason and what to do about it are in full view, above buttons that did not move.
+		await expect(reason).toBeInViewport({ ratio: 1 });
+		await expect(trash.locator('.problem-action button')).toBeInViewport({ ratio: 1 });
+		expect(await controlAt(page, point)).toBe(name);
+		await page.mouse.down();
+		await page.mouse.up();
+		await expect(page.locator('dialog[open]')).toHaveCount(0);
+		// Opened while the work runs, it is held the same way as the work ends.
+		await openSheet(page, 'delete', work.character);
+		await expect(reason).toBeVisible();
+		if (width === 844) {
+			// A rotated window is centered again, and held there.
+			await page.setViewportSize({ width: height, height: width });
+			await expect.poll(() => offCenter(trash)).toBeLessThan(1);
+		}
+		const blocked = await pointOf(cancel);
+		if (width === 1280) await work.finish(label);
+		else await work.stop(label);
+		await expectAfterPoll(reason).toHaveCount(0);
+		await expectAfterPoll(move).toBeEnabled();
+		expect(await controlAt(page, blocked)).toBe(name);
+		await page.keyboard.press('Escape');
+		await expect(trash).toHaveCount(0);
+	}
+});
+
+test('Delete all local work follows work another tab starts and ends, with its buttons and the focus in place', async ({
+	page,
+	context
+}) => {
+	const work = await studioBesideWork(page, context);
+	await page.getByRole('button', { name: 'More options', exact: true }).click();
+	await page.getByRole('button', { name: 'Settings…', exact: true }).click();
+	const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+	await settings.getByRole('button', { name: 'Library', exact: true }).click();
+	await settings.getByRole('button', { name: 'Delete local work…', exact: true }).click();
+	const confirm = page.getByRole('alertdialog', { name: 'Delete all local work?' });
+	const cancel = confirm.getByRole('button', { name: 'Cancel', exact: true }),
+		backup = confirm.getByRole('button', { name: 'Back up library', exact: true }),
+		remove = confirm.getByRole('button', { name: 'Delete all', exact: true });
+	const [atCancel, atBackup] = [await pointOf(cancel), await pointOf(backup)];
+	await remove.focus();
+	await work.start('Winter coat');
+	await expect(remove).toBeDisabled();
+	await expect(confirm.locator('.bu-notice')).toBeInViewport({ ratio: 1 });
+	// The button that was focused can no longer be pressed, so the safe one takes the focus.
+	await expect(cancel).toBeFocused();
+	expect(await controlAt(page, atCancel)).toBe('Cancel');
+	expect(await controlAt(page, atBackup)).toBe('Back up library');
+	await work.stop('Winter coat');
+	await expect(confirm.locator('.bu-notice')).toHaveCount(0);
+	await expect(remove).toBeEnabled();
+	expect(await controlAt(page, atCancel)).toBe('Cancel');
+	await page.mouse.click(atCancel.x, atCancel.y);
+	await expect(confirm).toHaveCount(0);
+	await expect(settings).toBeVisible();
+});
+
+test('a notice in an open window leaves its other controls in place and ignores a press meant for what it covers', async ({
+	page,
+	context
+}) => {
+	const work = await studioBesideWork(page, context);
+	const directions = page.getByRole('dialog', { name: 'Directions', exact: true });
+	const north = directions.getByRole('button', { name: 'North direction', exact: true });
+	const backup = directions.getByRole('button', { name: 'Download backup', exact: true });
+	const pending = directions.getByRole('button', { name: 'View pending work' });
+	for (const viewport of [
+		{ width: 1280, height: 800 },
+		{ width: 390, height: 844 }
+	]) {
+		await page.setViewportSize(viewport);
+		const label = `Winter coat ${viewport.width}`;
+		await openSheet(page, 'directions', work.character);
+		await expect(north).toBeEnabled();
+		const [atNorth, atBackup] = [await pointOf(north), await pointOf(backup)];
+		await page.mouse.move(atNorth.x, atNorth.y);
+		await work.start(label);
+		await expect(pending).toBeInViewport({ ratio: 1 });
+		const pressed = await north.getAttribute('aria-pressed');
+		await page.mouse.down();
+		await page.mouse.up();
+		await expect(north).not.toHaveAttribute('aria-pressed', pressed!);
+		expect(await controlAt(page, atNorth)).toBe('North direction');
+		expect(await controlAt(page, atBackup)).toBe('Download backup');
+		const atPending = await pointOf(pending);
+		await work.stop(label);
+		await expect(pending).toHaveCount(0);
+		expect(await controlAt(page, atBackup)).toBe('Download backup');
+		const arrival = await watchArrival(page, 'View pending work');
+		await work.start(`${label} again`);
+		expect(await arrival.evaluate(({ answers }) => answers)).toBe(false);
+		await expect.poll(() => controlAt(page, atPending)).toContain('View pending work');
+		await work.stop(`${label} again`);
+		await expect(pending).toHaveCount(0);
+		// With the direction back as it was, Escape has nothing to ask about.
+		await north.click();
+		await page.keyboard.press('Escape');
+		await expect(page.locator('dialog[open]')).toHaveCount(0);
+	}
+});
+
+test('jobs that finish and start in Activity never put another job’s Stop or Cancel under the pointer', async ({
+	page,
+	context
+}) => {
+	// An unlisted plan runs three jobs at once, so two of the five wait.
+	const work = await studioBesideWork(page, context, 'Unlisted plan');
+	for (const label of ['Winter coat', 'Iron helmet', 'Leather boots', 'Red cape', 'Short sword'])
+		await work.start(label);
+	const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
+	const rows = (action: string) =>
+		activity.locator('li').filter({ has: page.getByRole('button', { name: action, exact: true }) });
+	const desktop = page.viewportSize()!;
+	await page.setViewportSize({ width: 320, height: 568 });
+	// The first balance arrives while Activity is open, for an account with only credits and for one with a plan.
+	for (const [arrived, subscription] of [
+		['$4.20 credits left', { status: 'none', plan: null, generations: 0, total: 0 }],
+		['100 / 1,000', { status: 'active', plan: 'Unlisted plan', generations: 900, total: 1000 }]
+	] as const) {
+		let sendBalance!: () => void;
+		const asked = new Promise<void>((resolve) => (sendBalance = resolve));
+		await context.route('https://api.pixellab.ai/v2/balance', async (route) => {
+			await asked;
+			await route.fulfill({ json: { credits: { type: 'usd', usd: 4.2 }, subscription } });
+		});
+		await page.evaluate(async () => {
+			const path = '/src/lib/app.svelte.ts';
+			const { app, refreshBalance } = (await import(
+				path
+			)) as typeof import('../../src/lib/app.svelte.ts');
+			app.balance = null;
+			void refreshBalance();
+		});
+		await openSheet(page, 'activity', work.character);
+		await expect(rows('Stop')).toHaveCount(3);
+		await expect(activity.getByText('Checking usage…', { exact: true })).toBeVisible();
+		// Stop all stands below the balance, so the height the list keeps cannot hide a balance that got shorter.
+		const stop = rows('Stop').getByRole('button').first(),
+			stopAll = activity.getByRole('button', { name: 'Stop all', exact: true });
+		const atStopAll = await pointOf(stopAll),
+			atFirst = await pointOf(stop);
+		sendBalance();
+		await expect(activity.getByText(arrived, { exact: true })).toBeVisible();
+		expect(await pointOf(stopAll)).toEqual(atStopAll);
+		expect(await pointOf(stop)).toEqual(atFirst);
+		await activity.getByRole('button', { name: 'Close', exact: true }).click();
+	}
+	await page.setViewportSize(desktop);
+	await openSheet(page, 'activity', work.character);
+	await expect(rows('Stop')).toHaveCount(3);
+	await expect(rows('Cancel')).toHaveCount(2);
+	const [first, pointed, last] = await rows('Stop').locator('b').allTextContents();
+	const [next, afterNext] = await rows('Cancel').locator('b').allTextContents();
+	const atStop = await pointOf(rows('Stop').getByRole('button').nth(1)),
+		atCancel = await pointOf(rows('Cancel').getByRole('button').first());
+	await page.mouse.move(atStop.x, atStop.y);
+	// Two finish above and below the pointer, and both waiting jobs start in their place.
+	await work.finish(first);
+	await work.finish(last);
+	await expectAfterPoll.poll(() => work.state(next)).toBe('running');
+	await expectAfterPoll.poll(() => work.state(afterNext)).toBe('running');
+	await expectAfterPoll(rows('Cancel')).toHaveCount(0);
+	await expectAfterPoll(rows('Stop')).toHaveCount(3);
+	// Only the heading moved past the first waiting job: its old Cancel is that job's own Stop or nothing.
+	const jobAtCancel = await page.evaluate(
+		({ x, y }) =>
+			document.elementFromPoint(x, y)?.closest('button')?.closest('li')?.querySelector('b')
+				?.textContent,
+		atCancel
+	);
+	expect([next, undefined]).toContain(jobAtCancel);
+	await page.mouse.down();
+	await page.mouse.up();
+	await expect.poll(() => work.state(pointed)).toBe('canceled');
+	expect(await work.state(next)).toBe('running');
+	expect(await work.state(afterNext)).toBe('running');
+	expect(work.stopped).toEqual([work.job(pointed)]);
+	// Stop all goes when one job is left: keyboard focus stays in the window, and not on that job's Stop.
+	const stopAll = activity.getByRole('button', { name: 'Stop all', exact: true });
+	await stopAll.focus();
+	await work.finish(next);
+	await expectAfterPoll(stopAll).toHaveCount(0);
+	await expectAfterPoll(
+		activity.getByRole('heading', { name: 'Activity', exact: true })
+	).toBeFocused();
 });
 
 test('Continue in this tab waits for consent to yield and skips an earlier passive follower', async ({

@@ -22,6 +22,7 @@
 	import { lastLibraryBackup } from './lastBackup.svelte.ts';
 	import { message, type Message } from '../lib/message.ts';
 	import { app } from '../lib/app.svelte.ts';
+	import { queue } from '../lib/pixellab/queue.ts';
 	import { readSavedKey } from '../lib/shared-auth.ts';
 	import { MAX_ZIP_BYTES } from '../lib/store/zip.ts';
 	import {
@@ -141,9 +142,9 @@
 
 	let confirmingDelete = $state(false);
 	let deleteError = $state<Message | string>();
-	let deleteNote = $state<Message>();
 	let backingUp = $state(false);
-	const deleteBlocked = $derived(confirmingDelete ? localWorkDeletionBlocked() : '');
+	// The queue is read here because work in another tab can start or end while this confirmation is open.
+	const deleteBlocked = $derived($queue && confirmingDelete ? localWorkDeletionBlocked() : '');
 	const reviewBlocksDelete = $derived(
 		typeof deleteError === 'object' && deleteError.key === 'librarySettings.deleteWork.review'
 	);
@@ -156,15 +157,13 @@
 
 	function openDeleteConfirm() {
 		deleteError = undefined;
-		deleteNote = undefined;
 		confirmingDelete = true;
 	}
 
 	async function backupBeforeDelete() {
 		deleteError = undefined;
-		deleteNote = undefined;
 		try {
-			if (await downloadLibraryBackup()) deleteNote = message('librarySettings.backupOmissions');
+			if (await downloadLibraryBackup()) deleteError = message('librarySettings.backupOmissions');
 		} catch (cause) {
 			deleteError = errorMessage(cause);
 		}
@@ -492,16 +491,21 @@
 				{/key}
 			{/snippet}
 			<p class="bu-muted">{t('librarySettings.deleteWork.kept')}</p>
-			<!-- While it runs, the dialog stays open and Delete waits, so the deletion never races its own backup. -->
-			<LibraryBackupButton disabled={busy} bind:pending={backingUp} onbackup={backupBeforeDelete} />
-			{#if reviewBlocksDelete}
-				<button class="bu-action" data-variant="outline" onclick={reviewBeforeDelete}>
-					{t('activity.title')}
-				</button>
-			{/if}
-			{#if deleteNote}<p class="bu-notice" data-size="compact" data-tone="warning" role="status">
-					<TriangleAlert size={14} aria-hidden="true" />{displayMessage(deleteNote)}
-				</p>{/if}
+			{#snippet problemAction()}
+				<div class="delete-actions">
+					{#if reviewBlocksDelete}
+						<button class="bu-action" data-variant="outline" onclick={reviewBeforeDelete}>
+							{t('activity.title')}
+						</button>
+					{/if}
+					<!-- While it runs, the dialog stays open and Delete waits, so the deletion never races its own backup. -->
+					<LibraryBackupButton
+						disabled={busy}
+						bind:pending={backingUp}
+						onbackup={backupBeforeDelete}
+					/>
+				</div>
+			{/snippet}
 		</ConfirmDialog>
 	{/if}
 	{#if busy}<p class="bu-muted settings-description" role="status">{t('common.preparing')}</p>{/if}
@@ -561,6 +565,15 @@
 		min-height: 44px;
 		text-align: start;
 		white-space: normal;
+	}
+	.delete-actions {
+		display: grid;
+		gap: 6px;
+		justify-items: start;
+		margin-block-start: -2px;
+	}
+	.delete-actions > :global(.compact-backup) {
+		margin-block-start: 0;
 	}
 	.restore-actions {
 		display: flex;

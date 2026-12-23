@@ -7,6 +7,8 @@
 	import { downloadCharacterZip } from './download.svelte.ts';
 	import { backdropDismiss } from './backdropDismiss.ts';
 	import { claimSheetExit } from './sheetExit.ts';
+	import { holdEdge } from './holdEdge.ts';
+	import { reclaimFocus } from './experience/focus.ts';
 	let {
 		title,
 		action,
@@ -49,6 +51,7 @@
 	let dialog: HTMLDialogElement;
 	let keep: HTMLButtonElement;
 	let heading: HTMLHeadingElement;
+	let text: HTMLDivElement;
 	function dismiss() {
 		if (!busy) oncancel();
 	}
@@ -59,10 +62,13 @@
 		dialog.showModal();
 		// An alert longer than the screen opens at its question with focus there, so its body is read before its buttons;
 		// a short one focuses the safe choice. showModal itself may already have scrolled to a control.
-		dialog.scrollTop = 0;
-		if (dialog.scrollHeight > dialog.clientHeight) heading.focus({ preventScroll: true });
+		dialog.scrollTop = text.scrollTop = 0;
+		if (text.scrollHeight > text.clientHeight || dialog.scrollHeight > dialog.clientHeight)
+			heading.focus({ preventScroll: true });
 		else keep.focus();
+		const release = holdEdge(dialog, 'bottom');
 		return () => {
+			release();
 			dialog.close();
 			// Focus left on a dialog itself (the sheet under the alert) has no control yet, so it returns to the opener.
 			const active = document.activeElement;
@@ -72,6 +78,10 @@
 			)
 				opener.focus({ preventScroll: true });
 		};
+	});
+	$effect(() => {
+		void [blocked, problem, problemAction];
+		if (!busy) reclaimFocus(dialog, keep);
 	});
 	// A modal opened later goes above this one in the top layer and makes it inert, so it is shown again on top.
 	$effect(() => {
@@ -114,8 +124,15 @@
 		dismiss();
 	}}
 >
-	<h2 id="{id}-title" bind:this={heading} tabindex="-1">{title}</h2>
-	{#if children}<div id="{id}-body" class="confirm-body">{@render children()}</div>{/if}
+	<div class="confirm-text" bind:this={text}>
+		<h2 id="{id}-title" bind:this={heading} tabindex="-1">{title}</h2>
+		{#if children}<div id="{id}-body" class="confirm-body">{@render children()}</div>{/if}
+	</div>
+	<!-- A notice that appears pushes only what is above it, so whatever is always there comes after it. -->
+	{#if problem}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
+			<TriangleAlert size={16} aria-hidden="true" /><span>{problem}</span>
+		</p>{/if}
+	{#if problemAction}<div class="problem-action">{@render problemAction()}</div>{/if}
 	{#if backup}<button
 			class="bu-action backup"
 			data-variant="quiet"
@@ -125,10 +142,6 @@
 			onclick={() => void downloadCharacterZip(backup)}
 			><Download size={16} aria-hidden="true" />{t('directionsSheet.downloadBackup')}</button
 		>{/if}
-	{#if problem}<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
-			<TriangleAlert size={16} aria-hidden="true" /><span>{problem}</span>
-		</p>{/if}
-	{#if problemAction}<div class="problem-action">{@render problemAction()}</div>{/if}
 	<div class="confirm-actions">
 		<button
 			bind:this={keep}
@@ -159,6 +172,22 @@
 		padding: 20px;
 		overflow: auto;
 		text-align: center;
+	}
+	.confirm-dialog[open] {
+		display: flex;
+		flex-direction: column;
+	}
+	.confirm-dialog > * {
+		flex: none;
+	}
+	/* The text gives up its room first and scrolls, down to the question's first line. It reaches the dialog's edges, so
+	   its scrollbar sits there and focus rings are not cut. */
+	.confirm-dialog > .confirm-text {
+		flex: 0 1 auto;
+		min-height: 53px;
+		margin: -20px -20px -4px;
+		padding: 20px 20px 4px;
+		overflow: auto;
 	}
 	.confirm-dialog::backdrop {
 		background: var(--bu-scrim);

@@ -51,6 +51,12 @@
 		};
 	});
 
+	let drawn = $state(false);
+	$effect(() => {
+		const done = () => (drawn = true);
+		void request?.preview.then(done, done);
+	});
+
 	function frameLabel(key: CellKey) {
 		const [move, dir, index] = key.split('/') as [string, DirectionName, string];
 		return t('imageEditor.fitting.frameLabel', {
@@ -80,7 +86,13 @@
 	}
 </script>
 
-<Sheet title={t('imageEditor.fitting.review')} {onclose} locked={saving} overlay>
+<Sheet
+	title={t('imageEditor.fitting.review')}
+	{onclose}
+	locked={saving}
+	loading={!!request && !drawn}
+	overlay
+>
 	{#if scope && request}
 		<p>{t('imageEditor.fitting.inspect', { name: itemName })}</p>
 		<label class="frame-picker">

@@ -19,6 +19,7 @@
 	import SurfaceHeader from './SurfaceHeader.svelte';
 	import { backdropDismiss } from './backdropDismiss.ts';
 	import { claimSheetExit } from './sheetExit.ts';
+	import { holdEdge } from './holdEdge.ts';
 	import { closeReport, problemDetails } from './report.svelte.ts';
 
 	let { problem, context }: { problem: Problem; context: ReportContext } = $props();
@@ -30,6 +31,7 @@
 	// Input images still stored on this device: a request's images can be cleaned up after it settles.
 	// Each keeps its number in the request (Request settings say [image N]), even when an earlier one is gone.
 	let images = $state.raw<{ hash: string; number: number; blob: Blob; url: string }[]>([]);
+	let imagesRead = $state(!imageHashes.length);
 	let picked = $state<Partial<Record<PrivateDetailId, boolean>>>({});
 	const offered = $derived(
 		details.flatMap((detail): PrivateDetail[] =>
@@ -53,6 +55,7 @@
 	let title = $state<HTMLHeadingElement>();
 	// Feedback stays inside the modal: a toast would sit under its backdrop.
 	let copied = $state<'' | 'done' | 'failed'>('');
+	let noticeHeight = $state(0);
 	$effect(() => claimSheetExit({ alert: true, close: closeReport }));
 	$effect(() => {
 		let gone = false;
@@ -76,6 +79,7 @@
 					urls.push(url);
 					return { ...image, url };
 				});
+			imagesRead = true;
 		});
 		return () => {
 			gone = true;
@@ -119,6 +123,7 @@
 				opener.focus({ preventScroll: true });
 		};
 	});
+	$effect(() => (imagesRead ? holdEdge(dialog, 'top') : undefined));
 	async function copy() {
 		try {
 			await navigator.clipboard.writeText(text);
@@ -149,73 +154,78 @@
 		onclose={closeReport}
 		bind:titleElement={title}
 	/>
-	<div class="sheet-body">
-		<p id="{id}-body" class="report-intro">
-			{t(offered.length ? 'report.introDetails' : 'report.intro')}
-		</p>
-		{#if offered.length}
-			<fieldset class="report-details" aria-describedby="{id}-details-hint">
-				<legend class="settings-label">{t('report.details.title')}</legend>
-				<p class="bu-muted report-details-hint" id="{id}-details-hint">
-					{t('report.details.hint')}
-				</p>
-				{#each offered as detail (detail.id)}
-					<label class="bu-action bu-check report-detail" data-variant="field">
-						<span
-							>{t(DETAIL_LABELS[detail.id], {
-								count: detail.images?.length ?? 0
-							})}</span
-						><input type="checkbox" data-trail-skip bind:checked={picked[detail.id]} />
-					</label>
-				{/each}
-				{#if picked.images && images.length}
-					<div class="report-images">
-						<ul class="report-thumbs" aria-label={t('report.details.imagesPreview')}>
-							{#each images as image (image.hash)}
-								<li>
-									<img
-										src={image.url}
-										alt={t('report.details.imageAlt', { number: image.number })}
-									/>
-								</li>
-							{/each}
-						</ul>
-						<p class="bu-muted report-details-hint">{t('report.details.imagesHint')}</p>
-						<button type="button" class="bu-btn" data-trail-skip onclick={saveImages}
-							><Download size={16} aria-hidden="true" /><span
-								>{t('report.details.saveImages', { count: images.length })}</span
-							></button
-						>
-						{#if saveFailed}<p
-								class="bu-notice"
-								data-size="compact"
-								data-tone="warning"
-								role="alert"
+	<div class="sheet-main" style:--notice-height="{noticeHeight}px" style:--notice-room="0px">
+		<div class="sheet-body">
+			<p id="{id}-body" class="report-intro">
+				{t(offered.length ? 'report.introDetails' : 'report.intro')}
+			</p>
+			{#if offered.length}
+				<fieldset class="report-details" aria-describedby="{id}-details-hint">
+					<legend class="settings-label">{t('report.details.title')}</legend>
+					<p class="bu-muted report-details-hint" id="{id}-details-hint">
+						{t('report.details.hint')}
+					</p>
+					{#each offered as detail (detail.id)}
+						<label class="bu-action bu-check report-detail" data-variant="field">
+							<span
+								>{t(DETAIL_LABELS[detail.id], {
+									count: detail.images?.length ?? 0
+								})}</span
+							><input type="checkbox" data-trail-skip bind:checked={picked[detail.id]} />
+						</label>
+					{/each}
+					{#if picked.images && images.length}
+						<div class="report-images">
+							<ul class="report-thumbs" aria-label={t('report.details.imagesPreview')}>
+								{#each images as image (image.hash)}
+									<li>
+										<img
+											src={image.url}
+											alt={t('report.details.imageAlt', { number: image.number })}
+										/>
+									</li>
+								{/each}
+							</ul>
+							<p class="bu-muted report-details-hint">{t('report.details.imagesHint')}</p>
+							<button type="button" class="bu-btn" data-trail-skip onclick={saveImages}
+								><Download size={16} aria-hidden="true" /><span
+									>{t('report.details.saveImages', { count: images.length })}</span
+								></button
 							>
-								{t('report.details.saveFailed')}
-							</p>{/if}
-					</div>
-				{/if}
-			</fieldset>
-		{/if}
-		<!-- Focusable so keyboard users can scroll a long report. -->
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<pre
-			class="report-preview"
-			role="region"
-			tabindex="0"
-			aria-label={t('report.preview')}>{text}</pre>
-		{#if copied === 'failed'}<p
-				class="bu-notice"
-				data-size="compact"
-				data-tone="warning"
-				role="alert"
-			>
-				{t('report.copyFailed')}
-			</p>{/if}
-		<p class="bu-sr" role="status" aria-live="polite">
-			{copied === 'done' ? t('report.copied') : ''}
-		</p>
+							{#if saveFailed}<p
+									class="bu-notice"
+									data-size="compact"
+									data-tone="warning"
+									role="alert"
+								>
+									{t('report.details.saveFailed')}
+								</p>{/if}
+						</div>
+					{/if}
+				</fieldset>
+			{/if}
+			<!-- Focusable so keyboard users can scroll a long report. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<pre
+				class="report-preview"
+				role="region"
+				tabindex="0"
+				aria-label={t('report.preview')}>{text}</pre>
+			<p class="bu-sr" role="status" aria-live="polite">
+				{copied === 'done' ? t('report.copied') : ''}
+			</p>
+		</div>
+		<!-- Beside the button that failed, like every sheet's live notices. -->
+		<div class="sheet-notice" bind:offsetHeight={noticeHeight}>
+			{#if copied === 'failed'}<p
+					class="bu-notice"
+					data-size="compact"
+					data-tone="warning"
+					role="alert"
+				>
+					{t('report.copyFailed')}
+				</p>{/if}
+		</div>
 	</div>
 	<!-- Whole buttons wrap, never their labels; the primary stays last. -->
 	<footer class="sheet-foot report-actions">

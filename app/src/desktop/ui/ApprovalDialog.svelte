@@ -89,7 +89,8 @@
 							<strong>{t('desktop.autoApproveFuture')}</strong>
 						</label>
 						<p id="{id}-scope" class="bu-small">{t('desktop.autoApproveScope')}</p>
-						{#if optIn}<DailyLimitField bind:value={limitInput} />{/if}
+						<!-- Always there, so the limit is read before opting in and the checkbox never moves. -->
+						<DailyLimitField bind:value={limitInput} disabled={!optIn} />
 					</div>
 				{/if}
 			</div>

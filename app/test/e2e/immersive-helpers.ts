@@ -95,6 +95,47 @@ export async function openStudio(page: Page, url: string, options?: Parameters<P
 	return response;
 }
 
+/** The middle of a control, to compare or press later: a locator click would follow a control that moved. */
+export async function pointOf(locator: Locator) {
+	// A window's opening animation still scales it.
+	await locator.evaluate((element) =>
+		Promise.all(
+			(element.closest('dialog')?.getAnimations() ?? []).map((animation) => animation.finished)
+		)
+	);
+	const box = (await locator.boundingBox())!;
+	return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+}
+
+/** The text of the control that a press at `point` reaches now, or null where nothing answers it. */
+export const controlAt = (page: Page, point: { x: number; y: number }) =>
+	page.evaluate(({ x, y }) => {
+		const control = document.elementFromPoint(x, y)?.closest('button, a, summary, label');
+		return control && (control.getAttribute('aria-label') ?? control.textContent!.trim());
+	}, point);
+
+/** Whether a press on a button would reach it in the frame it first appears, read inside the page. Await this before
+ *  the change that brings the button, then read `answers`. */
+export const watchArrival = (page: Page, name: string) =>
+	page.evaluateHandle((name) => {
+		const answers = new Promise<boolean>((resolve) => {
+			const watch = new MutationObserver(() => {
+				const button = [...document.querySelectorAll('dialog[open] button')].find((button) =>
+					(button.getAttribute('aria-label') ?? button.textContent!).includes(name)
+				);
+				if (!button) return;
+				watch.disconnect();
+				requestAnimationFrame(() => {
+					const { x, y, width, height } = button.getBoundingClientRect();
+					const reached = document.elementFromPoint(x + width / 2, y + height / 2);
+					resolve(button.contains(reached));
+				});
+			});
+			watch.observe(document.body, { childList: true, subtree: true });
+		});
+		return { answers };
+	}, name);
+
 export async function reloadStudio(page: Page, options?: Parameters<Page['reload']>[0]) {
 	const response = await page.reload(options);
 	await enterStudio(page);

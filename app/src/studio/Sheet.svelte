@@ -11,6 +11,7 @@
 	import { developerModeEnabled } from './developerMode.svelte.ts';
 	import { backdropDismiss } from './backdropDismiss.ts';
 	import { claimSheetExit } from './sheetExit.ts';
+	import { holdEdge } from './holdEdge.ts';
 	import SurfaceHeader from './SurfaceHeader.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import GlobalActions from './GlobalActions.svelte';
@@ -18,6 +19,8 @@
 	let {
 		title,
 		children,
+		notice,
+		loading = false,
 		footer,
 		heading,
 		tools: ownTools,
@@ -39,6 +42,11 @@
 	}: {
 		title: string;
 		children: Snippet;
+		/** Messages that can come and go on their own, such as work starting in another tab. They sit between the body and
+		 *  the footer and take their room from the body, so neither moves. */
+		notice?: Snippet;
+		/** The form is still on its way: the sheet stays centered until it is shown, then holds its place. */
+		loading?: boolean;
 		/** Note first, then actions with the primary last. */
 		footer?: Snippet;
 		/** Inline content beside the title, such as a Name field or a page title. */
@@ -84,6 +92,10 @@
 	let restoreScene = false;
 	/** The footer's height, so a full-window screen's form can scroll clear of a footer floating over it. */
 	let footHeight = $state(0);
+	let noticeBox = $state<HTMLElement>();
+	let noticeHeight = $state(0);
+	/** Its form has been shown: loading again later keeps the place. */
+	let shown = $state(false);
 	// The native `close` event from our own unmount fires after a replacement sheet is already set; ignore it.
 	let unmounting = false;
 	const backName = $derived(back ? backPlace : undefined);
@@ -141,6 +153,15 @@
 			else restoreTrigger(opener);
 		};
 	});
+	$effect(() => {
+		if (!loading) shown = true;
+	});
+	$effect(() => {
+		if (!shown) return;
+		// A notice that is there from the start has its own room; only a later one takes the body's.
+		dlg.style.setProperty('--notice-room', `${noticeBox?.offsetHeight ?? 0}px`);
+		if (kind === 'center') return holdEdge(dlg, 'top');
+	});
 	const showDeveloper = $derived(!!developer && developerModeEnabled());
 	const kind = $derived(
 		ui.size === 'compact' ? 'bottom' : ui.size === 'landscape' ? 'side' : 'center'
@@ -150,6 +171,7 @@
 <dialog
 	style:--creator-world="url('{WORLDS[ui.theme].backgrounds.creation}')"
 	style:--sheet-foot-height="{footHeight}px"
+	style:--notice-height="{noticeHeight}px"
 	bind:this={dlg}
 	class="sheet {kind} {className}"
 	class:wide
@@ -188,7 +210,15 @@
 			{@render ownTools?.()}
 		{/snippet}
 	</SurfaceHeader>
-	<div class="sheet-body">{@render children()}</div>
+	{#snippet body()}<div class="sheet-body">{@render children()}</div>{/snippet}
+	{#if notice}
+		<div class="sheet-main">
+			{@render body()}
+			<div class="sheet-notice" bind:this={noticeBox} bind:offsetHeight={noticeHeight}>
+				{@render notice()}
+			</div>
+		</div>
+	{:else}{@render body()}{/if}
 	{#if footer}<footer class="sheet-foot" bind:offsetHeight={footHeight}>
 			{@render footer()}
 		</footer>{/if}
