@@ -1,9 +1,11 @@
 // Where a link's files go inside the picked folder: the character's own files in its subfolder, and the engine runtime
 // they all use once, in `pixeldoll-<engine>/`. A publish works on the picked folder with both, so one plan covers every
-// file before any is written; each path's trusted record is the character's or the shared runtime's.
+// file before any is written; each path's trusted record is the character's or the shared runtime's. RPG Maker reads
+// character sheets only from the game's own folder for them, so where that folder is found the sheets go there.
 import type { Engine } from '../store/manifest.ts';
 import { portablePathId } from '../export/paths.ts';
 import type { FolderRecord, PlanAction } from './plan.ts';
+import { NotAFileError, type FolderTarget } from './target.ts';
 
 /** The name of PixelDoll's own folders inside the picked one, one per engine (pixeldoll-godot). The name and every
  *  name starting with it are reserved: a character is never given one (see characterFolder), and they are matched
@@ -41,6 +43,31 @@ export const runtimeDir = (engine: Engine) => `pixeldoll-${engine}`;
 /** The trusted record of a shared runtime: one per picked folder and engine, kept when a character is unlinked. */
 export const runtimeKey = (destinationId: string, engine: Engine) =>
 	`runtime|${destinationId}|${engine}`;
+
+/** Where a game reads character sheets from, inside its main folder: MZ and MV, then VX Ace and VX; XP. */
+const SHEET_DIRS: Partial<Record<Engine, readonly string[]>> = {
+	'rpg-maker': ['img/characters', 'Graphics/Characters'],
+	'rpg-maker-xp': ['Graphics/Characters']
+};
+
+/** The game's own folder for character sheets inside the picked one, or undefined when it has none. */
+export async function findSheetsDir(target: FolderTarget, engine: Engine) {
+	const isFolder = async (path: string) => {
+		try {
+			await target.read(path);
+			return false;
+		} catch (error) {
+			if (error instanceof NotAFileError) return true;
+			throw error;
+		}
+	};
+	for (const dir of SHEET_DIRS[engine] ?? [])
+		if ((await isFolder(dir.split('/')[0])) && (await isFolder(dir))) return dir;
+	return undefined;
+}
+
+/** The trusted record of the sheets a character keeps in the game's own folder, from the key of its other files'. */
+export const sheetsKey = (key: string) => `${key}|sheets`;
 
 /** A part of the picked folder with its own trusted record. */
 export interface Scope {

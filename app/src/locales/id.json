@@ -4511,8 +4511,10 @@
 		"section": "Proyek game",
 		"reload": "Muat ulang",
 		"shared": "Runtime bersama: {path}",
+		"sheets": "Sheet karakter: {path}",
+		"rpgFolder": "Pilih folder utama gim agar sheet masuk ke tempat {format} membacanya.",
 		"manualStep": {
-			"rpg": "{format} memuat karakter dari foldernya sendiri (img/characters, atau Graphics/Characters untuk XP, VX Ace, dan VX). Setelah pembaruan, salin sheet ke sana seperti yang dijelaskan README.txt karakter.",
+			"rpg": "{format} memuat karakter dari foldernya sendiri (img/characters, atau Graphics/Characters untuk XP, VX Ace, dan VX). Gunakan Ganti folder dan pilih folder utama gim, lalu PixelDoll menyimpan sheet di sana. Jika tidak, salin setelah setiap pembaruan seperti yang dijelaskan README.txt karakter.",
 			"gdevelop": "Jika Anda menggabungkan karakter ini ke proyek GDevelop lain, bawa pembaruan ke sana seperti yang dijelaskan gdevelop/README.txt karakter.",
 			"phaserAe": "Setelah menambah gerakan atau item, tambahkan path baru dari phaser-ae/assets.json ke game/manifest.json, seperti yang dijelaskan phaser-ae/README.txt karakter."
 		}

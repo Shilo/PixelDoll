@@ -424,6 +424,10 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   picks up changes until you delete its `unity/Generated/` folder. Customize a prefab variant instead. The ZIP importer
   still rebuilds `unity/Generated/` on every re-export. Use the generated prefab rather than sprites of the layer sheets: the
   importer slices those sheets itself, so a reference to one of their sprites is lost without a warning.
+- **Project folder: RPG Maker sheets need the game's main folder.** RPG Maker loads characters only from `img/characters` (MZ,
+  MV) or `Graphics/Characters` (VX Ace, VX, XP). PixelDoll looks for that folder when a folder is chosen and keeps the sheets
+  there, with their own record. Any other folder, and one linked before 2026-12-23, keeps them in the character's subfolder
+  to copy by hand; **Change folder** and the game's main folder fixes it. Sheets of deleted outfits stay, like every file.
 - **Project folder: GDevelop keeps its runtime per character.** GDevelop's controller lives in each character's
   `game.json` events, so there is nothing to share on disk; merging the same character twice into one GDevelop project
   still collides on object and resource names.

@@ -4653,8 +4653,10 @@
 		"section": "Projeto de jogo",
 		"reload": "Recarregar",
 		"shared": "Runtime compartilhado: {path}",
+		"sheets": "Folhas do personagem: {path}",
+		"rpgFolder": "Escolha a pasta principal do jogo para que as folhas fiquem onde o {format} as lê.",
 		"manualStep": {
-			"rpg": "O {format} carrega personagens da própria pasta (img/characters, ou Graphics/Characters no XP, VX Ace e VX). Depois de uma atualização, copie as folhas para lá como explica o README.txt do personagem.",
+			"rpg": "O {format} carrega personagens da própria pasta (img/characters, ou Graphics/Characters no XP, VX Ace e VX). Use “Trocar pasta” e escolha a pasta principal do jogo, e o PixelDoll mantém as folhas lá. Caso contrário, copie-as após cada atualização como explica o README.txt do personagem.",
 			"gdevelop": "Se você mesclou este personagem em outro projeto do GDevelop, leve as atualizações para ele como explica o gdevelop/README.txt do personagem.",
 			"phaserAe": "Depois de adicionar movimentos ou itens, adicione os novos caminhos de phaser-ae/assets.json a game/manifest.json, como explica o phaser-ae/README.txt do personagem."
 		}

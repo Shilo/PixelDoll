@@ -399,12 +399,14 @@ export function packageReadme(
 		runtimePath,
 		includeEditable,
 		rpgGuide,
+		sheetsDir,
 		warnings,
 		appearance
 	}: {
 		runtimePath?: string;
 		includeEditable: boolean;
 		rpgGuide?: string;
+		sheetsDir?: string;
 		warnings: readonly string[];
 		appearance?: readonly string[];
 	}
@@ -424,7 +426,11 @@ export function packageReadme(
 		);
 	const contents: string[] = [];
 	if (rpgGuide) {
-		contents.push(...files.filter(({ name }) => name.endsWith('.png')).map(({ name }) => name));
+		contents.push(
+			...files
+				.filter(({ name }) => name.endsWith('.png'))
+				.map(({ name }) => (sheetsDir ? `${name}, in ${sheetsDir} of the game` : name))
+		);
 	} else {
 		contents.push(
 			'manifest.json describes the rig, clips, layers, colors and outfits. Read sheet paths relative to this file.',

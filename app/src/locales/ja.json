@@ -4511,8 +4511,10 @@
 		"section": "ゲームプロジェクト",
 		"reload": "再読み込み",
 		"shared": "共有ランタイム：{path}",
+		"sheets": "キャラクターシート：{path}",
+		"rpgFolder": "ゲームのメインフォルダーを選ぶと、シートが {format} の読み込み先に入ります。",
 		"manualStep": {
-			"rpg": "{format} は専用のフォルダー（img/characters、XP、VX Ace、VX では Graphics/Characters）からキャラクターを読み込みます。更新後は、キャラクターの README.txt に従ってシートをそこへコピーしてください。",
+			"rpg": "{format} は専用のフォルダー（img/characters、XP、VX Ace、VX では Graphics/Characters）からキャラクターを読み込みます。「フォルダーを変更」でゲームのメインフォルダーを選ぶと、PixelDoll がそこのシートを更新します。選ばない場合は、更新のたびにキャラクターの README.txt に従ってコピーしてください。",
 			"gdevelop": "このキャラクターを別の GDevelop プロジェクトに統合した場合は、キャラクターの gdevelop/README.txt に従って更新を反映してください。",
 			"phaserAe": "モーションやアイテムを追加したら、キャラクターの phaser-ae/README.txt に従って phaser-ae/assets.json の新しいパスを game/manifest.json に追加してください。"
 		}
