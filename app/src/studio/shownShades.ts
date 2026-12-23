@@ -1,8 +1,17 @@
 import { colorCounts, fromHex } from '../lib/dress/palette.ts';
+import type { Img } from '../lib/image/png.ts';
 import type { Material, Project } from '../lib/store/manifest.ts';
 
 /** The most steps a color tile or swatch draws: the smallest is 44 px wide. */
 const MOST = 12;
+
+// Pixels never change in place, so each image is counted once however often the project changes while Colors is open.
+const counted = new WeakMap<Img, Map<number, number>>();
+const countsOf = (image: Img) => {
+	const counts = counted.get(image) ?? colorCounts([image]);
+	counted.set(image, counts);
+	return counts;
+};
 
 /**
  * The steps of a material's ramp that a tile or swatch draws, for any of its variant ramps (they swap colors by index).
@@ -14,16 +23,15 @@ export function shownShades(
 	{ owner, ramp }: Pick<Material, 'owner' | 'ramp'>
 ): number[] {
 	const steps = ramp.map((_, i) => i);
-	if (ramp.length <= MOST) return steps;
-	const layers = p.manifest.items.find(({ id }) => id === owner)?.layers ?? [];
-	const counts = colorCounts(
-		layers.flatMap(({ cells }) =>
-			Object.values(cells.default ?? Object.values(cells)[0] ?? {})
-				.flat(2)
-				.flatMap((hash) => (hash && p.images.get(hash)) || [])
-		)
+	const item = p.manifest.items.find(({ id }) => id === owner);
+	if (ramp.length <= MOST || !item) return steps;
+	const counts = item.layers.flatMap(({ cells }) =>
+		Object.values(cells[item.standing ?? 'default'] ?? cells.default ?? {})
+			.flat(2)
+			.flatMap((hash) => (hash && p.images.get(hash)) || [])
+			.map(countsOf)
 	);
-	const uses = ramp.map((hex) => counts.get(fromHex(hex)) ?? 0);
+	const uses = ramp.map(fromHex).map((c) => counts.reduce((sum, of) => sum + (of.get(c) ?? 0), 0));
 	const used = steps.filter((i) => uses[i]);
 	return used.length
 		? used
