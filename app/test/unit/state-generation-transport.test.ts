@@ -105,7 +105,7 @@ test('State generation and continuation recheck local ownership before preparing
 				missing: [1],
 				keptViews: 1,
 				remainingViews: 1,
-				unreadable: [],
+				lostViews: [],
 				cost
 			})
 		).rejects.toMatchObject(changed);

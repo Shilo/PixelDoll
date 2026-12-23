@@ -91,7 +91,9 @@ async function reviewOf(characterId: string, attempt: StateAttempt) {
 				`${error.message} ${
 					(await hasStateContinuation(characterId, attempt.token))
 						? 'No finished view can be used, but some were never sent: continue_state makes those (paid), or delete_result discards the State.'
-						: "Follow get_activity until the State's outcome is review."
+						: error.translation.key === 'stateGeneration.invalidResult'
+							? 'No finished view can be used. Tell the user, then delete_result discards the State.'
+							: "Follow get_activity until the State's outcome is review."
 				}`,
 				'not_ready'
 			);

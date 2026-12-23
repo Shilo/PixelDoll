@@ -113,10 +113,12 @@ test('saving gives up views that could still come back only with withoutViews', 
 });
 
 test('a State whose finished views cannot be used points to what can still be done', async () => {
-	fixture.review = new LocalizedError('Nothing usable came back.', 'stateGeneration.invalidResult');
 	const read = () =>
 		stateTools.review_new_state({ characterId, stateId: attempt.id }, signal(), 'client');
+	fixture.review = new LocalizedError('Still running.', 'stateGeneration.unfinished');
 	await expect(read()).rejects.toMatchObject({ code: 'not_ready', message: /get_activity/ });
+	fixture.review = new LocalizedError('Nothing usable came back.', 'stateGeneration.invalidResult');
+	await expect(read()).rejects.toMatchObject({ code: 'not_ready', message: /delete_result/ });
 	fixture.continuable = true;
 	await expect(read()).rejects.toMatchObject({
 		code: 'not_ready',
