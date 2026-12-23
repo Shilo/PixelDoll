@@ -4613,7 +4613,7 @@
 			"pixminimax": {
 				"label": "Aksi kompleks",
 				"detail": "Menganimasikan serangan ekspresif, efek, dan aksi multilangkah.",
-				"con": "Animasi jalan dan loop sederhana lainnya bisa nyaris tidak bergerak."
+				"con": "Bisa menambahkan sepatu, senjata, atau efek yang tidak Anda minta."
 			},
 			"skeletonV3": {
 				"label": "Gerakan berpanduan pose",

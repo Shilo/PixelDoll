@@ -4742,7 +4742,7 @@
 			"pixminimax": {
 				"label": "Ações complexas",
 				"detail": "Anima ataques expressivos, efeitos e ações em várias etapas.",
-				"con": "Caminhadas e outros loops simples mal se movem."
+				"con": "Pode adicionar sapatos, armas ou efeitos que você não pediu."
 			},
 			"skeletonV3": {
 				"label": "Movimento guiado por poses",

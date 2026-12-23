@@ -1,20 +1,18 @@
 // Base color regions (B15, architecture §6): shirt vs shorts on the base body. PixelLab draws both garments from one gray
 // ramp (M4), so no exact-color material can tell them apart. Here the base's garment px are split by POSITION (per garment
-// component, above / below the hip line) and the answer is written into the pixels: shirt grays get an even blue channel,
+// component, above / below the waist) and the answer is written into the pixels: shirt grays get an even blue channel,
 // shorts grays an odd one (a 1/255 nudge, invisible). Everything downstream stays exact-color: Shirt = even garment grays,
 // Shorts = odd ones, Skin = the rest; ramps are disjoint (spec inv. 5), engine swap shaders keep working.
 // Idempotent: garment-ness is judged with the region bit cleared, so splitting a split cell changes nothing.
 import { components } from '../image/chroma.ts';
 import type { Img } from '../image/png.ts';
 import { opaqueBox } from '../rig/normalize.ts';
-import { savedCharacterActionTemplate } from '../pixellab/routes.ts';
 import {
-	DEFAULT_MOVE,
 	baseHashOf,
 	cellHash,
+	DEFAULT_MOVE,
 	storedCellHashes,
 	type DirectionName,
-	type Rig,
 	type Sha256
 } from '../rig/rig.ts';
 import type { Project } from '../store/manifest.ts';
@@ -37,17 +35,6 @@ export function isGarment(c: number): boolean {
 }
 export const isShorts = (c: number) => (c & 1) === 1;
 
-export function isNativeMoveDirection(rig: Rig, anim: string, dir: DirectionName): boolean {
-	if (anim === DEFAULT_MOVE) return false;
-	const sourceDir = rig.directions.find((direction) => direction.id === dir)?.mirrorOf ?? dir;
-	const source = rig.animations.find((move) => move.id === anim)?.sources?.[sourceDir];
-	return (
-		(source?.route === 'v3' || source?.route === 'pixminimax') &&
-		(source.motion?.startsWith(`${source.route}:`) === true ||
-			!!savedCharacterActionTemplate(source.motion, source.route))
-	);
-}
-
 /** The cell without its region marks: one body's pixels are the same however a split marked them. */
 export function withoutRegions(im: Img): Img {
 	const data = new Uint8ClampedArray(im.data);
@@ -62,30 +49,73 @@ interface BodyLine {
 	hip: [number, number];
 	neck?: [number, number];
 }
-/** No keypoints (fixtures): hip at 60 % of the figure's height (S4 rig: 41.4 vs keypoint 41.2 S, 41.8 vs 43.3 E). */
-function guessLine(im: Img): BodyLine | null {
+/** A direction's standing figure: its height, and how much of that lies below the hip. */
+interface Stance {
+	height: number;
+	legs: number;
+}
+/** S4 rig: hip at 60 % of the figure's height (41.4 vs keypoint 41.2 S, 41.8 vs 43.3 E). */
+const LEGS = 0.4;
+/** No keypoints (a fixture, or a move that is not ready for items): the hip as far above the feet as in the standing frame,
+ * less in a figure that is lower than that. Art over the head, such as a raised weapon, does not move it. */
+function guessLine(im: Img, standing?: Stance | null): BodyLine | null {
 	const b = opaqueBox(im);
-	return b && { hip: [(b.x0 + b.x1) / 2, b.y0 + 0.6 * (b.y1 - b.y0)] };
+	if (!b) return null;
+	const height = b.y1 - b.y0,
+		legs = (standing?.legs ?? LEGS) * Math.min(height, standing?.height ?? height);
+	return { hip: [(b.x0 + b.x1) / 2, b.y1 - legs] };
 }
 
-/** Split one base cell. Garment px form 4-connected components (outlines and skin separate shirt from shorts); a component
- * keeps one region by the majority of its px; only one that straddles the line (no outline in between) is cut px by px. */
-function splitCell(im: Img, line: BodyLine): Img {
-	const { w, h } = im,
-		d = im.data,
-		m = new Uint8Array(w * h);
-	for (let p = 0; p < m.length; p++)
-		if (d[p * 4 + 3] && isGarment((d[p * 4] << 16) | (d[p * 4 + 1] << 8) | d[p * 4 + 2])) m[p] = 1;
-	const [hx, hy] = line.hip,
-		[nx, ny] = line.neck ?? [hx, hy - 1],
-		len = Math.hypot(hx - nx, hy - ny) || 1;
-	const ax = (hx - nx) / len,
+const rgbAt = (im: Img, p: number) =>
+	(im.data[p * 4] << 16) | (im.data[p * 4 + 1] << 8) | im.data[p * 4 + 2];
+/** The garment color of every pixel without its region mark, −1 where there is no garment. */
+function garmentColors(im: Img): Int32Array {
+	const colors = new Int32Array(im.w * im.h).fill(-1);
+	for (let p = 0; p < colors.length; p++) {
+		const c = rgbAt(im, p);
+		if (im.data[p * 4 + 3] && isGarment(c)) colors[p] = c & ~1;
+	}
+	return colors;
+}
+/** Whether a pixel lies on the shorts' side of a line. */
+function belowLine(w: number, { hip: [hx, hy], neck }: BodyLine) {
+	const [nx, ny] = neck ?? [hx, hy - 1],
+		len = Math.hypot(hx - nx, hy - ny) || 1,
+		ax = (hx - nx) / len,
 		ay = (hy - ny) / len;
-	const below = (p: number) => ((p % w) - hx) * ax + (((p / w) | 0) - hy) * ay >= -CUT;
+	return (p: number) => ((p % w) - hx) * ax + (((p / w) | 0) - hy) * ay >= -CUT;
+}
+/** How much garment a line cuts through: a pair of neighbors of one shade counts whole, a change of shade half. */
+function crossing(colors: Int32Array, w: number, pixels: number[], below: (p: number) => boolean) {
+	let cost = 0;
+	const pair = (p: number, q: number) => {
+		if (colors[q] >= 0 && below(p) !== below(q)) cost += colors[p] === colors[q] ? 1 : 0.5;
+	};
+	for (const p of pixels) {
+		if ((p + 1) % w) pair(p, p + 1);
+		if (p + w < colors.length) pair(p, p + w);
+	}
+	return cost;
+}
+
+/** A piece of cloth with at most this share of its px past the line stays whole. */
+const WHOLE = 0.2;
+/** Split one base cell. Garment px form 4-connected components (outlines and skin separate shirt from shorts); a component
+ * with nearly all its px on one side keeps that region; one that straddles the line (no outline in between, or an outline
+ * with a gap) is cut px by px. */
+function splitCell(im: Img, line: BodyLine): Img {
+	const { w, h, data: d } = im,
+		colors = garmentColors(im),
+		below = belowLine(w, line);
 	const out: Img = { w, h, data: new Uint8ClampedArray(d) };
-	for (const c of components(m, w, h, true)) {
+	for (const c of components(
+		Uint8Array.from(colors, (color) => +(color >= 0)),
+		w,
+		h,
+		true
+	)) {
 		const share = c.filter(below).length / c.length,
-			all = share >= 0.75 ? 1 : share <= 0.25 ? 0 : -1;
+			all = share >= 1 - WHOLE ? 1 : share <= WHOLE ? 0 : -1;
 		for (const p of c) {
 			const shorts = all < 0 ? below(p) : all === 1,
 				i = p * 4 + 2;
@@ -95,18 +125,28 @@ function splitCell(im: Img, line: BodyLine): Img {
 	return out;
 }
 
-const lineAt = (
-	p: Project,
-	anim: string,
-	dir: DirectionName,
-	i: number,
-	im: Img
-): BodyLine | null => {
-	const a = p.manifest.rig.anchors,
-		hip = a?.hip?.[anim]?.[dir]?.[i],
-		neck = a?.neck?.[anim]?.[dir]?.[i];
-	return hip ? { hip, neck } : guessLine(im);
-};
+/** The hip line of every base frame: its keypoints, or a guess from the direction's standing frame. */
+function bodyLines(p: Project) {
+	const { anchors, baseItem } = p.manifest.rig,
+		cells = p.manifest.items.find((i) => i.id === baseItem)?.layers[0].cells?.[DEFAULT_MOVE],
+		stances = new Map<DirectionName, Stance | null>();
+	const stanceOf = (dir: DirectionName) => {
+		if (!stances.has(dir)) {
+			const hash = cells?.[dir]?.[0],
+				im = hash && p.images.get(hash),
+				b = im && opaqueBox(im),
+				hip = anchors?.hip?.[DEFAULT_MOVE]?.[dir]?.[0],
+				height = b ? b.y1 - b.y0 : 0;
+			stances.set(dir, b ? { height, legs: hip ? (b.y1 - hip[1]) / height : LEGS } : null);
+		}
+		return stances.get(dir);
+	};
+	return (anim: string, dir: DirectionName, i: number, im: Img): BodyLine | null => {
+		const hip = anchors?.hip?.[anim]?.[dir]?.[i],
+			neck = anchors?.neck?.[anim]?.[dir]?.[i];
+		return hip ? { hip, neck } : guessLine(im, stanceOf(dir));
+	};
+}
 
 /** The line moved `t` px along the body axis (down = +). */
 const shifted = (l: BodyLine, t: number): BodyLine => {
@@ -117,77 +157,52 @@ const shifted = (l: BodyLine, t: number): BodyLine => {
 		dy = ((hy - ny) / len) * t;
 	return { hip: [hx + dx, hy + dy], neck: [nx + dx, ny + dy] };
 };
-const rgbAt = (im: Img, p: number) =>
-	(im.data[p * 4] << 16) | (im.data[p * 4 + 1] << 8) | im.data[p * 4 + 2];
-/** Per garment color (region bit cleared): [shirt px, shorts px] over the given split cells. */
-function tally(pairs: [Img, Img][], t = new Map<number, [number, number]>()) {
-	for (const [im, s] of pairs)
-		for (let p = 0; p < im.w * im.h; p++) {
-			if (!im.data[p * 4 + 3]) continue;
-			const c = rgbAt(s, p);
-			if (!isGarment(c)) continue;
-			const e = t.get(c & ~1) ?? [0, 0];
-			e[isShorts(c) ? 1 : 0]++;
-			t.set(c & ~1, e);
-		}
-	return t;
-}
+/** Least share of a figure's garment px on each side of a line for it to be a waist. */
+const SIDE = 0.08;
 /**
- * B15 live (8-dir rig, walk/east/1): a patch-tracked hip anchor sat 4 px below the shorts, so the shorts went to the shirt.
- * Colors that are clearly one garment over the whole rig (>= 75 % of their px) vote: per cell the line moves up to 6 px
- * up / 4 px down to where most of those px agree, ties to the anchor line. Shared shades still split by position.
+ * The waist nearest to the hip keypoint: the line moves up to 6 px up / 4 px down to where it cuts through the least
+ * garment. That is the outline between shirt and shorts, gaps in it included, or else the change of shade between them.
+ * A tracked hip can sit 4 px off (8-dir rig, walk/east/1), and the garments share their grays, so neither the keypoint nor
+ * a color says alone where the shorts start.
  */
-function fitLine(im: Img, line: BodyLine, votes: Map<number, [number, number]>): BodyLine {
+function fitLine(im: Img, line: BodyLine): BodyLine {
+	const colors = garmentColors(im),
+		pixels = [...colors.keys()].filter((p) => colors[p] >= 0);
 	let best = line,
-		bestScore = -1;
+		least = Infinity;
 	for (const t of [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, -6]) {
-		const l = shifted(line, t),
-			s = splitCell(im, l);
-		let score = 0;
-		for (let p = 0; p < im.w * im.h; p++) {
-			if (!im.data[p * 4 + 3]) continue;
-			const c = rgbAt(s, p),
-				v = isGarment(c) && votes.get(c & ~1);
-			if (!v) continue;
-			const share = v[1] / (v[0] + v[1]);
-			if ((share >= 0.75 && isShorts(c)) || (share <= 0.25 && !isShorts(c))) score++;
-		}
-		if (score > bestScore) {
-			best = l;
-			bestScore = score;
+		const moved = shifted(line, t),
+			below = belowLine(im.w, moved),
+			share = pixels.filter(below).length / pixels.length;
+		if (!(share >= SIDE && share <= 1 - SIDE)) continue;
+		const cost = crossing(colors, im.w, pixels, below);
+		if (cost < least) {
+			best = moved;
+			least = cost;
 		}
 	}
 	return best;
 }
 
-/** Region marks for new frames of a split body (Fix frames): rig-wide votes from the stored frames, then each new frame
- *  split on its own fitted line, like splitBase. Stored frames keep their pixels. Undefined for an unsplit body. */
+/** Region marks for new frames of a split body (Fix frames), each split on its own fitted line, like splitBase. Undefined
+ *  for an unsplit body. */
 export function regionMarker(p: Project, anim: string) {
 	const base = p.manifest.items.find((i) => i.id === p.manifest.rig.baseItem);
 	if (base?.regions !== 'shirt-shorts') return undefined;
-	const pairs: [Img, Img][] = [];
-	for (const [a, dirs] of Object.entries(base.layers[0].cells ?? {}))
-		for (const [dir, cells] of Object.entries(dirs ?? {}) as [DirectionName, (Sha256 | null)[]][])
-			for (const [i, h] of cells.entries()) {
-				const im = h && p.images.get(h),
-					line = im && lineAt(p, a, dir, i, im);
-				if (im && line) pairs.push([im, splitCell(im, line)]);
-			}
-	const votes = tally(pairs);
+	const lineAt = bodyLines(p);
 	return (dir: DirectionName, cell: number, im: Img): Img => {
-		const line = lineAt(p, anim, dir, cell, im);
-		return line ? splitCell(im, fitLine(im, line, votes)) : im;
+		const line = lineAt(anim, dir, cell, im);
+		return line ? splitCell(im, fitLine(im, line)) : im;
 	};
 }
 
 /**
- * Split every base cell of `p` in place (Studio rigs: hip/neck anchor tracks; fixtures: guessLine; each line fitted by the
- * rig-wide color votes, fitLine), mark the base `regions: 'shirt-shorts'`, move baseHash (and the items made for the old
+ * Split every base cell of `p` in place (Studio rigs: hip/neck anchor tracks; fixtures: guessLine; each line fitted to
+ * the waist, fitLine), mark the base `regions: 'shirt-shorts'`, move baseHash (and the items made for the old
  * base) when pixels changed, and drop the base's materials when they predate the split so deriveMaterials makes Shirt /
- * Shorts / Skin. `images`: the new cell images; `dirty`: something to persist (saveSplit). Idempotent: the votes come from
- * the anchor lines, which do not see the region bit. `only`: a move just added to a body that is already split. Every frame
- * still votes, but only that move's frames are written: the votes change with every move, and a frame that items and other
- * characters' copies were matched against must keep its pixels.
+ * Shorts / Skin. `images`: the new cell images; `dirty`: something to persist (saveSplit). Idempotent: no line
+ * sees the region bit. `only`: a move just added to a body that is already split. Only its frames are written: a frame that
+ * items and other characters' copies were matched against must keep its pixels.
  */
 const SPLITS_KEPT = 32; // characters; past it the least recently opened are split again when opened
 const splits = new Map<string, Sha256[]>();
@@ -204,21 +219,19 @@ export async function splitBase(
 	// The shirt and shorts line runs between a humanoid's hip and neck; a four-legged body has neither garment.
 	if (!base || (rig.template && rig.template !== 'mannequin'))
 		return { changed, dirty: false, oldHash, images };
-	const kept = base.regions === 'shirt-shorts' ? only : undefined;
-	const jobs: { anim: string; cells: (Sha256 | null)[]; i: number; im: Img; line: BodyLine }[] = [];
+	const kept = base.regions === 'shirt-shorts' ? only : undefined,
+		lineAt = bodyLines(p);
+	const jobs: { cells: (Sha256 | null)[]; i: number; im: Img; line: BodyLine }[] = [];
 	for (const l of base.layers)
-		for (const [anim, dirs] of Object.entries(l.cells ?? {}))
-			for (const [dir, cells] of Object.entries(dirs ?? {}) as [
-				DirectionName,
-				(Sha256 | null)[]
-			][]) {
-				if (isNativeMoveDirection(rig, anim, dir)) continue;
+		for (const [anim, dirs] of Object.entries(l.cells ?? {})) {
+			if (kept !== undefined && anim !== kept) continue;
+			for (const [dir, cells] of Object.entries(dirs ?? {}) as [DirectionName, (Sha256 | null)[]][])
 				for (const [i, h] of cells.entries()) {
 					const im = h && p.images.get(h),
-						line = im && lineAt(p, anim, dir, i, im);
-					if (im && line) jobs.push({ anim, cells, i, im, line });
+						line = im && lineAt(anim, dir, i, im);
+					if (im && line) jobs.push({ cells, i, im, line });
 				}
-			}
+		}
 	// The split follows from the cells and their lines alone, so reopening a character reuses it instead of redoing the
 	// pixel work (the demo, rebuilt unsplit on every open, included).
 	const key = jobs.map((j) => `${j.cells[j.i]} ${JSON.stringify(j.line)}`).join('|');
@@ -228,12 +241,11 @@ export async function splitBase(
 	if (outs?.every((image) => image !== undefined))
 		splits.delete(key); // most recent last
 	else {
-		const votes = tally(jobs.map((j) => [j.im, splitCell(j.im, j.line)]));
 		outs = [];
 		outputHashes = [];
 		const unique = new Map(p.images);
 		for (const { im, line } of jobs) {
-			const out = splitCell(im, fitLine(im, line, votes));
+			const out = splitCell(im, fitLine(im, line));
 			const hash = await cellHash(out);
 			const image = unique.get(hash) ?? getDecoded(hash) ?? out;
 			unique.set(hash, image);
@@ -247,10 +259,10 @@ export async function splitBase(
 		if (splits.size <= SPLITS_KEPT) break;
 		splits.delete(n);
 	}
-	for (const [n, { anim, cells, i }] of jobs.entries()) {
+	for (const [n, { cells, i }] of jobs.entries()) {
 		const k = outputHashes![n],
 			out = outs![n]!;
-		if (k === cells[i] || (kept !== undefined && anim !== kept)) continue;
+		if (k === cells[i]) continue;
 		p.images.set(k, out);
 		images.set(k, out);
 		cells[i] = k;
@@ -318,8 +330,8 @@ export async function selfTest() {
 		[0, 1, 2, 3, 4, 5, 6].every((y) => !isShorts(at(s3, y))),
 		'a component mostly above the line stays shirt'
 	);
-	// splitBase: a light shirt over dark shorts touching (one component); cell 3's hip anchor sits 3 px too low, the color
-	// votes of the other cells pull its line up (B15 live walk/east/1)
+	// splitBase: a light shirt over dark shorts touching (one component); cell 3's hip anchor sits 3 px too low, the change
+	// of shade pulls its line up (B15 live walk/east/1)
 	const light = 0x9eacb0,
 		dark = 0x403f44,
 		colImg = (n: number) => {
@@ -389,7 +401,7 @@ export async function selfTest() {
 					[0, 1, 2, 3].every((y) => !isShorts(at(c, y))) &&
 					[4, 5, 6, 7].every((y) => isShorts(at(c, y)))
 			),
-			'the low anchor of cell 3 is pulled up by the color votes'
+			'the low anchor of cell 3 is pulled up to the change of shade'
 		);
 	}
 	console.assert(

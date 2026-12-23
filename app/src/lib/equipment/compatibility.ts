@@ -216,8 +216,8 @@ export async function assessCopy(
 			(l) => (l.cells?.[anim]?.[dir] ?? l.cells?.[anim]?.[sourceDir(dir)])?.length === cells
 		);
 	const compatible = sameGeometry(source, target) && sameSlot(source, target, item.slot);
-	// The color split writes shirt and shorts marks into the body's pixels, and writes them again with every added move
-	// (splitBase votes over all frames), so one body can be stored with different marks on two characters. Characters of one
+	// The color split writes shirt and shorts marks into the body's pixels, and where they go depends on the hip a frame had
+	// when it was split (splitBase), so one body can be stored with different marks on two characters. Characters of one
 	// origin compare their bodies without the marks; unrelated ones read at most one frame each.
 	const related = compatible && (await sameOrigin(source, target, load));
 	const bodyId = (hash: Sha256) => (related ? unmarkedId(hash, load) : hash);

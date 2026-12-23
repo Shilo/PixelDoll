@@ -145,8 +145,7 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
   Review the State and Move separately before relying on them. See the
   [live alignment results](research/2026-11-18-pixeldoll-states/live-routing-matrix.md#production-studio-managed-state-to-saved-move).
 - **V3 and PixMiniMax moves keep their body artwork.** Equipment uses poses found on those frames, so a successful
-  body generation can still leave an equipment layer that needs review. Native body frames do not get the Shirt and
-  Shorts region color marks; existing exact dye matches still apply, but some areas can recolor differently or not at all.
+  body generation can still leave an equipment layer that needs review.
 - **Automatic dye correction trades coverage for detail.** Close, unambiguous owned shades can be matched to the approved standing palette. A clip-wide veto keeps an existing visible RGB boundary from collapsing, so some generated shades remain outside exact dye ramps. This does not identify semantic pixel ownership or recover a missing motif. Global palette snapping remains unqualified. See the [palette experiment and boundary safeguard](research/deep-paperdoll-target-palette-2026-11-06.md).
 - **Thin held-item fragments can be lost inside an allowed mask.** Conservative outline and held-component cleanup can
   remove valid rear handle or pommel pixels. Mask containment limits where pixels may survive; it is not a semantic
