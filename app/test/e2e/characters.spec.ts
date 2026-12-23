@@ -1,4 +1,5 @@
 import {
+	controlAt,
 	currentCharacterAction,
 	openStudio,
 	reloadStudio,
@@ -9,8 +10,10 @@ import {
 	openClipTool,
 	openItemSection,
 	pickItem,
+	pointOf,
 	openPlaybackPicker,
 	skipTips,
+	watchArrival,
 	creationPanel,
 	DEMO_COUNT
 } from './immersive-helpers.ts';
@@ -6853,10 +6856,15 @@ test('rename storage failures leave the name visible and retryable', async ({
 		await db.del('projects', s.doc.id);
 	});
 	await dialog.getByRole('textbox', { name: 'Display name', exact: true }).fill('Keep this name');
+	const arrival = await watchArrival(page, 'Report');
 	await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(dialog.getByRole('alert')).toContainText(
 		'This saved character is no longer available.'
 	);
+	// Report sets its own pointer events, and still ignores a press meant for what the notice covers.
+	expect(await arrival.evaluate(({ answers }) => answers)).toBe(false);
+	const report = dialog.getByRole('button', { name: /^Report/ });
+	await expect.poll(async () => controlAt(page, await pointOf(report))).toMatch(/^Report/);
 	await expect(dialog.getByRole('textbox', { name: 'Display name', exact: true })).toHaveValue(
 		'Keep this name'
 	);

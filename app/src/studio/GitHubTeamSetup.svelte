@@ -210,12 +210,14 @@
 			</div>
 		{/if}
 		{#if busy}<p class="bu-muted" role="status">{t('github.working')}</p>{/if}
+	</div>
+	{#snippet notice()}
 		{#if problem}
 			<p class="bu-notice" data-size="compact" data-tone="warning" role="alert">
 				<TriangleAlert size={16} aria-hidden="true" /><span>{problem}</span>
 			</p>
 		{/if}
-	</div>
+	{/snippet}
 </Sheet>
 
 <style>

@@ -214,12 +214,14 @@
 			</details>
 		</form>
 	{/if}
-	{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-			{displayNestedMessage(error)}<ReportButton
-				error={errorCause ?? error}
-				message={error ?? undefined}
-			/>
-		</p>{/if}
+	{#snippet notice()}
+		{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
+				{displayNestedMessage(error)}<ReportButton
+					error={errorCause ?? error}
+					message={error ?? undefined}
+				/>
+			</p>{/if}
+	{/snippet}
 	{#snippet footer()}
 		<button
 			class="bu-action btn primary"

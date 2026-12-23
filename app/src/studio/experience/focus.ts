@@ -28,6 +28,12 @@ export function rememberActivation(event: Event | HTMLElement) {
 			document.querySelector<HTMLElement>(`[popovertarget="${popover.id}"]`))
 		: target;
 }
+/** A focused control that is disabled or removed drops focus on the page behind: `safe` takes it back. */
+export function reclaimFocus(dialog: HTMLElement, safe: HTMLElement) {
+	const active = document.activeElement;
+	if (active === document.body || (dialog.contains(active) && active?.matches(':disabled')))
+		safe.focus({ preventScroll: true });
+}
 export function openingTrigger(): HTMLElement | null {
 	return trigger?.isConnected ? trigger : (document.activeElement as HTMLElement | null);
 }

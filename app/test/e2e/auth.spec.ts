@@ -1,4 +1,4 @@
-import { openStudio, reloadStudio } from './immersive-helpers.ts';
+import { openStudio, pointOf, reloadStudio } from './immersive-helpers.ts';
 import { expect, test } from '@playwright/test';
 
 const key = 'synthetic-shared-token-a';
@@ -578,6 +578,19 @@ test('Connect asks for purchase confirmation when a Trial account may use USD cr
 	}
 	const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
 	await connectPurchase();
+	// A balance that fails while the confirmation is open blocks Confirm and moves neither button.
+	const refresh = dialog.locator('[data-trail="connect.refresh"]');
+	const atCancel = await pointOf(cancel),
+		atConfirm = await pointOf(confirm);
+	trialStatus = 400;
+	await refresh.click();
+	await expect(dialog.getByRole('status')).toContainText('Couldn’t load usage');
+	await expect(confirm).toBeDisabled();
+	expect(await pointOf(cancel)).toEqual(atCancel);
+	expect(await pointOf(confirm)).toEqual(atConfirm);
+	trialStatus = 200;
+	await refresh.click();
+	await expect(confirm).toBeEnabled();
 	await cancel.click();
 	await expect(dialog).toBeHidden();
 	await expect(resumed).toHaveCount(0);

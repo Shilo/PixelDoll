@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { pixifulVersion, pixifulVersionDetails } from 'pixiful/version';
-import { enterStudio, equipmentMode } from './immersive-helpers.ts';
+import { controlAt, enterStudio, equipmentMode, pointOf } from './immersive-helpers.ts';
 import { pwaServer, testRelease, type TestRelease } from './pwa-test-server.ts';
 
 test.beforeEach(async ({ context }) => {
@@ -2281,6 +2281,7 @@ test('installation help upgrades on a late native offer and preserves explicit p
 		const help = page.getByRole('dialog', { name: 'Web app installation help', exact: true });
 		await expect(help).toContainText('A browser install prompt isn’t available in this window.');
 		await expect(help.getByRole('button', { name: 'Install web app', exact: true })).toHaveCount(0);
+		const atClose = await pointOf(help.getByRole('button', { name: 'Close', exact: true }));
 		await page.evaluate(() => {
 			const event = new Event('beforeinstallprompt', { cancelable: true });
 			Object.assign(event, {
@@ -2294,6 +2295,9 @@ test('installation help upgrades on a late native offer and preserves explicit p
 		await help.getByRole('button', { name: 'Install web app', exact: true }).click();
 		await expect(help.getByRole('alert')).toContainText('Native prompt rejected for this test');
 		await expect(help).toBeVisible();
+		// The pressed button is gone: the explanation takes its focus, so the keyboard stays in the window.
+		await expect(help.getByRole('alert')).toBeFocused();
+		expect(await controlAt(page, atClose)).toBe('Close');
 		await expect(help.getByRole('button', { name: 'Install web app', exact: true })).toHaveCount(0);
 		await page.evaluate(() => {
 			const event = new Event('beforeinstallprompt', { cancelable: true });

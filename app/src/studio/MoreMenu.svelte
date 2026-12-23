@@ -30,6 +30,7 @@
 	import LibraryBackupButton from './LibraryBackupButton.svelte';
 	import { downloadLibraryBackupWithFeedback } from './downloadLibraryBackup.ts';
 	import PixelLabUsage from './PixelLabUsage.svelte';
+	import { keepHeight } from './keepHeight.ts';
 	import { queue } from '../lib/pixellab/queue.ts';
 	import { installApp, pwa, requestUpdate, requestInstallHelp } from '../lib/pwa.ts';
 	import { browserDesktopPlatforms } from '../lib/desktopReleases.ts';
@@ -106,6 +107,7 @@
 				closeOptions();
 				ui.sheet = 'connect';
 			}}
+			{@attach keepHeight}
 		>
 			{#if app.key && !app.keyRejected}
 				<PixelLabUsage compact />
