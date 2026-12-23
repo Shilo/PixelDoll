@@ -332,16 +332,29 @@ test('an item reference takes the last frame and later batches reuse the first d
 	await expect(run).resolves.toBeNull();
 });
 
-test('a new attempt always sends the item reference', async () => {
-	const { d, dressed } = await fixture();
-	d.spec.reference = {
-		width: 16,
-		height: 16,
-		base64: bytesToBase64(await encodePngBytes(dressed))
+test('a draft from before the reference went last buys nothing until a new attempt sends it', async () => {
+	const { ctx, d, dressed } = await fixture();
+	const base64 = bytesToBase64(await encodePngBytes(dressed));
+	d.spec.reference = { width: 16, height: 16, base64 };
+	await expect(runItem(d, ctx)).resolves.toBeNull();
+	expect(q.order).toHaveLength(0);
+	// Landed earlier with the reference first: no pose may take that picture for the dressed body.
+	q.recs.set('old', { id: 'old', endpoint: '/edit-animation-v2' } as JobRec);
+	await land('old', [dressed, dressed]);
+	d.calls[0].recId = 'old';
+	await expect(runItem(d, ctx)).resolves.toBeNull();
+	expect(q.order).toHaveLength(0);
+
+	rerollCall(d, 0, 'a new attempt');
+	const controller = new AbortController();
+	const run = runItem(d, ctx, { signal: controller.signal });
+	await vi.waitFor(() => expect(q.order).toHaveLength(1));
+	const { frames } = q.recs.get(q.order[0].id)!.params as {
+		frames: { image: { base64: string } }[];
 	};
-	rerollCall(d, 0, 'test');
-	expect(d.calls[0].referenceLast).toBe(true);
-	expect(d.calls.slice(1).some((call) => call.referenceLast)).toBe(false);
+	expect(frames[1].image.base64).toBe(base64);
+	controller.abort();
+	await expect(run).resolves.toBeNull();
 });
 
 test('the longest request with an item reference stays inside the description limit', () => {

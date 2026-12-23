@@ -551,6 +551,9 @@ const hasAnchor = (k: number, c: CallState) => !!(c.reference || anchored(k, c.k
 /** Outputs of call k in cell order (an anchored call's first output is the anchor's: dropped). */
 const cellOuts = (k: number, c: CallState, r: JobRec) =>
 	outputsOf(r).slice(hasAnchor(k, c) ? 1 : 0);
+/** A draft from before the reference went last: its frames are in another order, so only a new attempt may use them. */
+const oldReference = (d: Draft, k: number) =>
+	k === 0 && !!d.spec.reference && !d.variation && !d.calls[0].referenceLast;
 /** Frames sent beside the cells: the anchor before them, or the item reference after them. */
 const extraFrames = (k: number, c: CallState) => Number(hasAnchor(k, c) || !!c.referenceLast);
 const expectedCellOutputs = (k: number, c: CallState) =>
@@ -591,6 +594,7 @@ export function identifiedOutputs(d: Draft, k: number, r: JobRec) {
 		return output ? [output] : undefined;
 	}
 	const anchor = Number(hasAnchor(k, c));
+	if (oldReference(d, k)) return undefined;
 	if (c.flashGens && r.endpoint !== '/edit-image-pro-flash') return undefined;
 	const count = expectedCellOutputs(k, c);
 	return indexedOutputs(r, count + extraFrames(k, c))?.slice(anchor, anchor + count);
@@ -628,6 +632,11 @@ const identifiedCells = (d: Draft, k: number): [string, { sha: string }][] => {
 	return o ? c.cells.map((key, i) => [key, o[i]]) : [];
 };
 
+const incompleteReference = () =>
+	new LocalizedError(
+		'PixelLab returned incomplete reference or standing frames. No dependent request was sent.',
+		'itemRoute.errors.incompleteReferenceFrames'
+	);
 const variantOutputError = () =>
 	new LocalizedError(
 		'This variation has a missing or malformed frame.',
@@ -1202,6 +1211,7 @@ async function callRequest(d: Draft, k: number, ctx: RigCtx): Promise<Req> {
 		slot = requireSlot(ctx.rec.manifest, d.spec.slot),
 		pad = draftPad(d, rig, slot);
 	let req;
+	if (oldReference(d, k)) throw incompleteReference();
 	if (c.flashGens) {
 		if (
 			route === 'none' ||
@@ -1440,8 +1450,7 @@ export function rerollCall(d: Draft, k: number, why: string) {
 	drop(c);
 	c.seed = seed();
 	c.rerolls++;
-	// A draft from before the reference went last must not buy its new attempt without it.
-	if (k === 0 && d.spec.reference) c.referenceLast = true;
+	if (oldReference(d, k)) c.referenceLast = true;
 	d.log.push(`re-roll call ${k + 1} (${why})`);
 	// k = 0 drops every later call (their anchor / keyframes came from the old design); a later dress chunk drops its directions' poses
 	const dirs = c.cells.map((x) => x.split('/')[1]),
@@ -1649,6 +1658,7 @@ export async function runItem(
 				d.log.push(callStopped(1, r0));
 				break;
 			}
+			if (oldReference(d, 0)) throw incompleteReference();
 			if (d.calls[0].referenceLast) {
 				const frames = outputsOf(r0);
 				const { cell } = ctx.rec.manifest.rig;
@@ -1658,10 +1668,7 @@ export async function runItem(
 					frames.length !== d.calls[0].cells.length + 1 ||
 					frames.some((frame, index) => frame.label.split('/').at(-1) !== String(index))
 				)
-					throw new LocalizedError(
-						'PixelLab returned incomplete reference or standing frames. No dependent request was sent.',
-						'itemRoute.errors.incompleteReferenceFrames'
-					);
+					throw incompleteReference();
 				for (const frame of frames.slice(0, -1)) {
 					const image = await img(frame.sha);
 					if (image.w !== cell.w + 2 * pad || image.h !== cell.h + 2 * pad)
