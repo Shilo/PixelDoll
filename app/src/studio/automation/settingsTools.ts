@@ -2,6 +2,7 @@
 // are a fixed allowlist of the Studio settings an agent may change: never the PixelLab key, AI app access, spending,
 // folders, Cloud Sync or Developer mode, so an agent cannot widen its own authority. They live outside Studio history:
 // set them back or reset them with set_preferences reset.
+import { flushSync } from 'svelte';
 import { get as readStore } from 'svelte/store';
 import { getLocales } from 'whisper-i18n/svelte';
 import { languagePreference, selectLanguage } from '../../lib/i18n.ts';
@@ -54,6 +55,7 @@ import {
 	updateSuggestions
 } from '../promptSuggestions.svelte.ts';
 import { panelSettings, setPanelSettings } from '../experience/panelSettings.svelte.ts';
+import { activeItemVariationComparison } from '../itemVariations.svelte.ts';
 import { showTipsAgain, tipsEnabled } from '../tips/tips.svelte.ts';
 import { applyRiderPose, setStowed } from '../mountPreview.ts';
 import { openSettings, openSettingsAccount } from '../settingsNavigation.svelte.ts';
@@ -609,8 +611,33 @@ export const settingsTools: Record<string, ToolHandler> = {
 			);
 		if (args.frame !== undefined && !clip!.frames.some((f) => f.cell === args.frame))
 			throw new AgentError(`Frame ${args.frame} is not in ${clip!.id} (0 to ${clip!.cells - 1}).`);
+		// Studio shows every direction in View frames, its window over Preview. That window fits its own zoom and never
+		// draws the stowed look, so neither can be asked for or reported with it.
+		const everyDirection = args.allDirections === true;
+		if (everyDirection) {
+			if (args.stowed === true || typeof args.zoom === 'number')
+				throw new AgentError(
+					'allDirections opens View frames, which fits its own zoom and shows held items in the hand. Leave out zoom and stowed, or show one direction.'
+				);
+			// Any other modal window is the user's, an enlarged frame over View frames itself included. A sheet still loading
+			// has no dialog yet, and the browser adapter's own evidence panel (AgentEvidence.svelte) gives way.
+			if (
+				(ui.sheet && ui.sheet !== 'inspect') ||
+				document.querySelector('dialog:modal:not(.inspection-sheet, .agent-evidence)') ||
+				activeItemVariationComparison()
+			)
+				throw new AgentError(
+					'Another window or a Try On look is open in PixelDoll, so every direction cannot show. Ask the user to close it, or show one direction.',
+					'needs_user'
+				);
+		}
 		checkAbort(signal);
 		if (experience.screen !== 'studio') customize();
+		if (!everyDirection && ui.sheet === 'inspect') {
+			ui.sheet = null;
+			// Closing resumes playback an enlarged frame paused, so it settles before this call sets its own.
+			flushSync();
+		}
 		if (experience.mode !== mode) setMode(mode);
 		if (mode !== 'preview') ui.dir = direction;
 		else if (args.frame !== undefined) showFrame(clip!.id, direction, args.frame as number);
@@ -621,7 +648,10 @@ export const settingsTools: Record<string, ToolHandler> = {
 			ui.all = false;
 			if (args.playing !== undefined) ui.playing = args.playing as boolean;
 		}
-		if (args.allDirections !== undefined) ui.all = args.allDirections as boolean;
+		if (everyDirection) {
+			ui.all = true;
+			ui.sheet = 'inspect';
+		}
 		// Studio's Stow toggle (R): held items show put away on selection, in Preview and in Play. It is a saved
 		// preference, kept across characters and reloads.
 		const stowSaved = args.stowed === undefined || setStowed(args.stowed as boolean);
@@ -645,7 +675,7 @@ export const settingsTools: Record<string, ToolHandler> = {
 				characterId: id,
 				mode,
 				direction: ui.dir,
-				stowed: experience.stowed,
+				...(!everyDirection && { stowed: experience.stowed }),
 				...(!stowSaved && {
 					stowNotSaved:
 						'Stow changed, but this browser could not save it: it lasts until Studio reloads.'
@@ -655,10 +685,12 @@ export const settingsTools: Record<string, ToolHandler> = {
 					playing: ui.playing,
 					allDirections: ui.all
 				}),
-				zoom:
-					experience.sceneZoom === null || !fit
-						? null
-						: Math.round((experience.sceneZoom / fit) * 100) / 100
+				...(!everyDirection && {
+					zoom:
+						experience.sceneZoom === null || !fit
+							? null
+							: Math.round((experience.sceneZoom / fit) * 100) / 100
+				})
 			}
 		};
 	},

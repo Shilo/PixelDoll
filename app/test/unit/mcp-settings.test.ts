@@ -18,7 +18,18 @@ const s = vi.hoisted(() => ({
 		balanceAt: 0
 	},
 	refreshBalance: vi.fn(),
-	ui: { theme: 'dark', anim: 'walk', dir: 'south', frame: 0, playing: true, all: true },
+	ui: {
+		theme: 'dark',
+		anim: 'walk',
+		dir: 'south',
+		frame: 0,
+		playing: true,
+		all: true,
+		sheet: null as string | null
+	},
+	comparingLook: false,
+	/** The modal window over View frames or the stage, such as Settings or an enlarged frame. */
+	modal: null as object | null,
 	doc: { id: 'rig-a' },
 	store: { project: null as unknown },
 	saveMountLink: vi.fn(async () => {}),
@@ -147,6 +158,9 @@ vi.mock('../../src/studio/promptSuggestions.svelte.ts', () => ({
 	resetSuggestionLists: s.resetSuggestionLists,
 	updateSuggestions: s.updateSuggestions
 }));
+vi.mock('../../src/studio/itemVariations.svelte.ts', () => ({
+	activeItemVariationComparison: () => (s.comparingLook ? {} : undefined)
+}));
 vi.mock('../../src/studio/mountPreview.ts', () => ({
 	applyRiderPose: vi.fn(),
 	setStowed: s.setStowed
@@ -226,6 +240,7 @@ const refusal = async (promise: Promise<unknown>) =>
 beforeEach(() => {
 	vi.stubGlobal('__APP_VERSION__', '1.2.3');
 	vi.stubGlobal('localStorage', {});
+	vi.stubGlobal('document', { querySelector: () => s.modal });
 });
 afterEach(() => {
 	vi.clearAllMocks();
@@ -473,10 +488,9 @@ test('set_view shows a frame of the open character in Preview', async () => {
 	);
 	await call('set_view', { characterId: 'rig-a', clipId: 'walk', direction: 'east', frame: 2 });
 	expect(s.showFrame).toHaveBeenCalledWith('walk', 'east', 2);
-	// Every direction side by side, zoomed to twice the fit within Studio's bounds.
-	const { data } = await call('set_view', { characterId: 'rig-a', allDirections: true, zoom: 2 });
-	expect(data).toMatchObject({ mode: 'preview', allDirections: true, zoom: 2 });
-	expect(s.ui.all).toBe(true);
+	// Zoomed to twice the fit within Studio's bounds.
+	const { data } = await call('set_view', { characterId: 'rig-a', zoom: 2 });
+	expect(data).toMatchObject({ mode: 'preview', allDirections: false, zoom: 2 });
 	expect(s.experience.sceneZoom).toBe(4);
 	// A Play view takes the starting facing; Preview's choices are refused there.
 	await expect(
@@ -508,6 +522,51 @@ test('set_view shows a frame of the open character in Preview', async () => {
 		stowNotSaved: expect.stringContaining('could not save')
 	});
 	s.stowSaved = true;
+});
+
+test('set_view shows every direction in View frames, and any other view closes that window', async () => {
+	const view = (args: Record<string, unknown>) =>
+		call('set_view', { characterId: 'rig-a', ...args });
+	// From Play, every direction returns to Preview with the window over it.
+	s.experience.mode = 'side';
+	const all = await view({ allDirections: true, clipId: 'walk' });
+	expect(s.setMode).toHaveBeenLastCalledWith('preview');
+	expect(s.ui).toMatchObject({ sheet: 'inspect', all: true });
+	expect(all.data).toMatchObject({ mode: 'preview', clipId: 'walk', allDirections: true });
+	// The window has its own zoom and shows items in the hand, so the stage's zoom and Stow are not claimed.
+	expect(all.data).not.toHaveProperty('zoom');
+	expect(all.data).not.toHaveProperty('stowed');
+	for (const next of [{ allDirections: false }, { direction: 'east' }, { mode: 'topdown' }]) {
+		s.ui.sheet = 'inspect';
+		const { data } = await view(next);
+		expect(s.ui.sheet).toBeNull();
+		expect(data).toMatchObject(next);
+	}
+	s.experience.mode = 'preview';
+
+	// Refused before anything changes: what the window cannot show, and a window or look the user has open.
+	s.ui.all = false;
+	for (const hidden of [{ zoom: 2 }, { stowed: true }])
+		await expect(view({ allDirections: true, clipId: 'walk', ...hidden })).rejects.toThrow(
+			'Leave out zoom and stowed'
+		);
+	// Only the user can close it: waiting on Activity, the way out of busy work, would never help.
+	s.ui.sheet = 'export';
+	expect(await refusal(view({ allDirections: true }))).toMatchObject({ code: 'needs_user' });
+	expect(s.ui).toMatchObject({ sheet: 'export', all: false });
+	s.ui.sheet = null;
+	s.modal = {};
+	expect(await refusal(view({ allDirections: true }))).toMatchObject({ code: 'needs_user' });
+	s.modal = null;
+	s.comparingLook = true;
+	expect(await refusal(view({ allDirections: true }))).toMatchObject({ code: 'needs_user' });
+	s.comparingLook = false;
+	expect(s.ui).toMatchObject({ sheet: null, all: false });
+	// Another window is the user's: a call that needs none leaves it open.
+	s.ui.sheet = 'export';
+	await view({ direction: 'south' });
+	expect(s.ui.sheet).toBe('export');
+	s.ui.sheet = null;
 });
 
 test('get_problem_report lists the problems Studio showed a Report button for', async () => {

@@ -6170,7 +6170,7 @@
 				},
 				"allDirections": {
 					"type": "boolean",
-					"description": "Preview: every direction side by side."
+					"description": "true opens View frames, a window over Preview, with every direction side by side (no zoom or stowed). Any other set_view call closes it."
 				},
 				"stowed": {
 					"type": "boolean",
