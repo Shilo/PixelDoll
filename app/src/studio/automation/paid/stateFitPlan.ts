@@ -4,6 +4,7 @@
 import { sha256 } from '../../../lib/image/hash.ts';
 import { LocalizedError, message } from '../../../lib/message.ts';
 import { EST } from '../../../lib/pixellab/plans.ts';
+import { humanoidBody } from '../../../lib/rig/rig.ts';
 import { clipKind } from '../../../lib/runtime/timeline.js';
 import { doc, openingProjectId } from '../../state.svelte.ts';
 import {
@@ -55,6 +56,11 @@ export async function stateFitPlan(args: Args): Promise<Planned> {
 		return nothing(
 			stateId,
 			'Only a State drawn by create_state or Studio’s State generation is measured. This one needs no joint fit.'
+		);
+	if (!humanoidBody(rec.manifest.rig))
+		return nothing(
+			stateId,
+			'Joint checks fit only an upright body, so nothing was charged. On a four-legged body, worn items without frames for this State stay hidden on it: draw them with pose_equipment (moveId: the stateId).'
 		);
 	const target = await stateJointFitTarget(project, stateId);
 	if (!target)

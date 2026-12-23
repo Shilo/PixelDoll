@@ -2079,9 +2079,13 @@
 			"neck": "Hals",
 			"shoulders": "Schultern",
 			"arm_acc": "Arme",
-			"accessory": "Accessoire"
+			"accessory": "Accessoire",
+			"saddle": "Sattel",
+			"armor": "Rüstung",
+			"tail": "Schweif"
 		},
 		"icons": {
+			"paw": "Pfote",
 			"tag": "Etikett",
 			"star": "Stern",
 			"gem": "Edelstein"
@@ -2104,7 +2108,16 @@
 			"shoulders": ["Stählerne Schulterplatten", "Pelzkragen"],
 			"accessory": ["Messingbrosche", "Schleife", "Talismanbeutel"],
 			"arms": ["Lederhandschuhe", "Eisenhandschuhe", "Stoffwickel"],
-			"arm_acc": ["Lederarmschienen", "Stahlarmschienen", "Stoffarmbinden"]
+			"arm_acc": ["Lederarmschienen", "Stahlarmschienen", "Stoffarmbinden"],
+			"animal": {
+				"saddle": ["Brauner Ledersattel", "Kriegssattel aus Stahl", "Roter Königssattel"],
+				"armor": ["Stahlplattenrüstung", "Kettenrüstung", "Gesteppte Stoffrüstung"],
+				"head": ["Lederzaumzeug", "Stählerne Kopfpanzerung", "Gebogene Hörner"],
+				"neck": ["Stachelhalsband", "Glockenhalsband", "Blumengirlande"],
+				"back": ["Gestreifte Decke", "Leder-Satteltaschen", "Gefiederte Flügel"],
+				"legs": ["Beinwickel aus Stoff", "Stählerne Beinpanzerung", "Beinstulpen aus Fell"],
+				"tail": ["Schleife", "Stachelpanzer für den Schweif", "Flammenschweif"]
+			}
 		},
 		"enterName": "Gib einen Namen ein.",
 		"nameExists": "{name} gibt es bereits.",
@@ -3504,6 +3517,12 @@
 		"standingFromBelly": "Vom Bauch aufstehen",
 		"yawning": "Gähnen",
 		"bark": "Bellen",
+		"bite": "Beißen",
+		"clawSwipe": "Prankenhieb",
+		"pounce": "Anspringen",
+		"rearUp": "Aufbäumen",
+		"hindKick": "Ausschlagen",
+		"howl": "Heulen",
 		"fastWalk": "Schnell gehen",
 		"sneaking": "Schleichen",
 		"attack": "Angriff",
@@ -3651,6 +3670,8 @@
 			"sit": "Sitzen",
 			"kneel": "Knien",
 			"wave": "Winken",
+			"sleep": "Schlafen",
+			"fightStance": "Kampfhaltung",
 			"riding": "Reiten"
 		},
 		"changeHint": "Speichert einen neuen Zustand und lässt das Original unverändert. PixelLab berechnet das.",
@@ -4354,8 +4375,8 @@
 		"otherWays": "Weitere Möglichkeiten",
 		"addNamed": "{name} hinzufügen",
 		"wornEstimate": {
-			"one": "Deinen {n} getragenen Gegenstand danach hinzufügen: ca. {gens} Gen.",
-			"other": "Deine {n} getragenen Gegenstände danach hinzufügen: ca. {gens} Gen."
+			"one": "Danach optional: Deinen {n} getragenen Gegenstand für diese Bewegung zeichnen, ca. {gens} Gen.",
+			"other": "Danach optional: Deine {n} getragenen Gegenstände für diese Bewegung zeichnen, ca. {gens} Gen."
 		},
 		"noStandingDesign": "Für diese Bewegung gibt es kein gespeichertes Design in Standpose.",
 		"noDesign": "Für diesen Gegenstand ist kein Design in Standpose gespeichert, daher kann er nicht an Bewegungen angepasst werden.",

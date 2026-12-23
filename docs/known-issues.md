@@ -126,9 +126,10 @@ registers the Google, Dropbox and GitHub sign-ins (docs/handoff/cloud-save/owner
 ## Generation and quality
 
 - **Animal actions depend on how the body was made.** A four-legged character created in PixelDoll records its body
-  (`rig.template`), so New move offers only PixelLab's native V3 and PixMiniMax actions, priced without joint checks;
-  Skeleton V3 and the animal skeleton clips stay unavailable. A linked PixelLab animal whose body PixelDoll never
-  recorded keeps the bear, cat, dog, horse and lion clips through the tested template path, but its frames get the
+  (`rig.template`), so New move offers PixelLab's native gaits and PixelDoll's described animal actions on PixMiniMax and
+  V3, priced without joint checks; Skeleton V3 and the animal skeleton clips stay unavailable. Its States are not measured
+  either, so gear without frames for a pose such as Sit stays hidden there until it is drawn. A linked PixelLab animal
+  whose body PixelDoll never recorded keeps the bear, cat, dog, horse and lion clips through the tested template path, but its frames get the
   humanoid 18-joint checks, which may flag or misplace joints. A saved animal clip redraws as itself only while the
   PixelLab link that drew it is current. [Template study](research/2026-12-11-pixellab-move-templates.md)
 - **Template moves are qualified on the mannequin body, in south, east and north only.** PixelLab template IDs are

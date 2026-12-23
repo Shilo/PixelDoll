@@ -215,6 +215,9 @@ describe('State joint fit target', () => {
 		expect(target?.views.map(({ direction }) => direction)).toEqual(['south', 'east']);
 		expect(await stateJointFitTarget(await fixture('local'), 'glow')).toBeUndefined();
 		expect(await stateJointFitTarget(project, 'default')).toBeUndefined();
+		// The joint check fits only a humanoid.
+		project.manifest.rig.template = 'horse';
+		expect(await stateJointFitTarget(project, 'glow')).toBeUndefined();
 	});
 
 	test('names the facings that keep the Standing silhouette, as an expression-only State does', async () => {

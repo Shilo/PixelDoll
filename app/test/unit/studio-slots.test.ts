@@ -1,6 +1,14 @@
 import { expect, test } from 'vitest';
 import type { Item, Manifest } from '../../src/lib/store/manifest.ts';
-import { SLOTS, slotLadder } from '../../src/lib/items/slots.ts';
+import {
+	animalSlots,
+	createSlot,
+	creativePrompt,
+	SLOTS,
+	slotLadder
+} from '../../src/lib/items/slots.ts';
+import { itemVariationFit } from '../../src/lib/items/variations.ts';
+import { promptSuggestionDefaults } from '../../src/studio/promptSuggestionDefaults.ts';
 import { composeCell } from '../../src/lib/compose/compose.ts';
 import { makeImg } from '../../src/lib/image/png.ts';
 import {
@@ -11,6 +19,7 @@ import {
 	categories,
 	defaultFrontOrder,
 	deleteCustom,
+	drawingOrder,
 	drawsAbove,
 	hintProblem,
 	ICON_CHOICES,
@@ -27,6 +36,7 @@ import {
 	shownCategories,
 	slotLabel,
 	slotLabelMessage,
+	suggestionListOf,
 	slotUse
 } from '../../src/studio/slots.ts';
 import { SLOT_ICONS } from '../../src/studio/slotIcons.ts';
@@ -79,6 +89,56 @@ test('every built-in is its own category: ten shown, seven not shown, Base exclu
 	expect(slotLabel(m, 'body')).toBe('Base');
 	expect(slotLabelMessage(m, 'torso_inner')).toMatchObject({ key: 'studioSlots.labels.body' });
 	expect(slotLabelMessage(m, 'body')).toMatchObject({ key: 'studioSlots.labels.base' });
+});
+
+test('a four-legged character starts with its own gear; a person’s categories stay out of sight', () => {
+	const horse = character();
+	horse.rig.template = 'lion';
+	horse.slots.push(...animalSlots(horse.rig));
+	const shown = shownCategories(horse, none);
+	expect(shown.map((c) => c.label)).toEqual([
+		'Saddle',
+		'Armor',
+		'Head',
+		'Neck',
+		'Back',
+		'Legs',
+		'Tail'
+	]);
+	expect(shown.map((c) => iconOf(horse, c.key))).toEqual([
+		'saddle',
+		'armor',
+		'head',
+		'neck',
+		'back',
+		'paw',
+		'tail'
+	]);
+	for (const { key } of shown) {
+		expect(promptSuggestionDefaults[suggestionListOf(horse, key)].length).toBeGreaterThan(0);
+		expect(suggestionListOf(horse, key)).toBe(`animal.${key}`);
+	}
+	expect(suggestionListOf(character(), 'back')).toBe('item.back');
+	// A category that copies Head on an animal is for an animal's head too.
+	const tack = createSlot('tack', 'head', 'Tack');
+	horse.slots.push(tack);
+	expect(suggestionListOf(horse, 'tack')).toBe('animal.head');
+	expect(itemVariationFit(tack, horse.rig)).toContain('eyes and ears');
+	expect(itemVariationFit(tack, character().rig)).toContain('face');
+	horse.slots.pop();
+	// A blanket lies under the saddle and over the armor; the tail hangs over them all.
+	const depth = drawingOrder(horse).map(({ key }) => key);
+	const order = ['armor', 'back', 'saddle', 'tail'].map((key) => depth.indexOf(key));
+	expect(order).toEqual([...order].sort((a, b) => a - b));
+	// Without the place in the request, a wolf's "ribbon bow" was drawn on its neck.
+	const tail = horse.slots.find(({ id }) => id === 'tail')!;
+	expect(creativePrompt('ribbon bow', tail)).toBe('ribbon bow, worn on the tail');
+	// Translated while the category keeps its first name, the person's own words after that.
+	expect(slotLabelMessage(horse, 'saddle')).toMatchObject({ key: 'studioSlots.labels.saddle' });
+	renameCustom(horse, 'saddle', 'Howdah');
+	expect(slotLabelMessage(horse, 'saddle')).toBe('Howdah');
+	setHidden(horse, 'hair', false, none);
+	expect(shownCategories(horse, none).at(-1)!.label).toBe('Hair');
 });
 
 test('every slot has its own drawing: built-ins their profile, custom slots a saved choice', () => {

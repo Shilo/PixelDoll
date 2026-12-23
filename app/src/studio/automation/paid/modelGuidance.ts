@@ -153,7 +153,7 @@ const defaultReasons: Record<DefaultSource, string> = {
 	sourceFallback:
 		'The first model that fits the saved starting pose, its motion and the kept frame count.',
 	bodyFallback:
-		'The default from Studio Settings for Moves, Skeleton V3, needs a humanoid body. This is V3, or PixMiniMax when only it keeps the saved frame count.',
+		'The default from Studio Settings for Moves, Skeleton V3, needs a humanoid body. This is PixMiniMax, which draws animal moves best, or V3 when the plan or the saved frame count needs it.',
 	automatic:
 		'The Try On default. Automatic uses Inpaint V3, the most reliable route for several looks, or Pro when Inpaint V3 does not fit the frame or plan.',
 	characterDefault:
@@ -350,7 +350,9 @@ export function modelGuidance(
 				...(typeof price.model === 'string' && { choice: modelChoice('state', price.model) }),
 				joints: price.jointsAfterReview
 					? 'Joint fitting is included in this quote and starts after explicit keep, while its approval covers it.'
-					: 'Use fit_state_joints to measure missing joints on a saved State so joint-following items show.'
+					: price.jointsFit === false
+						? 'A four-legged body is not measured. Worn items stay hidden on the State until pose_equipment draws them for it.'
+						: 'Use fit_state_joints to measure missing joints on a saved State so joint-following items show.'
 			};
 		case 'stateFit':
 			return {

@@ -212,6 +212,8 @@ export interface Slot {
   band?: boolean; // project only: clip extraction to the slot's keypoint y-band (held: false)
   origin?: Exclude<SlotProfile, "accessory">; // project only: built-in behavior this category started from
   profile?: SlotProfile; // project only: supported generation behavior, independent of id and label
+  icon?:
+    SlotProfile | "saddle" | "armor" | "paw" | "tail" | "tag" | "star" | "gem"; // project only: Wardrobe icon
   wardrobeOrder?: number; // project only: non-negative integer browsing order, never render order
   wardrobeHidden?: boolean; // project only: not shown in Wardrobe
   promptTemplate?: string; // project only: optional creative hint, not extraction instructions

@@ -35,10 +35,11 @@ import { setupRigPlan } from '../../src/studio/automation/paid/setupPlan.ts';
 import * as setup from '../../src/studio/setup.ts';
 import * as create from '../../src/studio/create.ts';
 import { LocalizedError, message, PreflightWarning } from '../../src/lib/message.ts';
+import type { Balance } from '../../src/lib/pixellab/routes.ts';
 import { equipmentFixture } from './equipment-fixture.ts';
 
 const fixture = vi.hoisted(() => ({
-	app: { key: '', keyRejected: false },
+	app: { key: '', keyRejected: false, balance: null as Balance | null },
 	project: undefined as Project | undefined,
 	record: undefined as StoredProject | undefined,
 	startCreate: vi.fn(),
@@ -1300,6 +1301,11 @@ test('Move guidance names the steps, the job it fits and where the default came 
 	);
 });
 
+const trialBalance: Balance = {
+	credits: { type: 'usd', usd: 0 },
+	subscription: { type: 'generations', status: 'trial', plan: 'Free', generations: 10, total: 40 }
+};
+
 test('a four-legged character never defaults to the humanoid-only Skeleton V3', async () => {
 	const { rig } = fixture.record!.manifest;
 	rig.template = 'lion';
@@ -1308,9 +1314,14 @@ test('a four-legged character never defaults to the humanoid-only Skeleton V3', 
 	const args = { characterId, prompt: 'Trot forward in place', acceptWarnings: true, dryRun: true };
 	for (const request of [args, { redraw: 'walk', ...args }]) {
 		const plan = await movePlan(request, signal);
-		expect('plan' in plan && plan.plan.price.model).toBe('v3');
+		expect('plan' in plan && plan.plan.price.model).toBe('pixminimax');
 		expect(plan.modelSelection).toMatchObject({ default: { source: 'bodyFallback' } });
 	}
+	// PixMiniMax needs a paid plan, so an account known to be on a trial gets Text V3.
+	fixture.app.balance = trialBalance;
+	const trial = await movePlan(args, signal);
+	expect('plan' in trial && trial.plan.price.model).toBe('v3');
+	fixture.app.balance = null;
 	const posed = await movePlan(
 		{ redraw: 'walk', ...args, startFrom: { clip: 'walk', cell: 1 } },
 		signal
@@ -1341,9 +1352,17 @@ test('a four-legged character never defaults to the humanoid-only Skeleton V3', 
 	if (!('plan' in native)) throw new Error('Expected a native action quote.');
 	expect(native.plan.price).toMatchObject({ preset: 'sprint', model: 'v3', frames: 8 });
 	expect(await movePlan({ characterId, preset: 'sprint', dryRun: true }, signal)).toMatchObject({
-		plan: { price: { model: 'v3' } }
+		plan: { price: { model: 'pixminimax' } }
 	});
-	const graze = { characterId, preset: 'eating', name: 'Graze', dryRun: true };
+	// PixelLab's own Breathing idle needs PixMiniMax: an account without it gets the idle drawn from words on Text V3.
+	const idle = { characterId, preset: 'breathing-idle', dryRun: true };
+	expect(await movePlan(idle, signal)).toMatchObject({ plan: { price: { model: 'pixminimax' } } });
+	fixture.app.balance = trialBalance;
+	expect(await movePlan(idle, signal)).toMatchObject({
+		plan: { price: { model: 'v3', presetNote: expect.any(String) } }
+	});
+	fixture.app.balance = null;
+	const graze = { characterId, preset: 'drinking', name: 'Graze', dryRun: true };
 	await expect(movePlan(graze, signal)).rejects.toThrow(/Choose a preset/);
 	delete rig.template;
 	const linkedAnimal = await movePlan(sprint, signal);
@@ -1365,6 +1384,43 @@ test('a four-legged character never defaults to the humanoid-only Skeleton V3', 
 		cells.north = cells.south;
 	const partial = await movePlan({ redraw: 'walk', ...args, directions: ['south'] }, signal);
 	expect('plan' in partial && partial.plan.price.model).toBe('pixminimax');
+});
+
+test('a four-legged character PixelLab does not hold gets every ready-made action from its description', async () => {
+	fixture.record!.manifest.rig.template = 'lion';
+	const priced = async (request: Record<string, unknown>) => {
+		const planned = await movePlan({ characterId, dryRun: true, ...request }, signal);
+		if (!('plan' in planned)) throw new Error('Expected a priced plan.');
+		return planned.plan;
+	};
+	const bite = await priced({ preset: 'bite' });
+	expect(bite.price).toMatchObject({ preset: 'bite', moveId: 'bite', frames: 8 });
+	expect(bite.price).not.toHaveProperty('presetNote');
+	// PixelLab's own Full sprint needs its registered body; the note says this one is drawn from words.
+	const sprint = await priced({ preset: 'sprint' });
+	expect(sprint.price).toMatchObject({ preset: 'sprint', model: 'pixminimax', frames: 8 });
+	expect(sprint.price.presetNote).toEqual(expect.any(String));
+	// A basic action takes the animal's wording, not a person's, and keeps a chosen length.
+	const hurt = await priced({ action: 'hurt', frames: 12 });
+	expect(hurt.price).toMatchObject({ moveId: 'hurt', frames: 12 });
+	await hurt.start(launch('move'));
+	expect((fixture.startMove.mock.lastCall![1] as MoveSpec).text).toMatch(/recoiling/);
+	const trot = await priced({ preset: 'run', name: 'Trot' });
+	await trot.start(launch('move'));
+	expect(fixture.startMove.mock.lastCall![1]).toMatchObject({ action: 'run' });
+	// PixelLab's walk, redrawn from words, keeps the animal's wording: with a person's, some views stood still.
+	const walk = fixture.record!.manifest.rig.animations.find(({ id }) => id === 'walk')!;
+	for (const source of Object.values(walk.sources!))
+		source!.motion = 'template-action:pixminimax:walk';
+	const again = await priced({ redraw: 'walk' });
+	await again.start(launch('move'));
+	expect(fixture.startMove.mock.lastCall![1]).toMatchObject({
+		action: 'walk',
+		text: expect.stringMatching(/each leg in turn/)
+	});
+	// It has no version of a person's sword slash or spell, but takes one described in words.
+	await expect(priced({ action: 'slash' })).rejects.toThrow(/no "slash" action.*claw-swipe/);
+	expect(await priced({ prompt: 'Swing the tail like a sword' })).toHaveProperty('price');
 });
 
 test('a linked Skeleton V3 dry run discloses its free PixelLab verification', async () => {

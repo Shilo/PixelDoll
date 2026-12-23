@@ -195,6 +195,8 @@ State fit (stateJointFit.ts) without a separate review. A quote above the approv
 is never resent, and another account (or none) is never charged: the State stays saved without those joints, a warning
 says so, and "Fit joints" in Moves offers them. Nothing left to measure ends quietly.
 Existing States keep the explicit priced "Fit joints".
+A four-legged body (`humanoidBody`) is never measured: the check fits only a humanoid and its Standing holds no joints to
+follow from. Its State costs only the drawing, and gear without frames for it stays hidden until it is drawn.
 
 ## Tests
 
