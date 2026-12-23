@@ -136,6 +136,49 @@ export const SLOTS: Slot[] = BUILTINS.map((slot) => {
 	};
 });
 
+/** What a four-legged character's Wardrobe starts with, in its order. The keys are permanent, also when a category is renamed. */
+export const ANIMAL_WARDROBE = ['saddle', 'armor', 'head', 'neck', 'back', 'legs', 'tail'] as const;
+export type AnimalCategory = (typeof ANIMAL_WARDROBE)[number];
+export const isAnimalCategory = (id: string): id is AnimalCategory =>
+	(ANIMAL_WARDROBE as readonly string[]).includes(id);
+/** The animal category a four-legged character's slot is, or copies the behavior of; undefined for a person's gear. */
+export const animalCategoryOf = (id: string, profile: SlotProfile | 'body') =>
+	[id, profile].find(isAnimalCategory);
+
+/** The categories a four-legged character starts with. A person's Hair or Main hand stays available but not shown. A saddle
+ *  lies over what Back holds (a blanket), and a tail over all of them, as it hangs in front of the rump seen from behind;
+ *  like Back, both keep what shows past the body behind it, seen from the front. Tail names its place in every request:
+ *  a "ribbon bow" without it was drawn on a wolf's neck. */
+export function animalSlots(rig: Pick<Rig, 'directions'>): Slot[] {
+	const custom: Slot[] = [
+		{ ...createSlot('armor', 'torso_outer', 'Armor'), icon: 'armor' },
+		{ ...createSlot('saddle', 'back', 'Saddle'), z: 92, icon: 'saddle' },
+		{
+			...createSlot('tail', 'back', 'Tail'),
+			z: 96,
+			icon: 'tail',
+			promptTemplate: 'worn on the tail'
+		}
+	];
+	return [
+		// Not shown by default is the same without a definition.
+		...slotLadder(rig).filter(
+			({ id, wardrobeHidden }) => id !== 'body' && (isAnimalCategory(id) || !wardrobeHidden)
+		),
+		...custom
+	]
+		.map((slot): Slot => {
+			const at = (ANIMAL_WARDROBE as readonly string[]).indexOf(slot.id);
+			return {
+				...slot,
+				wardrobeHidden: at < 0,
+				wardrobeOrder: at < 0 ? ANIMAL_WARDROBE.length + slot.wardrobeOrder! : at,
+				...(slot.id === 'legs' && { icon: 'paw' as const })
+			};
+		})
+		.sort((a, b) => a.z - b.z);
+}
+
 /** Exports name each built-in category after its English label in snake_case (Hands: `hands`); saved characters keep
  *  the permanent keys above (Hands: `arms`), so exports can change their names without touching saved work. */
 export const EXPORT_SLOT_NAMES: ReadonlyMap<string, string> = new Map(

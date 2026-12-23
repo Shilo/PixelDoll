@@ -10,6 +10,7 @@ import {
 	suggestedStateName
 } from '../../src/studio/moveActions.svelte.ts';
 import {
+	actionModels,
 	groupMoveActions,
 	moveActions,
 	savedClipAction,
@@ -253,12 +254,22 @@ test('the picker lists every action once, with variations and saved moves apart'
 	expect(variations.indexOf('walking-2')).toBeLessThan(variations.indexOf('walking-10'));
 });
 
-test('a rig without Skeleton V3 offers native actions only, and an animal clip matches only its own link', () => {
-	const native = moveActions('lion', false);
-	expect(native.map(({ id }) => id)).toContain('walk');
-	expect(native.every((action) => action.native && !action.skeleton && !action.authored)).toBe(
-		true
-	);
+test('a rig without Skeleton V3 offers gaits and animal actions, and an animal clip matches only its own link', () => {
+	const animal = moveActions('lion', false);
+	const ids = animal.map(({ id }) => id);
+	expect(new Set(ids).size).toBe(ids.length);
+	expect(ids).toEqual(expect.arrayContaining(['walk', 'run', 'bite', 'howl', 'hurt']));
+	expect(ids.filter((id) => /punch|kick$|uppercut|slash|cast/.test(id))).toEqual(['hind-kick']);
+	expect(animal.some(({ skeleton, authored }) => skeleton || authored)).toBe(false);
+	const bite = animal.find(({ id }) => id === 'bite')!;
+	expect(actionModels(bite)).toEqual(['pixminimax', 'v3']);
+	expect(
+		groupMoveActions(animal, new Set(['hurt']))
+			.flatMap(({ entries }) => entries)
+			.map(({ id }) => id)
+			.toSorted()
+	).toEqual(ids.toSorted());
+	expect(moveActions('mannequin').some(({ described }) => described)).toBe(false);
 
 	const graze = {
 		id: 'graze',

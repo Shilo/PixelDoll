@@ -15,10 +15,14 @@ import {
 	DEFAULT_WARDROBE_ORDER,
 	exportSlotIds,
 	EXPORT_SLOT_NAMES,
+	animalCategoryOf,
 	savedProfile,
 	SLOTS,
-	slotLadder
+	slotLadder,
+	type AnimalCategory
 } from '../lib/items/slots.ts';
+import { humanoidBody } from '../lib/rig/rig.ts';
+import type { SuggestionListKey } from './promptSuggestionDefaults.ts';
 import { windowsDeviceName } from '../lib/export/paths.ts';
 import { defaultFollowJoint } from '../lib/compose/follow.ts';
 import { hidesOf, oppositeHands } from '../lib/runtime/paperdoll.js';
@@ -89,6 +93,23 @@ export const slotProfileLabelKeys = {
 	accessory: 'studioSlots.labels.accessory'
 } as const satisfies Record<SlotProfile, WhisperKey>;
 
+/** The categories a four-legged character starts with (animalSlots). */
+export const animalLabelKeys = {
+	saddle: 'studioSlots.labels.saddle',
+	armor: 'studioSlots.labels.armor',
+	head: 'studioSlots.labels.head',
+	neck: 'studioSlots.labels.neck',
+	back: 'studioSlots.labels.back',
+	legs: 'studioSlots.labels.legs',
+	tail: 'studioSlots.labels.tail'
+} as const satisfies Record<AnimalCategory, WhisperKey>;
+/** The English names its own three start with: shown translated until the person renames the category. */
+const ANIMAL_LABELS: Partial<Record<string, string>> = {
+	saddle: 'Saddle',
+	armor: 'Armor',
+	tail: 'Tail'
+};
+
 export function slotLabelMessage(
 	m: Pick<Manifest, 'slots'> | undefined,
 	key: string
@@ -96,7 +117,18 @@ export function slotLabelMessage(
 	const label = slotLabel(m, key);
 	if (key === BASE_KEY || BUILTIN.get(key)?.label === label)
 		return message(slotProfileLabelKeys[key as SlotProfile]);
+	if (ANIMAL_LABELS[key] === label) return message(animalLabelKeys[key as AnimalCategory]);
 	return label;
+}
+
+/** The prompt ideas a category offers: an animal's gear on a four-legged character, else its behavior's. */
+export function suggestionListOf(
+	m: Pick<Manifest, 'slots' | 'rig'> | undefined,
+	key: string
+): SuggestionListKey {
+	const profile = profileOf(m, key);
+	const animal = m && !humanoidBody(m.rig) && animalCategoryOf(key, profile);
+	return animal ? `animal.${animal}` : `item.${profile === 'body' ? 'accessory' : profile}`;
 }
 /** Icons a custom category may choose, in Wardrobe order then the generic ones. Base is not a category, so it is left out. */
 export const ICON_CHOICES = [
@@ -118,6 +150,10 @@ export const ICON_CHOICES = [
 	'shoulders',
 	'arm_acc',
 	'accessory',
+	'saddle',
+	'armor',
+	'paw',
+	'tail',
 	'tag',
 	'star',
 	'gem'
@@ -125,6 +161,10 @@ export const ICON_CHOICES = [
 
 const ICON_LABEL_KEYS: Record<SlotIcon, WhisperKey> = {
 	...slotProfileLabelKeys,
+	saddle: 'studioSlots.labels.saddle',
+	armor: 'studioSlots.labels.armor',
+	paw: 'studioSlots.icons.paw',
+	tail: 'studioSlots.labels.tail',
 	tag: 'studioSlots.icons.tag',
 	star: 'studioSlots.icons.star',
 	gem: 'studioSlots.icons.gem'

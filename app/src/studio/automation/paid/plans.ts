@@ -107,6 +107,9 @@ import {
 	pricesOnRegisteredCanvas,
 	STANDING_REGISTRATION_GENS,
 	partialMoveTemplateIssue,
+	automaticMoveModel,
+	presetNeedsDescription,
+	humanoidBody,
 	moveModelFitsBody,
 	redrawModelFitsSource,
 	retainedTemplateRoutes,
@@ -964,22 +967,33 @@ export async function movePlan(
 	const dirs = requested.length
 		? drawn.filter((direction) => requested.includes(direction))
 		: drawn;
-	// As in Studio, a saved action PixelLab cannot run on this character is redrawn from its description.
+	// As in Studio, an action PixelLab has no version of, or cannot run on this character, is drawn from its description.
 	const describedPreset =
-		!presetId &&
 		selectedPreset &&
 		!selectedPreset.authored &&
-		(!rec.character?.id ||
-			(presetAccess &&
-				!presetAccess.templateError &&
-				!dirs.every((direction) =>
-					(presetAccess.actionTemplateDirections ?? presetAccess.templateDirections).includes(
-						direction
+		(selectedPreset.described ||
+			presetNeedsDescription(selectedPreset, manifest.rig, app.balance) ||
+			(rec.character?.id
+				? presetAccess &&
+					!presetAccess.templateError &&
+					!dirs.every((direction) =>
+						(presetAccess.actionTemplateDirections ?? presetAccess.templateDirections).includes(
+							direction
+						)
 					)
-				)))
+				: redraw || !standingRegistrationPlan(rec, project, dirs)))
 			? selectedPreset
 			: undefined;
 	const preset = describedPreset ? undefined : selectedPreset;
+	// An animal has its own version of a basic action, such as Hurt.
+	const humanoid = humanoidBody(manifest.rig);
+	const described =
+		describedPreset ?? (humanoid || !action ? undefined : actions.find(({ id }) => id === action));
+	if (!humanoid && !prompt && !described && (action === 'slash' || action === 'cast'))
+		throw new AgentError(
+			`A four-legged body has no "${action}" action. Choose a preset from inspect_character with section actionPresets, such as bite or claw-swipe, or describe the motion in prompt.`,
+			'unsupported'
+		);
 	const wording = describedPreset ? '' : savedWording;
 	// Items to fit once the move is kept: Studio reviews a move body-only first, then fits the chosen items in one purchase.
 	const itemIds = ((args.itemIds as string[] | undefined) ?? []).map(text);
@@ -1027,7 +1041,7 @@ export async function movePlan(
 			? args.loop
 			: (prior?.moveLoop ??
 				prior?.loop ??
-				(preset ? preset.loop : templateLoops(action || redraw)));
+				(preset ?? described ?? { loop: templateLoops(action || redraw) }).loop);
 	const canonical = moveTemplatePrompt(action || redraw, looping);
 	const suggested = promptSuggestions('move').find(
 		(suggestion) => suggestion.action === action
@@ -1035,10 +1049,10 @@ export async function movePlan(
 	const description = preset
 		? preset.prompt
 		: prompt ||
-			// A plain walk or run keeps PixelDoll's own gait text.
-			(describedPreset &&
-				!(describedPreset.id === redraw && gaitTemplate(redraw) && !savedWording) &&
-				describedAction(describedPreset, savedWording)) ||
+			// A person's plain walk or run keeps PixelDoll's own gait text.
+			(described &&
+				!(humanoid && described.id === redraw && gaitTemplate(redraw) && !savedWording) &&
+				describedAction(described, savedWording)) ||
 			(!prior?.source?.template_animation_id && prior?.source?.action_description) ||
 			suggested ||
 			canonical;
@@ -1049,7 +1063,9 @@ export async function movePlan(
 			: undefined
 		: builtIn
 			? action || redraw
-			: undefined;
+			: !prompt && described && gaitTemplate(described.id)
+				? described.id
+				: undefined;
 	const keptFrames = prior && dirs.length < drawn.length ? prior.cells : undefined;
 	const priorModels = dirs.flatMap((dir) => {
 		const route = moveModels.find((option) => option === prior?.sources?.[dir]?.route);
@@ -1062,7 +1078,7 @@ export async function movePlan(
 		keptFrames === undefined || moveFrameCounts(option, manifest.rig.cell.w).includes(keptFrames);
 	const settingsFit = moveModelFitsBody(preferences.model, manifest.rig);
 	let defaultModel =
-		priorModels[0] ?? (settingsFit ? preferences.model : keepsFrames('v3') ? 'v3' : 'pixminimax');
+		priorModels[0] ?? automaticMoveModel(preferences.model, manifest.rig, app.balance, keepsFrames);
 	let defaultSource: DefaultSource = priorModels.length
 		? 'retained'
 		: settingsFit
@@ -1127,9 +1143,11 @@ export async function movePlan(
 	)
 		throw new AgentError('Choose a whole number of frames.');
 	const preferredFrames = (option: MoveAnimationModel) =>
-		!prior && !builtIn && !preset
-			? resolveMoveFramePreference(option, preferences.frames, canvas)
-			: undefined;
+		prior || builtIn || preset
+			? undefined
+			: described?.frames && !prompt
+				? defaultMoveFrameCount(option, canvas, described.frames)
+				: resolveMoveFramePreference(option, preferences.frames, canvas);
 	// Another model keeps the request's frame count where it can, otherwise its nearest supported count.
 	const alternativeFrames = (option: MoveAnimationModel) =>
 		keptFrames ??
@@ -1260,7 +1278,7 @@ export async function movePlan(
 			: [];
 	const retryWith = (option: MoveAnimationModel, frames: number | undefined) =>
 		// A preset sets its own frames, so a retry that names them would be refused.
-		retryArgs(args, { model: option, ...(frames !== undefined && !preset && { frames }) });
+		retryArgs(args, { model: option, ...(frames !== undefined && !selectedPreset && { frames }) });
 	let correction: ModelSelectionInput['correction'];
 	if (chosen.issue) {
 		// Nearest first: the same model at its closest frame count, then a model that keeps the requested frames.
@@ -1291,7 +1309,7 @@ export async function movePlan(
 		args.dryRun === true || chosen.issue
 			? evaluated.map(({ option, frames, issue, quote, spec: optionSpec }) => {
 					const frameCounts =
-						preset && preset.frames !== undefined
+						selectedPreset && selectedPreset.frames !== undefined
 							? issue
 								? []
 								: [quote!.frames]
@@ -1472,8 +1490,13 @@ export async function movePlan(
 		minimumTier,
 		warnings
 	};
-	if (preset) price.preset = preset.id;
+	if (selectedPreset) price.preset = selectedPreset.id;
 	const approvalDetails: Message[] = [];
+	if (describedPreset && !describedPreset.described) {
+		const note = message('moveSheet.actionDescribed');
+		price.presetNote = englishMessage(note) ?? null;
+		approvalDetails.push(note);
+	}
 	const notice =
 		preset &&
 		actionWarningKey(characterActionTemplate(model, preset.native), spec.animation?.skeletonPreset);

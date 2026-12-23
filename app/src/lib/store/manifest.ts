@@ -85,15 +85,15 @@ export type SlotProfile =
 	| 'underwear'
 	| 'accessory';
 
-/** A Wardrobe slot's drawing: its behavior profile, or a generic icon for custom categories. */
-export type SlotIcon = SlotProfile | 'tag' | 'star' | 'gem';
+/** A Wardrobe slot's drawing: its behavior profile, an animal's gear, or a generic icon for custom categories. */
+export type SlotIcon = SlotProfile | 'saddle' | 'armor' | 'paw' | 'tail' | 'tag' | 'star' | 'gem';
 
 export interface Slot {
 	id: string;
 	label?: string;
 	origin?: Exclude<SlotProfile, 'accessory'>;
 	profile?: SlotProfile;
-	/** Custom categories only; a built-in or a slot without one draws its profile's icon. */
+	/** A slot without one draws its profile's icon. */
 	icon?: SlotIcon;
 	wardrobeOrder?: number;
 	wardrobeHidden?: boolean;
