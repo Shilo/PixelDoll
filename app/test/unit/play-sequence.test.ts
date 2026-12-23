@@ -24,6 +24,7 @@ import {
 import { exportMountPair } from '../../src/studio/mountExportPair.ts';
 import { loadedMount, mountCharacter, mountChoices } from '../../src/studio/mountLink.svelte.ts';
 import { ProjectNotFoundError } from '../../src/lib/store/project.ts';
+import { characterMountView } from '../../src/studio/experience/characterMount.ts';
 import { PlayStep, type PlayScene } from '../../src/studio/experience/playStep.ts';
 import { experience } from '../../src/studio/experience/state.svelte.ts';
 import { travelSpeed, type Vector } from '../../src/studio/experience/movement.ts';
@@ -249,6 +250,56 @@ test('a scripted flight flaps at its own pace walking and faster running, as Pla
 		experience.mode = mode;
 		setMountMotion((moving) => ({ moving, flying: false }));
 	}
+});
+
+test('a standing character turns where Play is told to, and travel keeps its own facing', () => {
+	const east = { x: 1, y: 0 },
+		still = { x: 0, y: 0 };
+	const directions = scene.availability.directions;
+	for (const mounted of [false, true]) {
+		const play = new PlayStep();
+		// The rider's facing, once its mount is seen to face the same way.
+		const step = (velocity: Vector) => {
+			const frame = play.advance({ ...scene, mounted }, { velocity }, TICK),
+				facing = frame.loco.intendedDirection!;
+			if (!mounted) return facing;
+			const mount = {
+				id: 'horse',
+				name: 'Horse',
+				project,
+				items: { body: project.manifest.rig.baseItem }
+			};
+			const result = characterMountView(mount, facing, {
+				...play.mountMotion(frame),
+				flying: false
+			});
+			if (!result.ok) throw new Error(result.reason);
+			play.mountFrame(result.view, frame, TICK);
+			expect(result.view.direction).toBe(facing);
+			return facing;
+		};
+		step(east);
+		// Walking: the facing is the travel's.
+		expect(play.face(directions, scene, 'south')).toBe('east');
+		expect(step(east)).toBe('east');
+		expect(step(still)).toBe('east');
+		// Standing: it turns, though the view already started in that facing, and stays turned.
+		expect(play.face(directions, scene)).toBe('east');
+		expect(play.face(directions, scene, 'south')).toBe('south');
+		expect([step(still), step(still)]).toEqual(['south', 'south']);
+		// The keys take over again at once.
+		play.face(directions, scene, 'north');
+		expect(step(east)).toBe('east');
+	}
+	// Side-scroller starts to the right and turns only left or right.
+	const side = { ...scene, side: true },
+		play = new PlayStep();
+	expect(play.face(directions, side)).toBe('east');
+	expect(play.face(directions, side, 'west')).toBe('west');
+	expect(play.advance(side, { velocity: still }, TICK).loco.direction).toBe('west');
+	expect(play.face(directions, side, 'south')).toBe('west');
+	play.reset();
+	expect(play.face(directions, side)).toBe('east');
 });
 
 test('a scripted run draws the frames the stage draws for the same inputs', () => {

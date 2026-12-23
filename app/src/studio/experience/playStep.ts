@@ -11,6 +11,7 @@ import { mountClockDelta, sampleMountFrame, type MountView } from './mounts.ts';
 import type { MountMotion } from './characterMount.ts';
 import {
 	attackTravelScale,
+	directionInfo,
 	integrateMovement,
 	nearestDirection,
 	travelDelta,
@@ -114,6 +115,11 @@ export interface PlayFrame {
 export const mountFacing = (loco: Presentation | null, fallback: DirectionName) =>
 	loco?.intendedDirection ?? loco?.direction ?? fallback;
 
+const startFacing = (
+	directions: readonly DirectionName[],
+	{ side, facing }: Pick<PlayScene, 'side' | 'facing'>
+) => (side ? (nearestDirection(directions, { x: 1, y: 0 }, facing) ?? undefined) : facing);
+
 export class PlayStep {
 	readonly actions = new LiveActions();
 	clock: PlaybackClock | undefined;
@@ -128,6 +134,8 @@ export class PlayStep {
 	#mountGait: PlaybackClock | undefined;
 	#mountPrevious: Presentation | undefined;
 	#mountId: string | undefined;
+	/** The facing face() turned to, taken by the next step. */
+	#turn: DirectionName | undefined;
 
 	/** The legs under the playing attack, if any. */
 	get legs(): Readonly<AttackLegs> | undefined {
@@ -147,6 +155,25 @@ export class PlayStep {
 		this.#mountGait = undefined;
 		this.#mountPrevious = undefined;
 		this.#mountId = undefined;
+		this.#turn = undefined;
+	}
+
+	/** Where Play faces, turned to `turn` first if the character stands: travel keeps its own facing, and Side-scroller
+	 *  turns only left or right. */
+	face(
+		directions: readonly DirectionName[],
+		scene: Pick<PlayScene, 'side' | 'facing'>,
+		turn?: DirectionName
+	): DirectionName | undefined {
+		const start = this.#turn ?? startFacing(directions, scene);
+		const facing = start && mountFacing(this.previous ?? null, start);
+		if (!turn || this.previous?.moving) return facing;
+		const x = Math.sign(directionInfo(turn)?.vector.x ?? 0);
+		const to = scene.side ? x && nearestDirection(directions, { x, y: 0 }, facing) : turn;
+		if (!to) return facing;
+		// The character and its mount each keep the way they last faced, so both start over from this one.
+		this.previous = this.#mountPrevious = undefined;
+		return (this.#turn = to);
 	}
 
 	/** Advances by `dt` ms of play. */
@@ -164,10 +191,9 @@ export class PlayStep {
 			riderPose: scene.riderPose,
 			items: scene.items,
 			previous: this.previous,
-			defaultDirection: side
-				? (nearestDirection(a.directions, { x: 1, y: 0 }, scene.facing) ?? undefined)
-				: scene.facing
+			defaultDirection: this.#turn ?? startFacing(a.directions, scene)
 		});
+		this.#turn = undefined;
 		let attack: AttackChoice | undefined, turned: BodySequence | undefined;
 		if (!paused) {
 			const request = actions.step(dt);
