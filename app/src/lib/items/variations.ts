@@ -758,7 +758,7 @@ function editLooksPrompt(
 	// each design's frame number, so the longest held or cape request with a reference still fits.
 	return (
 		(reference
-			? 'The last frame is the reference: keep it and use only its design and colors. Each other frame'
+			? 'The last frame is the reference: keep it and use its design and colors, not any other item it shows. Each other frame'
 			: 'Each frame') +
 		` shows ${mannequin}. Add to each mannequin only ${item}. ` +
 		`Frame designs: ${designs.map((design, i) => `${i + 1}: ${design}`).join('; ')}. ` +
