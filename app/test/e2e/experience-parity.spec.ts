@@ -1380,14 +1380,15 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 		const y = box.top + box.height / 2;
 		let x = box.right - 1;
 		while (x > box.left && !stage.contains(document.elementFromPoint(x, y))) x--;
-		return { x, y };
+		return { x, y, above: box.top + box.height / 8 };
 	});
 	await page.mouse.move(edge.x, edge.y);
 	await page.mouse.down();
 	await page.mouse.move(edge.x + 5, edge.y);
 	await page.mouse.up();
 	await page.mouse.down();
-	await page.mouse.move(edge.x - 150, edge.y, { steps: 6 });
+	// Beside the character, the angle around it turns it: from its right to above its head.
+	await page.mouse.move(point!.x, edge.above, { steps: 6 });
 	await expect(world(page)).toHaveAttribute('data-facing', 'east');
 	await page.mouse.up();
 });
