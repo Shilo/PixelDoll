@@ -1375,14 +1375,19 @@ test('clicking an item drawn on the Preview hero selects its Wardrobe tile witho
 	await expect(world(page)).toHaveAttribute('data-facing', 'east');
 	await expect(search).toHaveValue('helmet');
 	// A press that left the stage before it turned is over: a later drag from beside the stage turns nothing.
-	const beside = (await world(page).boundingBox())!;
-	const stageEdge = { x: beside.x + 3, y: beside.y + beside.height / 2 };
-	await page.mouse.move(stageEdge.x, stageEdge.y);
+	const edge = await world(page).evaluate((stage) => {
+		const box = stage.getBoundingClientRect();
+		const y = box.top + box.height / 2;
+		let x = box.right - 1;
+		while (x > box.left && !stage.contains(document.elementFromPoint(x, y))) x--;
+		return { x, y };
+	});
+	await page.mouse.move(edge.x, edge.y);
 	await page.mouse.down();
-	await page.mouse.move(stageEdge.x - 6, stageEdge.y);
+	await page.mouse.move(edge.x + 5, edge.y);
 	await page.mouse.up();
 	await page.mouse.down();
-	await page.mouse.move(stageEdge.x + 200, stageEdge.y, { steps: 6 });
+	await page.mouse.move(edge.x - 150, edge.y, { steps: 6 });
 	await expect(world(page)).toHaveAttribute('data-facing', 'east');
 	await page.mouse.up();
 });
