@@ -155,7 +155,8 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 						const png = await decodePngBytes(Buffer.from(image.base64, 'base64'));
 						const pixel = png.data.findIndex((a, i) => i % 4 === 3 && a === 255);
 						if (id === 'appearance-1' && index === 1) png.data.fill(0);
-						else png.data[pixel - 3] ^= 1;
+						// A visible change: the lowest bits of a body's grays are its region marks.
+						else png.data[pixel - 3] ^= 8;
 						return {
 							type: 'base64',
 							base64: Buffer.from(await encodePngBytes(png)).toString('base64')

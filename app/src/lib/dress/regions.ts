@@ -170,13 +170,15 @@ function bareGrays(
 		const around = new Set(
 			piece.flatMap((p) => [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1].map((step) => p + step))
 		);
-		let colored = 0;
+		let colored = 0,
+			outlines = 0;
 		for (const p of around) {
 			if (piece.includes(p) || !d[p * 4 + 3]) continue;
 			if (colors[p] >= 0) return false;
-			colored += isColored(rgbAt(im, p)) ? 1 : -1;
+			if (isColored(rgbAt(im, p))) colored++;
+			else outlines++;
 		}
-		return colored >= 0;
+		return colored > 0 && colored >= outlines;
 	};
 	for (const piece of pieces) {
 		if (
