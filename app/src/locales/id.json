@@ -765,6 +765,10 @@
 		"stow": {
 			"section": "Tampilan disimpan",
 			"hint": "Tampilannya tersarung di punggung saat karakter menyimpan itemnya (Simpan, R).",
+			"keepInHand": "Tetap di tangan",
+			"keepInHandHelp": "Item ini tetap di tangan saat karakter menyimpan itemnya (Simpan, R).",
+			"staysInHand": "Tetap di tangan",
+			"lookWaits": "Tampilan tersarungnya sudah disimpan. Matikan ini untuk memakainya.",
 			"hidden": "Tersembunyi saat tersarung",
 			"hiddenHelp": "Tanpa tampilan tersarung, item ini hilang saat item-item disimpan.",
 			"add": "Tambah tampilan tersarung",
@@ -1400,7 +1404,9 @@
 		"saveFailed": "Perubahan terakhir Anda tidak dapat disimpan. Atasi kesalahan penyimpanan, lalu coba lagi.",
 		"showWholeUnder": "Tampilkan {name} utuh di bawahnya",
 		"trimUnder": "Pangkas {name} di bawahnya",
-		"missingFrames": "Ubah {name} di animasi tanpa frame"
+		"missingFrames": "Ubah {name} di animasi tanpa frame",
+		"keepInHand": "Pertahankan {name} di tangan",
+		"notInHand": "Berhenti mempertahankan {name} di tangan"
 	},
 	"export": {
 		"includesShared": "Menyertakan gambar bersama untuk {names}.",

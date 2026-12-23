@@ -790,6 +790,10 @@
 		"stow": {
 			"section": "Stowed look",
 			"hint": "How it looks sheathed on the back when the character puts their items away (Stow, R).",
+			"keepInHand": "Keep in hand",
+			"keepInHandHelp": "It stays in the hand when the character puts their items away (Stow, R).",
+			"staysInHand": "Stays in hand",
+			"lookWaits": "Its sheathed look is saved. Turn this off to use it.",
 			"hidden": "Hidden when put away",
 			"hiddenHelp": "With no sheathed look, this item disappears when items are put away.",
 			"add": "Add sheathed look",
@@ -1438,7 +1442,9 @@
 		"saveFailed": "Your latest changes could not be saved. Resolve the storage error, then try again.",
 		"showWholeUnder": "Show all of {name} under it",
 		"trimUnder": "Trim {name} under it",
-		"missingFrames": "Change {name} in moves without frames"
+		"missingFrames": "Change {name} in moves without frames",
+		"keepInHand": "Keep {name} in hand",
+		"notInHand": "Stop keeping {name} in hand"
 	},
 	"export": {
 		"includesShared": "Includes shared artwork for {names}.",

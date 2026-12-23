@@ -92,10 +92,11 @@ the way Play mode does. Prefer them over hard-coded clip ids whenever the game h
   PixelDoll's Play mode layers only while the character is on the ground, not mounted, moving with its Walk clip, and
   facing the way it attacks. Otherwise play the attack as a full-body action.
 - setStowed(true) (Godot set_stowed(true), Unity SetStowed(true)) puts held items away: each draws its stowed look,
-  an item id ending in "@stowed" (on the back), or hides while stowed when it has none. isStowed() (Godot is_stowed(),
-  Unity IsStowed()) reads it. It starts off, and equipping or applying an outfit keeps it. Never equip an "@stowed"
-  item. Attacking never changes it, as in Play mode: an attack played while stowed swings empty handed with the weapon
-  on the back, so call setStowed(false) first if your game draws weapons to attack.
+  an item id ending in "@stowed" (on the back, or still in the hand for an item made to stay there), or hides while
+  stowed when it has none. isStowed() (Godot is_stowed(), Unity IsStowed()) reads it. It starts off, and equipping or
+  applying an outfit keeps it. Never equip an "@stowed" item. Attacking never changes it, as in Play mode: an attack
+  played while stowed swings empty handed with the weapon on the back (an item made to stay in the hand still swings),
+  so call setStowed(false) first if your game draws weapons to attack.
 - When an equipped item has no art for some frames of a clip in one facing, the runtime hides that item for the whole
   clip in that facing, the way PixelDoll's Play mode does, instead of letting it blink. The item stays equipped and shows
   again in clips and facings where it is complete. A hidden item also stops hiding other slots for those frames, so hair

@@ -257,6 +257,22 @@ test('a start draws every view in one run for the approved price, under the paid
 	});
 });
 
+test('nothing is bought for an item that stays in the hand while stowed', async () => {
+	const kept = character();
+	Object.assign(kept.manifest.items[1], { keepInHand: true });
+	fixture.store.project = kept;
+	await approve();
+	const { data } = await pose({ expectedQuote: 'f'.repeat(64) });
+	expect(data).toMatchObject({
+		started: false,
+		keepInHand: true,
+		generations: 0,
+		reason: expect.stringContaining('edit_item keepInHand false')
+	});
+	expect(fixture.run).not.toHaveBeenCalled();
+	expect(fixture.records.size).toBe(0);
+});
+
 test('a saved look missing some views is only bought again whole, with fix redraw', async () => {
 	fixture.store.project = character(look());
 	fixture.offer.mockImplementation(() => offered(['south', 'east']));

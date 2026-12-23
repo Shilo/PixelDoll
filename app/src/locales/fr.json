@@ -790,6 +790,10 @@
 		"stow": {
 			"section": "Aspect rangé",
 			"hint": "Son allure rengainée dans le dos quand le personnage range ses objets (Ranger, R).",
+			"keepInHand": "Garder en main",
+			"keepInHandHelp": "Il reste en main quand le personnage range ses objets (Ranger, R).",
+			"staysInHand": "Reste en main",
+			"lookWaits": "Son aspect rengainé est enregistré. Désactivez cette option pour l’utiliser.",
 			"hidden": "Masqué une fois rengainé",
 			"hiddenHelp": "Sans aspect rengainé, cet objet disparaît quand les objets sont rangés.",
 			"add": "Ajouter un aspect rengainé",
@@ -1438,7 +1442,9 @@
 		"saveFailed": "Vos dernières modifications n’ont pas pu être enregistrées. Corrigez l’erreur de stockage, puis réessayez.",
 		"showWholeUnder": "Afficher {name} en entier dessous",
 		"trimUnder": "Rogner {name} dessous",
-		"missingFrames": "Modifier {name} dans les animations sans images"
+		"missingFrames": "Modifier {name} dans les animations sans images",
+		"keepInHand": "Garder {name} en main",
+		"notInHand": "Ne plus garder {name} en main"
 	},
 	"export": {
 		"includesShared": "Inclut les images partagées de {names}.",

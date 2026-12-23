@@ -765,6 +765,10 @@
 		"stow": {
 			"section": "집어넣은 모습",
 			"hint": "캐릭터가 아이템을 넣어 둘 때 등에 납도한 모습이에요(집어넣기, R).",
+			"keepInHand": "손에 계속 들기",
+			"keepInHandHelp": "캐릭터가 아이템을 넣어 둘 때도 손에 남아 있어요(집어넣기, R).",
+			"staysInHand": "손에 남음",
+			"lookWaits": "납도 모습은 저장되어 있어요. 사용하려면 이 설정을 끄세요.",
 			"hidden": "납도하면 숨김",
 			"hiddenHelp": "납도 모습이 없으면 아이템을 넣어 둘 때 이 아이템이 사라져요.",
 			"add": "납도 모습 추가",
@@ -1400,7 +1404,9 @@
 		"saveFailed": "최근 변경을 저장하지 못했어요. 저장소 오류를 해결한 다음 다시 시도하세요.",
 		"showWholeUnder": "아래의 {name} 전체 표시",
 		"trimUnder": "아래의 {name} 다듬기",
-		"missingFrames": "프레임 없는 동작에서 {name} 변경"
+		"missingFrames": "프레임 없는 동작에서 {name} 변경",
+		"keepInHand": "{name} 손에 계속 들기",
+		"notInHand": "{name} 손에 계속 들기 해제"
 	},
 	"export": {
 		"includesShared": "{names}의 공유 이미지가 포함됩니다.",

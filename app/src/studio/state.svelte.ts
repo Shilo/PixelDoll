@@ -2015,8 +2015,8 @@ function liveParts(r: StoredProject): Part[] {
 			field(manifestOf, key)
 		),
 		...r.manifest.items.flatMap((it) =>
-			(['name', 'exportId', 'hides', 'untucks', 'follow', 'materials'] as const).map((key) =>
-				field(itemOf(it.id), key)
+			(['name', 'exportId', 'hides', 'untucks', 'follow', 'keepInHand', 'materials'] as const).map(
+				(key) => field(itemOf(it.id), key)
 			)
 		),
 		...r.manifest.rig.animations.flatMap((a) =>
@@ -2415,7 +2415,10 @@ function takeUnsaved(
 							rule.untucks.every((slot) => typeof slot === 'string'))) &&
 					(!Object.hasOwn(rule, 'follow') ||
 						rule.follow === null ||
-						['off', 'move', 'turn'].includes(rule.follow as string))
+						['off', 'move', 'turn'].includes(rule.follow as string)) &&
+					(!Object.hasOwn(rule, 'keepInHand') ||
+						rule.keepInHand === null ||
+						rule.keepInHand === true)
 			),
 		current = d?.current;
 	if (
@@ -3927,6 +3930,20 @@ export function setFollow(itemId: string, mode: Item['follow']) {
 		() => {
 			if (mode) it.follow = mode;
 			else delete it.follow;
+		},
+		{ keepHand: it.slot }
+	);
+}
+
+/** A held item that stays in the hand while the character is stowed; a saved sheathed look waits until this is off. */
+export function setKeepInHand(itemId: string, on: boolean) {
+	const it = itemById(itemId);
+	if (!it || !!it.keepInHand === on) return;
+	commit(
+		message(on ? 'history.keepInHand' : 'history.notInHand', { name: it.name }),
+		() => {
+			if (on) it.keepInHand = true;
+			else delete it.keepInHand;
 		},
 		{ keepHand: it.slot }
 	);
@@ -5744,7 +5761,7 @@ function announceSharedKeep(entry: SharedItem, item: Item, openedDemoCopy = fals
 	);
 	const notices = openedDemoCopy ? [message('state.openedDemoCopy'), status] : [status];
 	// A stowed look stays with the body it was drawn on (copies drop it).
-	if (entry.item.stow) notices.push(message('state.copyNoStowedLook'));
+	if (entry.item.stow && !item.keepInHand) notices.push(message('state.copyNoStowedLook'));
 	if (doc.id === projectId && store.project) {
 		const manifest = store.project.manifest;
 		const gaps = missingMoves(manifest, item);

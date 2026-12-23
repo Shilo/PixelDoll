@@ -2,7 +2,8 @@
      one the item hides while stowed, and Add draws one (priced on the button). With one, each drawn facing shows the
      character's Standing with it, the checks that flag a facing, where it hides, whether the item changed since it was
      drawn, Redraw (priced; one call draws the whole item again) and Remove (undoable). A drawn look that is not saved
-     offers a free retry or a discard, or a choice when the item changed meanwhile; until then nothing new can be bought. Copy names the toggle "Stow" and explains it in plain words
+     offers a free retry or a discard, or a choice when the item changed meanwhile; until then nothing new can be bought.
+     Keep in hand leaves the item in the hand instead; its look waits, out of the way. Copy names the toggle "Stow" and explains it in plain words
      ("sheathed", "put away") so each line comes at it from another angle. -->
 <script lang="ts">
 	import { Ring } from '@shilo/bronze-ui/svelte';
@@ -21,7 +22,7 @@
 	import FacingStrip from './FacingStrip.svelte';
 	import { cropAll } from './model.ts';
 	import { Trash } from './icons.ts';
-	import { doc, isDemo, store, toast, ui, view } from './state.svelte.ts';
+	import { doc, isDemo, setKeepInHand, store, toast, ui, view } from './state.svelte.ts';
 	import { message } from '../lib/message.ts';
 	import {
 		drawStowedLook,
@@ -54,16 +55,21 @@
 	const drawing = $derived(stowDrawing(doc.id, item.id));
 	const busy = $derived(stowBusy(doc.id, item.id));
 	const kept = $derived(stowKept(doc.id, item.id));
+	const inHand = $derived.by(() => {
+		void doc.rev;
+		return item.keepInHand === true;
+	});
 	/** The item as shown here: "Use new drawing" replaces this and nothing newer. */
 	const shown = $derived.by(() => {
 		void doc.rev;
 		return kept && store.project ? stowVersion(store.project.manifest, item) : undefined;
 	});
 	const conflict = $derived(!!kept && kept.drawnFrom !== shown);
-	// The plan reads the saved pixels, so it waits for the section to open and follows every saved change.
+	// The plan reads the saved pixels, so it waits for the section to open and follows every saved change. Nothing is
+	// offered while the item stays in the hand.
 	const offer = $derived.by(() => {
 		void doc.rev;
-		return open && store.project && !isDemo() ? stowOffer(store.project, item.id) : null;
+		return open && !inHand && store.project && !isDemo() ? stowOffer(store.project, item.id) : null;
 	});
 	const gens = $derived(offer && 'gens' in offer ? offer.gens : null);
 	const tier = $derived(offer && 'gens' in offer ? offer.minimumTier : 0);
@@ -166,18 +172,33 @@
 		? { text: t('itemPane.stow.drawing'), tone: 'neutral' }
 		: kept
 			? { text: t('itemPane.stow.notSaved'), tone: 'warn' }
-			: !stow
-				? { text: t('itemPane.stow.hidden'), tone: 'neutral' }
-				: stale
-					? { text: t('itemPane.stow.stale'), tone: 'warn' }
-					: flagged
-						? { text: t('itemPane.stow.needsLook'), tone: 'warn' }
-						: undefined}
+			: inHand
+				? { text: t('itemPane.stow.staysInHand'), tone: 'neutral' }
+				: !stow
+					? { text: t('itemPane.stow.hidden'), tone: 'neutral' }
+					: stale
+						? { text: t('itemPane.stow.stale'), tone: 'warn' }
+						: flagged
+							? { text: t('itemPane.stow.needsLook'), tone: 'warn' }
+							: undefined}
 	bind:open
 >
 	<div class="window-body stow-body" data-testid="stowed-look">
-		<p class="muted small">{t('itemPane.stow.hint')}</p>
-		{#if stow}
+		<p class="muted small">{t(inHand ? 'itemPane.stow.keepInHandHelp' : 'itemPane.stow.hint')}</p>
+		<label class="switch-row bu-check">
+			<span>{t('itemPane.stow.keepInHand')}</span>
+			<input
+				class="bu-switch"
+				type="checkbox"
+				role="switch"
+				checked={inHand}
+				data-trail="itemPane.keepInHand"
+				onchange={(event) => setKeepInHand(item.id, event.currentTarget.checked)}
+			/>
+		</label>
+		{#if inHand}
+			{#if stow}<p class="faint small">{t('itemPane.stow.lookWaits')}</p>{/if}
+		{:else if stow}
 			<FacingStrip
 				label={t('itemPane.stow.section')}
 				directions={facings.map(({ direction }) => direction)}
@@ -204,7 +225,8 @@
 			<p class="small stow-progress" role="status">
 				<Ring size={14} />{t('itemPane.stow.drawingHelp')}
 			</p>
-		{:else if !isDemo()}
+		{:else if (!inHand || kept) && !isDemo()}
+			<!-- While the item stays in the hand, only a paid drawing that still has to be saved is left to settle. -->
 			{#if offer && 'error' in offer}<p
 					class="bu-notice"
 					data-size="compact"
@@ -281,6 +303,14 @@
 	.stow-body {
 		display: grid;
 		gap: 12px;
+	}
+	.switch-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		min-height: 44px;
+		font-size: var(--fs-sm);
 	}
 	.stow-progress {
 		display: flex;

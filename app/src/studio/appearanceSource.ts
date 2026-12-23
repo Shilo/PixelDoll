@@ -298,6 +298,7 @@ export async function editedItem(
 		...(original.hides && { hides: [...original.hides] }),
 		...(original.untucks?.length && { untucks: [...original.untucks] }),
 		...(original.follow !== undefined && { follow: original.follow }),
+		...(original.keepInHand && { keepInHand: true }),
 		...(original.drawnFor && { drawnFor: original.drawnFor }),
 		...(original.twoHandedOutsideSlot && { twoHandedOutsideSlot: true }),
 		...(Object.keys(baseCut).length && { baseCut }),

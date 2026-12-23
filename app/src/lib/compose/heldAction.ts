@@ -97,7 +97,8 @@ export function heldActionView(
 		const slot = m.slots.find((s) => s.id === item.slot);
 		if (
 			slot?.class !== 'held' ||
-			item.variantOf ||
+			// An item kept in the hand while stowed (compose/stow.ts) is the same pair under its stowed ID.
+			(item.variantOf && !item.stowed) ||
 			item.frameEdits?.length ||
 			m.slots.some((s) => s.clips?.includes(item.slot))
 		)

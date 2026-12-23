@@ -141,7 +141,8 @@ export interface Item {
 	variantOf?: string; // B14 export only: baked "<item>~<under>" copy of item `variantOf` tucked under item `under` (slot.clips)
 	under?: string;
 	/** View and export only: the `<item>@stowed` variant of held item `variantOf`, drawn instead of it while the doll is
-	 *  stowed (docs/manifest-spec.md). It has no covers, so the tuck variant rule never picks it. */
+	 *  stowed (docs/manifest-spec.md): its stowed look, or its own layers when it stays in the hand. It has no covers, so
+	 *  the tuck variant rule never picks it. */
 	stowed?: true;
 	/** Export-only body variant requiring every listed equipped item. Canonical owner stays `variantOf`. */
 	underAll?: string[];
@@ -161,6 +162,9 @@ export interface Item {
 	/** Held items, saved projects only: the look drawn instead of the hand art while the character is stowed. Views and
 	 *  exports turn it into the `<item>@stowed` variant (compose/stow.ts); exported manifests never carry the field. */
 	stow?: ItemStow;
+	/** @internal Held items: stay in the hand while the character is stowed (a torch, a shield on the arm). Views and exports draw
+	 *  the item's own layers as its `<item>@stowed` variant then; a saved `stow` look waits until this is off. */
+	keepInHand?: true;
 	/** Base px this item hides per cell (ear tips under a hood), as sorted y * rig.cell.w + x indices; generated directions only
 	 *  (a mirrored direction flips its source). Studio clears them while the item is worn; exports bake each valid equipment combination. */
 	baseCut?: Record<string, Partial<Record<DirectionName, (number[] | null)[]>>>;

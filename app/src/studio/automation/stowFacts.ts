@@ -67,6 +67,13 @@ export function stowFacts(
 		])
 	);
 	const session = {
+		...(item.keepInHand
+			? {
+					keepInHand: true,
+					keepInHandNote:
+						'The item stays in the hand while stowed, so a stowed look does not show. edit_item keepInHand false puts it away.'
+				}
+			: {}),
 		...(live.drawing ? { drawing: true } : {}),
 		...(live.unsaved
 			? {
@@ -93,12 +100,17 @@ export function stowFacts(
 			: {}),
 		...stowReachView(m, offer.reach),
 		...session,
-		price: {
-			tool: STOW_TOOL,
-			args: { itemId: item.id, stowed: true, ...(redraw ? { fix: 'redraw' } : {}) },
-			...(redraw ? { redraw: true } : {}),
-			generations: offer.gens,
-			minimumTier: offer.minimumTier
-		}
+		// Kept in the hand, no look would show, so the paid call is refused and has no price to offer.
+		...(item.keepInHand
+			? {}
+			: {
+					price: {
+						tool: STOW_TOOL,
+						args: { itemId: item.id, stowed: true, ...(redraw ? { fix: 'redraw' } : {}) },
+						...(redraw ? { redraw: true } : {}),
+						generations: offer.gens,
+						minimumTier: offer.minimumTier
+					}
+				})
 	};
 }

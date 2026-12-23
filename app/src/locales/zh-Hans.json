@@ -765,6 +765,10 @@
 		"stow": {
 			"section": "收起外观",
 			"hint": "角色收起物品时，它背在身后的样子（收起，R）。",
+			"keepInHand": "保持手持",
+			"keepInHandHelp": "角色收起物品时，它仍留在手中（收起，R）。",
+			"staysInHand": "留在手中",
+			"lookWaits": "它的背负外观已保存。关闭此项即可使用。",
 			"hidden": "背负时隐藏",
 			"hiddenHelp": "没有背负外观时，收起物品后此物品会消失。",
 			"add": "添加背负外观",
@@ -1400,7 +1404,9 @@
 		"saveFailed": "无法保存你最近的更改。请先解决存储错误，然后重试。",
 		"showWholeUnder": "完整显示下方的{name}",
 		"trimUnder": "裁剪下方的{name}",
-		"missingFrames": "更改{name}在无帧动作中的显示"
+		"missingFrames": "更改{name}在无帧动作中的显示",
+		"keepInHand": "让{name}保持手持",
+		"notInHand": "不再让{name}保持手持"
 	},
 	"export": {
 		"includesShared": "包含 {names} 的共享图像。",

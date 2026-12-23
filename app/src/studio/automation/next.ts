@@ -1358,8 +1358,10 @@ export function nextSteps(
 		steps = [
 			show(characterId, {
 				...(str(input.clipId) ? { clipId: input.clipId! } : {}),
-				// A removed stowed look changes only the stowed view.
-				...(input.stowedLook !== undefined ? { stowed: true } : {})
+				// These change only the stowed view.
+				...(input.stowedLook !== undefined || input.keepInHand !== undefined
+					? { stowed: true }
+					: {})
 			}),
 			...(tool === 'randomize_look'
 				? [

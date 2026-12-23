@@ -790,6 +790,10 @@
 		"stow": {
 			"section": "Weggesteckt",
 			"hint": "So sieht es auf dem Rücken aus, wenn die Figur ihre Items verstaut (Wegstecken, R).",
+			"keepInHand": "In der Hand behalten",
+			"keepInHandHelp": "Es bleibt in der Hand, wenn die Figur ihre Items verstaut (Wegstecken, R).",
+			"staysInHand": "Bleibt in der Hand",
+			"lookWaits": "Die Rückenansicht ist gespeichert. Schalte dies aus, um sie zu nutzen.",
 			"hidden": "Verstaut ausgeblendet",
 			"hiddenHelp": "Ohne Rückenansicht verschwindet dieses Item, wenn die Items verstaut sind.",
 			"add": "Rückenansicht hinzufügen",
@@ -1438,7 +1442,9 @@
 		"saveFailed": "Deine letzten Änderungen konnten nicht gespeichert werden. Behebe den Speicherfehler und versuche es dann erneut.",
 		"showWholeUnder": "{name} darunter ganz zeigen",
 		"trimUnder": "{name} darunter kürzen",
-		"missingFrames": "{name} in Animationen ohne Frames ändern"
+		"missingFrames": "{name} in Animationen ohne Frames ändern",
+		"keepInHand": "{name} in der Hand behalten",
+		"notInHand": "{name} nicht mehr in der Hand behalten"
 	},
 	"export": {
 		"includesShared": "Enthält geteilte Grafiken für {names}.",

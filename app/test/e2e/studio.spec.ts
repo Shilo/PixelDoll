@@ -16936,6 +16936,15 @@ test('stowed look: a held item adds one for the estimate shown, then removes it'
 	await tile.click();
 	await expect.poll(readTarget).toEqual(original);
 	await close.click();
+	// Kept in the hand, the look waits and nothing is offered for sale; turned off, it is back.
+	const keepInHand = section.getByRole('switch', { name: 'Keep in hand', exact: true });
+	await keepInHand.click();
+	await expect(section.locator('summary')).toContainText('Stays in hand');
+	await expect(section).toContainText('Its sheathed look is saved.');
+	await expect(facings).toHaveCount(0);
+	await expect(section.getByRole('button')).toHaveCount(0);
+	await keepInHand.click();
+	await expect(facings.first()).toBeVisible();
 	await expect(section.getByRole('button', { name: /^Redraw/ })).toContainText(/~\d+ gens/);
 	await section.getByRole('button', { name: 'Remove', exact: true }).click();
 	await expect(section.getByRole('button', { name: /^Add sheathed look/ })).toBeVisible();

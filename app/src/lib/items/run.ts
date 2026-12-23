@@ -3259,7 +3259,7 @@ export async function poseItemClip(
 export const ITEM_MOVE_SAVE_CONFLICT =
 	'This character or item changed while its frames were generating. Existing artwork was kept; finished frames stay in Activity.';
 // Outfit rules and derived colors can change while artwork is being generated or reviewed.
-const OUTFIT_ITEM_FIELDS = ['hides', 'follow', 'untucks'] as const;
+const OUTFIT_ITEM_FIELDS = ['hides', 'follow', 'untucks', 'keepInHand'] as const;
 function itemArtwork(item: Item) {
 	const { materials: _materials, ...artwork } = itemContent(item);
 	for (const field of OUTFIT_ITEM_FIELDS) delete artwork[field];
@@ -3586,6 +3586,8 @@ async function publishClip(
 		else out.untucks = currentItem.untucks;
 		if (currentItem.follow === undefined) delete out.follow;
 		else out.follow = currentItem.follow;
+		if (currentItem.keepInHand === undefined) delete out.keepInHand;
+		else out.keepInHand = currentItem.keepInHand;
 	});
 }
 

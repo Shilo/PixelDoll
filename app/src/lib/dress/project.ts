@@ -173,14 +173,20 @@ export interface ItemRules {
 	hides: string[] | null;
 	follow: NonNullable<Manifest['items'][number]['follow']> | null;
 	untucks: string[] | null;
+	keepInHand: true | null;
 }
-const CATEGORY_RULES: ItemRules = { hides: null, follow: null, untucks: null };
+const CATEGORY_RULES: ItemRules = { hides: null, follow: null, untucks: null, keepInHand: null };
 
 export const itemRules = (items: Manifest['items']): DressState['rules'] =>
 	Object.fromEntries(
 		items.map((it) => [
 			it.id,
-			{ hides: it.hides ?? null, follow: it.follow ?? null, untucks: it.untucks ?? null }
+			{
+				hides: it.hides ?? null,
+				follow: it.follow ?? null,
+				untucks: it.untucks ?? null,
+				keepInHand: it.keepInHand === true || null
+			}
 		])
 	);
 
@@ -338,6 +344,10 @@ export function applyItemRules(
 		if (Object.hasOwn(own, 'follow')) {
 			if (own.follow) it.follow = own.follow;
 			else delete it.follow;
+		}
+		if (Object.hasOwn(own, 'keepInHand')) {
+			if (own.keepInHand) it.keepInHand = true;
+			else delete it.keepInHand;
 		}
 		if (own.untucks === null || Array.isArray(own.untucks)) {
 			const untucks = own.untucks && retainUntucks(own.untucks, it.slot, slotIds);

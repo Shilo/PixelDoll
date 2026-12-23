@@ -89,7 +89,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 		}),
 		...(has('edit_item') && {
 			organize:
-				'inspect_character section items (hides, untucks, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, slot, favorite), edit_slot (add, edit, show, hide, move, trash), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues. Layers crossing in a clip: adjust_item_layer_order; one or two hands: set_item_handedness; mount seat: set_mount_seat. undo (redo true) steps through Studio history'
+				'inspect_character section items (hides, untucks, keepInHand, hiddenBy, favorite) and section categories -> edit_item (hides, untuck, keepInHand, slot, favorite), edit_slot (add, edit, show, hide, move, trash), randomize_look or edit_identity outfitId -> render_frames. Free fixes before paid ones: match_colors, restore_item_views, accept_item_issues. Layers crossing in a clip: adjust_item_layer_order; one or two hands: set_item_handedness; mount seat: set_mount_seat. undo (redo true) steps through Studio history'
 		}),
 		...(has('set_preferences') && {
 			settings: `get_account_status for the plan, balance and granted access. get_preferences -> set_preferences only for what the user asks (creation and export defaults, wardrobe, mount, theme, language, panel, audio, tips); set_preferences reset restores defaults; edit_or_delete_prompt_suggestions.${has('connect_pixellab') ? ' PixelLab: connect_pixellab asks the user to connect or replace the key in PixelDoll (you never see it); disconnect_pixellab forgets it after their approval.' : ''} AI app access: open_studio, then tell the user. Updates: get_release_notes -> install_app_update`
@@ -109,7 +109,7 @@ export function recipes(has: (tool: string) => boolean, delivery?: string) {
 			play: 'set_play_role characterId (alone reads the choices): choose a role with clipId, ridingPose, mount with a characterId from list_characters (or none to ride nothing), or mountFly for the clip that mount flies with (role fly sets its own when ridden). See it with render_frames playRole or mounted true. Use render_play_sequence mode, mounted and steps (idle, walk east, jump, attack) to inspect rider and mount clips. set_preferences mount.flying selects flight; set_view shows a move, facing or Play mode in Studio.'
 		}),
 		...(has('pose_equipment') && {
-			stow: `A held item put away on the back (Studio: Stow, R; its art is the Sheathed look). inspect_item stowedLook -> pose_equipment itemId, stowed true ${start} until saved -> render_frames stowed true. Without a look the item hides while stowed. A wrong view: edit_frame_pixels layer stow on the Standing frame (free), or fix redraw (paid). edit_item stowedLook remove takes it off. set_view stowed shows the user. Exports carry it; games call setStowed`
+			stow: `A held item put away on the back (Studio: Stow, R; its art is the Sheathed look). inspect_item stowedLook -> pose_equipment itemId, stowed true ${start} until saved -> render_frames stowed true. Without a look the item hides while stowed; edit_item keepInHand true leaves it in the hand instead (free). A wrong view: edit_frame_pixels layer stow on the Standing frame (free), or fix redraw (paid). edit_item stowedLook remove takes it off. set_view stowed shows the user. Exports carry it; games call setStowed`
 		}),
 		...(has('edit_frame_pixels') && {
 			pixels:
