@@ -74,6 +74,46 @@ test('image data, binary data and signed URL queries are replaced, IDs and promp
 	});
 });
 
+// A 1x1 PNG, far below the length that marks a string as base64.
+const tinyPng =
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/p2k2WQAAAABJRU5ErkJggg==';
+
+test('small inline images are removed from fields, bodies and saved JSON text, and the text around them is kept', () => {
+	const pixels = 'AAECAwQFBgc=';
+	const clean = sanitize(
+		{
+			draft: { reference: { base64: tinyPng, width: 1, height: 1 } },
+			raw: { type: 'rgba_bytes', base64: pixels, width: 2 },
+			body: { images: [tinyPng, `data:image/png;base64,${tinyPng}`] },
+			saved: JSON.stringify({ hint: 'blue hat', image: { base64: pixels }, preview: tinyPng }),
+			twice: JSON.stringify(JSON.stringify({ base64: pixels, step: 'dress' })),
+			error: new Error(`Rejected data:image/png;base64,${tinyPng} with status 422`),
+			jpeg: '/9j/4AAQSkZJRgABAQAAAQABAAD',
+			prompt: 'a data: image of a base64 wizard',
+			base64: ''
+		},
+		forms
+	);
+	const text = JSON.stringify(clean);
+	expect(text).not.toContain(tinyPng.slice(0, 24));
+	expect(text).not.toContain(pixels);
+	expect(clean).toMatchObject({
+		draft: { reference: { base64: `[base64, ${tinyPng.length} characters]`, width: 1, height: 1 } },
+		raw: { type: 'rgba_bytes', base64: '[base64, 12 characters]', width: 2 },
+		error: { message: `Rejected [data URL, ${tinyPng.length + 22} characters] with status 422` },
+		jpeg: '[base64, 27 characters]',
+		prompt: 'a data: image of a base64 wizard',
+		base64: ''
+	});
+	const saved = (clean as { saved: string }).saved;
+	expect(JSON.parse(saved)).toEqual({
+		hint: 'blue hat',
+		image: { base64: '[base64, 12 characters]' },
+		preview: `[base64, ${tinyPng.length} characters]`
+	});
+	expect(text).toContain('dress');
+});
+
 test('a value shared by two branches is written twice; only a cycle is cut', () => {
 	const shared = { n: 1 };
 	const cyclic: Record<string, unknown> = { shared, again: shared };

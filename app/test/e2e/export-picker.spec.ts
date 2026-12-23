@@ -250,6 +250,19 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			spec: { name: 'legacy debug creation receipt', reference: { base64, width: 1, height: 1 } },
 			status: 'failed'
 		});
+		// The same picture in another form, in saved settings text and in a request body.
+		await put('projects', 'studio-move', {
+			id: 'studio-move',
+			spec: { name: 'debug move form', guide: `data:image/png;base64,${base64}` },
+			status: 'failed'
+		});
+		localStorage.setItem('pixeldoll.debugFixture', JSON.stringify({ hint: 'kept hint', base64 }));
+		const activityPath = '/src/lib/pixellab/activity.ts';
+		const { beginActivityCall } = await import(activityPath);
+		beginActivityCall('POST', '/debug-fixture', {
+			description: 'kept body text',
+			image: { base64 }
+		});
 	}, creatorReference);
 	const waitDebug = page.waitForEvent('download');
 	await backUp.click();
@@ -277,7 +290,8 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 	expect(debugText).not.toContain('private unsent hero');
 	expect(debugText).not.toContain('creator-reference:private-attachment');
 	expect(debugText).not.toContain('private-creator-reference.png');
-	expect(debugText).toContain('debug creation receipt');
+	for (const kept of ['debug creation receipt', 'debug move form', 'kept hint', 'kept body text'])
+		expect(debugText).toContain(kept);
 	expect(debugText).not.toContain('private stopped creator form');
 	expect(debugText.includes(creatorReference), 'Debug ZIP contains inline reference artwork').toBe(
 		false

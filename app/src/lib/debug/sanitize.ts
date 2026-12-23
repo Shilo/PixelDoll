@@ -8,6 +8,11 @@ const MAX_STRING = 20_000;
 export const SECRET_FIELD =
 	/^(authorization|api[-_]?key|apikey|token|secret|password|pixellabApiKey)$/i;
 const BASE64 = /^[A-Za-z0-9+/=\s]+$/;
+/** Image data inside other text, however small: data URLs, images by their first bytes (PNG, GIF, WebP, JPEG), and the
+ *  `base64` field of JSON saved as text, escaped once or more. */
+const DATA_URL = /data:[\w.+-]+\/[\w.+-]+(?:;[\w.+=-]+)*;base64,[A-Za-z0-9+/=]*/g;
+const INLINE_IMAGE = /(?<![A-Za-z0-9+/])(?:iVBORw0KGgo|R0lGOD|UklGR|\/9j\/)[A-Za-z0-9+/]*={0,2}/g;
+const BASE64_FIELD = /("base64\\*"\s*:\s*\\*")([A-Za-z0-9+/=]+)/g;
 const SIGNED_URL = /(https?:\/\/[^\s?#"'<>]+)[?#][^\s"'<>]*/g;
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -25,13 +30,18 @@ export function keyForms(keys: readonly (string | null | undefined)[]): string[]
 	return [...forms];
 }
 
+const base64Note = (data: string) => `[base64, ${data.length} characters]`;
+
 export function scrubText(text: string, forms: readonly string[]): string {
 	let out = text;
 	for (const form of forms) out = out.split(form).join('[PixelLab key]');
 	if (out.startsWith('data:')) return `[data URL, ${out.length} characters]`;
-	if (out.length > 2000 && BASE64.test(out.slice(0, 4000)))
-		return `[base64, ${out.length} characters]`;
-	out = out.replace(SIGNED_URL, '$1?[query removed]');
+	if (out.length > 2000 && BASE64.test(out.slice(0, 4000))) return base64Note(out);
+	out = out
+		.replace(DATA_URL, (url) => `[data URL, ${url.length} characters]`)
+		.replace(INLINE_IMAGE, base64Note)
+		.replace(BASE64_FIELD, (_, field: string, data: string) => field + base64Note(data))
+		.replace(SIGNED_URL, '$1?[query removed]');
 	return out.length > MAX_STRING
 		? `${out.slice(0, MAX_STRING)}… [${out.length - MAX_STRING} more characters]`
 		: out;
@@ -89,6 +99,11 @@ export function sanitize(value: unknown, forms: readonly string[]): Json {
 			for (const [key, entry] of Object.entries(object)) {
 				if (SECRET_FIELD.test(key) && typeof entry === 'string' && entry) {
 					out[key] = '[redacted]';
+					continue;
+				}
+				// Raw pixels have no signature to recognize, so the field that holds them goes by name.
+				if (key === 'base64' && typeof entry === 'string' && entry) {
+					out[key] = base64Note(entry);
 					continue;
 				}
 				const clean = walk(entry, depth + 1);
