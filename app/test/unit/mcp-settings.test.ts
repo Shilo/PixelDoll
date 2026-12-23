@@ -28,6 +28,7 @@ const s = vi.hoisted(() => ({
 		sheet: null as string | null
 	},
 	comparingLook: false,
+	lazy: vi.fn((load: () => Promise<unknown>) => load()),
 	/** The modal window over View frames or the stage, such as Settings or an enlarged frame. */
 	modal: null as object | null,
 	doc: { id: 'rig-a' },
@@ -90,6 +91,8 @@ vi.mock('../../src/lib/pwa.ts', async () => {
 	return { pwa: writable({ available: null }) };
 });
 vi.mock('../../src/lib/renderer.ts', () => ({ isDesktop: () => false }));
+vi.mock('../../src/lib/lazy.ts', () => ({ lazy: s.lazy }));
+vi.mock('../../src/studio/StageNote.svelte', () => ({ default: {} }));
 vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 	queue: { role: 'leader', snapshot: () => ({ jobs: s.jobs }) }
 }));
@@ -249,6 +252,16 @@ afterEach(() => {
 	s.app.balanceError = '';
 	s.playRoles = {};
 	s.jobs = [];
+	Object.assign(s.ui, { anim: 'walk', dir: 'south', frame: 0, playing: true, all: true });
+	Object.assign(s.ui, { sheet: null });
+	s.modal = null;
+	s.comparingLook = false;
+	Object.assign(s.experience, {
+		screen: 'studio',
+		mode: 'preview',
+		stowed: false,
+		sceneZoom: null
+	});
 });
 
 test('account status never contains the PixelLab key, even when an error names it', async () => {
@@ -473,15 +486,18 @@ test('open_studio opens only setup screens and takes no credentials', async () =
 	expect(Object.keys(schema.properties)).toEqual(['screen']);
 });
 
-test('set_view shows a frame of the open character in Preview', async () => {
-	s.store.project = {
-		manifest: {
-			rig: {
-				directions: [{ id: 'south' }, { id: 'east' }],
-				animations: [{ id: 'walk', cells: 4, frames: [0, 1, 2, 3].map((cell) => ({ cell })) }]
-			}
+/** The open character of the set_view tests, each of which opens it. */
+const walker = {
+	manifest: {
+		rig: {
+			directions: [{ id: 'south' }, { id: 'east' }],
+			animations: [{ id: 'walk', cells: 4, frames: [0, 1, 2, 3].map((cell) => ({ cell })) }]
 		}
-	};
+	}
+};
+
+test('set_view shows a frame of the open character in Preview', async () => {
+	s.store.project = walker;
 	await expect(call('set_view', { characterId: 'rig-b' })).rejects.toThrow('not the open');
 	await expect(call('set_view', { characterId: 'rig-a', direction: 'north' })).rejects.toThrow(
 		'No direction'
@@ -524,8 +540,9 @@ test('set_view shows a frame of the open character in Preview', async () => {
 	s.stowSaved = true;
 });
 
-test('set_view shows every direction in View frames, and any other view closes that window', async () => {
-	const view = (args: Record<string, unknown>) =>
+test('set_view opens View frames for every direction and closes it only for what it cannot show', async () => {
+	s.store.project = walker;
+	const view = (args: Record<string, unknown> = {}) =>
 		call('set_view', { characterId: 'rig-a', ...args });
 	// From Play, every direction returns to Preview with the window over it.
 	s.experience.mode = 'side';
@@ -533,40 +550,124 @@ test('set_view shows every direction in View frames, and any other view closes t
 	expect(s.setMode).toHaveBeenLastCalledWith('preview');
 	expect(s.ui).toMatchObject({ sheet: 'inspect', all: true });
 	expect(all.data).toMatchObject({ mode: 'preview', clipId: 'walk', allDirections: true });
-	// The window has its own zoom and shows items in the hand, so the stage's zoom and Stow are not claimed.
+	// It has its own zoom and shows items in the hand: the stage's are named as behind it, never as shown.
+	expect(all.data).toMatchObject({ behindViewFrames: { stowed: false, zoom: null } });
 	expect(all.data).not.toHaveProperty('zoom');
 	expect(all.data).not.toHaveProperty('stowed');
-	for (const next of [{ allDirections: false }, { direction: 'east' }, { mode: 'topdown' }]) {
-		s.ui.sheet = 'inspect';
-		const { data } = await view(next);
-		expect(s.ui.sheet).toBeNull();
-		expect(data).toMatchObject(next);
-	}
-	s.experience.mode = 'preview';
 
-	// Refused before anything changes: what the window cannot show, and a window or look the user has open.
+	// The user may have opened it: what it can show changes there, still in every direction.
+	for (const kept of [{}, { playing: true }, { clipId: 'walk' }, { frame: 2 }, { stowed: false }]) {
+		const { data } = await view(kept);
+		expect(s.ui).toMatchObject({ sheet: 'inspect', all: true });
+		expect(data).toMatchObject({ allDirections: true });
+	}
+	// One direction turns the window to it. Its answer has no allDirections, which would close the window sent back.
+	const east = await view({ direction: 'east' });
+	expect(s.ui).toMatchObject({ sheet: 'inspect', all: false });
+	expect(east.data).toMatchObject({ direction: 'east', behindViewFrames: {} });
+	expect(east.data).not.toHaveProperty('allDirections');
+	for (const [closes, shown] of [
+		[{ allDirections: false }, { allDirections: false }],
+		[{ stowed: true }, { stowed: true, allDirections: false }],
+		[{ zoom: null }, { zoom: null, allDirections: false }],
+		[{ mode: 'topdown' }, { mode: 'topdown' }]
+	]) {
+		s.ui.sheet = 'inspect';
+		const { data } = await view(closes);
+		expect(s.ui.sheet).toBeNull();
+		expect(data).toMatchObject(shown);
+		expect(data).not.toHaveProperty('behindViewFrames');
+	}
+});
+
+test('set_view refuses every direction before anything changes when View frames cannot show it', async () => {
+	s.store.project = walker;
+	const every = (args = {}) =>
+		call('set_view', { characterId: 'rig-a', allDirections: true, ...args });
 	s.ui.all = false;
-	for (const hidden of [{ zoom: 2 }, { stowed: true }])
-		await expect(view({ allDirections: true, clipId: 'walk', ...hidden })).rejects.toThrow(
-			'Leave out zoom and stowed'
-		);
+	s.experience.sceneZoom = 4;
+	for (const hidden of [{ zoom: 2 }, { zoom: null }, { stowed: true }])
+		await expect(every(hidden)).rejects.toThrow('Leave out zoom and stowed');
 	// Only the user can close it: waiting on Activity, the way out of busy work, would never help.
 	s.ui.sheet = 'export';
-	expect(await refusal(view({ allDirections: true }))).toMatchObject({ code: 'needs_user' });
-	expect(s.ui).toMatchObject({ sheet: 'export', all: false });
-	s.ui.sheet = null;
-	s.modal = {};
-	expect(await refusal(view({ allDirections: true }))).toMatchObject({ code: 'needs_user' });
-	s.modal = null;
-	s.comparingLook = true;
-	expect(await refusal(view({ allDirections: true }))).toMatchObject({ code: 'needs_user' });
-	s.comparingLook = false;
-	expect(s.ui).toMatchObject({ sheet: null, all: false });
-	// Another window is the user's: a call that needs none leaves it open.
-	s.ui.sheet = 'export';
-	await view({ direction: 'south' });
+	expect(await refusal(every())).toMatchObject({ code: 'needs_user' });
 	expect(s.ui.sheet).toBe('export');
 	s.ui.sheet = null;
+	s.modal = {};
+	expect(await refusal(every())).toMatchObject({ code: 'needs_user' });
+	s.modal = null;
+	s.comparingLook = true;
+	expect(await refusal(every())).toMatchObject({ code: 'needs_user' });
+	s.comparingLook = false;
+	s.lazy.mockRejectedValueOnce(new Error('Part of PixelDoll could not load.'));
+	await expect(every()).rejects.toThrow('could not load');
+	expect(s.ui).toMatchObject({ sheet: null, all: false });
+	expect(s.experience).toMatchObject({ sceneZoom: 4, stowed: false });
+});
+
+test('set_view says when a window or another screen hides the view it changed', async () => {
+	s.store.project = walker;
+	const view = (args: Record<string, unknown> = {}) =>
+		call('set_view', { characterId: 'rig-a', ...args });
+	expect((await view({ direction: 'east' })).data).not.toHaveProperty('covered');
+	// The window is the user's, so it stays open and the view changes behind it.
+	s.ui.sheet = 'export';
+	expect((await view({ direction: 'south' })).data).toMatchObject({
+		direction: 'south',
+		covered: expect.stringContaining('until the user closes')
+	});
+	expect(s.ui.sheet).toBe('export');
+	s.ui.sheet = null;
+	s.modal = {};
+	expect((await view()).data).toHaveProperty('covered');
+	s.modal = null;
+	// Reading the view does not take the user out of Characters or a creation screen.
+	s.experience.screen = 'characters';
+	expect((await view()).data).toHaveProperty('covered');
+	expect(s.customize).not.toHaveBeenCalled();
+	await view({ playing: true });
+	expect(s.customize).toHaveBeenCalledOnce();
+});
+
+test('set_view with only characterId reads a view that its values bring back', async () => {
+	s.store.project = walker;
+	const view = async (args: Record<string, unknown> = {}) =>
+		(await call('set_view', { characterId: 'rig-a', ...args })).data as Record<string, unknown>;
+	// Paused on a frame, at a chosen zoom.
+	Object.assign(s.ui, { anim: 'walk', dir: 'south', frame: 2, playing: false, all: false });
+	s.experience.sceneZoom = 3;
+	const paused = await view();
+	expect(paused).toEqual({
+		characterId: 'rig-a',
+		mode: 'preview',
+		direction: 'south',
+		clipId: 'walk',
+		playing: false,
+		frame: 2,
+		allDirections: false,
+		stowed: false,
+		zoom: 1.5
+	});
+	await view({ direction: 'east', playing: true, stowed: true, zoom: null });
+	await view(paused);
+	expect(s.showFrame).toHaveBeenLastCalledWith('walk', 'south', 2);
+	expect(s.experience).toMatchObject({ stowed: false, sceneZoom: 3 });
+	// Fitted, playing, in Play: zoom null and the mode come back too.
+	s.experience.sceneZoom = null;
+	s.experience.mode = 'topdown';
+	const play = await view();
+	await view({ clipId: 'walk', zoom: 2 });
+	expect(await view(play)).toEqual(play);
+	expect(s.experience).toMatchObject({ mode: 'topdown', sceneZoom: null });
+	// Behind View frames, the stage comes back from Play as it was, though each view has its own fit for zoom.
+	s.experience.zoomFits.topdown = 4;
+	await view({ mode: 'preview', zoom: 1.5 });
+	const { behindViewFrames, ...frames } = await view({ allDirections: true });
+	await view({ mode: 'topdown', zoom: null });
+	await view(behindViewFrames as Record<string, unknown>);
+	expect(await view(frames)).toEqual({ ...frames, behindViewFrames });
+	expect(s.experience.sceneZoom).toBe(3);
+	s.experience.zoomFits.topdown = 0;
 });
 
 test('get_problem_report lists the problems Studio showed a Report button for', async () => {

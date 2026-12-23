@@ -28,6 +28,7 @@ test.each([
 	['to', null],
 	['openCharacter', null],
 	['clipId', null],
+	['zoom', null],
 	['characters', []],
 	['entries', []],
 	['deleted', []],
