@@ -117,7 +117,6 @@
 		"archivedHint": "有 {count} 条旧记录仅供下载。",
 		"downloadArchived": "下载已归档的数据",
 		"tooLarge": "请选择不超过 64 MB 的 ZIP 备份文件。",
-		"restored": "已添加 {count} 个角色。",
 		"archivedSaved": "已保留归档数据，可日后下载。",
 		"changed": "角色库已有变动。请在恢复前确认更新后的数量。",
 		"restoredName": "{name}（恢复的副本）",

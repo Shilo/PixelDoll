@@ -242,7 +242,7 @@
 					});
 					plan = undefined;
 					status = result.added.length
-						? message('librarySettings.restored', { count: result.added.length })
+						? message('cloudSync.import.added', { count: result.added.length })
 						: message('librarySettings.archivedSaved');
 					if (keepArchived) archives = await listArchiveDownloads();
 					await refreshRestoredLibrary();

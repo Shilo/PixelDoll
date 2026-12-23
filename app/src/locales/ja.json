@@ -117,7 +117,6 @@
 		"archivedHint": "過去のデータ{count}件はダウンロード専用として保存されています。",
 		"downloadArchived": "アーカイブデータをダウンロード",
 		"tooLarge": "64 MB以下のバックアップZIPを選択してください。",
-		"restored": "キャラクターを{count}体追加しました。",
 		"archivedSaved": "後でダウンロードできるようにアーカイブデータを保存しました。",
 		"changed": "ライブラリが変更されました。復元する前に最新の件数を確認してください。",
 		"restoredName": "{name}（復元したコピー）",

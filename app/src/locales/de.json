@@ -122,7 +122,6 @@
 		"archivedHint": "Ältere Datensätze nur zum Download verfügbar: {count}.",
 		"downloadArchived": "Archivierte Daten herunterladen",
 		"tooLarge": "Wähle eine ZIP-Sicherung mit höchstens 64 MB.",
-		"restored": "Hinzugefügte Charaktere: {count}.",
 		"archivedSaved": "Archivierte Daten wurden für spätere Downloads behalten.",
 		"changed": "Deine Bibliothek hat sich geändert. Prüfe vor dem Wiederherstellen die aktualisierten Zahlen.",
 		"restoredName": "{name} (wiederhergestellte Kopie)",
@@ -3461,8 +3460,8 @@
 		"colorHint": "Farbvorgabe",
 		"anyColor": "Beliebig",
 		"checksNote": "Wenn die automatische Prüfung Probleme meldet, kannst du den Gegenstand behalten. Kostenpflichtige Neuversuche und Reparaturen musst du bestätigen.",
-		"plan": "{calls} PixelLab-Aufrufe · {cells} Frames · {route}.",
-		"planCanvas": "{calls} PixelLab-Aufrufe · {cells} Frames · {route} · Zeichenfläche mit {cell} px.",
+		"plan": "PixelLab-Aufrufe: {calls} · Frames: {cells} · {route}.",
+		"planCanvas": "PixelLab-Aufrufe: {calls} · Frames: {cells} · {route} · Zeichenfläche mit {cell} px.",
 		"swatches": {
 			"crimson": "Karminrot",
 			"ember": "Glutrot",

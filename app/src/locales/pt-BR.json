@@ -122,7 +122,6 @@
 		"archivedHint": "Registros antigos disponíveis apenas para baixar: {count}.",
 		"downloadArchived": "Baixar dados arquivados",
 		"tooLarge": "Escolha um arquivo ZIP de backup de até 64 MB.",
-		"restored": "Personagens adicionados: {count}.",
 		"archivedSaved": "Os dados arquivados foram mantidos para baixar depois.",
 		"changed": "Sua biblioteca mudou. Confira os totais atualizados antes de restaurar.",
 		"restoredName": "{name} (cópia restaurada)",
@@ -3477,8 +3476,8 @@
 		"colorHint": "Sugestão de cor",
 		"anyColor": "Qualquer cor",
 		"checksNote": "Se as verificações automáticas apontarem problemas, você pode manter o item. Novas tentativas e reparos pagos exigem sua aprovação.",
-		"plan": "{calls} chamadas ao PixelLab · {cells} quadros · {route}.",
-		"planCanvas": "{calls} chamadas ao PixelLab · {cells} quadros · {route} · área de desenho de {cell} px.",
+		"plan": "Chamadas ao PixelLab: {calls} · quadros: {cells} · {route}.",
+		"planCanvas": "Chamadas ao PixelLab: {calls} · quadros: {cells} · {route} · área de desenho de {cell} px.",
 		"swatches": {
 			"crimson": "carmesim",
 			"ember": "brasa",
