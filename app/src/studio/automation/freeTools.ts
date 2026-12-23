@@ -920,7 +920,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const roleEvidence = args.section === 'playRoles';
 		const playable = roleEvidence ? exportPlayRoles(c.id, c.source) : undefined;
 		sections.add('playRoles', [...LIVE_ROLES, 'fly' as const], (role): Json =>
-			// Fly is this character's flight as a mount: no Play action, so it has no export candidates.
+			// Fly is what this character flies with, on foot and as a mount. Exports carry it in mount.json alone.
 			role === 'fly'
 				? {
 						role,

@@ -4,7 +4,7 @@ import { sampleTimeline } from '../../lib/runtime/timeline.js';
 import type { AttackSector } from './attack.ts';
 import { airborne, flightPhase, GROUNDED, launch, stepJump, type JumpState } from './jump.ts';
 import type { Vector } from './movement.ts';
-import type { BodySequence } from './presentation.ts';
+import type { BodySequence, Presentation } from './presentation.ts';
 
 /** A held attack starts the next one only after the last has finished and at least this long after it started. */
 export const ATTACK_GAP_MS = 200;
@@ -19,6 +19,8 @@ export class LiveActions {
 		sector: AttackSector;
 		elapsed: number;
 		duration: number;
+		/** The mount that swings instead of its rider, by ID, and how that rider sat when the swing started. */
+		mount?: { id: string; rider: Presentation };
 	} | null = null;
 	#pending: Vector | null = null;
 	/** Held attack inputs (key, mouse, button, stick) with their current aim, newest last. */
@@ -107,8 +109,18 @@ export class LiveActions {
 		this.#pending = null;
 		return aim;
 	}
-	start(sequence: BodySequence, sector: AttackSector = 'level') {
-		this.attack = { sequence, sector, elapsed: 0, duration: sequence.duration };
+	start(
+		sequence: BodySequence,
+		sector: AttackSector = 'level',
+		mount?: { id: string; rider: Presentation }
+	) {
+		this.attack = {
+			sequence,
+			sector,
+			elapsed: 0,
+			duration: sequence.duration,
+			...(mount && { mount })
+		};
 		this.#sinceStart = 0;
 	}
 	/** Turns the playing attack to another facing or clip; it carries on from the same point of the swing. */
@@ -119,15 +131,17 @@ export class LiveActions {
 	refused() {
 		this.#sinceStart = 0;
 	}
+	/** The share of the playing attack that has played, 0 to 1. */
+	get attackPhase() {
+		return this.attack ? Math.min(1, this.attack.elapsed / this.attack.duration) : null;
+	}
 	/** The playing attack's frame, at the same share of its own timeline as the swing has played. */
 	attackCell() {
-		const attack = this.attack;
-		if (!attack) return null;
-		const { sequence } = attack,
-			progress = Math.min(1, attack.elapsed / attack.duration);
+		if (!this.attack) return null;
+		const { sequence } = this.attack;
 		return sampleTimeline(
 			sequence.frames,
-			Math.min(progress * sequence.duration, sequence.duration - 1e-3)
+			Math.min(this.attackPhase! * sequence.duration, sequence.duration - 1e-3)
 		);
 	}
 	/** A Jump clip's frame for the current point of the flight, so the art follows the arc. */
