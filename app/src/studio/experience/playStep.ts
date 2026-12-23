@@ -9,6 +9,7 @@ import type { LiveClips, LiveRoleChoices } from './liveRoles.ts';
 import type { LiveLayering } from './liveSettings.ts';
 import { mountClockDelta, sampleMountFrame, type MountView } from './mounts.ts';
 import {
+	canFinishAttack,
 	characterFlightLift,
 	mountAttack,
 	mountAttackClip,
@@ -213,7 +214,12 @@ export class PlayStep {
 		const carrier = mounted ? (scene.mount?.id ?? '') : null;
 		if (this.#carrier !== null && this.#carrier !== carrier) actions.letGo();
 		this.#carrier = carrier;
-		if (actions.attack?.mount && actions.attack.mount.id !== attacker?.id) actions.attack = null;
+		const begun = actions.attack;
+		if (
+			begun?.mount &&
+			!(begun.mount.id === attacker?.id && canFinishAttack(attacker, begun.sequence))
+		)
+			actions.attack = null;
 		// Flight closes in on the height of whatever flies now, so mounting in the air never snaps up or down.
 		const flying = !!input.flying && !!scene.lift;
 		this.altitude = flightHeight(this.altitude, flying ? scene.lift! : 0, dt / 1000);

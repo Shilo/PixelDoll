@@ -583,6 +583,21 @@ test.each([
 	}
 );
 
+test('a mount’s swing ends once its frames are gone, so none is reported that is not drawn', () => {
+	const play = new PlayStep(),
+		whole = cast(project, riding(moves('kick')), true),
+		// The Kick keeps its frames facing south only.
+		removed = cast(project, riding(southern([], 'kick')), true);
+	const step = (of: PlayScene) =>
+		play.advance({ ...of, facing: 'east' }, { velocity: still }, TICK);
+	step(whole);
+	play.actions.request(still);
+	expect(step(whole).mountMotion.attack).toMatchObject({ clip: 'kick', direction: 'east' });
+	const after = step(removed);
+	expect(after.mountAttackPhase).toBeNull();
+	expect(after.mountMotion).not.toHaveProperty('attack');
+});
+
 test('a mount asked to turn and attack at once swings the new way', () => {
 	const play = new PlayStep(),
 		mounted = cast(project, riding(moves('kick')), true);

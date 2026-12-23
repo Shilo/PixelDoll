@@ -334,6 +334,18 @@ export function mountAttack(
 	return { facing: direction, sequence: actionSequence(assets, clips.ground.attack, direction) };
 }
 
+/** Whether the mount can still draw a swing it started: another tab may remove its frames meanwhile. */
+export const canFinishAttack = (
+	mount: MountCharacter,
+	{ clip, derived, direction }: BodySequence
+) =>
+	!!withDerivedClips(
+		mountAssets(mount),
+		mountClips(mount.project.manifest.rig.animations, mount.roles).ground
+	)
+		.animations.get(derived ?? clip)
+		?.has(direction);
+
 /**
  * The mount's view while carrying a rider toward `facing`: its Walk while moving, Idle while still, or its flight clips
  * while flying, each turned to the nearest facing it has art for. Frames keep the character's own pixel size.
