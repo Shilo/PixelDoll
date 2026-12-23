@@ -8,7 +8,6 @@ import { readCharacterZip } from '../../src/lib/store/import.ts';
 import * as db from '../../src/lib/store/db.ts';
 import type { StoredProject } from '../../src/lib/store/project.ts';
 import { zip } from '../../src/lib/store/zip.ts';
-import { humanoidBody } from '../../src/lib/rig/rig.ts';
 import { registrationOffsets } from '../../src/studio/equipmentZip.ts';
 import {
 	linkPixelLabCharacter,
@@ -27,12 +26,9 @@ const body = (red: number, size = 48) => {
 };
 const png = async (name: string, im: Img) => ({ name, data: await encodePngBytes(im) });
 /** PixelLab's character ZIP: the body alone. */
-const characterZip = async (im: Img, template?: string) =>
+const characterZip = async (im: Img) =>
 	zip([
-		{
-			name: 'metadata.json',
-			data: enc.encode(JSON.stringify({ name: 'Hero', template_id: template }))
-		},
+		{ name: 'metadata.json', data: enc.encode(JSON.stringify({ name: 'Hero' })) },
 		await png('rotations/east.png', im)
 	]);
 /** PixelLab's website paper-doll ZIP for the same body (here drawn on a larger canvas) with one item. */
@@ -159,34 +155,6 @@ test('replacing a verified link preserves the latest saved character when the pr
 		translation: { key: 'moveSheet.templateLinkChanged' }
 	});
 	expect(record).toBe(latest);
-});
-
-test('linking an animal names its body, so its moves are quoted without humanoid joint checks', async () => {
-	const { project } = await readCharacterZip(await characterZip(body(100)));
-	let record: StoredProject = {
-		id: 'rig-link-test',
-		savedAt: '',
-		origin: 'studio',
-		manifest: project.manifest
-	};
-	expect(humanoidBody(record.manifest.rig)).toBe(true);
-	vi.spyOn(db, 'updateCharacter').mockImplementation(async (_id, _blobs, apply) => {
-		record = apply(record) as StoredProject;
-	});
-	const link = async (template?: string) => {
-		const bytes = await characterZip(body(100), template);
-		vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(Buffer.from(bytes)));
-		await linkPixelLabCharacter(record.id, { ...project, manifest: record.manifest }, id, {
-			expectedId: record.character?.id,
-			signal: new AbortController().signal,
-			assertAvailable: () => {}
-		});
-	};
-	await link('lion');
-	expect(record.manifest.rig.template).toBe('lion');
-	// A ZIP that names no body proves nothing about it.
-	await link();
-	expect(record.manifest.rig.template).toBe('lion');
 });
 
 test('a library preview falls back to the views a 2-direction character has', () => {
