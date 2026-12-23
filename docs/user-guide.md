@@ -38,7 +38,7 @@ first time you open **Connect PixelLab**, at what PixelLab is. On your own chara
 states, and generating gear for a new move. Each tip goes away for good once you do what it suggests, or close it with its
 **X**. **Show tips again** in **More options > Help** or **Settings > Appearance** brings them all back.
 
-In customization, **Preview** provides animation playback and facing controls. **Top-down** and **Side-scroller** provide continuous movement with a following camera. Focus the world and use WASD/arrows, or drag the world on touch screens. Equipment and outfits remain available in every view. **Inspect** opens the precise frame/direction viewer. Use its previous/next arrows or comma/period keys to pause and step one frame; the counter shows your position. Click the character name to switch characters or manage imports and setup.
+In customization, **Preview** provides animation playback and facing controls. **Top-down** and **Side-scroller** provide continuous movement with a following camera. Focus the world and use WASD/arrows, or drag the world on touch screens. Equipment and outfits remain available in every view. **View frames** opens the precise frame/direction viewer. Use its previous/next arrows or comma/period keys to pause and step one frame; the counter shows your position. Click the character name to switch characters or manage imports and setup.
 
 Desktop customization controls sit on the right by default. On a phone in portrait, the bottom panel expands to show more choices when space allows. Collapse it for a larger view of your character.
 

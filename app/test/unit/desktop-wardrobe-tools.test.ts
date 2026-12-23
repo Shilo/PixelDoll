@@ -122,6 +122,9 @@ vi.mock('../../src/lib/pixellab/queue.ts', () => ({
 		snapshot: () => ({ jobs: [] })
 	}
 }));
+vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
+	loadedMount: async () => ({ kind: 'none' })
+}));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	DEMO: 'fixture:s2',
 	doc: studio.doc,

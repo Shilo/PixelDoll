@@ -1515,6 +1515,7 @@
 		}
 	}
 	onMount(() => {
+		experience.play = play;
 		document.addEventListener('pointerdown', secondaryDown, true);
 		document.addEventListener('pointerup', secondaryUp, true);
 		document.addEventListener('pointercancel', secondaryUp, true);
@@ -2672,6 +2673,7 @@
 			gearFeedback.clear();
 			experience.mountLegIssue = '';
 			experience.sceneCamera = null;
+			experience.play = null;
 			canvas.removeEventListener('contextrestored', restored);
 			ground?.destroy();
 			document.removeEventListener('pointerdown', secondaryDown, true);

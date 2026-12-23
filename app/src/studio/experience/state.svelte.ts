@@ -8,6 +8,7 @@ import { layout, PREVIEW_EXTRA, previewPlaybackHeight, type Screen } from './geo
 import { holdScreenOpener } from './focus.ts';
 import type { DirectionName, Rig } from '../../lib/rig/rig.ts';
 import type { Img } from '../../lib/image/png.ts';
+import type { PlayStep } from './playStep.ts';
 import { panelSettings } from './panelSettings.svelte.ts';
 export type WorldMode = 'preview' | 'topdown' | 'side';
 /** The creation flows shown as a creation screen: New state, New item, New looks and New move in the Studio's shell, New character in
@@ -114,6 +115,8 @@ export const experience = $state({
 	zoomCeiling: 8,
 	/** Latest screen and presentation fits in CSS px per world unit (0 until seen); all join the shared zoom ladder. */
 	zoomFits: { characters: 0, studio: 0, preview: 0, topdown: 0, side: 0 },
+	/** The Play step of the Studio stage on screen, for its facing (automation set_view). */
+	play: null as PlayStep | null,
 	/** The active Studio camera, published by WorldStage for the world backdrop. */
 	sceneCamera: null as SceneCamera | null
 });
