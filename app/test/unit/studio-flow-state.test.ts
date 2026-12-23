@@ -3016,6 +3016,26 @@ describe('undo history', () => {
 		expect(savedItem()).toMatchObject({ slot: 'torso_inner', hides: ['back'] });
 	});
 
+	test('deleting an item waits for an edit made while the first save ran, even once its own autosave started', async () => {
+		const { s, saved } = await opened('rig-a');
+		const write = mocks.updateCharacter.getMockImplementation()!;
+		const slow = pending<void>();
+		mocks.updateCharacter.mockImplementationOnce(async (...args: Parameters<typeof write>) => {
+			await slow.promise;
+			return write(...args);
+		});
+		s.wear('hat_wizard');
+		const removed = s.removeItem('hat_wizard');
+		await vi.waitFor(() => expect(mocks.updateCharacter).toHaveBeenCalled());
+		s.wear('cape_red');
+		// What the autosave timer does once the edit settled.
+		void s.flushSave();
+		slow.resolve();
+		await removed;
+		expect(itemIn(saved.get('rig-a'), 'hat_wizard')).toBeUndefined();
+		expect(saved.get('rig-a').dress.current.items).toMatchObject({ back: 'cape_red' });
+	});
+
 	test('moving an item to another category is a step that Undo moves back and Redo moves again', async () => {
 		const { s, saved } = await opened('rig-a');
 		const rig = saved.get('rig-a');

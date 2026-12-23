@@ -2143,9 +2143,13 @@ async function flushEdits() {
 	// A failed autosave leaves nothing scheduled: this is the retry its message asks for.
 	if (edits !== savedEdits && !pendingSave) save();
 	const wanted = edits;
-	await flushSave();
-	// Edits made during a save count as saved with the next one.
-	while (savedEdits < wanted && pendingSave) await flushSave();
+	let awaited: Promise<void>;
+	do {
+		const flushed = flushSave();
+		awaited = saving;
+		await flushed;
+		// Edits made during a save count as saved with the next one, which its timer may have started already.
+	} while (savedEdits < wanted && (pendingSave || saving !== awaited));
 	if (savedEdits < wanted)
 		throw new LocalizedError(
 			'Your latest changes could not be saved. Resolve the storage error, then try again.',
