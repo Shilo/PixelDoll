@@ -654,6 +654,10 @@ test('an open Directions dialog unblocks after the idle queue owner closes', asy
 	await expect(review).toBeEnabled();
 });
 
+/** For what follows work.finish(): the leading tab asks PixelLab about a job only every 5 seconds (POLL_MS), then saves the
+ *  result and starts the next one, which takes longer than CI's default wait. */
+const expectAfterPoll = expect.configure({ timeout: 15_000 });
+
 /** A Studio with a copied character, beside a second tab whose jobs run through the real queue. PixelLab's replies wait
  *  for the test, so each job starts and ends when it says. */
 async function studioBesideWork(
@@ -820,8 +824,8 @@ test('Move to Trash opens centered and keeps Cancel under the pointer while work
 		const blocked = await pointOf(cancel);
 		if (width === 1280) await work.finish(label);
 		else await work.stop(label);
-		await expect(reason).toHaveCount(0);
-		await expect(move).toBeEnabled();
+		await expectAfterPoll(reason).toHaveCount(0);
+		await expectAfterPoll(move).toBeEnabled();
 		expect(await controlAt(page, blocked)).toBe(name);
 		await page.keyboard.press('Escape');
 		await expect(trash).toHaveCount(0);
@@ -962,10 +966,10 @@ test('jobs that finish and start in Activity never put another job’s Stop or C
 	// Two finish above and below the pointer, and both waiting jobs start in their place.
 	await work.finish(first);
 	await work.finish(last);
-	await expect.poll(() => work.state(next)).toBe('running');
-	await expect.poll(() => work.state(afterNext)).toBe('running');
-	await expect(rows('Cancel')).toHaveCount(0);
-	await expect(rows('Stop')).toHaveCount(3);
+	await expectAfterPoll.poll(() => work.state(next)).toBe('running');
+	await expectAfterPoll.poll(() => work.state(afterNext)).toBe('running');
+	await expectAfterPoll(rows('Cancel')).toHaveCount(0);
+	await expectAfterPoll(rows('Stop')).toHaveCount(3);
 	// Only the heading moved past the first waiting job: its old Cancel is that job's own Stop or nothing.
 	const jobAtCancel = await page.evaluate(
 		({ x, y }) =>
@@ -984,8 +988,10 @@ test('jobs that finish and start in Activity never put another job’s Stop or C
 	const stopAll = activity.getByRole('button', { name: 'Stop all', exact: true });
 	await stopAll.focus();
 	await work.finish(next);
-	await expect(stopAll).toHaveCount(0);
-	await expect(activity.getByRole('heading', { name: 'Activity', exact: true })).toBeFocused();
+	await expectAfterPoll(stopAll).toHaveCount(0);
+	await expectAfterPoll(
+		activity.getByRole('heading', { name: 'Activity', exact: true })
+	).toBeFocused();
 });
 
 test('Continue in this tab waits for consent to yield and skips an earlier passive follower', async ({
