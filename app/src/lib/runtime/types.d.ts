@@ -116,8 +116,7 @@ export interface Item {
 	variantOf?: string; // B14 export only: baked "<item>~<under>" copy of item `variantOf` tucked under item `under` (slot.clips)
 	under?: string;
 	/** View and export only: the `<item>@stowed` variant of held item `variantOf`, drawn instead of it while the doll is
-	 *  stowed (docs/manifest-spec.md): its stowed look, or its own layers when it stays in the hand. It has no covers, so
-	 *  the tuck variant rule never picks it. */
+	 *  stowed (docs/manifest-spec.md). It has no covers, so the tuck variant rule never picks it. */
 	stowed?: true;
 	/** Export-only body variant requiring every listed equipped item. Canonical owner stays `variantOf`. */
 	underAll?: string[];
