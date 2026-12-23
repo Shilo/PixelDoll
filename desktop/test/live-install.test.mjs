@@ -902,13 +902,14 @@ public static class PixelDollWin32 {
 				readerExited.then(([code]) => 'File reader exited with ' + code)
 			]);
 			assert.equal(ready, 'locked');
-			const digests = () => Promise.all([gui, companion].map(async (file) =>
-				createHash('sha256').update(await readFile(file)).digest('hex')
-			));
-			const oldDigests = await digests();
+			const executableState = () => Promise.all([gui, companion].map(async (file) => ({
+				sha256: createHash('sha256').update(await readFile(file)).digest('hex'),
+				changed: (await stat(file)).ctimeMs
+			})));
+			const oldExecutables = await executableState();
 			const silent = spawn(installer, ['/S'], { stdio: 'ignore' });
 			assert.notEqual((await once(silent, 'exit'))[0], 0, 'Silent setup reported success with an executable locked.');
-			assert.deepEqual(await digests(), oldDigests, 'Silent setup changed one of the installed executables.');
+			assert.deepEqual(await executableState(), oldExecutables, 'Silent setup changed one of the installed executables.');
 			for (const [label, executable] of [['setup', installer], ['uninstall', uninstaller]]) {
 				const child = spawn(executable, [], { stdio: 'ignore' });
 				await once(child, 'spawn');
