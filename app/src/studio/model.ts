@@ -131,7 +131,7 @@ export function setupWarningNote(
 	displayMoveName: (move: string) => string = (move) => move
 ): string {
 	const headroom =
-		/^(\S+) leaves (\d+) px above the head; tall hair or hats may need a larger frame\.$/.exec(
+		/^(\S+?)(?: leaves|: standing headroom) (\d+) px(?: above the head)?; tall hair or hats may need a larger frame\.?$/.exec(
 			warning
 		);
 	const known = headroom && DIRECTIONS.find((direction) => direction === headroom[1]);

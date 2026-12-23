@@ -112,7 +112,7 @@
 		type CharacterModel,
 		type Trait
 	} from '../characterConfig.ts';
-	import { baseClothesIn, bodyQualityNote as plain, nameFrom } from '../model.ts';
+	import { baseClothesIn, setupWarningNote as plain, nameFrom } from '../model.ts';
 	import { creatingCharacter, customize, experience } from '../experience/state.svelte.ts';
 	import {
 		createPresentation,

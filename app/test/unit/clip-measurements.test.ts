@@ -5,10 +5,11 @@ import * as db from '../../src/lib/store/db.ts';
 import * as projects from '../../src/lib/store/project.ts';
 import { base64ToBytes, makeImg } from '../../src/lib/image/png.ts';
 import { decodePngBytes, encodePngBytes } from '../../src/lib/image/pngraw.ts';
+import { buildRig } from '../../src/lib/rig/freeze.ts';
 import { cellHash, type Keypoint, type Rig } from '../../src/lib/rig/rig.ts';
 import { LABELS, hasAll } from '../../src/lib/rig/poses.ts';
 import { clipQa } from '../../src/lib/rig/clips.ts';
-import { bodyQualityNote, plainReasonMessage } from '../../src/studio/model.ts';
+import { bodyQualityNote, plainReasonMessage, setupWarningNote } from '../../src/studio/model.ts';
 import type { Manifest } from '../../src/lib/store/manifest.ts';
 import { CURRENT_FORMAT } from '../../src/lib/store/manifest.ts';
 
@@ -219,7 +220,7 @@ test('complete artwork with review notes is saved without buying another candida
 	);
 });
 
-test('every note of the body checks has plain words, matched on the text clipQa writes', () => {
+test('every note of the body checks has plain words, matched on the text the checks write', async () => {
 	const shoulders = (left: number, right: number) =>
 		points().map((p) => ({
 			...p,
@@ -252,6 +253,11 @@ test('every note of the body checks has plain words, matched on the text clipQa 
 		check([tall, bubble, body()], [shoulders(0.51, 0.49), shoulders(0.4, 0.6), wide]),
 		check([makeImg(64, 64)], [undefined], [points(), points()])
 	].flatMap((qa) => [...qa.fails, ...qa.warnings]);
+	const built = await buildRig(
+		[{ id: 'idle', dirs: { south: [body(), body(true), makeImg(64, 64)] } }],
+		{ directions: [{ id: 'south' }] }
+	);
+	findings.push(...built.warnings.map((note) => note.replace(/^idle\/south: /, '')));
 	const keys = findings.map((finding) => {
 		const plain = plainReasonMessage(finding);
 		return typeof plain === 'string' ? plain : plain.key.replace('studioModel.body.', '');
@@ -267,6 +273,7 @@ test('every note of the body checks has plain words, matched on the text clipQa 
 			'sideways',
 			'turnsAway',
 			'emptyFrame',
+			'headroom',
 			'missingJoints',
 			'frameCount'
 		])
@@ -292,4 +299,14 @@ test('a body check note names the move and the view as the reader sees them', ()
 			{ move: 'Kriegsschrei', direction: 'Süden', reason: 'studioModel.body.lostColors' }
 		]
 	]);
+});
+
+test('a new character’s headroom note is worded like the one of setup', () => {
+	const translate = ((key: string, vars: Record<string, unknown> = {}) =>
+		`${key} ${vars.direction} ${vars.count}`) as Parameters<typeof setupWarningNote>[1];
+	for (const note of [
+		'south-east leaves 3 px above the head; tall hair or hats may need a larger frame.',
+		'south-east: standing headroom 3 px; tall hair or hats may need a larger frame'
+	])
+		expect(setupWarningNote(note, translate)).toBe('setup.warnings.headroom south-east 3');
 });
