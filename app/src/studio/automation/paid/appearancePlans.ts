@@ -9,7 +9,6 @@ import { requestTier } from '../../../lib/pixellab/plans.ts';
 import * as db from '../../../lib/store/db.ts';
 import type { StoredProject } from '../../../lib/store/project.ts';
 import {
-	appearanceReceipts,
 	discardAppearance,
 	generateAppearance,
 	loadAppearance,
@@ -27,8 +26,9 @@ import {
 	type AppearanceSource,
 	type AppearanceTarget
 } from '../../appearanceSource.ts';
+import { appearanceReceipts } from '../../appearanceStatus.ts';
 import { stateModels } from '../../creationSettings.ts';
-import { refreshProjects } from '../../state.svelte.ts';
+import { refreshProjects, syncStoredProject } from '../../state.svelte.ts';
 import type { StateGenerationModel } from '../../stateGenerationPlan.ts';
 import { ready } from '../activity.ts';
 import { AgentError, checkAbort, type Json, type ToolHandler } from '../contract.ts';
@@ -239,7 +239,10 @@ export async function appearancePlan(args: Args, signal: AbortSignal): Promise<P
 					choice,
 					instructions,
 					appearanceCaption(choice, custom),
-					(attempt) => setTarget(attempt.id),
+					async (attempt) => {
+						void syncStoredProject(characterId);
+						await setTarget(attempt.id);
+					},
 					reference,
 					receipt.activityId
 				);
@@ -389,6 +392,7 @@ const accept_or_delete_appearance_edit: ToolHandler = async (args, signal, sessi
 	if (args.decision === 'delete') {
 		checkAbort(signal);
 		await discardAppearance(attempt).catch(agentError);
+		await syncStoredProject(characterId);
 		return { data: { characterId, ...(itemId && { itemId }), outcome: 'discarded' } };
 	}
 	const review = await reviewOf(attempt, source);
@@ -406,6 +410,7 @@ const accept_or_delete_appearance_edit: ToolHandler = async (args, signal, sessi
 	const saved = await saveAppearance(attempt, review, t('appearance.editedSuffix')).catch(
 		agentError
 	);
+	await syncStoredProject(characterId);
 	await refreshProjects();
 	return {
 		data: {

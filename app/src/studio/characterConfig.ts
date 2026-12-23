@@ -2,7 +2,7 @@ import { DIRECTIONS, type DirectionName, type RigDirection, type Rig } from '../
 import { mirrorPartner } from '../lib/rig/mirror.ts';
 import { sideFacingAvailable, type SideFacingAngle } from '../lib/rig/sideFacing.ts';
 export { PAIRS } from '../lib/rig/mirror.ts';
-import { BASE_BODY, UNDERWEAR_BODY, basePrompt, isBaseBody } from './model.ts';
+import { BASE_BODY, UNDERWEAR_BODY, baseClothesIn, basePrompt, isBaseBody } from './model.ts';
 import type { CreateSpec } from './create.ts';
 import { stableStringify } from '../lib/image/hash.ts';
 import { LocalizedError, PreflightWarning, message, type Message } from '../lib/message.ts';
@@ -360,15 +360,18 @@ export function readPrompt(
 	const details = lines.filter((line, i) => !owned.has(i) && !isBaseBody(line)).join('\n');
 	d.details = preserveDetailsWhitespace ? details : details.trim();
 }
-export function isNudeBase(d: Pick<CharacterDraft, 'prompt'>): boolean {
-	const bodies = d.prompt.split('\n').filter(isBaseBody);
-	return bodies.length === 1 && bodies[0].trim() === BASE_BODY;
-}
+/** The one body the prompt names, on its own line or among other words. Two of them conflict. */
+export const isNudeBase = ({ prompt }: Pick<CharacterDraft, 'prompt'>) =>
+	prompt.split(BASE_BODY).length === 2 && !prompt.includes(UNDERWEAR_BODY);
 export function writeNudeBase(d: CharacterDraft, nude: boolean): void {
+	const body = nude ? BASE_BODY : UNDERWEAR_BODY;
 	const lines = d.prompt ? d.prompt.split('\n') : [];
+	// The user's own text may share the body's line: its clothes change in place, so the prompt never asks for both.
+	if (!lines.some(isBaseBody) && baseClothesIn(d.prompt))
+		return readPrompt(d, d.prompt.replace(UNDERWEAR_BODY, body).replace(BASE_BODY, body));
 	const first = lines.findIndex(isBaseBody);
 	const next = lines.filter((line) => !isBaseBody(line));
-	next.splice(first < 0 ? next.length : first, 0, nude ? BASE_BODY : UNDERWEAR_BODY);
+	next.splice(first < 0 ? next.length : first, 0, body);
 	readPrompt(d, next.join('\n'));
 }
 /** The humanoid choices a four-legged body leaves out. */

@@ -35,7 +35,7 @@
 	import { displayMoveJob, HEALTH_LABEL, healthOf } from './model.ts';
 	import { displayDirection } from './displayDirection.ts';
 	import type { MoveSpec } from './create.ts';
-	import { appearanceReceipts } from './appearanceEdit.ts';
+	import { appearanceStatus } from './appearanceStatus.ts';
 	import {
 		openStateReview,
 		refreshStateAttempts,
@@ -172,13 +172,7 @@
 	});
 	function savedReviewStatus(review: SavedReview) {
 		if (review.kind === 'state') return stateStatusText(stateProgress(review.attempt, jobs));
-		const receipts = appearanceReceipts(review.attempt, jobs);
-		if (receipts.some(({ record }) => live(record))) return t('activity.inProgress');
-		return receipts.some(
-			({ record }) => record.state === 'done' && record.jobs.some(({ results }) => results.length)
-		)
-			? t('activity.readyToReview')
-			: t('generation.status.needsAttention');
+		return displayMessage(appearanceStatus(review.attempt, jobs).text);
 	}
 	async function openSavedReview(review: SavedReview) {
 		if (review.kind === 'appearance') {

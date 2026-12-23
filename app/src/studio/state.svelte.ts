@@ -213,6 +213,7 @@ import { itemJobs } from './itemJobs.ts';
 import { mirroredMove, type ElsewhereMove } from './elsewhereMove.ts';
 import { appearanceAttemptScope } from '../lib/pixellab/activity.ts';
 import { appearanceReviewHold } from './appearanceSource.ts';
+import type { AppearanceAttempt } from './appearanceEdit.ts';
 import { attemptBatchScope, stateAttempts } from './stateRecovery.ts';
 import { notSentByChoice } from './problemSummary.ts';
 import { requestWaitingForRiskAnswer } from './storageRisk.svelte.ts';
@@ -1001,6 +1002,8 @@ export interface ProjectRef {
 	facts?: ReturnType<typeof characterFacts>;
 	/** The saved moves' names, for jobs of a character that is not open. */
 	moves?: MoveRef[];
+	/** Its edited copies still being made or waiting for a review. */
+	copies?: AppearanceAttempt[];
 }
 class Store {
 	project = $state.raw<Project | null>(null);
@@ -1319,7 +1322,8 @@ function savedProjectRef(p: StoredProject): ProjectRef {
 				: `${p.savedAt} ${stableStringify(dressOf(p.manifest, (p as { dress?: { current?: Outfit } }).dress?.current))}`,
 		// A developer rig frozen on the M2 pages need not carry a full rig; it has no card facts.
 		facts: p.manifest.rig?.cell ? characterFacts(p.manifest) : undefined,
-		moves: p.manifest.rig?.animations?.map(({ id, name, exportId }) => ({ id, name, exportId }))
+		moves: p.manifest.rig?.animations?.map(({ id, name, exportId }) => ({ id, name, exportId })),
+		copies: Object.values(p.appearanceEdits ?? {})
 	};
 }
 /** Saves that leave a listed look as it was: an autosave or artwork edit skips the list, a rename is no look change. */
@@ -1357,8 +1361,9 @@ function syncProjectRef(p: StoredProject, announce = true) {
 	// Missing from a list that could not be read, it has no look to compare, so its riders read it again.
 	if (!listed) return announce ? announceContentSave(p.id) : void refreshProjects();
 	const ref = savedProjectRef(p);
-	// Another tab's list and riders of this character would otherwise keep its old artwork.
-	if (announce && ref.look !== listed.look)
+	const copies = ({ copies }: ProjectRef) => copies?.map(({ id }) => id).join();
+	// Another tab's list and riders of this character would otherwise keep its old artwork or edited copies.
+	if (announce && (ref.look !== listed.look || copies(ref) !== copies(listed)))
 		identityChannel?.postMessage({ contentSaved: true, projectId: p.id });
 	store.projects = store.projects.map((entry) => (entry.id === p.id ? ref : entry));
 }

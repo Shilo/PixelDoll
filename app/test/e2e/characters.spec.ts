@@ -269,7 +269,15 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 	expect(posted).toHaveLength(1);
 	expect(posted[0].description).toContain('nothing worn');
 	await reloadStudio(page);
-	await characterEditor();
+	// After a reload the copy waits among the characters, one click from its review.
+	await nameMenu.click();
+	await page.getByRole('menuitem', { name: 'Character selection', exact: true }).click();
+	await page
+		.getByRole('button', {
+			name: 'Ready to review… · Edited copy of Appearance source',
+			exact: true
+		})
+		.click();
 	const saveCharacter = edit.getByRole('button', { name: 'Save as new character', exact: true });
 	await expect(saveCharacter).toBeEnabled();
 	await expect(edit.getByText(/Saving this copy keeps the original artwork/)).toContainText('East');
@@ -333,10 +341,16 @@ test('Edit appearance makes reviewed character and equipment copies from saved p
 	await editItem.click();
 	const worn = edit.getByRole('switch', { name: 'Show on character', exact: true });
 	await expect(worn).toBeVisible();
+	// Closed, an item's copy waits beside it in the Wardrobe.
+	await edit.getByRole('button', { name: 'Close', exact: true }).click();
+	const waiting = page.getByRole('button', { name: `${hat.name} (edited), Ready to review` });
+	await waiting.click();
+	await expect(worn).toBeVisible();
 	await worn.check();
 	await expect(edit.getByRole('img', { name: 'Edited', exact: true })).toBeVisible();
 	await edit.getByRole('button', { name: 'Save as new item', exact: true }).click();
 	await expect(edit).toBeHidden();
+	await expect(waiting).toHaveCount(0);
 	const saved = (await read()).find(({ id }) => id === source.id)!;
 	expect(saved.manifest.items.find(({ id }) => id === hat.id)).toMatchObject({
 		layers: source.manifest.items.find(({ id }) => id === hat.id)!.layers,

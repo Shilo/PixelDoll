@@ -3553,7 +3553,7 @@
 		"changed": "Los gráficos o el presupuesto han cambiado. Revisa la edición de nuevo.",
 		"keptDirections": "Al guardar la copia se conserva la imagen original en estas direcciones: {directions}.",
 		"incomplete": "Faltan algunas vistas editadas. Abre Actividad para ver los detalles o descarga los resultados recibidos.",
-		"reviewPending": "Guarda o descarta la vista previa en Actividad antes de cambiar su origen.",
+		"reviewPending": "Guarda o descarta la copia editada en Actividad antes de cambiar su origen.",
 		"discardNotice": "¿Descartar la vista previa? Los cargos de PixelLab se mantienen.",
 		"titleOf": "Copia editada de {name}"
 	},

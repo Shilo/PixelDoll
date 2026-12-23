@@ -3553,7 +3553,7 @@
 		"changed": "Çizim veya tahmini ücret değişti. Düzenlemeyi yeniden inceleyin.",
 		"keptDirections": "Bu kopya şu yönlerde özgün çizimi korur: {directions}.",
 		"incomplete": "Düzenlenmiş görünümlerin bir kısmı kullanılamıyor. Ayrıntılar için Etkinlik bölümünü açın veya alınan sonuçları indirin.",
-		"reviewPending": "Kaynağı değiştirmeden önce görünüm önizlemesini Etkinlik bölümünde kaydedin veya atın.",
+		"reviewPending": "Kaynağı değiştirmeden önce düzenlenmiş kopyayı Etkinlik bölümünde kaydedin veya atın.",
 		"discardNotice": "Önizleme atılsın mı? PixelLab ücretleri geçerliliğini korur.",
 		"titleOf": "{name} düzenlenmiş kopyası"
 	},

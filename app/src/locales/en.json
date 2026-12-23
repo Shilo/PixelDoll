@@ -3553,7 +3553,7 @@
 		"changed": "The artwork or quote changed. Review the edit again.",
 		"keptDirections": "Saving this copy keeps the original artwork for these directions: {directions}.",
 		"incomplete": "Some edited views are unavailable. Open Activity for details or download the results you received.",
-		"reviewPending": "Save or discard the appearance preview in Activity before changing its source.",
+		"reviewPending": "Save or discard the edited copy in Activity before changing its source.",
 		"discardNotice": "Discard the preview? PixelLab charges still apply.",
 		"titleOf": "Edited copy of {name}"
 	},
