@@ -915,6 +915,38 @@ test('jobs that finish and start in Activity never put another job’s Stop or C
 	const activity = page.getByRole('dialog', { name: 'Activity', exact: true });
 	const rows = (action: string) =>
 		activity.locator('li').filter({ has: page.getByRole('button', { name: action, exact: true }) });
+	const desktop = page.viewportSize()!;
+	await page.setViewportSize({ width: 320, height: 568 });
+	// The first balance arrives while Activity is open, for an account with only credits and for one with a plan.
+	for (const [arrived, subscription] of [
+		['$4.20 credits left', { status: 'none', plan: null, generations: 0, total: 0 }],
+		['100 / 1,000', { status: 'active', plan: 'Unlisted plan', generations: 900, total: 1000 }]
+	] as const) {
+		let sendBalance!: () => void;
+		const asked = new Promise<void>((resolve) => (sendBalance = resolve));
+		await context.route('https://api.pixellab.ai/v2/balance', async (route) => {
+			await asked;
+			await route.fulfill({ json: { credits: { type: 'usd', usd: 4.2 }, subscription } });
+		});
+		await page.evaluate(async () => {
+			const path = '/src/lib/app.svelte.ts';
+			const { app, refreshBalance } = (await import(
+				path
+			)) as typeof import('../../src/lib/app.svelte.ts');
+			app.balance = null;
+			void refreshBalance();
+		});
+		await openSheet(page, 'activity', work.character);
+		await expect(rows('Stop')).toHaveCount(3);
+		await expect(activity.getByText('Checking usage…', { exact: true })).toBeVisible();
+		const stop = rows('Stop').getByRole('button').first(),
+			atFirst = await pointOf(stop);
+		sendBalance();
+		await expect(activity.getByText(arrived, { exact: true })).toBeVisible();
+		expect(await pointOf(stop)).toEqual(atFirst);
+		await activity.getByRole('button', { name: 'Close', exact: true }).click();
+	}
+	await page.setViewportSize(desktop);
 	await openSheet(page, 'activity', work.character);
 	await expect(rows('Stop')).toHaveCount(3);
 	await expect(rows('Cancel')).toHaveCount(2);
@@ -944,6 +976,12 @@ test('jobs that finish and start in Activity never put another job’s Stop or C
 	expect(await work.state(next)).toBe('running');
 	expect(await work.state(afterNext)).toBe('running');
 	expect(work.stopped).toEqual([work.job(pointed)]);
+	// Stop all goes when one job is left: keyboard focus stays in the window, and not on that job's Stop.
+	const stopAll = activity.getByRole('button', { name: 'Stop all', exact: true });
+	await stopAll.focus();
+	await work.finish(next);
+	await expect(stopAll).toHaveCount(0);
+	await expect(activity.getByRole('heading', { name: 'Activity', exact: true })).toBeFocused();
 });
 
 test('Continue in this tab waits for consent to yield and skips an earlier passive follower', async ({

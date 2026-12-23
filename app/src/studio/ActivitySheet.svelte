@@ -24,6 +24,8 @@
 	import { savedGenerationReviews } from '../lib/store/local-work.ts';
 	import { jobLabel as nice, jobModelLabel, jobStateText as stateText } from './activityLabels.ts';
 	import { listJobs, startedRows, type ListedJob } from './activityOrder.ts';
+	import { reclaimFocus } from './experience/focus.ts';
+	import { keepHeight } from './keepHeight.ts';
 	import { app, refreshBalance } from '../lib/app.svelte.ts';
 	import { localizedPlanRestriction, planMayExplain, requestTier } from '../lib/pixellab/plans.ts';
 	import { displayError, displayMessage } from '../lib/i18n.ts';
@@ -205,20 +207,6 @@
 		rows.flatMap(({ id }) => jobs.find((r) => r.id === id) ?? []);
 	const generating = $derived(listedJobs(listed.slice(0, startedRows(listed))));
 	const waiting = $derived(listedJobs(listed.slice(startedRows(listed))));
-	/** At one width the element never gets shorter, so what stands below it stays where it is. */
-	function keepHeight(element: HTMLElement) {
-		let width = 0;
-		const size = new ResizeObserver(() => {
-			if (element.offsetWidth !== width) element.style.minHeight = '';
-			width = element.offsetWidth;
-			element.style.minHeight = `${element.offsetHeight}px`;
-		});
-		size.observe(element);
-		return () => {
-			size.disconnect();
-			element.style.minHeight = '';
-		};
-	}
 	const done = $derived(
 		jobs.filter((r) => !['running', 'submitting', 'queued'].includes(r.state)).slice(0, 12)
 	);
@@ -235,6 +223,16 @@
 	);
 	// The jobs the open Stop all confirmation names: exactly those are stopped, even if others start or finish meanwhile.
 	let stopAllTargets = $state.raw<JobRec[]>([]);
+	// Stop, Cancel and Stop all go with their jobs, also while the confirmation is open. The title takes the focus back,
+	// not another job's Stop: an Enter already on its way must not stop that job.
+	let list = $state<HTMLElement>();
+	const stoppableStates = $derived(stoppable.map((r) => `${r.id} ${r.state}`).join());
+	$effect(() => {
+		void [stoppableStates, stopAllTargets];
+		const dialog = list?.closest('dialog'),
+			title = dialog?.querySelector<HTMLElement>('.sheet-title');
+		if (dialog && title) reclaimFocus(dialog, title);
+	});
 	// Every live job when the confirmation opened. One that starts later, such as the next step of a job that finished
 	// meanwhile, was not approved: it keeps running, as the confirmation says, and the person is told afterward.
 	let stopAllSeen = new Set<string>();
@@ -455,7 +453,7 @@
 		/>
 	{/snippet}
 
-	<div class="act-list" {@attach listed.length > 0 && keepHeight}>
+	<div class="act-list" bind:this={list} {@attach listed.length > 0 && keepHeight}>
 		{#if reviewsUnread}<ProblemNotice error={message('paidReview.loadFailed')} />{/if}
 		{#if flowsPending}
 			<section class="act-group" aria-label={t('activity.pendingWork')}>
@@ -610,6 +608,7 @@
 					data-variant="outline"
 					data-trail="activity.stopAll"
 					style:visibility={stoppable.length > 1 ? undefined : 'hidden'}
+					disabled={stoppable.length < 2}
 					onclick={openStopAll}>{t('activity.stopAll')}</button
 				>
 			</div>

@@ -1,0 +1,14 @@
+/** At one width the element never gets shorter, so what stands around it stays where it is. */
+export function keepHeight(element: HTMLElement) {
+	let width = 0;
+	const size = new ResizeObserver(() => {
+		if (element.offsetWidth !== width) element.style.minHeight = '';
+		width = element.offsetWidth;
+		element.style.minHeight = `${element.offsetHeight}px`;
+	});
+	size.observe(element);
+	return () => {
+		size.disconnect();
+		element.style.minHeight = '';
+	};
+}

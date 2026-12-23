@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import { app } from '../lib/app.svelte.ts';
 	import { ChevronRight, Gauge } from './icons.ts';
+	import { keepHeight } from './keepHeight.ts';
 	import { formatNumber, formatPercent, t } from 'whisper-i18n/svelte';
 
 	let {
@@ -47,19 +48,11 @@
 	// keeps their room, so nothing below moves.
 	const checking = $derived(!app.balance && !app.balanceError);
 	const plan = $derived(checking ? '…' : balance?.subscription?.plan);
-	let details = $state<HTMLElement>();
-	let room = $state(0);
-	$effect.pre(() => {
-		if (!checking) room = untrack(() => details?.offsetHeight ?? 0);
-	});
+	const showUsage = $derived(usage || (checking && app.key && !app.keyRejected));
 </script>
 
 {#if detailed}
-	<div
-		class="usage detailed-usage"
-		bind:this={details}
-		style:min-height={room ? `${room}px` : undefined}
-	>
+	<div class="usage detailed-usage" {@attach keepHeight}>
 		{#if !hideHeading || actions || plan}
 			<div class="usage-heading">
 				{#if !hideHeading}
@@ -103,42 +96,45 @@
 		{/if}
 	</div>
 {:else}
-	<span class={['usage', { compact }]}>
+	<span class={['usage', { compact }]} {@attach keepHeight}>
 		<span class="summary">
 			<span class="label"><Gauge size={18} /><span>{label ?? t('usage.title')}</span></span>
-			{#if usage}
+			{#if showUsage}
 				<span class="count bu-small bu-number">
-					{formatNumber(usage.used)}<span class="bu-muted">{` / ${formatNumber(usage.total)}`}</span
-					>
+					{#if usage}{formatNumber(usage.used)}<span class="bu-muted"
+							>{` / ${formatNumber(usage.total)}`}</span
+						>{:else}…{/if}
 				</span>
 			{/if}
 			<span class="actions">
 				{#if compact}<ChevronRight size={16} aria-hidden="true" />{:else}{@render actions?.()}{/if}
 			</span>
-			{#if !usage && (app.key || !compact)}
-				<span class="detail bu-small bu-muted">
-					{!app.key
-						? t('usage.notConnected')
-						: app.balance || app.balanceError || app.keyRejected
-							? t('usage.unavailable')
-							: t('usage.checking')}
-				</span>
-			{/if}
-			{#if usage || credits !== null}
+			{#if showUsage}
 				<span class="meter">
-					{#if usage}
-						<progress class="bu-progress" value={usage.used} max={usage.total} aria-hidden="true"
-						></progress>
-						<span class="bu-small bu-muted bu-number">
-							{t('usage.used', { percent: usedPercent })}
-						</span>
-					{/if}
+					<progress
+						class="bu-progress"
+						value={usage?.used ?? 0}
+						max={usage?.total ?? 1}
+						aria-hidden="true"
+					></progress>
+					<span class="bu-small bu-muted bu-number">
+						{usage ? t('usage.used', { percent: usedPercent }) : t('usage.checking')}
+					</span>
 					{#if credits !== null}
-						{#if usage}<span class="bu-small bu-muted" aria-hidden="true">·</span>{/if}
+						<span class="bu-small bu-muted" aria-hidden="true">·</span>
 						<span class="credits bu-small bu-muted bu-number"
 							>{t('usage.credits', { credits })}</span
 						>
 					{/if}
+				</span>
+			{:else if app.key || !compact}
+				<!-- One line, like the meter: an account with only credits shows just those. -->
+				<span class="detail bu-small bu-muted bu-number">
+					{credits !== null
+						? t('usage.credits', { credits })
+						: app.key
+							? t('usage.unavailable')
+							: t('usage.notConnected')}
 				</span>
 			{/if}
 		</span>

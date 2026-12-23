@@ -8,6 +8,7 @@
 	import { backdropDismiss } from './backdropDismiss.ts';
 	import { claimSheetExit } from './sheetExit.ts';
 	import { holdEdge } from './holdEdge.ts';
+	import { reclaimFocus } from './experience/focus.ts';
 	let {
 		title,
 		action,
@@ -78,13 +79,9 @@
 				opener.focus({ preventScroll: true });
 		};
 	});
-	// A focused control that is disabled or removed drops focus on the page behind: the safe choice takes it back.
 	$effect(() => {
 		void [blocked, problem, problemAction];
-		if (busy) return;
-		const active = document.activeElement;
-		if (active === document.body || (dialog.contains(active) && active?.matches(':disabled')))
-			keep.focus({ preventScroll: true });
+		if (!busy) reclaimFocus(dialog, keep);
 	});
 	// A modal opened later goes above this one in the top layer and makes it inert, so it is shown again on top.
 	$effect(() => {
