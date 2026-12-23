@@ -651,7 +651,9 @@
 		</header>
 
 		{#if batch.status !== 'ready'}
-			<p class="muted small" role="status">{status(batch.status)}</p>
+			<p class="muted small" role="status">
+				{batch.reason ? displayMessage(batch.reason) : status(batch.status)}
+			</p>
 		{/if}
 		<div
 			class="slot-tiles"

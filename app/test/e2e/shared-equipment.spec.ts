@@ -1443,6 +1443,13 @@ test('another character’s sword re-fits a body standing 1 px aside for free an
 	await details.getByRole('button', { name: 'Make copy for self…', exact: true }).click();
 	const copySheet = creationPanel(page, 'New item');
 	await expect(copySheet.getByText('reference.png', { exact: true })).toBeVisible();
+	// Any item of this character can be the picture instead, without exporting it first.
+	await copySheet.getByRole('button', { name: 'Your items', exact: true }).click();
+	await copySheet
+		.getByRole('menu', { name: 'Match one of your items', exact: true })
+		.getByRole('menuitem', { name: /^Lefty sword/ })
+		.click();
+	await expect(copySheet.getByText('Lefty sword.png', { exact: true })).toBeVisible();
 	await page.getByRole('button', { name: /^Back to / }).click();
 	await expect(copySheet).toHaveCount(0);
 	details = await selectedItemDetails(page);

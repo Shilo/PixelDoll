@@ -6,14 +6,21 @@ import { encodePngBytes } from '../../src/lib/image/pngraw.ts';
 import { sha256 } from '../../src/lib/image/hash.ts';
 import { referenceKey, referenceKeyCollisions, toChroma } from '../../src/lib/image/chroma.ts';
 import { LABELS } from '../../src/lib/rig/poses.ts';
-import { cellHash, type DirectionName } from '../../src/lib/rig/rig.ts';
+import { cellHash, DIRECTIONS, type DirectionName } from '../../src/lib/rig/rig.ts';
 import { readStandingInput } from '../../src/lib/rig/standing-input.ts';
 import {
 	ITEM_STANDING_REVIEW_CHANGED,
 	ItemStandingChangedError
 } from '../../src/lib/rig/standing-review.ts';
 import * as db from '../../src/lib/store/db.ts';
-import { anchorChunks, itemQa, padImg, slotOf, type CellOut } from '../../src/lib/items/items.ts';
+import {
+	anchorChunks,
+	itemPrompt,
+	itemQa,
+	padImg,
+	slotOf,
+	type CellOut
+} from '../../src/lib/items/items.ts';
 import {
 	rerollCall,
 	evaluateItem,
@@ -291,7 +298,7 @@ test('a new dress batch persists only its approved Standing facings and surfaces
 	}
 });
 
-test('an item reference reserves the first frame and later batches reuse the first dressed body, not the concept output', async () => {
+test('an item reference takes the last frame and later batches reuse the first dressed body, not the concept output', async () => {
 	const { ctx, d, dressed } = await fixture();
 	const concept = makeImg(16, 16);
 	concept.data.set([18, 190, 30, 255], 4 * 16 * 6);
@@ -300,7 +307,7 @@ test('an item reference reserves the first frame and later batches reuse the fir
 	expect(referenceKey('a hat', conflicts)).toBe('magenta');
 	const base64 = bytesToBase64(await encodePngBytes(concept));
 	d.spec.reference = { width: 16, height: 16, base64 };
-	d.calls[0].concept = true;
+	d.calls[0].referenceLast = true;
 	expect(anchorChunks(['south', 'east', 'north', 'west'], 4, true)).toEqual([
 		['south', 'east', 'north'],
 		['west']
@@ -313,15 +320,70 @@ test('an item reference reserves the first frame and later batches reuse the fir
 		description: string;
 	};
 	expect(first.frames).toHaveLength(2);
-	expect(first.frames[0].image.base64).toBe(base64);
-	expect(first.description).toContain('Frame 1 shows the reference item only.');
-	await land(q.order[0].id, [concept, dressed]);
+	expect(first.frames[1].image.base64).toBe(base64);
+	expect(first.description).toMatch(
+		/^The last frame is a design reference\..* apply only to frame 1\. /
+	);
+	await land(q.order[0].id, [dressed, concept]);
 	await vi.waitFor(() => expect(q.order).toHaveLength(2));
 	const next = q.recs.get(q.order[1].id)!.params as typeof first;
 	expect(next.frames[0].image.base64).toBe(bytesToBase64(await encodePngBytes(dressed)));
 	controller.abort();
 	await expect(run).resolves.toBeNull();
 });
+
+test('a draft from before the reference went last buys nothing until a new attempt sends it', async () => {
+	const { ctx, d, dressed } = await fixture();
+	const base64 = bytesToBase64(await encodePngBytes(dressed));
+	d.spec.reference = { width: 16, height: 16, base64 };
+	await expect(runItem(d, ctx)).resolves.toBeNull();
+	expect(q.order).toHaveLength(0);
+	// Landed earlier with the reference first: no pose may take that picture for the dressed body.
+	q.recs.set('old', { id: 'old', endpoint: '/edit-animation-v2' } as JobRec);
+	await land('old', [dressed, dressed]);
+	d.calls[0].recId = 'old';
+	await expect(runItem(d, ctx)).resolves.toBeNull();
+	expect(q.order).toHaveLength(0);
+	// Neither stop is PixelLab's fault, and both name the way out.
+	expect(d.log).toEqual(
+		Array.from({ length: 2 }, () =>
+			expect.objectContaining(message('itemRoute.errors.olderReference'))
+		)
+	);
+
+	rerollCall(d, 0, 'a new attempt');
+	const controller = new AbortController();
+	const run = runItem(d, ctx, { signal: controller.signal });
+	await vi.waitFor(() => expect(q.order).toHaveLength(1));
+	const { frames } = q.recs.get(q.order[0].id)!.params as {
+		frames: { image: { base64: string } }[];
+	};
+	expect(frames[1].image.base64).toBe(base64);
+	controller.abort();
+	await expect(run).resolves.toBeNull();
+});
+
+test.each([
+	['an item reference', 'azure', undefined, true],
+	['the dressed frame of the first batch', 'azure', 'default/south/0', false],
+	['the dressed frame of the first batch, on the plain body', 'none', 'default/south/0', false]
+] as const)(
+	'the longest request with %s stays inside the description limit',
+	(_, key, anchor, last) => {
+		// What Studio can type, with the color and the hint it adds itself.
+		const item = 'a'.repeat(990);
+		const cells = DIRECTIONS.filter((facing) => last || facing !== 'south').map(
+			(facing) => `default/${facing}/0`
+		);
+		const text = itemPrompt(item, key, cells, anchor, last, 22.5, true);
+		expect(text).toContain(`only ${item}`);
+		expect(text.length).toBeLessThanOrEqual(2000);
+		// Whoever fits is still named in full.
+		expect(itemPrompt('a red cap', key, cells, anchor, last)).toMatch(
+			last ? /colors for a red cap on/ : /already wears a red cap:/
+		);
+	}
+);
 
 test.each(['missing output', 'extra job'])(
 	'%s stops dependent generation without a retry',
@@ -332,7 +394,7 @@ test.each(['missing output', 'extra job'])(
 			height: 16,
 			base64: bytesToBase64(await encodePngBytes(dressed))
 		};
-		d.calls[0].concept = true;
+		d.calls[0].referenceLast = true;
 		const run = runItem(d, ctx);
 		await vi.waitFor(() => expect(q.order).toHaveLength(1));
 		await land(

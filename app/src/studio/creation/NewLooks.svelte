@@ -29,6 +29,7 @@
 	import PromptSuggestions from '../PromptSuggestions.svelte';
 	import { promptSuggestions } from '../promptSuggestions.svelte.ts';
 	import { notSentByChoice } from '../problemSummary.ts';
+	import ItemReferencePicker from '../ItemReferencePicker.svelte';
 	import ReferenceField from '../ReferenceField.svelte';
 	import { shownCategories, slotLabelMessage, suggestionListOf } from '../slots.ts';
 	import { busySlots, doc, leaveCreation, store, toast } from '../state.svelte.ts';
@@ -365,7 +366,13 @@
 					hint={t('newItem.referenceHint')}
 					issue={referenceIssue}
 					disabled={form.creating && !form.referenceLoading}
-				/>
+				>
+					{#snippet source(onpick, disabled)}<ItemReferencePicker
+							max={{ width: automaticQuote.size.w, height: automaticQuote.size.h }}
+							{onpick}
+							{disabled}
+						/>{/snippet}
+				</ReferenceField>
 			</div>
 		{/if}
 	{:else if id === 'looks'}

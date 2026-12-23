@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { shopCandidateKey } from '../../src/lib/store/shop-batches.ts';
 import type { JobRec } from '../../src/lib/pixellab/queue.ts';
-import { characterReference } from '../../src/studio/characterConfig.ts';
 import {
 	answerApproval,
 	subscribeApproval,
@@ -26,7 +25,7 @@ const fixture = vi.hoisted(() => ({
 	batches: [] as unknown[],
 	postInvoked: true,
 	authorize: vi.fn(),
-	referenceFile: vi.fn(),
+	reference: vi.fn(),
 	readReference: vi.fn(),
 	keyRevision: 0,
 	opening: '',
@@ -76,7 +75,7 @@ vi.mock('../../src/lib/store/db.ts', () => ({
 }));
 vi.mock('../../src/studio/state.svelte.ts', () => ({
 	paidStudioReady: () => true,
-	doc: { id: fixture.characterId },
+	doc: { id: fixture.characterId, variants: {} },
 	openingProjectId: () => fixture.opening,
 	creates: [],
 	gens: [],
@@ -112,10 +111,11 @@ vi.mock('../../src/studio/automation/paid/plans.ts', async () => {
 		equipmentPlan: stub,
 		text: (value: unknown) => (typeof value === 'string' ? value.trim() : ''),
 		changed: () => new AgentError('The character or price changed. Review a new dry run.', 'busy'),
-		referenceZipFile: fixture.referenceFile,
+		equipmentReference: fixture.reference,
 		characterTarget: async (args: { characterId?: string }) => ({
 			id: args.characterId,
-			rec: { manifest: { name: 'Ranger', slots: [{ id: 'head', label: 'Hats' }] } }
+			rec: { manifest: { name: 'Ranger', slots: [{ id: 'head', label: 'Hats' }] } },
+			project: { manifest: { materials: [], items: [] }, images: new Map() }
 		})
 	};
 });
@@ -301,26 +301,27 @@ test('a count no model can draw suggests the nearest count the chosen model supp
 	});
 });
 
-test('a reference ZIP is sized to the look, priced with a reference and bound into the quote', async () => {
+test.each([
+	['ZIP', { referenceZip: { fileName: 'hood.zip', archiveSha256: 'a'.repeat(64) } }],
+	['saved item', { referenceItem: 'hat' }]
+])('a reference %s is sized to the look, priced and bound into the quote', async (_, chosen) => {
 	const file = new File([], 'reference.png', { type: 'image/png' });
-	fixture.referenceFile.mockResolvedValue(file);
+	const max = { width: 48, height: 40 };
+	fixture.reference.mockResolvedValue({ file, source: 'hat' });
 	fixture.readReference.mockResolvedValue({ base64: 'png', width: 30, height: 40 });
-	const referenceZip = { fileName: 'hood.zip', archiveSha256: 'a'.repeat(64) };
 	const plain = await tryOn({ dryRun: true });
-	const result = await tryOn({ dryRun: true, referenceZip });
-	expect(fixture.referenceFile).toHaveBeenCalledWith(
-		referenceZip,
-		characterReference.v3.max,
-		expect.any(AbortSignal)
-	);
-	expect(fixture.readReference).toHaveBeenCalledWith(file, { width: 48, height: 40 }, false);
+	const result = await tryOn({ dryRun: true, ...chosen });
+	const [given, , size] = fixture.reference.mock.lastCall!;
+	expect(given).toMatchObject(chosen);
+	expect(size).toEqual(max);
+	expect(fixture.readReference).toHaveBeenCalledWith(file, max, false);
 	expect(fixture.choices).toHaveBeenCalledWith('head', true, 'automatic');
-	expect(result.data).toMatchObject({ reference: { width: 30, height: 40 } });
+	expect(result.data).toMatchObject({ reference: { source: 'hat', width: 30, height: 40 } });
 	expect((result.data as { quote: string }).quote).not.toBe(
 		(plain.data as { quote: string }).quote
 	);
 	await approve();
-	await tryOn({ referenceZip });
+	await tryOn(chosen);
 	expect(fixture.startVariations.mock.calls[0][0]).toMatchObject({
 		reference: { base64: 'png', width: 30, height: 40 }
 	});
@@ -329,10 +330,10 @@ test('a reference ZIP is sized to the look, priced with a reference and bound in
 test.each(['character', 'account'])(
 	'Try On refuses a quote when the %s changes while reading artwork',
 	async (change) => {
-		fixture.referenceFile.mockImplementationOnce(async () => {
+		fixture.reference.mockImplementationOnce(async () => {
 			if (change === 'character') fixture.opening = 'other-character';
 			else fixture.keyRevision++;
-			return new File([], 'reference.png', { type: 'image/png' });
+			return { file: new File([], 'reference.png', { type: 'image/png' }), source: 'zip' };
 		});
 		fixture.readReference.mockResolvedValueOnce({ base64: 'png', width: 30, height: 40 });
 		const referenceZip = { fileName: 'hood.zip', archiveSha256: 'a'.repeat(64) };

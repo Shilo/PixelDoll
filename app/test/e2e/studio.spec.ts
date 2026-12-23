@@ -14003,7 +14003,7 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 			expect(frames).toHaveLength(directions.length);
 			if (id === 'preview')
 				expect(description).toMatch(
-					/^Frame 1 shows the reference item only\..* Each remaining frame shows/
+					/^The last frame is a design reference\..* Each numbered frame shows/
 				);
 			expect(description).toContain(
 				id === 'preview'
@@ -14019,8 +14019,9 @@ test('a paid item draft saves to Wardrobe when its finish settles after reload',
 						// Try on skips repeated looks, so each look after the first gets its own shade.
 						if (id === 'preview')
 							for (let i = 0; i < look.data.length; i += 4)
-								if (look.data[i + 3]) look.data[i] = (look.data[i] + (index - 1) * 16) % 256;
-						if (id !== 'preview' || index > 0) over(result, look);
+								if (look.data[i + 3]) look.data[i] = (look.data[i] + index * 16) % 256;
+						// The preview's last frame is the reference.
+						if (id !== 'preview' || index < frames.length - 1) over(result, look);
 						return {
 							type: 'base64',
 							base64: Buffer.from(await encodePngBytes(result)).toString('base64')

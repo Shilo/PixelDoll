@@ -711,13 +711,14 @@ export function keyHeatmap(C: Img, key: Key, kT = KT): Img {
 	return o;
 }
 
-/** S2 prompt template (verbatim structure). `anchor` = frame 1 is a dressed reference cell from the design call. */
-export function chromaPrompt(item: string, key: Key, cellsNote: string, anchor = false): string {
+/** S2 prompt template (verbatim structure). `worn` = what to call the item on frame 1, a dressed reference cell from
+ *  the design call. */
+export function chromaPrompt(item: string, key: Key, cellsNote: string, worn?: string): string {
 	const n = KEY_NAME[key];
 	return (
 		`This pixel art character is a solid ${n} mannequin. The ${n} color is intentional (a chroma key) and must stay exactly the same ${n} in every frame. ` +
-		(anchor
-			? `Frame 1 already wears ${item}: copy exactly that design, colors and size onto the other frames. `
+		(worn
+			? `Frame 1 already wears ${worn}: copy exactly that design, colors and size onto the other frames. `
 			: '') +
 		`Add only ${item}, drawn in its own colors (no ${n} on the item), identical design in all frames. ${cellsNote}` +
 		'Keep every other pixel, the pose, the outline and the transparent background unchanged.'
@@ -811,7 +812,7 @@ export function selfTest() {
 		'despill snaps olive edge to the core brown'
 	);
 	console.assert(
-		chromaPrompt('a hat', 'green', 'X. ', true).includes('Frame 1 already wears a hat'),
+		chromaPrompt('a hat', 'green', 'X. ', 'a hat').includes('Frame 1 already wears a hat'),
 		'anchor prompt'
 	);
 }
