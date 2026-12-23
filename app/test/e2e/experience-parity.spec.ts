@@ -2268,8 +2268,7 @@ test('every character rides the Griffin by default, V flies it while Space still
 	await expect(itself).toBeFocused();
 	await expect(flying).toHaveCount(0);
 	await expect(attackWith.getByRole('radio', { name: 'Rider', exact: true })).toBeChecked();
-	await attackWith.getByText('Mount', { exact: true }).click();
-	await expect(attackWith.getByRole('radio', { name: 'Mount', exact: true })).toBeChecked();
+	await attackWith.getByRole('radio', { name: 'Mount', exact: true }).check();
 	await page.keyboard.press('Escape');
 	await page.getByRole('button', { name: 'Top-down', exact: true }).click();
 	await expect(jump).toBeVisible();
@@ -2338,14 +2337,14 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 	await expect(world(page)).toHaveAttribute('data-mount', /^character /);
 	// It has flight art, so the row needs no help on how to let it fly.
 	await expect(settings.getByText('Choose an animation to let')).toHaveCount(0);
-	// Automatic names the clip it found; the menu offers Don't fly, then every clip, Standing included.
+	// Automatic names the clip it found; the menu offers Don't fly, then every Move and State, Standing included.
 	await flyRow('Automatic: Fly').click();
 	await expect(flyMenu.getByRole('menuitemradio')).toHaveText([
 		'Automatic: Fly',
 		'Don’t fly',
-		'Standing',
 		'Walk',
 		'Fly',
+		'Standing',
 		'Flying'
 	]);
 	await flyMenu.getByRole('menuitemradio', { name: 'Don’t fly', exact: true }).click();
@@ -5726,7 +5725,7 @@ test.describe('customization panel on compact touch screens', () => {
 		const stow = page.locator('.game-touch').getByRole('button', { name: 'Stow', exact: true });
 		await expect(stow).toBeVisible();
 		await expect(stow).toHaveAttribute('aria-pressed', 'false');
-		// The last slot on the arc around the Attack stick: Mount's size and distance, past Mount toward the lower left,
+		// The last slot on the arc around the Attack stick: Mount's size and distance, under Mount at the stick's lower left,
 		// its bottom on the stick's bottom, as Jump's right edge is on the stick's right.
 		const cluster = page.locator('.game-touch');
 		const [attackBox, jumpBox, mountBox, stowBox] = await Promise.all(
@@ -5739,8 +5738,8 @@ test.describe('customization panel on compact touch screens', () => {
 		const distance = (b: { x: number; y: number }) => Math.hypot(b.x - attack.x, b.y - attack.y);
 		expect(stowBox.width).toBeCloseTo(mountBox.width, 0);
 		expect(distance(stowAt)).toBeCloseTo(distance(mount), 0);
-		expect(stowAt.x).toBeLessThan(mount.x);
-		expect(stowAt.y).toBeGreaterThan(mount.y);
+		expect(stowBox.x + stowBox.width).toBeLessThan(attackBox.x);
+		expect(stowBox.y).toBeGreaterThan(mountBox.y + mountBox.height);
 		expect(Math.abs(stowBox.y + stowBox.height - (attackBox.y + attackBox.height))).toBeLessThan(
 			0.5
 		);
@@ -7432,7 +7431,7 @@ test.describe('live views actions', () => {
 				}).observe(element, { attributeFilter: ['data-attack-legs'] });
 			});
 			const north = Number((await host.getAttribute('data-position'))!.split(',')[1]);
-			await page.mouse.move(ax, ay + 160);
+			await page.mouse.move(ax, ay + 100);
 			await page.mouse.down({ button: 'right' });
 			try {
 				await expect(host).toHaveAttribute('data-attack', 'cross-punch south');
