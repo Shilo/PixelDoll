@@ -2,11 +2,11 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { unzip } from '../../src/lib/store/zip.ts';
-import { layout } from '../../src/studio/experience/geometry.ts';
 import {
 	DEMO_COUNT,
 	openInspect,
 	playbackPicker,
+	previewLayout,
 	selectPlaybackClip
 } from './immersive-helpers.ts';
 import { customPreset } from './character-presets.ts';
@@ -804,9 +804,9 @@ for (const viewport of [
 			expect(bounds.top).toBeGreaterThanOrEqual(views.y + views.height);
 			expect(bounds.bottom).toBeLessThanOrEqual(playback.y);
 			expect(playback.y + playback.height).toBeLessThanOrEqual(rail.y);
-			// The sheet height comes from the one geometry source (compact heights keep room for a 2x hero).
+			// The sheet height comes from the one geometry source, with the rows Preview reserves.
 			expect(rail.height).toBeCloseTo(
-				layout(viewport.width, viewport.height, 'studio').sheetHeight,
+				previewLayout(viewport.width, viewport.height).sheetHeight,
 				0
 			);
 			await screenshot(page, `phone-${viewport.width}-dark-equipment`);

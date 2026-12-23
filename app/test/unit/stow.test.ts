@@ -446,6 +446,11 @@ test('a rig without joints (the demo copy) carries the stowed look in every move
 	expect(info.hidden).toEqual([]);
 	expect(Object.values(info.checks).every((list) => list?.includes('approximate'))).toBe(true);
 	expect(Object.keys(info.checks)).toHaveLength(4);
+	// The outline is for an upright body. On another one the body under the drawn look places it, and its details agree.
+	p.manifest.rig.template = 'horse';
+	expect(stowInfo(stowView({ ...p })).get('sword')!.hidden).toEqual([]);
+	expect(stowReach(p, 'sword', planned)).toEqual({ hidden: [], approximate: ['walk'] });
+	delete p.manifest.rig.template;
 	// An owner drawn for an earlier body cannot move: the price says it shows only in Standing.
 	p.manifest.items[1].baseHash = h('9');
 	expect(stowReach(p, 'sword', planned)).toEqual({

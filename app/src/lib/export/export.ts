@@ -376,7 +376,7 @@ export async function exportFiles(
 			);
 			if (!clips.length) continue;
 			warnings.push(
-				`${item.name}: Follows its joint in ${clips.map((key) => identities.get(key)).join(', ')} (approximate frames).`
+				`${item.name}: Follows the body in ${clips.map((key) => identities.get(key)).join(', ')} (approximate frames).`
 			);
 			warningMessages.set(
 				warnings.at(-1)!,

@@ -656,15 +656,19 @@ test('frames of several directions stand on one ground and keep the art, on foot
 		);
 	});
 	const mount = await loadedMount(demo);
-	/** Each cell shows its drawing unchanged, in the columns the stage gives them at 1x around one ground point. */
-	const check = (cells: Img[], drawings: { image: Img | null; ground: Vector }[]) => {
+	/** Each cell shows its drawing unchanged, on the pixels the stage gives it at 1x around one ground point. */
+	const check = (
+		cells: Img[],
+		drawings: { image: Img | null; ground: Vector; lift?: number }[]
+	) => {
 		expect(cells).toHaveLength(drawings.length);
 		const points = cells.map((cell, i) => {
-			const { image, ground } = drawings[i];
+			const { image, ground, lift = 0 } = drawings[i];
 			expect([cell.w, cell.h].every(Number.isInteger)).toBe(true);
 			expect(crop(cell)).toEqual(crop(image!));
-			const column = opaqueBox(cell)!.x0 - opaqueBox(image!)!.x0;
-			return column - framePosition(ground, { x: 0, y: 0 }, 1).x;
+			const [put, art] = [opaqueBox(cell)!, opaqueBox(image!)!],
+				at = framePosition({ x: ground.x, y: ground.y + lift }, { x: 0, y: 0 }, 1);
+			return `${put.x0 - art.x0 - at.x}, ${put.y0 - art.y0 - at.y}`;
 		});
 		expect(new Set(points).size).toBe(1);
 	};
@@ -698,7 +702,9 @@ test('frames of several directions stand on one ground and keep the art, on foot
 				availability: withDerivedClips(buildPresentation(demo), roles),
 				roles,
 				items,
-				mounted
+				mounted,
+				// As the tool runs a character that is not open: no facing on screen to start from.
+				facing: undefined
 			},
 			steps,
 			100,
@@ -719,12 +725,19 @@ test('render_play_sequence returns labeled frames with each step reported', asyn
 	await expect(
 		renderPlaySequence({ mode: 'topdown', steps: script, output: 'gif', scale: 5 }, signal)
 	).rejects.toThrow('GIF scale');
+	// Without a characterId it plays the open character, and says which one that was.
 	const { data, images } = await renderPlaySequence(
-		{ characterId: 'rig-1', mode: 'topdown', steps: script, fps: 10 },
+		{ mode: 'topdown', steps: script, fps: 10 },
 		signal
 	);
 	const facts = data as Record<string, unknown> & { steps: Record<string, unknown>[] };
-	expect(facts).toMatchObject({ mode: 'topdown', fps: 10, frames: 20, durationMs: 2000 });
+	expect(facts).toMatchObject({
+		characterId: 'rig-1',
+		mode: 'topdown',
+		fps: 10,
+		frames: 20,
+		durationMs: 2000
+	});
 	expect(facts.steps[0]).toMatchObject({ action: 'walk', frames: 5, firstFrame: 0 });
 	expect(facts.steps[1]).toMatchObject({ shown: expect.arrayContaining(['walk~attack north']) });
 	expect(images?.length).toBeGreaterThan(0);

@@ -3,7 +3,7 @@
 // the gaps, and Play mode and every export read that same view, so engines keep reading ordinary cells. Drawn frames and
 // authored transparency always win. A clip and facing fills completely or not at all: one frame without a joint to follow
 // leaves the item hidden there, as before, instead of blinking.
-import { cellHash, type AnchorId, type Keypoint, type Rig } from '../rig/rig.ts';
+import { cellHash, humanoidBody, type AnchorId, type Keypoint, type Rig } from '../rig/rig.ts';
 import { ANCHOR_LABELS } from '../rig/skeleton.ts';
 import { handsAsDrawn, keypointsAt, standingMove } from '../equipment/refit.ts';
 import { kpAt } from '../items/items.ts';
@@ -16,6 +16,7 @@ import {
 	resolveZ
 } from '../runtime/paperdoll.js';
 import { makeImg, type Img } from '../image/png.ts';
+import { matchBody } from './bodyMatch.ts';
 import { frontHeldPieces } from './split.ts';
 import { replayable } from '../frames/history.ts';
 import type {
@@ -120,11 +121,13 @@ export const followJoint = (slot: Slot | undefined): FollowJoint | undefined => 
 };
 
 /** What a slot's items do by default where they have no frames. A custom category follows the built-in it copies; plain
- *  accessories ("Over basic clothing") hide; a held category turns with its hand. */
-export function followDefault(slot: Slot | undefined): FollowMode {
+ *  accessories ("Over basic clothing") hide; a held category turns with its hand. On a four-legged body everything worn
+ *  follows: a blanket or armor lies on a trunk that hardly bends, and gear whose place does not show in the body's pixels
+ *  (leg wraps) stays hidden anyway (placePairs). */
+export function followDefault(slot: Slot | undefined, rig: Pick<Rig, 'template'>): FollowMode {
 	if (!slot || !followJoint(slot)) return 'off';
 	if (slot.class === 'held') return 'turn';
-	return DEFAULTS[slot.profile ?? slot.id] ?? 'off';
+	return DEFAULTS[slot.profile ?? slot.id] ?? (humanoidBody(rig) ? 'off' : 'move');
 }
 
 /** The joint available to a fitted item that owns its follow setting. */
@@ -151,7 +154,7 @@ export function followMode(m: Pick<Manifest, 'slots' | 'items' | 'rig'>, item: I
 		return 'off';
 	const slot = m.slots.find((s) => s.id === owner.slot);
 	if (!followJoint(slot)) return 'off';
-	return owner.follow ?? followDefault(slot);
+	return owner.follow ?? followDefault(slot, m.rig);
 }
 
 type Point = { x: number; y: number };
@@ -424,12 +427,18 @@ function jointless(m: Manifest, clip: string, dir: DirectionName) {
 	memo.set(key, found);
 	return found;
 }
+/** The whole pixels a pair moves an item by. */
+export const pairShift = ({ source, target }: JointPair) => ({
+	dx: Math.round(target.at.x - source.at.x),
+	dy: Math.round(target.at.y - source.at.y)
+});
 /**
  * Where an item moves from its Standing cell `from` into each cell of `to`: the joint's pairs when every cell has one.
- * With `outline`, a move-only follow falls back to the body outline (outlineAt) in every cell, `approximate`, but only
- * into clips with no joint at all in that facing (jointless) and never into a State, whose pose (sitting, lying) moves the
- * outline far from the back; never a mix within one clip and facing, so a kind change never jumps. Undefined when neither
- * places every cell (all or nothing).
+ * With `worn`, the item's own layers, a move-only follow is then corrected by the body's pixels under it (matchBody).
+ * Without a joint in the whole clip and facing (jointless) those pixels place it alone, `approximate`; where they do not
+ * match, `outline` falls back to the body outline (outlineAt). Neither goes into a State, whose pose (sitting, lying) draws
+ * the body anew and moves the outline far from the back. Never a mix within one clip and facing, so a kind change never
+ * jumps. Undefined when nothing places every cell (all or nothing).
  */
 export function placePairs(
 	project: Project,
@@ -437,20 +446,35 @@ export function placePairs(
 	dir: DirectionName,
 	from: [string, number],
 	to: readonly [string, number][],
-	outline: boolean
+	outline: boolean,
+	worn?: readonly Layer[]
 ): { pairs: JointPair[]; approximate: boolean } | undefined {
 	const m = project.manifest;
 	const joints = to.map((cell) => jointPair(m, joint, dir, from, cell));
-	if (joints.every((pair): pair is JointPair => !!pair))
-		return { pairs: joints, approximate: false };
+	const jointed = joints.every((pair): pair is JointPair => !!pair);
 	if (
-		!outline ||
-		to.some(
-			([clip]) =>
-				!jointless(m, clip, dir) || m.rig.animations.find((a) => a.id === clip)?.kind === 'state'
-		)
+		to.some(([clip]) => m.rig.animations.find((a) => a.id === clip)?.kind === 'state') ||
+		(!jointed && to.some(([clip]) => !jointless(m, clip, dir)))
 	)
-		return undefined;
+		return jointed ? { pairs: joints, approximate: false } : undefined;
+	const matched =
+		worn && matchBody(project, worn, dir, from, to, jointed ? joints.map(pairShift) : undefined);
+	if (matched) {
+		const middle = { x: m.rig.cell.w / 2, y: m.rig.cell.h / 2 };
+		return {
+			pairs: matched.map(({ dx, dy }, n) => {
+				const source = joints[n]?.source ?? { at: middle, bone: undefined };
+				return {
+					source,
+					target: { at: { x: source.at.x + dx, y: source.at.y + dy }, bone: undefined }
+				};
+			}),
+			approximate: !jointed
+		};
+	}
+	if (jointed) return { pairs: joints, approximate: false };
+	// The outline reads the top of the body as head and shoulders: right for an upright body only.
+	if (!outline || !humanoidBody(m.rig)) return undefined;
 	const at = outlineAt(project, from[0], dir, from[1]);
 	const pairs = to.map(([clip, i]): JointPair | undefined => {
 		const target = outlineAt(project, clip, dir, i);
@@ -786,13 +810,16 @@ export function followView(authored: Project): Project {
 				// All or nothing: one frame without a joint keeps the item hidden in this clip and facing, as before. A cape or
 				// pack moved with the back falls back to the body outline in a clip with no joints in this facing, outside States
 				// (placePairs; approximate, like every followed frame).
+				// Without joints there is no angle to turn by, so a turned item moves there like the others.
+				const moves = mode === 'move' || jointless(m, clip.id, dir);
 				const placed = placePairs(
 					project,
 					anchor,
 					dir,
 					[standing, 0],
 					missing.map((i) => [clip.id, i]),
-					anchor === 'back' && mode === 'move'
+					anchor === 'back' && moves,
+					moves && slot?.class !== 'held' ? item.layers : undefined
 				);
 				if (!placed) continue;
 				const plans = missing.map((i, n) => ({ i, pair: placed.pairs[n] }));
@@ -802,9 +829,8 @@ export function followView(authored: Project): Project {
 					bgOf >= 0 && halfMirrored(rig, item.layers[fgOf], item.layers[bgOf], clip.id, dir);
 				for (const { i, pair } of plans) {
 					const { source, target } = pair!;
-					const turn = mode === 'turn' ? followAngle(source.bone, target.bone) : { angle: 0 };
-					const dx = Math.round(target.at.x - source.at.x),
-						dy = Math.round(target.at.y - source.at.y);
+					const turn = moves ? { angle: 0 } : followAngle(source.bone, target.bone);
+					const { dx, dy } = pairShift(pair!);
 					const key: CellKey = `${clip.id}/${dir}/${i}`;
 					// A layer with its own reviewed art here keeps it: only the layers missing this frame follow.
 					const kept = item.layers.map((layer) => {

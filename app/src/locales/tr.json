@@ -635,8 +635,8 @@
 		"refitIntro": "{from} karakterinin eşyasından ücretsiz uyarlandı. Bu kareleri kontrol et:",
 		"remakeToFit": "{name} için uyarlanmış bir sürüm oluştur.",
 		"moveGaps": "Eşya, {directions} yönündeki bazı {move} karelerinde görünmez.",
-		"moveFollowed": "Bu animasyonda ({move}) eşya, eklemini takip eden yaklaşık kareler gösterir.",
-		"clipFollowed": "Yaklaşık: eklemini takip eder",
+		"moveFollowed": "Bu animasyonda ({move}) eşya, vücudu takip eden yaklaşık kareler gösterir.",
+		"clipFollowed": "Yaklaşık: vücudu takip eder",
 		"followHeading": "Bir animasyonda bu eşyanın karesi yoksa",
 		"followHide": "Gizle",
 		"followJoint": {
@@ -655,10 +655,10 @@
 			"head": "Başla birlikte döndür",
 			"body": "Gövdeyle birlikte döndür"
 		},
-		"followNote": "Standing karesini eklemle birlikte kaydırarak gösterir. Tam kareler için animasyonu oluşturun.",
+		"followNote": "Standing karesini vücutla birlikte kaydırarak gösterir. Tam kareler için animasyonu oluşturun.",
 		"followHideNote": "Karesi olmayan animasyonlarda gizlenir.",
 		"followReset": "Kategori varsayılanını kullan",
-		"followUnavailable": "Eklemi olmayan veya takip edilecek Standing karesi olmayan animasyonlarda gizli kalmaya devam eder.",
+		"followUnavailable": "Standing karesi yoksa veya bir animasyonda vücuttaki yeri net değilse gizli kalır.",
 		"copyFrom": "{name} karakterinden kopyalayın",
 		"copyFrames": {
 			"one": "{from} karakterinden {name} karakterine {n} eksik kare ekler. Üretim gerekmez.",
@@ -816,7 +816,7 @@
 			"checksNote": "İşaretli yönler yine gösterilir. Yeniden denemek için yeniden çiz.",
 			"hiddenIn": "Kaldırıldığında şu animasyonlarda gizlenir: {moves}.",
 			"hiddenFacing": "Kaldırıldığında {directions} yönüne bakarken şu animasyonlarda gizlenir: {moves}.",
-			"approximate": "{moves} içinde yaklaşık: Rig’de orada eklem olmadığından konumu vücudun dış hattı belirler.",
+			"approximate": "{moves} içinde yaklaşık: Orada eklem olmadığından konumu vücudun çizimi belirler.",
 			"missing": "Çizilmedi",
 			"preview": "{name} sırtta, {direction} yönüne bakıyor",
 			"edit": "Sırttaki görünümü düzenle, {direction} yönü",
@@ -1627,7 +1627,7 @@
 				"one": "Eşya {item}: sırttaki {count} kare kontrol edilmeli",
 				"other": "Eşya {item}: sırttaki {count} kare kontrol edilmeli"
 			},
-			"followed": "Eşya {item}, şu animasyonlarda eklemini takip eder: {moves} (yaklaşık kareler)",
+			"followed": "Eşya {item}, şu animasyonlarda vücudu takip eder: {moves} (yaklaşık kareler)",
 			"followedCheck": {
 				"one": "Eşya {item}: takip eden {count} kare kontrol edilmeli",
 				"other": "Eşya {item}: takip eden {count} kare kontrol edilmeli"
@@ -5335,7 +5335,7 @@
 		"protected": "Bu katman bir kılavuzdur ve kaydedilmez: {layer}. Şu katmana çizin: {art}.",
 		"itemAdded": "Eklendi ve giydirildi: {name}.",
 		"placeHint": "Görseli yerine taşıyın, ardından kaydedin.",
-		"noJoints": "Her karede yalnızca Ayakta pozunu kaydırırsanız ekipman eklemleri takip edebilir. Pozu yeniden çizdiğinizde ekipman görünmeyebilir.",
+		"noJoints": "Her karede yalnızca Ayakta pozunu kaydırırsanız ekipman görünür kalabilir. Pozu yeniden çizdiğinizde ekipman görünmeyebilir.",
 		"blankFacings": "Henüz çizimi olmayan yönler: {facings}.",
 		"standingOnly": "Yalnızca Ayakta görünür, animasyonlarda görünmez.",
 		"error": {

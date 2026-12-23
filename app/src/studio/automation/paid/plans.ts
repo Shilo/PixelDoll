@@ -175,6 +175,7 @@ import {
 	checkAbort,
 	isEditableCharacter,
 	MoveAdmissionError,
+	notOpenCharacter,
 	readOnlyDemo,
 	requireSlotIn,
 	WorkAdmissionError,
@@ -536,7 +537,7 @@ export async function itemPlan(
 	signal = new AbortController().signal
 ): Promise<Planned> {
 	const { id, ...ctx } = await characterTarget(args);
-	if (doc.id !== id) throw changed();
+	if (doc.id !== id) throw notOpenCharacter(id);
 	const { manifest } = ctx.rec;
 	const prompt = text(args.prompt);
 	if (!prompt) throw new AgentError('Describe the item first.');

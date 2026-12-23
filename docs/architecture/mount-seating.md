@@ -59,10 +59,11 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   not restore adds no rider copy, and is unlinked when its ID holds another character here. A character ZIP
   that travels carries no link to a saved character, which would name nobody, or the wrong one, in another library; a
   link to a bundled demo stays.
-- **Stow.** One Stow choice covers the pair: the mount's held items are put away with the rider's, and while mounted the
-  control shows when either holds something. The notice names held items of either that have no stowed look to show; AI
-  apps read the mount's as `mountStowHidden`, by its own item IDs. The seat is measured with them in hand, so Stow never
-  moves the rider, and `mount.json` holds for both.
+- **Stow.** One Stow choice covers the pair: the mount's held items are put away with the rider's, except any item set
+  to **Keep in hand**, which stays in the hand on either. While mounted the control shows when either holds something.
+  The notice names held items of either that have no stowed look to show; AI apps read the mount's as `mountStowHidden`,
+  by its own item IDs. The seat is measured with them in hand, so Stow never moves the rider, and `mount.json` holds for
+  both.
 - **Clips.** In Studio Play and scripted Play, the mount uses its own Idle, Walk, Run and Jump choices. Run
   falls back to faster Walk. Jump samples its authored or gait-derived clip against the jump arc and holds the
   ground pose if no Jump plays in that facing. A rider attack leaves the mount's clip, facing and clock alone.

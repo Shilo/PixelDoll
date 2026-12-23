@@ -3389,7 +3389,7 @@ test('a mount that cannot open leaves the current character usable', async () =>
 	expect(s.doc.error).toBe('');
 	expect(s.doc.loading).toBe(false);
 	expect(s.store.project).toBe(project);
-	expect(s.ui.toast).toEqual(
+	expect(s.ui.toasts.find(({ kind }) => kind === 'problem')?.text).toEqual(
 		message('state.couldNotOpenThatCharacterError', { error: 'broken mount' })
 	);
 });
