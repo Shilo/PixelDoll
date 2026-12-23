@@ -122,6 +122,7 @@
 		type Presentation
 	} from './presentation.ts';
 	import { displayLoadingItems, displayPresentationNotice } from './displayPresentation.ts';
+	import { parseDerivedClipId } from '../../lib/rig/derivedClips.ts';
 	import { formatList } from '../displayDirectionProblem.ts';
 	import {
 		IDLE,
@@ -205,6 +206,8 @@
 	let liveHidden = $state.raw<LiveHidden>(null);
 	/** Held items the stowed view hides: no stowed look, or none in this view. */
 	let stowNote = $state('');
+	/** Items of the mount that its move hides. They are not among the items this screen lists, so it names them. */
+	let mountHiddenNote = $state('');
 	/** The character and view the notes above were last drawn for. */
 	let notesFor = $state('');
 	let host: HTMLDivElement,
@@ -624,6 +627,7 @@
 		reportedFailure = '';
 		note = '';
 		stowNote = '';
+		mountHiddenNote = '';
 		missing = null;
 		liveHidden = null;
 		hasMoved = false;
@@ -662,6 +666,7 @@
 					count: liveHidden.items.length,
 					move: displayMove(liveHidden.clip, view.project?.manifest.rig.animations ?? [])
 				}),
+			mountHiddenNote,
 			stowNote,
 			...note.split('\n'),
 			loadingNote,
@@ -2268,6 +2273,22 @@
 						})
 					: '';
 				if (nextStowNote !== stowNote) stowNote = nextStowNote;
+				const undrawn = mounted?.view?.hiddenItems,
+					mountSource = undrawn && view.project ? resolveMount(view.project) : null;
+				const nextMountHiddenNote =
+					undrawn && mounted.view.clip
+						? t('worldStage.notice.hiddenOnMount', {
+								names: formatList([...new Set(undrawn.map((item) => item.name))]),
+								// A move made from another's frames lacks that one's art.
+								move: displayMove(
+									parseDerivedClipId(mounted.view.clip)?.source ?? mounted.view.clip,
+									mountSource?.kind === 'character'
+										? mountSource.mount.project.manifest.rig.animations
+										: []
+								)
+							})
+						: '';
+				if (nextMountHiddenNote !== mountHiddenNote) mountHiddenNote = nextMountHiddenNote;
 				const playMountIndex = step
 					? play.mountFrame(mounted?.view ?? undefined, step, dt)
 					: undefined;

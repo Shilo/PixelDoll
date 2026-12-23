@@ -1274,7 +1274,8 @@
 			"legsPose": "Für diese Pose können die Beine nicht ausgeblendet werden.",
 			"legsUnavailable": "Beine ausblenden nicht möglich",
 			"mountViewMissing": "Reittier ausgeblendet: keine Ansicht für {direction}",
-			"hiddenWhileStowed": "Verstaut ausgeblendet: {names}"
+			"hiddenWhileStowed": "Verstaut ausgeblendet: {names}",
+			"hiddenOnMount": "Am Reittier ausgeblendet: {names}. Bilder für {move} fehlen."
 		}
 	},
 	"zoomControls": {

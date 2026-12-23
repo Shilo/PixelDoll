@@ -1240,7 +1240,8 @@
 			"legsPose": "此姿势无法隐藏腿部。",
 			"legsUnavailable": "无法隐藏腿部",
 			"mountViewMissing": "坐骑已隐藏：没有「{direction}」朝向的视图",
-			"hiddenWhileStowed": "背负时隐藏：{names}"
+			"hiddenWhileStowed": "背负时隐藏：{names}",
+			"hiddenOnMount": "坐骑上已隐藏：{names}。缺少 {move} 的帧。"
 		}
 	},
 	"zoomControls": {

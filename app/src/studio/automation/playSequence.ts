@@ -62,6 +62,8 @@ export interface PlayShot {
 	layered: boolean;
 	fallback: string;
 	hidden: string[];
+	/** The same on the mount, by its own item IDs. */
+	mountHidden: string[];
 	/** Held items Stow hides here: no stowed look, or one that cannot show in this frame. */
 	stowHidden: string[];
 	/** The same on the mount, by its own item IDs. */
@@ -223,6 +225,7 @@ export function runScript(
 				layered: !!lower && result.attackLayered === true,
 				fallback: swing ? play.attackFallback : '',
 				hidden: [...new Set(result.hiddenItems.map((item) => item.variantOf ?? item.id))],
+				mountHidden: (place?.view?.hiddenItems ?? []).map((item) => item.variantOf ?? item.id),
 				stowHidden: [...new Set((result.stowHidden ?? []).map((item) => item.id))],
 				mountStowHidden: (place?.view?.stowHidden ?? []).map((item) => item.id),
 				mountAttacks,
@@ -344,6 +347,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 				drawnWhole: unique(attacking.map((shot) => shot.fallback).filter(Boolean))
 			}),
 			hiddenItems: unique(own.flatMap((shot) => shot.hidden)),
+			...(mounted && { mountHiddenItems: unique(own.flatMap((shot) => shot.mountHidden)) }),
 			...(stowed && { stowHidden: unique(own.flatMap((shot) => shot.stowHidden)) }),
 			...(stowed &&
 				mounted && { mountStowHidden: unique(own.flatMap((shot) => shot.mountStowHidden)) }),
@@ -359,7 +363,7 @@ export const renderPlaySequence: ToolHandler = async (args, signal, _session, cl
 		durationMs: total,
 		outfit: c.outfit as Json,
 		steps: summary,
-		note: `Frames show the character in place on one ground line; a jump or flight lifts it. hiddenItems are worn items with no art for what was shown.${stowed ? ` stowHidden are held items with no stowed look to show there${mounted ? '; mountStowHidden are the same for the mount, by its own item IDs' : ''}.` : ''}`
+		note: `Frames show the character in place on one ground line; a jump or flight lifts it. hiddenItems are worn items with no art for what was shown${mounted ? '; mountHiddenItems are the same for the mount, by its own item IDs' : ''}.${stowed ? ` stowHidden are held items with no stowed look to show there${mounted ? '; mountStowHidden are the same for the mount, by its own item IDs' : ''}.` : ''}`
 	};
 	if (to) {
 		checkAbort(signal);

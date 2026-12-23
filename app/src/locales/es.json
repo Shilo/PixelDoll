@@ -1274,7 +1274,8 @@
 			"legsPose": "No se pueden ocultar las piernas en esta pose.",
 			"legsUnavailable": "Ocultar piernas no disponible",
 			"mountViewMissing": "Montura oculta: sin vista «{direction}»",
-			"hiddenWhileStowed": "Oculto al envainar: {names}"
+			"hiddenWhileStowed": "Oculto al envainar: {names}",
+			"hiddenOnMount": "Oculto en la montura: {names}. Faltan fotogramas de {move}."
 		}
 	},
 	"zoomControls": {

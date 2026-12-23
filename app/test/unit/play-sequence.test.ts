@@ -677,6 +677,62 @@ test('render_play_sequence flies, refuses what cannot, and lets the mount attack
 	]);
 });
 
+test('what the mount wears is reported when its move has no art for it, also when kept in the hand', async () => {
+	const beast = await folderExportFixture();
+	const { rig, items, slots } = beast.manifest;
+	const hat = items.find(({ id }) => id === 'hat')!;
+	slots.find(({ id }) => id === hat.slot)!.class = 'held';
+	hat.keepInHand = true;
+	rig.animations.push({ ...rig.animations.find(({ id }) => id === 'walk')!, id: 'kick' });
+	for (const { layers } of items) layers[0].cells!.kick = layers[0].cells!.walk;
+	// The hat was only ever drawn standing.
+	delete hat.layers[0].cells!.walk;
+	delete hat.layers[0].cells!.kick;
+	hat.coverage = hat.coverage?.filter((cell) => !/^(walk|kick)\//.test(cell));
+	const rider = structuredClone(project);
+	rider.manifest.rig.mount = { character: 'rig-hatted' };
+	s.project = rider;
+	s.projects = [{ id: 'rig-hatted', name: 'Hatted' }];
+	s.openSource.mockResolvedValue({ project: beast, current: { items: scene.items } });
+	setMountResolver(
+		(of) => mountCharacter(mountId(of.manifest.rig.mount)),
+		() => 0
+	);
+	experience.mountAttacks = { 'rig-1': true };
+	onTestFinished(() => {
+		s.project = project;
+		s.projects = [];
+		experience.mountAttacks = {};
+		setMountResolver(
+			() => ({ kind: 'loading' }),
+			() => 0
+		);
+	});
+	const play = async (options: { mounted?: boolean; stowed?: boolean }) => {
+		const { data } = await renderPlaySequence(
+			{
+				characterId: 'rig-1',
+				mode: 'topdown',
+				steps: [
+					{ action: 'idle', durationMs: 200 },
+					{ action: 'walk', direction: 'south', durationMs: 400 },
+					{ action: 'attack', direction: 'south', durationMs: 200 }
+				],
+				...options
+			},
+			new AbortController().signal
+		);
+		return (data as { steps: Record<string, unknown>[] }).steps;
+	};
+	for (const stowed of [false, true])
+		expect(await play({ mounted: true, stowed })).toMatchObject([
+			{ mountHiddenItems: [] },
+			{ mountClips: ['walk'], mountHiddenItems: ['hat'] },
+			{ mountClips: ['kick'], mountHiddenItems: ['hat'] }
+		]);
+	expect((await play({}))[1]).not.toHaveProperty('mountHiddenItems');
+});
+
 test('frames whose grounds lie between two pixels still share one whole-pixel sheet', async () => {
 	const demo = async (name: string) =>
 		loadFixture((path) =>

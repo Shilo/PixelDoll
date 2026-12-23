@@ -1240,7 +1240,8 @@
 			"legsPose": "Kaki tidak dapat disembunyikan untuk pose ini.",
 			"legsUnavailable": "Menyembunyikan kaki tidak tersedia",
 			"mountViewMissing": "Tunggangan disembunyikan: tidak ada tampilan {direction}",
-			"hiddenWhileStowed": "Tersembunyi saat tersarung: {names}"
+			"hiddenWhileStowed": "Tersembunyi saat tersarung: {names}",
+			"hiddenOnMount": "Tersembunyi pada tunggangan: {names}. Bingkai {move} tidak lengkap."
 		}
 	},
 	"zoomControls": {

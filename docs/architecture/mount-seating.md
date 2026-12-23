@@ -63,6 +63,9 @@ so links never nest. **No mount** (`NO_MOUNT`, `set_play_role mount "none"`) lin
   control shows when either holds something. The notice names held items of either that have no stowed look to show; AI
   apps read the mount's as `mountStowHidden`, by its own item IDs. The seat is measured with them in hand, so Stow never
   moves the rider, and `mount.json` holds for both.
+- **Missing art.** An item the mount wears is not drawn while the mount plays a clip the item has no frames for. The notice
+  names it and the move, since the mount's outfit is not on the rider's screen; scripted Play lists it per step as
+  `mountHiddenItems`, by the mount's own item IDs.
 - **Clips.** In Studio Play and scripted Play, the mount uses its own Idle, Walk, Run and Jump choices. Run
   falls back to faster Walk. Jump samples its authored or gait-derived clip against the jump arc and holds the
   ground pose if no Jump plays in that facing. A rider attack leaves the mount's clip, facing and clock alone.

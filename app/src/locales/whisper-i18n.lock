@@ -1053,6 +1053,7 @@
     "worldStage.notice.legsUnavailable": "594fa2aa",
     "worldStage.notice.mountViewMissing": "eb226ef8",
     "worldStage.notice.hiddenWhileStowed": "34f7a421",
+    "worldStage.notice.hiddenOnMount": "43b59d80",
     "zoomControls.sceneZoom": "05a33c5f",
     "zoomControls.titleWheelOrPinchToZoomFocus": "e1399566",
     "zoomControls.resetSceneZoom": "75462670",

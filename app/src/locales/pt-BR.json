@@ -1276,7 +1276,8 @@
 			"legsPose": "Não é possível ocultar as pernas nesta pose.",
 			"legsUnavailable": "Não é possível ocultar as pernas",
 			"mountViewMissing": "Montaria oculta: sem vista na direção {direction}",
-			"hiddenWhileStowed": "Oculto ao embainhar: {names}"
+			"hiddenWhileStowed": "Oculto ao embainhar: {names}",
+			"hiddenOnMount": "Oculto na montaria: {names}. Faltam quadros de {move}."
 		}
 	},
 	"zoomControls": {

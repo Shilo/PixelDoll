@@ -1274,7 +1274,8 @@
 			"legsPose": "Impossible de masquer les jambes dans cette pose.",
 			"legsUnavailable": "Masquage des jambes indisponible",
 			"mountViewMissing": "Monture masquée : pas de vue « {direction} »",
-			"hiddenWhileStowed": "Masqué une fois rengainé : {names}"
+			"hiddenWhileStowed": "Masqué une fois rengainé : {names}",
+			"hiddenOnMount": "Masqué sur la monture : {names}. Images manquantes pour {move}."
 		}
 	},
 	"zoomControls": {

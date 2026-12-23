@@ -1274,7 +1274,8 @@
 			"legsPose": "Bu pozda bacaklar gizlenemez.",
 			"legsUnavailable": "Bacak gizleme kullanılamıyor",
 			"mountViewMissing": "Binek gizlendi: {direction} görünümü yok",
-			"hiddenWhileStowed": "Kaldırınca gizli: {names}"
+			"hiddenWhileStowed": "Kaldırınca gizli: {names}",
+			"hiddenOnMount": "Binekte gizli: {names}. {move} kareleri eksik."
 		}
 	},
 	"zoomControls": {

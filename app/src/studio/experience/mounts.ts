@@ -44,6 +44,8 @@ export interface MountView {
 	mountId?: string;
 	/** Held items of a linked character that Stow hides here: they have no stowed look for this facing. */
 	stowHidden?: Item[];
+	/** Items of a linked character with no art for this clip and facing, so they are not drawn. */
+	hiddenItems?: Item[];
 }
 export type MountViewResult =
 	{ ok: true; view: MountView } | { ok: false; reason: string; missingView: boolean };

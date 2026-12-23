@@ -1240,7 +1240,8 @@
 			"legsPose": "このポーズでは脚を隠せません。",
 			"legsUnavailable": "脚を隠せません",
 			"mountViewMissing": "乗り物を非表示：{direction}向きの画像なし",
-			"hiddenWhileStowed": "納めると非表示: {names}"
+			"hiddenWhileStowed": "納めると非表示: {names}",
+			"hiddenOnMount": "乗り物で非表示：{names}。{move}のフレームが不足しています。"
 		}
 	},
 	"zoomControls": {

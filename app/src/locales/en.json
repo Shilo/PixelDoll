@@ -1274,7 +1274,8 @@
 			"legsPose": "Leg hiding isn't available for this pose.",
 			"legsUnavailable": "Leg hiding unavailable",
 			"mountViewMissing": "Mount hidden: no {direction} view",
-			"hiddenWhileStowed": "Hidden while put away: {names}"
+			"hiddenWhileStowed": "Hidden while put away: {names}",
+			"hiddenOnMount": "Hidden on the mount: {names}. Missing {move} frames."
 		}
 	},
 	"zoomControls": {

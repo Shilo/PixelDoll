@@ -438,7 +438,8 @@ function buildView(
 	const saddle = saddleItem(mount.project, mount.items);
 	const bare = saddle ? { ...mount.items, [saddle.slot]: null } : null;
 	const frames: MountFrame[] = [],
-		stowHidden = new Set<Item>();
+		stowHidden = new Set<Item>(),
+		hiddenItems = new Set<Item>();
 	const lift = air ? characterFlightLift(mount.project) : 0;
 	const inFront = mountInFront(p.direction!);
 	let empty: Img | undefined;
@@ -449,6 +450,7 @@ function buildView(
 			? renderPresentation(assets, mount.items, p, cell, undefined, undefined, true)
 			: held;
 		for (const item of drawn.stowHidden ?? []) stowHidden.add(item);
+		for (const item of drawn.hiddenItems) hiddenItems.add(item);
 		const image = drawn.image ?? makeImg(drawn.frame.w, drawn.frame.h);
 		const without = bare && renderPresentation(assets, bare, p, cell).image;
 		const body = bareMount ? held.image : renderPresentation(assets, bodyOnly, p, cell).image;
@@ -486,6 +488,7 @@ function buildView(
 		travelPace: false,
 		...(p.kind === 'still' && { cell: p.cell }),
 		...(stowHidden.size && { stowHidden: [...stowHidden] }),
+		...(hiddenItems.size && { hiddenItems: [...hiddenItems] }),
 		lift
 	};
 	return { ok: true, view };
