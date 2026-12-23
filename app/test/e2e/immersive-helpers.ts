@@ -109,6 +109,28 @@ export const controlAt = (page: Page, point: { x: number; y: number }) =>
 		return control && (control.getAttribute('aria-label') ?? control.textContent!.trim());
 	}, point);
 
+/** Whether a press on a button would reach it in the frame it first appears, read inside the page. Await this before
+ *  the change that brings the button, then read `answers`. */
+export const watchArrival = (page: Page, name: string) =>
+	page.evaluateHandle((name) => {
+		const answers = new Promise<boolean>((resolve) => {
+			const watch = new MutationObserver(() => {
+				const button = [...document.querySelectorAll('dialog[open] button')].find((button) =>
+					(button.getAttribute('aria-label') ?? button.textContent!).includes(name)
+				);
+				if (!button) return;
+				watch.disconnect();
+				requestAnimationFrame(() => {
+					const { x, y, width, height } = button.getBoundingClientRect();
+					const reached = document.elementFromPoint(x + width / 2, y + height / 2);
+					resolve(button.contains(reached));
+				});
+			});
+			watch.observe(document.body, { childList: true, subtree: true });
+		});
+		return { answers };
+	}, name);
+
 export async function reloadStudio(page: Page, options?: Parameters<Page['reload']>[0]) {
 	const response = await page.reload(options);
 	await enterStudio(page);

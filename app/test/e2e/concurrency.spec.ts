@@ -6,7 +6,8 @@ import {
 	openItemSection,
 	openStudio,
 	pointOf,
-	reloadStudio
+	reloadStudio,
+	watchArrival
 } from './immersive-helpers.ts';
 import { followerTab, queueOwner } from './queue-lock.ts';
 import { mockStowDrawing, openItemDetails } from './stow-drawing.ts';
@@ -369,7 +370,7 @@ test('Stop all from a second tab stops every running, starting and waiting job a
 		.poll(states, { timeout: 15_000 })
 		.toBe([...Array(5).fill('queued'), ...Array(19).fill('running'), 'submitting'].join(' '));
 	const activity = second.getByRole('dialog', { name: 'Activity', exact: true });
-	// By section title: a starting job's row also says "Waiting for PixelLab" under Generating.
+	// By section title: a starting job's row also says "Waiting for PixelLab".
 	const section = (title: RegExp) =>
 		activity
 			.locator('.act-group')
@@ -890,27 +891,9 @@ test('a notice in an open window leaves its other controls in place and ignores 
 		await work.stop(label);
 		await expect(pending).toHaveCount(0);
 		expect(await controlAt(page, atBackup)).toBe('Download backup');
-		// What a press in the notice's first moment reaches, read inside the page as it arrives.
-		const arrival = await page.evaluateHandle(({ x, y }) => {
-			const reached = new Promise<string>((resolve) => {
-				const watch = new MutationObserver(() => {
-					const offered = [...document.querySelectorAll('dialog[open] button')].some((button) =>
-						button.textContent!.includes('View pending work')
-					);
-					if (!offered) return;
-					watch.disconnect();
-					requestAnimationFrame(() =>
-						resolve(
-							document.elementFromPoint(x, y)?.closest('button')?.textContent?.trim() ?? 'nothing'
-						)
-					);
-				});
-				watch.observe(document.body, { childList: true, subtree: true });
-			});
-			return { reached };
-		}, atPending);
+		const arrival = await watchArrival(page, 'View pending work');
 		await work.start(`${label} again`);
-		expect(await arrival.evaluate(({ reached }) => reached)).not.toContain('View pending work');
+		expect(await arrival.evaluate(({ answers }) => answers)).toBe(false);
 		await expect.poll(() => controlAt(page, atPending)).toContain('View pending work');
 		await work.stop(`${label} again`);
 		await expect(pending).toHaveCount(0);

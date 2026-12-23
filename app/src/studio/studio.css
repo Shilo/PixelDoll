@@ -1174,8 +1174,9 @@ dialog.sheet.side::backdrop {
 	display: none;
 }
 /* The body's last controls may have been under the pointer a moment ago: a press already on its way must not reach what
-   the notice offers. A delay, not a duration, so reduced motion keeps it. */
-.sheet-notice > * {
+   the notice offers. On each control itself, because one may set its own pointer events (Report does). A delay, not a
+   duration, so reduced motion keeps it. */
+.sheet-notice :is(a, button, input, select, summary, textarea) {
 	animation: notice-wait 0s 0.8s backwards;
 }
 @keyframes notice-wait {
