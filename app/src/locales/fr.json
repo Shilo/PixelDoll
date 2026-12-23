@@ -1272,7 +1272,6 @@
 	"zoomControls": {
 		"sceneZoom": "Zoom de la scène",
 		"titleWheelOrPinchToZoomFocus": "Zoomez avec la molette ou en pinçant l’écran. Sélectionnez la scène pour utiliser les touches +, - et 0. Un clic du milieu réinitialise le zoom.",
-		"percentOfTheCharacterSTrueSize": "{percent} % de la taille réelle du personnage",
 		"resetSceneZoom": "Réinitialiser le zoom de la scène",
 		"titleResetToTheFit0Or": "Ajuster le zoom à la scène (0 ou clic du milieu dans la scène)"
 	},

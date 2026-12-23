@@ -1,5 +1,12 @@
 import { snapActorScale } from './bounds.ts';
-import { liveFeetY, type Box, type Layout, type Placement, type WorldArt } from './geometry.ts';
+import {
+	liveFeetY,
+	placeWorld,
+	type Box,
+	type Layout,
+	type Placement,
+	type WorldArt
+} from './geometry.ts';
 
 export interface ScenePoint {
 	x: number;
@@ -21,10 +28,10 @@ export function stageFit(g: Layout, live: boolean, dpr: number) {
 	const fit =
 		Math.max(
 			0,
-			Math.min(height / (live ? FLIGHT_REACH : g.sheetHeight || g.short ? 2.1 : 2.65), width / 3)
+			Math.min(height / (live ? FLIGHT_REACH : g.sheet || g.short ? 2.1 : 2.65), width / 3)
 		) / WORLD_BODY_HEIGHT;
 	// Below 3x a whole-pixel step can throw away nearly half the available height.
-	return fit < 3 ? fit : snapActorScale(fit, dpr);
+	return fit < 3 ? fit : Math.max(3, snapActorScale(fit, dpr));
 }
 
 /** Keep the camera continuous. A nearby pixel grid can sharpen the standing rig at fit.
@@ -49,6 +56,21 @@ export function liveGround(g: Layout, fit: number, factor = 1) {
 		body: Math.max(0, g.stage.b - g.stage.t - 32) * 0.5 * factor,
 		below: LIVE_CONTROLS
 	});
+}
+
+/** Keep side travel proportional to the standing rig. Below fit, a fixed pivot
+ * lets the finite backdrop stop at its coverage limit without reversing zoom. */
+export function livePlacement(
+	g: Layout,
+	art: WorldArt,
+	anchor: ScenePoint,
+	fit: number,
+	factor: number
+) {
+	return {
+		backdrop: placeWorld(g, art, anchor, anchor.y - 0.86 * WORLD_BODY_HEIGHT * fit),
+		panY: factor > 1 ? liveGround(g, fit, factor) - anchor.y : 0
+	};
 }
 
 /** A pinch released this close to a fit or a whole multiple lands on it exactly. */

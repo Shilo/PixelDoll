@@ -1,5 +1,5 @@
 // Preview's facing lineup: on a wide stage the selected facing stands beside other facings of the same character,
-// all at one shared whole-pixel scale, so an outfit can be judged from several sides at once.
+// all at one shared scale, so an outfit can be judged from several sides at once.
 import type { DirectionName } from '../../lib/rig/rig.ts';
 import type { Frame } from '../../lib/compose/compose.ts';
 import { PAIRS } from '../characterConfig.ts';
@@ -33,7 +33,7 @@ const GAP = 0.25;
 /** Clear space kept at each side of the stage. */
 const MARGIN = 16;
 
-/** Where the selected facing stands: the center of an odd row, left of center in an even one. */
+/** Index at the stage anchor. An even row has one more neighbor to the right. */
 export const focalSlot = (count: number) => Math.floor((count - 1) / 2);
 
 const twin = (d: DirectionName) => PAIRS.find((p) => p.includes(d))?.find((v) => v !== d);

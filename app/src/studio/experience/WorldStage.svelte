@@ -74,6 +74,7 @@
 		WORLD_BODY_HEIGHT,
 		rigScale,
 		liveGround,
+		livePlacement,
 		stageFit,
 		zoomBox,
 		zoomCeiling,
@@ -462,7 +463,7 @@
 		const source = resolveMount(view.project);
 		return source.kind === 'character' && mountCanFly(source.mount.project, source.mount.roles);
 	});
-	// How far any of the character's gear can reach: Preview's lineup sizes and spaces its facings by it.
+	// How far any of the character's gear can reach: Preview uses this to check which neighbors fit.
 	const reach = $derived.by(() => {
 		void doc.rev;
 		const p = view.project;
@@ -1761,7 +1762,7 @@
 			g.setTransform(dpr, 0, 0, dpr, 0, 0);
 			g.clearRect(0, 0, width, height);
 			g.imageSmoothingEnabled = false;
-			// The feet sit just above the playback bar in every view; only a Preview lineup lifts them to clear its ring.
+			// Preview reserves ring clearance. Live views reserve flight and action space.
 			const anchor = { x: place.feet.x, y: place.feet.y };
 			const live = experience.mode !== 'preview';
 			const fittingPose = fitting && 'project' in fitting ? fitting : undefined;
@@ -1794,17 +1795,18 @@
 			const worldFactor = cameraFit ? shared.scale / cameraFit : 1;
 			const actorScale = rigScale(cameraFit, shared.scale, referenceHeight, dpr);
 			const fit = actorScale / worldFactor;
-			let panY = 0;
+
 			const gearAbove = live ? Math.max(reach?.y ?? 0, bodyFrame?.y ?? 0) : 0;
 			if (live) {
 				if (touchRight !== null)
 					anchor.x = Math.min(anchor.x, Math.floor((place.stage.l + place.edge + touchRight) / 2));
 				anchor.y = liveGround(place, cameraFit);
-				panY = liveGround(place, cameraFit, worldFactor) - anchor.y;
 			}
 			const magnification = worldFactor;
 			const art = worldArt(ui.theme);
-			const backdrop = placeStillWorld(place, art);
+			const { backdrop, panY } = live
+				? livePlacement(place, art, anchor, cameraFit, worldFactor)
+				: { backdrop: placeStillWorld(place, art), panY: 0 };
 			// Reserve the same ground line whether or not a companion or ring is visible.
 			if (!live)
 				anchor.y -= Math.ceil(
@@ -1847,10 +1849,13 @@
 				point: { x: number; y: number },
 				scale: number
 			) => {
-				// At fractional source-pixel scales, rounding the padded frame origin
-				// before rasterization displaces the painted body's center.
-				if (!Number.isInteger(scale * (live ? 1 : zoom.value) * dpr))
-					return { x: point.x - frame.x * scale, y: point.y - frame.y * scale };
+				// Snap the projected ground before subtracting a fractional frame offset.
+				if (!Number.isInteger(scale * (live ? 1 : zoom.value) * dpr)) {
+					const origin = inspecting
+						? cameraFramePosition({ x: 0, y: 0 }, point, scale, zoom, dpr)
+						: { x: Math.round(point.x * dpr) / dpr, y: Math.round(point.y * dpr) / dpr };
+					return { x: origin.x - frame.x * scale, y: origin.y - frame.y * scale };
+				}
 				return inspecting
 					? cameraFramePosition(frame, point, scale, zoom, dpr)
 					: framePosition(frame, point, scale, dpr);

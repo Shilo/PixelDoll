@@ -1,3 +1,5 @@
+import { characterMountView } from '../../src/studio/experience/characterMount.ts';
+import { FLIGHT_REACH, WORLD_BODY_HEIGHT } from '../../src/studio/experience/zoom.ts';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, test } from 'vitest';
 import {
@@ -57,6 +59,23 @@ const gait = (direction: DirectionName): MountView => {
 };
 
 describe('mount seat sampling', () => {
+	test('the bundled Griffin and rider fit the live flight reserve on every facing', () => {
+		const ground = { x: 0, y: 0 },
+			h = WORLD_BODY_HEIGHT;
+		for (const direction of DIRECTIONS) {
+			const result = characterMountView(ridden.mount, direction, { moving: true, flying: true });
+			if (!result.ok) throw Error(result.reason);
+			const reach = mountedFrame(
+				{ w: 32, h, x: 16, y: h },
+				ground,
+				result.view,
+				{ x: 0, y: -ESTIMATED_HIP * h },
+				ground,
+				true
+			);
+			expect(reach.y, direction).toBeLessThanOrEqual(h * FLIGHT_REACH);
+		}
+	});
 	test('is deterministic, loops on its own timeline and ignores the rider clock', () => {
 		for (const direction of DIRECTIONS) {
 			const v = gait(direction);

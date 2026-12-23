@@ -200,7 +200,7 @@ export function experienceLayout(
 			panelReserved,
 			panelSettings.side,
 			showPlayback,
-			experience.screen === 'studio' ? PREVIEW_EXTRA : 0,
+			experience.screen !== 'characters' && !characters ? PREVIEW_EXTRA : 0,
 			{
 				characters,
 				visible: experience.visibleHeight,
@@ -208,8 +208,8 @@ export function experienceLayout(
 			}
 		);
 	if (experience.mode !== 'preview' || characters || !showPlayback) return place(0);
-	if (experience.screen !== 'studio') return place(experience.playbackHeight);
 	const base = place(0);
+	if (experience.screen !== 'studio' && base.sheet) return place(experience.playbackHeight);
 	const reserved = previewPlaybackHeight(base);
 	return reserved === base.playbackHeight ? base : place(reserved);
 }

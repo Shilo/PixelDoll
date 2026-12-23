@@ -1238,7 +1238,6 @@
 	"zoomControls": {
 		"sceneZoom": "シーンのズーム",
 		"titleWheelOrPinchToZoomFocus": "ホイールまたはピンチでズームします。シーンにフォーカスすると+、-、0が使えます。中クリックでリセットします。",
-		"percentOfTheCharacterSTrueSize": "キャラクターの実寸の{percent}%",
 		"resetSceneZoom": "シーンのズームをリセット",
 		"titleResetToTheFit0Or": "全体表示に戻す（シーンで0キーまたは中クリック）"
 	},

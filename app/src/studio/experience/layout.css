@@ -462,6 +462,13 @@
 .playback-bar.single-row {
 	flex-wrap: nowrap;
 }
+.single-row .facing-buttons {
+	flex-shrink: 0;
+	flex-wrap: nowrap;
+}
+.single-row .playback-move {
+	min-width: 0;
+}
 .playback-play-space {
 	flex: 0 0 44px;
 }

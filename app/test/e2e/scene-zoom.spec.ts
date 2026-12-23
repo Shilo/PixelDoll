@@ -1406,9 +1406,17 @@ test('wheel, keys, middle click and native controls only change zoom where the s
 	await expectAtFit(preview, 'wheel over a rail scrolls it instead of zooming');
 });
 
-test('New item keeps facing and zoom reachable on a phone', async ({ page }) => {
+test('New item keeps the side-panel camera and leaves facing and zoom reachable on a phone', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1024, height: 768 });
 	await openStudio(page, '/');
+	const camera = () =>
+		world(page).evaluate(({ dataset: d }) => [d.sceneAnchor, d.sceneFit, d.standingHeight]);
+	await settle(page);
+	const before = await camera();
 	await newItem(page);
+	await expect.poll(camera).toEqual(before);
 	await page.getByRole('button', { name: 'Copy the demo body', exact: true }).click();
 	const stage = world(page);
 	await expect(stage).toHaveAttribute('data-slot-mark', /south/);
@@ -2191,6 +2199,7 @@ test('playable zoom keeps absolute sprite size and covered backgrounds across re
 				const base = await readScene(host);
 				const body = await actorBounds(page, 255);
 				await shot(page, info, `live-${mode}-${theme}-${width}x${height}-fit`);
+				const fitWidth = (await backdrop(page)).image.width;
 				const scale = Math.max(base.min, base.fit * 0.75);
 				await setScale(page, scale);
 				await expect.poll(async () => (await readScene(host)).zoom).toBe(scale);
@@ -2199,7 +2208,9 @@ test('playable zoom keeps absolute sprite size and covered backgrounds across re
 						Math.abs((await actorBounds(page, 255)).height - (body.height * scale) / base.fit)
 					)
 					.toBeLessThanOrEqual(2);
-				expectCovered(await backdrop(page), `${mode} ${theme} ${width}x${height}`);
+				const reduced = await backdrop(page);
+				expect(reduced.image.width).toBeLessThanOrEqual(fitWidth + 0.01);
+				expectCovered(reduced, `${mode} ${theme} ${width}x${height}`);
 				await shot(page, info, `live-${mode}-${theme}-${width}x${height}-low`);
 				await setScale(page, base.max);
 				await expect.poll(async () => (await readScene(host)).zoom).toBe(base.max);

@@ -1272,7 +1272,6 @@
 	"zoomControls": {
 		"sceneZoom": "Scene zoom",
 		"titleWheelOrPinchToZoomFocus": "Wheel or pinch to zoom. Focus the scene for +, -, and 0. Middle-click resets.",
-		"percentOfTheCharacterSTrueSize": "{percent}% of the character's true size",
 		"resetSceneZoom": "Reset scene zoom",
 		"titleResetToTheFit0Or": "Reset to the fit (0 or middle-click in the scene)"
 	},

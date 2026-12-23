@@ -1238,7 +1238,6 @@
 	"zoomControls": {
 		"sceneZoom": "장면 확대/축소",
 		"titleWheelOrPinchToZoomFocus": "휠 또는 핀치로 확대/축소해요. +, -, 0을 쓰려면 장면에 포커스하세요. 가운데 클릭하면 초기화돼요.",
-		"percentOfTheCharacterSTrueSize": "캐릭터 실제 크기의 {percent}%",
 		"resetSceneZoom": "장면 확대/축소 초기화",
 		"titleResetToTheFit0Or": "맞춤으로 초기화(0 또는 장면에서 가운데 클릭)"
 	},

@@ -121,7 +121,7 @@ export const PREVIEW_EXTRA = 550 - COMPACT_STAGE;
 const MIN_SHEET = 200;
 /** Studio and creation aim for the same panel height in portrait, within each stage's space budget. */
 const sheetTarget = (height: number) => Math.round(0.62 * height);
-/** A stage this wide holds eight directions and every other playback button in one row, or two with a long move name. */
+/** A stage this wide holds eight directions and every other playback button in one row by shortening long move names. */
 const EIGHT_FACING_STAGE = 740;
 /** The least height above a wrapped playback bar: a 64 px frame at its own size, 16 px below the stage top. */
 const WRAPPED_STAGE = 16 + 64;
@@ -185,13 +185,20 @@ export function layout(
 	const target = portrait ? sheetTarget(h) : Math.max(240, h * 0.45);
 	const extraPlayback = playbackHeight - PLAYBACK_HEIGHT;
 	// A phone with the panel open needs headroom for a rider and room for the toolbar.
-	const portraitRoom = playbackExtra === PREVIEW_EXTRA ? 252 : Math.ceil(PHONE_HERO / COMPACT_FILL);
+	const fixedRows = portrait && playbackExtra === PREVIEW_EXTRA;
+	// Reserve Preview's second row in every mode. A narrower open sheet cycles facings instead.
+	const rowSpace = fixedRows
+		? w >= 384 && w < EIGHT_FACING_STAGE
+			? PLAYBACK_BUTTON
+			: 0
+		: extraPlayback;
+	const portraitRoom = fixedRows ? 252 : Math.ceil(PHONE_HERO / COMPACT_FILL);
 	const heroFloor =
 		headerBottom +
 		tabs +
 		STAGE_FLOOR +
 		(portrait
-			? portraitRoom + Math.max(0, extraPlayback)
+			? portraitRoom + Math.max(0, rowSpace)
 			: PHONE_HERO / 0.75 - (showPlayback ? 0 : PLAYBACK_HEIGHT));
 	let sheetHeight = sheet
 		? Math.round(Math.min(h - 250, target, Math.max(MIN_SHEET, h - heroFloor)))
@@ -205,8 +212,9 @@ export function layout(
 		} else sheetHeight = h - headerBottom - tabs - STAGE_FLOOR >= MIN_SHEET ? MIN_SHEET : 0;
 	}
 	if (studio && sheet && sheetHeight) {
-		const available = h - headerBottom - tabs - STAGE_FLOOR - extraPlayback;
-		sheetHeight = available >= MIN_SHEET ? Math.min(sheetHeight, available) : 0;
+		const available = h - headerBottom - tabs - STAGE_FLOOR - rowSpace;
+		const targetHeight = fixedRows ? Math.max(sheetHeight, Math.ceil(h * 0.4)) : sheetHeight;
+		sheetHeight = available >= MIN_SHEET ? Math.min(targetHeight, available) : 0;
 	}
 	const openSheetTop = h - sheetHeight;
 	const panelOnly = studio && panelOpen && sheet && !sheetHeight;

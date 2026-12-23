@@ -1274,7 +1274,6 @@
 	"zoomControls": {
 		"sceneZoom": "Zoom da cena",
 		"titleWheelOrPinchToZoomFocus": "Use a roda do mouse ou faça o gesto de pinça para ajustar o zoom. Com foco na cena, use +, - e 0. Clique com o botão do meio para restaurar.",
-		"percentOfTheCharacterSTrueSize": "{percent}% do tamanho real do personagem",
 		"resetSceneZoom": "Restaurar zoom da cena",
 		"titleResetToTheFit0Or": "Voltar ao ajuste à tela (0 ou clique com o botão do meio na cena)"
 	},

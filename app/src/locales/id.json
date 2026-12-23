@@ -1238,7 +1238,6 @@
 	"zoomControls": {
 		"sceneZoom": "Zoom adegan",
 		"titleWheelOrPinchToZoomFocus": "Gulir roda mouse atau cubit untuk mengubah zoom. Fokuskan adegan untuk menggunakan +, -, dan 0. Klik tombol tengah untuk mengatur ulang.",
-		"percentOfTheCharacterSTrueSize": "{percent}% dari ukuran asli karakter",
 		"resetSceneZoom": "Atur ulang zoom adegan",
 		"titleResetToTheFit0Or": "Kembalikan ke ukuran pas (tekan 0 atau klik tombol tengah di adegan)"
 	},

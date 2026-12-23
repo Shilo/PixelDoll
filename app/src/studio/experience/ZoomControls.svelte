@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t } from 'whisper-i18n/svelte';
+	import { formatPercent, t } from 'whisper-i18n/svelte';
 	import { Minus, Plus } from '../icons.ts';
 	import { zoomStep, type SceneZoom } from './zoom.ts';
 	const description = $props.id();
@@ -17,12 +17,7 @@
 		/** A chosen scale, or null to show the fit again. */
 		onchange: (scale: number | null) => void;
 	} = $props();
-	const percent = $derived(Math.round(zoom.scale * 100));
-	const formatted = $derived(
-		new Intl.NumberFormat(document.documentElement.lang || undefined, { style: 'percent' }).format(
-			percent / 100
-		)
-	);
+	const formatted = $derived(formatPercent(Math.round(zoom.scale * 100) / 100));
 	const words = $derived(
 		labels ?? {
 			group: t('zoomControls.sceneZoom'),

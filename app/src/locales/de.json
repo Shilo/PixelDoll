@@ -1272,7 +1272,6 @@
 	"zoomControls": {
 		"sceneZoom": "Szenenzoom",
 		"titleWheelOrPinchToZoomFocus": "Zoome mit dem Mausrad oder mit zwei Fingern. Fokussiere die Szene für +, - und 0. Ein Mittelklick setzt den Zoom zurück.",
-		"percentOfTheCharacterSTrueSize": "{percent} % der Originalgröße der Figur",
 		"resetSceneZoom": "Szenenzoom zurücksetzen",
 		"titleResetToTheFit0Or": "Auf passende Größe zurücksetzen (0 oder Mittelklick in der Szene)"
 	},
