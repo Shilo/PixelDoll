@@ -3670,6 +3670,7 @@
 			"kneel": "Diz çök",
 			"wave": "El salla",
 			"sleep": "Uyuma",
+			"fightStance": "Dövüş duruşu",
 			"riding": "Binme"
 		},
 		"changeHint": "Yeni bir durum kaydeder, özgün poz değişmez. PixelLab bunun için ücret alır.",

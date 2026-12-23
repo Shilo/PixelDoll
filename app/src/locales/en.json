@@ -3670,6 +3670,7 @@
 			"kneel": "Kneel",
 			"wave": "Wave",
 			"sleep": "Sleep",
+			"fightStance": "Fighting stance",
 			"riding": "Riding"
 		},
 		"changeHint": "Saves a new state and leaves the original alone. PixelLab charges for this.",

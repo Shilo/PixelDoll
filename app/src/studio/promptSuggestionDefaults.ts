@@ -72,10 +72,21 @@ export const promptSuggestionDefaults: Record<SuggestionListKey, readonly Sugges
 		{
 			id: 'crouch',
 			titleKey: 'stateCapture.poses.crouch',
-			prompt: 'Bend both knees and lower the hips.'
+			prompt: 'Crouch low on both feet with the knees fully bent and the hands near the ground.'
 		},
 		{ id: 'sit', titleKey: 'stateCapture.poses.sit', prompt: 'Sit on the ground with knees bent.' },
 		{ id: 'kneel', titleKey: 'stateCapture.poses.kneel', prompt: 'Lower onto one knee.' },
+		{
+			id: 'lieDown',
+			titleKey: 'moveNames.lieDown',
+			prompt:
+				'Lie collapsed on the ground on one side, limbs loose, eyes closed, the whole body flat against the ground.'
+		},
+		{
+			id: 'fightStance',
+			titleKey: 'stateCapture.poses.fightStance',
+			prompt: 'Stand in a fighting stance, knees bent, both fists raised in front of the chest.'
+		},
 		{
 			id: 'wave',
 			titleKey: 'stateCapture.poses.wave',

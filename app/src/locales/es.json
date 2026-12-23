@@ -3678,6 +3678,7 @@
 			"kneel": "Arrodillarse",
 			"wave": "Saludar",
 			"sleep": "Dormir",
+			"fightStance": "Guardia de combate",
 			"riding": "Montar"
 		},
 		"changeHint": "Guarda un estado nuevo y no modifica el original. PixelLab cobra por esto.",

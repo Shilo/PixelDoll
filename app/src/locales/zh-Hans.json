@@ -3579,6 +3579,7 @@
 			"kneel": "单膝跪地",
 			"wave": "挥手",
 			"sleep": "睡觉",
+			"fightStance": "战斗姿势",
 			"riding": "骑乘"
 		},
 		"changeHint": "会另存为新状态，原姿势保持不变。PixelLab 会对此收费。",

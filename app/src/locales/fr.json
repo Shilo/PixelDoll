@@ -3678,6 +3678,7 @@
 			"kneel": "S’agenouiller",
 			"wave": "Saluer",
 			"sleep": "Dormir",
+			"fightStance": "Posture de combat",
 			"riding": "À cheval"
 		},
 		"changeHint": "Enregistre un nouvel état sans modifier l’original. PixelLab le facture.",

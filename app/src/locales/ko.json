@@ -3579,6 +3579,7 @@
 			"kneel": "무릎 꿇기",
 			"wave": "손 흔들기",
 			"sleep": "잠자기",
+			"fightStance": "전투 자세",
 			"riding": "탑승"
 		},
 		"changeHint": "새 상태로 저장하고 원본은 그대로 둬요. PixelLab 요금이 부과돼요.",

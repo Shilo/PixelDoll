@@ -3579,6 +3579,7 @@
 			"kneel": "ひざまずく",
 			"wave": "手を振る",
 			"sleep": "眠る",
+			"fightStance": "戦いの構え",
 			"riding": "騎乗"
 		},
 		"changeHint": "新しい状態として保存し、元のポーズは変わりません。PixelLab の料金がかかります。",

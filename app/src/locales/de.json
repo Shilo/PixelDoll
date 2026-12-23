@@ -3670,6 +3670,7 @@
 			"kneel": "Knien",
 			"wave": "Winken",
 			"sleep": "Schlafen",
+			"fightStance": "Kampfhaltung",
 			"riding": "Reiten"
 		},
 		"changeHint": "Speichert einen neuen Zustand und lässt das Original unverändert. PixelLab berechnet das.",
