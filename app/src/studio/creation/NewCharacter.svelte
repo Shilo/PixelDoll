@@ -135,7 +135,6 @@
 		displayDirectionInSentence,
 		displayDirectionShort
 	} from '../displayDirection.ts';
-	import { displayDirection } from '../displayDirection.ts';
 	import { displayMove } from '../displayMove.ts';
 	import { displayError, displayMessage } from '../../lib/i18n.ts';
 	import { PreflightWarning, errorText, message, type Message } from '../../lib/message.ts';
