@@ -5,8 +5,8 @@
 	import { repository } from '../lib/repository.ts';
 	import {
 		browserDesktopPlatforms,
+		browserDesktopRelease,
 		desktopOs,
-		desktopRelease,
 		type DesktopRelease
 	} from '../lib/desktopReleases.ts';
 	import { browserModelContext, browserToolsEnabled } from '../lib/renderer.ts';
@@ -66,7 +66,7 @@
 		const current = (controller = new AbortController());
 		release = { state: 'checking' };
 		try {
-			const next = await desktopRelease(browserDesktopPlatforms(navigator), current.signal);
+			const next = await browserDesktopRelease(current.signal);
 			if (current.signal.aborted) return;
 			if (next === undefined) release = { state: 'none' };
 			else if (!next?.download)

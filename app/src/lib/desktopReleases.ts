@@ -27,7 +27,9 @@ export function browserDesktopPlatforms({
 		return [];
 	if (/Windows/i.test(userAgent)) return ['windows-x86_64'];
 	if (/Macintosh/i.test(userAgent)) return ['macos-aarch64', 'macos-x86_64'];
-	if (/Linux/i.test(userAgent)) return ['linux-x86_64'];
+	// No ARM package is published, so the feed has no entry under its key.
+	if (/Linux/i.test(userAgent))
+		return [/aarch64|\barm/i.test(`${userAgent} ${platform}`) ? 'linux-aarch64' : 'linux-x86_64'];
 	return [];
 }
 
@@ -110,4 +112,22 @@ export async function desktopRelease(
 			best = { version: entry.version, url: `${repository}/releases/tag/${entry.tag}`, download };
 	}
 	return best;
+}
+
+type ArchitectureHint = {
+	userAgentData?: {
+		getHighEntropyValues?(hints: string[]): Promise<{ architecture?: string }>;
+	};
+};
+
+/** The newest release for the computer this browser runs on. Chromium names x86_64 on every Linux computer, so there its
+ *  architecture hint decides. */
+export async function browserDesktopRelease(signal?: AbortSignal) {
+	const platforms = browserDesktopPlatforms(navigator);
+	if (platforms[0] === 'linux-x86_64') {
+		const { userAgentData } = navigator as ArchitectureHint;
+		const hints = await userAgentData?.getHighEntropyValues?.(['architecture']).catch(() => {});
+		if (hints?.architecture === 'arm') platforms[0] = 'linux-aarch64';
+	}
+	return desktopRelease(platforms, signal);
 }
