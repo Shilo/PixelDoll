@@ -241,6 +241,7 @@ export interface Item {
   //   ship its own layers as the "<item>@stowed" variant (invariant 13)
   materials: string[]; // recolor regions present in this item's pixels
   regions?: "shirt-shorts"; // base only (B15): garment grays carry their region in the blue LSB (even = shirt, odd = shorts)
+  bareGrays?: true; // split base only: garment grays that are not cloth (eyes, hair, feet) carry an odd red LSB, cloth an even one
   prompt: string; // the user's item description
   layers: Layer[]; // 1 layer ("main", role fg) or 2 ("fg" + "bg"); a stowed variant: 1 ("main", a stow role), or its owner's when kept in the hand
   baseHash: Sha256; // base the layers were extracted against

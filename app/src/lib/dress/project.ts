@@ -397,7 +397,8 @@ export async function saveSplit(
 		if (
 			cur.rig.baseHash === m.rig.baseHash &&
 			cur.rig.baseHash !== split.oldHash &&
-			cb.regions === base.regions
+			cb.regions === base.regions &&
+			cb.bareGrays === base.bareGrays
 		)
 			return rec; // another tab completed the same split
 		if (cur.rig.baseHash !== split.oldHash && cur.rig.baseHash !== m.rig.baseHash)
@@ -408,6 +409,7 @@ export async function saveSplit(
 			rec.moveRecovery?.bodyRigVersion === rigArtworkVersion(cur.rig, rec.character);
 		cb.layers = structuredClone(base.layers);
 		cb.regions = base.regions;
+		cb.bareGrays = base.bareGrays;
 		cb.materials = [...base.materials];
 		cur.materials = [
 			...cur.materials.filter((x) => x.owner !== cb.id),

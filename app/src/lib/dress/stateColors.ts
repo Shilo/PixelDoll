@@ -4,7 +4,7 @@
 import type { Img } from '../image/png.ts';
 import { bodyColorSnapper } from '../rig/palette.ts';
 import type { Project } from '../store/manifest.ts';
-import { isGarment, withoutRegions } from './regions.ts';
+import { marksOf, unmarked, withoutRegions } from './regions.ts';
 
 const states = (p: Project) =>
 	new Set(p.manifest.rig.animations.filter((a) => a.kind === 'state').map((a) => a.id));
@@ -15,23 +15,25 @@ export function stateColorMatcher(p: Project): ((image: Img) => Img) | undefined
 	const { rig, items } = p.manifest,
 		base = items.find((i) => i.id === rig.baseItem),
 		skip = states(p);
-	const reference = Object.entries(base?.layers[0]?.cells ?? {})
+	if (!base) return undefined;
+	const marks = marksOf(base);
+	const reference = Object.entries(base.layers[0]?.cells ?? {})
 		.filter(([clip]) => !skip.has(clip))
 		.flatMap(([, dirs]) => Object.values(dirs ?? {}).flat())
 		.flatMap((hash) => {
 			const image = hash && p.images.get(hash);
-			return image ? [withoutRegions(image)] : [];
+			return image ? [withoutRegions(image, marks)] : [];
 		});
 	if (!reference.some((image) => image.data.some((v, i) => i % 4 === 3 && v))) return undefined;
 	// A color already in a body recolor ramp is recolored with the body wherever it is, so it stays.
 	const ramps = new Set(
 		p.manifest.materials
-			.filter((material) => material.owner === base?.id)
+			.filter((material) => material.owner === base.id)
 			.flatMap((material) => material.ramp.map((hex) => parseInt(hex.slice(1), 16)))
-			.map((c) => (isGarment(c) ? c & ~1 : c))
+			.map((c) => unmarked(c, marks))
 	);
 	const snap = bodyColorSnapper(reference, ramps);
-	return (image) => snap(withoutRegions(image));
+	return (image) => snap(withoutRegions(image, marks));
 }
 
 const drift = new Map<string, boolean>();
@@ -42,16 +44,16 @@ export function stateColorDrift(p: Project, anim: string): boolean {
 	const key = `${rig.baseHash}|${anim}`;
 	const known = drift.get(key);
 	if (known !== undefined) return known;
-	const cells = Object.values(
-		items.find((i) => i.id === rig.baseItem)?.layers[0]?.cells?.[anim] ?? {}
-	).flat();
+	const base = items.find((i) => i.id === rig.baseItem),
+		cells = Object.values(base?.layers[0]?.cells?.[anim] ?? {}).flat();
 	const match = cells.length ? stateColorMatcher(p) : undefined;
 	const result =
+		!!base &&
 		!!match &&
 		cells.some((hash) => {
 			const image = hash && p.images.get(hash);
 			if (!image) return false;
-			const before = withoutRegions(image),
+			const before = withoutRegions(image, marksOf(base)),
 				after = match(image);
 			return after.data.some((v, i) => v !== before.data[i]);
 		});

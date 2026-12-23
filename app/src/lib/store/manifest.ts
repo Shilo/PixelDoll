@@ -147,6 +147,9 @@ export interface Item {
 	underAll?: string[];
 	materials: string[];
 	regions?: 'shirt-shorts'; // B15 base only: garment grays carry their region in the blue LSB (even = shirt, odd = shorts)
+	/** @internal Split base only: the garment grays that are not cloth (eyes, hair, feet) carry an odd red LSB, cloth an even
+	 *  one. Absent on a body split before that mark: its Shirt and Shorts keep those grays. */
+	bareGrays?: true;
 	prompt: string;
 	layers: Layer[];
 	baseHash: Sha256;

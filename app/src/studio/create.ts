@@ -6724,6 +6724,7 @@ export async function resolveMoveCandidate(
 				provenance: base.provenance,
 				layers: base.layers,
 				regions: base.regions,
+				bareGrays: base.bareGrays,
 				materials: base.materials
 			});
 			manifest.materials = [
