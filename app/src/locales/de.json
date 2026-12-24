@@ -3045,7 +3045,7 @@
 			"title": "Neue Figur",
 			"replaceDraft": {
 				"title": "Nicht erstellte Figur ersetzen?",
-				"body": "Die Figur, die du noch nicht erstellt hast, geht verloren. An seiner Stelle öffnet sich das Setup dieses Versuchs.",
+				"body": "Die Figur, die du noch nicht erstellt hast, geht verloren. An ihrer Stelle öffnet sich das Setup dieses Versuchs.",
 				"action": "Ersetzen",
 				"newer": "Deine nicht erstellte Figur wurde gerade geändert. Die neuere Version ersetzen?"
 			},

@@ -136,6 +136,7 @@
 			place = 'backup';
 			error = message('librarySettings.debugNotSaved');
 			reportCause = undefined;
+			status = undefined;
 		}
 	}
 
