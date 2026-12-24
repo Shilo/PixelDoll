@@ -73,6 +73,8 @@
 	/** The failure behind `error` when it was unexpected, for Report; guidance such as a too-large file has none. */
 	let reportCause = $state.raw<unknown>();
 	let status = $state<Message>();
+	/** The section whose action `error` or `status` is about: the result shows there, not below the whole panel. */
+	let place = $state<'backup' | 'originals' | 'restore' | 'archived'>('backup');
 	const preview: RestorePreview | undefined = $derived(
 		plan && {
 			name: filename,
@@ -97,6 +99,7 @@
 	const dropHint = `${heading}-drop`;
 	const debugHint = `${heading}-debug`;
 	const originalsHint = `${heading}-originals`;
+	const show = (line: Element) => line.scrollIntoView({ block: 'nearest' });
 	const keys = () => [app.key, readSavedKey()];
 	const today = () => new Date().toISOString().slice(0, 10);
 	onMount(() => {
@@ -109,9 +112,10 @@
 		);
 	});
 
-	async function perform(action: () => Promise<void>) {
+	async function perform(section: typeof place, action: () => Promise<void>) {
 		if (busy) return;
 		busy = true;
+		place = section;
 		error = undefined;
 		reportCause = undefined;
 		status = undefined;
@@ -129,13 +133,14 @@
 	const debugging = $derived(developerModeEnabled() && !workspaceCopy);
 	function changeDebugDetails(on: boolean) {
 		if (!setDebugDetails(on)) {
+			place = 'backup';
 			error = message('librarySettings.debugNotSaved');
 			reportCause = undefined;
 		}
 	}
 
 	function backup() {
-		return perform(async () => {
+		return perform('backup', async () => {
 			if (await downloadLibraryBackup()) status = message('librarySettings.backupOmissions');
 		});
 	}
@@ -183,7 +188,7 @@
 	}
 
 	function downloadArchive(id?: string, number?: number) {
-		return perform(async () => {
+		return perform('archived', async () => {
 			const bytes = await downloadArchivedBackup(keys(), id);
 			if (bytes) saveZip(bytes, `pixeldoll-${today()}${number ? `-${number}` : ''}.archived.zip`);
 			else archives = await listArchiveDownloads();
@@ -209,7 +214,7 @@
 	async function reviewFiles(files: File[]) {
 		if (dropBlocked()) return;
 		keepArchived = false;
-		await perform(async () => {
+		await perform('restore', async () => {
 			const [file] = files;
 			if (files.length !== 1 || !file) {
 				error = message('openWorkspace.chooseOne');
@@ -233,7 +238,7 @@
 	async function leaveReview(save: boolean) {
 		const reviewed = plan;
 		if (save && reviewed) {
-			await perform(async () => {
+			await perform('restore', async () => {
 				try {
 					const result = await restoreCharacters(reviewed, {
 						keepArchived,
@@ -268,6 +273,32 @@
 	ondragover={drop.over}
 	ondrop={drop.drop}
 />
+
+{#snippet result(section: typeof place)}
+	{#if place === section}
+		{#if busy}<p class="bu-muted settings-description" role="status" {@attach show}>
+				{t('common.preparing')}
+			</p>{/if}
+		{#if error}<p
+				class="bu-notice"
+				data-size="compact"
+				data-tone="danger"
+				role="alert"
+				{@attach show}
+			>
+				<TriangleAlert size={14} aria-hidden="true" />{displayMessage(
+					error
+				)}{#if reportCause !== undefined}<ReportButton
+						area="Settings"
+						error={reportCause}
+						message={typeof error === 'object' ? error : undefined}
+					/>{/if}
+			</p>{/if}
+		{#if status}<p class="settings-description" role="status" {@attach show}>
+				{displayMessage(status)}
+			</p>{/if}
+	{/if}
+{/snippet}
 
 <div class="library-settings" aria-busy={busy}>
 	{#if preview}
@@ -347,6 +378,7 @@
 					>{t(additions ? 'librarySettings.restore' : 'common.save')}</button
 				>
 			</div>
+			{@render result('restore')}
 		</section>
 	{:else}
 		<section class="library-task">
@@ -366,6 +398,7 @@
 					</p>
 				{/if}
 			</div>
+			{@render result('backup')}
 			{#if debugging}
 				<SettingsItemToggle
 					setting="debug-details"
@@ -387,7 +420,7 @@
 				data-setting="originals"
 				disabled={busy}
 				aria-describedby={originalsHint}
-				onclick={() => perform(() => downloadOriginalGenerations())}
+				onclick={() => perform('originals', () => downloadOriginalGenerations())}
 			>
 				<Download size={18} aria-hidden="true" />
 				{t('librarySettings.originals')}
@@ -395,6 +428,7 @@
 			<p class="bu-muted settings-description" id={originalsHint}>
 				{t('librarySettings.originalsHint')}
 			</p>
+			{@render result('originals')}
 		</section>
 		<hr class="bu-separator" />
 		<section class="library-task">
@@ -425,6 +459,7 @@
 				{t(dropActive ? 'openWorkspace.release' : 'librarySettings.dropHint')}
 			</p>
 			<p class="bu-muted settings-description">{t('librarySettings.restoreHint')}</p>
+			{@render result('restore')}
 		</section>
 		{#if hasArchives}
 			<hr class="bu-separator" />
@@ -443,6 +478,7 @@
 							({formatNumber(number)}){/if}
 					</SettingsItemButton>
 				{/each}
+				{@render result('archived')}
 			</section>
 		{/if}
 	{/if}
@@ -508,17 +544,6 @@
 			{/snippet}
 		</ConfirmDialog>
 	{/if}
-	{#if busy}<p class="bu-muted settings-description" role="status">{t('common.preparing')}</p>{/if}
-	{#if error}<p class="bu-notice" data-size="compact" data-tone="danger" role="alert">
-			<TriangleAlert size={14} aria-hidden="true" />{displayMessage(
-				error
-			)}{#if reportCause !== undefined}<ReportButton
-					area="Settings"
-					error={reportCause}
-					message={typeof error === 'object' ? error : undefined}
-				/>{/if}
-		</p>{/if}
-	{#if status}<p class="settings-description" role="status">{displayMessage(status)}</p>{/if}
 </div>
 
 <style>

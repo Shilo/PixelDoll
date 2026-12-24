@@ -102,7 +102,8 @@
 	let connectingTeam = $state(false);
 	let problem = $state('');
 	let problemNotice = $state<HTMLParagraphElement>();
-	let done = $state('');
+	/** What the last action did, shown in the section it was started from. */
+	let done = $state<{ section: 'restore' | 'import'; text: string }>();
 	let now = $state(Date.now());
 	let pending = $state.raw<[string, ConflictNote[]][]>([]);
 	let character = $state('');
@@ -208,11 +209,11 @@
 		return status === 'synced' && syncedAt ? savedAgo(syncedAt) : t(statusLabels[status]);
 	});
 
-	async function run(action: () => Promise<unknown>, success?: () => string) {
+	async function run(action: () => Promise<unknown>, success?: () => typeof done) {
 		if (busy || connectingTeam) return;
 		busy = true;
 		problem = '';
-		done = '';
+		done = undefined;
 		try {
 			await action();
 			if (success) done = success();
@@ -305,7 +306,7 @@
 				const id = character;
 				history = (await versions(id)).filter((entry) => !entry.current && !entry.deleted);
 			},
-			() => t('cloudSync.restore.done')
+			() => ({ section: 'restore', text: t('cloudSync.restore.done') })
 		);
 	}
 
@@ -327,10 +328,13 @@
 					throw error;
 				}
 			},
-			() => (added ? t('cloudSync.import.added', { count: added }) : t('cloudSync.import.none'))
+			() => ({
+				section: 'import',
+				text: added ? t('cloudSync.import.added', { count: added }) : t('cloudSync.import.none')
+			})
 		);
 		await tick();
-		openPicker?.focus();
+		openPicker?.focus({ preventScroll: true }); // the result can be further away
 	}
 
 	function confirmDelete() {
@@ -367,6 +371,15 @@
 	{#if problem}<p class="notice bad small action-problem" role="alert" bind:this={problemNotice}>
 			<TriangleAlert size={14} aria-hidden="true" />{problem}
 		</p>{/if}
+	{#snippet result(section: 'restore' | 'import')}
+		{#if done?.section === section}<p
+				class="settings-description"
+				role="status"
+				{@attach (line) => line.scrollIntoView({ block: 'nearest' })}
+			>
+				{done.text}
+			</p>{/if}
+	{/snippet}
 	{#snippet keyNote()}<KeyReloadNote disabled={busy || connectingTeam} />{/snippet}
 	{#if !provider}
 		<section class="cloud-task">
@@ -588,6 +601,7 @@
 						<p class="bu-muted settings-description">{t('cloudSync.restore.none')}</p>
 					{/each}
 				{/if}
+				{@render result('restore')}
 			</section>
 		{/if}
 	{/if}
@@ -627,6 +641,7 @@
 			<SurfaceChevron />
 		</SettingsItemButton>
 		<p id="{statusId}-import" class="bu-muted settings-description">{t('cloudSync.import.hint')}</p>
+		{@render result('import')}
 	</section>
 
 	{#if provider}
@@ -673,8 +688,6 @@
 			</button>
 		</section>
 	{/if}
-
-	{#if done}<p class="settings-description" role="status">{done}</p>{/if}
 </div>
 
 {#if confirmingConflictDelete && !readOnly}
