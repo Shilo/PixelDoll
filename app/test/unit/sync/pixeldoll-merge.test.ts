@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { encodePngBytes } from '../../../src/lib/image/pngraw.ts';
 import { makeImg } from '../../../src/lib/image/png.ts';
 import { cellHash } from '../../../src/lib/rig/rig.ts';
+import type { PlayChoices } from '../../../src/lib/store/playChoices.ts';
 import type { DressedRecord, StoredProject } from '../../../src/lib/store/project.ts';
 import { Engine } from '../../../src/lib/sync/core/engine.ts';
 import { MemoryStore } from '../../../src/lib/sync/core/store.ts';
@@ -104,6 +105,30 @@ test('same-length move replacements retain the frames and pose data of one compl
 
 	const note = (await b.engine.conflicts()).get(id)?.find(({ path }) => !path.length);
 	expect([note?.a, note?.b]).toEqual(expect.arrayContaining([aEdit, bEdit]));
+});
+
+test('Play choices made on two devices merge without a question and upload no artwork', async () => {
+	const { a, b, id, remote } = await devices();
+	const uploaded = remote.putLog.length;
+	const choose = (d: typeof a, play: PlayChoices) => {
+		const record = structuredClone(d.library.records.get(id)) as StoredProject;
+		record.manifest.play = play;
+		d.library.records.set(id, record);
+	};
+	choose(a, { roles: { walk: 'rest', attack: 'swing' }, layering: { on: true, waist: 2 } });
+	choose(b, { roles: { walk: 'run', idle: 'rest' }, layering: { on: false, waist: 0 } });
+	expect(await a.engine.sync()).toBe('synced');
+	expect(await b.engine.sync()).toBe('synced');
+	expect(await a.engine.sync()).toBe('synced');
+
+	const live = (a.library.records.get(id) as StoredProject).manifest.play;
+	expect((b.library.records.get(id) as StoredProject).manifest.play).toEqual(live);
+	expect(live?.roles).toMatchObject({ attack: 'swing', idle: 'rest' });
+	expect(['rest', 'run']).toContain(live?.roles?.walk);
+	// Only the small revision files: no artwork pack, and no item again.
+	expect(remote.putLog.slice(uploaded).filter((path) => /^(packs|objects)\//.test(path))).toEqual(
+		[]
+	);
 });
 
 test('equipping an outfit-only item conflicts with removing its last saved outfit', async () => {

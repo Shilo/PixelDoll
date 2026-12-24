@@ -11,8 +11,7 @@ import {
 import { workspaceCopy } from '../lib/store/workspace-mode.ts';
 import { pwa } from '../lib/pwa.ts';
 import { developerModeEnabled } from './developerMode.svelte.ts';
-import { mountAtDefaults, riderChoicesSaved } from './experience/riderPose.ts';
-import { liveRolesSaved, liveViewsAtDefaults } from './experience/liveViews.ts';
+import { mountAtDefaults } from './experience/riderPose.ts';
 import { panelSettings } from './experience/panelSettings.svelte.ts';
 import {
 	creationDefaults,
@@ -25,7 +24,7 @@ import {
 import type { ResetScope } from './resetSettings.ts';
 import type { ItemDrawing } from '../lib/rig/rig.ts';
 import { suggestionSectionAtDefaults } from './promptSuggestions.svelte.ts';
-import { doc, ui } from './state.svelte.ts';
+import { doc, store, ui } from './state.svelte.ts';
 import { startupUpdatePreference } from './startupUpdatePreference.ts';
 import {
 	demoItemsShown,
@@ -158,8 +157,8 @@ const atDefaults = {
 	audio: audioAtDefaults,
 	wardrobe: () =>
 		!sharedItemsHiddenForAll() && !demoItemsShown() && !sharedItemsHiddenForCharacter(doc.id),
-	mount: () => mountAtDefaults(doc.id),
-	live: () => panelSettings.autoHide && liveViewsAtDefaults(doc.id),
+	mount: mountAtDefaults,
+	live: () => panelSettings.autoHide,
 	export: () => exportDefaults === true,
 	developer: () => !developerModeEnabled(),
 	characters: () => creationAtDefaults('characters'),
@@ -168,12 +167,19 @@ const atDefaults = {
 	items: () => creationAtDefaults('items')
 };
 
+/** What the open character plays and how it rides on these pages is saved with it, so only their own Reset clears it. */
+function characterAtDefaults(scope: ResetScope) {
+	// The project changes in place, so doc.rev marks a saved choice.
+	void doc.rev;
+	const play = store.project?.manifest.play;
+	if (scope === 'mount') return !play?.ridingPose && !play?.mountAttacks;
+	return scope !== 'live' || (!play?.roles && !play?.layering);
+}
+
 export function settingsAtDefaults(scope: ResetScope) {
 	return scope === 'all'
 		? Object.values(atDefaults).every((check) => check()) &&
 				(!pwaState.current.enabled || startupUpdates.current) &&
-				!hasHiddenCharacterWardrobes() &&
-				!riderChoicesSaved() &&
-				!liveRolesSaved()
-		: atDefaults[scope]();
+				!hasHiddenCharacterWardrobes()
+		: atDefaults[scope]() && characterAtDefaults(scope);
 }

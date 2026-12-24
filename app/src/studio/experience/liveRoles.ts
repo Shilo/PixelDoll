@@ -1,34 +1,18 @@
-// Which State or Move each Live Views action plays (docs/design/live-view-controls-plan.md). Pure: the saved choices
-// live in liveSettings.ts. They drive Top-down and Side-scroller, and exports carry the same chains as export.roles
-// (liveViews.ts exportPlayRoles) for every runtime to play; generation never reads them.
+// Which State or Move each Live Views action plays (docs/design/live-view-controls-plan.md). Pure: the choices are
+// saved with the character (playChoices.ts). They drive Top-down and Side-scroller, and exports carry the same chains as
+// export.roles (liveViews.ts exportPlayRoles) for every runtime to play; generation never reads them.
 import { clipKind } from '../../lib/runtime/timeline.js';
 import { moveWords } from '../../lib/rig/clips.ts';
 import { DEFAULT_MOVE } from '../../lib/rig/rig.ts';
 import { BREATHING, canBreathe, derivedClipId } from '../../lib/rig/derivedClips.ts';
 import type { PlayRole, RigAnimation } from '../../lib/store/manifest.ts';
+import type { ChoiceRole, LiveRoleChoices } from '../../lib/store/playChoices.ts';
 import { ANIMAL_ACTIONS } from '../moveActions.ts';
 
-export const LIVE_ROLES = [
-	'idle',
-	'walk',
-	'run',
-	'attack',
-	'jump',
-	'attackUp',
-	'attackDown'
-] as const satisfies readonly PlayRole[];
 export type LiveRole = PlayRole;
-/** Choices about flight (characterMount.ts mountClips): never Play roles, so exports carry them in mount.json alone, not
- *  export.roles. Without a flight move, a mount stays on the ground and a character on foot flies in Idle. */
-export const MOUNT_ROLES = ['fly'] as const;
-export type MountRole = (typeof MOUNT_ROLES)[number];
-export type ChoiceRole = LiveRole | MountRole;
-export const CHOICE_ROLES: readonly ChoiceRole[] = [...LIVE_ROLES, ...MOUNT_ROLES];
 /** Fly's choice that turns flight off, for a character whose move names suggest flight by accident. Never a clip ID
  *  (rig.ts IDs start with a letter or digit). */
 export const NO_FLIGHT = '-';
-/** The saved choice per role; a missing role plays its Automatic clip. */
-export type LiveRoleChoices = Partial<Record<ChoiceRole, string>>;
 
 /** Words in a clip's ID or name that name an action; a trailing * also matches any word starting with it ("walk*" takes
  * "walking" and "walkcycle"), and two words match only side by side: "rear" alone is a view. Stab matches whole so

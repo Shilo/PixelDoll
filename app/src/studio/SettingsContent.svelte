@@ -68,7 +68,7 @@
 	import type { DesktopRendererBuild } from '../desktop/native.ts';
 	import type { DesktopBuild } from '../desktop/desktopUpdates.ts';
 	import { message } from '../lib/message.ts';
-	import { characterName, setTheme, store, toast, ui } from './state.svelte.ts';
+	import { characterName, doc, setTheme, store, toast, ui } from './state.svelte.ts';
 	import { openerLabel } from './openerLabel.ts';
 	import { showTipsAgain, tipsEnabled } from './tips/tips.svelte.ts';
 	import {
@@ -860,7 +860,15 @@
 	>
 		<div class="reset-description">
 			<p>
-				{t(resetScope === 'all' ? 'settings.reset.description' : 'settings.reset.pageDescription')}
+				{#if resetScope === 'all'}
+					{t('settings.reset.description')} {t('settings.reset.characters')}
+				{:else if doc.id && resetScope === 'live'}
+					{t('settings.reset.pageCharacter', { name: characterName() })}
+				{:else if doc.id && resetScope === 'mount'}
+					{t('settings.reset.mountCharacter', { name: characterName() })}
+				{:else}
+					{t('settings.reset.pageDescription')}
+				{/if}
 			</p>
 			<p>{t('settings.reset.kept')}</p>
 		</div>

@@ -109,7 +109,16 @@ export interface Manifest {
   slots: Slot[]; // array order = tie-break for equal z (earlier draws first)
   items: Item[]; // includes the base: the one item in the base slot ("body" saved, "base" exported)
   presets: Preset[]; // saved outfits; presets[0] is the default
+  play?: PlayChoices; // Studio only: Play mode choices and how it rides, absent at their defaults; exports drop it
   export?: ExportInfo; // only in an exported manifest.json
+}
+
+/** A clip that no longer exists plays Automatic. */
+export interface PlayChoices {
+  roles?: Partial<Record<PlayRole | "fly", string>>; // clip id per action
+  layering?: { on: boolean; waist: number }; // Walk while attacking and its waist line, in px
+  ridingPose?: string; // clip id
+  mountAttacks?: true; // Attack with: Mount
 }
 
 // ---------- rig ----------

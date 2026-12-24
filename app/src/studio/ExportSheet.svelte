@@ -637,11 +637,10 @@
 		const { project: p, look } = prepared;
 		const snapshot = { ...p, manifest: structuredClone(p.manifest) };
 		const actionLayering = exportActionLayering(
-			doc.id,
-			snapshot.manifest.rig.animations,
+			snapshot.manifest,
 			actionLayers && supportsActionLayers
 		);
-		const roles = exportPlayRoles(doc.id, snapshot);
+		const roles = exportPlayRoles(snapshot);
 		let stale = false;
 		void (async () => {
 			const qa = rec?.rigQa as { clips?: Record<string, { fails?: unknown }> } | undefined;
@@ -676,7 +675,7 @@
 					rpgWalk: w,
 					actionLayering,
 					roles,
-					mount: isRpgMaker(e) ? undefined : await exportMountPair(doc.id, snapshot, look.items)
+					mount: isRpgMaker(e) ? undefined : await exportMountPair(snapshot, look.items)
 				})),
 				rigIssues
 			};

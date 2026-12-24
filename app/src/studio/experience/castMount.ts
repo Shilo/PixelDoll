@@ -33,14 +33,8 @@ import {
 
 /** The settings a character's cast still is drawn with beyond the plain still: the mount's while it shows (with linked
  *  mounts' loads), and Stow; '' while neither is on. */
-export function castKey(id: string) {
-	const mount = experience.mountShown && [
-		experience.mountLegs,
-		experience.flying,
-		experience.ridingPoses[id] ?? '',
-		experience.liveRoles[id]?.idle ?? '',
-		mountLoads()
-	];
+export function castKey() {
+	const mount = experience.mountShown && [experience.mountLegs, experience.flying, mountLoads()];
 	return mount || experience.stowed ? JSON.stringify([mount, experience.stowed]) : '';
 }
 
@@ -63,7 +57,6 @@ const mountedRenders = new WeakMap<
  *  ground in the image. `facing` asks for a travel facing (default: the character's default facing); `direction` is the
  *  facing the rider is drawn in. A string is why the mount cannot carry it there; null when nothing could be drawn. */
 export function mountedRider(
-	id: string,
 	project: Project,
 	items: Preset['items'],
 	{
@@ -94,9 +87,9 @@ export function mountedRider(
 		velocity: { x: 0, y: 0 },
 		riding: true,
 		defaultDirection: facing,
-		riderPose: activeRiderPose(id, project.manifest),
+		riderPose: activeRiderPose(project.manifest),
 		items,
-		clips: currentLiveClips(id, project.manifest.rig.animations)
+		clips: currentLiveClips(project.manifest)
 	});
 	const place = mountPlacement(
 		project,
@@ -161,16 +154,15 @@ export function rideImage(
  * carry this character (Preview hides it then too).
  */
 export function mountedStill(
-	id: string,
 	project: Project,
 	items: Preset['items'],
 	revision = 0,
 	bodyFitting?: BodyFitting
 ): CharacterStill | null {
-	const cacheKey = stableStringify([revision, items, castKey(id)]);
+	const cacheKey = stableStringify([revision, items, castKey()]);
 	const cached = mountedRenders.get(project);
 	if (cached?.key === cacheKey && cached.bodyFitting === bodyFitting) return cached.still;
-	const rider = mountedRider(id, project, items, { bodyFitting, stowed: experience.stowed });
+	const rider = mountedRider(project, items, { bodyFitting, stowed: experience.stowed });
 	let still: CharacterStill | null = null;
 	if (rider && typeof rider !== 'string') {
 		const { image, ground } = rider;
@@ -195,7 +187,6 @@ export function mountedStill(
 /** The cast's variant for castKey's settings: mounted while the mount shows and can carry the character, stowed while
  *  Stow is on and it holds an item (on the mount too); null where it looks plain. */
 export function castVariant(
-	id: string,
 	project: Project,
 	items: Preset['items'],
 	revision = 0,
@@ -206,7 +197,7 @@ export function castVariant(
 	const mounted =
 		experience.mountShown &&
 		ridesMount(project.manifest.rig.mount) &&
-		mountedStill(id, project, items, revision, bodyFitting);
+		mountedStill(project, items, revision, bodyFitting);
 	if (mounted)
 		return {
 			still: mounted,
@@ -220,7 +211,7 @@ export function castVariant(
 
 /** The cast's variant drawn with the settings now, if any. */
 export function castLook(id: string, entry: CastVariant | undefined = stills.get(id)) {
-	const key = castKey(id);
+	const key = castKey();
 	return key && entry?.cast?.key === key && entry.cast.still ? entry.cast : undefined;
 }
 

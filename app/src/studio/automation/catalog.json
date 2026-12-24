@@ -889,7 +889,7 @@
 	{
 		"name": "set_play_role",
 		"title": "Set a Play mode role",
-		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none), the clip that mount flies with (mountFly) and which of them attacks (attackWith). Role fly is the clip this character flies with, on foot and as a mount. When ridden it also moves with its own idle, walk, run, jump and attack choices; the rider's mount.json holds only idle, walk and flight. With none, returns the current choices. These also feed engine exports on this device. Use this tool to restore the prior settings.",
+		"description": "Choose what Play uses for the open character, each optional: the saved Move or State an action plays (pass role with clipId, or an empty clipId for Automatic), the Riding pose, attack layering, the mount it rides (the default Griffin, another saved character, itself or none), the clip that mount flies with (mountFly) and which of them attacks (attackWith). Role fly is the clip this character flies with, on foot and as a mount. When ridden it also moves with its own idle, walk, run, jump and attack choices; the rider's mount.json holds only idle, walk and flight. With none, returns the current choices. They are saved in the character, so its engine exports, backups and Cloud Sync carry them. Use this tool to restore the prior settings.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["characterId"],
@@ -5880,7 +5880,7 @@
 							"audio"
 						]
 					},
-					"description": "Sections to reset instead of values."
+					"description": "Sections to reset instead of values. mount also resets the open character's Riding pose and Attack with."
 				}
 			},
 			"additionalProperties": false
@@ -5896,7 +5896,7 @@
 	{
 		"name": "reset_preferences_or_delete_suggestions",
 		"title": "Reset preferences or delete custom suggestions",
-		"description": "Reset the selected settings sections to their defaults. Resetting promptSuggestions permanently deletes custom suggestions and restores built-ins. Only when the user asks. Use set_preferences to restore earlier settings values.",
+		"description": "Reset the selected settings sections to their defaults. mount also resets the open character's Riding pose and Attack with; set_play_role sets them again. Resetting promptSuggestions permanently deletes custom suggestions and restores built-ins. Only when the user asks. Use set_preferences to restore earlier settings values.",
 		"inputSchema": {
 			"type": "object",
 			"required": ["sections"],

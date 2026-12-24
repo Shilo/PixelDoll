@@ -3,7 +3,6 @@ import { cancelStartupUpdate } from '../../lib/startup-update.ts';
 import { resolveZoom, type SceneCamera } from './zoom.ts';
 import type { MountLegMode } from './mountLegs.ts';
 import { readMountPreferences } from './mountStorage.ts';
-import { livePreferences } from './liveSettings.ts';
 import { layout, PREVIEW_EXTRA, previewPlaybackHeight, type Screen } from './geometry.ts';
 import { holdScreenOpener } from './focus.ts';
 import type { DirectionName, Rig } from '../../lib/rig/rig.ts';
@@ -57,7 +56,6 @@ export interface FrozenFrame {
 	direction: DirectionName;
 }
 const saved = readMountPreferences();
-const liveSaved = livePreferences.read();
 export const experience = $state({
 	screen: 'characters' as Screen,
 	/** The open creation screen: its flow, its character ('' for New character, which has none yet), what its Back returns
@@ -99,16 +97,9 @@ export const experience = $state({
 	stowed: saved.stowed,
 	/** A linked mount that can fly carries the rider in the air in Preview (Mount settings). Play flies with its own Fly. */
 	flying: saved.flying,
-	/** Characters whose mount attacks in Play instead of them (Mount settings, Attack with). */
-	mountAttacks: saved.mountAttacks,
 	mountLegs: saved.legs as MountLegMode,
-	/** The Riding pose per character ID; a character without one rides with Ride or Standing. */
-	ridingPoses: saved.poses,
 	/** The Preview selection a rider pose replaced, restored on dismount. */
 	riderPoseReplaced: null as { projectId: string; clip: string; pose: string } | null,
-	/** The Live Views clip chosen per character ID and action (liveRoles.ts); a missing one plays Automatic. */
-	liveRoles: liveSaved.roles,
-	liveLayering: liveSaved.layering ?? {},
 	mountLegIssue: '',
 	presentation: 'animation' as string,
 	/** The chosen zoom in CSS px per world unit, shared by all views; null shows each view's fit. */

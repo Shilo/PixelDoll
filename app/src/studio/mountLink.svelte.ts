@@ -1,5 +1,5 @@
-// Loads the characters riders link as mounts (Rig.mount), each as its own Studio shows it: saved outfit and colors,
-// reloaded whenever it is saved (linkedRevision). Reads happen outside rendering; the stage redraws when one lands.
+// Loads the characters riders link as mounts (Rig.mount), each as its own Studio shows it: saved outfit, colors and
+// Play choices, reloaded whenever it is saved (linkedRevision). Reads happen outside rendering; the stage redraws when one lands.
 import { SvelteMap } from 'svelte/reactivity';
 import { recolor } from '../lib/dress/dress.ts';
 import { openSource } from '../lib/dress/project.ts';
@@ -38,6 +38,7 @@ function read(id: string, revision: string) {
 					name,
 					project: recolor(r.project, outfit?.variants ?? {}),
 					items: outfit?.items ?? {},
+					roles: r.project.manifest.play?.roles,
 					bodyFitting: r.record?.bodyFitting
 				}
 			});
@@ -61,8 +62,7 @@ function read(id: string, revision: string) {
 
 const resolution = (id: string): MountResolution => {
 	const entry = loaded.get(id);
-	if (entry?.mount)
-		return { kind: 'character', mount: { ...entry.mount, roles: experience.liveRoles[id] } };
+	if (entry?.mount) return { kind: 'character', mount: entry.mount };
 	return { kind: entry?.failed ?? 'loading' };
 };
 
@@ -103,7 +103,7 @@ export async function loadedMount(rider: Project): Promise<MountResolution> {
 
 setMountResolver(
 	(rider: Project) => mountCharacter(mountId(rider.manifest.rig.mount)),
-	() => [counter.loads, [...loaded.keys()].map(linkedRevision), experience.liveRoles]
+	() => [counter.loads, [...loaded.keys()].map(linkedRevision)]
 );
 
 setMountMotion((moving) => ({

@@ -5,7 +5,6 @@ import { selectLanguage } from '../lib/i18n.ts';
 import { defaultExportSettings, resetExportSettings } from '../lib/store/export-settings.ts';
 import { setDeveloperMode } from './developerMode.svelte.ts';
 import { resetMount } from './experience/riderPose.ts';
-import { resetLiveViews } from './experience/liveViews.ts';
 import { setPanelSettings, panelSettings } from './experience/panelSettings.svelte.ts';
 import { applyRiderPose } from './mountPreview.ts';
 import {
@@ -20,7 +19,7 @@ import { pwa } from '../lib/pwa.ts';
 import { startupAutoUpdateEnabled } from '../lib/startup-update.ts';
 import { saveStartupUpdatePreference } from './startupUpdatePreference.ts';
 import { settingsLabels } from './settingsNavigation.svelte.ts';
-import { doc, isDemo, refreshShared, setTheme, store } from './state.svelte.ts';
+import { doc, isDemo, refreshShared, savePlay, setTheme, store } from './state.svelte.ts';
 import {
 	demoItemsShown,
 	resetHiddenCharacterWardrobes,
@@ -92,12 +91,21 @@ export async function resetSettings(scope: ResetScope): Promise<WhisperKey[]> {
 		if (!shared || !demo || !character) failures.push('experience.tabWardrobe');
 	}
 	if (scope === 'all' || scope === 'mount') {
-		const saved = resetMount(scope === 'all' ? null : doc.id);
+		const saved = resetMount();
 		applyRiderPose();
 		if (!saved) failures.push('settings.mount');
 	}
-	if ((scope === 'all' || scope === 'live') && !resetLiveViews(scope === 'all' ? null : doc.id))
-		failures.push('liveViews.title');
+	// These pages also hold choices saved in the open character. Resetting everything leaves every character alone.
+	if (doc.id && (scope === 'mount' || scope === 'live'))
+		try {
+			await savePlay(doc.id, ({ roles, layering, ridingPose, mountAttacks }) =>
+				scope === 'mount' ? { roles, layering } : { ridingPose, mountAttacks }
+			);
+		} catch (error) {
+			console.warn('Could not reset the Play choices.', error);
+			const page = scope === 'mount' ? 'settings.mount' : 'liveViews.title';
+			if (!failures.includes(page)) failures.push(page);
+		}
 	if (
 		(scope === 'all' || scope === 'live') &&
 		!panelSettings.autoHide &&

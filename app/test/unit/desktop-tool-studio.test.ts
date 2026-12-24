@@ -12,7 +12,7 @@ import * as trash from '../../src/lib/store/recently-deleted.ts';
 import { CONNECTED_HINT } from '../../src/lib/sync/connection.ts';
 import { LocalizedError, type Message } from '../../src/lib/message.ts';
 import * as evidence from '../../src/studio/automation/evidence.ts';
-import { livePreferences, LIVE_KEY } from '../../src/studio/experience/liveSettings.ts';
+import { playChoices, type PlayChoices } from '../../src/lib/store/playChoices.ts';
 import { callTool, routed } from '../../src/studio/automation/tools.ts';
 import { withoutDefaults } from '../../src/studio/automation/presentResult.ts';
 import { AgentError, type Json } from '../../src/studio/automation/contract.ts';
@@ -106,13 +106,14 @@ const { downloadOutfit, exportSource, paidBudget } = vi.hoisted(() => ({
 }));
 const loadedMount = vi.hoisted(() => vi.fn<(rider: Project) => Promise<MountResolution>>());
 const saveMountLink = vi.hoisted(() => vi.fn());
+const savePlay = vi.hoisted(() => vi.fn());
 vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
 	loadedMount,
 	mountChoices: () => [{ id: 'fixture:s2' }, { id: 'rig-other' }]
 }));
 vi.mock('../../src/lib/app.svelte.ts', () => ({ app: {} }));
 vi.mock('../../src/studio/experience/state.svelte.ts', () => ({
-	experience: { liveRoles: {}, liveLayering: {}, ridingPoses: {}, mountAttacks: {} }
+	experience: {}
 }));
 vi.mock('whisper-i18n/svelte', () => ({ t: (key: string) => key, formatNumber: String }));
 // Studio's session state for a stowed look (being drawn, or drawn and not saved): nothing is drawing here.
@@ -174,6 +175,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	trashWardrobeSelection,
 	saveIdentity,
 	saveMountLink,
+	savePlay,
 	saveMountSeatOffsets,
 	savePreset,
 	setFollow,
@@ -384,12 +386,11 @@ test('Play role editing saves one valid clip, rejects missing clips, and restore
 	const characterId = 'rig-other';
 	doc.id = characterId;
 	vi.spyOn(db, 'get').mockResolvedValue({ id: characterId, manifest: project.manifest });
-	const storage = new Map<string, string>();
-	const setItem = vi.fn((key: string, value: string) => storage.set(key, value));
-	vi.stubGlobal('localStorage', {
-		getItem: (key: string) => storage.get(key) ?? null,
-		setItem
-	});
+	const { manifest } = project;
+	savePlay.mockImplementation(
+		async (_id: string, change: (play: PlayChoices) => PlayChoices) =>
+			(manifest.play = playChoices(change(manifest.play ?? {})))
+	);
 	const signal = new AbortController().signal;
 	const role = 'attack';
 	const clipId = 'cross-punch';
@@ -399,14 +400,7 @@ test('Play role editing saves one valid clip, rejects missing clips, and restore
 	).rejects.toMatchObject({
 		code: 'not_found'
 	});
-	expect(storage.has(LIVE_KEY)).toBe(false);
-	setItem.mockImplementationOnce(() => {
-		throw new Error('Storage unavailable.');
-	});
-	await expect(callTool('set_play_role', { ...args, clipId }, signal)).resolves.toMatchObject({
-		data: { clipId, saved: false, warning: expect.stringContaining('could not save') }
-	});
-	expect(storage.has(LIVE_KEY)).toBe(false);
+	expect(savePlay).not.toHaveBeenCalled();
 	await expect(callTool('set_play_role', { ...args, clipId }, signal)).resolves.toMatchObject({
 		data: {
 			clipId,
@@ -414,7 +408,8 @@ test('Play role editing saves one valid clip, rejects missing clips, and restore
 			candidates: expect.arrayContaining([expect.objectContaining({ clip: clipId })])
 		}
 	});
-	expect(livePreferences.read().roles[characterId]?.attack).toBe(clipId);
+	expect(savePlay).toHaveBeenCalledWith(characterId, expect.any(Function));
+	expect(manifest.play).toEqual({ roles: { attack: clipId } });
 	const inspected = await callTool(
 		'inspect_character',
 		{ characterId, section: 'playRoles' },
@@ -426,7 +421,7 @@ test('Play role editing saves one valid clip, rejects missing clips, and restore
 	await expect(callTool('set_play_role', { ...args, clipId: '' }, signal)).resolves.toMatchObject({
 		data: { clipId: null, saved: true }
 	});
-	expect(livePreferences.read().roles[characterId]).toBeUndefined();
+	expect(manifest.play).toBeUndefined();
 });
 
 test('mount seat edits target one facing and carry cancellation to the write', async () => {

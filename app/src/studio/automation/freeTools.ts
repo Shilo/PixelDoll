@@ -140,7 +140,8 @@ import { reviewFor, reviewOf, withReview, moveFacts } from './reviews.ts';
 import { draftSummary, ready } from './activity.ts';
 import { deliveryOf } from './delivery.ts';
 import { draftCandidateId } from './draftReview.ts';
-import { chosenClip, LIVE_ROLES, type LiveRole } from '../experience/liveRoles.ts';
+import { chosenClip, type LiveRole } from '../experience/liveRoles.ts';
+import { LIVE_ROLES } from '../../lib/store/playChoices.ts';
 import { automaticFlight, flightChoice } from '../experience/characterMount.ts';
 /** A character as the Studio shows it: the open one live (with its worn drafts), any other read from its save with its
  *  saved outfit and colors, without opening it. */
@@ -897,13 +898,12 @@ export const freeTools: Record<string, ToolHandler> = {
 			m = p.manifest;
 		const jobs = queue.snapshot().jobs;
 		// The prepared display project may have split body layers. Rig readiness needs the raw saved record.
-		const [{ addMove, moveReviews, record }, { currentLiveRoleChoices, exportPlayRoles }, mount] =
-			await Promise.all([
-				moveFacts(c.id, p),
-				import('../experience/liveViews.ts'),
-				args.section === undefined &&
-					import('./playTools.ts').then(({ linkedMount }) => linkedMount(c.source))
-			]);
+		const [{ addMove, moveReviews, record }, { exportPlayRoles }, mount] = await Promise.all([
+			moveFacts(c.id, p),
+			import('../experience/liveViews.ts'),
+			args.section === undefined &&
+				import('./playTools.ts').then(({ linkedMount }) => linkedMount(c.source))
+		]);
 		checkAbort(signal);
 		const hasMeasuredRig = rigReady(record, false);
 		const hasRegistration = Boolean(record?.character?.id);
@@ -916,9 +916,9 @@ export const freeTools: Record<string, ToolHandler> = {
 		const sections = characterSections(args);
 		const itemExportIds = projectItemExportIds(m.items, m.rig.baseItem);
 		const clipExportIds = new Map(playbackClips(m.rig.animations).map(({ key, id }) => [key, id]));
-		const roleChoices = currentLiveRoleChoices(c.id);
+		const roleChoices = m.play?.roles;
 		const roleEvidence = args.section === 'playRoles';
-		const playable = roleEvidence ? exportPlayRoles(c.id, c.source) : undefined;
+		const playable = roleEvidence ? exportPlayRoles(c.source) : undefined;
 		sections.add('playRoles', [...LIVE_ROLES, 'fly' as const], (role): Json =>
 			// Fly is what this character flies with, on foot and as a mount. Exports carry it in mount.json alone.
 			role === 'fly'
@@ -1324,7 +1324,7 @@ export const freeTools: Record<string, ToolHandler> = {
 		const play =
 			args.playRole === undefined
 				? undefined
-				: await playTools.playClip(c.id, p, args.playRole as LiveRole, dirs, stowed);
+				: await playTools.playClip(p, args.playRole as LiveRole, dirs, stowed);
 		const shown = play?.project ?? p;
 		const move = moveOf(shown, play?.clip ?? args.clipId);
 		// Drawn as Play mode and every export show the character: joint follow fills item gaps, and Stow puts held items

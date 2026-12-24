@@ -2818,7 +2818,60 @@ describe('undo history', () => {
 		expect([stored(), shown()]).toEqual([undefined, undefined]);
 	});
 
-	test('a tab showing a character follows the mount another tab chose for it', async () => {
+	test('Play choices are saved with the character, one change at a time, beside another tab’s', async () => {
+		const { s, saved } = await opened('rig-a');
+		const { update } = await import('../../src/lib/store/db.ts');
+		const shown = () => s.store.project?.manifest.play;
+		const stored = () => saved.get('rig-a').manifest.play;
+		s.wear('hat_wizard');
+		const { savedAt } = saved.get('rig-a');
+		// Quick steps build on what is shown, before the first one is saved.
+		const step = () =>
+			s.savePlay('rig-a', (play) => ({
+				...play,
+				layering: { on: true, waist: (play.layering?.waist ?? 0) + 1 }
+			}));
+		const steps = [step(), step()];
+		expect(shown()).toEqual({ layering: { on: true, waist: 2 } });
+		await Promise.all(steps);
+		expect([stored(), shown()]).toEqual([shown(), { layering: { on: true, waist: 2 } }]);
+		expect(saved.get('rig-a').savedAt).not.toBe(savedAt);
+
+		// Another tab chose an Attack meanwhile: both stay.
+		saved.get('rig-a').manifest.play.roles = { attack: 'punch' };
+		const both = {
+			roles: { attack: 'punch' },
+			layering: { on: true, waist: 2 },
+			ridingPose: 'sit'
+		};
+		expect(await s.savePlay('rig-a', (play) => ({ ...play, ridingPose: 'sit' }))).toEqual(both);
+		expect([stored(), shown()]).toEqual([both, both]);
+
+		// A failed save says so and shows what is saved again.
+		vi.mocked(update).mockRejectedValueOnce(new Error('storage is full'));
+		const failed = s.savePlay('rig-a', () => ({}));
+		expect(shown()).toBeUndefined();
+		await expect(failed).rejects.toThrow('storage is full');
+		expect([stored(), shown()]).toEqual([both, both]);
+
+		// Back at its defaults, the character stores nothing.
+		await s.savePlay('rig-a', () => ({}));
+		expect('play' in saved.get('rig-a').manifest).toBe(false);
+		expect(s.doc.items.head).toBe('hat_wizard');
+	});
+
+	test('a character that is not open takes a Play choice too, and its riders read it again', async () => {
+		const { s, saved } = await opened('rig-a', 'rig-b');
+		await s.refreshProjects();
+		const before = s.linkedRevision('rig-b');
+		await s.savePlay('rig-b', (play) => ({ ...play, roles: { ...play.roles, fly: '-' } }));
+		expect(saved.get('rig-b').manifest.play).toEqual({ roles: { fly: '-' } });
+		expect(s.linkedRevision('rig-b')).not.toBe(before);
+		expect(s.store.project?.manifest.play).toBeUndefined();
+		await expect(s.savePlay('rig-gone', () => ({ mountAttacks: true }))).rejects.toThrow('saved');
+	});
+
+	test('a tab showing a character follows the mount and Play choices another tab saved for it', async () => {
 		vi.stubGlobal('addEventListener', vi.fn());
 		vi.stubGlobal('removeEventListener', vi.fn());
 		vi.stubGlobal('document', {
@@ -2842,15 +2895,32 @@ describe('undo history', () => {
 		try {
 			s.wear('hat_wizard');
 			saved.get('rig-a').manifest.rig.mount = { character: 'rig-horse' };
+			saved.get('rig-a').manifest.play = { ridingPose: 'sit' };
 			channel.onmessage(
-				new MessageEvent('message', { data: { mountLink: true, projectId: 'rig-a' } })
+				new MessageEvent('message', { data: { choices: true, projectId: 'rig-a' } })
 			);
 			await vi.waitFor(() =>
 				expect(s.store.project?.manifest.rig.mount).toEqual({ character: 'rig-horse' })
 			);
+			expect(s.store.project?.manifest.play).toEqual({ ridingPose: 'sit' });
 			expect(s.doc.items.head).toBe('hat_wizard');
+
+			// One this tab cannot save gives way to what the other tab saved while it tried.
+			const { update } = await import('../../src/lib/store/db.ts');
+			let fail!: (error: Error) => void;
+			vi.mocked(update).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+			const lost = s.savePlay('rig-a', () => ({ mountAttacks: true }));
+			saved.get('rig-a').manifest.play = { ridingPose: 'kneel' };
+			channel.onmessage(
+				new MessageEvent('message', { data: { choices: true, projectId: 'rig-a' } })
+			);
+			await new Promise((resolve) => setTimeout(resolve));
+			expect(s.store.project?.manifest.play).toEqual({ mountAttacks: true });
+			fail(new Error('storage is full'));
+			await expect(lost).rejects.toThrow('storage is full');
+			expect(s.store.project?.manifest.play).toEqual({ ridingPose: 'kneel' });
 			await s.saveMountLink('rig-a', null);
-			expect(channel.postMessage).toHaveBeenCalledWith({ mountLink: true, projectId: 'rig-a' });
+			expect(channel.postMessage).toHaveBeenCalledWith({ choices: true, projectId: 'rig-a' });
 
 			// With the list unread, a mount's saves still reach its riders, and so does the next read of the list.
 			const unread = s.linkedRevision('rig-horse');
@@ -2922,6 +2992,23 @@ describe('undo history', () => {
 		await s.saveMountSeatOffsets(id, [{ facing: 'south', before: { x: 0, y: 0 }, after: offset }]);
 		expect(saved.get(key)).toMatchObject({ mountSeatOffsets: { south: offset } });
 		expect(saved.get(key)).not.toHaveProperty('ruleSlots');
+	});
+
+	test('a demo keeps its Play choices through an outfit save, and one never opened takes them too', async () => {
+		const { s, saved } = await opened('fixture:s2', 'fixture:griffin');
+		await s.savePlay('fixture:s2', () => ({ mountAttacks: true }));
+		s.wear('hat_wizard');
+		await s.flushSave();
+		expect(saved.get('dress-fixture:s2')).toMatchObject({
+			play: { mountAttacks: true },
+			current: { items: { head: 'hat_wizard' } }
+		});
+		expect(s.store.project!.manifest.play).toEqual({ mountAttacks: true });
+		// The Griffin, whose Fly its riders choose.
+		await s.savePlay('fixture:griffin', () => ({ roles: { fly: '-' } }));
+		const griffin = saved.get('dress-fixture:griffin');
+		expect(griffin.play).toEqual({ roles: { fly: '-' } });
+		expect(griffin.itemIds.length).toBeGreaterThan(0);
 	});
 
 	test('setting handedness keeps the target worn, saves its rule and adds only one history step', async () => {

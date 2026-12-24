@@ -20,7 +20,6 @@ import {
 	type Presentation
 } from '../../src/studio/experience/presentation.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
-import { experience } from '../../src/studio/experience/state.svelte.ts';
 import { exportPlayRoles } from '../../src/studio/experience/liveViews.ts';
 import { vi } from 'vitest';
 
@@ -145,10 +144,9 @@ async function character(next: () => number): Promise<Project> {
 test('Play mode and the exported runtime pick the same clip and facing for every action', async () => {
 	const next = random(20261203);
 	let compared = 0;
-	experience.liveRoles = {};
 	for (let round = 0; round < 60; round++) {
 		const project = await character(next);
-		const roles = exportPlayRoles('parity', project);
+		const roles = exportPlayRoles(project);
 		const result = await exportFiles(project, { engines: ['javascript'], baked: false, roles });
 		const file = result.entries.find(({ name }) => name === 'manifest.json');
 		expect(file, JSON.stringify(result.errors)).toBeDefined();

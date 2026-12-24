@@ -1,18 +1,11 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { skeletonCatalogs } from '../../src/lib/pixellab/motionCatalog.ts';
 import type { RigAnimation } from '../../src/lib/store/manifest.ts';
+import { playChoices, withoutClip, type PlayChoices } from '../../src/lib/store/playChoices.ts';
 import { describedAction, moveActions } from '../../src/studio/moveActions.ts';
 import { automaticClip, liveClips } from '../../src/studio/experience/liveRoles.ts';
-import { livePreferences, parseLivePreferences } from '../../src/studio/experience/liveSettings.ts';
-import {
-	chooseLiveRole,
-	chooseLiveLayering,
-	currentLiveLayering,
-	forgetLiveChoices,
-	liveViewsAtDefaults,
-	resetLiveViews
-} from '../../src/studio/experience/liveViews.ts';
-import { experience } from '../../src/studio/experience/state.svelte.ts';
+import { currentLiveLayering } from '../../src/studio/experience/liveViews.ts';
+import { mountPreferences } from '../../src/studio/experience/mountStorage.ts';
 
 // The experience module is a Svelte rune module; plain state is enough for this logic.
 vi.hoisted(() => Object.assign(globalThis, { $state: <T>(value: T) => value }));
@@ -189,87 +182,48 @@ describe('Live views roles', () => {
 	});
 });
 
-describe('Live views settings', () => {
-	const store = new Map<string, string>();
-	beforeEach(() => {
-		store.clear();
-		experience.liveRoles = {};
-		experience.liveLayering = {};
-		vi.stubGlobal('localStorage', {
-			getItem: (key: string) => store.get(key) ?? null,
-			setItem: (key: string, value: string) => void store.set(key, value)
-		});
-	});
-
-	test('choices persist per character, Automatic removes one, and Reset clears the page or all', () => {
-		expect(chooseLiveRole('a', 'attack', 'punch')).toBe(true);
-		chooseLiveRole('a', 'jump', 'hop');
-		chooseLiveRole('b', 'idle', 'rest');
-		chooseLiveRole('a', 'jump', '');
-		expect(livePreferences.read()).toEqual({
-			roles: { a: { attack: 'punch' }, b: { idle: 'rest' } }
-		});
-		expect(experience.liveRoles).toEqual(livePreferences.read().roles);
-		expect(liveViewsAtDefaults('a')).toBe(false);
-		resetLiveViews('a');
-		expect(liveViewsAtDefaults('a')).toBe(true);
-		expect(livePreferences.read().roles).toEqual({ b: { idle: 'rest' } });
-		resetLiveViews(null);
-		expect(livePreferences.read().roles).toEqual({});
-	});
-
-	test('a permanently deleted clip or character forgets only its own choices, keeping other tabs’ saves', () => {
-		chooseLiveRole('a', 'attack', 'punch');
-		// Another tab saves a choice this tab has not seen yet.
-		store.set(
-			'pixeldoll.liveViews',
-			JSON.stringify({
-				roles: { a: { attack: 'punch', jump: 'punch', idle: 'rest' }, b: { walk: 'x' } }
+describe('Play choices', () => {
+	test('a character at its defaults stores nothing, and one bad value never discards the others', () => {
+		for (const value of [
+			undefined,
+			null,
+			'walk',
+			[],
+			{},
+			{ roles: { idle: '' }, layering: { on: true, waist: 0 }, ridingPose: '', mountAttacks: false }
+		])
+			expect(playChoices(value)).toBeUndefined();
+		expect(
+			playChoices({
+				roles: { attack: 'punch', fly: 'soar', swim: 'x', jump: 3, idle: '' },
+				layering: { on: false, waist: '2' },
+				ridingPose: 7,
+				mountAttacks: 'yes',
+				other: 1
 			})
-		);
-		forgetLiveChoices('a', 'punch');
-		expect(livePreferences.read().roles).toEqual({ a: { idle: 'rest' }, b: { walk: 'x' } });
-		forgetLiveChoices('b');
-		expect(livePreferences.read().roles).toEqual({ a: { idle: 'rest' } });
-	});
-
-	test('a refused save still applies here and later changes build on it', () => {
-		vi.stubGlobal('localStorage', {
-			getItem: () => null,
-			setItem: () => {
-				throw new Error('quota');
+		).toEqual({ roles: { attack: 'punch', fly: 'soar' }, layering: { on: false, waist: 0 } });
+		// The waist stays in its range.
+		expect(playChoices({ layering: { waist: -9 }, ridingPose: 'sit', mountAttacks: true })).toEqual(
+			{
+				layering: { on: true, waist: -4 },
+				ridingPose: 'sit',
+				mountAttacks: true
 			}
+		);
+		expect(currentLiveLayering(undefined)).toEqual({ on: true, waist: 0 });
+	});
+
+	test('a removed clip takes only its own choices', () => {
+		const play: PlayChoices = {
+			roles: { attack: 'punch', jump: 'punch', idle: 'rest' },
+			ridingPose: 'punch',
+			mountAttacks: true
+		};
+		expect(playChoices(withoutClip(play, 'punch'))).toEqual({
+			roles: { idle: 'rest' },
+			mountAttacks: true
 		});
-		expect(chooseLiveRole('a', 'attack', 'punch')).toBe(false);
-		expect(chooseLiveRole('a', 'jump', 'hop')).toBe(false);
-		expect(experience.liveRoles).toEqual({ a: { attack: 'punch', jump: 'hop' } });
-	});
-
-	test('layering defaults on and preserves the clamped waist across role changes', () => {
-		expect(currentLiveLayering('a')).toEqual({ on: true, waist: 0 });
-		expect(chooseLiveLayering('a', { on: false, waist: 9 })).toBe(true);
-		chooseLiveRole('a', 'attack', 'punch');
-		expect(livePreferences.read().layering).toEqual({ a: { on: false, waist: 4 } });
-		expect(
-			parseLivePreferences('{"layering":{"b":{"on":false,"waist":"2"},"c":{"waist":-9}}}').layering
-		).toEqual({ b: { on: false, waist: 0 }, c: { on: true, waist: -4 } });
-		resetLiveViews('a');
-		expect(currentLiveLayering('a')).toEqual({ on: true, waist: 0 });
-	});
-
-	test('tampered data keeps every valid character and role', () => {
-		expect(
-			parseLivePreferences(
-				JSON.stringify({
-					roles: {
-						a: { attack: 'punch', fly: 'soar', swim: 'x', jump: 3, idle: '' },
-						b: 'walk',
-						c: []
-					}
-				})
-			)
-		).toEqual({ roles: { a: { attack: 'punch', fly: 'soar' } } });
-		expect(parseLivePreferences('not json')).toEqual({ roles: {} });
+		expect(playChoices(withoutClip(play, 'other'))).toEqual(play);
 	});
 });
 
@@ -281,13 +235,13 @@ describe('preference store', () => {
 		vi.stubGlobal('addEventListener', (_: string, fn: typeof listener) => (listener = fn));
 		vi.stubGlobal('removeEventListener', () => (listener = undefined));
 		const changed = vi.fn();
-		const stop = livePreferences.watch(changed);
+		const stop = mountPreferences.watch(changed);
 		const event = (key: string | null, storageArea: unknown = storage) =>
 			listener!({ key, storageArea } as unknown as StorageEvent);
-		event('pixeldoll.mount');
-		event('pixeldoll.liveViews', {});
+		event('pixeldoll.audio');
+		event('pixeldoll.mount', {});
 		expect(changed).not.toHaveBeenCalled();
-		event('pixeldoll.liveViews');
+		event('pixeldoll.mount');
 		event(null);
 		expect(changed).toHaveBeenCalledTimes(2);
 		stop();

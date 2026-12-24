@@ -457,7 +457,9 @@ export const pixeldollLibrary: Library = {
 	},
 	policy: {
 		// Keep independent outfit changes. Prefer an edit over an absent dress snapshot,
-		// and resolve competing transient selections deterministically.
-		quiet: (path: Path) => path[0] === 'dress' && (path.length === 1 || path[1] === 'current')
+		// and resolve competing transient selections deterministically. A Play choice is one tap to change again.
+		quiet: (path: Path) =>
+			(path[0] === 'dress' && (path.length === 1 || path[1] === 'current')) ||
+			(path[0] === 'manifest' && path[1] === 'play')
 	}
 };

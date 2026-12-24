@@ -27,6 +27,7 @@ import { implicitStandingView } from '../lib/rig/standing-review.ts';
 import { clipKind } from '../lib/runtime/timeline.js';
 import * as db from '../lib/store/db.ts';
 import type { Manifest, Project, Provenance } from '../lib/store/manifest.ts';
+import { withoutPlay } from '../lib/store/playChoices.ts';
 import { loadProject, type StoredProject } from '../lib/store/project.ts';
 import { measureJoints, measurementInput, provOf } from './create.ts';
 import { EST } from './movePricing.ts';
@@ -272,7 +273,7 @@ async function current(projectId: string, stateId: string) {
 	const { rec, project } = await loadProject(projectId);
 	const target = await stateJointFitTarget(project, stateId);
 	if (!target?.views.length) throw unavailable();
-	return { rec, project, target, manifestVersion: stableStringify(rec.manifest) };
+	return { rec, project, target, manifestVersion: stableStringify(withoutPlay(rec.manifest)) };
 }
 
 /** Free: price the remaining checks. A stopped check blocks the quote because it is never resent automatically. */
@@ -373,7 +374,8 @@ async function measure(
 		projectId,
 		admit: (record) => {
 			assertCurrent();
-			if (stableStringify(db.asLoaded(record)?.manifest) !== manifestVersion) throw changed();
+			if (stableStringify(withoutPlay(db.asLoaded(record)?.manifest)) !== manifestVersion)
+				throw changed();
 		}
 	};
 	const controller = new AbortController();
@@ -586,7 +588,7 @@ async function save(review: StateJointFitReview): Promise<void> {
 		throw changed();
 	await db.update<StoredProject>('projects', projectId, (record) => {
 		assertSelected(projectId);
-		if (!record || stableStringify(db.asLoaded(record)?.manifest) !== manifestVersion)
+		if (!record || stableStringify(withoutPlay(db.asLoaded(record)?.manifest)) !== manifestVersion)
 			throw changed();
 		// Standing heads can change independently of the manifest while a review is open.
 		for (const { direction, standing } of review.views)

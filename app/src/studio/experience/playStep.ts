@@ -1,12 +1,12 @@
 // One step of Play (Top-down and Side-scroller): travel, attack and jump timing, the shown clip and its frame. The stage
 // steps it once per animation frame with live input; render_play_sequence steps it through a script, so both play alike.
 import type { DirectionName, Preset, Project } from '../../lib/store/manifest.ts';
+import type { LiveLayering, LiveRoleChoices } from '../../lib/store/playChoices.ts';
 import { heldAttack, resolveAttack, type AttackChoice } from './attack.ts';
 import { MOTION } from './config.ts';
 import { airborne, flightHeight, flightPhase } from './jump.ts';
 import { LiveActions } from './liveActions.ts';
-import type { LiveClips, LiveRoleChoices } from './liveRoles.ts';
-import type { LiveLayering } from './liveSettings.ts';
+import type { LiveClips } from './liveRoles.ts';
 import { mountClockDelta, sampleMountFrame, type MountView } from './mounts.ts';
 import {
 	canFinishAttack,

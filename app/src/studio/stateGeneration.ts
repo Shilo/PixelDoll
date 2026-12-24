@@ -30,6 +30,7 @@ import {
 } from '../lib/rig/rig.ts';
 import * as db from '../lib/store/db.ts';
 import { assignNewClipExportId } from '../lib/store/identity.ts';
+import { withoutPlay } from '../lib/store/playChoices.ts';
 import {
 	keptStateReceiptKey,
 	loadProject,
@@ -976,7 +977,8 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		if (
 			!current ||
 			(!prepared.guided &&
-				stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest)) ||
+				stableStringify(withoutPlay(db.asLoaded(current)?.manifest)) !==
+					stableStringify(withoutPlay(rec.manifest))) ||
 			(current.character?.id || undefined) !== (rec.character?.id || undefined) ||
 			Object.hasOwn(current.moveReviews ?? {}, id)
 		)

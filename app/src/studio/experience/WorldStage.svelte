@@ -99,7 +99,7 @@
 	import type { MountMotion } from './characterMount.ts';
 	import { pairHoldsItem } from './castMount.ts';
 	import { mountMotion, resolveMount } from './mountSource.ts';
-	import { currentLiveClips, currentLiveLayering, currentLiveRoleChoices } from './liveViews.ts';
+	import { currentLiveClips, currentLiveLayering } from './liveViews.ts';
 	import { playAudioCue } from '../audio.svelte.ts';
 	import { setStowed, showMount } from '../mountPreview.ts';
 	import type { AttackFailure } from './attack.ts';
@@ -382,7 +382,7 @@
 	});
 	const mountVisible = $derived(experience.mountShown && experience.screen !== 'creation' && rides);
 	// The saved Idle, Walk, Attack and Jump of the open character (Live views settings).
-	const roles = $derived(currentLiveClips(doc.id, view.project?.manifest.rig.animations ?? []));
+	const roles = $derived(currentLiveClips(view.project?.manifest));
 	// Attack and Jump fall back to Walk's clips made into an attack or jump (derivedClips.ts), playable here like any clip.
 	const availability = $derived(bodyAvailability && withDerivedClips(bodyAvailability, roles));
 	// The live views draw a Try on look through the same presentation as worn gear, so it walks, follows its joint and
@@ -429,7 +429,7 @@
 			}
 		};
 	}
-	const riderPose = $derived(activeRiderPose(doc.id, view.project?.manifest));
+	const riderPose = $derived(activeRiderPose(view.project?.manifest));
 	// A State is drawn seated: cutting legs by standing or estimated joints would cut the wrong pixels.
 	const legMode = (clip: string | null) =>
 		legsKept(view.project?.manifest, clip) ? 'none' : experience.mountLegs;
@@ -470,9 +470,9 @@
 		return project
 			? playCarrier(
 					project,
-					currentLiveRoleChoices(doc.id),
+					project.manifest.play?.roles,
 					mountVisible ? resolveMount(project) : null,
-					experience.mountAttacks[doc.id]
+					project.manifest.play?.mountAttacks
 				)
 			: null;
 	});
@@ -2081,7 +2081,7 @@
 								...(carrier ?? { mounted: false }),
 								riderPose,
 								items: shownItems,
-								layering: currentLiveLayering(doc.id),
+								layering: currentLiveLayering(view.project?.manifest),
 								facing: shownDirection
 							},
 							{

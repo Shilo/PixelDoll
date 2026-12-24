@@ -11,7 +11,6 @@ import { decodePngBytes } from '../../src/lib/runtime/png.js';
 import { runtimeSources } from '../../src/lib/runtime/sources.ts';
 import { folderExportFixture } from './export-folder-fixture.ts';
 import { exportPlayRoles } from '../../src/studio/experience/liveViews.ts';
-import { experience } from '../../src/studio/experience/state.svelte.ts';
 import { SHEET_LAYOUT } from '../../src/lib/store/manifest.ts';
 
 vi.hoisted(() => Object.assign(globalThis, { $state: <T>(value: T) => value }));
@@ -318,9 +317,8 @@ test('Play mode roles export as fallback chains and play through resolveRole and
 			east: [clearHash, clearHash, clearHash]
 		};
 	}
-	experience.liveRoles = { 'roles-test': { idle: 'rest', attack: 'gone' } };
-	const roles = exportPlayRoles('roles-test', project)!;
-	experience.liveRoles = {};
+	project.manifest.play = { roles: { idle: 'rest', attack: 'gone' } };
+	const roles = exportPlayRoles(project)!;
 	const four = ['south', 'north', 'east', 'west'];
 	// Each action lists its clips in fallback order with the facings Play mode can show them in.
 	expect(roles.run).toEqual([
@@ -342,11 +340,13 @@ test('Play mode roles export as fallback chains and play through resolveRole and
 	// Damaged data ships without roles and leaves recovery to the export.
 	const damaged = structuredClone(project.manifest);
 	(damaged.rig.animations[0] as { frames: unknown }).frames = [null];
-	expect(exportPlayRoles('roles-test', { ...project, manifest: damaged })).toBeUndefined();
+	expect(exportPlayRoles({ ...project, manifest: damaged })).toBeUndefined();
 	const result = await exportFiles(project, { engines: ['javascript'], baked: false, roles });
 	expect(result.errors).toEqual([]);
 	const files = new Map(result.entries.map(({ name, data }) => [name, data]));
 	const manifest = JSON.parse(new TextDecoder().decode(files.get('manifest.json')));
+	// What the choices play is exported, never the choices.
+	expect(manifest).not.toHaveProperty('play');
 	expect(manifest.export.roles).toEqual({
 		idle: [{ clip: 'rest', directions: ['south'] }],
 		walk: [

@@ -15836,10 +15836,8 @@ test('standing-first items quote standing and draw selected custom moves togethe
 	// Walking plays Custom walk: a new message, so it shows too.
 	await page.evaluate(async () => {
 		const statePath = '/src/studio/state.svelte.ts',
-			experiencePath = '/src/studio/experience/state.svelte.ts',
-			s = await import(statePath),
-			e = await import(experiencePath);
-		e.experience.liveRoles[s.doc.id] = { ...e.experience.liveRoles[s.doc.id], walk: 'custom_walk' };
+			s = await import(statePath);
+		await s.savePlay(s.doc.id, () => ({ roles: { walk: 'custom_walk' } }));
 	});
 	const hiddenToast = page.locator('.stage-toast', {
 		hasText: /items hidden: missing Custom walk/
