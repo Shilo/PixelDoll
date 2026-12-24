@@ -1780,7 +1780,7 @@
 		"characterName": "Nombre del personaje",
 		"directionsHint": "Usa las flechas para conservar u omitir vistas. El botón de reflejo invierte la vista opuesta.",
 		"replaceDirectionArt": "La importación sustituye las imágenes originales de {directions} en esta copia. El origen no cambia.",
-		"unavailablePresets": "Los ajustes preestablecidos no disponibles necesitan vistas que faltan en esta importación.",
+		"unavailablePresets": "Los ajustes preestablecidos no disponibles no son compatibles con las imágenes de este personaje.",
 		"directionsToImport": "Direcciones para importar",
 		"previewDirection": "Vista previa: {direction}",
 		"noDirections": "No hay direcciones seleccionadas",

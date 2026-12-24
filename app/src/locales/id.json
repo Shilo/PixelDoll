@@ -1726,7 +1726,7 @@
 		"characterName": "Nama karakter",
 		"directionsHint": "Gunakan panah untuk mempertahankan atau melewati tampilan. Tombol cermin membalik tampilan dari arah berlawanan.",
 		"replaceDirectionArt": "Impor ini mengganti gambar asli untuk {directions} dalam salinan ini. Sumbernya tidak berubah.",
-		"unavailablePresets": "Prasetel yang tidak tersedia memerlukan tampilan yang tidak ada dalam impor ini.",
+		"unavailablePresets": "Prasetel yang tidak tersedia tidak cocok dengan gambar karakter ini.",
 		"directionsToImport": "Arah yang akan diimpor",
 		"previewDirection": "Pratinjau: {direction}",
 		"noDirections": "Tidak ada arah yang dipilih",

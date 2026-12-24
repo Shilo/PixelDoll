@@ -1726,7 +1726,7 @@
 		"characterName": "캐릭터 이름",
 		"directionsHint": "화살표로 뷰를 유지하거나 건너뛰세요. 대칭 버튼은 반대쪽 뷰를 뒤집어요.",
 		"replaceDirectionArt": "이 사본의 {directions} 방향 원본이 가져오기로 대체돼요. 가져오기 원본은 바뀌지 않아요.",
-		"unavailablePresets": "사용할 수 없는 프리셋에는 이 가져오기에 없는 방향의 이미지가 필요합니다.",
+		"unavailablePresets": "사용할 수 없는 프리셋은 이 캐릭터의 이미지에 적용할 수 없습니다.",
 		"directionsToImport": "가져올 방향",
 		"previewDirection": "미리보기: {direction}",
 		"noDirections": "선택한 방향이 없어요",

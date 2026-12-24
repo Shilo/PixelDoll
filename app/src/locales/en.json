@@ -1780,7 +1780,7 @@
 		"characterName": "Character name",
 		"directionsHint": "Keep or skip views with the arrows. A mirror button flips the opposite view.",
 		"replaceDirectionArt": "This import replaces the original artwork for {directions} in this copy. The source is unchanged.",
-		"unavailablePresets": "Unavailable presets need views that this import is missing.",
+		"unavailablePresets": "Unavailable presets don’t work with this character’s artwork.",
 		"directionsToImport": "Directions to import",
 		"previewDirection": "Preview: {direction}",
 		"noDirections": "No directions selected",

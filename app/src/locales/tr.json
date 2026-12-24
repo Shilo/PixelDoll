@@ -1780,7 +1780,7 @@
 		"characterName": "Karakter adı",
 		"directionsHint": "Görünümleri tutmak veya atlamak için okları kullanın. Aynalama düğmesi karşı görünümü çevirir.",
 		"replaceDirectionArt": "İçe aktarma, bu kopyada şu yönlerin özgün görsellerini değiştirir: {directions}. Kaynak değişmez.",
-		"unavailablePresets": "Kullanılamayan ön ayarlar için bu içe aktarmada bulunmayan görünümler gerekir.",
+		"unavailablePresets": "Kullanılamayan ön ayarlar bu karakterin görselleriyle çalışmaz.",
 		"directionsToImport": "İçe aktarılacak yönler",
 		"previewDirection": "Önizleme: {direction}",
 		"noDirections": "Hiç yön seçilmedi",
