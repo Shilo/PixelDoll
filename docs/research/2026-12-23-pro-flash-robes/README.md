@@ -4,7 +4,7 @@ Date: 2026-12-23. 157 live PixelLab item requests, 875 generations, plus 6 for t
 
 ## Question
 
-The [frame size benchmark](../2026-12-04-pro-flash-sizes/README.md) found that robes fail the item checks on Pro Flash about one time in four. A player pays again for each failed robe. Is the cause the wording, the model or a check that is too strict? Should robes go to Pro?
+The [frame size benchmark](../2026-12-04-pro-flash-sizes/README.md) found that robes fail the item checks on Pro Flash about one time in four. The review of a flagged robe lets the player keep it, but each new try is paid. Is the cause the wording, the model or a check that is too strict? Should robes go to Pro?
 
 ## Method
 
@@ -24,9 +24,9 @@ A second measure looks for a body that the model redrew: visible mannequin pixel
 
 - **Failed checks.** All five side-scroller failures are on one broad orc body: G3 four times and G2 twice, because one robe failed both. Four of the five really show body pixels beside the robe, so the checks are not too strict.
 - **Moved hand.** With a robe, Pro Flash draws the hand in a relaxed place. The opening of the robe then shows what is under it. About 5 of the 18 side-scroller robes have a hand that is partly dark. On a body with its arm bent forward, 4 of 6 robes show gray shorts in place of the hand. Pro keeps the hand where it is.
-- **Cost of an accepted robe.** About 7 generations on Pro Flash and 13 on Pro.
+- **Cost of a robe that passes.** On the side-scroller bodies about 7 generations on Pro Flash and 13 on Pro. With the top-down rows, about 6 and 11.
 
-Three added wordings, 18 pairs each on the top-down bodies:
+Three added wordings, 18 pairs each on the top-down bodies. The 18 tries of "Nothing (today)" are part of the 40 above:
 
 | Added to the Pro Flash request                                                                                                                 | Failed checks | Body moved |
 | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------: | ---------: |
