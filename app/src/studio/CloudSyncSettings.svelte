@@ -575,6 +575,7 @@
 					aria-label={t('cloudSync.restore.character')}
 					disabled={busy || !characters.length}
 					bind:value={character}
+					onchange={() => (done = undefined)}
 				>
 					<option value="">{t('cloudSync.restore.choose')}</option>
 					{#each characters as entry (entry.id)}<option value={entry.id}>{entry.name}</option

@@ -98,7 +98,7 @@
 		"backup": "Bibliothek sichern",
 		"downloadBackup": "Backup herunterladen",
 		"originals": "Originalgenerierungen herunterladen",
-		"originalsHint": "Die Rohbilder, die PixelLab für gespeicherte Figuren zurückgegeben hat, bevor PixelDoll sie verarbeitet hat, mit den Anfragen, die sie gekauft haben. Nur Anfragen, die noch auf diesem Gerät gespeichert sind, werden einbezogen.",
+		"originalsHint": "Die Rohbilder, die PixelLab für gespeicherte Figuren zurückgegeben hat, bevor PixelDoll sie verarbeitet hat, zusammen mit den bezahlten Anfragen dafür. Nur Anfragen, die noch auf diesem Gerät gespeichert sind, werden einbezogen.",
 		"originalsName": "Originalgenerierungen",
 		"originalsNone": "Für deine gespeicherten Figuren sind keine Originalbilder mehr gespeichert.",
 		"originalsPartial": {
