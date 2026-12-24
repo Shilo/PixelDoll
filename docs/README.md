@@ -85,6 +85,7 @@ tracked on `main`; links in these docs point to that commit. README images: [med
 - [Moves and poses for four-legged characters](research/2026-12-23-animal-moves.md) tests the wording of animal actions and poses on a wolf and a horse and makes PixMiniMax their automatic move model.
 - [Pose ideas for people](research/2026-12-23-state-poses.md) draws every ready-made pose once and gives Crouch, Lie down and Fighting stance wordings that hold in every view.
 - [Where an item reference goes in a Pro edit](research/2026-12-23-item-reference-order/README.md) tests a reference picture as the first frame, the last frame and worn by the character, and sends it last.
+- [Robes on Pro Flash](research/2026-12-23-pro-flash-robes/README.md) finds out why robes fail the item checks, tests three wordings and Pro, and keeps the model and the checks.
 - [PixMiniMax as the default move model](research/2026-12-22-pixminimax-default.md) tests Walk, Run, Idle and attacks blind against Skeleton V3, keeps Skeleton V3 as the default and rewords described Run and Idle moves.
 - [Holstering held items on the back](research/2026-12-07-weapon-holstering/README.md) researches how games stow weapons, tests generated back art and plans Stow; implemented (MVP), see its implementation log.
 - [Try on looks with Pro and Pro Flash](research/2026-12-04-try-on-models/README.md) tests several looks per request on Pro Flash sheets and multi-frame Pro edits against Inpaint V3, and sets their limits.
