@@ -309,7 +309,10 @@
 		{/each}
 		<optgroup label={t('create.form.bodyType.fourLegged')}>
 			{#each animalCategories as category (category)}
-				<option value="animal.{category}">{t(animalLabelKeys[category])}</option>
+				<!-- The closed control shows no group, and a person has a Head list too. -->
+				<option value="animal.{category}"
+					>{t(animalLabelKeys[category])} · {t('create.form.bodyType.fourLegged')}</option
+				>
 			{/each}
 		</optgroup>
 	</select>
@@ -353,8 +356,8 @@
 		min-block-size: 48px;
 		padding-block: 4px;
 	}
-	/* An AI model picker names its use and its model, so it takes the whole row under its label. */
-	.preference:has(:global(.model-trigger)) {
+	/* These name two things, a model and its use or an item list and its body, so they take the whole row under the label. */
+	.preference:is(:has(:global(.model-trigger)), [data-setting='suggestion-profile']) {
 		grid-template-columns: minmax(0, 1fr);
 		gap: 4px;
 	}

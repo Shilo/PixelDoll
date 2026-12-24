@@ -396,7 +396,7 @@ test('a backup opened as a copy isolates the library and PixelLab connection', a
 			review.getByText('Nothing in your library will be replaced or deleted.', { exact: true })
 		).toBeVisible();
 		await review.getByRole('button', { name: 'Restore', exact: true }).click();
-		await expect(recipientPage.getByText('Added 2 characters.')).toBeVisible();
+		await expect(recipientPage.getByText('Added 2 characters.')).toBeInViewport();
 		await expect(appearance).toBeEnabled();
 		await picker.setInputFiles((await download.path())!);
 		await expect(review.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
