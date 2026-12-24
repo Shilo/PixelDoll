@@ -309,7 +309,10 @@
 		{/each}
 		<optgroup label={t('create.form.bodyType.fourLegged')}>
 			{#each animalCategories as category (category)}
-				<option value="animal.{category}">{t(animalLabelKeys[category])}</option>
+				<!-- The closed control shows no group, and a person has a Head list too. -->
+				<option value="animal.{category}"
+					>{t(animalLabelKeys[category])} · {t('create.form.bodyType.fourLegged')}</option
+				>
 			{/each}
 		</optgroup>
 	</select>

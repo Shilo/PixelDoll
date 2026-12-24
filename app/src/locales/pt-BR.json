@@ -1784,7 +1784,7 @@
 		"characterName": "Nome do personagem",
 		"directionsHint": "Use as setas para manter ou pular vistas. O botão de espelhar inverte a vista oposta.",
 		"replaceDirectionArt": "A importação substitui a arte original de {directions} nesta cópia. A origem não muda.",
-		"unavailablePresets": "As predefinições indisponíveis precisam de vistas que não estão neste ZIP.",
+		"unavailablePresets": "As predefinições indisponíveis precisam de vistas que não estão nesta importação.",
 		"directionsToImport": "Direções a importar",
 		"previewDirection": "Prévia: {direction}",
 		"noDirections": "Nenhuma direção selecionada",

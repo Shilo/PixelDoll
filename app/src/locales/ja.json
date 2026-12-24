@@ -1725,7 +1725,7 @@
 		"characterName": "キャラクター名",
 		"directionsHint": "矢印で取り込む向きを選びます。反転ボタンで反対向きの画像を左右反転します。",
 		"replaceDirectionArt": "取り込むと、このコピーの{directions}の元の画像が置き換わります。取り込み元は変更されません。",
-		"unavailablePresets": "利用できないプリセットには、このZIPに含まれていない方向の画像が必要です。",
+		"unavailablePresets": "利用できないプリセットには、この取り込みに含まれていない方向の画像が必要です。",
 		"directionsToImport": "インポートする向き",
 		"previewDirection": "プレビュー：{direction}",
 		"noDirections": "向きが選択されていません",

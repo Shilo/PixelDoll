@@ -1779,7 +1779,7 @@
 		"characterName": "Figurenname",
 		"directionsHint": "Wähle mit den Pfeilen, welche Ansichten du behältst. Die Spiegelschaltfläche spiegelt die gegenüberliegende Ansicht.",
 		"replaceDirectionArt": "Beim Import werden die Originalgrafiken für {directions} in dieser Kopie ersetzt. Die Quelle bleibt unverändert.",
-		"unavailablePresets": "Nicht verfügbare Voreinstellungen benötigen Ansichten, die in dieser ZIP-Datei fehlen.",
+		"unavailablePresets": "Nicht verfügbare Voreinstellungen benötigen Ansichten, die in diesem Import fehlen.",
 		"directionsToImport": "Blickrichtungen zum Importieren",
 		"previewDirection": "Vorschau: {direction}",
 		"noDirections": "Keine Blickrichtungen ausgewählt",

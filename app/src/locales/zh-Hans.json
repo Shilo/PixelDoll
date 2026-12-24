@@ -1725,7 +1725,7 @@
 		"characterName": "角色名称",
 		"directionsHint": "使用箭头保留或跳过视图。镜像按钮会翻转相对视图。",
 		"replaceDirectionArt": "导入时将替换此副本中以下朝向的原图：{directions}。来源不变。",
-		"unavailablePresets": "不可用的预设需要此 ZIP 中缺少的视图。",
+		"unavailablePresets": "不可用的预设需要此导入内容中缺少的视图。",
 		"directionsToImport": "要导入的朝向",
 		"previewDirection": "预览：{direction}",
 		"noDirections": "未选择朝向",
