@@ -2952,6 +2952,7 @@ describe('undo history', () => {
 			expect(channel.postMessage).not.toHaveBeenCalled();
 			// A save that reloads the open character announces it too, with no outfit left to save and announce itself.
 			await s.flushSave();
+			saved.get('rig-a').savedAt = new Date(2).toISOString();
 			const shown = s.linkedRevision('rig-a');
 			channel.postMessage.mockClear();
 			await s.openProject('rig-a', { quiet: true });
