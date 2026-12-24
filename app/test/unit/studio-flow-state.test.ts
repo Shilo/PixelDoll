@@ -57,6 +57,7 @@ vi.mock('../../src/studio/audio.svelte.ts', () => ({
 }));
 vi.mock('../../src/studio/create.ts', () => ({
 	createCharacter: mocks.create,
+	cellBlob: async () => new Blob(),
 	nameActivityScope: () => {},
 	addMove: mocks.move,
 	itemMoveReviewMatches: (manifest: Manifest, spec: MoveSpec) => {
@@ -2860,6 +2861,106 @@ describe('undo history', () => {
 		expect(s.doc.items.head).toBe('hat_wizard');
 	});
 
+	test('only a new mount or Riding pose moves Preview, not another Play choice', async () => {
+		const { s } = await opened('rig-a');
+		const { experience } = await import('../../src/studio/experience/state.svelte.ts');
+		experience.mountShown = true;
+		try {
+			await s.saveMountLink('rig-a', { character: 'rig-horse' });
+			await s.savePlay('rig-a', (play) => ({ ...play, ridingPose: 'walk' }));
+			expect(s.ui.anim).toBe('walk');
+			s.ui.anim = 'default';
+			s.ui.frame = 3;
+			await s.savePlay('rig-a', (play) => ({ ...play, roles: { run: 'walk' } }));
+			expect([s.ui.anim, s.ui.frame]).toEqual(['default', 3]);
+			await s.savePlay('rig-a', (play) => ({ ...play, ridingPose: undefined }));
+			await s.savePlay('rig-a', (play) => ({ ...play, ridingPose: 'walk' }));
+			expect([s.ui.anim, s.ui.frame]).toEqual(['walk', 0]);
+		} finally {
+			experience.mountShown = false;
+		}
+	});
+
+	test('a full browser says a mount or Play choice was not saved', async () => {
+		const { s } = await opened('rig-a');
+		const { update } = await import('../../src/lib/store/db.ts');
+		const full = new DOMException('no space', 'QuotaExceededError');
+		for (const save of [
+			() => s.savePlay('rig-a', () => ({ mountAttacks: true })),
+			() => s.saveMountLink('rig-a', { character: 'rig-horse' })
+		]) {
+			vi.mocked(update).mockRejectedValueOnce(full);
+			await expect(save()).rejects.toMatchObject({
+				translation: { key: 'settings.choiceNoSpace' }
+			});
+		}
+	});
+
+	test('deleting a move for good drops its Play choice, unless a newer move has its ID', async () => {
+		const { s, saved } = await opened('rig-a');
+		const entry = (moveId: string) => ({
+			id: `recently-deleted:${moveId}`,
+			version: 1,
+			kind: 'move',
+			projectId: 'rig-a',
+			lineageId: 'rig-a',
+			name: moveId,
+			context: '',
+			deletedAt: new Date().toISOString(),
+			scope: { moveId },
+			before: { id: 'rig-a', manifest: fixtureManifest() }
+		});
+		mocks.all.mockResolvedValue([entry('walk'), entry('gone')]);
+		await s.savePlay('rig-a', () => ({ roles: { walk: 'walk', jump: 'gone' } }));
+		await s.deleteDeletedForever('recently-deleted:walk');
+		await s.deleteDeletedForever('recently-deleted:gone');
+		await vi.waitFor(() =>
+			expect(saved.get('rig-a').manifest.play).toEqual({ roles: { walk: 'walk' } })
+		);
+	});
+
+	test('a Play choice made while a paid State is saved stays, and the State is saved', async () => {
+		const { s, saved } = await opened('rig-a');
+		const project = await equipmentFixture();
+		const token = 'attempt';
+		Object.assign(saved.get('rig-a'), {
+			manifest: project.manifest,
+			stateGenerations: { [token]: { token, plan: {} } }
+		});
+		const { asLoaded } = await import('../../src/lib/store/db.ts');
+		mocks.load.mockImplementation(async () => {
+			const rec = asLoaded(structuredClone(saved.get('rig-a')))!;
+			return { rec, project: { ...project, manifest: structuredClone(rec.manifest) } };
+		});
+		const { stateGenerationSource } = await import('../../src/studio/stateGenerationSource.ts');
+		const { saveState } = await import('../../src/studio/stateGeneration.ts');
+		const source = { clip: 'rest', frame: 0 };
+		const write = mocks.updateCharacter.getMockImplementation()!;
+		mocks.updateCharacter.mockImplementationOnce(async (...args: Parameters<typeof write>) => {
+			saved.get('rig-a').manifest.play = { roles: { idle: 'rest' } };
+			return write(...args);
+		});
+		await saveState({
+			projectId: 'rig-a',
+			id: 'sit',
+			source,
+			token,
+			sourceVersion: stateGenerationSource(project, source)!.version,
+			endpoint: '/edit-images-v2',
+			views: [{ direction: 'south', image: [...project.images.values()][0] }],
+			missing: [],
+			unfetched: [],
+			canceled: [],
+			unmade: [],
+			ungrounded: {},
+			provenance: []
+		});
+		const { manifest, stateGenerations } = saved.get('rig-a');
+		expect(manifest.rig.animations.map(({ id }: { id: string }) => id)).toContain('sit');
+		expect(manifest.play).toEqual({ roles: { idle: 'rest' } });
+		expect(stateGenerations).toEqual({});
+	});
+
 	test('a character that is not open takes a Play choice too, and its riders read it again', async () => {
 		const { s, saved } = await opened('rig-a', 'rig-b');
 		await s.refreshProjects();
@@ -2952,6 +3053,7 @@ describe('undo history', () => {
 			expect(channel.postMessage).not.toHaveBeenCalled();
 			// A save that reloads the open character announces it too, with no outfit left to save and announce itself.
 			await s.flushSave();
+			saved.get('rig-a').savedAt = new Date(2).toISOString();
 			const shown = s.linkedRevision('rig-a');
 			channel.postMessage.mockClear();
 			await s.openProject('rig-a', { quiet: true });

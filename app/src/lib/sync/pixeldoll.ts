@@ -21,6 +21,7 @@ import { addedCharacterExportId } from '../store/identity.ts';
 import { blobReferences } from '../store/incompatible.ts';
 import { manifestShape } from '../store/import.ts';
 import { CURRENT_FORMAT, supportedFormat } from '../store/manifest.ts';
+import { DEFAULT_LIVE_LAYERING } from '../store/playChoices.ts';
 import type { DressedRecord, StoredProject } from '../store/project.ts';
 import { retainShopDirectionSource, shopDirectionSource } from '../store/shop-batches.ts';
 import {
@@ -55,6 +56,12 @@ const formatNumber = (format: unknown) =>
 	typeof format === 'string' ? Number(/^pixeldoll\/(\d+)$/.exec(format)?.[1] ?? NaN) : NaN;
 
 class Refused extends Error {}
+
+const PLAY_DEFAULTS: Record<string, Record<string, unknown> | undefined> = {
+	'manifest/play': {},
+	'manifest/play/roles': {},
+	'manifest/play/layering': { ...DEFAULT_LIVE_LAYERING }
+};
 
 const revivedCharacters = (records: readonly unknown[], id: string) =>
 	listEntries(records).filter(
@@ -460,6 +467,8 @@ export const pixeldollLibrary: Library = {
 		// and resolve competing transient selections deterministically. A Play choice is one tap to change again.
 		quiet: (path: Path) =>
 			(path[0] === 'dress' && (path.length === 1 || path[1] === 'current')) ||
-			(path[0] === 'manifest' && path[1] === 'play')
+			(path[0] === 'manifest' && path[1] === 'play'),
+		// Choices at their defaults are not stored: one device clearing the last of them keeps the other's new ones.
+		absent: (path: Path) => PLAY_DEFAULTS[path.join('/')]
 	}
 };

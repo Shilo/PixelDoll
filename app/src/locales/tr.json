@@ -202,6 +202,7 @@
 		"seatChanged": "Kayıtlı oturma konumu değişti. Oturma konumu düzenleyicisini kapatıp tekrar deneyin.",
 		"mountLinkChanged": "Karakter değişti. Yeniden açıp tekrar deneyin.",
 		"mountConflict": "Binek başka bir sekmede değiştirildi. Değiştirmek için burada yeniden seçin.",
+		"choiceNoSpace": "Tarayıcınızda yer kalmadı, bu yüzden bu seçim kaydedilmedi. Yer açmak için çöp kutusunda bir şey silin.",
 		"audio": {
 			"title": "Ses",
 			"open": "Ses ayarları",

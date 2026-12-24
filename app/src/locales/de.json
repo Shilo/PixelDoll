@@ -202,6 +202,7 @@
 		"seatChanged": "Der gespeicherte Sitz hat sich geändert. Schließe den Sitzeditor und versuche es erneut.",
 		"mountLinkChanged": "Die Figur hat sich geändert. Öffne sie erneut und versuche es noch einmal.",
 		"mountConflict": "Das Reittier wurde in einem anderen Tab geändert. Wähle es hier noch einmal, um es zu ersetzen.",
+		"choiceNoSpace": "Dem Browser geht der Speicher aus, daher wurde diese Auswahl nicht gespeichert. Lösche etwas im Papierkorb, um Platz zu schaffen.",
 		"audio": {
 			"title": "Audio",
 			"open": "Audioeinstellungen",

@@ -195,6 +195,7 @@
 		"seatChanged": "Posisi duduk yang tersimpan telah berubah. Tutup editor posisi duduk dan coba lagi.",
 		"mountLinkChanged": "Karakter sudah berubah. Buka lagi lalu coba lagi.",
 		"mountConflict": "Tunggangan telah diubah di tab lain. Pilih lagi di sini untuk menggantinya.",
+		"choiceNoSpace": "Ruang browser habis, jadi pilihan ini tidak disimpan. Hapus sesuatu di tempat sampah untuk mengosongkan ruang.",
 		"audio": {
 			"title": "Audio",
 			"open": "Pengaturan audio",

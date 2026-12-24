@@ -3178,7 +3178,7 @@ export async function refreshRecentlyDeleted(): Promise<void> {
 			retained = listEntries(values, now).filter((entry) => !keys.has(entry.id));
 			return stale;
 		});
-		for (const entry of removed) forgetMoveChoices(entry);
+		for (const entry of removed) void forgetMoveChoices(entry);
 		dropTrashSteps(stale);
 		deleted.entries = retained;
 		deleted.ready = true;
@@ -3426,18 +3426,23 @@ export async function restoreDeletedAsset(
 	return restored;
 }
 
-/** Drop a permanently deleted move from its character's Play choices. A recoverable delete keeps them for a restore. */
-function forgetMoveChoices({ projectId, scope: { moveId } }: RecentlyDeleted) {
-	if (moveId)
-		void savePlay(projectId, (play) => withoutClip(play, moveId)).catch((error: unknown) =>
-			console.error('forget the Play choices of a deleted move', error)
-		);
+/** Drop a permanently deleted move from its character's Play choices. A recoverable delete keeps them for a restore, and a
+ *  newer clip with the same ID keeps its own. */
+async function forgetMoveChoices({ projectId, scope: { moveId } }: RecentlyDeleted) {
+	if (!moveId) return;
+	try {
+		const record = await db.get<StoredProject>('projects', projectId);
+		if (record && !record.manifest.rig.animations.some(({ id }) => id === moveId))
+			await savePlay(projectId, (play) => withoutClip(play, moveId));
+	} catch (error) {
+		console.error('forget the Play choices of a deleted move', error);
+	}
 }
 
 export async function deleteDeletedForever(id: string): Promise<void> {
 	const { deleteForever } = await import('../lib/store/trash-recovery.ts');
 	const entry = await deleteForever(id);
-	if (entry) forgetMoveChoices(entry);
+	if (entry) void forgetMoveChoices(entry);
 	dropTrashSteps([id]);
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(id);
@@ -4430,9 +4435,14 @@ const demoMount = (saved: DressState | undefined, bundled: Manifest) =>
 function showChoices(id: string, request: number, edit: (manifest: Manifest) => void) {
 	const project = store.project;
 	if (!project || doc.id !== id || request !== openRequest) return;
+	const riding = ({ rig, play }: Manifest) =>
+		stableStringify([rig.mount ?? null, play?.ridingPose ?? null]);
+	const before = riding(project.manifest);
 	edit(project.manifest);
 	store.project = { ...project };
 	doc.rev++;
+	// Any other choice leaves the clip picked in Preview alone.
+	if (riding(project.manifest) === before) return;
 	// Preview takes up or gives back the Riding pose as the character now rides or walks, whichever tab chose it.
 	const anim = syncRiderPose(id, project.manifest, ui.anim);
 	if (anim !== ui.anim) {
@@ -4483,6 +4493,14 @@ async function followChoices(id: string) {
 		followPlay(record.manifest.play);
 	}
 }
+/** Why a mount or Play choice was not saved, naming a full browser in words rather than the browser's own error. */
+const choiceError = (error: unknown) =>
+	(error as DOMException)?.name === 'QuotaExceededError'
+		? new LocalizedError(
+				'Your browser is out of space, so this choice was not saved. Delete something in Trash to free space.',
+				'settings.choiceNoSpace'
+			)
+		: error;
 /** Link the character `id` rides (NO_MOUNT for none), or give it back its default (null). A Studio choice like the seat
  *  offsets: saved at once, never undone. The default is stored as no link: the Griffin for a saved character, the bundled
  *  link for a demo. It replaces only the link shown here, so a choice another tab saved since is shown instead of
@@ -4502,8 +4520,9 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 	const unchanged = (saved: MountLink | undefined) => {
 		if (saved?.character !== shown) throw conflict;
 	};
-	const onConflict = async (error: unknown) => {
+	const failure = async (error: unknown) => {
 		if (error === conflict) await followChoices(id);
+		return choiceError(error);
 	};
 	if (id.startsWith('fixture:')) {
 		if (dressUnread === id) throw changed;
@@ -4513,8 +4532,7 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 			unchanged(demoMount(dress, bundled));
 			dress.mount = storedMount(link, bundled.rig.mount);
 		}).catch(async (error: unknown) => {
-			await onConflict(error);
-			throw error;
+			throw await failure(error);
 		});
 		identityChannel?.postMessage({ choices: true, projectId: id });
 		showMountLink(id, request, demoMount(saved, bundled));
@@ -4532,8 +4550,7 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 		})
 		.catch(async (error: unknown) => {
 			if (error === changed) await refreshSaved(id, request);
-			await onConflict(error);
-			throw error;
+			throw await failure(error);
 		});
 	syncProjectRef(record);
 	identityChannel?.postMessage({ choices: true, projectId: id });
@@ -4582,6 +4599,8 @@ export async function savePlay(id: string, change: (play: PlayChoices) => PlayCh
 		// A pending open may have read it before this save.
 		if (opening === id) openingIdentityRevision++;
 		identityChannel?.postMessage({ choices: true, projectId: id });
+	} catch (error) {
+		throw choiceError(error);
 	} finally {
 		if (!--saves.running) {
 			playSaves.delete(id);

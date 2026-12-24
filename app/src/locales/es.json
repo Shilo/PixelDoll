@@ -202,6 +202,7 @@
 		"seatChanged": "El asiento guardado cambió. Cierra el editor del asiento e inténtalo de nuevo.",
 		"mountLinkChanged": "El personaje cambió. Ábrelo de nuevo y vuelve a intentarlo.",
 		"mountConflict": "La montura se cambió en otra pestaña. Vuelve a elegirla aquí para reemplazarla.",
+		"choiceNoSpace": "El navegador se quedó sin espacio, así que esta elección no se guardó. Elimina algo en la papelera para liberar espacio.",
 		"audio": {
 			"title": "Audio",
 			"open": "Ajustes de audio",

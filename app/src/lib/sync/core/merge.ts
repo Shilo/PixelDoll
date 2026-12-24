@@ -19,6 +19,9 @@ export function conflictChoices({ a, b }: Conflict) {
 export interface MergePolicy {
 	/** Atomic values that can resolve concurrent changes without a conflict note. */
 	quiet?: (path: Path) => boolean;
+	/** What an absent object at this path stands for. Clearing one then merges per key like any other edit, and a result
+	 *  equal to it is left out again. */
+	absent?: (path: Path) => Record<string, unknown> | undefined;
 }
 
 const eq = (x: unknown, y: unknown) => x === y || stableStringify(x) === stableStringify(y);
@@ -56,6 +59,12 @@ export function merge3(
 	if (eq(a, b)) return a;
 	if (eq(base, a)) return b;
 	if (eq(base, b)) return a;
+	const absent = policy.absent?.(path);
+	if (absent) {
+		base ??= absent;
+		a ??= absent;
+		b ??= absent;
+	}
 	if (isObject(a) && isObject(b)) {
 		const origin = isObject(base) ? base : {};
 		const result: Record<string, unknown> = {};
@@ -63,7 +72,7 @@ export function merge3(
 			const value = merge3(origin[key], a[key], b[key], policy, [...path, key], out);
 			if (value !== undefined) result[key] = value;
 		}
-		return result;
+		return absent && eq(result, absent) ? undefined : result;
 	}
 	if (keyed(a) && keyed(b) && (base === undefined || keyed(base))) {
 		const byId = (list: Record<string, unknown>[] | undefined) =>
