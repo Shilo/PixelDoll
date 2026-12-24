@@ -24,7 +24,7 @@ A second measure looks for a body that the model redrew: visible mannequin pixel
 
 - **Failed checks.** All five side-scroller failures are on one broad orc body: G3 four times and G2 twice, because one robe failed both. Four of the five really show body pixels beside the robe, so the checks are not too strict.
 - **Moved hand.** With a robe, Pro Flash draws the hand in a relaxed place. The opening of the robe then shows what is under it. About 5 of the 18 side-scroller robes have a hand that is partly dark. On a body with its arm bent forward, 4 of 6 robes show gray shorts in place of the hand. Pro keeps the hand where it is.
-- **Cost of a robe that passes.** On the side-scroller bodies about 7 generations on Pro Flash and 13 on Pro. With the top-down rows, about 6 and 11.
+- **Cost of a robe that passes.** On the side-scroller bodies about 7 generations on Pro Flash and 13 on Pro. Including the top-down bodies, about 6 and 11.
 
 Three added wordings, 18 pairs each on the top-down bodies. The 18 tries of "Nothing (today)" are part of the 40 above:
 
