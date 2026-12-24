@@ -203,6 +203,7 @@
 		"seatChanged": "O assento salvo mudou. Feche o editor do assento e tente novamente.",
 		"mountLinkChanged": "O personagem mudou. Abra-o de novo e tente novamente.",
 		"mountConflict": "A montaria foi alterada em outra aba. Escolha-a de novo aqui para substituí-la.",
+		"choiceNoSpace": "O navegador está sem espaço, então esta escolha não foi salva. Exclua algo na lixeira para liberar espaço.",
 		"audio": {
 			"title": "Áudio",
 			"open": "Configurações de áudio",

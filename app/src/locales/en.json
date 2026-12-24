@@ -203,6 +203,7 @@
 		"seatChanged": "The saved seat changed. Close the seat editor and try again.",
 		"mountLinkChanged": "The character changed. Open it again and try again.",
 		"mountConflict": "The mount was changed in another tab. Choose it again here to replace it.",
+		"choiceNoSpace": "Your browser is out of space, so this choice was not saved. Delete something in Trash to free space.",
 		"audio": {
 			"title": "Audio",
 			"open": "Audio settings",

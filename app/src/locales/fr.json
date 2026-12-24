@@ -203,6 +203,7 @@
 		"seatChanged": "L’assise enregistrée a changé. Fermez l’éditeur d’assise et réessayez.",
 		"mountLinkChanged": "Le personnage a changé. Rouvrez-le et réessayez.",
 		"mountConflict": "La monture a été modifiée dans un autre onglet. Choisissez-la de nouveau ici pour la remplacer.",
+		"choiceNoSpace": "Votre navigateur est à court d’espace, ce choix n’a donc pas été enregistré. Supprimez un élément dans la corbeille pour libérer de l’espace.",
 		"audio": {
 			"title": "Audio",
 			"open": "Réglages audio",
