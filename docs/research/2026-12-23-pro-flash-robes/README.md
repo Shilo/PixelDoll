@@ -22,7 +22,7 @@ A second measure looks for a body that the model redrew: visible mannequin pixel
 | Pro, robes, east view of 3 top-down bodies                                                           |     9 |             0 |          0 |               10 |
 | Pro Flash, shirt, coat, chest plate, gloves, trousers, belt, boots, cape and helmet, 3 of the bodies |    27 |             0 |          1 |                5 |
 
-- **Failed checks.** All five side-scroller failures are on one broad orc body: G3 four times and G2 twice. Four of the five really show body pixels beside the robe, so the checks are not too strict.
+- **Failed checks.** All five side-scroller failures are on one broad orc body: G3 four times and G2 twice, because one robe failed both. Four of the five really show body pixels beside the robe, so the checks are not too strict.
 - **Moved hand.** With a robe, Pro Flash draws the hand in a relaxed place. The opening of the robe then shows what is under it. About 5 of the 18 side-scroller robes have a hand that is partly dark. On a body with its arm bent forward, 4 of 6 robes show gray shorts in place of the hand. Pro keeps the hand where it is.
 - **Cost of an accepted robe.** About 7 generations on Pro Flash and 13 on Pro.
 
@@ -39,7 +39,7 @@ Three added wordings, 18 pairs each on the top-down bodies:
 
 ## Decision
 
-No change of model, wording or checks. Pro costs twice as much and also fails, so a forced switch would make players pay more. A check for a moved body would flag most Pro Flash robes, and most of them look right.
+No change of model, wording or checks. Pro costs twice as much and also fails, so a forced switch would make players pay more. A check for a moved body would flag about half of the Pro Flash robes (27 of 58), and most of the flagged robes look right.
 
 ## Limits
 
