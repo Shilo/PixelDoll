@@ -186,7 +186,7 @@ const nativeCapeId = 'woven_cape'.padEnd(40, 'c');
 async function mountedExports() {
 	// Use Studio's automatic clip choices without opening a tab.
 	vi.doMock('../../src/studio/experience/state.svelte.ts', () => ({
-		experience: { liveRoles: {}, ridingPoses: {} }
+		experience: {}
 	}));
 	const { mountPair } = await import('../../src/studio/experience/mountExport.ts');
 	const rider = bodyOnly(await equipmentFixture());
@@ -239,7 +239,7 @@ async function mountedExports() {
 		}
 	}
 	rider.manifest.rig.mount = { character: 'horse' };
-	const mount = mountPair('rider', rider, rider.manifest.presets[0].items, {
+	const mount = mountPair(rider, rider.manifest.presets[0].items, {
 		kind: 'character',
 		mount: { id: 'horse', name: 'Horse', project: horse, items: horse.manifest.presets[0].items }
 	});

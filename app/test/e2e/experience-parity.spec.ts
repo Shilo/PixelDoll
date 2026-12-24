@@ -205,6 +205,24 @@ test('a control shows its hint on hover and on keyboard focus, and gets its titl
 });
 
 const world = (page: Page) => page.locator('.world-stage');
+/** The Play choices saved with a demo (Manifest.play), once a save has finished. */
+const savedPlay = (page: Page, demo = 'fixture:s2') =>
+	page.evaluate(async (demo) => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const request = indexedDB.open('pixeldoll');
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+		try {
+			return await new Promise<unknown>((resolve, reject) => {
+				const request = db.transaction('projects').objectStore('projects').get(`dress-${demo}`);
+				request.onsuccess = () => resolve(request.result?.play ?? null);
+				request.onerror = () => reject(request.error);
+			});
+		} finally {
+			db.close();
+		}
+	}, demo);
 const paintedStage = (page: Page) =>
 	page.locator('.world-actors').evaluate(async (canvas: HTMLCanvasElement) => {
 		// The stage resizes its canvas in its own animation frame, which runs before this one. Without the wait, a
@@ -1799,9 +1817,7 @@ test('one Mount toggle follows facing and movement across Preview, Top-down and 
 	await page.reload();
 	await expect(world(page)).toBeVisible();
 	// The fixture State above is injected per response, so check the saved choice itself after the reload.
-	const savedMount = () =>
-		page.evaluate(() => JSON.parse(localStorage.getItem('pixeldoll.mount') ?? 'null'));
-	expect(Object.values((await savedMount()).poses)).toEqual(['riding']);
+	expect(await savedPlay(page)).toEqual({ ridingPose: 'riding' });
 	await toggle.click();
 	await expect(shown).not.toBeChecked();
 	await expect(legMode('None')).toBeChecked();
@@ -1817,13 +1833,12 @@ test('one Mount toggle follows facing and movement across Preview, Top-down and 
 	await expect(legMode('Far leg')).toBeChecked();
 	// After reload the bundled demo falls back to its Standing without the injected State.
 	await expect(riderPose).toHaveAccessibleName('Riding pose: Automatic: Standing');
-	expect(await savedMount()).toEqual({
+	await expect.poll(() => savedPlay(page)).toBeNull();
+	expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pixeldoll.mount')!))).toEqual({
 		show: false,
 		legs: 'far',
-		poses: {},
 		stowed: false,
-		flying: false,
-		mountAttacks: {}
+		flying: false
 	});
 	// The bundled demo keeps its own seat edit even though its source artwork is read-only.
 	const facing = mountMenu.getByRole('combobox', { name: 'Seat direction', exact: true });
@@ -2390,12 +2405,7 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 		await page.getByRole('button', { name: 'Preview', exact: true }).click();
 		await toggle.click();
 	};
-	const griffinFly = () =>
-		page.evaluate(
-			() =>
-				JSON.parse(localStorage.getItem('pixeldoll.liveViews') ?? '{}').roles?.['fixture:griffin']
-					?.fly
-		);
+	const griffinPlay = () => savedPlay(page, 'fixture:griffin');
 
 	await toggle.click();
 	// Shown, so the stage's Fly button answers to the mount.
@@ -2416,7 +2426,7 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 	await flyMenu.getByRole('menuitemradio', { name: 'Don’t fly', exact: true }).click();
 	await expect(flyRow('Don’t fly')).toBeVisible();
 	await expect(flying).toHaveCount(0);
-	expect(await griffinFly()).toBe('-');
+	await expect.poll(griffinPlay).toEqual({ roles: { fly: '-' } });
 	await topDown();
 	const fly = actions.getByRole('button', { name: 'Fly', exact: true });
 	await expect(actions.getByRole('button', { name: 'Jump', exact: true })).toBeVisible();
@@ -2457,7 +2467,7 @@ test('the mount’s Fly choice decides whether it flies, set from Mount settings
 	await flyRow('Walk').click();
 	await flyMenu.getByRole('menuitemradio', { name: 'Automatic: Fly', exact: true }).click();
 	await expect(flyRow('Automatic: Fly')).toBeVisible();
-	expect(await griffinFly()).toBeUndefined();
+	await expect.poll(griffinPlay).toBeNull();
 });
 
 test('the Griffin demo rides no mount by default, and No mount or the Griffin can be chosen and kept', async ({
@@ -7640,15 +7650,11 @@ test.describe('live views actions', () => {
 		expect(movedLabel.x).toBe(initialLabel.x);
 		expect(movedAuto.x).toBe(initialAuto.x);
 		expect(Math.abs(movedAuto.height - initialStepper.height)).toBeLessThan(1);
-		const stored = () =>
-			page.evaluate(() => JSON.parse(localStorage.getItem('pixeldoll.liveViews')!));
-		expect(await stored()).toMatchObject({
-			layering: { 'fixture:s2': { on: true, waist: 2 } }
-		});
+		await expect.poll(() => savedPlay(page)).toEqual({ layering: { on: true, waist: 2 } });
 		await auto.click();
 		await expect(waistInput).toHaveValue('0');
 		await expect(auto).toHaveAttribute('aria-pressed', 'true');
-		expect((await stored()).layering?.['fixture:s2']).toBeUndefined();
+		await expect.poll(() => savedPlay(page)).toBeNull();
 		await toggle.uncheck();
 		await expect(settings.getByRole('spinbutton', { name: /Waist/ })).toHaveCount(0);
 		await page.keyboard.press('Escape');
@@ -7665,7 +7671,7 @@ test.describe('live views actions', () => {
 		await open();
 		await expect(
 			settings.getByText(
-				'Animations your character uses in Top-down, Side-scroller and exported games.'
+				'Animations Adventurer uses in Top-down, Side-scroller and exported games. Saved with the character.'
 			)
 		).toBeVisible();
 		const attack = settings.getByRole('button', { name: /^Attack: / });
@@ -7677,9 +7683,7 @@ test.describe('live views actions', () => {
 		await attack.click();
 		await page.getByRole('menuitemradio', { name: 'Walk', exact: true }).click();
 		await expect(attack).toHaveAccessibleName('Attack: Walk');
-		expect(
-			await page.evaluate(() => JSON.parse(localStorage.getItem('pixeldoll.liveViews')!))
-		).toEqual({ roles: { 'fixture:s2': { attack: 'walk' } } });
+		await expect.poll(() => savedPlay(page)).toEqual({ roles: { attack: 'walk' } });
 		await page.reload();
 		await expect(world(page)).toBeVisible();
 		await page.keyboard.press('Control+,');

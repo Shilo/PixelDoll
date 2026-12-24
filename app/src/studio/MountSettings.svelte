@@ -16,9 +16,7 @@
 		legsKept,
 		riderPoseOptions,
 		setFlying,
-		setMountAttacks,
-		setMountLegs,
-		setRidingPose
+		setMountLegs
 	} from './experience/riderPose.ts';
 	import type { MountLegMode } from './experience/mountLegs.ts';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
@@ -34,13 +32,26 @@
 	import MountPreview from './MountPreview.svelte';
 	import SettingsItemSegmented from './SettingsItemSegmented.svelte';
 	import SettingsItemToggle from './SettingsItemToggle.svelte';
-	import { doc, openProject, saveMountLink, store, toast, ui, view } from './state.svelte.ts';
+	import {
+		choosePlay,
+		doc,
+		openProject,
+		saveMountLink,
+		store,
+		toast,
+		ui,
+		view
+	} from './state.svelte.ts';
 
 	const manifest = $derived(store.project?.manifest);
 	const moves = $derived(manifest?.rig.animations ?? []);
 	const clips = $derived(playbackClips(moves).filter((clip) => clip.key !== DEFAULT_MOVE));
 	const poses = $derived(riderPoseOptions(manifest));
-	const pose = $derived(activeRiderPose(doc.id, manifest));
+	// The project is raw state that a saved choice changes in place, so doc.rev marks the change.
+	const pose = $derived.by(() => {
+		void doc.rev;
+		return activeRiderPose(manifest);
+	});
 	const unavailable = $derived(
 		new Map(
 			poses
@@ -69,10 +80,13 @@
 		{ value: 'both', label: t('toolbar.bothLegs') }
 	] as const);
 
-	// The project is raw state that a saved link changes in place, so doc.rev marks the change.
 	const link = $derived.by(() => {
 		void doc.rev;
 		return manifest?.rig.mount?.character;
+	});
+	const mountAttacks = $derived.by(() => {
+		void doc.rev;
+		return manifest?.play?.mountAttacks;
 	});
 	const selected = $derived(mountId(link ? { character: link } : undefined));
 	// It rides nothing: the rows that seat it on a mount have nothing to change.
@@ -151,9 +165,7 @@
 	// The F shortcut belongs to a keyboard, so only a hovering pointer (a desktop mouse) gets the hint.
 	const hoverPointer = new MediaQuery('(hover: hover) and (pointer: fine)');
 	function choosePose(clip: string) {
-		if (!doc.id) return;
-		saved(setRidingPose(doc.id, clip));
-		applyRiderPose();
+		if (doc.id) void choosePlay(doc.id, (play) => ({ ...play, ridingPose: clip }));
 	}
 </script>
 
@@ -222,8 +234,12 @@
 				label={t('toolbar.attackWith')}
 				setting="mount-attack"
 				options={attackers}
-				value={experience.mountAttacks[doc.id] ? 'mount' : 'rider'}
-				onselect={(value) => saved(setMountAttacks(doc.id, value === 'mount'))}
+				value={mountAttacks ? 'mount' : 'rider'}
+				onselect={(value) =>
+					choosePlay(doc.id, (play) => ({
+						...play,
+						mountAttacks: value === 'mount' || undefined
+					}))}
 			>
 				{#snippet icon()}<Sword size={18} aria-hidden="true" />{/snippet}
 			</SettingsItemSegmented>

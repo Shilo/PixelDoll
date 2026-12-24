@@ -30,6 +30,7 @@ import {
 } from '../lib/rig/rig.ts';
 import * as db from '../lib/store/db.ts';
 import { assignNewClipExportId } from '../lib/store/identity.ts';
+import { withoutPlay } from '../lib/store/playChoices.ts';
 import {
 	keptStateReceiptKey,
 	loadProject,
@@ -976,7 +977,8 @@ async function beginState(prepared: PreparedState, token: string, riding: boolea
 		if (
 			!current ||
 			(!prepared.guided &&
-				stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest)) ||
+				stableStringify(withoutPlay(db.asLoaded(current)?.manifest)) !==
+					stableStringify(withoutPlay(rec.manifest))) ||
 			(current.character?.id || undefined) !== (rec.character?.id || undefined) ||
 			Object.hasOwn(current.moveReviews ?? {}, id)
 		)
@@ -1409,10 +1411,14 @@ async function publishState(review: StateReview, riding: boolean): Promise<void>
 			assertSelected(projectId);
 			if (
 				!current?.stateGenerations?.[review.token] ||
-				stableStringify(db.asLoaded(current)?.manifest) !== stableStringify(rec.manifest) ||
+				stableStringify(withoutPlay(db.asLoaded(current)?.manifest)) !==
+					stableStringify(withoutPlay(rec.manifest)) ||
 				Object.hasOwn(current.moveReviews ?? {}, id)
 			)
 				throw changed();
+			// A Play choice made while this was saving changes nothing the State was drawn from.
+			if (current.manifest.play) manifest.play = current.manifest.play;
+			else delete manifest.play;
 			delete current.stateGenerations[review.token];
 			if (review.childId) (current.managedStates ??= {})[id] = review.childId;
 			else if (current.managedStates) delete current.managedStates[id];

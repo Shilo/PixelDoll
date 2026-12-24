@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import catalog from '../../src/studio/automation/catalog.json';
-import type { LiveRoleChoices } from '../../src/studio/experience/liveRoles.ts';
+import {
+	playChoices,
+	type LiveRoleChoices,
+	type PlayChoices
+} from '../../src/lib/store/playChoices.ts';
 import type { MountResolution } from '../../src/studio/experience/mountSource.ts';
 import { AgentError } from '../../src/studio/automation/contract.ts';
 import { assertToolSupported } from '../../src/studio/automation/toolCatalog.ts';
@@ -41,7 +45,6 @@ const s = vi.hoisted(() => ({
 		mode: 'preview',
 		mountShown: false,
 		mountLegs: 'far',
-		mountAttacks: {} as Record<string, true>,
 		stowed: false,
 		sceneZoom: null as number | null,
 		zoomFits: { studio: 2, preview: 2, topdown: 0, side: 0 },
@@ -61,16 +64,14 @@ const s = vi.hoisted(() => ({
 	changeAudio: vi.fn(() => true),
 	openSettings: vi.fn(),
 	openSettingsAccount: vi.fn(),
-	chooseLiveRole: vi.fn(() => true),
-	chooseLiveLayering: vi.fn(() => true),
+	/** The Play choices saved per character, and each save's result. */
+	play: {} as Record<string, PlayChoices | undefined>,
+	savePlay:
+		vi.fn<
+			(id: string, change: (play: PlayChoices) => PlayChoices) => Promise<PlayChoices | undefined>
+		>(),
 	loadedMount: vi.fn(async (): Promise<MountResolution> => ({ kind: 'loading' })),
-	setRidingPose: vi.fn(() => true),
 	setShowMount: vi.fn(() => true),
-	setMountAttacks: vi.fn((id: string, on: boolean) => {
-		if (on) s.experience.mountAttacks[id] = true;
-		else delete s.experience.mountAttacks[id];
-		return true;
-	}),
 	playRoles: {} as Record<string, { clip: string; directions: string[] }[]>,
 	jobs: [] as Record<string, unknown>[],
 	selectLanguage: vi.fn(async () => true),
@@ -124,6 +125,7 @@ vi.mock('../../src/studio/state.svelte.ts', () => ({
 	isDemo: () => false,
 	refreshShared: vi.fn(),
 	saveMountLink: s.saveMountLink,
+	savePlay: s.savePlay,
 	setTheme: s.setTheme,
 	showFrame: s.showFrame
 }));
@@ -212,11 +214,9 @@ vi.mock('../../src/studio/wardrobeVisibility.svelte.ts', () => ({
 vi.mock('../../src/studio/experience/liveViews.ts', async () => {
 	const { liveClips } = await import('../../src/studio/experience/liveRoles.ts');
 	return {
-		chooseLiveLayering: s.chooseLiveLayering,
-		chooseLiveRole: s.chooseLiveRole,
-		currentLiveLayering: () => ({ on: true, waist: 0 }),
-		currentLiveRoleChoices: () => ({}),
-		currentLiveClips: (_id: string, animations: { id: string }[]) => liveClips(animations as never),
+		currentLiveLayering: ({ play }: { play?: PlayChoices }) =>
+			play?.layering ?? { on: true, waist: 0 },
+		currentLiveClips: ({ rig }: { rig: { animations: never[] } }) => liveClips(rig.animations),
 		exportPlayRoles: () => s.playRoles
 	};
 });
@@ -228,9 +228,7 @@ vi.mock('../../src/studio/experience/riderPose.ts', () => ({
 		{ id: 'walk', missing: ['north'] }
 	],
 	setMountLegs: () => true,
-	setRidingPose: s.setRidingPose,
 	setShowMount: s.setShowMount,
-	setMountAttacks: s.setMountAttacks,
 	setFlying: () => true
 }));
 vi.mock('../../src/studio/mountLink.svelte.ts', () => ({
@@ -796,6 +794,12 @@ test('get_problem_report needs a failed request', async () => {
 const project = {
 	manifest: { rig: { animations: [{ id: 'walk' }, { id: 'sit' }] } }
 } as never;
+beforeEach(() => {
+	s.play = {};
+	s.savePlay
+		.mockReset()
+		.mockImplementation(async (id, change) => (s.play[id] = playChoices(change(s.play[id] ?? {}))));
+});
 
 test('set_play_role sets the Riding pose, layering and mount, and reads them with no change', async () => {
 	await expect(setPlayRole('rig-a', project, { role: 'walk' })).rejects.toThrow('together');
@@ -813,12 +817,11 @@ test('set_play_role sets the Riding pose, layering and mount, and reads them wit
 		waist: 0,
 		mount: 'fixture:griffin'
 	});
-	expect(s.setRidingPose).not.toHaveBeenCalled();
+	expect(s.savePlay).not.toHaveBeenCalled();
 	expect(s.saveMountLink).not.toHaveBeenCalled();
 	await setPlayRole('rig-a', project, { ridingPose: 'sit', waist: -2, mount: 'rig-horse' });
 	expect(s.saveMountLink).toHaveBeenCalledWith('rig-a', { character: 'rig-horse' });
-	expect(s.setRidingPose).toHaveBeenCalledWith('rig-a', 'sit');
-	expect(s.chooseLiveLayering).toHaveBeenCalledWith('rig-a', { on: true, waist: -2 });
+	expect(s.play).toEqual({ 'rig-a': { ridingPose: 'sit', layering: { on: true, waist: -2 } } });
 	// An empty mount names the Griffin outright, so the Griffin demo (bundled with no mount) can ride it too;
 	// saveMountLink stores the default as no link (mount-link.ts storedMount). Either shows the mount.
 	for (const mount of ['', 'fixture:griffin']) {
@@ -870,10 +873,10 @@ test('a linked mount that is gone or unreadable says so instead of looking ridea
 	});
 });
 
-test('set_play_role changes nothing when refused, and reports any choice the browser did not save', async () => {
+test('set_play_role changes nothing when refused, and reports a Show mount the browser did not save', async () => {
 	const all = { role: 'walk', clipId: 'walk', ridingPose: 'sit', waist: -2, mount: 'rig-horse' };
-	const writes = [s.chooseLiveRole, s.setRidingPose, s.chooseLiveLayering, s.setShowMount];
-	for (const write of [...writes, s.saveMountLink]) write.mockClear();
+	const writes = [s.savePlay, s.setShowMount];
+	for (const write of [s.saveMountLink, s.setShowMount]) write.mockClear();
 	for (const wrong of [{ clipId: 'gone' }, { ridingPose: 'walk' }, { mount: 'rig-gone' }])
 		await expect(setPlayRole('rig-a', project, { ...all, ...wrong })).rejects.toThrow();
 	expect(s.saveMountLink).not.toHaveBeenCalled();
@@ -881,15 +884,19 @@ test('set_play_role changes nothing when refused, and reports any choice the bro
 	await expect(setPlayRole('rig-a', project, all)).rejects.toThrow('another tab');
 	for (const write of writes) expect(write).not.toHaveBeenCalled();
 
-	// One refused save still applies the rest, and the last one counts as much as the first.
-	for (const write of [s.chooseLiveRole, s.setShowMount]) {
-		write.mockReturnValueOnce(false);
-		expect(await setPlayRole('rig-a', project, all)).toMatchObject({
-			saved: false,
-			mount: 'rig-horse'
-		});
-	}
-	for (const write of writes) expect(write).toHaveBeenCalledTimes(2);
+	s.setShowMount.mockReturnValueOnce(false);
+	expect(await setPlayRole('rig-a', project, all)).toMatchObject({
+		saved: false,
+		mount: 'rig-horse'
+	});
+	expect(s.play['rig-a']).toEqual({
+		roles: { walk: 'walk' },
+		ridingPose: 'sit',
+		layering: { on: true, waist: -2 }
+	});
+	// A failed save of the character is an error, never a choice reported as made.
+	s.savePlay.mockRejectedValueOnce(new Error('storage is full'));
+	await expect(setPlayRole('rig-a', project, all)).rejects.toThrow('storage is full');
 	expect(await setPlayRole('rig-a', project, all)).toMatchObject({ saved: true, warning: null });
 });
 
@@ -900,20 +907,20 @@ test('set_play_role chooses the Fly clip a character uses as a mount, its own or
 			rig: { animations: [{ id: 'default' }, { id: 'walk' }, { id: 'flap' }, { id: 'hover' }] }
 		}
 	} as never;
-	s.chooseLiveRole.mockClear();
 	// Its own Fly choice: a clip, Standing too, "-" for no flight, or empty for Automatic (which flies with "flap").
-	for (const clipId of ['flap', 'default', '-', ''])
+	for (const [clipId, onFoot] of [
+		['flap', 'flap'],
+		['default', 'default'],
+		['-', null],
+		['', 'flap']
+	] as const) {
 		expect(await setPlayRole('rig-a', winged, { role: 'fly', clipId })).toMatchObject({
 			role: 'fly',
 			candidates: [],
-			fly: { automatic: 'flap', onFoot: 'flap', canFly: true }
+			fly: { automatic: 'flap', onFoot, canFly: clipId !== '-' }
 		});
-	expect(s.chooseLiveRole.mock.calls).toEqual([
-		['rig-a', 'fly', 'flap'],
-		['rig-a', 'fly', 'default'],
-		['rig-a', 'fly', '-'],
-		['rig-a', 'fly', '']
-	]);
+		expect(s.play['rig-a']).toEqual(clipId ? { roles: { fly: clipId } } : undefined);
+	}
 	await expect(setPlayRole('rig-a', winged, { role: 'fly', clipId: 'gone' })).rejects.toThrow(
 		'"-" for no flight'
 	);
@@ -970,15 +977,17 @@ test('set_play_role chooses the Fly clip a character uses as a mount, its own or
 		setPlayRole('rig-a', project, { mount: 'rig-horse', mountFly: 'gone' })
 	).rejects.toThrow('mountFly');
 	expect(s.saveMountLink).not.toHaveBeenCalled();
-	s.chooseLiveRole.mockClear();
 	expect(await setPlayRole('rig-a', project, { mountFly: '-' })).toMatchObject({
 		mountFly: { automatic: 'flap', canFly: true }
 	});
-	expect(s.chooseLiveRole).toHaveBeenCalledWith('rig-horse', 'fly', '-');
+	expect(s.play['rig-horse']).toEqual({ roles: { fly: '-' } });
 	// Riding itself, its own Fly choice and its mount's are one: a call gives only one.
 	await expect(
 		setPlayRole('rig-horse', winged, { role: 'fly', clipId: 'flap', mountFly: '-' })
 	).rejects.toThrow('rides itself');
+	expect(await setPlayRole('rig-horse', winged, { mountFly: 'flap' })).toMatchObject({
+		fly: { clipId: 'flap' }
+	});
 	s.loadedMount.mockResolvedValue({ kind: 'loading' });
 });
 
@@ -1004,7 +1013,7 @@ test('set_play_role lets the mount attack only when it has an Attack of its own'
 			setPlayRole('rig-a', project, { mount: 'rig-horse', attackWith: 'mount' })
 		).rejects.toThrow(reason);
 	}
-	expect(s.setMountAttacks).not.toHaveBeenCalled();
+	expect(s.savePlay).not.toHaveBeenCalled();
 	expect(s.saveMountLink).not.toHaveBeenCalled();
 	s.loadedMount.mockResolvedValueOnce(mount('default', 'walk', 'kick'));
 	const chosen = await setPlayRole('rig-a', project, { attackWith: 'mount' });
@@ -1025,29 +1034,35 @@ test('set_play_role lets the mount attack only when it has an Attack of its own'
 
 test('set_play_role checks attackWith against the Attack chosen in the same call, and says when the rider attacks instead', async () => {
 	const animations = [{ id: 'default' }, { id: 'walk' }];
-	const itself = { manifest: { name: 'Self', rig: { animations } } } as never;
+	const manifest = {
+		name: 'Self',
+		rig: { animations },
+		play: undefined as PlayChoices | undefined
+	};
+	const itself = { manifest } as never;
 	const source = (roles?: LiveRoleChoices): MountResolution => ({
 		kind: 'character',
 		mount: { id: 'rig-self', name: 'Self', project: itself, items: {}, roles }
 	});
 	// Riding itself, the Attack it is given is its mount's too.
-	s.loadedMount.mockResolvedValueOnce(source());
-	await setPlayRole('rig-self', itself, {
+	s.loadedMount.mockResolvedValueOnce(source()).mockResolvedValueOnce(source({ attack: 'walk' }));
+	const chosen = await setPlayRole('rig-self', itself, {
 		role: 'attack',
 		clipId: 'walk',
 		attackWith: 'mount'
 	});
-	expect(s.setMountAttacks).toHaveBeenLastCalledWith('rig-self', true);
+	expect(chosen).toMatchObject({ attackWith: 'mount', mountAttack: 'walk' });
+	expect(s.play['rig-self']).toEqual({ roles: { attack: 'walk' }, mountAttacks: true });
 	// So is clearing the only one it has.
-	s.setMountAttacks.mockClear();
+	s.savePlay.mockClear();
 	s.loadedMount.mockResolvedValueOnce(source({ attack: 'walk' }));
 	await expect(
 		setPlayRole('rig-self', itself, { role: 'attack', clipId: '', attackWith: 'mount' })
 	).rejects.toThrow('no Attack of its own');
-	expect(s.setMountAttacks).not.toHaveBeenCalled();
+	expect(s.savePlay).not.toHaveBeenCalled();
 
 	// The saved choice stays Mount while this mount has no Attack to use: a read names who attacks and why.
-	s.experience.mountAttacks['rig-self'] = true;
+	manifest.play = { mountAttacks: true };
 	for (const [resolved, why] of [
 		[source(), 'no Attack of its own'],
 		[{ kind: 'none' }, 'rides no mount'],
@@ -1063,14 +1078,13 @@ test('set_play_role checks attackWith against the Attack chosen in the same call
 	animations.push({ id: 'kick' });
 	s.loadedMount.mockResolvedValueOnce(source());
 	expect(await setPlayRole('rig-self', itself, {})).not.toHaveProperty('attackWithNote');
-	delete s.experience.mountAttacks['rig-self'];
 });
 
 test('set_play_role takes the free breath for idle alone, and only where Standing holds one pose', async () => {
 	const standing = { id: 'default', frames: [{ cell: 0, ms: 100 }] };
 	const still = { manifest: { rig: { animations: [standing] } } } as never;
 	await setPlayRole('rig-a', still, { role: 'idle', clipId: 'default~breathing' });
-	expect(s.chooseLiveRole).toHaveBeenLastCalledWith('rig-a', 'idle', 'default~breathing');
+	expect(s.play['rig-a']).toEqual({ roles: { idle: 'default~breathing' } });
 	for (const [on, role] of [
 		[still, 'walk'],
 		[project, 'idle']
@@ -1087,10 +1101,10 @@ test('playClip shows the clip each facing plays and names one made from another 
 			{ clip: 'walk~attack', directions: ['south', 'east'] }
 		]
 	};
-	const own = await playClip('rig-a', project, 'attack', ['south', 'east']);
+	const own = await playClip(project, 'attack', ['south', 'east']);
 	expect(own).toMatchObject({ clip: 'slash', dirs: ['south'] });
 	expect(own.facts).toMatchObject({ byDirection: { south: 'slash', east: 'walk' } });
-	await expect(playClip('rig-a', project, 'jump', ['south'])).rejects.toThrow('holds its pose');
+	await expect(playClip(project, 'jump', ['south'])).rejects.toThrow('holds its pose');
 });
 
 test('playClip breathes a stowed weapon with the body, as Play and exports do', async () => {
@@ -1108,7 +1122,7 @@ test('playClip breathes a stowed weapon with the body, as Play and exports do', 
 		provenance: []
 	};
 	s.playRoles = { idle: [{ clip: 'default~breathing', directions: ['south'] }] };
-	const { project: shown, clip } = await playClip('rig-a', fixture, 'idle', ['south'], true);
+	const { project: shown, clip } = await playClip(fixture, 'idle', ['south'], true);
 	const look = shown.manifest.items.find(({ stowed }) => stowed)!;
 	expect(look.variantOf).toBe('sword_steel');
 	expect(new Set(look.layers[0].cells![clip].south).size).toBeGreaterThan(1);

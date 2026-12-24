@@ -13,6 +13,7 @@ import { rigArtworkVersion, type MountSeatOffsets } from '../rig/rig.ts';
 import * as db from '../store/db.ts';
 import type { Manifest, Material, Preset, Project, Sha256, Slot } from '../store/manifest.ts';
 import { CURRENT_FORMAT, supportedFormat } from '../store/manifest.ts';
+import { playChoices, type PlayChoices } from '../store/playChoices.ts';
 import type { Img } from '../image/png.ts';
 import { encodePngBytes } from '../image/pngraw.ts';
 import { assetUrl } from '../assets.ts';
@@ -57,6 +58,8 @@ export interface DressState {
 	mountSeatOffsets?: MountSeatOffsets;
 	/** The character a bundled character rides (Rig.mount); null keeps the bundled link (state.svelte.ts demoMount). */
 	mount?: MountLink | null;
+	/** What a bundled character plays and how it rides (Manifest.play). */
+	play?: PlayChoices;
 	itemIds: string[];
 }
 interface ProjectRecord {
@@ -147,6 +150,8 @@ export async function openFixture(
 	if (saved.mountSeatOffsets) project.manifest.rig.mountSeatOffsets = saved.mountSeatOffsets;
 	// null keeps the link the demo is bundled with (the Griffin rides none), as does no choice at all.
 	if (saved.mount) project.manifest.rig.mount = saved.mount;
+	const play = playChoices(saved.play);
+	if (play) project.manifest.play = play;
 	return { project, current: saved.current };
 }
 
@@ -572,7 +577,8 @@ export async function saveDress(
 					rules: savedRules,
 					mountSeatOffsets:
 						previous?.format === CURRENT_FORMAT ? previous.mountSeatOffsets : undefined,
-					mount: previous?.format === CURRENT_FORMAT ? previous.mount : undefined
+					mount: previous?.format === CURRENT_FORMAT ? previous.mount : undefined,
+					play: previous?.format === CURRENT_FORMAT ? previous.play : undefined
 				};
 			},
 			[],

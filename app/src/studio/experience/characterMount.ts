@@ -14,9 +14,9 @@ import {
 	clipWords,
 	liveClips,
 	namesAction,
-	NO_FLIGHT,
-	type LiveRoleChoices
+	NO_FLIGHT
 } from './liveRoles.ts';
+import type { LiveRoleChoices } from '../../lib/store/playChoices.ts';
 import { BREATHING } from '../../lib/rig/derivedClips.ts';
 import type { MountFrame, MountView, MountViewResult } from './mounts.ts';
 import { directionInfo, nearestDirection, type Vector } from './movement.ts';

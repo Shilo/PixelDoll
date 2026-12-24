@@ -2,18 +2,15 @@
 	// One character's Fly animation, on foot and as a mount: Play mode edits the open character's, Mount settings the
 	// chosen mount's. Both save it with that character's Play choices, so all its riders fly the same.
 	import { t } from 'whisper-i18n/svelte';
-	import { message } from '../lib/message.ts';
 	import { playbackClips } from '../lib/runtime/timeline.js';
 	import type { Preset, Project } from '../lib/store/manifest.ts';
 	import { displayMove } from './displayMove.ts';
 	import { automaticFlight, flightChoice, footFlight } from './experience/characterMount.ts';
 	import { NO_FLIGHT } from './experience/liveRoles.ts';
-	import { chooseLiveRole } from './experience/liveViews.ts';
 	import PlaybackPicker from './experience/PlaybackPicker.svelte';
-	import { experience } from './experience/state.svelte.ts';
 	import { Ban, Bird } from './icons.ts';
 	import { lookClipThumbnail } from './moveThumbnails.ts';
-	import { toast, ui } from './state.svelte.ts';
+	import { choosePlay, ui } from './state.svelte.ts';
 
 	let {
 		characterId,
@@ -34,7 +31,7 @@
 
 	const moves = $derived(project.manifest.rig.animations);
 	const clips = $derived(playbackClips(moves));
-	const choices = $derived(experience.liveRoles[characterId]);
+	const choices = $derived(project.manifest.play?.roles);
 	const selected = $derived(flightChoice(moves, choices) ?? '');
 	// Automatic names the clip it flies with. Without a flight animation a character on foot flies in Idle or
 	// Standing, and a mount does not fly.
@@ -49,8 +46,7 @@
 	});
 
 	function choose(clip: string) {
-		if (!chooseLiveRole(characterId, 'fly', clip))
-			toast(message('liveViews.notSaved'), { tone: 'warning' });
+		void choosePlay(characterId, (play) => ({ ...play, roles: { ...play.roles, fly: clip } }));
 	}
 </script>
 

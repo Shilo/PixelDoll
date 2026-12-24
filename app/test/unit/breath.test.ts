@@ -24,12 +24,8 @@ import {
 	resolveLive,
 	withDerivedClips
 } from '../../src/studio/experience/presentation.ts';
-import { experience } from '../../src/studio/experience/state.svelte.ts';
 
 vi.hoisted(() => Object.assign(globalThis, { $state: <T>(value: T) => value }));
-beforeEach(() => {
-	experience.liveRoles = {};
-});
 
 const joints = (neck: number, hips: number): Keypoint[] => [
 	{ label: 'NECK', x: 0.5, y: neck },
@@ -80,7 +76,7 @@ test('Play and an exported game draw the same breath, and the feet never move', 
 	const project = await character();
 	const items = worn(project);
 	const { clips, a } = breathing(project);
-	experience.liveRoles = { hero: { idle: BREATHING } };
+	project.manifest.play = { roles: { idle: BREATHING } };
 	const { project: out, ids } = await addDerivedClips(project, [deriveClip(project, BREATHING)!]);
 	const clip = ids.get(BREATHING)!;
 	const frame = bakedFrame(out.manifest);
@@ -111,7 +107,7 @@ test('Play and an exported game draw the same breath, and the feet never move', 
 	const { entries, errors } = await exportFiles(project, {
 		engines: ['javascript'],
 		baked: false,
-		roles: exportPlayRoles('hero', project)
+		roles: exportPlayRoles(project)
 	});
 	expect(errors).toEqual([]);
 	const manifest: Manifest = JSON.parse(

@@ -2,6 +2,7 @@
 // item generations (drafts) and the create-character run. Pixel data lives in $state.raw (deep proxies over the manifest
 // made recolor/compose take seconds, B5); manifest edits bump doc.rev.
 import { DEFAULT_MOUNT, storedMount, type MountLink } from '../lib/rig/mount-link.ts';
+import { playChoices, withoutClip, type PlayChoices } from '../lib/store/playChoices.ts';
 import { formDrafts } from './formDrafts.ts';
 import { displayTabError, ownerGuidance, queueTabBlock } from './tabGuidance.svelte.ts';
 import { playAudioCue } from './audio.svelte.ts';
@@ -286,10 +287,9 @@ import {
 	standingRoom,
 	type FrameChange
 } from '../lib/rig/reframe.ts';
-import { forgetRidingPose, syncRiderPose } from './experience/riderPose.ts';
+import { syncRiderPose } from './experience/riderPose.ts';
 import { freshSeed, type CharacterDraft } from './characterConfig.ts';
 import { moveLooks } from './appearanceDescription.ts';
-import { forgetLiveChoices } from './experience/liveViews.ts';
 import { clearDebugLog, recordDebug } from '../lib/debug/log.ts';
 import { workEnded } from './workResults.svelte.ts';
 
@@ -624,10 +624,10 @@ export function initUi() {
 				if (Array.isArray(data.projectIds)) refreshSyncedDrafts(data.projectIds);
 				return;
 			}
-			if (data?.mountLink === true && typeof data.projectId === 'string') {
+			if (data?.choices === true && typeof data.projectId === 'string') {
 				const id = data.projectId;
 				noteContentSave(id);
-				followMountLink(id).catch((error: unknown) => console.error('refresh mount link', error));
+				followChoices(id).catch((error: unknown) => console.error('refresh saved choices', error));
 				// Its listed look too, so a cached mounted thumbnail (character selection) redraws on foot or on the new mount.
 				void syncListedLook(id);
 				return;
@@ -2017,7 +2017,7 @@ function liveParts(r: StoredProject): Part[] {
 		field((x) => x.character, 'looks'),
 		field((x) => x.manifest.rig, 'mountSeatOffsets'),
 		field((x) => x.manifest.rig, 'mount'),
-		...(['name', 'exportId', 'presets', 'materials', 'slots'] as const).map((key) =>
+		...(['name', 'exportId', 'presets', 'materials', 'slots', 'play'] as const).map((key) =>
 			field(manifestOf, key)
 		),
 		...r.manifest.items.flatMap((it) =>
@@ -3178,7 +3178,7 @@ export async function refreshRecentlyDeleted(): Promise<void> {
 			retained = listEntries(values, now).filter((entry) => !keys.has(entry.id));
 			return stale;
 		});
-		for (const entry of removed) forgetPose(entry);
+		for (const entry of removed) void forgetMoveChoices(entry);
 		dropTrashSteps(stale);
 		deleted.entries = retained;
 		deleted.ready = true;
@@ -3426,26 +3426,27 @@ export async function restoreDeletedAsset(
 	return restored;
 }
 
+/** Drop a permanently deleted move from its character's Play choices. A recoverable delete keeps them for a restore, and a
+ *  newer clip with the same ID keeps its own. */
+async function forgetMoveChoices({ projectId, scope: { moveId } }: RecentlyDeleted) {
+	if (!moveId) return;
+	try {
+		const record = await db.get<StoredProject>('projects', projectId);
+		if (record && !record.manifest.rig.animations.some(({ id }) => id === moveId))
+			await savePlay(projectId, (play) => withoutClip(play, moveId));
+	} catch (error) {
+		console.error('forget the Play choices of a deleted move', error);
+	}
+}
+
 export async function deleteDeletedForever(id: string): Promise<void> {
 	const { deleteForever } = await import('../lib/store/trash-recovery.ts');
-	// Forgetting the riding pose belongs here, not on the recoverable delete: a restore keeps it, a permanent one does not.
 	const entry = await deleteForever(id);
-	if (entry) forgetPose(entry);
+	if (entry) void forgetMoveChoices(entry);
 	dropTrashSteps([id]);
 	await refreshRecentlyDeleted();
 	notifyLibraryChanged(id);
 	void cleanUp(0, true).catch((error) => console.error('cleanup after delete forever', error));
-}
-
-/** Drop the Riding pose and Live Views choices a permanently deleted thing held: a character's, or a clip's own. */
-function forgetPose(entry: RecentlyDeleted) {
-	if (entry.kind === 'character') {
-		forgetRidingPose(entry.projectId);
-		forgetLiveChoices(entry.projectId);
-	} else if (entry.scope.moveId) {
-		forgetRidingPose(entry.projectId, entry.scope.moveId);
-		forgetLiveChoices(entry.projectId, entry.scope.moveId);
-	}
 }
 
 export async function removeProject(id = doc.id, checkWrite?: db.CharacterRemovalGuard) {
@@ -4359,8 +4360,6 @@ export async function saveMountSeatOffsets(
 	}
 	if (id.startsWith('fixture:')) {
 		if (!store.project || dressUnread === id) throw changed;
-		const key = `dress-${id}`;
-		const fallback = structuredClone(currentDress());
 		const showOffsets = (offsets: MountSeatOffsets | undefined) => {
 			const project = store.project;
 			if (!project || doc.id !== id || request !== openRequest) return;
@@ -4368,34 +4367,17 @@ export async function saveMountSeatOffsets(
 			store.project = { ...project };
 			doc.rev++;
 		};
-		const saved = await db
-			.update<DressState>(
-				'projects',
-				key,
-				(record) => {
-					checkWrite?.();
-					const current = record?.format === CURRENT_FORMAT ? record : fallback;
-					return {
-						id: key,
-						kind: 'dress',
-						...current,
-						mountSeatOffsets: updateOffsets(current.mountSeatOffsets)
-					};
-				},
-				[],
-				(previous) => archiveFixtureDress(key, previous)
-			)
-			.catch(async (error: unknown) => {
-				if (error === changed) {
-					const { project } = await openFixture(id);
-					showOffsets(project.manifest.rig.mountSeatOffsets);
-				}
-				throw error;
-			});
+		const saved = await updateDemo(id, currentDress(), (dress) => {
+			checkWrite?.();
+			dress.mountSeatOffsets = updateOffsets(dress.mountSeatOffsets);
+		}).catch(async (error: unknown) => {
+			if (error === changed) {
+				const { project } = await openFixture(id);
+				showOffsets(project.manifest.rig.mountSeatOffsets);
+			}
+			throw error;
+		});
 		showOffsets(saved.mountSeatOffsets);
-		store.projects = store.projects.map((ref) =>
-			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
-		);
 		return saved.mountSeatOffsets;
 	}
 	const record = await db
@@ -4421,17 +4403,46 @@ export async function saveMountSeatOffsets(
 	}
 	return record.manifest.rig.mountSeatOffsets;
 }
+/** Change what a demo's own record holds, made from `unsaved` while it has none, and list its new look. */
+async function updateDemo(id: string, unsaved: DressState, edit: (dress: DressState) => void) {
+	const key = `dress-${id}`;
+	const fallback = structuredClone(unsaved);
+	const saved = await db.update<DressState>(
+		'projects',
+		key,
+		(record) => {
+			const dress: DressState & { id: string; kind: string } = {
+				id: key,
+				kind: 'dress',
+				...(record?.format === CURRENT_FORMAT ? record : fallback)
+			};
+			edit(dress);
+			return dress;
+		},
+		[],
+		(previous) => archiveFixtureDress(key, previous)
+	);
+	store.projects = store.projects.map((ref) =>
+		ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
+	);
+	return saved;
+}
 /** The link saved for a demo, or the one it is bundled with while none was chosen (null, or nothing saved), as
  *  openFixture shows it. */
 const demoMount = (saved: DressState | undefined, bundled: Manifest) =>
 	(saved?.format === CURRENT_FORMAT && saved.mount) || bundled.rig.mount;
-function showMountLink(id: string, request: number, link: MountLink | undefined) {
+/** Show choices saved with the open character, without reloading it: its unsaved outfit stays. */
+function showChoices(id: string, request: number, edit: (manifest: Manifest) => void) {
 	const project = store.project;
 	if (!project || doc.id !== id || request !== openRequest) return;
-	if (link) project.manifest.rig.mount = link;
-	else delete project.manifest.rig.mount;
+	const riding = ({ rig, play }: Manifest) =>
+		stableStringify([rig.mount ?? null, play?.ridingPose ?? null]);
+	const before = riding(project.manifest);
+	edit(project.manifest);
 	store.project = { ...project };
 	doc.rev++;
+	// Any other choice leaves the clip picked in Preview alone.
+	if (riding(project.manifest) === before) return;
 	// Preview takes up or gives back the Riding pose as the character now rides or walks, whichever tab chose it.
 	const anim = syncRiderPose(id, project.manifest, ui.anim);
 	if (anim !== ui.anim) {
@@ -4439,6 +4450,16 @@ function showMountLink(id: string, request: number, link: MountLink | undefined)
 		ui.frame = 0;
 	}
 }
+const showMountLink = (id: string, request: number, link: MountLink | undefined) =>
+	showChoices(id, request, ({ rig }) => {
+		if (link) rig.mount = link;
+		else delete rig.mount;
+	});
+const showPlay = (id: string, request: number, play: PlayChoices | undefined) =>
+	showChoices(id, request, (manifest) => {
+		if (play) manifest.play = play;
+		else delete manifest.play;
+	});
 /** The listed summary of a character another tab saved: its record, or a demo's dress state. The tab that saved it told the
  *  others already, so this never announces it again. */
 async function syncListedLook(id: string) {
@@ -4449,19 +4470,37 @@ async function syncListedLook(id: string) {
 			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
 		);
 }
-/** Another tab saved the link of the character open here: show it, keeping this tab's unsaved outfit. */
-async function followMountLink(id: string) {
+/** Another tab saved the mount or Play choices of the character open here: show them, keeping this tab's unsaved outfit. */
+async function followChoices(id: string) {
 	if (opening === id) openingIdentityRevision++;
 	if (doc.id !== id) return;
 	const request = openRequest;
+	// A choice this tab is saving stays shown; if that fails, it shows these.
+	const followPlay = (play: PlayChoices | undefined) => {
+		const saves = playSaves.get(id);
+		if (saves) saves.saved = play;
+		else showPlay(id, request, play);
+	};
 	if (id.startsWith('fixture:')) {
 		const bundled = await fixtureManifest(id);
-		showMountLink(id, request, demoMount(await db.get('projects', `dress-${id}`), bundled));
+		const saved = await db.get<DressState>('projects', `dress-${id}`);
+		showMountLink(id, request, demoMount(saved, bundled));
+		followPlay(playChoices(saved?.play));
 	} else {
 		const record = await db.get<StoredProject>('projects', id);
-		if (record?.manifest) showMountLink(id, request, record.manifest.rig.mount);
+		if (!record?.manifest) return;
+		showMountLink(id, request, record.manifest.rig.mount);
+		followPlay(record.manifest.play);
 	}
 }
+/** Why a mount or Play choice was not saved, naming a full browser in words rather than the browser's own error. */
+const choiceError = (error: unknown) =>
+	(error as DOMException)?.name === 'QuotaExceededError'
+		? new LocalizedError(
+				'Your browser is out of space, so this choice was not saved. Delete something in Trash to free space.',
+				'settings.choiceNoSpace'
+			)
+		: error;
 /** Link the character `id` rides (NO_MOUNT for none), or give it back its default (null). A Studio choice like the seat
  *  offsets: saved at once, never undone. The default is stored as no link: the Griffin for a saved character, the bundled
  *  link for a demo. It replaces only the link shown here, so a choice another tab saved since is shown instead of
@@ -4481,41 +4520,22 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 	const unchanged = (saved: MountLink | undefined) => {
 		if (saved?.character !== shown) throw conflict;
 	};
-	const onConflict = async (error: unknown) => {
-		if (error === conflict) await followMountLink(id);
+	const failure = async (error: unknown) => {
+		if (error === conflict) await followChoices(id);
+		return choiceError(error);
 	};
 	if (id.startsWith('fixture:')) {
 		if (dressUnread === id) throw changed;
-		const key = `dress-${id}`;
-		const fallback = structuredClone(currentDress());
+		const unsaved = currentDress();
 		const bundled = await fixtureManifest(id);
-		const saved = await db
-			.update<DressState>(
-				'projects',
-				key,
-				(record) => {
-					unchanged(demoMount(record, bundled));
-					const current = record?.format === CURRENT_FORMAT ? record : fallback;
-					const next: DressState & { id: string; kind: string } = {
-						id: key,
-						kind: 'dress',
-						...current
-					};
-					next.mount = storedMount(link, bundled.rig.mount);
-					return next;
-				},
-				[],
-				(previous) => archiveFixtureDress(key, previous)
-			)
-			.catch(async (error: unknown) => {
-				await onConflict(error);
-				throw error;
-			});
-		identityChannel?.postMessage({ mountLink: true, projectId: id });
+		const saved = await updateDemo(id, unsaved, (dress) => {
+			unchanged(demoMount(dress, bundled));
+			dress.mount = storedMount(link, bundled.rig.mount);
+		}).catch(async (error: unknown) => {
+			throw await failure(error);
+		});
+		identityChannel?.postMessage({ choices: true, projectId: id });
 		showMountLink(id, request, demoMount(saved, bundled));
-		store.projects = store.projects.map((ref) =>
-			ref.id === id ? { ...ref, look: stableStringify(saved) } : ref
-		);
 		return;
 	}
 	const record = await db
@@ -4530,13 +4550,70 @@ export async function saveMountLink(id: string, link: MountLink | null) {
 		})
 		.catch(async (error: unknown) => {
 			if (error === changed) await refreshSaved(id, request);
-			await onConflict(error);
-			throw error;
+			throw await failure(error);
 		});
 	syncProjectRef(record);
-	identityChannel?.postMessage({ mountLink: true, projectId: id });
+	identityChannel?.postMessage({ choices: true, projectId: id });
 	showMountLink(id, request, record.manifest.rig.mount);
 }
+/** Play choices shown before they are saved, by character: the saves still running, and what is saved so far. */
+const playSaves = new Map<string, { running: number; saved?: PlayChoices }>();
+/** Change what character `id`, open here or not, plays in Play mode and how it rides. A Studio choice like the mount
+ *  link: saved at once with the character, never undone. The open character shows it right away, so quick steps build on
+ *  each other, and shows what is saved again when that fails. `change` runs on what is saved now, so another tab's other
+ *  choices stay. Returns the choices as saved. */
+export async function savePlay(id: string, change: (play: PlayChoices) => PlayChoices) {
+	const request = openRequest;
+	const open = doc.id === id ? store.project : undefined;
+	if (open && dressUnread === id)
+		throw new LocalizedError(
+			'The character changed. Open it again and try again.',
+			'settings.mountLinkChanged'
+		);
+	const saves = playSaves.get(id) ?? { running: 0, saved: open?.manifest.play };
+	playSaves.set(id, saves);
+	saves.running++;
+	if (open) showPlay(id, request, playChoices(change(open.manifest.play ?? {})));
+	const edit = (kept: { play?: PlayChoices }) => {
+		const play = playChoices(change(playChoices(kept.play) ?? {}));
+		if (play) kept.play = play;
+		else delete kept.play;
+	};
+	try {
+		if (id.startsWith('fixture:')) {
+			const unsaved = open ? currentDress() : dressOf((await openSource(id)).project.manifest);
+			saves.saved = (await updateDemo(id, unsaved, edit)).play;
+		} else {
+			const record = await db.update<StoredProject>('projects', id, (record) => {
+				if (record?.origin !== 'studio')
+					throw new LocalizedError('This character is no longer saved.', 'detailsSheet.notSaved');
+				const before = stableStringify(record.manifest.play ?? null);
+				edit(record.manifest);
+				if (stableStringify(record.manifest.play ?? null) !== before)
+					record.savedAt = new Date().toISOString();
+				return record;
+			});
+			saves.saved = record.manifest.play;
+			syncProjectRef(record);
+		}
+		// A pending open may have read it before this save.
+		if (opening === id) openingIdentityRevision++;
+		identityChannel?.postMessage({ choices: true, projectId: id });
+	} catch (error) {
+		throw choiceError(error);
+	} finally {
+		if (!--saves.running) {
+			playSaves.delete(id);
+			showPlay(id, request, saves.saved);
+		}
+	}
+	return saves.saved;
+}
+/** savePlay from a control: a failure shows in a toast. */
+export const choosePlay = (id: string, change: (play: PlayChoices) => PlayChoices) =>
+	savePlay(id, change).catch((error: unknown) =>
+		toast(errorMessage(error), { tone: 'danger', error })
+	);
 /** Free, explicit correction of one saved item view; keep the open outfit and inspector selection. */
 export async function matchItemPalette(
 	projectId: string,

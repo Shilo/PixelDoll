@@ -1,6 +1,7 @@
 // pixeldoll/3 manifest types (docs/manifest-spec.md §2). Rig types live in rig/rig.ts.
 import type { Img } from '../image/png.ts';
 import type { DirectionName, Rig, Sha256 } from '../rig/rig.ts';
+import type { PlayChoices } from './playChoices.ts';
 export type {
 	ClipSource,
 	DirectionName,
@@ -29,6 +30,8 @@ export interface Manifest {
 	slots: Slot[]; // array order = tie-break for equal z
 	items: Item[]; // includes the base (saved slot "body", exported as "base")
 	presets: Preset[]; // presets[0] = default
+	/** @internal Studio-only; exports drop it and write what it resolves to. */
+	play?: PlayChoices;
 	export?: ExportInfo;
 	/** Precut, source-color layers and frame-pair registration, present in enabled engine exports. */
 	actionLayers?: ActionLayers;

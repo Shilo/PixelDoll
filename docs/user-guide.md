@@ -707,9 +707,11 @@ and actually moving.
 ### Play your Play mode animations in a game
 
 The **Play mode** settings in Top-down and Side-scroller choose which animation the character uses to stand, walk, run,
-jump and attack. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop, JavaScript and PixiJS carry those choices, so the game
-can play an action the same way Play mode does, with the same code. Ask for the action and a direction or the
-movement itself:
+jump and attack. They are saved in the character, with **Walk while attacking**, **Riding pose** and
+**Attack with**, so its copies, editable ZIPs, backups and Cloud Sync keep them. A demo's choices stay on this device,
+because backups and Cloud Sync leave the demos out. Exports for Godot, Unity, Phaser, Phaser AE, GDevelop, JavaScript
+and PixiJS carry the animation choices, so the game can play an action the same way Play mode does, with the same code.
+Ask for the action and a direction or the movement itself:
 
 ```gdscript
 doll.play_role("walk", "north-east")

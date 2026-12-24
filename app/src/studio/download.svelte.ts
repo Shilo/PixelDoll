@@ -184,14 +184,10 @@ async function zipOf(
 		settings,
 		projectData: editableData(record),
 		readFrameArtwork: record && readStoredImage,
-		roles: exportPlayRoles(id, project),
-		mount: riding && !isRpgMaker(engine) ? await exportMountPair(id, project, riding) : undefined,
+		roles: exportPlayRoles(project),
+		mount: riding && !isRpgMaker(engine) ? await exportMountPair(project, riding) : undefined,
 		rpgWalk: zipOptions?.rpgMakerWalk,
-		actionLayering: exportActionLayering(
-			id,
-			project.manifest.rig.animations,
-			!!zipOptions?.actionLayers
-		),
+		actionLayering: exportActionLayering(project.manifest, !!zipOptions?.actionLayers),
 		scope
 	});
 	return {
