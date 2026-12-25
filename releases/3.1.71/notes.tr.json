@@ -1,0 +1,33 @@
+{
+	"headline": "Her türden kahraman için daha büyük bir gardırop",
+	"intro": "Bu sürüm, her figürün nasıl göründüğünü ve davrandığını şekillendirmeniz ve kendi görsellerinizden daha fazlasını projelerinize taşımanız için size daha fazla alan tanır.",
+	"highlights": [
+		{
+			"title": "Her figürü uçurun ve bineklerin saldırmasına izin verin",
+			"text": "Zıplama artık küçük bir sıçrama; Uç ise seçebileceğiniz bir animasyonla yaya ya da binek üzerinde havalanmanızı sağlar. Saldırı hamlesi olan binekler bu hamleyi kendileri yapabilir."
+		},
+		{
+			"title": "Dört ayaklı animasyonlar, pozlar ve ekipmanlar",
+			"text": "Dört ayaklı karakterler ısırma, atılma ve uluma gibi hayvan animasyonlarını ve hayvan pozlarını seçebilir. Hayvan ekipman kategorileriyle başlarlar ve giyilen ekipman artık ölçülmüş eklemleri olmayan gövdelerde kalır."
+		},
+		{
+			"title": "Oynatın seçimleri artık karakterlerle birlikte taşınıyor",
+			"text": "Her eylemin hangi animasyonu oynatacağı ve Binici pozu gibi Oynatın seçimleriniz karakterle birlikte kaydedilir. Dışa aktarmalar, kopyalar, Kitaplık yedekleri ve Bulut Eşitleme artık bunları korur."
+		},
+		{
+			"title": "Giyilebilir eşyaları resimlerden çıkarın",
+			"text": "Artık giydirilmiş PNG dosyalarından ve kaydedilmiş Üzerinde dene görünümlerinden giyilebilir eşyalar çıkarabilirsiniz. Dolgulu Üzerinde dene eşyaları pivot noktalarını korur, böylece zaten sahip olduğunuz görselleri yeniden kullanmak kolaylaşır."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Temizlenen Oynatın seçimleri artık başka bir cihazdan geri gelmez."
+		},
+		{
+			"text": "Çöp kutusuna taşınamayan eşyanın adı artık gösterilir ve eşya giyili kalır."
+		},
+		{
+			"text": "Mac bildirimine tıklamak artık ücretli bir isteği onaylamaz."
+		}
+	]
+}

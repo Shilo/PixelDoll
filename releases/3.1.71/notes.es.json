@@ -1,0 +1,33 @@
+{
+	"headline": "Un guardarropa más amplio para todo tipo de héroe",
+	"intro": "Esta versión te da más margen para definir cómo se ve y se comporta cada figura, y para llevar más de tu propio arte a tus proyectos.",
+	"highlights": [
+		{
+			"title": "Volar con cualquiera y que las monturas ataquen",
+			"text": "Saltar ahora es un salto corto, mientras que Volar te permite despegar a pie o sobre una montura, con una animación que puedes elegir. Las monturas con Ataque pueden ejecutarlo por su cuenta."
+		},
+		{
+			"title": "Animaciones, poses y equipo para cuadrúpedos",
+			"text": "Los personajes cuadrúpedos pueden elegir animaciones de animales como mordiscos, abalanzamientos y aullidos, además de poses de animales. Empiezan con categorías de equipo animal, y el equipo puesto ahora se mantiene en cuerpos sin articulaciones medidas."
+		},
+		{
+			"title": "Las opciones de Reproducir ahora viajan con los personajes",
+			"text": "Tus opciones de Reproducir, como qué animación reproduce cada acción y la Pose de jinete, se guardan con el personaje. Las exportaciones, copias, copias de seguridad de Biblioteca y Sincronización en la nube ahora las conservan."
+		},
+		{
+			"title": "Extrae objetos ponibles de las imágenes",
+			"text": "Ahora puedes extraer objetos ponibles de PNG con personajes vestidos y de combinaciones guardadas de Probar. Los objetos rellenos de Probar conservan sus pivotes, así es más fácil reutilizar el arte que ya tienes."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Las opciones de Reproducir borradas ya no vuelven desde otro dispositivo."
+		},
+		{
+			"text": "Si falla el envío a Papelera, ahora se indica el objeto y se deja puesto."
+		},
+		{
+			"text": "Hacer clic en una notificación de Mac ya no aprueba una solicitud de pago."
+		}
+	]
+}

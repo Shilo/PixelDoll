@@ -1,0 +1,33 @@
+{
+	"headline": "Lemari pakaian lebih besar untuk semua jenis pahlawan",
+	"intro": "Rilis ini memberi Anda lebih banyak ruang untuk membentuk tampilan dan perilaku setiap figur, serta membawa lebih banyak karya seni Anda sendiri ke proyek.",
+	"highlights": [
+		{
+			"title": "Terbang untuk siapa saja dan biarkan tunggangan menyerang",
+			"text": "Melompat kini berupa lompatan kecil, sedangkan Terbang memungkinkan Anda lepas landas dengan kaki sendiri atau dengan tunggangan, memakai animasi yang bisa Anda pilih. Tunggangan yang memiliki Serangan bisa mengayunkan serangan itu sendiri."
+		},
+		{
+			"title": "Animasi, pose, dan perlengkapan untuk Berkaki empat",
+			"text": "Karakter Berkaki empat dapat memilih animasi hewan seperti gigitan, terkaman, dan lolongan, serta pose hewan. Mereka mulai dengan kategori perlengkapan hewan, dan perlengkapan yang dikenakan kini tetap melekat pada tubuh tanpa sendi terukur."
+		},
+		{
+			"title": "Pilihan Putar kini ikut bersama karakter",
+			"text": "Pilihan Putar Anda, seperti animasi yang diputar untuk tiap aksi dan Pose penunggang, disimpan bersama karakter. Ekspor, salinan, cadangan Pustaka, dan Sinkronisasi Cloud kini mempertahankannya."
+		},
+		{
+			"title": "Ambil item yang bisa dipakai dari gambar",
+			"text": "Anda kini bisa mengekstrak item yang bisa dipakai dari PNG berpakaian dan tampilan Coba pakai yang tersimpan. Item Coba pakai yang berlapis tetap mempertahankan titik pivotnya, jadi lebih mudah memakai ulang karya seni yang sudah Anda miliki."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Pilihan Putar yang telah dihapus tidak lagi kembali dari perangkat lain."
+		},
+		{
+			"text": "Pemindahan ke Tempat sampah yang gagal kini menyebut nama item dan membiarkannya tetap dikenakan."
+		},
+		{
+			"text": "Mengklik notifikasi Mac tidak lagi menyetujui permintaan berbayar."
+		}
+	]
+}

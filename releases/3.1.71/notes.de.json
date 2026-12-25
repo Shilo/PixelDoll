@@ -1,0 +1,33 @@
+{
+	"headline": "Mehr Platz in der Garderobe für alle Heldentypen",
+	"intro": "Mit diesem Release kannst du genauer festlegen, wie jede Figur aussieht und sich verhält, und mehr eigene Grafiken in deine Projekte einbringen.",
+	"highlights": [
+		{
+			"title": "Mit jedem fliegen und Reittiere angreifen lassen",
+			"text": "Springen ist jetzt ein Hüpfer, während Fliegen dich zu Fuß oder auf einem Reittier abheben lässt, mit einer Animation deiner Wahl. Reittiere mit Angriff können selbst zuschlagen."
+		},
+		{
+			"title": "Vierbeinige Animationen, Posen und Ausrüstung",
+			"text": "Vierbeinige Charaktere können Tieranimationen wie Beißen, Anspringen und Heulen sowie Tierposen wählen. Sie starten mit Tier-Ausrüstungskategorien, und getragene Ausrüstung bleibt jetzt an Körpern ohne gemessene Gelenke."
+		},
+		{
+			"title": "Abspieloptionen reisen jetzt mit Charakteren",
+			"text": "Deine Abspieloptionen, etwa welche Animation jede Aktion abspielt und die Reitpose, werden mit dem Charakter gespeichert. Exporte, Kopien, Backups der Bibliothek und Cloud-Sync behalten sie jetzt."
+		},
+		{
+			"title": "Tragbare Gegenstände aus Bildern extrahieren",
+			"text": "Du kannst jetzt tragbare Gegenstände aus bekleideten PNGs und gespeicherten Anprobe-Looks extrahieren. Gepolsterte Gegenstände in Anprobe behalten ihre Drehpunkte, sodass du vorhandene Grafiken leichter wiederverwenden kannst."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Gelöschte Abspieloptionen kommen nicht mehr von einem anderen Gerät zurück."
+		},
+		{
+			"text": "Wenn das Verschieben in den Papierkorb fehlschlägt, wird jetzt der Gegenstand genannt und er bleibt getragen."
+		},
+		{
+			"text": "Ein Klick auf eine Mac-Benachrichtigung genehmigt keine kostenpflichtige Anfrage mehr."
+		}
+	]
+}

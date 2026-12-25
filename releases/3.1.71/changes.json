@@ -1,0 +1,944 @@
+{
+	"total": 231,
+	"groups": [
+		{
+			"kind": "new",
+			"items": [
+				{
+					"sha": "04110c8c3f35622184f26434f4055e95ed64ee4d",
+					"text": "Play: Save Play mode choices in the character, not the browser"
+				},
+				{
+					"sha": "02a5feff553202193ea6599efcb17207904ea055",
+					"text": "Play: Let a character without an Idle breathe for free"
+				},
+				{
+					"sha": "72733eb0406fdcca24aabba08a9f36164c23c852",
+					"text": "Studio: Match a new item or new looks to one of your items"
+				},
+				{
+					"sha": "fd888531df5fee302e05f7dfff98eed8179ad00a",
+					"text": "Studio: Turn the Preview character with a drag"
+				},
+				{
+					"sha": "64748b6e6fe535c59c07719a98493e7205ebd36d",
+					"text": "Play: Count every attack preset as an attack, and a punch received as none"
+				},
+				{
+					"sha": "b51ee51d766bf3d80d59667c3c4f0fc4cbbce723",
+					"text": "Play: Count an animal's bite, claw swipe, pounce and rear up as attacks"
+				},
+				{
+					"sha": "a8af118d3158d87213dd5741eacc5860a5d4bfe8",
+					"text": "Play: Fly any character, keep Jump a hop, and let the mount attack"
+				},
+				{
+					"sha": "6c2fa6fe3f35ac64a120fb1cc3ef6e8b48bd7283",
+					"text": "Play: Let the standing character and its mount be turned from outside"
+				},
+				{
+					"sha": "51d73262094914a44c007449f829c3e6e491f9df",
+					"text": "Mcp: Report the linked mount in inspect_character"
+				},
+				{
+					"sha": "a3aad3ea38f7946ce5ce5a7f359f76789b9045c4",
+					"text": "Export: Keep RPG Maker sheets where the game reads them"
+				},
+				{
+					"sha": "541f57574e361e89db9abb7deaf8836d0a5a7343",
+					"text": "Studio: Show the work dot on Try on and on the item's slot"
+				},
+				{
+					"sha": "7f3d12cd2078d86ab7335ccf3e56b5f55f17a3f9",
+					"text": "States: Offer pose ideas that hold in every view"
+				},
+				{
+					"sha": "3fc6a933cd8575d2f6aeebf08d7018f830766553",
+					"text": "Moves: Offer animal moves and poses to four-legged characters"
+				},
+				{
+					"sha": "86b58ffc6692de816ce0eb79ff671c0929b07b20",
+					"text": "Wardrobe: Start four-legged characters with animal gear"
+				},
+				{
+					"sha": "945feb802a9c2b5e003ad0784b7a82ba728f271c",
+					"text": "Follow: Place worn gear by the body's own pixels"
+				},
+				{
+					"sha": "34063f6d37ac85deee9fe712c9b6a9780bfefc19",
+					"text": "Studio: Show every hint in the app's own style, on keyboard focus too"
+				},
+				{
+					"sha": "a3eb3bdf01048f970d74fd89f045b97f9dece65a",
+					"text": "Moves: Say what the body does in the described Run and Idle"
+				},
+				{
+					"sha": "fe879da28ee18c7ba046d8b950289b0956e48123",
+					"text": "Studio: Keep a chosen held item in the hand while items are put away"
+				},
+				{
+					"sha": "1928f508567b0bf466982208627715f2f3da829d",
+					"text": "Studio: Tell people who left how their work ended"
+				},
+				{
+					"sha": "0f3d63ec004ccce79a59ece7baa6b86c667963de",
+					"text": "Studio: Keep Undo, errors and passing messages in notices of their own"
+				},
+				{
+					"sha": "c1706a3fe6aa3d378d71c80e8e2b555250c19e1d",
+					"text": "Studio: Show an edited copy where it will live until it is reviewed"
+				},
+				{
+					"sha": "fcf4a4a9b24efe1767a5cb2a30fc9d2c58bfa41c",
+					"text": "Create: Say when an exact prompt sets no base clothing"
+				},
+				{
+					"sha": "fbe3c704b7ae1d6628df41bc1d8dd77f9ac49cd7",
+					"text": "Characters: Show the demo mark as a badge"
+				},
+				{
+					"sha": "1d488ddfad914c8332480ad00c8f513cea5db6d7",
+					"text": "Characters: Mark the character under the pointer"
+				},
+				{
+					"sha": "0e28c4376978c52ed6c42ab6603b112d4d86b611",
+					"text": "Studio: Use Bronze UI's vector tool cursors"
+				},
+				{
+					"sha": "c41521354781b559587fed7c25625becf61f8bd3",
+					"text": "Settings: Open the model menu from the whole field"
+				},
+				{
+					"sha": "d06482d9f78bc6f898f92d427022f725aef6afb5",
+					"text": "Wardrobe: Choose a slot's icon while adding it"
+				},
+				{
+					"sha": "b4f46a6983261b3a7a20b1ffc4c80f0efa0ed914",
+					"text": "Colors: Randomize one item from its header and show its favorite star"
+				},
+				{
+					"sha": "cb364d40dcb29444c822471bc82c89bccd9dfde6",
+					"text": "Studio: Extract padded Try on items with their pivots"
+				},
+				{
+					"sha": "80385788ea6f381c5e81ead4859d9cb6f5a774dc",
+					"text": "Pwa: Make automatic startup reloads optional"
+				},
+				{
+					"sha": "6f0c0bc40d4591e7cae968cd2904811045ade398",
+					"text": "Studio: Export selected characters from the library"
+				},
+				{
+					"sha": "de40a82f29757f88d6f96df0c966c5002fe55ec3",
+					"text": "Studio: Extract items from saved try-on looks"
+				},
+				{
+					"sha": "687ab8d1e83f76a3c7f8a6d7a7ad076b40f731cb",
+					"text": "Studio: Extract wearable items from dressed PNGs"
+				},
+				{
+					"sha": "50f173e60d9aa5fc2f23accb3cd4dccda687e8fc",
+					"text": "Studio: Add on-demand cursors for dragging and aiming"
+				},
+				{
+					"sha": "a16598bf6b56e2512e64399b68aa339a5f80873f",
+					"text": "Export: Group formats by destination project"
+				},
+				{
+					"sha": "ada40a304211e8956b4e4d718b618659dd309bb4",
+					"text": "Export: Add a PixiJS export target"
+				},
+				{
+					"sha": "ee71c881e14ec0320eeed9caa60bf081fbdd3895",
+					"text": "Studio: Allow Q to attack in Play mode"
+				},
+				{
+					"sha": "5ed9962ff8cad25c10c7b005cb96210a7f3c96a2",
+					"text": "Mounts: A flying mount flaps faster when sprinting"
+				},
+				{
+					"sha": "826cecba182bb4d9cc1f1e6d0d1fa0d7517af386",
+					"text": "Mounts: Steady flight flapping, no rider jump on a mount, and No mount"
+				},
+				{
+					"sha": "d5e70bfd0ba850b5183ccab75f7241a806219e40",
+					"text": "Mounts: Let Play mode and Mount settings choose the Fly clip"
+				},
+				{
+					"sha": "b93112e4354f0ee0752d927cdf6b59181d519c8d",
+					"text": "Studio: Import linked PixelLab moves and states"
+				},
+				{
+					"sha": "d0f1e2894810ee0507f03a67c61c0e0adc5bc3d5",
+					"text": "Mounts: Ride the Griffin demo by default and make Fly a toggle"
+				},
+				{
+					"sha": "20920eb3d584bcef176636d0bf5868a3cc5ea0f3",
+					"text": "Wardrobe: Keep Equipped and Try on open while comparing items"
+				},
+				{
+					"sha": "6e3e859d88a9d97aa89cf7b76343b012d6929605",
+					"text": "Wardrobe: Navigate across categories with up and down arrows"
+				},
+				{
+					"sha": "a8ad1033b1ba893f31cba0cc5525e6e3c1556d6e",
+					"text": "Wardrobe: Share one preview marker across slots and gear changes"
+				},
+				{
+					"sha": "afe89f3f5deaa7287375bd969cfaf7b4be57b2fc",
+					"text": "Activity: Let Stop and Stop all reach a job that is still starting"
+				},
+				{
+					"sha": "230bba9b932f6c3c2de64808bb4faca4a990d6f6",
+					"text": "Studio: Frame the marked item on the Preview hero with the New item corners"
+				},
+				{
+					"sha": "60f855213ace6ed881a6fd43d37c6f51c27302a2",
+					"text": "Activity: Show Stopping while a stop waits for an answer"
+				},
+				{
+					"sha": "5e2f50237bc878b0c7b7bc84833d5eee1dbf37d3",
+					"text": "Studio: Show touch feedback when picking an item on the Preview hero"
+				},
+				{
+					"sha": "41a999e145199aca51b2700495e171c8b66ce10b",
+					"text": "Activity: Stop all running and waiting PixelLab jobs at once"
+				},
+				{
+					"sha": "1d4bd2a055701a1f345b5df630bc95940f3945cf",
+					"text": "Studio: Select the item under the pointer on the Preview hero"
+				},
+				{
+					"sha": "948af889785b5a63f10baddb88e44416b5c1a8ac",
+					"text": "Mcp: Import existing artwork through Studio tools"
+				}
+			]
+		},
+		{
+			"kind": "improved",
+			"items": [
+				{
+					"sha": "a8b02d1a5dbde8333023b27d3fa56a1dfd5c821a",
+					"text": "Export: Write a smaller manifest.json without authoring records"
+				}
+			]
+		},
+		{
+			"kind": "fixed",
+			"items": [
+				{
+					"sha": "00c7e1f721675d5ae38417c56974616fd5aabd18",
+					"text": "Settings: Clear a restore result when another character is chosen, and reword one German hint"
+				},
+				{
+					"sha": "a566db02b72c8dbc005b1df16deea23c5dc242b4",
+					"text": "Settings: Drop an old result when a debug switch fails, and correct one German pronoun"
+				},
+				{
+					"sha": "c1fecc6b7104fd2db792bf75131dc810ab81d32f",
+					"text": "I18n: Say why a direction preset is unavailable, and call a character Figur in all German text"
+				},
+				{
+					"sha": "f373dd9e20765ac5f6d78ad59b009d49a12b351a",
+					"text": "Settings: Show a restore, backup or import result beside its button"
+				},
+				{
+					"sha": "ec398d0067ccfee4a59025928b96150cd895c3fd",
+					"text": "Settings: Give the item list its own row so its name fits"
+				},
+				{
+					"sha": "a37ea05aa8527346b65960dac09c4a144bd6789e",
+					"text": "Play: Keep Preview, paid States and newer moves safe from Play choices"
+				},
+				{
+					"sha": "8f80fdce02ff067e585549854ec06eee06d29e7a",
+					"text": "Sync: Merge a cleared Play choice like any other choice"
+				},
+				{
+					"sha": "a248c6c1ebc7529dab53f87736f5265624e276e2",
+					"text": "Ui: Name the four-legged item lists and stop calling an image import a ZIP"
+				},
+				{
+					"sha": "eb90d2d02f1acd62dac16151925c80fd15a40e33",
+					"text": "Ui: Stop texts from saying \"1 PixelLab calls\" or \"Added 1 characters\""
+				},
+				{
+					"sha": "08cdc3ac42a8d78ad3acd7735cf1154964511828",
+					"text": "Items: Keep every reference request short enough and say why an old set stopped"
+				},
+				{
+					"sha": "35f488ff1fa93ec1a24dd2169d2967059e6ce879",
+					"text": "Items: Prepare every reference the same way and refuse the old Pro order"
+				},
+				{
+					"sha": "aebe18855bbad6285e4d638a28a3abbf16035294",
+					"text": "Items: Keep the short Pro looks wording to the requested item"
+				},
+				{
+					"sha": "6c59e7205eaeed69919110bdb93e7eecc1b8d8c0",
+					"text": "Items: Refuse frames and requests of a draft from before the reference went last"
+				},
+				{
+					"sha": "aa3045352713c25d5937bc6c312783fcc1eed1b4",
+					"text": "Items: Keep the item reference on a new attempt, and record the reference order study"
+				},
+				{
+					"sha": "3af522a6ce3d42d3c1e4e01ca01e6febc10ade1b",
+					"text": "Items: Send an item reference last, so PixelLab stops painting the whole body in its colors"
+				},
+				{
+					"sha": "06568cb7ab3481faae285f2153922fe51b0f0f55",
+					"text": "Play: Keep the one-shot Running slide out of the gaits"
+				},
+				{
+					"sha": "fc90ab89c43468c5a0cb7aa837fd7dee5f1e1823",
+					"text": "Play: Keep a second press and selected text from disturbing a turn"
+				},
+				{
+					"sha": "dcb509685383f1b7977c13d88b1318c651e80cb2",
+					"text": "Play: Find renamed animal attacks, and let every view's preset agree on the role"
+				},
+				{
+					"sha": "5769cd452fa25656c31b9ecc667b487d6574644b",
+					"text": "Studio: Keep every button in place when a balance refresh fails"
+				},
+				{
+					"sha": "bcb6a20a4be841225f696f3a87d6b444e02fd257",
+					"text": "Studio: Keep height through the shared size watcher"
+				},
+				{
+					"sha": "83664087d40c1c1d1ee6c7b9174849759208d115",
+					"text": "Activity: Hold rows and focus when the balance or a job changes"
+				},
+				{
+					"sha": "60f6697650811f559c32d0f4df6bd6af1dc0e7b9",
+					"text": "Activity: Keep canceled and refused jobs under Waiting"
+				},
+				{
+					"sha": "7c31a0704747a99d2aebc466e66fc4117e41be93",
+					"text": "Studio: Keep Report inert while its notice is new"
+				},
+				{
+					"sha": "14c50e1b129581f71bbb90ededcfcf8483e6f1fe",
+					"text": "Activity: Keep the Waiting heading true as jobs start"
+				},
+				{
+					"sha": "a3b02de635e3b3200ba7a0cdd1c14f59b618937a",
+					"text": "Activity: Keep every job's place while the window is open"
+				},
+				{
+					"sha": "910aee1b495f2092ec131dd79cc025d12080fd95",
+					"text": "Studio: Keep sheets still when a notice arrives"
+				},
+				{
+					"sha": "aaef2ae7acccb4a302d024bb3e24f9b382111002",
+					"text": "Pwa: Keep focus in the install window after a refused prompt"
+				},
+				{
+					"sha": "e241936a5a3b94ad3d99d62c43de1d9dfa14d01d",
+					"text": "Settings: Follow work in other tabs while Delete all is open"
+				},
+				{
+					"sha": "e99297ac6c073e9958c5e0e71cdd2101b143b623",
+					"text": "Studio: Keep a confirmation's buttons still when its content changes"
+				},
+				{
+					"sha": "58e6739a83669d779f80120f3e4105b7119a41b2",
+					"text": "Play: End a turn's press that left the stage, and keep a turn when another device presses"
+				},
+				{
+					"sha": "112a4382c06519e921cda6a2bd76760e0db9987d",
+					"text": "Play: Keep a move with one remade direction out of another action's role"
+				},
+				{
+					"sha": "af8058c206360059106c9d99535799067019b970",
+					"text": "Play: Find an attack preset under any name, and learn a linked animal's body from PixelLab"
+				},
+				{
+					"sha": "35d4105c6604d831a60edf990301710c8e96e75c",
+					"text": "Studio: Show failed Try on looks on More while Wardrobe is off screen"
+				},
+				{
+					"sha": "83b0a86250fcae383fd793243209b725c0aa87bb",
+					"text": "Export: Keep every outfit's RPG Maker sheet current in a project folder"
+				},
+				{
+					"sha": "1491d2968632a92ce73195961295a1942af7a55a",
+					"text": "Play: Keep blows received and thrown-back reactions out of Automatic attack"
+				},
+				{
+					"sha": "1b4390cdaac661c1447894e8626c6b634e1b3f0c",
+					"text": "Play: Stop naming a mount that cannot fly once it is left"
+				},
+				{
+					"sha": "877e44c4b26d6836c01cefda275be4995a62ce30",
+					"text": "Mcp: List a refused attack under the step that asked for it"
+				},
+				{
+					"sha": "600c949875eb2aed0d4be6088016c9d186315fbc",
+					"text": "Play: End a mount's swing once its frames are gone"
+				},
+				{
+					"sha": "7c6841c5a671030742c840618dd984ea65747dc5",
+					"text": "Play: Name the mount's attack and say when a mount cannot fly"
+				},
+				{
+					"sha": "f07e478c5c604440b193b4c55bddc6a3a1328142",
+					"text": "Mcp: Say what a mounted script ignored, refused or never rode"
+				},
+				{
+					"sha": "6cf6ac85df75ccaa3c6d99c3ac52a6765b79f6ba",
+					"text": "Play: Let a mount finish its swing the way it started"
+				},
+				{
+					"sha": "6a57ec3634987a655d3a1a18942346fac5c9652e",
+					"text": "Play: Name what a mount hides when its move has no art for it"
+				},
+				{
+					"sha": "19f48c5dab3903638d1f575a5d17c996973f7f7d",
+					"text": "Mcp: Draw frames whose grounds lie between two pixels"
+				},
+				{
+					"sha": "d9904513c93cfa9cb0c88492106548342a473a7a",
+					"text": "Mcp: Let set_preferences change a setting"
+				},
+				{
+					"sha": "065311e16c3c36909a715525eff9eee73a982a4a",
+					"text": "A11y: Skip pictures that repeat the text beside them"
+				},
+				{
+					"sha": "82022f247543ad6ad66ae094e2bfd4ff794501b2",
+					"text": "Mark a look that failed to finish, and keep sheets out of a linked game folder that desktop cannot open"
+				},
+				{
+					"sha": "14cfc4e6569f7428e57460e710f6a27879f83776",
+					"text": "Settings: Align select fields, separate move notes and keep prompt fields as tall as their text"
+				},
+				{
+					"sha": "cd9b70f0f63ed62724bbd404cf5364effe9021a8",
+					"text": "Moves: Name directions in the body quality note through the sheet's own import"
+				},
+				{
+					"sha": "16b1b22bef5b2e5a9decc74f0f4950c6ab85ef5e",
+					"text": "Create: Import displayDirection once"
+				},
+				{
+					"sha": "40f520983e26ba3d687311b9993c477c2e79c54e",
+					"text": "Mcp: Make set_view show and report the real zoom, facing and cover"
+				},
+				{
+					"sha": "c8f9583ef97e9cb8818915c67c62d1711fd499fb",
+					"text": "Mcp: Line up directions in evidence as Studio draws them at 1x"
+				},
+				{
+					"sha": "58845e5707c9a18f5ab83bab9c47711082cc2db4",
+					"text": "Mcp: Report only what View frames shows and accept it back"
+				},
+				{
+					"sha": "69af955f838a5632a9d6a96d447bf2684dd6de30",
+					"text": "Mcp: Draw several directions on whole pixels in render_frames mounted and render_play_sequence"
+				},
+				{
+					"sha": "267a3e4ecae653e4e52b7f6031f82bb06b4b59d7",
+					"text": "Mcp: Keep the user's View frames window and report what hides a view"
+				},
+				{
+					"sha": "5b89f71ad175f636b05e2868970e7d81c91de662",
+					"text": "Mcp: Close the browser adapter's evidence when set_view shows a view"
+				},
+				{
+					"sha": "f3b33dd3e9b89ba74a8effe130031e1c1a5ea8d1",
+					"text": "Mcp: Return the mount's Fly clip when set_play_role only reads"
+				},
+				{
+					"sha": "3952de1a5da6d53e48713b3e5326403f4084d240",
+					"text": "Mcp: Open View frames when set_view shows every direction"
+				},
+				{
+					"sha": "7952a1431b1f0fd62e8b6f0bcf11d911322758b1",
+					"text": "Colors: Count an item's own standing move once per image for its color tiles"
+				},
+				{
+					"sha": "11f9ea063d067ff32b58d49c811aa5d95633c726",
+					"text": "Studio: Keep library, icon and prompt choices in place after the press feedback"
+				},
+				{
+					"sha": "260aab706026fed855211424671a198e20f0e552",
+					"text": "Colors: Draw tiles with the shades the character uses most"
+				},
+				{
+					"sha": "2840d26cca373bcac491da332aff6ed6b3a02da9",
+					"text": "Studio: Keep slot names whole in the Equipped grid"
+				},
+				{
+					"sha": "0a615601ba3edfdfef6ef1cd3c49e3cca1412960",
+					"text": "Studio: Keep the background still between Characters and Customize"
+				},
+				{
+					"sha": "f41c6d4147a31b50f79172a91ad0200b76fd55fb",
+					"text": "Studio: Interpolate toolbar and camera between panel endpoints"
+				},
+				{
+					"sha": "13b4e604ea4e841844fb543dfb43bb0b97cbb5b9",
+					"text": "Studio: Stabilize live travel, zoom-out and panel framing"
+				},
+				{
+					"sha": "1f162287e505e02b5a4770bb3586a1ef9e2013c4",
+					"text": "Studio: Reserve flight and playback space without resizing the camera"
+				},
+				{
+					"sha": "dcee95d800817397c83a398a5301f396dba743af",
+					"text": "Studio: Keep rider facing when mounting during travel"
+				},
+				{
+					"sha": "66e6ed260c6aba8be63daaed73f1a493f85ed98f",
+					"text": "Studio: Preserve facing when mounting at rest"
+				},
+				{
+					"sha": "28d18261ad8b877b80ce219c66520d545bfc609f",
+					"text": "Studio: Resolve mounted travel from its own gait"
+				},
+				{
+					"sha": "c390e39470c1aa91b753105c7b8ebe978a43bd29",
+					"text": "Studio: Separate mount locomotion from rider attacks"
+				},
+				{
+					"sha": "4a8bc6644540a317577e37d1f2e6387a2d611a40",
+					"text": "Studio: Keep camera and standing scale stable across character and mount changes"
+				},
+				{
+					"sha": "31d6d53fa55ff1b4533df4c5fc5035b2ff944179",
+					"text": "Studio: Show press feedback on every menu row and choice"
+				},
+				{
+					"sha": "d82e39d976521f1b159d705ef0a9d78ee04af8ae",
+					"text": "Export: Link an RPG Maker project whose sheet folder cannot be read"
+				},
+				{
+					"sha": "5cdc1ff78179d76b92066d93e7e5f8494f30c0de",
+					"text": "Create: Translate the headroom note of a new character"
+				},
+				{
+					"sha": "5d75538b976f4bc4d90cefbb47ca2a71bbb591c5",
+					"text": "Moves: Word the checks of a move plainly in every language"
+				},
+				{
+					"sha": "9c6301ba7174f061f7b90ae4fde53662534db763",
+					"text": "I18n: Correct translations a second reader checked"
+				},
+				{
+					"sha": "18638eb9920b5ff15cec57eef48f554090d4770f",
+					"text": "Follow: Do not flag a turned item that only moves"
+				},
+				{
+					"sha": "88381a27d619d848886b018f3ccc4feea4f31793",
+					"text": "Mcp: Name the open character in Play script results"
+				},
+				{
+					"sha": "acf78ced66a8df56af19696740e0d69f47277258",
+					"text": "Mcp: Keep Play scripts that turn on whole pixels"
+				},
+				{
+					"sha": "ad09d61dcefff5f6b0ead61df0eeefe619ab0bc5",
+					"text": "Mcp: Let AI apps change preferences again"
+				},
+				{
+					"sha": "1e1075aee6054d3b978bfdbbadb5e8de726a1203",
+					"text": "Studio: Show the stage for a four-legged character with a walk"
+				},
+				{
+					"sha": "082de07c65d4261d124cbdd1304415d8437f2143",
+					"text": "Recolor: Name color sections after what the description says"
+				},
+				{
+					"sha": "4d4454593ac437c5de1cdf7c02576042c499a2e7",
+					"text": "Automation: Say which character to open before a new item"
+				},
+				{
+					"sha": "3cbe014a84081b059e018aa01292f3d4b354c597",
+					"text": "Recolor: Count a small gray piece as shading only when skin touches it"
+				},
+				{
+					"sha": "22cb8581a2f2a69bb6886ca46fe45683474caea1",
+					"text": "Recolor: Keep shirt and shorts colors off eyes, hair and bare legs"
+				},
+				{
+					"sha": "917203fc6c6aca9909079afd792d9d01de86e4d8",
+					"text": "Studio: Mark the empty slots of the demo character again"
+				},
+				{
+					"sha": "249d0cd24b52e769498b3cf9e6f7491806a2013e",
+					"text": "Moves: Use one Run text for every body and test the Idle text the app really sent"
+				},
+				{
+					"sha": "2e27f1baeaee4177dab2303e185c3a9fe2f3d6b3",
+					"text": "Recolor: Part the shirt from the shorts at the waist on every frame"
+				},
+				{
+					"sha": "00f193d4bc147929ea4a5639062ebe0eb952319a",
+					"text": "Studio: Say when a finished setup could not be opened, and sound again after a short return"
+				},
+				{
+					"sha": "26b2671393516158ccf157dccea8a8a64bcd10b3",
+					"text": "Project-folder: Take down every notice about a folder once it is up to date"
+				},
+				{
+					"sha": "80922e046966d23d876a5f5435544c291b304b2e",
+					"text": "Moves: Keep the rule between wrapped direction tabs clear"
+				},
+				{
+					"sha": "e2734c8c3c6231e9a108e450d7478f05504ca9fd",
+					"text": "Create: Change base clothing written inside a line of the exact prompt"
+				},
+				{
+					"sha": "ae1720b65408089e887b84ef4763bef8ba41823c",
+					"text": "Characters: Keep a demo row as tall as the others"
+				},
+				{
+					"sha": "0ee5194c97f8723dc7641e847005a296cf1cb3f2",
+					"text": "Studio: Let adjacent tab targets touch"
+				},
+				{
+					"sha": "5be5a607b754c6b9fe453bce5902909c72c4658a",
+					"text": "Desktop: Stop offering ARM Linux the x86_64 package"
+				},
+				{
+					"sha": "5eea98726db59a14be4ad47449651da27fecb75f",
+					"text": "States: Let a State deleted on PixelLab be discarded"
+				},
+				{
+					"sha": "4770fa480a08677cb495893b1abb74016ebf9148",
+					"text": "Characters: Follow another tab's saves in the character list"
+				},
+				{
+					"sha": "a321571e6b498843a14da1f6c5dc94e3c7d8813f",
+					"text": "Moves: Show a renamed move's name in Activity, its job and Share"
+				},
+				{
+					"sha": "a713c52084f887256a2273d79cb31b8be6bb0fd1",
+					"text": "Wardrobe: Wait for a save already started before an item goes to Trash"
+				},
+				{
+					"sha": "e33da764c0825db63a63abdc2e2d9938570e36d9",
+					"text": "States: Keep a paid State whose views could not be downloaded yet"
+				},
+				{
+					"sha": "e98c0c66aecd754cde519eefe53470d1cbadf7e9",
+					"text": "Debug: Remove a signed query whole when it holds the PixelLab key"
+				},
+				{
+					"sha": "e146607d61c2def7f23378524a493f498dcb34fc",
+					"text": "Wardrobe: Make the slot icons one keyboard stop"
+				},
+				{
+					"sha": "f9eed6434c8527cffa57393c3b269f6cf02234c9",
+					"text": "Colors: Separate the header buttons' targets and name the notes on the title"
+				},
+				{
+					"sha": "1bc68c852e0cf6880bf9ffca7437fe12f569fa7b",
+					"text": "Wardrobe: Keep saving while edits arrive before an item goes to Trash"
+				},
+				{
+					"sha": "afbb9d5079c7424cbe2676e11cac6d90d32273a1",
+					"text": "States: Point an unreadable State with nothing left to buy to its deletion"
+				},
+				{
+					"sha": "8b22234658073a6313e2ba11f1d65b70b51d0840",
+					"text": "Debug: Remove signed links before short inline images are kept"
+				},
+				{
+					"sha": "cf4998e93095d6e94cc498324a789df690669f1a",
+					"text": "Wardrobe: Save refused edits again before an item goes to Trash"
+				},
+				{
+					"sha": "951d30c495850879a45089898534a52ba6dd1e23",
+					"text": "States: Name every lost view before the rest is bought"
+				},
+				{
+					"sha": "e23798f0f9bcdf731c196c5d1f46be871c565b3d",
+					"text": "Input: Keep the character actions menu closed after a pinch"
+				},
+				{
+					"sha": "16e0c3d1b105fa9f22618e2b795e6f777f7aeba1",
+					"text": "Wardrobe: Say which item could not go to Trash"
+				},
+				{
+					"sha": "85b4de4a4866178a65e9b8d65d3fdadb6e8bd803",
+					"text": "Debug: Keep small inline images out of a debug backup"
+				},
+				{
+					"sha": "39401e0ebe2e7cfafb974d80c350547f02f36da8",
+					"text": "States: Let the unsent views be bought when a finished one cannot be read"
+				},
+				{
+					"sha": "2a082d73e98acbc6b7647231bcd6cd237ff70249",
+					"text": "Desktop: Keep a click on a Mac notification from approving a paid request"
+				},
+				{
+					"sha": "a84e7210921c68fafa2cc3364440e603b76d40c5",
+					"text": "Export: Give a GDevelop project GDevelop's default package name"
+				},
+				{
+					"sha": "cf2e3e3eaee88e338c6771cfd236bdeebf76b182",
+					"text": "Backup: Omit creator reference images from debug records"
+				},
+				{
+					"sha": "3ff4a752742dcb23c2328e78e9cba858aabe80e4",
+					"text": "Mcp: Recover overlong paid prompt replies"
+				},
+				{
+					"sha": "a5e41070ffccd4ef9faa9207c46bb31fd7ec87e9",
+					"text": "Pwa: Keep About links visible on compact screens"
+				},
+				{
+					"sha": "1216c2ac01f03a98153f4bb6b5092228f3756ea9",
+					"text": "Studio: Restore failed character setup after reload"
+				},
+				{
+					"sha": "f885929451636d4b4803f27fb3152759975940af",
+					"text": "Studio: Anchor native dialogs as content changes"
+				},
+				{
+					"sha": "856890c16aea1eb7943c5a4b0845e4c0c30de4bc",
+					"text": "Studio: Restore reference images with character drafts"
+				},
+				{
+					"sha": "ce0364b8ccabc97052a439f192abb61b4d042994",
+					"text": "Studio: Carry outfit rules into appearance copies"
+				},
+				{
+					"sha": "1f2d50deb31d5bb2b3a4c6ae16b8cc533fd010d1",
+					"text": "Studio: Persist and undo item untuck rules"
+				},
+				{
+					"sha": "480c061d93bd182778a541c7055423c768b68400",
+					"text": "Studio: Match More menu activity indicators"
+				},
+				{
+					"sha": "6153c59f2660d50bb5c51559db2607121ac273eb",
+					"text": "Studio: Keep overlong prompt enhancements for review"
+				},
+				{
+					"sha": "1f66a76f31a1315cacb180e1a028b88d601f399b",
+					"text": "Spikes: Resolve agent key references from env files"
+				},
+				{
+					"sha": "30ccb25210769aa422bcb8d0bb58aafd31c461ae",
+					"text": "Pwa: Offer retry for a stalled committed reload"
+				},
+				{
+					"sha": "6c068a5f30290a55bffa4ea3295e8773ac662d10",
+					"text": "Studio: Match preview gear coverage to Play mode"
+				},
+				{
+					"sha": "3309623cb31117f0a0484db5971874efa6346b68",
+					"text": "Studio: Balance PixelLab Connect footer actions"
+				},
+				{
+					"sha": "c013a6a71c1722b0070e44f6f3caab851ae0dae5",
+					"text": "Studio: Use Bronze UI selected-hover styling"
+				},
+				{
+					"sha": "ef208f2d006b2584d3304590f42a3f1486db438c",
+					"text": "Studio: Scope item rule replay to its category"
+				},
+				{
+					"sha": "662bdb3a6fbecf408cc8bc2f3ffc45b5d692c07f",
+					"text": "Export: Report followed poses baked into RPG Maker sheets"
+				},
+				{
+					"sha": "56ac77ab51346d6518b200729efb2a84b6cff536",
+					"text": "Studio: Report missing frames from rendered equipment layers"
+				},
+				{
+					"sha": "28d3fc6a1e3d5932c7619178260dc6cf559ae18e",
+					"text": "Studio: Allow startup without cursor media queries"
+				},
+				{
+					"sha": "e2d0917881cfd5e0d9b861bae9daa5e3ef1533de",
+					"text": "Studio: Keep desktop sheet headers steady as content changes"
+				},
+				{
+					"sha": "f67cd027037ab4fb4cc3434a2a90d9054beac6c3",
+					"text": "Export: Name the JavaScript frameworks group"
+				},
+				{
+					"sha": "3881ca39d2f5af6ca8c82bcfe77f7be3a3ca9159",
+					"text": "Export: Describe Phaser layer sheets accurately"
+				},
+				{
+					"sha": "c8035becb5bd2651f3d4a388e49fcc32a730f012",
+					"text": "Export: Make format captions consistent"
+				},
+				{
+					"sha": "779d90de98827d9cec82b333c0e640f996e6bae2",
+					"text": "Demo: Store mirrored body frames in bundled fixtures"
+				},
+				{
+					"sha": "75cb76c15fb9e6b6b912ea788795f6b2a535cf89",
+					"text": "Mounts: Review fixes for sprint flapping"
+				},
+				{
+					"sha": "3ddfe9e4f82ab1d79b99cdc051177e4a35c1c714",
+					"text": "Demo: Give the Adventurer demo the Standing state every character has"
+				},
+				{
+					"sha": "7270d12dc45f61d934318d6a5e13d1ee06bbbda2",
+					"text": "Mounts: Keep the Mount page Fly row short in every language"
+				},
+				{
+					"sha": "d89fe66f1596975c4e26991679beb47980140bec",
+					"text": "Studio: Simplify creation and correct live movement"
+				},
+				{
+					"sha": "5e227af57c3414939f99ddd2b87b2f8783720e0e",
+					"text": "Project-folder: Stop automatic publishes from repeating forever"
+				},
+				{
+					"sha": "bc102a0f89a6a2d6586d671afd0e89dcbff176e5",
+					"text": "Preview: Distinguish gear edge crossings from animation drift"
+				},
+				{
+					"sha": "4d7ac66ce537afd1da4fa748ea9ace30fae9c1d8",
+					"text": "Wardrobe: Keep the active slot marked when only the folder button fits"
+				},
+				{
+					"sha": "95ca35a718575725f74dd78a038566a8f4bc0fe6",
+					"text": "Wardrobe: Mark shuffled looks while the menu holds the scroll position"
+				},
+				{
+					"sha": "835913af80ae0ea76bf8a8f6d336c57053cfc293",
+					"text": "Wardrobe: Keep Finish steady while switching Try on looks"
+				},
+				{
+					"sha": "de76d27dd479fe179ed2b342b5b81b6bd9fa7b59",
+					"text": "Wardrobe: Keep gear framed under the mouse across picker toggles"
+				},
+				{
+					"sha": "2db46546ba515091ad13e995dce5e365a7a4e8a9",
+					"text": "Preview: Keep moving gear easy to select on demand"
+				},
+				{
+					"sha": "6b6f1653f28514c02da685a71a5dce0d34343205",
+					"text": "Studio: Pick no Wardrobe tile for outfit-only artwork on the stage"
+				},
+				{
+					"sha": "f58d8692675130b34a21a7e5c24725bd40240b63",
+					"text": "Integration: Type queue stops and activity results and share the test promise helper"
+				},
+				{
+					"sha": "a17c497b72e83d40b09e2658d4d540775306b1c6",
+					"text": "Queue: End a job stopped while it was sent instead of putting it back in line"
+				},
+				{
+					"sha": "54c714bb46877685f219635e2f29a97273dd027d",
+					"text": "Activity: Say that jobs started after Stop all were not stopped"
+				},
+				{
+					"sha": "5b833b56d39c71c6fc6a7d93ad4466868e072cfb",
+					"text": "Queue: Send nothing for a job stopped while it starts, and confirm stops only for known jobs"
+				},
+				{
+					"sha": "8c2cdd82253dc76016d1ef3b5a412302012d76e9",
+					"text": "Activity: Keep running jobs while a waiting stop is unsure, and never let a failed save hide an unconfirmed stop"
+				},
+				{
+					"sha": "6a5de6fc4462eff7d98ebf2c1c26fd0ed16211ce",
+					"text": "Activity: Keep Try again beside an unconfirmed stop, and tell when jobs start after Stop all"
+				},
+				{
+					"sha": "8a368de4fe0566aed7241f583d070b00d3b1f255",
+					"text": "Queue: Stop a job that is starting, and let the leader stop a waiting job a follower cannot save"
+				},
+				{
+					"sha": "35539186f420468b01a6e39f98c0d368ad8ecb69",
+					"text": "Activity: Never hide an unconfirmed stop behind a failed cancel save"
+				},
+				{
+					"sha": "d7e673ef0a3e9be36707fc278ba9739b13fc2512",
+					"text": "Items: Buy no later item step after the user stops a design step"
+				},
+				{
+					"sha": "de66a262ba2004a473a018a63764e03a1bbae345",
+					"text": "Mcp: Settle blocked repeat approvals and admit queued repeats"
+				},
+				{
+					"sha": "36ac9b57c4f2f107297636e8003544eb5d0896ae",
+					"text": "Mcp: Require fresh approval for unknown-charge repeats"
+				},
+				{
+					"sha": "5e79d0761ca45c346e8b779a8c3d8d68704607bf",
+					"text": "Mcp: Distinguish unsent Enhance claims from dispatch"
+				},
+				{
+					"sha": "ad9b868023007d27ba7cbcf3add895179d3e5c67",
+					"text": "Mcp: Prevent paid retries from repeating ambiguous work"
+				},
+				{
+					"sha": "39577f644324ed62b7b6ee04f8f894265a3804bc",
+					"text": "Mcp: Quiet repeated withdrawn budget requests"
+				},
+				{
+					"sha": "60c7fb3566d13369b615b52ad94aa655b1f7dc27",
+					"text": "Mcp: Guard paid retries and clarify State ownership"
+				},
+				{
+					"sha": "668d1e34c898967a1d79cb555fe300da8f30568b",
+					"text": "Mcp: Recheck State continuation ownership before spending"
+				},
+				{
+					"sha": "16f3c99abc218c4635fd1022fbb560bf481371df",
+					"text": "Mcp: Serialize State control and review decisions"
+				},
+				{
+					"sha": "0643ba745df0740307992d11805d5ea436dffd22",
+					"text": "Mcp: Report competing Stow review changes"
+				},
+				{
+					"sha": "84471be61824f2f0b59ee50dfe3dbd3b1062b677",
+					"text": "Mcp: Align model totals and bind kept artwork choices"
+				},
+				{
+					"sha": "c42249fb16a367021b4ce18081fa9540f0bc2ea6",
+					"text": "Mcp: Preserve reviewed prices, targets and recovery choices"
+				},
+				{
+					"sha": "e2d299e7a9354411649f9e4d3e38240e12fb8476",
+					"text": "Mcp: Require approval to discard a drawn stowed look"
+				},
+				{
+					"sha": "9e256340c8735ed2ce52e3e2b722970456a28b63",
+					"text": "Mcp: Type the trusted approval details"
+				},
+				{
+					"sha": "9a70a9ceb7d954429946b9fb4aa5f325e4eaf8ec",
+					"text": "Mcp: Bind State recovery and explain approval scope"
+				},
+				{
+					"sha": "02645c71a0f51430da316f8ad85c0c9063b87cbf",
+					"text": "Mcp: Render scripted mount motion independently of Preview"
+				},
+				{
+					"sha": "26b147f01e4221739fbe8c24db36be7274b52f11",
+					"text": "Mcp: Scope duplicate-start replay IDs to their owner"
+				},
+				{
+					"sha": "1e75a30a41cee42687e2d0dcef1a81905e1107e2",
+					"text": "Mcp: Keep Try On prices and model choices actionable"
+				},
+				{
+					"sha": "6ec7ac9958f2ed415fd9ce9cbded41310656900e",
+					"text": "More: Show the moved-actions divider only with its rows and correct the Turkish note"
+				},
+				{
+					"sha": "032031e2177bdf0367bf730ebc2b20ca0f43739c",
+					"text": "More: Stop sending WebMCP browsers to Desktop for AI apps"
+				},
+				{
+					"sha": "91ebe362275fa15b7774581688ec4d05d3ed47ad",
+					"text": "More: Shorten the web app note and put settings first in More"
+				}
+			]
+		}
+	]
+}

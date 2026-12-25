@@ -1,0 +1,33 @@
+{
+	"headline": "A bigger wardrobe for every kind of hero",
+	"intro": "This release gives you more room to shape how each figure looks and behaves, and to bring more of your own artwork into your projects.",
+	"highlights": [
+		{
+			"title": "Fly anyone and let mounts attack",
+			"text": "Jump is now a hop, while Fly lets you take off on foot or on a mount, with an animation you can choose. Mounts with an Attack can swing it themselves."
+		},
+		{
+			"title": "Four-legged moves, poses and gear",
+			"text": "Four-legged characters can choose animal moves like bites, pounces and howls, plus animal poses. They start with animal gear categories, and worn gear now stays on bodies without measured joints."
+		},
+		{
+			"title": "Play choices now travel with characters",
+			"text": "Your Play choices, such as which animation each action plays and the Riding pose, are saved with the character. Exports, copies, Library backups and Cloud Sync now keep them."
+		},
+		{
+			"title": "Pull wearable items out of pictures",
+			"text": "You can now extract wearable items from dressed PNGs and saved Try on looks. Padded Try on items keep their pivots, so it is easier to reuse art you already have."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Cleared Play choices no longer return from another device."
+		},
+		{
+			"text": "A failed move to Trash now names the item and leaves it worn."
+		},
+		{
+			"text": "Clicking a Mac notification no longer approves a paid request."
+		}
+	]
+}

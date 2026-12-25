@@ -1,0 +1,33 @@
+{
+	"headline": "Une garde-robe plus grande pour chaque type de héros",
+	"intro": "Cette version vous donne plus de marge pour façonner l'apparence et le comportement de chaque personnage, et pour intégrer davantage de vos propres créations dans vos projets.",
+	"highlights": [
+		{
+			"title": "Faire voler n'importe qui et laisser les montures attaquer",
+			"text": "Le Saut est désormais un petit bond, tandis que Voler vous permet de décoller à pied ou sur une monture, avec une animation au choix. Les montures dotées d'une Attaque peuvent porter le coup elles-mêmes."
+		},
+		{
+			"title": "Animations, poses et équipement pour quadrupèdes",
+			"text": "Les personnages quadrupèdes peuvent choisir des animations animales comme mordre, bondir et hurler, ainsi que des poses animales. Ils commencent avec des catégories d'équipement animal, et l'équipement porté reste désormais sur les corps sans articulations mesurées."
+		},
+		{
+			"title": "Les choix de Lecture suivent désormais les personnages",
+			"text": "Vos choix de Lecture, comme l'animation associée à chaque action et la Pose du cavalier, sont enregistrés avec le personnage. Les exports, les copies, les sauvegardes de la Bibliothèque et la Synchro cloud les conservent désormais."
+		},
+		{
+			"title": "Extraire des objets portables d'images",
+			"text": "Vous pouvez désormais extraire des objets portables de PNG habillés et d'apparences enregistrées dans Essayer. Les objets rembourrés d'Essayer conservent leur pivot, ce qui facilite la réutilisation de vos graphismes existants."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Les choix de Lecture effacés ne reviennent plus depuis un autre appareil."
+		},
+		{
+			"text": "Un échec de déplacement vers la Corbeille nomme désormais l'objet et le laisse porté."
+		},
+		{
+			"text": "Cliquer sur une notification Mac n'approuve plus une demande payante."
+		}
+	]
+}

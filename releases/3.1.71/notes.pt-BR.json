@@ -1,0 +1,33 @@
+{
+	"headline": "Um guarda-roupa maior para todo tipo de herói",
+	"intro": "Esta versão dá mais espaço para você moldar a aparência e o comportamento de cada figura e para trazer mais da sua própria arte aos seus projetos.",
+	"highlights": [
+		{
+			"title": "Voe com qualquer personagem e deixe montarias atacarem",
+			"text": "Salto agora é um pulinho, enquanto Voar permite decolar a pé ou em uma montaria, com uma animação que você pode escolher. Montarias com Ataque podem golpear por conta própria."
+		},
+		{
+			"title": "Movimentos, poses e equipamentos de quadrúpedes",
+			"text": "Personagens quadrúpedes podem escolher movimentos animais como mordidas, saltos sobre a presa e uivos, além de poses animais. Eles começam com categorias de equipamento animal, e equipamentos usados agora permanecem em corpos sem articulações medidas."
+		},
+		{
+			"title": "Escolhas de Reproduzir agora viajam com os personagens",
+			"text": "Suas escolhas de Reproduzir, como qual animação cada ação reproduz e a Pose de montaria, são salvas com o personagem. Exportações, cópias, backups da Biblioteca e Sincronização na nuvem agora as mantêm."
+		},
+		{
+			"title": "Extraia itens vestíveis de imagens",
+			"text": "Agora você pode extrair itens vestíveis de PNGs de personagens vestidos e de aparências salvas de Experimentar. Itens de Experimentar com preenchimento mantêm seus pivôs, então fica mais fácil reutilizar arte que você já tem."
+		}
+	],
+	"fixes": [
+		{
+			"text": "Escolhas de Reproduzir limpas não voltam mais de outro dispositivo."
+		},
+		{
+			"text": "Uma falha ao mover para a Lixeira agora nomeia o item e o deixa vestido."
+		},
+		{
+			"text": "Clicar em uma notificação do Mac não aprova mais uma solicitação paga."
+		}
+	]
+}
