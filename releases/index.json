@@ -1,6 +1,24 @@
 {
 	"releases": [
 		{
+			"version": "3.1.71",
+			"date": "2026-12-25",
+			"features": 52,
+			"banner": true,
+			"headline": {
+				"en": "A bigger wardrobe for every kind of hero",
+				"de": "Mehr Platz in der Garderobe für alle Heldentypen",
+				"es": "Un guardarropa más amplio para todo tipo de héroe",
+				"fr": "Une garde-robe plus grande pour chaque type de héros",
+				"id": "Lemari pakaian lebih besar untuk semua jenis pahlawan",
+				"ja": "あらゆるヒーローのための、より大きなワードローブ",
+				"ko": "모든 영웅을 위한 더 넓은 옷장",
+				"pt-BR": "Um guarda-roupa maior para todo tipo de herói",
+				"tr": "Her türden kahraman için daha büyük bir gardırop",
+				"zh-Hans": "为每种英雄带来更大的衣橱"
+			}
+		},
+		{
 			"version": "2.8.71",
 			"date": "2026-12-18",
 			"features": 24,
