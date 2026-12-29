@@ -21,10 +21,10 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 
 ## Tasks
 
-- Tasks are draft cards on the public [PixelDoll board](https://github.com/users/Shilo/projects/7), which is also the roadmap; there is no TODO file, and GitHub Issues are for user reports. Write each card for the maintainer and agents alike: a short imperative title, then one to three short lines on what and why (technical terms are fine; details belong in the Refs), then "Refs: <paths or links>"; no progress logs.
+- Tasks are draft cards on the public [PixelDoll board](https://github.com/users/Shilo/projects/7), which is also the roadmap; there is no TODO file, and GitHub Issues are for user reports. Write each card for the maintainer and agents alike: a short imperative title, then one to three short lines on what and why (technical terms are fine; details belong in the Refs), then "`Refs: <paths or links>`"; no progress logs.
 - Statuses: Ready (approved; top is next), Progress, Done, Later (deferred). Dropped cards are archived. The user orders cards by dragging; list prints board order and new cards land at the bottom.
 - A body's first line may be "Blocked:", "Paid:" (needs PixelLab generations) or "Needs decision:"; list shows it. Add the marker whenever it applies.
-- From app/: node scripts/board.mjs list [status|archived] | show <card> | add <title> [--body b] [--status s] | move <card> <status> | edit <card> [--title t] [--body b] | archive <card>. A card is its ID or a unique part of its title. Single-quote bodies; \n is a newline; --body replaces the whole body.
+- From app/: `node scripts/board.mjs list [status|archived] | show <card> | add <title> [--body b] [--status s] | move <card> <status> | edit <card> [--title t] [--body b] | archive <card>`. A card is its ID or a unique part of its title. Single-quote bodies; \n is a newline; --body replaces the whole body.
 - When adding a task, link the generated board card directly in the reply.
 - Reuse saved GitHub CLI authorization; follow docs/github-cli-workflow.md for the active session's execution policy before requesting login or new scopes.
 - Tracking: every explicit request to change the project authorizes tracking, including tiny fixes; use one card per independent outcome and keep follow-ups on it. No cards for discussion, incidental findings, task steps or delegated work. New tracking-only cards go to Later.
@@ -67,18 +67,18 @@ Quality bar: accurate, consistent, high-quality output using proper PixelLab too
 - Run all from app/. Add dependencies with npm install -E and commit the lockfile.
 - Pixiful always tracks main: keep `#main` in package.json and package-lock.json, never a commit, tag or version; npm run pixiful:install installs current main.
 - When app tools need missing or stale dependencies, run npm ci without asking. Do not interrupt an active install, server, or test using that checkout’s dependencies.
-- Format only files you changed (npx prettier --write <files>); npm run check fails on unformatted files.
-- Unit tests: npm test -- <file.test.ts> [more files] [-t "<name>"]. Name affected files. Broad filters can stop before collection. Use npm run test:all for the full suite.
-- End-to-end tests: npm run e2e -- <spec names> [-g "<title>"] [--last-failed, which reads this checkout's last run, whoever started it]; it starts the required servers. Narrow oversized selections with -g. When using test-budget.ps1, pass -Budget 4 and respect a lower result. Append --all only when each selected flow is needed. Alone, --all runs everything. When it prints "Waiting", keep waiting.
+- Format only files you changed (`npx prettier --write <files>`); npm run check fails on unformatted files.
+- Unit tests: `npm test -- <file.test.ts> [more files] [-t "<name>"]`. Name affected files. Broad filters can stop before collection. Use npm run test:all for the full suite.
+- End-to-end tests: `npm run e2e -- <spec names> [-g "<title>"]` [`--last-failed`, which reads this checkout's last run, whoever started it]; it starts the required servers. Narrow oversized selections with -g. When using test-budget.ps1, pass -Budget 4 and respect a lower result. Append --all only when each selected flow is needed. Alone, --all runs everything. When it prints "Waiting", keep waiting.
 - Start it in the background or with your longest command timeout and wait for it to exit: a killed run loses its place. Never start a second run or call Playwright directly (--list is fine).
 - Leave E2E_PREVIEW_PORT, E2E_DEV_PORT and TEST_OUTPUT_DIR unset, and add no logs or output folders to app/ (they slow npm run check for everyone).
-- After pushing to main, wait for its CI run in the background (gh run list --branch main --limit 1, then gh run watch <id> --exit-status) and fix a failure at once: while main is red, nothing deploys. If main is already red, push only its fix.
+- After pushing to main, wait for its CI run in the background (gh run list --branch main --limit 1, then `gh run watch <id> --exit-status`) and fix a failure at once: while main is red, nothing deploys. If main is already red, push only its fix.
 
 ## Testing
 
 - PRs and main pushes covering app/, services/ or the Pages workflow run check, every unit and every browser test. Other branches can dispatch the workflow manually. Run npm run check once at the end. For changes confined to app/test/ use npm run check:tests instead. For docs only, run just the tests that read the changed files, if any.
 - Start with the failure to prevent. Search test/unit for the import path and filename to catch file reads too. Iterate on the closest case. At the end run affected unit files together, including changed tests and callers. Use npm run test:all for unit runner changes, unbounded impact, explicit requirements or on request.
-- Use the browser only for affected UI flows or browser APIs. Start with one title per affected behavior and batch them in one queued run. Keep working on independent tasks while queued. Narrow large specs with -g. Check uncertain filters with npx playwright test --list <spec> -g "<title>". Confirm the intended tests actually ran.
+- Use the browser only for affected UI flows or browser APIs. Start with one title per affected behavior and batch them in one queued run. Keep working on independent tasks while queued. Narrow large specs with -g. Check uncertain filters with `npx playwright test --list <spec> -g "<title>"`. Confirm the intended tests actually ran.
 - For shared code (state, queue, storage, Sheet, Toast, layout, fixtures), cover affected consumers and risky boundaries such as paid consent, reload or a second tab. A filename alone does not trigger --all. Use npm run e2e -- --all for suite-wide runner changes, unbounded browser impact or on request.
 - Count passing runs toward completion. Rerun only after relevant edits or to investigate flakiness. Rerun an unexplained failure once in isolation and report a suspected flake if it passes.
 - If another agent started you, run no checks, tests, builds or servers unless your brief names the exact command; "verify" or "make sure it works" names none. Coordinators: name the exact commands in a brief or say "run nothing", then verify the combined result once. Never queue duplicate checks while waiting.
