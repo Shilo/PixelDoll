@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 const DURATIONS = fileURLToPath(new URL('../test/e2e/durations.json', import.meta.url));
 const SEP = ' › ';
+const BUDGET = 4600; // serial seconds of all browser tests in CI
+const NEW_TEST = 15; // seconds
 
 /** One key per test: project, file the test is written in, and its title path, as Playwright prints them. */
 const key = (project, file, titles) => [`[${project}]`, file, ...titles].join(SEP);
@@ -65,7 +67,7 @@ function weights(keys) {
 		.sort((a, b) => a - b);
 	const fallback = recorded.length ? recorded[Math.floor(recorded.length / 2)] : 1; // a new or renamed test weighs a median test
 	const weight = (k) => known[k] ?? fallback;
-	return { weight, fallback, missing: keys.length - recorded.length };
+	return { weight, missing: keys.length - recorded.length };
 }
 
 // Ask Playwright itself so path patterns, helper registrations and grep match the real command.
@@ -106,7 +108,7 @@ function plan(total) {
 			throw Error(
 				`A title is empty, padded or contains "›" or a newline, so a test list cannot name it: ${t.key}`
 			);
-	const { weight, fallback, missing } = weights(keys);
+	const { weight, missing } = weights(keys);
 	const shards = Array.from({ length: total }, () => ({ seconds: 0, keys: [] }));
 	for (const k of [...keys].sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : a > b ? 1 : 0))) {
 		const lightest = shards.reduce((best, s) => (s.seconds < best.seconds ? s : best));
@@ -118,24 +120,30 @@ function plan(total) {
 		throw Error('The shard plan does not cover every test exactly once.');
 	// A test list loads only the files it names, and some tests are written in helpers that a spec imports, so name every spec.
 	const specs = [...new Set(tests.map((t) => key(t.project, t.specFile, ['(load file)'])))];
-	return { shards, specs, fallback, missing, count: keys.length };
+	return { shards, specs, weight, missing, count: keys.length };
 }
 
 function writeShard(arg, out) {
 	const [current, total] = arg.split('/').map(Number);
 	if (!Number.isInteger(current) || !Number.isInteger(total) || current < 1 || current > total)
 		throw Error(`Expected <current>/<total>, got ${arg}`);
-	const { shards, specs, missing, count } = plan(total);
+	const { shards, specs, weight, missing, count } = plan(total);
 	if (current === 1 && missing)
 		console.warn(
 			`::warning file=app/test/e2e/durations.json::${missing} of ${count} tests use the median weight. Refresh timings from green runs (docs/testing/test-performance.md).`
 		);
 	const work = Math.round(shards.reduce((sum, shard) => sum + shard.seconds, 0));
-	if (current === 1 && work > 4600)
+	if (current === 1 && work > BUDGET)
 		console.warn(
 			'::warning file=app/test/e2e/durations.json::Browser tests now total about ' +
 				work +
-				' serial seconds. Review the slowest journeys and refresh timings before increasing the 4600 s budget.'
+				` serial seconds (budget ${BUDGET} s). Make one of these faster before you add another test:%0A` +
+				shards
+					.flatMap((s) => s.keys)
+					.sort((a, b) => weight(b) - weight(a))
+					.slice(0, 10)
+					.map((k) => `${weight(k)}s ${k.replaceAll('%', '%25')}`)
+					.join('%0A')
 		);
 	const mine = shards[current - 1];
 	if (!mine.keys.length) throw Error(`Shard ${current}/${total} has no tests; use fewer shards.`);
@@ -193,7 +201,14 @@ function compare(log, list) {
 		matched = 0;
 	const slow = [];
 	for (const [name, times] of Object.entries(runs)) {
-		if (times.length !== 1 || !(name in known)) continue;
+		if (times.length !== 1) continue;
+		if (!(name in known)) {
+			if (times[0] > NEW_TEST)
+				console.warn(
+					`::warning::New browser test takes ${times[0]}s: shorten it (docs/testing/test-performance.md): ${name.replaceAll('%', '%25')}`
+				);
+			continue;
+		}
 		const before = known[name],
 			now = times[0];
 		matched++;
