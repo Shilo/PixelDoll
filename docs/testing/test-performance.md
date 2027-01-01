@@ -44,31 +44,16 @@ Pages measures the existing runs. A warning never changes test status, worker co
 
 - The unit command includes collection and imports. Review it above 120 seconds. Green steps in runs 50265579200 and 50376050262 took 97 and 86 seconds.
 - Each browser shard compares first-pass successes with the same titles in `durations.json`. It excludes setup outside tests, retries and unknown titles. Review increases above both 25% and 30 seconds for the matched group, or above 20 extra seconds for one test. Also flag a test that more than doubles and adds over 10 seconds. Only the three largest individual increases are annotated. Below 80% matched, check reporter format and missing weights.
-- Compare repeated warnings across green runs before changing anything. Check slow fixtures, duplicated work and import costs first. Preserve assertions and timeouts. Refresh the weights after a verified change. The separate 4,600-second planning warning still covers suite growth.
+- Compare repeated warnings across green runs before changing anything. Check slow fixtures, duplicated work and import costs first. Preserve assertions and timeouts. Refresh the weights after a verified change. A test without a recorded time is reported when it takes over 15 seconds: a 38-second one once arrived unnoticed.
+- Above 4,600 serial seconds in total, shard 1 names the ten slowest tests. Whoever adds a browser test then makes one of them faster in the same change. Do not raise the budget.
 
-## Post-integration review, 2026-12-18
-
-At `8d8e11534`, 47 of 514 browser cases had no timing and 22 keys were obsolete. The weights average first-pass successes from [50265579200](https://github.com/Shilo/PixelDoll/actions/runs/50265579200) and [50376050262](https://github.com/Shilo/PixelDoll/actions/runs/50376050262). Neither run retried a browser test. Training on each run and scoring on the other reduced the busiest main shard from 310–317 to 271–276 seconds in replay, excluding setup. The two Try on journeys now weigh 42.8 and 32.7 seconds separately. The 4,695-second total exceeds the 4,600-second review threshold. Keep the warning and refresh from green runs after the fixture and scrolling changes. Refresh even for unchanged titles after a split or substantial change in work.
+## Shared fixtures and setup
 
 Keep the resolved Pixiful commit and version through E2E startup. Both npm hooks can otherwise resolve a newer upstream commit during the run. For local setup use `npm run pixiful:install` once on a fresh checkout when browser work is needed. Only the coordinator installs dependencies. Concurrent installs can remove files under a running check.
 
 The sync sweep overlaps three independent histories per batch in one worker. Keep the generator, devices and provider local to each history and the steps within it sequential. Use `demoFixture()` for repeated unmodified Adventurer setup so each test receives a deep copy. PWA releases still read independent buffers and compute real inventory hashes. The fixture rewrites chunk names in one pass per text file.
 
-## Suite review, 2026-12-16
-
-At `168ae0fd5`, Vitest listed 5,848 runnable cases in 403 files on Windows. Playwright listed 558 cases including helper registrations. The previous timing file recognized 310. The browser tests in [run 49946025152](https://github.com/Shilo/PixelDoll/actions/runs/49946025152), [49944282000](https://github.com/Shilo/PixelDoll/actions/runs/49944282000) and [49943921682](https://github.com/Shilo/PixelDoll/actions/runs/49943921682) averaged 4,733 seconds of serial work. For each run, we calculated weights using only the other two, then scored that plan against the held-out run. The busiest shard took 366–388 seconds of test time under the old plan and would have taken 303–320 seconds in the replay. These estimates isolate balancing, exclude setup and queues, and use all 558 original tests. Refresh again from green runs after the shortened cases ship.
-
-After the first pass at `02ef9191a` there were 5,829 runnable units and 546 default browser cases. The 12 removed browser cases represented about 92 seconds of serial CI work. There is more to save by choosing the right scope. For example, `studio.spec.ts` includes 150 tests with about 1,250 seconds of recorded work including helpers. The same file with `-g "toast activation"` selects two cases with about eight seconds. These figures exclude queue, build and server startup.
-
-The second review kept all 403 files, with 5,684 runnable unit cases including four expected failures, plus 12 conditional skips. The final local run took 90.6 seconds with eight workers, including all 300 sync seeds. The 532 browser titles reflect 16 removals and two additions since the first pass. The removed titles had 145.5 seconds of recorded serial work before the cuts. No post-change CI time is available yet. At that revision, the camera loops still exercised every viewport on both plates and screens. Grouping those loops simplifies reporting and saves negligible time.
-
-The deletion review started at `27af9c15b` and removed a net 355 runnable unit cases and 43 default browser cases. It left 5,329 runnable unit cases and 489 browser cases. Four conditional skips disappeared with the simulated provider row. All real adapters still run. The full unit run before final review edits took 49.2 seconds, including 25.8 seconds for the same 300-seed sync check that previously took 85.2 seconds. Machine load varied, so these runs cannot isolate the speedup. The eight files edited after review passed in a focused rerun.
-
-Two new browser titles replaced eight older creator titles. Another 37 titles were retired. The 43 former titles with CI timings accounted for 339.8 seconds of serial work before the cuts. Two had no timings. Refresh the weights from green CI logs to measure the cost of the replacements and estimate net savings. The plan covers all 489 cases with 486 recorded weights and three median estimates.
-
-The workstation review restored one credential-redaction case and extended existing recovery and update assertions. On Windows the 403 files ran in 55.6 seconds with eight shared workers (5,326 passed, four expected failures, eight conditional skips). The 489 browser cases weigh an estimated 4,153 serial seconds. The 15-shard plan assigns 276–277 seconds per job and the 18-shard plan assigns 230–231 seconds. These are planning estimates. They exclude installation, builds, queue time and retries. Measure hosted results before drawing a speed conclusion.
-
-In a five-process unit budget check, the first four processes took four, two, one and one slots. The fifth waited until the two-slot process stopped, then claimed both slots. This checks resource ownership only. It does not measure desktop responsiveness or limit concurrent builds and type checks.
+## What the December review kept
 
 | Work challenged | Decision and remaining coverage |
 |---|---|
@@ -96,19 +81,6 @@ Agents were running far more than a change needed, several sessions at once, and
 | The unit suite grew to 186 files and 2,379 tests, about 100 s of CPU: 13 s at 12 workers, 23 s at 8, 30 s at 6, 43 s at 4 | At the time half the available workers gave the shortest burst. See the current cap below. |
 
 The queue and scope check apply everywhere except GitHub Actions. A local `CI=1` run (CI timeouts, one worker, one retry) is queued too. The wrapper lowers priority only outside Windows on local runs. Limits: `playwright.experience.config.ts` runs against an already served build and bypasses the queue, and a run that is killed outright frees the queue even if its browsers take a moment to die. If only the wrapper is killed, its two Vite servers keep listening for good; the next run stops them on Windows and names the command elsewhere (measured 2026-11-13: both servers were still up four minutes after the kill). `npm run check` drops its caches whenever the lockfile, the installed packages, the Node version or a Svelte, Prettier or TypeScript config changes (`app/scripts/check-cache.mjs`), because svelte-check and Prettier do not notice those changes themselves.
-
-## Historical benchmark, 2026-10-25
-
-| | 2026-10-24 (before) | 2026-10-25 (after) |
-|---|---|---|
-| CI, push to deployed | 15m05s ([run 40088050662](https://github.com/Shilo/PixelDoll/actions/runs/40088050662)) | 2m54s–3m43s with 8 shards ([run 40185183099](https://github.com/Shilo/PixelDoll/actions/runs/40185183099)); 16 shards cut the e2e phase by a further ~30 s (benchmark below) |
-| CI end-to-end | 12m50s, one job, one worker | 16 parallel one-worker jobs |
-| CI unit (`npm test`) | 63 s | 22 s |
-| Local full e2e (i7-13700K, 24 threads) | 7m46s, 98 tests, 1 worker | 3m46s, 107 tests, 4 workers |
-| Local unit | 39.5–59.5 s | 4.7 s |
-| Typical agent check: `npm run check` + `npm test` + one spec | no partial-run guidance (`npm run e2e` ran the full suite) | 7 s + 4.7 s + 34 s (`npm run e2e -- characters`) |
-
-Commits: `1b6230a7`, `16b787ef`, `84f718e3`, `1c59e22e`, `3a246fff`, `8b098785`, `7d817624` and `3cc08055`, the queue self-test fix merged in `87ee9f53`, and the follow-ups that introduced this guide's 16-shard layout. Codex and Claude subagents reviewed the work adversarially; the handoffs are local only (`.claude/handoffs/2026-10-25-test-speed-*`).
 
 ## How the setup works, and why
 
@@ -174,19 +146,6 @@ Review changes against recent green runs. Check the slowest cases, timeouts, ret
 | One unit file | over 3 s locally (CI is 1.5–3.5× slower; `move-classification`'s sweep took 0.86 s locally and 2.86 s in CI) | `npx vitest run --reporter=verbose` or `--reporter=json` |
 | Flaky annotations, or "retry #1" lines in CI logs | any | the workflow summary annotations |
 
-Slowest tests on 2026-10-25 ([run 40185183099](https://github.com/Shilo/PixelDoll/actions/runs/40185183099)):
-
-| e2e test | Time | Where the time goes |
-|---|---|---|
-| `character-creator.spec.ts` Unique 8, 256px | 38.9 s | 17 s came from the old offline creation pipeline at 256 px |
-| `studio.spec.ts` Inspector animation | 29.3 s | about 6 s less since its frame checks read geometry in one call per sample |
-| `studio.spec.ts` free item color matching | 27.8 s | spread over real app work (fixture setup, reload, export) |
-| `studio.spec.ts` studio demo | 23.6 s | spread over real flows; split into eight independent tests on 2026-11-12 (item 11 below) |
-| `character-creator.spec.ts` Side-scroller 2 | 21.5 s | creation pipeline |
-| `characters.spec.ts` device import roundtrip | 20.8 s | save, reopen and delete |
-
-In the October benchmark every local unit file ran under 2.4 s. In CI the slowest were `character-option-matrix` and `character-import`, at about 3.5 s.
-
 ## What made tests slow or flaky before (don't reintroduce)
 
 1. **Serial runners.** Playwright had `workers: 1` and Vitest `fileParallelism: false`, left over from older scripts, with no shared state that needed them.
@@ -228,6 +187,7 @@ In the October benchmark every local unit file ran under 2.4 s. In CI the slowes
   - browser APIs (IndexedDB, Web Locks, CompressionStream) in the browser self-tests;
   - UI wiring and user flows in e2e.
 - **Keep every e2e test independent.** No ordering or shared state between tests or files. `fullyParallel` and sharding depend on it.
+- **Never wait out a timer of the app.** Use `page.clock`, or let the dev server read a shorter value, as `cloud-sync.spec.ts` does for the upload delay and the gap between GitHub writes. A unit test proves the real value.
 - **Keep tests lean.** Shard time is the sum of its tests and no shard can finish before its heaviest test, so cut real work and round trips. After adding a test over about 20 s, refresh `app/test/e2e/durations.json` once it has passed in CI (see How sharding actually splits the work).
 - **Register a new spec in `app/playwright.config.ts` `testMatch`**, or it never runs (it is silently skipped). Then, if its name does not reveal its area, add it to AGENTS.md "Testing".
 - **Stay offline.** Route `https://*.pixellab.ai/**` to fixtures or `abort()`, and keep the existing "no paid request" assertions.
