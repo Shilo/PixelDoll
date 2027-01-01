@@ -19,6 +19,13 @@ export const SYNC_CONFIG = {
 	tokenEndpoint: 'https://pixeldoll-sync-token.shilo86.workers.dev'
 };
 
+export const SYNC_TIMING = {
+	/** How long saved changes settle before they upload (schedule.ts). */
+	saveDelayMs: 5_000,
+	/** GitHub asks for at least one second between writes. */
+	githubWriteGapMs: 1_000
+};
+
 /** Whether some provider can be connected here, and the browser can share one sync across tabs (Web Locks). */
 export const syncConfigured = () =>
 	!!(
@@ -38,7 +45,11 @@ export const redirectUri = () => new URL(import.meta.env.BASE_URL, location.orig
 // removed from every build, so production always uses the values above.
 if (typeof import.meta.env !== 'undefined' && import.meta.env.DEV)
 	try {
-		Object.assign(SYNC_CONFIG, JSON.parse(localStorage.getItem('pixeldoll.devSyncConfig') ?? '{}'));
+		const { timing, ...config } = JSON.parse(
+			localStorage.getItem('pixeldoll.devSyncConfig') ?? '{}'
+		);
+		Object.assign(SYNC_CONFIG, config);
+		Object.assign(SYNC_TIMING, timing);
 	} catch {
 		// Storage blocked or malformed: the defaults stay.
 	}

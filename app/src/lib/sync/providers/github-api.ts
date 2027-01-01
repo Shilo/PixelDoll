@@ -1,6 +1,7 @@
 import { base64ToBytes, bytesToBase64 } from '../../image/png.ts';
 import type { ZipEntry } from '../../store/zip.ts';
 import { NOT_A_FILE, planPublish } from '../../project-folder/plan.ts';
+import { SYNC_TIMING } from '../config.ts';
 import { foldersOverlap, TEAM_FOLDER, TEAM_MARKER } from '../team-folder.ts';
 import { authorized, browserTransport, expectOk, type Transport } from './http.ts';
 import { SyncError, type TokenSource } from './types.ts';
@@ -555,7 +556,7 @@ export class GitHubApi {
 							networkFailure = { cause };
 							return new Response(null, { status: 503 });
 						} finally {
-							if (mutating) this.nextMutationAt = Date.now() + 1000;
+							if (mutating) this.nextMutationAt = Date.now() + SYNC_TIMING.githubWriteGapMs;
 						}
 					}
 				},

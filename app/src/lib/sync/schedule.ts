@@ -1,5 +1,4 @@
 const POLL = [60_000, 120_000, 300_000] as const;
-const SAVE_DELAY = 5_000;
 const MAX_SAVE_DELAY = 30_000;
 
 /** The first edit sets a deadline. Later writes can move the debounce up to that deadline. */
@@ -7,6 +6,8 @@ export class SyncSchedule {
 	private firstWrite?: number;
 	private lastWrite?: number;
 	private quietPolls = 0;
+
+	constructor(private readonly saveDelay: number) {}
 
 	wrote(now: number) {
 		this.firstWrite ??= now;
@@ -20,7 +21,7 @@ export class SyncSchedule {
 	get saveAt() {
 		return this.firstWrite === undefined || this.lastWrite === undefined
 			? Infinity
-			: Math.min(this.firstWrite + MAX_SAVE_DELAY, this.lastWrite + SAVE_DELAY);
+			: Math.min(this.firstWrite + MAX_SAVE_DELAY, this.lastWrite + this.saveDelay);
 	}
 
 	takeWrites() {

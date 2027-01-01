@@ -832,6 +832,13 @@ describe('GitHub API', () => {
 		expect(repo.pulls).toHaveLength(endpoint === '/pulls' ? 1 : 0);
 	});
 
+	it('leaves a second between writes, as GitHub asks', async () => {
+		const { exportHero, sleeps } = fixture();
+		await exportHero();
+		expect(Math.max(...sleeps)).toBeGreaterThan(900);
+		expect(Math.max(...sleeps)).toBeLessThanOrEqual(1000);
+	});
+
 	it('honors rate-limit headers and the secondary limit fallback, and defers long primary resets', async () => {
 		const { fake, head, sleeps } = fixture();
 		let fault: Response | undefined = githubThrottle({ status: 429, retryAfter: 2 });

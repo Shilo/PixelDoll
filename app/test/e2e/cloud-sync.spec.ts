@@ -28,6 +28,14 @@ import {
 
 const baseURL = `http://127.0.0.1:${process.env.DEV_PORT ?? '5298'}`;
 
+const PLAIN_FILE = '/favicon.svg';
+
+/** A balance as PixelLab sends it. Without one the toolbar fails, and its error notice holds back others for 10 s. */
+const BALANCE = {
+	credits: { type: 'usd', usd: 0 },
+	subscription: { type: 'generations', status: 'active', generations: 100, total: 100 }
+};
+
 function isolatedContext(browser: Browser) {
 	const options = { baseURL, viewport: { width: 1440, height: 900 } };
 	// Ephemeral WebKit on Windows can refuse IndexedDB Blob writes. Each persistent launch gets a separate temp profile.
@@ -48,7 +56,11 @@ function oauthReturn(route: Route, callback: URL) {
 async function device(
 	browser: Browser,
 	cloud: DropboxFake,
-	{ github, drive }: { github?: GitHubFake; drive?: DriveFake } = {}
+	{
+		github,
+		drive,
+		realDelays
+	}: { github?: GitHubFake; drive?: DriveFake; realDelays?: boolean } = {}
 ) {
 	const context = await isolatedContext(browser);
 	await context.route('https://*.pixellab.ai/**', (route) => route.abort());
@@ -65,13 +77,15 @@ async function device(
 		});
 	}
 	await context.addInitScript(
-		({ withGitHub, withDrive }) => {
+		({ withGitHub, withDrive, realDelays }) => {
 			localStorage.setItem('pixeldoll.agentKey', 'off');
 			localStorage.setItem('pixeldoll.welcomed', '1');
 			localStorage.setItem(
 				'pixeldoll.devSyncConfig',
 				JSON.stringify({
 					dropboxAppKey: 'test-app',
+					// Unit tests prove the real delays (sync/schedule.test.ts, sync/github-api.test.ts).
+					...(realDelays ? {} : { timing: { saveDelayMs: 250, githubWriteGapMs: 0 } }),
 					...(withDrive ? { googleClientId: 'fake-google' } : {}),
 					...(withDrive || withGitHub
 						? { tokenEndpoint: location.origin + '/_fake-sync-token' }
@@ -80,7 +94,7 @@ async function device(
 				})
 			);
 		},
-		{ withGitHub: !!github, withDrive: !!drive }
+		{ withGitHub: !!github, withDrive: !!drive, realDelays }
 	);
 	await context.route(/^https:\/\/(api|content)\.dropboxapi\.com\//, async (route) => {
 		const request = route.request();
@@ -180,7 +194,7 @@ async function device(
 /** Connect without a sign-in page: a sign-in saved before encryption, which the app upgrades when it reads it. */
 async function connected(context: BrowserContext) {
 	const page = await context.newPage();
-	await openStudio(page, '/');
+	await page.goto(PLAIN_FILE); // storage of this origin without starting the app twice
 	await connectStoredDropbox(page);
 	return page;
 }
@@ -1004,7 +1018,7 @@ test('one Cloud Sync setup toast follows a saved character into restored Customi
 			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 		await context.route('https://api.pixellab.ai/**', (route) => {
 			const path = new URL(route.request().url()).pathname;
-			if (path.endsWith('/balance')) return route.fulfill({ json: {} });
+			if (path.endsWith('/balance')) return route.fulfill({ json: BALANCE });
 			if (route.request().method() === 'POST')
 				return route.fulfill({ status: 202, json: { background_job_id: 'storage-risk' } });
 			return route.fulfill({
@@ -1140,7 +1154,7 @@ test('the storage warning over New item answers browser Back and keeps the input
 		await context.route('https://api.pixellab.ai/**', (route) => {
 			if (route.request().method() === 'POST') sent.push(route.request().url());
 			return new URL(route.request().url()).pathname.endsWith('/balance')
-				? route.fulfill({ json: {} })
+				? route.fulfill({ json: BALANCE })
 				: route.abort();
 		});
 		// The list of PixelDoll Desktop releases arrives while the warning is open.
@@ -1409,8 +1423,6 @@ test('GitHub team library shares a character between two teammates', async ({ br
 });
 
 test('Export commits a prepared format to a GitHub destination', async ({ browser }) => {
-	// Both exports use the real adapter's one-second spacing between GitHub writes.
-	test.setTimeout(150_000);
 	const github = new GitHubFake();
 	const repo = github.addRepo({
 		owner: 'game-team',
@@ -1523,9 +1535,7 @@ test('Export commits a prepared format to a GitHub destination', async ({ browse
 	await expect(commitLayered).toBeEnabled();
 	const requestStart = github.requests.length;
 	await commitLayered.click();
-	// The real GitHub adapter spaces writes one second apart. The layered fixture took
-	// almost 45 seconds just to update the branch when the full suite ran in parallel.
-	await expect(publish.getByRole('link', { name: 'View commit' })).toBeVisible({ timeout: 60_000 });
+	await expect(publish.getByRole('link', { name: 'View commit' })).toBeVisible({ timeout: 45_000 });
 	const layered = github.requests
 		.slice(requestStart)
 		.flatMap(({ method, path, body }) =>
@@ -1611,7 +1621,8 @@ test('a follower tab save reaches the cloud after the sync tab goes to the backg
 	browser
 }) => {
 	const cloud = new DropboxFake();
-	const context = await device(browser, cloud);
+	// The upload must still be waiting when its tab goes to the background.
+	const context = await device(browser, cloud, { realDelays: true });
 	await context.addInitScript(fakeVisibility);
 	// A tab already open without a connection should join when another tab connects.
 	const follower = await context.newPage();

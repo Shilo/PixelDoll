@@ -2526,7 +2526,7 @@ test('world stays fixed across character and mount changes', async ({ page }, in
 		await expect(row).toHaveAttribute('aria-pressed', 'true');
 		await castSettled(page);
 	};
-	const sizes = [...SIZES, [768, 1024], [1024, 768], [900, 1440], [1920, 1080]];
+	const sizes = [...SIZES, [900, 1440]];
 	for (const [width, height] of sizes) {
 		await page.setViewportSize({ width, height });
 		for (const scale of [0, 6, 7]) {

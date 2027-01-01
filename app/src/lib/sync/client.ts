@@ -24,6 +24,7 @@ import type { GitHubRepository } from './providers/github-api.ts';
 import { SimProvider } from './providers/sim.ts';
 import { SyncError, type Provider } from './providers/types.ts';
 import { SyncSchedule } from './schedule.ts';
+import { SYNC_TIMING } from './config.ts';
 import { readDownloadedFolder } from './downloaded-folder.ts';
 import { errorKey, errorText, LocalizedError } from '../message.ts';
 import { isDesktop } from '../renderer.ts';
@@ -70,7 +71,7 @@ export interface CloudState {
 	conflicts: number;
 }
 
-const timing = new SyncSchedule();
+const timing = new SyncSchedule(SYNC_TIMING.saveDelayMs);
 const store = new IndexedSyncStore();
 function withPersonalSignInLock<T>(work: () => Promise<T>): Promise<T> {
 	return navigator.locks
