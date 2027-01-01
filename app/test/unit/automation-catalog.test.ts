@@ -62,7 +62,8 @@ afterEach(() => {
 });
 
 // Desktop has one window, so it never lists the browser tab handoff.
-const intakeCatalog = catalog
+// A short type: spreading the exact type of each catalog entry took the type check 50 seconds.
+const intakeCatalog = (catalog as { name: string; description: string; annotations: object }[])
 	.filter(({ name }) => name !== 'request_tab_handoff')
 	// The broker reads which profiles list each tool (the core loop in both, a proxy in Compact only, an alias in
 	// neither) and which tools are proxies.
